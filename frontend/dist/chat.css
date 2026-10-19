@@ -12,15 +12,15 @@ body.shell #log .col, #log .col { max-width: 780px; }
 .msg.g-first, .msg.g-mid { margin-bottom: 3px; }
 .msg.blaze .who { display: none; }
 
-/* your bubble */
+/* your bubble: ink fill, on-ink text (--paper is a translucent glass fill, unreadable as text) */
 .msg.user .bubble, body.shell .msg.user .bubble {
-  max-width: min(78%, 560px); background: var(--ink); color: var(--paper); border: 0;
+  max-width: min(78%, 560px); background: var(--ink); color: var(--on-ink); border: 0;
   padding: 9px 14px; font-size: 14px; line-height: 1.5; border-radius: 18px 4px 18px 18px;
 }
 .msg.user.g-first .bubble { border-radius: 18px 4px 6px 18px; }
 .msg.user.g-mid .bubble { border-radius: 18px 6px 6px 18px; }
 .msg.user.g-last .bubble { border-radius: 18px 6px 18px 18px; }
-.msg.user .bubble .label.acc { color: var(--paper); opacity: .7; }
+.msg.user .bubble .label.acc { color: var(--on-ink); opacity: .7; }
 .msg.user.cont .bubble, body.shell .msg.user.cont .bubble { background: var(--bubble); color: var(--sub); }
 .msg.user .chips { margin-top: 6px; }
 .chatpane.narrow .msg.user .bubble { max-width: 90%; }
@@ -131,7 +131,7 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .irow .plusbtn, body.shell .irow .plusbtn { width: 44px; height: 44px; border: 0; color: var(--ink); border-radius: 50%; flex: none; }
 .irow .plusbtn:hover { background: var(--faint2); color: var(--ink); }
 .irow #plus svg { width: 18px; height: 18px; stroke-width: 1.5; transition: transform .15s; }
-.irow #plus.open { background: var(--ink); color: var(--paper); }
+.irow #plus.open { background: var(--ink); color: var(--on-ink); }
 .irow #plus.open svg { transform: rotate(45deg); }
 .irow .keyshelp { width: 30px; height: 44px; font-size: 12px; color: var(--weak); margin: 0; }
 .irow .modechip { align-self: center; margin: 0 4px; border-radius: var(--r-pill); }
