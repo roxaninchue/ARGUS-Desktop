@@ -63,7 +63,9 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(!/<img/.test(MD.render("![x](http://insecure.test/a.png)")), "rich: only https pictures load");
 
   // ---- the thread ----
-  w.show("work"); await tick(60);
+  // v0.19: the Chat tab is one endless conversation (New chat only clears context there), so the
+  // fresh-chat empty state is checked in a project chat, which still starts empty.
+  await w.eval("window.__enterProject()"); w.show("work"); await tick(60);
   w.eval("newChat()"); await tick(80);
   const hero = d.querySelector(".hero");
   ok(hero && /Good (morning|afternoon|evening)/.test(hero.querySelector(".big").textContent) && hero.querySelector("img.hmark") && hero.querySelectorAll(".suggest button").length === 4, "empty state: mobile's greeting, the mascot and four rounded tries");

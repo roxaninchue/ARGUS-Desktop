@@ -78,7 +78,9 @@ const Hints = (() => {
   }
 
   function show(text, animate) {
-    const i = $("#input"), ph = $(".phint"), ib = i && i.closest(".inbox"); if (!i || !ph || !ib) return;
+    // v0.19 opens on Home, so the chat pane can be built but not on the page yet: look inside it.
+    const root = (typeof pane !== "undefined" && pane) || document;
+    const i = $("#input", root), ph = $(".phint", root), ib = i && i.closest(".inbox"); if (!i || !ph || !ib) return;
     const on = defaultMode();
     ib.classList.toggle("hinting", on);
     if (!on) return;
@@ -89,7 +91,7 @@ const Hints = (() => {
   }
 
   function tick() {
-    const i = $("#input");
+    const i = $("#input", (typeof pane !== "undefined" && pane) || document);
     if (!i || list.length < 2 || reduced() || !defaultMode() || document.activeElement === i || i.value || (typeof rec !== "undefined" && rec)) return;
     idx = (idx + 1) % list.length; show(list[idx], true);
   }
