@@ -57,7 +57,8 @@ def run(out, themes=("light", "dark"), errs=None):
             pg.route("**/picsum.photos/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=picture(r.request.url)))
             pg.route("**/mermaid.ink/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=DIAGRAM))
             pg.goto(url); pg.wait_for_timeout(700)
-            pg.evaluate("show('work'); newChat()"); pg.wait_for_timeout(500)
+            # v0.19: the Chat tab is one endless conversation, so the fresh-chat screens run in a project chat.
+            pg.evaluate("window.__enterProject().then(() => { show('work'); newChat(); })"); pg.wait_for_timeout(700)
             pg.screenshot(path=str(out / f"design-home-{theme}.png"))
             # messaging thread: a live turn that finishes with a step strip, then grouped replies
             pg.evaluate("""(async () => {
