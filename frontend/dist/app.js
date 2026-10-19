@@ -1287,8 +1287,9 @@ function newProjectView(el, folder) {
 }
 
 async function projectView(el, id) {
-  const d = await API().ProjectDetails(id);
-  const p = d.project;
+  const d = await API().ProjectDetails(id).catch(() => null);
+  const p = d && d.project;
+  if (!p) { show("projects"); return; } // the project is gone (deleted, or no id): back to the list
   const { col, acts } = page(el, "Project", esc(p.name), `<span class="mono small">${esc(p.folder)}</span>`);
   const nc = h("button", "btn accent", `${icon("plus", "i sm")}New chat`); nc.onclick = () => newChat();
   const ds = h("button", "btn line", "Open Design"); ds.onclick = () => show("design");
