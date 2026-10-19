@@ -882,6 +882,8 @@ with sync_playwright() as p:
             print("JS errors:", errs); allerrs.extend(f"models-{theme}: {e}" for e in errs)
     # v0.19 Blaze Music and Video, dark and light (ci/media_shots.py).
     allerrs.extend(__import__("media_shots").run(b, root, out, mock, url, sample, guard))
+    # v0.19 Call Blaze: listening, thinking, speaking, muted, voice menu, blocked, reduced motion (ci/call_shots.py).
+    allerrs.extend(__import__("call_shots").run(b, root, out, mock, url, sample, guard))
     b.close()
 # v0.17.1 mobile design: home, messaging, composer states, rich replies, confirm card (ci/design_shots.py).
 sys.path.insert(0, str(root / "ci"))

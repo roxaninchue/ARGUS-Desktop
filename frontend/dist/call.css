@@ -1,0 +1,141 @@
+/* v0.19 Call Blaze (call.js): full-window glass call screen, ported from Blaze Mobile's CallScreen.kt.
+   States on #callScreen[data-state]: connecting · listening · hearing · thinking · speaking · muted · blocked.
+   --lvl (0..1) is the caller's mic level while listening. Follows the app theme (mobile's is always dark). */
+.callscreen {
+  --c-blue: 77,168,255; --c-gold: 255,201,77; --c-red: #B4554F;
+  position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; align-items: center;
+  padding: 34px 24px 28px; color: var(--ink); background: var(--ground);
+  opacity: 0; transform: scale(1.02); transition: opacity 220ms cubic-bezier(.4,0,.2,1), transform 220ms cubic-bezier(.4,0,.2,1);
+  font-family: var(--sans); user-select: none; -webkit-user-select: none; --lvl: 0;
+}
+.callscreen.in { opacity: 1; transform: none; }
+.callscreen.out { opacity: 0; transform: scale(.985); }
+.callscreen .cbg { position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(60% 46% at 50% 42%, rgba(var(--c-blue), .14), transparent 70%),
+    radial-gradient(40% 30% at 50% 44%, rgba(var(--c-gold), .08), transparent 70%),
+    linear-gradient(180deg, var(--ground-top), var(--ground)); }
+.callscreen[data-state=speaking] .cbg { background:
+    radial-gradient(60% 46% at 50% 42%, rgba(var(--c-gold), .16), transparent 70%),
+    radial-gradient(40% 30% at 50% 44%, rgba(var(--c-blue), .08), transparent 70%),
+    linear-gradient(180deg, var(--ground-top), var(--ground)); }
+.callscreen > *:not(.cbg):not(.cpop) { position: relative; }
+
+.callscreen .chead { text-align: center; }
+.callscreen .chead .label { color: var(--sub); letter-spacing: .18em; font-size: 10px; }
+.callscreen .cname { font-family: var(--display); font-size: 30px; letter-spacing: -.01em; margin-top: 6px; }
+.callscreen .ctime { font-size: 14px; color: var(--sub); margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+/* the orb */
+.callscreen .corb { flex: 1 1 auto; width: 300px; max-height: 340px; min-height: 220px; display: grid; place-items: center; position: relative;
+  background: none; border: 0; padding: 0; cursor: pointer; border-radius: 50%; outline-offset: -40px; }
+.callscreen .corb:focus-visible { outline: 2px solid var(--accent); }
+.callscreen .corb > span { position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; }
+.callscreen .ccore { width: 168px; height: 168px; margin: -84px 0 0 -84px; display: grid; place-items: center;
+  border-radius: 50%; transition: filter 300ms ease, opacity 300ms ease; }
+.callscreen .ccore blaze-emblem { display: block; }
+.callscreen .chalo { width: 168px; height: 168px; margin: -84px 0 0 -84px; opacity: 0; transition: opacity 260ms ease, transform 120ms linear, background 260ms ease; }
+.callscreen .chalo.h1 { background: rgba(var(--c-blue), .22); }
+.callscreen .chalo.h2 { background: rgba(var(--c-blue), .12); }
+.callscreen .chalo.h3 { background: rgba(var(--c-blue), .06); }
+.callscreen .carc { width: 210px; height: 210px; margin: -105px 0 0 -105px; opacity: 0; transition: opacity 260ms ease;
+  background: conic-gradient(from 0deg, rgba(var(--c-gold), 0) 0deg, rgba(var(--c-gold), .95) 90deg, rgba(var(--c-gold), 0) 91deg);
+  -webkit-mask: radial-gradient(circle, transparent 101px, #000 102px, #000 104px, transparent 105px);
+          mask: radial-gradient(circle, transparent 101px, #000 102px, #000 104px, transparent 105px); }
+
+/* listening: the halos grow with your voice */
+.callscreen[data-state=listening] .chalo, .callscreen[data-state=hearing] .chalo { opacity: 1; }
+.callscreen[data-state=listening] .chalo.h1, .callscreen[data-state=hearing] .chalo.h1 { transform: scale(calc(1.06 + var(--lvl) * .30)); }
+.callscreen[data-state=listening] .chalo.h2, .callscreen[data-state=hearing] .chalo.h2 { transform: scale(calc(1.16 + var(--lvl) * .55)); }
+.callscreen[data-state=listening] .chalo.h3, .callscreen[data-state=hearing] .chalo.h3 { transform: scale(calc(1.28 + var(--lvl) * .80)); }
+.callscreen[data-state=hearing] .chalo.h1 { background: rgba(var(--c-blue), .30); }
+/* Blaze talking: gold halos breathe */
+.callscreen[data-state=speaking] .chalo { opacity: 1; }
+.callscreen[data-state=speaking] .chalo.h1 { background: rgba(var(--c-gold), .22); transform: scale(1.1); animation: cbreathe 1.4s cubic-bezier(.4,0,.2,1) infinite alternate; }
+.callscreen[data-state=speaking] .chalo.h2 { background: rgba(var(--c-gold), .12); transform: scale(1.24); animation: cbreathe2 1.4s cubic-bezier(.4,0,.2,1) infinite alternate; }
+.callscreen[data-state=speaking] .chalo.h3 { background: rgba(var(--c-gold), .06); transform: scale(1.4); animation: cbreathe3 1.4s cubic-bezier(.4,0,.2,1) .2s infinite alternate; }
+@keyframes cbreathe { to { transform: scale(1.22); } }
+@keyframes cbreathe2 { to { transform: scale(1.45); } }
+@keyframes cbreathe3 { to { transform: scale(1.66); } }
+/* thinking: a gold arc spins round the drop */
+.callscreen[data-state=thinking] .carc, .callscreen[data-state=connecting] .carc { opacity: 1; animation: cspin 1.6s linear infinite; }
+.callscreen[data-state=connecting] .carc { opacity: .5; }
+@keyframes cspin { to { transform: rotate(360deg); } }
+/* muted / blocked: quiet */
+.callscreen[data-state=muted] .ccore, .callscreen[data-state=blocked] .ccore { filter: grayscale(.8); opacity: .55; }
+.callscreen[data-state=muted] .chalo.h1, .callscreen[data-state=blocked] .chalo.h1 { opacity: 1; background: var(--faint2); transform: scale(1.2); }
+
+/* reduced motion: no breathing or spinning; the level shows as brightness, not size */
+.callscreen.still *, .callscreen.still { animation: none !important; transition-duration: 0ms !important; }
+.callscreen.still[data-state=listening] .chalo, .callscreen.still[data-state=hearing] .chalo { transform: scale(1.18) !important; opacity: calc(.45 + var(--lvl) * .55); }
+.callscreen.still[data-state=speaking] .chalo.h1 { transform: scale(1.18); }
+.callscreen.still[data-state=speaking] .chalo.h2 { transform: scale(1.36); }
+.callscreen.still[data-state=speaking] .chalo.h3 { transform: scale(1.52); }
+.callscreen.still[data-state=thinking] .carc { transform: rotate(35deg); }
+
+/* status + captions */
+.callscreen .cstatus { color: var(--ink); letter-spacing: .14em; font-size: 10px; margin-top: 4px; min-height: 14px; text-align: center; }
+.callscreen[data-state=speaking] .cstatus { color: rgb(var(--c-gold)); }
+:root:not([data-theme=dark]) .callscreen[data-state=speaking] .cstatus { color: #A8740B; }
+.callscreen[data-state=listening] .cstatus, .callscreen[data-state=hearing] .cstatus { color: rgb(var(--c-blue)); }
+:root:not([data-theme=dark]) .callscreen[data-state=listening] .cstatus, :root:not([data-theme=dark]) .callscreen[data-state=hearing] .cstatus { color: #1F6FC0; }
+.callscreen .ccaps { width: min(640px, 100%); margin-top: 14px; min-height: 92px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.callscreen .cline { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+.callscreen .cline[hidden] { display: none; }
+.callscreen .cwho { font-size: 9px; color: var(--weak); letter-spacing: .14em; }
+.callscreen .ctext { font-size: 17px; line-height: 24px; color: var(--ink); max-width: 100%; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.callscreen .cline.you .ctext { color: var(--sub); font-size: 15px; line-height: 21px; -webkit-line-clamp: 2; }
+.callscreen .cline.you .ctext.live { font-style: italic; }
+.callscreen .cline.you .ctext:empty::before { content: "\00a0"; }
+
+/* plain lines and "are you sure?" */
+.callscreen .cnote, .callscreen .cask { width: min(520px, 100%); margin-top: 14px; padding: 12px 16px; border-radius: var(--r-card);
+  background: var(--g-tile); border: 1px solid var(--g-hair); text-align: center; font-size: 13px; color: var(--body);
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+.callscreen .cnote[hidden], .callscreen .cask[hidden] { display: none; }
+.callscreen .cnacts { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.callscreen .cnacts:empty { display: none; }
+.callscreen .cask .label { color: var(--ink); margin-bottom: 4px; }
+.callscreen .cask .cad { color: var(--sub); }
+
+/* the buttons */
+.callscreen .cbar { display: flex; gap: 46px; align-items: center; justify-content: center; margin-top: 22px; }
+.callscreen .cbtn { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.callscreen .cbtn .label { font-size: 9px; color: var(--sub); letter-spacing: .12em; }
+.callscreen .cb { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink);
+  background: var(--glass-fill-strong); border: 1px solid var(--g-hair);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  transition: transform 150ms cubic-bezier(.4,0,.2,1), background 150ms ease; }
+:root:not([data-theme=dark]) .callscreen .cb { background: rgba(255,255,255,.62); }
+.callscreen .cb:hover { background: var(--accent-soft); }
+.callscreen .cb:active { transform: scale(.94); }
+.callscreen .cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.callscreen .cb .i { width: 24px; height: 24px; }
+.callscreen .cb.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.callscreen .cb.hang, :root:not([data-theme=dark]) .callscreen .cb.hang { width: 76px; height: 76px; background: var(--c-red); color: #fff; border-color: rgba(255,255,255,.22); }
+.callscreen .cb.hang:hover, :root:not([data-theme=dark]) .callscreen .cb.hang:hover { background: #C3615A; }
+.callscreen .cb.hang .i { width: 30px; height: 30px; fill: currentColor; stroke: none; }
+
+/* the voice menu */
+.callscreen .cpop { position: fixed; z-index: 2; width: 300px; padding: 10px; max-height: 70vh; overflow: auto;
+  background: var(--ground-top); border: 1px solid var(--g-hair); box-shadow: var(--shadow-lg); }
+.callscreen .cpop .cph { margin: 6px 6px 6px; color: var(--sub); }
+.callscreen .cpop .cpv { display: flex; flex-direction: column; gap: 2px; }
+.callscreen .cpop .crate { display: flex; margin: 0 4px 8px; }
+.callscreen .cpop .crate button { flex: 1; }
+.callscreen .cpop .crow { display: flex; gap: 8px; align-items: center; padding: 6px; font-size: 13px; color: var(--body); }
+.callscreen .cpop .cpnone { padding: 8px 6px; color: var(--sub); font-size: 13px; }
+
+/* the Call buttons (top bar, composer) */
+#callBtn.callbtn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; height: 30px; }
+#callBtn.callbtn .i { width: 15px; height: 15px; }
+.plusbtn.ccall .i { width: 15px; height: 15px; }
+body.incall #toasts { z-index: 950; }
+
+@media (max-height: 640px) {
+  .callscreen { padding: 18px 20px 18px; }
+  .callscreen .corb { min-height: 180px; }
+  .callscreen .cbar { margin-top: 12px; }
+}
