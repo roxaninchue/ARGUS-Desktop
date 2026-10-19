@@ -979,6 +979,7 @@ RULES
 	b.WriteString(replyExtras())
 	b.WriteString(a.modeLine())
 	b.WriteString(a.lowDataLine())
+	b.WriteString(a.callLine()) // v0.19 Call Blaze: spoken-style answers while a call is on
 	if a.cfg.Persona != "" {
 		b.WriteString("\nSTYLE\n" + a.cfg.Persona + "\n")
 	}

@@ -156,6 +156,7 @@ func (a *App) temit(s *session, ev string, d any) {
 	a.mu.Unlock()
 	if on {
 		wr.EventsEmit(a.ctx, ev, d)
+		a.callTap(ev, d) // v0.19 Call Blaze: speak the reply (voicecall_app.go)
 	}
 }
 
