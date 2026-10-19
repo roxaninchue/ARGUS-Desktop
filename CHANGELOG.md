@@ -10,6 +10,8 @@ Release notes for Blaze Desktop, newest first. Design notes per release are in `
 - **Custom models**: Settings > Models lets you use your own providers and keys instead, optionally pin a model for chat, code or vision, and choose whether Blaze Cloud is a backup.
 - **Music**: your music folders as a library with covers, a player with queue, shuffle, repeat, EQ, sleep timer and lyrics, a mini player on every tab, playlists, mixes, Wrapped and the Store (YouTube, Jamendo, Internet Archive). Ask Blaze to "play something chill".
 - **Video**: library, Continue watching, series, subtitles, resume, speed, skip intro, up next, recap and translate.
+- **Call Blaze**: a hands-free voice call. Click Call in the top bar, the phone button by the mic, or press Ctrl+Shift+L. The emblem shows who's talking, captions show both sides, and you can talk over Blaze, click the orb or press Space to cut in. Mute (M), End (Esc), voice and speed menu. Speech goes through local Whisper or the window's speech recognition, and replies are spoken by your PC's voices. Every call turn lands in the one chat, so tools, memory and Blaze Cloud work as usual. Say "bye" to hang up.
+- **Fixes**: your own messages are readable in light theme again (text on the black bubble was translucent); the Windows build's tests no longer check Unix file modes.
 - Design notes: `docs/plans/plan-v0.19.md`.
 
 ## v0.18.2 (the mobile design on the glass look)

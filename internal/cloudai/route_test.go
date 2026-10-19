@@ -1,6 +1,7 @@
 package cloudai
 
 import (
+	"runtime"
 	"context"
 	"encoding/json"
 	"errors"
@@ -240,7 +241,7 @@ func TestChoiceLoadSave(t *testing.T) {
 	if !strings.Contains(string(raw), `"future_key": 42`) {
 		t.Errorf("unknown key dropped: %s", raw)
 	}
-	if st, _ := os.Stat(Path(dir)); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(Path(dir)); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 { // Windows has no Unix file modes
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 	d := LoadChoice(dir, false)
