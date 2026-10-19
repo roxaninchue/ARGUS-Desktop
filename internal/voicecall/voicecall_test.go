@@ -383,3 +383,82 @@ func TestGreetingAndTimer(t *testing.T) {
 		t.Fatal("prompt line")
 	}
 }
+
+// ---------------- Go-side capture ----------------
+
+func TestRawRecordArgsAndWAV(t *testing.T) {
+	for _, p := range RawRecorders("linux") {
+		a := RawRecordArgs(p, "linux")
+		if len(a) == 0 {
+			t.Fatalf("%s has no raw args", p)
+		}
+		j := strings.Join(a, " ")
+		if !strings.Contains(j, "16000") {
+			t.Fatalf("%s: %s", p, j)
+		}
+	}
+	if RawRecordArgs("ffmpeg", "darwin")[6] != "avfoundation" {
+		t.Fatal("ffmpeg on macOS reads avfoundation")
+	}
+	if RawRecorders("windows") != nil {
+		t.Fatal("WebView2 has its own mic")
+	}
+	w := WAV([]int16{1, -1, 300})
+	if string(w[:4]) != "RIFF" || string(w[8:16]) != "WAVEfmt " || len(w) != 44+6 || w[44] != 1 || w[46] != 0xff {
+		t.Fatalf("wav header: %v", w[:48])
+	}
+	buf := make([]int16, 3)
+	if err := ReadFrame(strings.NewReader(string(w[44:])), buf); err != nil || buf[1] != -1 || buf[2] != 300 {
+		t.Fatalf("read frame %v %v", buf, err)
+	}
+	if err := ReadFrame(strings.NewReader("ab"), buf); err == nil {
+		t.Fatal("short read should fail")
+	}
+}
+
+func TestTurnKeepsPreRoll(t *testing.T) {
+	c := DefaultVAD()
+	v := NewVAD(c)
+	var tr = Turn{C: c}
+	n := FrameSamples(c)
+	frame := func(amp int16) []int16 {
+		f := make([]int16, n)
+		for i := range f {
+			if i%2 == 0 {
+				f[i] = amp
+			} else {
+				f[i] = -amp
+			}
+		}
+		return f
+	}
+	var got []int16
+	push := func(amp int16, frames int) {
+		for i := 0; i < frames; i++ {
+			f := frame(amp)
+			ev := v.Push(RMS(f))
+			tr.Add(f, ev)
+			if ev == TurnEnd {
+				got = tr.Take()
+			}
+		}
+	}
+	push(120, 60)  // quiet room, 1.8 s
+	push(3000, 30) // 0.9 s of speech
+	push(120, 40)  // silence ends it
+	if got == nil {
+		t.Fatal("turn not taken")
+	}
+	frames := len(got) / n
+	// speech (30) + pre-roll (<= (300+120)/30 = 14) + end silence (~29)
+	if frames < 30+4+25 || frames > 30+14+30 {
+		t.Fatalf("frames %d", frames)
+	}
+	if got[0] != 120 {
+		t.Fatalf("the turn should open on the pre-roll, got %d", got[0])
+	}
+	tr.Drop()
+	if tr.Take() != nil {
+		t.Fatal("drop")
+	}
+}
