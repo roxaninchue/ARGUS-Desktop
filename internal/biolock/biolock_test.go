@@ -3,6 +3,8 @@ package biolock
 import (
 	"crypto/sha256"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -276,5 +278,21 @@ func TestDisableWhileLockedKeepsSession(t *testing.T) {
 	}
 	if err := g2.Disable("off"); err != nil || inner[sk] != "tok-1" {
 		t.Fatalf("disable after unlock: %v inner=%q", err, inner[sk])
+	}
+}
+
+func TestTripwireTurnsOffAfterCrash(t *testing.T) {
+	m := filepath.Join(t.TempDir(), "biolock.calling")
+	v := &fakeVault{store: memStore{}, keyID: "k1", avail: true}
+	tw := Tripwire(v, m)
+	if !tw.Status().Available {
+		t.Fatal("first open should pass through")
+	}
+	if _, err := os.Stat(m); err == nil {
+		t.Fatal("marker left after a clean call")
+	}
+	_ = os.WriteFile(m, nil, 0o600) // a call that never returned
+	if st := Tripwire(v, m).Status(); st.Available || st.Reason == "" {
+		t.Fatalf("after crash: %+v", st)
 	}
 }

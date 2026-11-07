@@ -54,9 +54,17 @@ identically on `main` because jsdom has no canvas.
 - `argus://auth/cb` would need the blaze-auth Worker to accept it. Loopback works without it.
 - Phone pairing stays `blaze://pair` until Android accepts `argus://`.
 
-## Owner decisions
-- Accept the kept gateway, sync and `blaze://pair` names for 0.20.0.
-- macOS signing (for key-bound Touch ID) or presence-only for 0.20.0.
-- Whether `argus://auth/cb` is wanted.
-- Untick "Mirror only protected branches" in GitLab if the branch hasn't reached GitHub.
-- Blaze CLI still uses `~/.blaze`, so Desktop no longer shares keys, MCP servers or skills with it.
+## Decisions made for 0.20.0 (2026-11-07, owner asked for the best call)
+- **Kept names stay.** The gateway, sync AADs, the `BLAZE` sync role and `blaze://pair` keep their Blaze names.
+  Renaming them now would break cloud chat, synced data and phone pairing. Change them only after the gateway
+  and Android accept Argus names.
+- **Touch ID is presence-only on unsigned macOS builds.** The app checks it's you, the sign-in stays in the
+  keychain, and Settings says so. Key-bound storage turns on automatically once builds are signed with the
+  keychain entitlement. Signing is a follow-up.
+- **No `argus://auth/cb`.** The loopback sign-in works today and needs no server change.
+- **Crash tripwire** (`internal/biolock/tripwire.go`): every Windows Hello and Touch ID call writes
+  `~/.argus/desktop/biolock.calling` and removes it afterwards. If Argus finds the file on start, the last
+  call crashed, so the lock turns off and Argus opens normally. A key-bound user signs in once more. This
+  keeps the untested WinRT code from bricking the app.
+- **Merged to main** once the MR was marked ready. The GitHub mirror syncs protected branches, so main reaches it.
+- Still open: Blaze CLI uses `~/.blaze`, so Desktop no longer shares keys, MCP servers or skills with it.

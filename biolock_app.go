@@ -37,7 +37,8 @@ func saveBioPrefs(p biolock.Prefs) {
 // newSessionStore is the keychain with the session behind the lock.
 func newSessionStore() (*biolock.Guard, biolock.Vault) {
 	inner := connect.Keychain()
-	v := biolock.New(inner)
+	// Tripwire: if a Windows Hello / Touch ID call ever crashes Argus, the next start turns the lock off.
+	v := biolock.Tripwire(biolock.New(inner), filepath.Join(filepath.Dir(biolockFile()), "biolock.calling"))
 	return biolock.NewGuard(inner, v, sessionKey, loadBioPrefs(), saveBioPrefs), v
 }
 
