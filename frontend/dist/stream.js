@@ -23,7 +23,7 @@
     return 3 * (1 - x) * (1 - x) * x * 0 + 3 * (1 - x) * x * x * 1 + x * x * x;
   };
   const dpr = () => window.devicePixelRatio || 1;
-  const blueFor = () => D().isLight() ? { main: "31,111,209", light: "120,180,240", blend: "lighten" } : { main: "77,168,255", light: "191,227,255", blend: "darken" };
+  const blueFor = () => D().isLight() ? { main: "13,40,255", light: "52,102,255", blend: "lighten" } : { main: "52,102,255", light: "106,143,255", blend: "darken" };
 
   let S = null;        // the live (or homing) stream state
   let frozen = false;  // shots: hold the current frame

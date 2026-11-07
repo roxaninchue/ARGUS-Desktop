@@ -1,13 +1,23 @@
-// v0.18.1 the Argus emblem, ported 1:1 from Argus Mobile (DuoGlow.kt + StreamOrb.kt):
-// drawWaterOrb (Argus, the glass drop), drawHaloRing (Halo, the gold ring), drawSplash and drawDuoEmblem.
+// v0.18.1 the Argus emblem, ported from Argus Mobile (DuoGlow.kt + StreamOrb.kt); 0.20.0: the emblem is the ARGUS
+// mark, the brushed-silver A of four slanted bars (ArgusMark.kt, build/icon/argus-mark.svg), with a slow sheen while
+// live. The gold halo is gone: drawHaloRing is a thin Electric Blue ring now. drawWaterOrb (the glass drop that rides a
+// streaming reply in stream.js) and drawSplash stay as motion, not as the logo.
 // Everything draws on a 2D canvas context in CSS pixels; t is the clock in seconds (0 = a still picture).
 // <argus-emblem size="22" [live] [dim] [bare]> renders the emblem; it only moves while it is live, on screen, the
 // window is shown and motion is on (one shared requestAnimationFrame loop for every live emblem, ~30 fps).
 (() => {
   const TAU = Math.PI * 2;
-  const COLORS = { argusBlue: "#4DA8FF", argusIce: "#BFE3FF", haloGold: "#FFC94D", haloCream: "#FFF0C2", haloDeep: "#E0A21F" };
+  const COLORS = { black: "#0A0A0A", cobalt: "#0D28FF", electric: "#3466FF", electricText: "#6A8FFF", silver: "#A6ABB3", night: "#06103D", paper: "#F6F7F9" };
   const W = a => `rgba(255,255,255,${a})`;
-  const GOLD = a => `rgba(255,201,77,${a})`;
+  const BLUE = a => `rgba(52,102,255,${a})`;
+  // ArgusGeom.BARS (mobile): each bar a quadrilateral in -0.5..0.5 units around the mark's centre, y down.
+  const BARS = [
+    [-0.0696, -0.3066, -0.0316, -0.2461, -0.3861, 0.3896, -0.5000, 0.4121],
+    [0.0387, -0.2011, 0.0710, -0.1477, -0.1976, 0.2771, -0.2820, 0.3165],
+    [0.0499, -0.0661, 0.1273, -0.0520, 0.3270, 0.2841, 0.2468, 0.2771],
+    [-0.0007, -0.4177, 0.5000, 0.4177, 0.4114, 0.3980, 0.0035, -0.2771],
+  ];
+  const SILVER = ["#F7F9FB", "#B9C1CA", "#EDF0F3", "#8E98A3"];
 
   // Compose's radialGradient(colors) spreads the stops evenly (0, .5, 1). Transparent stops keep the colour's
   // own RGB so canvas interpolation does not darken towards black.
@@ -62,23 +72,39 @@
     ctx.restore();
   }
 
-  /** The halo: a glowing gold ring of radius ≈ 1.75 r, breathing gently with the clock. */
+  /** The ring (0.20.0: a thin Electric Blue ring, no gold), radius ≈ 1.75 r, breathing gently with the clock. */
   function drawHaloRing(ctx, cx, cy, r, t = 0, alpha = 1) {
     if (alpha <= .01 || r <= 0) return;
     ctx.save();
     const ringR = r * 1.75 * (1 + .03 * Math.sin(t * 1.7));
-    const w = Math.max(r * .2, 1.2);
+    const w = Math.max(r * .14, 1);
     const outer = ringR + w * 3.2;
-    // soft glow on both sides of the ring
-    ctx.fillStyle = radial(ctx, cx, cy, outer, [[0, GOLD(0)], [Math.max(0, (ringR - w * 3) / outer), GOLD(0)], [ringR / outer, GOLD(.42 * alpha)], [1, GOLD(0)]]);
+    ctx.fillStyle = radial(ctx, cx, cy, outer, [[0, BLUE(0)], [Math.max(0, (ringR - w * 3) / outer), BLUE(0)], [ringR / outer, BLUE(.30 * alpha)], [1, BLUE(0)]]);
     ctx.beginPath(); ctx.arc(cx, cy, outer, 0, TAU); ctx.fill();
-    // the ring itself, brighter at the top-left like the drop
     const g = ctx.createLinearGradient(cx - ringR, cy - ringR, cx + ringR, cy + ringR);
-    g.addColorStop(0, `rgba(255,240,194,${alpha})`); g.addColorStop(.5, GOLD(.95 * alpha)); g.addColorStop(1, `rgba(224,162,31,${.9 * alpha})`);
+    g.addColorStop(0, `rgba(106,143,255,${alpha})`); g.addColorStop(1, `rgba(13,40,255,${.9 * alpha})`);
     ctx.strokeStyle = g; ctx.lineWidth = w;
     ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = W(.55 * alpha); ctx.lineWidth = w * .32;
-    ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  /** The ARGUS mark: the silver A, w px across (the bars fill `fill` of it). t slides the sheen; 0 = still. */
+  function drawArgusMark(ctx, cx, cy, w, t = 0, alpha = 1, fill = .62, ink = null) {
+    if (alpha <= 0 || w <= 0) return;
+    const k = w * fill, shift = Math.sin(t * .25 * 4) * .18 * k;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (ink) ctx.fillStyle = ink;
+    else {
+      const g = ctx.createLinearGradient(cx - k / 2 + shift, cy - k / 2 + shift, cx + k / 2 + shift, cy + k / 2 + shift);
+      SILVER.forEach((c, i) => g.addColorStop(i / (SILVER.length - 1), c));
+      ctx.fillStyle = g;
+    }
+    for (const b of BARS) {
+      ctx.beginPath(); ctx.moveTo(cx + b[0] * k, cy + b[1] * k);
+      for (let i = 2; i < b.length; i += 2) ctx.lineTo(cx + b[i] * k, cy + b[i + 1] * k);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -100,24 +126,23 @@
     ctx.restore();
   }
 
-  /** The Argus icon: the drop inside its gold halo, centred in a square of side w (r = .19 w). */
+  /** The Argus emblem (0.20.0): the silver A, centred in a square of side w. */
   function drawDuoEmblem(ctx, cx, cy, w, t = 0, alpha = 1) {
-    const r = w * .19;
-    drawHaloRing(ctx, cx, cy, r, t, alpha);
-    drawWaterOrb(ctx, cx, cy, r, t, 1, alpha);
+    drawArgusMark(ctx, cx, cy, w, t, alpha, .78);
   }
 
-  // Desktop only: on a light ground the white glass needs something to refract. A small dark lens inside the ring,
-  // and a deeper gold under the ring so the halo does not wash out on white.
+  // Desktop only: silver on a light ground is too faint, so on light the A sits on a small cobalt-black tile
+  // (the app icon's tile). lens=false (halo-only) draws nothing.
   function drawLightBacking(ctx, cx, cy, r, t = 0, alpha = 1, lens = true) {
+    if (!lens) return;
+    const s = r / .19, half = s / 2, rad = s * .24;
     ctx.save();
-    if (lens) {
-    ctx.fillStyle = radial(ctx, cx, cy, r * 1.5, [[0, `rgba(44,44,50,${.92 * alpha})`], [.72, `rgba(20,20,24,${.9 * alpha})`], [1, "rgba(20,20,24,0)"]]);
-    ctx.beginPath(); ctx.arc(cx, cy, r * 1.5, 0, TAU); ctx.fill();
-    }
-    const ringR = r * 1.75 * (1 + .03 * Math.sin(t * 1.7));
-    ctx.strokeStyle = `rgba(176,120,10,${.6 * alpha})`; ctx.lineWidth = Math.max(r * .2, 1.2) * 1.4;
-    ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, TAU); ctx.stroke();
+    const g = ctx.createLinearGradient(0, cy - half, 0, cy + half);
+    g.addColorStop(0, `rgba(6,16,61,${alpha})`); g.addColorStop(1, `rgba(10,10,10,${alpha})`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(cx - half, cy - half, s, s, rad); else ctx.rect(cx - half, cy - half, s, s);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -204,6 +229,6 @@
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => setTimeout(redrawAll, 0));
   document.addEventListener("visibilitychange", kick);
 
-  window.Duo = { drawWaterOrb, drawHaloRing, drawSplash, drawDuoEmblem, drawLightBacking, COLORS, now, motion, isLight, kick };
+  window.Duo = { drawWaterOrb, drawHaloRing, drawSplash, drawDuoEmblem, drawArgusMark, drawLightBacking, COLORS, now, motion, isLight, kick };
 })();
 

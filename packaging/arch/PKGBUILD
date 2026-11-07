@@ -12,5 +12,7 @@ source=()
 package() {
   install -Dm755 "$startdir/argus-desktop" "$pkgdir/usr/bin/argus-desktop"
   install -Dm644 "$startdir/argus.desktop" "$pkgdir/usr/share/applications/argus.desktop"
-  install -Dm644 "$startdir/appicon.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/argus.png"
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "$startdir/hicolor/${s}x${s}/apps/argus.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/argus.png"
+  done
 }

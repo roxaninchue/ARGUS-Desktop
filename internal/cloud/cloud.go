@@ -519,11 +519,11 @@ func (c *Client) authorize(ctx context.Context, startPath string, scopes []strin
 func writePage(w http.ResponseWriter, ok bool, title, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	mark := "#1F4BD8"
+	mark := "#0D28FF" // ARGUS Cobalt
 	if !ok {
-		mark = "#111110"
+		mark = "#0A0A0A"
 	}
 	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Argus</title><body style="font:15px/1.5 system-ui,sans-serif;background:#FBFBFA;color:#111110;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(17,17,16,.18);background:#fff;box-shadow:inset 3px 0 0 %s"><div style="font:500 11px monospace;letter-spacing:.12em;text-transform:uppercase;color:%s">Argus</div><h2 style="margin:8px 0 6px;font-weight:600">%s</h2><p style="margin:0;color:rgba(17,17,16,.6)">%s</p></div></body>`,
+	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Argus</title><body style="font:15px/1.5 system-ui,sans-serif;background:#F6F7F9;color:#0A0A0A;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(166,171,179,.6);border-radius:16px;background:#fff;box-shadow:inset 3px 0 0 %s"><div style="font:500 11px monospace;letter-spacing:.35em;text-transform:uppercase;color:%s">ARGUS</div><h2 style="margin:8px 0 6px;font-weight:600">%s</h2><p style="margin:0;color:rgba(10,10,10,.66)">%s</p></div></body>`,
 		mark, mark, esc(title), esc(msg))
 }

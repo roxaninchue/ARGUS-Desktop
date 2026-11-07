@@ -122,13 +122,13 @@ jobs:
           go install $WAILS
           V=$(cat VERSION)
           wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-X main.version=v$V"
-          mkdir -p dist pkg/usr/bin pkg/usr/share/applications pkg/usr/share/icons/hicolor/512x512/apps pkg/DEBIAN
+          mkdir -p dist pkg/usr/bin pkg/usr/share/applications pkg/usr/share/icons pkg/DEBIAN
           cp build/bin/Argus pkg/usr/bin/argus-desktop
           cp packaging/linux/argus.desktop pkg/usr/share/applications/
-          cp build/appicon.png pkg/usr/share/icons/hicolor/512x512/apps/argus.png
+          cp -r build/linux/hicolor pkg/usr/share/icons/
           printf 'Package: argus-desktop\nVersion: %s\nArchitecture: amd64\nMaintainer: Lackson Kapapa <kapapaluckson75@gmail.com>\nDepends: libgtk-3-0, libwebkit2gtk-4.1-0, libx11-6\nDescription: Argus assistant for your computer\n' "$V" > pkg/DEBIAN/control
           dpkg-deb --build --root-owner-group pkg dist/argus-desktop_${V}_amd64.deb
-          mkdir tarball && cp build/bin/Argus tarball/argus-desktop && cp packaging/linux/argus.desktop build/appicon.png tarball/
+          mkdir tarball && cp build/bin/Argus tarball/argus-desktop && cp -r packaging/linux/argus.desktop build/appicon.png build/linux/hicolor tarball/
           tar -czf dist/argus-desktop-v$V-linux-amd64.tar.gz -C tarball .
           cp build/bin/Argus argus-desktop-bin
           ls -l dist
@@ -158,7 +158,7 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel
           useradd -m b
           V=$(cat VERSION)
-          mkdir /tmp/pkg && cp packaging/arch/PKGBUILD packaging/linux/argus.desktop build/appicon.png /tmp/pkg/
+          mkdir /tmp/pkg && cp -r packaging/arch/PKGBUILD packaging/linux/argus.desktop build/appicon.png build/linux/hicolor /tmp/pkg/
           cp argus-desktop-bin /tmp/pkg/argus-desktop && chmod +x /tmp/pkg/argus-desktop
           chown -R b /tmp/pkg
           su b -c "cd /tmp/pkg && ARGUS_VERSION=$V makepkg -f --nodeps"

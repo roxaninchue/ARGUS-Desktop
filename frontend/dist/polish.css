@@ -45,7 +45,7 @@ body { position: relative; z-index: 0; }
 
 /* "Update available" pill (v0.19.3) */
 .updpill { gap: 6px; color: var(--ink); }
-.updpill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc, #ff7a1a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc, #ff7a1a) 25%, transparent); }
+.updpill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc, var(--accent)) 25%, transparent); }
 
 /* Show / hide eye on password fields (v0.19.7) */
 .pwbox { position: relative; display: block; flex: 1 1 auto; min-width: 0; }
