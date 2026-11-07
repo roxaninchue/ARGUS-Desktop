@@ -10,12 +10,12 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + (JSON.stringify(a) === JSON.stringify(b) ? "" : `\n     got ${JSON.stringify(a)}\n     want ${JSON.stringify(b)}`));
 
 // ---- the ranker on its own ----
-const names = ["landing-page-builder", "shell-sysadmin", "skill-creator", "slide-deck", "web-design-blaze-classic", "writing-tests"];
+const names = ["landing-page-builder", "shell-sysadmin", "skill-creator", "slide-deck", "web-design-argus-classic", "writing-tests"];
 const list = names.map(x => ({ name: x, desc: x === "slide-deck" ? "Make a presentation as slides" : "Something else", tags: x === "writing-tests" ? ["testing", "go"] : [] }));
 eq(F.rank(list, "sli").map(x => x.name), ["slide-deck"], "rank: 'sli' narrows to slide-deck (no loose fuzzy hits like shell-sysadmin)");
 eq(F.rank(list, "s").slice(0, 3).map(x => x.name), ["shell-sysadmin", "skill-creator", "slide-deck"], "rank: name prefixes first, in list order");
-eq(F.rank(list, "wdb").map(x => x.name), ["web-design-blaze-classic"], "rank: fuzzy word initials");
-eq(F.rank(list, "design").map(x => x.name), ["web-design-blaze-classic"], "rank: word-start substring");
+eq(F.rank(list, "wda").map(x => x.name), ["web-design-argus-classic"], "rank: fuzzy word initials");
+eq(F.rank(list, "design").map(x => x.name), ["web-design-argus-classic"], "rank: word-start substring");
 eq(F.rank(list, "testing").map(x => x.name), ["writing-tests"], "rank: tags");
 eq(F.rank(list, "presentation").map(x => x.name), ["slide-deck"], "rank: description last");
 const tiers = F.rank([{ name: "deck-slide" }, { name: "xsli" }, { name: "slim" }], "sli").map(x => x.name);
@@ -34,7 +34,7 @@ eq(F.hl("slide-<deck>", [0, 1, 2]), '<mark class="hit">sli</mark>de-&lt;deck&gt;
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -135,7 +135,7 @@ eq(F.hl("slide-<deck>", [0, 1, 2]), '<mark class="hit">sli</mark>de-&lt;deck&gt;
     eq(rows(), ["design/option-a.html"], "preview: Other shows the rest");
     tab("All").click(); await tick(30);
     eq(rows(), ["index.html", "design/option-a.html"], "preview: All shows every page");
-    w.dispatchEvent(new w.MessageEvent("message", { data: { blaze: "down" } })); await tick(30);
+    w.dispatchEvent(new w.MessageEvent("message", { data: { argus: "down" } })); await tick(30);
     ok(!pop(), "preview: a press inside the preview iframe collapses the picker");
     tgt.click(); await tick(60);
     d.querySelector(".dsplit, #dstage, body").dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await tick(30);

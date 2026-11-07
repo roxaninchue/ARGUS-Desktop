@@ -3,13 +3,13 @@ const S = require("../frontend/dist/steps.js");
 const sh = cmd => S.describe("run_shell", JSON.stringify({ command: cmd }));
 const cases = [
   // The bug report: a compound command reads as its main intent.
-  ["cat ~/Projects/blaze/package.json; echo ===; ls ~/Projects/blaze", "Reading package.json"],
+  ["cat ~/Projects/argus/package.json; echo ===; ls ~/Projects/argus", "Reading package.json"],
   ["cat README.md", "Reading README.md"],
   ["less /var/log/syslog", "Reading syslog"],
   ["head -n 50 src/app.go", "Reading app.go"],
   ["cat a.md && cat b.md", "Reading a.md and b.md"],
   ["ls -la", "Looking through the project folder"],
-  ["ls ~/Projects/blaze/frontend", "Looking through frontend"],
+  ["ls ~/Projects/argus/frontend", "Looking through frontend"],
   ["ls ~", "Looking through your home folder"],
   ["tree -L 2 src", "Looking through src"],
   ["find . -name '*.go' | head", "Looking for the .go files in the project folder"],
@@ -32,9 +32,9 @@ const cases = [
   ["python -m pytest -q tests/", "Running the tests"],
   ["CI=1 npx vitest run", "Running the tests"],
   ["npm run build 2>&1 | tail -30", "Building the project"],
-  ["GOOS=windows go build -o blaze.exe .", "Building the project"],
+  ["GOOS=windows go build -o argus.exe .", "Building the project"],
   ["make", "Building the project"],
-  ["docker build -t blaze .", "Building a Docker image"],
+  ["docker build -t argus .", "Building a Docker image"],
   ["curl -s https://api.github.com/repos/x/y | jq .stargazers_count", "Fetching api.github.com"],
   ["wget https://example.com/file.zip", "Downloading from example.com"],
   ["pnpm dev", "Starting the dev server"],
@@ -52,7 +52,7 @@ const cases = [
   ["docker compose up -d", "Starting the containers"],
   ["echo hello", "Running a command"],
   ["frobnicate --all", "Running a command"],
-  ["cd ~/Projects/blaze", "Opening blaze"],
+  ["cd ~/Projects/argus", "Opening argus"],
 ];
 const tools = [
   [["file_read", '{"path":"/home/luke/code/homeglow/src/index.html"}'], "Reading index.html"],
@@ -74,7 +74,7 @@ const tools = [
   [["run_shell", "not json"], "Running a command"],
 ];
 const status = [
-  ["Running: cat ~/Projects/blaze/package.json; echo ===; ls ~/", "Reading package.json"],
+  ["Running: cat ~/Projects/argus/package.json; echo ===; ls ~/", "Reading package.json"],
   ["git log --oneline", "Checking git history"],
   ["pip install requests", "Installing dependencies"],
   ["Searching: vite slow build", 'Searching the web for "vite slow build"'],

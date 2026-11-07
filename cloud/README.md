@@ -1,6 +1,6 @@
 # blaze-auth
 
-Blaze accounts and the one-click OAuth connector broker for Blaze Desktop, on
+Argus accounts and the one-click OAuth connector broker for Argus Desktop, on
 Cloudflare's **free** tier: one Worker and one KV namespace. No D1, no paid add-ons.
 
 - Live: `https://blaze-auth.blaze-app.workers.dev` (`GET /health` → `{"ok":true}`)
@@ -14,7 +14,7 @@ under a one-time code in KV for at most 2 minutes until the desktop redeems them
 ## How a one-click Connect works
 
 ```
-Blaze Desktop                       blaze-auth Worker                    Provider
+Argus Desktop                       blaze-auth Worker                    Provider
 -------------                       -----------------                    --------
 listen on 127.0.0.1:<random>/cb
 PKCE verifier + S256 challenge
@@ -33,9 +33,9 @@ store tokens in the OS keychain
 later: POST /oauth/google/refresh {refresh_token}   (the Worker adds the secret)
 ```
 
-Blaze-account sign-in with Google or GitHub is the same dance through
+Argus-account sign-in with Google or GitHub is the same dance through
 `/v1/auth/<provider>/start`; the state record says `flow:"login"`, so the **same
-callback URL** serves both. Redeeming a login code returns a Blaze session instead
+callback URL** serves both. Redeeming a login code returns an Argus session instead
 of provider tokens.
 
 ## Endpoints
@@ -114,7 +114,7 @@ and codes are single use; browser origins not in `ALLOWED_ORIGINS` can't POST.
 
 ### Model-key sync (`/v1/keys`, Worker 0.6.0)
 
-Blaze Desktop, Blaze CLI and Blaze Android keep model API keys (Gemini, Groq, OpenRouter,
+Argus Desktop, Argus CLI and Argus Android keep model API keys (Gemini, Groq, OpenRouter,
 Mistral, NVIDIA, …) in sync through the signed-in account. The apps encrypt
 `{"v":1,"keys":{"<provider>":{"k":[main, extras…],"t":<unix ms>}}}` with AES-256-GCM
 (`base64(nonce[12] ‖ ciphertext‖tag)`, AAD `blaze-keys-v1`) before upload and merge per
@@ -137,11 +137,11 @@ Limiting binding or add D1.
 
 ### Skill sync (`/v1/skills`, Worker 0.8.0)
 
-The user's own skills (the ones Blaze learned or they wrote, not the bundled library) follow the account.
+The user's own skills (the ones Argus learned or they wrote, not the bundled library) follow the account.
 Same revision and conflict rules as model keys, its own KV record `skills:<uid>`, and the same per-account
 blob key. Clients encrypt `gzip(json)` with AES-256-GCM, aad `blaze-skills-v1`:
 `{"v":1,"skills":{"<name>":{"t":<unix ms>,"files":{"SKILL.md":"…"}}}}`; empty `files` = deleted; per skill the newer `t` wins.
-Blaze Android syncs from v0.10.0. 0.8.0 also allows the GitHub `workflow` scope, so Blaze Android can push
+Argus Android syncs from v0.10.0. 0.8.0 also allows the GitHub `workflow` scope, so Argus Android can push
 the GitHub Actions file of a new app it builds.
 
 ## Deploy (exact steps)
@@ -189,9 +189,9 @@ npx wrangler secret put SLACK_CLIENT_SECRET
 ```
 
 Secrets apply immediately (no redeploy). `GET /v1/providers` then shows the provider
-as `true` and Blaze Desktop switches its row to one-click **Connect**.
+as `true` and Argus Desktop switches its row to one-click **Connect**.
 
-Google and GitHub client credentials also power "Sign in with Google/GitHub" for Blaze
+Google and GitHub client credentials also power "Sign in with Google/GitHub" for Argus
 accounts, through the same callback.
 
 ## Local development
@@ -202,4 +202,4 @@ npx wrangler dev            # http://127.0.0.1:8787, local KV
 ```
 
 Point the desktop at it with `"cloud_url": "http://127.0.0.1:8787"` in
-`~/.blaze/desktop/cloud.json`, or `BLAZE_CLOUD_URL=http://127.0.0.1:8787`.
+`~/.argus/desktop/cloud.json`, or `ARGUS_CLOUD_URL=http://127.0.0.1:8787`.

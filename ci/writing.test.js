@@ -15,7 +15,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -60,7 +60,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   d.querySelector(".wcard .wc-ok").click(); await tick(20);
   ok(ta.value === "Hi! [French] Dear team, pls send the report by friday. Thanks", "text that moved is still replaced in the right place");
   // 3. An error changes nothing and offers Try again.
-  w.__waResult = { error: "Blaze couldn't keep every link or placeholder in that text, so nothing was changed." };
+  w.__waResult = { error: "Argus couldn't keep every link or placeholder in that text, so nothing was changed." };
   const before = ta.value; ta.focus(); ta.setSelectionRange(4, 15); d.dispatchEvent(new w.MouseEvent("mouseup")); await tick(20);
   d.querySelector(".wbar .wb-rw").click(); await tick(10); d.querySelector(".wmenu button").click(); await tick(80);
   const c3 = d.querySelector(".wcard");
@@ -72,8 +72,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(!d.querySelector(".wcard") && ta.value === before, "a rejected request's late answer is ignored");
   // 5. From a reply: Accept copies the result for the user's document.
   await w.eval('sendText("draft", [], [])'); await tick(30);
-  w.fire("delta", "The quick brown fox jumps over the lazy dog."); w.fire("done", { route: "Blaze Cloud" }); await tick(30);
-  const bub = [...d.querySelectorAll(".msg.blaze .md")].find(b => /quick brown fox/.test(b.textContent));
+  w.fire("delta", "The quick brown fox jumps over the lazy dog."); w.fire("done", { route: "Argus Cloud" }); await tick(30);
+  const bub = [...d.querySelectorAll(".msg.argus .md")].find(b => /quick brown fox/.test(b.textContent));
   const rng = d.createRange(); rng.selectNodeContents(bub); const s = w.getSelection(); s.removeAllRanges(); s.addRange(rng);
   ta.blur(); d.dispatchEvent(new w.MouseEvent("mouseup")); await tick(20);
   ok(!!d.querySelector(".wbar"), "selection bar appears for text in a reply");

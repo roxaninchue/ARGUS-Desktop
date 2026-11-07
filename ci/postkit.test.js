@@ -16,7 +16,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -36,7 +36,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
 
   // 1. Listed in /views and as a command; opens.
-  ok(w.BlazeViews.find("postkit") && w.BlazeViews.find("postkit").name === "Post kit", "Post kit is in /views");
+  ok(w.ArgusViews.find("postkit") && w.ArgusViews.find("postkit").name === "Post kit", "Post kit is in /views");
   ok(w.eval('COMMANDS.some(c => c.name === "postkit")'), "/postkit command exists");
   w.eval('show("postkit")'); await tick(80);
   ok($("#view h1") && /Post kit/.test($("#view h1").textContent), "view opens with its title");
@@ -64,7 +64,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   $('.pk-card[data-id="x"] .pk-copy').click(); await tick();
   ok(copied && copied.startsWith("I gave my phone a week off"), "copy a caption");
   [...$$(".pk-acts .pk-copy")].find(b => b.textContent === "Copy JSON").click(); await tick();
-  ok(copied && JSON.parse(copied).schema === "blaze.postkit/1", "copy JSON gives a blaze.postkit/1 kit");
+  ok(copied && JSON.parse(copied).schema === "argus.postkit/1", "copy JSON gives an argus.postkit/1 kit");
   $(".pk-export").click(); await tick(40);
   ok(w.__pkExport && w.__pkExport.photo === "" && /Saved 2 files/.test($(".pk-saved").textContent), "export an idea kit");
 
@@ -80,7 +80,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(w.__pkExport.photo === "/home/luke/Pictures/market.jpg" && /Saved 6 files/.test($(".pk-saved").textContent), "export with photo saves crops too");
 
   // 4. Errors keep the form, and a stale answer is ignored.
-  w.__pkResult = { error: "Blaze couldn't reach the model right now. Try again in a moment." };
+  w.__pkResult = { error: "Argus couldn't reach the model right now. Try again in a moment." };
   $(".pk-make").click(); await tick(80);
   ok(/couldn't reach/.test($(".pk-err").textContent) && !$(".pk-kit"), "error shown, no kit");
   w.__pkResult = null;

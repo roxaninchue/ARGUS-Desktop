@@ -25,7 +25,7 @@
   ];
   const lib = { songs, videos, playlists: [{ id: "p1", name: "Road trip", keys: [songs[2].k, songs[3].k, songs[5].k], u: now }, { id: "p2", name: "Sunday", keys: [songs[7].k, songs[1].k], u: now }],
     liked: [songs[3].k, songs[4].k], recent: [songs[3].k, songs[0].k, songs[5].k, songs[2].k, songs[6].k], recent_videos: [videos[1].k],
-    positions: { [videos[1].k]: 640000, [videos[0].k]: 120000 }, folders: ["/home/luke/Music", "/home/luke/Videos", "/home/luke/Music/Blaze/Music"], scanning: false, last_scan: now,
+    positions: { [videos[1].k]: 640000, [videos[0].k]: 120000 }, folders: ["/home/luke/Music", "/home/luke/Videos", "/home/luke/Music/Argus/Music"], scanning: false, last_scan: now,
     prefs: { folders: [], eq: "Flat", crossfade_s: 0, intros: {}, finished: {} }, can_merge: true };
   const mixes = [
     { id: "mix:0", name: "Daily Mix 1", about: "Ana Mwale and more", keys: [songs[0].k, songs[1].k, songs[4].k, songs[6].k] },
@@ -45,7 +45,7 @@
   const dl = [
     { id: "d1", kind: "audio", title: "Tems - Me & U", ch: "Tems", q: "High \u00b7 AAC 130 kbps", st: "RUNNING", pct: 62, thumb: wide("#2b2d42", "#ef233c"), parts: [] },
     { id: "d2", kind: "audio", title: "Kabza De Small - Sponono", q: "High \u00b7 AAC 130 kbps", st: "QUEUED", pct: 0, thumb: wide("#06d6a0", "#118ab2"), parts: [] },
-    { id: "d3", kind: "audio", title: "Yo Maps - Finally", q: "High \u00b7 AAC 130 kbps", st: "DONE", pct: 100, thumb: wide("#ffb703", "#fb8500"), parts: [], out: "/home/luke/Music/Blaze/Music/Yo Maps - Finally.m4a" },
+    { id: "d3", kind: "audio", title: "Yo Maps - Finally", q: "High \u00b7 AAC 130 kbps", st: "DONE", pct: 100, thumb: wide("#ffb703", "#fb8500"), parts: [], out: "/home/luke/Music/Argus/Music/Yo Maps - Finally.m4a" },
     { id: "d4", kind: "video", title: "Cosmos Laundromat", q: "720p", st: "RUNNING", pct: 34, thumb: wide("#9d4edd", "#240046"), parts: [] },
   ];
   const M = {

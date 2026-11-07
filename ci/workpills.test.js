@@ -18,7 +18,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -54,7 +54,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   await tick(2100);
   const pill = () => [...d.querySelectorAll("#log .wpill")];
   ok(pill().length === 1 && /Reading sales\.csv/.test(pill()[0].textContent), "pill shows the step after 2 s: " + (pill()[0] || {}).textContent);
-  ok(pill()[0] && pill()[0].parentElement.classList.contains("blaze"), "pill sits under the pending Blaze reply");
+  ok(pill()[0] && pill()[0].parentElement.classList.contains("argus"), "pill sits under the pending Argus reply");
   ok(pill()[0] && pill()[0].parentElement.classList.contains("haspill"), "the live Working line drops its copy of the step while the pill shows");
   w.fire("tool_done", { id: "t1", result: "ok" });
   w.fire("tool", { id: "t2", name: "dispatch_specialist", args: '{"name":"data-analyst","brief":"Chart revenue by store from sales.csv. Files: sales.csv"}' }); await tick(20);
@@ -72,7 +72,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // 3. the reply starts streaming: the pill goes (the words are the progress); then the final lands
   w.fire("delta", "Here is your chart. Llama is a model family too."); await tick(10);
   ok(!d.querySelector("#log .wpill"), "pill hidden once the reply streams");
-  ok(!d.querySelector("#log .msg.blaze.haspill"), "the Working line gets its step text back when the pill goes");
+  ok(!d.querySelector("#log .msg.argus.haspill"), "the Working line gets its step text back when the pill goes");
   w.fire("done", { route: "Groq · llama-3.3-70b-versatile", note: "Cerebras didn't answer, so Groq did", provider: "groq", model: "llama-3.3-70b", seconds: 4.2 });
   await tick(30);
   ok(!d.querySelector("#log .wpill"), "pill removed when the reply lands");
@@ -88,26 +88,26 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     failures: [{ name: "Groq", message: "429 llama-3.3-70b" }, { name: "Cerebras", message: "quota" }] });
   await tick(30);
   ok(d.querySelector("#log .card.err") && !LEAK.test(chrome()), "error card and fallback lines clean: " + (chrome().match(LEAK) || [""])[0]);
-  ok(st().t === "Read", "a failed turn Blaze worked on stays Read");
+  ok(st().t === "Read", "a failed turn Argus worked on stays Read");
   // 5. offline classic turn stays at Sending
   await w.eval('sendText("hello?", [], [])'); await tick(20);
-  w.fire("error", { message: "Blaze can't reach Blaze Cloud. Check your internet connection.", kind: "model" }); await tick(20);
+  w.fire("error", { message: "Argus can't reach Argus Cloud. Check your internet connection.", kind: "model" }); await tick(20);
   ok(st().t === "Sending" && st().el.classList.contains("offline"), "offline: stays Sending");
   // 6. a background run: the pill moves under the ack bubble and goes when the final lands
   await w.eval('sendText("create notes.txt", [], [])'); await tick(20);
   w.fire("run_event", { type: "message_sending", client_msg_id: "c9", attempt: 1 });
   w.fire("run_event", { type: "message_received", client_msg_id: "c9", run_id: "run_9" });
   w.fire("run_event", { type: "message_read", client_msg_id: "c9", run_id: "run_9" });
-  w.fire("delta", "Got it, creating notes.txt. I'll confirm when it's done."); w.fire("done", { ack: true, route: "Blaze Cloud" }); await tick(20);
+  w.fire("delta", "Got it, creating notes.txt. I'll confirm when it's done."); w.fire("done", { ack: true, route: "Argus Cloud" }); await tick(20);
   w.fire("run_event", { type: "step", run_id: "run_9", client_msg_id: "c9", text: "Writing notes.txt" }); await tick(2100);
-  const ack = d.querySelector("#log .msg.blaze.ack");
+  const ack = d.querySelector("#log .msg.argus.ack");
   ok(ack && ack.querySelector(".wpill") && /Writing notes\.txt/.test(ack.querySelector(".wpill").textContent), "background run: pill under its ack bubble");
-  w.fire("blaze_msg", { conv: w.eval("convId"), run_id: "run_9", kind: "done", text: "Done ✓ Created notes.txt" }); await tick(20);
+  w.fire("argus_msg", { conv: w.eval("convId"), run_id: "run_9", kind: "done", text: "Done ✓ Created notes.txt" }); await tick(20);
   ok(!d.querySelector("#log .wpill"), "background pill gone when the final lands");
   // 7. developer flag shows names again
-  w.localStorage.setItem("blaze.dev", "1");
+  w.localStorage.setItem("argus.dev", "1");
   ok(w.PRIVACY.route("Groq · llama") === "Groq · llama", "developer flag lets names through");
-  w.localStorage.removeItem("blaze.dev");
+  w.localStorage.removeItem("argus.dev");
   // 8. About: maker Blazeinchue, version
   if (typeof w.show === "function") { w.show("settings", "about"); await tick(150); }
   const about = d.querySelector(".about");

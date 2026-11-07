@@ -1,4 +1,4 @@
-// blaze-auth: Blaze accounts + the one-click OAuth connector broker.
+// blaze-auth: Argus accounts + the one-click OAuth connector broker.
 // Cloudflare Workers + one KV namespace, free tier. See ../README.md.
 
 import {
@@ -230,7 +230,7 @@ async function signup(req: Request, env: Env): Promise<Response> {
     throw new HttpError(409, "email_taken");
   }
   const u = await createUser(env, { email, name, passwordHash: await hashPassword(b.password, iterations(env)), verified: false });
-  const token = await createSession(env, u, cleanName(b.client) || "Blaze");
+  const token = await createSession(env, u, cleanName(b.client) || "Argus");
   return json({ token, user: publicUser(u) }, 201);
 }
 
@@ -290,7 +290,7 @@ async function start(req: Request, env: Env, pid: string, flow: "login" | "conne
 }
 
 function page(title: string, msg: string, status = 400): Response {
-  return html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Blaze</title><body style="font:15px/1.5 system-ui,sans-serif;background:#FBFBFA;color:#111110;display:grid;place-items:center;min-height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(17,17,16,.18);background:#fff;box-shadow:inset 3px 0 0 #111110"><div style="font:500 11px monospace;letter-spacing:.12em;text-transform:uppercase">Blaze</div><h2 style="margin:8px 0 6px;font-weight:600">${esc(title)}</h2><p style="margin:0;color:rgba(17,17,16,.6)">${esc(msg)}</p></div></body>`, status);
+  return html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Argus</title><body style="font:15px/1.5 system-ui,sans-serif;background:#FBFBFA;color:#111110;display:grid;place-items:center;min-height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(17,17,16,.18);background:#fff;box-shadow:inset 3px 0 0 #111110"><div style="font:500 11px monospace;letter-spacing:.12em;text-transform:uppercase">Argus</div><h2 style="margin:8px 0 6px;font-weight:600">${esc(title)}</h2><p style="margin:0;color:rgba(17,17,16,.6)">${esc(msg)}</p></div></body>`, status);
 }
 
 function back(rec: StateRecord, params: Record<string, string>): Response {
@@ -305,10 +305,10 @@ async function callback(req: Request, env: Env, pid: string): Promise<Response> 
   const p = provider(pid);
   const q = new URL(req.url).searchParams;
   const state = q.get("state") || "";
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(state)) return page("Sign-in didn't finish", "This link is missing its sign-in state. Start again from Blaze.");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(state)) return page("Sign-in didn't finish", "This link is missing its sign-in state. Start again from Argus.");
   const key = `oauthstate:${state}`;
   const rec = await env.KV.get<StateRecord>(key, "json");
-  if (!rec || rec.provider !== p.id || rec.exp < now()) return page("Sign-in expired", "That sign-in link was already used or took too long. Start again from Blaze.");
+  if (!rec || rec.provider !== p.id || rec.exp < now()) return page("Sign-in expired", "That sign-in link was already used or took too long. Start again from Argus.");
   await env.KV.delete(key); // single use
   if (rec.flow === "web") return webCallback(env, p.id, rec, q);
   const perr = q.get("error");
@@ -442,6 +442,6 @@ async function webRedeem(req: Request, env: Env): Promise<Response> {
   await env.KV.delete(key); // single use
   const u = await getUser(env, rec.uid);
   if (!u) throw new HttpError(400, "invalid_code");
-  const token = await signInOrMfa(env, u, b.client, "Blaze web");
+  const token = await signInOrMfa(env, u, b.client, "Argus web");
   return json({ token, user: publicUser(u) });
 }

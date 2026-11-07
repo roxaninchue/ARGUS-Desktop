@@ -89,7 +89,7 @@ afterEach(() => {
 
 
 const withMail = () => { env.GATEWAY = gateway(); env.INTERNAL_TOKEN = TOKEN; };
-const codeOf = (i: number) => /Your Blaze code is (\d{6})/.exec(mails[i]!.body.text)![1]!;
+const codeOf = (i: number) => /Your Argus code is (\d{6})/.exec(mails[i]!.body.text)![1]!;
 
 describe("0.9.1 emailed codes", () => {
   it("turns on emailed codes, then sign-in needs the emailed code", async () => {
@@ -107,7 +107,7 @@ describe("0.9.1 emailed codes", () => {
     expect((await call("POST", "/v1/auth/2fa/verify", { mfa_token: m.mfa_token, code: "123456" })).status).toBe(401);
     r = await call("POST", "/v1/auth/2fa/email", { mfa_token: m.mfa_token });
     expect(await j(r)).toMatchObject({ ok: true, sends_left: 2 });
-    expect(mails[1]!.body.subject).toMatch(/^Your Blaze sign-in code: \d{6}$/);
+    expect(mails[1]!.body.subject).toMatch(/^Your Argus sign-in code: \d{6}$/);
     r = await call("POST", "/v1/auth/2fa/verify", { mfa_token: m.mfa_token, code: codeOf(1) });
     expect(r.status).toBe(200);
     expect((await j(r)).token).toBeTruthy();

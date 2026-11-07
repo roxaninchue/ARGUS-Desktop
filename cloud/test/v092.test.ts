@@ -92,7 +92,7 @@ afterEach(() => {
 describe("0.9.2 device sign-in", () => {
   it("start -> pending -> approve -> one session, single use", async () => {
     const s = await signup("luke@example.com");
-    let r = await call("POST", "/v1/auth/device/start", { client: "Blaze CLI" });
+    let r = await call("POST", "/v1/auth/device/start", { client: "Argus CLI" });
     const d = await j(r);
     expect(d.device_code.length).toBeGreaterThanOrEqual(32);
     expect(d.user_code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
@@ -102,12 +102,12 @@ describe("0.9.2 device sign-in", () => {
     expect(r.status).toBe(400); expect((await j(r)).error).toBe("authorization_pending");
     r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code });
     expect((await j(r)).error).toBe("slow_down");
-    expect(await j(await call("GET", "/v1/auth/device/info?code=" + d.user_code.toLowerCase().replace("-", "")))).toMatchObject({ client: "Blaze CLI" });
+    expect(await j(await call("GET", "/v1/auth/device/info?code=" + d.user_code.toLowerCase().replace("-", "")))).toMatchObject({ client: "Argus CLI" });
     expect((await call("POST", "/v1/auth/device/approve", { user_code: d.user_code })).status).toBe(401);
     expect(await j(await call("POST", "/v1/auth/device/approve", { user_code: d.user_code }, auth(s.token)))).toMatchObject({ ok: true });
     expect((await call("POST", "/v1/auth/device/approve", { user_code: d.user_code }, auth(s.token))).status).toBe(400); // single use
     vi.useFakeTimers(); vi.setSystemTime(Date.now() + 6000);
-    r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code, client: "Blaze CLI" });
+    r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code, client: "Argus CLI" });
     expect(r.status).toBe(200);
     const ok = await j(r);
     expect(ok.user.email).toBe("luke@example.com");
@@ -146,7 +146,7 @@ describe("0.9.7 device sign-in on the Durable Object", () => {
   beforeEach(() => { (env as any).DEVICE = fakeDO(); });
   it("start -> pending -> approve -> one session at once; 1 s interval; slow_down only under 0.9 s; KV untouched", async () => {
     const s = await signup("leia@example.com");
-    const d = await j(await call("POST", "/v1/auth/device/start", { client: "Blaze CLI" }));
+    const d = await j(await call("POST", "/v1/auth/device/start", { client: "Argus CLI" }));
     expect(d).toMatchObject({ interval: 1, expires_in: 600, long_poll: 25 });
     expect(kv.keys("device:").length + kv.keys("devuser:").length).toBe(0);
     let r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code });
@@ -156,11 +156,11 @@ describe("0.9.7 device sign-in on the Durable Object", () => {
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.now() + 1000);
     r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code });
     expect((await j(r)).error).toBe("authorization_pending");
-    expect(await j(await call("GET", "/v1/auth/device/info?code=" + d.user_code))).toMatchObject({ client: "Blaze CLI" });
+    expect(await j(await call("GET", "/v1/auth/device/info?code=" + d.user_code))).toMatchObject({ client: "Argus CLI" });
     expect(await j(await call("POST", "/v1/auth/device/approve", { user_code: d.user_code }, auth(s.token)))).toMatchObject({ ok: true });
     expect((await call("POST", "/v1/auth/device/approve", { user_code: d.user_code }, auth(s.token))).status).toBe(400);
     vi.setSystemTime(Date.now() + 1000);
-    r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code, client: "Blaze CLI" });
+    r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code, client: "Argus CLI" });
     expect(r.status).toBe(200);
     const ok = await j(r);
     expect(ok.user.email).toBe("leia@example.com");
@@ -170,7 +170,7 @@ describe("0.9.7 device sign-in on the Durable Object", () => {
   });
   it("long-poll {wait} returns the session the moment it is approved", async () => {
     const s = await signup("han@example.com");
-    const d = await j(await call("POST", "/v1/auth/device/start", { client: "Blaze CLI" }));
+    const d = await j(await call("POST", "/v1/auth/device/start", { client: "Argus CLI" }));
     const t0 = Date.now();
     const p = call("POST", "/v1/auth/device/poll", { device_code: d.device_code, wait: 20 });
     await new Promise(res => setTimeout(res, 150));

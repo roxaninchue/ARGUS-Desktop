@@ -21,7 +21,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -40,9 +40,9 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const B = w.Bubbles, MD = w.MD;
   // ---- pure helpers ----
   const T0 = new Date(2026, 9, 14, 14, 2).getTime();
-  ok(JSON.stringify(B.positions(["me", "me", "me", "blaze", "me"], [T0, T0 + 1000, T0 + 2000, T0 + 3000, T0 + 4000])) === JSON.stringify(["first", "mid", "last", "single", "single"]), "grouping: a run from one side is first/mid/last");
+  ok(JSON.stringify(B.positions(["me", "me", "me", "argus", "me"], [T0, T0 + 1000, T0 + 2000, T0 + 3000, T0 + 4000])) === JSON.stringify(["first", "mid", "last", "single", "single"]), "grouping: a run from one side is first/mid/last");
   ok(JSON.stringify(B.positions(["me", "me"], [T0, T0 + 11 * 60000])) === JSON.stringify(["single", "single"]), "grouping: a 10-minute pause starts a new group");
-  ok(JSON.stringify(B.positions(["blaze", null, "blaze"], [0, 0, 0])) === JSON.stringify(["single", "", "single"]), "grouping: anything else in the thread breaks a group");
+  ok(JSON.stringify(B.positions(["argus", null, "argus"], [0, 0, 0])) === JSON.stringify(["single", "", "single"]), "grouping: anything else in the thread breaks a group");
   ok(B.time(T0, T0 + 60000) === "14:02" && B.time(T0, T0 + 864e5) === "Yesterday 14:02" && /^\w{3} 14:02$/.test(B.time(T0, T0 + 3 * 864e5)) && B.time(T0, T0 + 30 * 864e5) === "14 Oct 14:02" && B.time(0) === "", "time: 14:02 · Yesterday · weekday · date · unknown");
   const fu = MD.splitFollowups("Done.\n\n<<follow-ups: Open a PR | Run the tests | Show the diff>>", true);
   ok(fu.text === "Done." && fu.followups.length === 3 && fu.followups[0] === "Open a PR", "follow-ups: parsed and cut from the text");
@@ -71,7 +71,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const A = w.go.main.App, sw = A.SendWith; A.SendWith = async () => "ok";
   await w.eval('sendText("Why is the build slow?", [], [])'); await tick(30);
   const ib = d.querySelector(".inbox"), send = d.querySelector("#send");
-  ok(ib.classList.contains("busy") && send.dataset.stop === "true", "composer: a stop square while Blaze works");
+  ok(ib.classList.contains("busy") && send.dataset.stop === "true", "composer: a stop square while Argus works");
   w.fire("tool", { id: "t1", name: "file_read", args: '{"path":"vite.config.ts"}' }); w.fire("tool_done", { id: "t1", result: "ok" });
   w.fire("delta", "Source maps. Fixed.\n\n<<follow-ups: Commit it | Run the tests>>"); w.fire("done", { route: "Groq · x", seconds: 3 }); await tick(40);
   const col = d.querySelector("#log .col");
@@ -79,8 +79,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const users = [...col.querySelectorAll(":scope > .msg.user")];
   ok(users[0].classList.contains("g-single") && users[1].classList.contains("g-first") && users[2].classList.contains("g-last"), "thread: quick messages from you group, with their own corners");
   ok(!users[1].querySelector(".gm") && !!users[2].querySelector(".gm .gt"), "thread: one timestamp closes the group");
-  const bl = col.querySelector(".msg.blaze");
-  ok(bl.classList.contains("newest") && bl.querySelectorAll(".gm .ga").length === 3 && /Copy.*Quote.*Retry/.test(bl.querySelector(".gm").textContent), "thread: Blaze's group ends with Copy · Quote · Retry");
+  const bl = col.querySelector(".msg.argus");
+  ok(bl.classList.contains("newest") && bl.querySelectorAll(".gm .ga").length === 3 && /Copy.*Quote.*Retry/.test(bl.querySelector(".gm").textContent), "thread: Argus's group ends with Copy · Quote · Retry");
   ok(bl.querySelectorAll(".fups .fup").length === 2 && !/follow-ups/.test(bl.querySelector(".md").textContent), "follow-ups: pills under the newest answer, marker hidden");
   bl.querySelector('.gm .ga[data-a="quote"]').click(); await tick(20);
   ok(/^> Source maps\. Fixed\./.test(d.querySelector("#input").value), "thread: Quote puts the answer in the composer");

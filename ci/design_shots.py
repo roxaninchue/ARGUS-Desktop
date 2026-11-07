@@ -69,16 +69,16 @@ def run(out, themes=("light", "dark"), errs=None):
               fire('done', {route: 'Google Gemini · gemini-3.8-flash', seconds: 12.2});
               const col = document.querySelector('#log .col');
               col.append(userMsg('Nice. Commit it')); col.append(userMsg('and push it to a new branch'));
-              current = blazeMsg(); col.append(current.el); setBusy(true);
+              current = argusMsg(); col.append(current.el); setBusy(true);
               fire('delta', 'Committed as `perf: hidden source maps` and pushed to **perf/sourcemaps**.\\n\\n<<follow-ups: Open a pull request | Run the tests | Show the diff>>');
               fire('done', {route: 'Google Gemini · gemini-3.8-flash', seconds: 3.1});
             })()"""); pg.wait_for_timeout(900)
             pg.screenshot(path=str(out / f"design-messaging-{theme}.png"))
             if pg.evaluate("document.querySelectorAll('.msg.user.g-first, .msg.user.g-last').length") < 2:
                 errs.append("two quick user messages should group")
-            if not pg.evaluate("!!document.querySelector('.msg.blaze.newest .fups .fup')"):
+            if not pg.evaluate("!!document.querySelector('.msg.argus.newest .fups .fup')"):
                 errs.append("follow-up pills missing")
-            if not pg.evaluate("!!document.querySelector('.msg.blaze .gm .ga[data-a=retry]')"):
+            if not pg.evaluate("!!document.querySelector('.msg.argus .gm .ga[data-a=retry]')"):
                 errs.append("group meta (Copy · Quote · Retry) missing")
             # composer: typing → send arrow; working → stop square
             pg.evaluate("document.querySelector('#input').value = 'Draft the release notes for v0.17.1'; document.querySelector('#input').dispatchEvent(new Event('input'))"); pg.wait_for_timeout(200)

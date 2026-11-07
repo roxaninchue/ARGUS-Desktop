@@ -1,4 +1,4 @@
-// The OAuth providers the broker knows. One callback per provider, shared by Blaze
+// The OAuth providers the broker knows. One callback per provider, shared by Argus
 // account sign-in and connector linking: <BASE_URL>/oauth/<provider>/callback.
 
 import { Env, HttpError } from "./util";
@@ -17,7 +17,7 @@ export interface Provider {
   allowed: string[];
   /** Asked for when the desktop sends none. */
   defaults: string[];
-  /** Scopes for "Sign in with ..." (only google and github sign in to Blaze). */
+  /** Scopes for "Sign in with ..." (only google and github sign in to Argus). */
   login?: string[];
   authParams?: Record<string, string>;
   /** How the client authenticates at the token endpoint. */
@@ -172,7 +172,7 @@ function clean(t: Record<string, any>): Tokens {
   return out as Tokens;
 }
 
-/** The signed-in person, for Blaze account sign-in. */
+/** The signed-in person, for Argus account sign-in. */
 export interface Profile {
   subject: string;
   email: string | null;

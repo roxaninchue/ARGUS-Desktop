@@ -135,7 +135,7 @@ describe("web sign-in: GET /v1/auth/{google|github}/web + POST /v1/auth/web/rede
     expect(back.origin + back.pathname + back.search).toBe(SITE + "/account?x=1");
     const code = frag(back, "bz_oauth") as string;
     expect(code).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    let r = await call("POST", "/v1/auth/web/redeem", { code, client: "Blaze web" }, { Origin: SITE });
+    let r = await call("POST", "/v1/auth/web/redeem", { code, client: "Argus web" }, { Origin: SITE });
     expect(r.status).toBe(200);
     expect(r.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
     const s = await j(r);
@@ -181,8 +181,8 @@ describe("password: forgot / reset / set", () => {
     expect(mails.length).toBe(1);
     expect(mails[0]!.url).toBe("https://gateway/internal/mail");
     expect(mails[0]!.token).toBe(TOKEN);
-    expect(mails[0]!.body).toMatchObject({ to: "luke@example.com", subject: "Set a new password for your Blaze account" });
-    expect(mails[0]!.body.text).toContain("Set a new password for your Blaze account");
+    expect(mails[0]!.body).toMatchObject({ to: "luke@example.com", subject: "Set a new password for your Argus account" });
+    expect(mails[0]!.body.text).toContain("Set a new password for your Argus account");
     expect(mails[0]!.body.text).toContain("If you signed up with Google or GitHub, this lets you add a password");
     expect(mails[0]!.body.text).toMatch(/https:\/\/blazeinchue\.netlify\.app\/\?reset=[A-Za-z0-9_-]{40,}#reset/);
     await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com", return: "https://evil.example/" });
@@ -266,7 +266,7 @@ describe("two-factor (TOTP)", () => {
     expect((await call("POST", "/v1/auth/2fa/setup")).status).toBe(401);
     const st = await j(await call("POST", "/v1/auth/2fa/setup", {}, auth(s.token)));
     expect(st.secret).toMatch(/^[A-Z2-7]{32}$/);
-    expect(st.otpauth_uri).toBe(`otpauth://totp/Blaze:luke%40example.com?secret=${st.secret}&issuer=Blaze`);
+    expect(st.otpauth_uri).toBe(`otpauth://totp/Argus:luke%40example.com?secret=${st.secret}&issuer=Argus`);
     expect((await call("POST", "/v1/auth/2fa/enable", { code: "000000" }, auth(s.token))).status).toBe(400);
     const en = await j(await call("POST", "/v1/auth/2fa/enable", { code: await totpAt(st.secret, timeStep()) }, auth(s.token)));
     expect(en.recovery_codes).toHaveLength(10);

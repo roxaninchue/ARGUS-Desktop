@@ -14,7 +14,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -42,8 +42,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // What happened: a reply, then its trace.
   w.eval('show("work")'); await tick(100);
   await w.eval('sendText("hello", [], [])'); await tick(40);
-  w.fire("delta", "Hi there"); w.fire("done", { route: "Blaze Cloud", seconds: 1.2 }); await tick(30);
-  w.fire("trace", { turn: "tabc123", seconds: 1.2, ttft_ms: 640, steps: [{ n: 1, route: "Blaze Cloud", seconds: 1.2, ttft_ms: 640, finish: "stop", tokens_in: 900, tokens_out: 12, tools_offered: 20, messages: 3 }], attempts: [{ provider: "groq", model: "llama-3.3-70b", status: 200, ttfb_ms: 410, seconds: 1.1 }], tools: [{ step: 1, name: "read_file", seconds: 0.05 }, { step: 1, name: "web_fetch", seconds: 2.1, error: "Error: timed out" }] });
+  w.fire("delta", "Hi there"); w.fire("done", { route: "Argus Cloud", seconds: 1.2 }); await tick(30);
+  w.fire("trace", { turn: "tabc123", seconds: 1.2, ttft_ms: 640, steps: [{ n: 1, route: "Argus Cloud", seconds: 1.2, ttft_ms: 640, finish: "stop", tokens_in: 900, tokens_out: 12, tools_offered: 20, messages: 3 }], attempts: [{ provider: "groq", model: "llama-3.3-70b", status: 200, ttfb_ms: 410, seconds: 1.1 }], tools: [{ step: 1, name: "read_file", seconds: 0.05 }, { step: 1, name: "web_fetch", seconds: 2.1, error: "Error: timed out" }] });
   await tick(30);
   const btn = [...d.querySelectorAll(".wh-btn")].pop();
   ok(!!btn, "reply has a What happened button");

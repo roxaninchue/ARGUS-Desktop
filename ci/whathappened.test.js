@@ -17,7 +17,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -43,8 +43,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // What happened: a finished reply gets the button; the trace fills the panel.
   if (typeof w.show === "function") { w.show("work"); await tick(80); }
   await w.eval('sendText("hi", [], [])'); await tick(40);
-  w.fire("delta", "Hello"); w.fire("done", { route: "Blaze Cloud", seconds: 1.4 }); await tick(30);
-  w.fire("trace", { turn: "t0123abcd", seconds: 1.4, ttft_ms: 640, steps: [{ n: 1, route: "Blaze Cloud", seconds: 1.4, ttft_ms: 640, tokens_in: 900, tokens_out: 12, finish: "stop", tools_offered: 30, messages: 3 }],
+  w.fire("delta", "Hello"); w.fire("done", { route: "Argus Cloud", seconds: 1.4 }); await tick(30);
+  w.fire("trace", { turn: "t0123abcd", seconds: 1.4, ttft_ms: 640, steps: [{ n: 1, route: "Argus Cloud", seconds: 1.4, ttft_ms: 640, tokens_in: 900, tokens_out: 12, finish: "stop", tools_offered: 30, messages: 3 }],
     attempts: [{ provider: "groq", model: "llama-3.3-70b", status: 200, ttfb_ms: 310, seconds: 1.3, hedged: true, request_id: "req_9f2", server_ttft_ms: 420, client_ttft_ms: 610, lane: "fast", tools_dropped: true, server_timing: "gateway;dur=12, upstream;dur=300" }, { provider: "gemini", status: 429, seconds: 0.2, error: "rate limited" }],
     tools: [{ step: 1, name: "read_file", seconds: 0.05 }, { step: 1, name: "run", seconds: 2.1, error: "Error: exit 1" }] });
   await tick(30);
@@ -54,8 +54,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const pan = d.querySelector(".wh-pan"), t = pan ? pan.textContent : "";
   ok(pan && !pan.hidden, "panel opens");
   ok(/t0123abcd/.test(t) && /640 ms/.test(t), "request ID and first-word time shown");
-  ok(/429/.test(t) && /hedged/.test(t) && /rate limited/.test(t), "every Blaze Cloud attempt with status and notes");
-  ok(!/groq|llama|gemini/i.test(t) && /Blaze Cloud/.test(t), "0.19.16: no provider or model in What happened");
+  ok(/429/.test(t) && /hedged/.test(t) && /rate limited/.test(t), "every Argus Cloud attempt with status and notes");
+  ok(!/groq|llama|gemini/i.test(t) && /Argus Cloud/.test(t), "0.19.16: no provider or model in What happened");
   ok(/read_file/.test(t) && /Error: exit 1/.test(t), "tools with timings and errors");
   ok(/req_9f2/.test(t) && /gateway TTFT 420 ms/.test(t) && /fast lane/.test(t) && /tools dropped/.test(t) && /upstream;dur=300/.test(t), "gateway 0.6.9 timings: request ID, TTFT, lane, tools dropped, Server-Timing");
   ok(/p50 640 ms/.test(t), "session p50/p95 of time to first word");

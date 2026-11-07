@@ -86,18 +86,18 @@ m = R.message();
 m.apply("thinking"); eq(m.state, "sending", "classic: getting ready is still Sending (it happens offline too)");
 m.apply("delta", "Hi"); eq(m.state, "read", "classic: first words -> Read");
 m = R.message(); m.apply("thinking");
-m.apply("error", { message: "Blaze can't reach Blaze Cloud. Check your internet connection." });
+m.apply("error", { message: "Argus can't reach Argus Cloud. Check your internet connection." });
 ok(m.state === "sending" && m.offline, "classic offline after thinking: stays Sending");
 m = R.message();
-m.apply("error", { message: "Blaze can't reach Blaze Cloud. Check your connection." });
+m.apply("error", { message: "Argus can't reach Argus Cloud. Check your connection." });
 ok(m.state === "sending" && m.offline, "classic: network error stays Sending");
 m = R.message(); m.apply("done", {}); eq(m.state, "read", "a reply always means Read");
 
 // privacy helpers
 ok(P.leaks("Groq didn't answer, so Cerebras did") && P.note("Groq didn't answer, so Cerebras did") === "", "fallback notice dropped");
 ok(!LEAK.test(P.scrub("SambaNova 429: Meta-Llama-3.3-70B-Instruct is busy")), "error line scrubbed");
-ok(P.route("Groq · llama-3.3-70b") === "Blaze" && P.route("Blaze Cloud") === "Blaze Cloud", "route label");
+ok(P.route("Groq · llama-3.3-70b") === "Argus" && P.route("Argus Cloud") === "Argus Cloud", "route label");
 ok(!P.leaks("Sign in to Google again") && !P.leaks("nimble glimpse"), "no false positives");
-global.BLAZE_DEV = undefined;
+global.ARGUS_DEV = undefined;
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

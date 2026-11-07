@@ -49,7 +49,7 @@ function site(env: Env): string {
 export async function deviceStart(req: Request, env: Env): Promise<Response> {
   softLimit(`device:start:${clientIP(req)}`, 10, 600);
   const b = await readJSON(req).catch(() => ({} as Record<string, unknown>));
-  const client = cleanName(b.client) || "Blaze CLI";
+  const client = cleanName(b.client) || "Argus CLI";
   const device_code = "dev_" + randomToken(32);
   if (env.DEVICE) {
     const key = `device:${await sha256(device_code)}`;

@@ -30,7 +30,7 @@ describe("0.9.5 app redirect", () => {
     const u = new URL(m[1]!.replace(/&amp;/g, "&"));
     expect(u.searchParams.get("state")).toBe(STATE);
     const code = u.searchParams.get("code")!; expect(code.length).toBeGreaterThan(20);
-    expect(html).toContain("Open Blaze"); expect(html).toContain("location.href=");
+    expect(html).toContain("Open Argus"); expect(html).toContain("location.href=");
     expect(cb.headers.get("Content-Security-Policy")).toMatch(/script-src 'nonce-/);
     // error path also hands off
     const r2 = await start("blaze://auth/cb"); const st2 = new URL(r2.headers.get("Location")!).searchParams.get("state")!;

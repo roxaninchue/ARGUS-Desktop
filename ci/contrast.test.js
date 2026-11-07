@@ -43,7 +43,7 @@ ok(bubbleBg && bubbleFg, `found the user bubble rule (${bubbleBg} / ${bubbleFg})
 const chat = css("chat.css");
 const ruleOf = sel => { const m = chat.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}")); return m ? m[1] : ""; };
 const prop = (r, k) => ((r.match(new RegExp("(?:^|;)\\s*" + k + "\\s*:\\s*([^;]+)")) || [])[1] || "").trim();
-const pillRule = ruleOf(".msg.blaze > .wpill"), dstatRule = ruleOf(".msg.user > .dstat");
+const pillRule = ruleOf(".msg.argus > .wpill"), dstatRule = ruleOf(".msg.user > .dstat");
 const pillFg = prop(pillRule, "color"), pillBg = prop(pillRule, "background"), dstatFg = prop(dstatRule, "color");
 ok(/^var\(--/.test(pillFg) && /^var\(--/.test(pillBg) && /^var\(--/.test(dstatFg), `pill and status use theme variables (${pillFg} on ${pillBg}; ${dstatFg})`);
 
@@ -56,7 +56,7 @@ for (const [name, v] of Object.entries(themes)) {
   on(bubbleFg, bubbleBg, 4.5, "your chat bubble text");
   on("var(--ink)", "var(--ground)", 4.5, "headline text on the window");
   on("var(--body)", "var(--ground)", 4.5, "body text on the window");
-  on("var(--body)", "var(--bubble)", 4.5, "Blaze's reply text on its bubble");
+  on("var(--body)", "var(--bubble)", 4.5, "Argus's reply text on its bubble");
   on("var(--sub)", "var(--ground)", 4.5, "secondary text on the window");
   on("var(--on-accent)", "var(--accent)", 4.5, "button text on accent");
   on("var(--on-primary)", "var(--primary)", 4.5, "primary button text");
