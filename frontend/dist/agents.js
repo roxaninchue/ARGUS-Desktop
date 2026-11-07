@@ -72,7 +72,7 @@ const Agents = (() => {
     }
     const acts = $(".ag-acts", el); acts.innerHTML = "";
     if (st === "interrupted") {
-      const note = h("span", "ag-note", "Blaze closed while this agent was working.");
+      const note = h("span", "ag-note", (BrandName.NAME + " closed while this agent was working."));
       const res = h("button", "btn accent sm", `${icon("retry", "i sm")}<span>Resume</span>`); res.onclick = () => API().AgentResume(v.handle);
       const dis = h("button", "btn line sm", "Discard"); dis.onclick = async () => { await API().AgentDiscard(v.handle); remove(v.handle); };
       acts.append(note, h("span", "grow"), res, dis);

@@ -30,7 +30,7 @@ textarea.field, .field.brief, .pcustom { border-radius: var(--r-sm); }
 .dot, .dotnew, .sq, .rdot, .ag-sq, .sp-mk, .mp-mark, .brdot, .sq2, .shandle .knob,
 .work .sq, .thinking .sq, .chat .sq, .waitline .sq, .toast .sq, .obsteps li .sq, #screenind .sq,
 .ntoast .sq, .nstat .sq, .learnmark .sq, .ltoast .sq, .dirnow .sq, .sl .sq, .recline .rdot,
-.acard .amk, .msg.blaze .who .mk, .step .st::before, .md ul li::before, .obtile .tick, .lg { border-radius: 50%; }
+.acard .amk, .msg.argus .who .mk, .step .st::before, .md ul li::before, .obtile .tick, .lg { border-radius: 50%; }
 
 /* ---------- menus, popovers, rows ---------- */
 .pop { border-radius: var(--r-md); overflow: hidden; }
@@ -103,7 +103,7 @@ textarea.field, .field.brief, .pcustom { border-radius: var(--r-sm); }
 .dstrip { border-radius: var(--r-md) var(--r-md) 4px 4px; }
 .viewing { border-radius: var(--r-sm); margin: 6px 8px 0; border-bottom: 0; }
 .dstage { border-radius: var(--r-md); margin: 8px; }
-/* the BlazeRouter card's key/value list: a soft inset, not a bordered table */
+/* the ArgusRouter card's key/value list: a soft inset, not a bordered table */
 .brcard .kv { border: 0; border-radius: var(--r-sm); background: var(--sunk); padding: 12px 14px; gap: 8px 12px; }
 .brcard .kv > * { border-top: 0; padding: 0; }
 

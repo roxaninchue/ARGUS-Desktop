@@ -1,4 +1,4 @@
-// Small, safe Markdown renderer in Blaze's style (escapes all HTML first).
+// Small, safe Markdown renderer in Argus's style (escapes all HTML first).
 (function () {
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

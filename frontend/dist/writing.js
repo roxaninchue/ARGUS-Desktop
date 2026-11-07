@@ -19,7 +19,7 @@
     const s = window.getSelection && window.getSelection();
     if (!s || s.isCollapsed || !s.rangeCount) return null;
     const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
-    if (!node || !node.closest || !node.closest(".msg.blaze .md, .msg .bubble")) return null;
+    if (!node || !node.closest || !node.closest(".msg.argus .md, .msg .bubble")) return null;
     const text = String(s.toString());
     return text.trim().length > 1 ? { text, source: "reply" } : null;
   }
@@ -76,7 +76,7 @@
     card.querySelector(".wc-no").onclick = closeCard;
     document.body.append(card);
     let res;
-    try { res = await API().WriteAssist(s.text, mode, arg); } catch (e) { res = { error: "Blaze couldn't do that right now. Nothing was changed." }; }
+    try { res = await API().WriteAssist(s.text, mode, arg); } catch (e) { res = { error: (BrandName.NAME + " couldn't do that right now. Nothing was changed.") }; }
     if (id !== req || !card) return; // rejected or replaced meanwhile
     const nw = card.querySelector(".wc-new"); nw.classList.remove("wc-wait");
     const again = card.querySelector(".wc-again"); again.disabled = false; again.onclick = () => { sel = s; run(mode, arg); };

@@ -1,6 +1,6 @@
-// v0.19 topic-aware chat: a subtle "Topic · Pizza" chip above the composer. Blaze sends
+// v0.19 topic-aware chat: a subtle "Topic · Pizza" chip above the composer. Argus sends
 // the model only the active topic; the chip shows which one and lists the others.
-// Picking one starts the message with "Back to the <topic>: " so Blaze switches back.
+// Picking one starts the message with "Back to the <topic>: " so Argus switches back.
 // Self-mounting (no app.js edits): it finds #composer, follows the "topic" event, and
 // refreshes when a chat loads or a turn ends.
 (() => {
@@ -16,7 +16,7 @@
     if (!r) {
       r = document.createElement("div");
       r.className = "topicrow";
-      r.innerHTML = `<button class="topicchip" type="button" aria-haspopup="true" title="Blaze answers with this topic's context only"><span class="tk">Topic</span><span class="tt"></span><span class="tn"></span></button><div class="topicpop" role="menu" hidden></div>`;
+      r.innerHTML = `<button class="topicchip" type="button" aria-haspopup="true" title="${BrandName.NAME} answers with this topic's context only"><span class="tk">Topic</span><span class="tt"></span><span class="tn"></span></button><div class="topicpop" role="menu" hidden></div>`;
       wrap.insertBefore(r, wrap.querySelector(".inbox") || wrap.firstChild);
       r.querySelector(".topicchip").onclick = e => { e.stopPropagation(); toggle(!open); };
     }
@@ -59,7 +59,7 @@
   async function refresh() {
     try { if (api().ChatTopics) take(await api().ChatTopics()); else draw(); } catch (_) { draw(); /* older backend */ }
   }
-  window.BlazeTopics = { refresh, set: take };
+  window.ArgusTopics = { refresh, set: take };
 
   function hook() {
     const rt = window.runtime;

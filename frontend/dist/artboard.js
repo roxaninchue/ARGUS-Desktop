@@ -21,7 +21,7 @@
     ex.onclick = e => { e.stopPropagation(); exportPop(ex); };
     bar.insertBefore(ex, $("#dopen", bar));
     // A new design asked for in the chat ("make me a poster") can start here too.
-    window.BLAZE_NEW_DESIGN = (id, name) => startDesign(id, name);
+    window.ARGUS_NEW_DESIGN = (id, name) => startDesign(id, name);
   };
 
   async function newPop(anchor) {

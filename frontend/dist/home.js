@@ -1,4 +1,4 @@
-// v0.19 Home tab: Blaze Mobile's Home board on the desktop. A greeting, a quick ask, and the board:
+// v0.19 Home tab: Argus Mobile's Home board on the desktop. A greeting, a quick ask, and the board:
 // cards grouped into category stacks (weather, news, prices, sports, GitHub, schedule, deadlines, pick up
 // where you left off). Content comes from Go (internal/home, home_app.go); cards fetch lazily when they
 // are older than 50 minutes, at most 3 at a time. Links open in the system browser.
@@ -90,7 +90,7 @@ const Home = (() => {
 
   const hello = () => { const hr = new Date().getHours(); return hr >= 5 && hr < 12 ? "Good morning" : hr >= 12 && hr < 17 ? "Good afternoon" : "Good evening"; };
 
-  // The particle orb (Blaze's mark); a still frame with reduced motion (particleOrb handles it).
+  // The particle orb (Argus's mark); a still frame with reduced motion (particleOrb handles it).
   function orbEl(size) {
     const cv = h("canvas", "hmorb"), dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = cv.height = Math.round(size * dpr); cv.style.width = cv.style.height = size + "px";
@@ -107,11 +107,11 @@ const Home = (() => {
 
   // The big input: Enter sends, Shift+Enter is a new line. Sends to the one conversation.
   function askBox() {
-    const f = h("form", "hask hbig", `<textarea class="hinput" rows="2" placeholder="Ask Blaze to do something…" aria-label="Ask Blaze"></textarea>
-      <div class="hkbar"><button type="button" class="chip hfolder" title="The folder Blaze works in"><svg class="i sm" viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8h-13z"/></svg><span></span></button>
+    const f = h("form", "hask hbig", `<textarea class="hinput" rows="2" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Ask ${BrandName.NAME}"></textarea>
+      <div class="hkbar"><button type="button" class="chip hfolder" title="The folder ${BrandName.NAME} works in"><svg class="i sm" viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8h-13z"/></svg><span></span></button>
       <span class="grow"></span><span class="hkeys label weak">Enter to send</span><button class="btn accent sm hsend" type="submit" aria-label="Send">${icon("send", "i sm")}<span>Ask</span></button></div>`);
     const ta = $(".hinput", f), chip = $(".hfolder", f);
-    const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : "Pick the folder Blaze works in (optional)"; };
+    const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : ("Pick the folder " + BrandName.NAME + " works in (optional)"); };
     paintChip();
     chip.onclick = async () => { const d = await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } paintChip(); };
     const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px"; };
@@ -121,7 +121,7 @@ const Home = (() => {
       e.preventDefault(); const t = ta.value.trim(); if (!t || f.classList.contains("wait")) return;
       f.classList.add("wait");
       try { if (window.Perms) await Perms.gate("folder", t, $(".hpermslot", el)); } finally { f.classList.remove("wait"); }
-      paintChip(); askBlaze(t, false, true);
+      paintChip(); askArgus(t, false, true);
     };
     return f;
   }
@@ -136,7 +136,7 @@ const Home = (() => {
     const g = h("div", "hstarters");
     starters().forEach(([k, t]) => {
       const b = h("button", "hstarter", `<span class="label">${esc(k)}</span><span class="t">${esc(t)}</span>`);
-      b.onclick = () => askBlaze(t, false, true);
+      b.onclick = () => askArgus(t, false, true);
       g.append(b);
     });
     return g;
@@ -268,8 +268,8 @@ const Home = (() => {
     const row = h("div", "hactrow");
     const btn = (label, cls, fn) => { const b = h("button", "btn " + cls + " xs", esc(label)); b.onclick = e => { e.stopPropagation(); fn(); }; row.append(b); };
     if (a === "city") btn("Type a city", "line", () => inline(row, "e.g. Lusaka, Lima, Manila", "Show weather", async v => { await API().HomeSetCity(w.id, v); await reload([w.id]); }));
-    else if (a === "into") btn("Tell Blaze what you're into", "line", () => inline(row, "e.g. Arsenal, bitcoin, AI news, weather in Lusaka", "Add cards", async v => { const n = await API().HomeInto(v); await reload(); refresh(H.widgets.filter(x => due(x.id)).map(x => x.id)); toast(n ? `Added ${n} card${n === 1 ? "" : "s"}.` : "Nothing added."); }));
-    else if (a.startsWith("ask:")) btn("Ask Blaze", "line", () => askBlaze(a.slice(4)));
+    else if (a === "into") btn(("Tell " + BrandName.NAME + " what you're into"), "line", () => inline(row, "e.g. Arsenal, bitcoin, AI news, weather in Lusaka", "Add cards", async v => { const n = await API().HomeInto(v); await reload(); refresh(H.widgets.filter(x => due(x.id)).map(x => x.id)); toast(n ? `Added ${n} card${n === 1 ? "" : "s"}.` : "Nothing added."); }));
+    else if (a.startsWith("ask:")) btn(("Ask " + BrandName.NAME), "line", () => askArgus(a.slice(4)));
     return row;
   }
   function inline(row, ph, label, fn) {
@@ -300,7 +300,7 @@ const Home = (() => {
       $$("button", sz).forEach(b => b.onclick = async e => { e.stopPropagation(); closePop(); await API().HomeResize(w.id, b.dataset.s); reload(); });
       body.append(sz);
       if (w.type === "weather") row(icon("globe", "i sm"), "Change city", () => { const c = $(`.hcard[data-id="${CSS.escape(w.id)}"] .hbody`, el); if (c) { const r = actions(w, "city"); c.append(r); $("button", r).click(); } });
-      row(icon("sparks", "i sm"), "Ask Blaze to change it", () => askBlaze(`Change my Home card “${w.title}”: `, true));
+      row(icon("sparks", "i sm"), ("Ask " + BrandName.NAME + " to change it"), () => askArgus(`Change my Home card “${w.title}”: `, true));
       row(icon("trash", "i sm"), "Remove", async () => { await API().HomeRemove(w.id); if (st) H.open.delete(st.key); await reload(); toast(`Removed “${w.title}”.`); });
     }, { width: 260 });
   }
@@ -324,21 +324,21 @@ const Home = (() => {
     }, { width: 360 });
   }
 
-  // blaze: links open inside the app; web links in the system browser.
+  // argus: links open inside the app; web links in the system browser.
   async function openLink(u) {
     if (!u) return;
-    if (u.startsWith("blaze:chat:")) return Shell.go("chat");
-    if (u.startsWith("blaze:project:")) {
+    if (u.startsWith("argus:chat:")) return Shell.go("chat");
+    if (u.startsWith("argus:project:")) {
       const id = u.slice(14); leaveTurn(); const p = await API().OpenProject(id); convId = "";
       if (p && p.folder) { S.prefs.folder = p.folder; setFolder(p.folder); }
       S.project = p && p.id ? p : null; hero(); return show("project", id);
     }
-    if (u.startsWith("blaze:folder:")) { const f = u.slice(13); if (API().SetFolder) await API().SetFolder(f); S.prefs.folder = f; setFolder(f); return Shell.go("chat"); }
+    if (u.startsWith("argus:folder:")) { const f = u.slice(13); if (API().SetFolder) await API().SetFolder(f); S.prefs.folder = f; setFolder(f); return Shell.go("chat"); }
     if (/^https?:\/\//.test(u)) API().OpenURL(u);
   }
 
   // Questions from Home go to the one conversation, like mobile's "The answer is in Chat".
-  async function askBlaze(text, draft, fromHome) {
+  async function askArgus(text, draft, fromHome) {
     await Shell.go("chat");
     const i = $("#input"); if (!i) return;
     i.value = text; grow(); sendLabel();

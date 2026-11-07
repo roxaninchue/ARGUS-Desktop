@@ -1,15 +1,15 @@
-// v0.18.1 StreamOrb + duoShimmer, ported from Blaze Mobile (StreamOrb.kt OrbLayer, DuoGlow.kt duoShimmer).
-// While a reply streams, Blaze's glass drop leaves its halo (the halo stays on the reply's Blaze label) and rides
+// v0.18.1 StreamOrb + duoShimmer, ported from Argus Mobile (StreamOrb.kt OrbLayer, DuoGlow.kt duoShimmer).
+// While a reply streams, Argus's glass drop leaves its halo (the halo stays on the reply's Argus label) and rides
 // the end of the newest text line. When a code block, table, card or image appears it falls onto that block's top
 // edge (gravity ease, stretched while falling, squash + splash on landing), then follows the text below. When the
 // reply ends it glides home and the pair rests, dimmed, beside the newest reply only.
-// The newest words glow Blaze blue with an ice glint; on stream end one diagonal sweep crosses the reply and fades.
+// The newest words glow Argus blue with an ice glint; on stream end one diagonal sweep crosses the reply and fades.
 // Draw-only overlays: one drop canvas moved by transform, one shimmer canvas blended over the text. No layout
 // change, text stays selectable (pointer-events: none). Reduced motion: the drop just sits at the end and fades;
 // no fall, glow or sweep.
 (() => {
   const D = () => window.Duo;
-  const motion = () => !!(window.BlazeMotion ? window.BlazeMotion.enabled : true);
+  const motion = () => !!(window.ArgusMotion ? window.ArgusMotion.enabled : true);
   const R = 5.5;                    // drop radius in CSS px (desktop text is 14 px)
   const BOX = Math.ceil(R * 10);    // drop canvas side: room for glow, stretch and splash
   const GAP = 9;                    // between the last character and the drop's centre
@@ -68,7 +68,7 @@
     const host = s.turn.el.getBoundingClientRect(), r = mk.getBoundingClientRect();
     return { x: r.left - host.left + r.width / 2, y: r.top - host.top + r.height / 2 };
   }
-  const whoEmblem = el => el && el.querySelector(".who .mk blaze-emblem");
+  const whoEmblem = el => el && el.querySelector(".who .mk argus-emblem");
 
   // ---------- overlays ----------
   function makeOverlay(turn) {
@@ -252,7 +252,7 @@
   // ---------- the resting pair: beside the newest reply only ----------
   // traveling = the newest reply's drop is out riding the text, so its label shows only the halo.
   function restNewest(newest, traveling) {
-    const all = [...document.querySelectorAll("#log .msg.blaze")];
+    const all = [...document.querySelectorAll("#log .msg.argus")];
     const last = newest || all[all.length - 1];
     all.forEach(el => {
       const em = whoEmblem(el); if (!em) return;
@@ -288,7 +288,7 @@
   on("done", end); on("error", end); on("stopped", end);
   // A tool call mid-reply: the text pauses, the drop stays where it is (the work card shows progress).
   window.addEventListener("resize", kick);
-  window.addEventListener("blazemotion", kick);
+  window.addEventListener("argusmotion", kick);
   document.addEventListener("visibilitychange", kick);
   document.addEventListener("scroll", kick, true);
 

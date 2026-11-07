@@ -1,4 +1,4 @@
-/* Private chat (v0.19.1, Blaze Mobile's private chat): ghost button, "Private" pill, leave dialog. */
+/* Private chat (v0.19.1, Argus Mobile's private chat): ghost button, "Private" pill, leave dialog. */
 .shghost { color: var(--sub); }
 .shghost:hover, body.private .shghost { color: var(--ink); }
 #privPill { display: none; align-items: center; gap: 8px; }

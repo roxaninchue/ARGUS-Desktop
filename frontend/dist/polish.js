@@ -9,7 +9,7 @@
   // Typewriter: the old title fades out, the new one types in (v0.18.1: no caret).
   function typeTitle(el, text) {
     if (!el || el.textContent === text) return;
-    if (window.BlazeMotion && !window.BlazeMotion.enabled) { el.textContent = text; return; }
+    if (window.ArgusMotion && !window.ArgusMotion.enabled) { el.textContent = text; return; }
     clearInterval(el._tw);
     el.classList.add("tfade");
     setTimeout(() => {
@@ -60,7 +60,7 @@
     b.dataset.src = c.source || "";
     const t = $(".t", b);
     if (latest[c.id] && latest[c.id] !== c.title && t) { t.textContent = latest[c.id]; c.title = latest[c.id]; }
-    if (t) t.title = c.title + (c.source === "manual" ? " · renamed" : c.source === "auto" ? " · named by Blaze · double-click to rename" : " · double-click to rename");
+    if (t) t.title = c.title + (c.source === "manual" ? " · renamed" : c.source === "auto" ? (" · named by " + BrandName.NAME + " · double-click to rename") : " · double-click to rename");
     b.addEventListener("mousedown", e => {
       if (e.button !== 0 || e.target.closest(".x, input")) return;
       const now = performance.now(), prev = downs[c.id] || 0;
@@ -80,19 +80,19 @@
   });
 
   // ---------------- ThinkingOrb marks (v0.18.1) ----------------
-  // Every work mark (the Blaze label, the "Working / Worked" card, each step, answer cards, specialist rows) is a
+  // Every work mark (the Argus label, the "Working / Worked" card, each step, answer cards, specialist rows) is a
   // small emblem: the glass drop in its gold halo (duo.js). It moves only while that work is live and the emblem is
   // on screen; when the work ends, or under reduced motion, it keeps one still frame.
-  const SEL = ".msg.blaze .who .mk, .msg.blaze .work .sq, .step .st, .acard .amk, .sprow .sp-mk";
+  const SEL = ".msg.argus .who .mk, .msg.argus .work .sq, .step .st, .acard .amk, .sprow .sp-mk";
   const SIZE = host => host.matches(".acard .amk") ? 16 : host.matches(".who .mk") ? 20 : 18;
   const marks = new Set();
 
   const isLive = m => !!(m.closest(".work.live, .step.run, .thinking, .acard.live, .sprow.live") ||
-    (typeof current !== "undefined" && current && current.el && m.closest(".who") && m.closest(".msg.blaze") === current.el));
+    (typeof current !== "undefined" && current && current.el && m.closest(".who") && m.closest(".msg.argus") === current.el));
 
   function attach(host) {
     if (host._orb) return;
-    const m = document.createElement("blaze-emblem");
+    const m = document.createElement("argus-emblem");
     m.className = "morb";
     m.setAttribute("size", SIZE(host));
     m.setAttribute("aria-hidden", "true");
@@ -125,7 +125,7 @@
 
   // ---------------- personality (Settings › Behaviour) ----------------
   function personalityGroup(redraw) {
-    const g = group("Personality", "How Blaze sounds in chat. Scheduled jobs always run plain.");
+    const g = group("Personality", ("How " + BrandName.NAME + " sounds in chat. Scheduled jobs always run plain."));
     const mode = (S.prefs.personality || "default");
     const seg = h("div", "seg");
     const box = h("div", "pbox");
@@ -143,10 +143,10 @@
     if (mode === "default") {
       box.append(h("div", "td pnote", "Warm, sharp and one step ahead: answers first, takes a side, specific, honest about being an assistant."));
     } else if (mode === "plain") {
-      box.append(h("div", "td pnote", "No personality block: just Blaze's rules and your style note below."));
+      box.append(h("div", "td pnote", ("No personality block: just " + BrandName.NAME + "'s rules and your style note below.")));
     } else {
       const ta = h("textarea", "field pcustom"); ta.value = S.prefs.personality_custom || ""; ta.rows = 9;
-      ta.placeholder = "Describe how Blaze should talk and behave.";
+      ta.placeholder = ("Describe how " + BrandName.NAME + " should talk and behave.");
       const sv = h("button", "btn line sm", "Save personality"); sv.style.marginTop = "8px";
       sv.onclick = async () => { await API().SetPersonality("custom", ta.value); S.prefs.personality_custom = ta.value.trim(); sv.textContent = "Saved"; setTimeout(() => sv.textContent = "Save personality", 1200); };
       box.append(ta, sv);

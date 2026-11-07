@@ -1,11 +1,11 @@
-// v0.18.1 the Blaze emblem, ported 1:1 from Blaze Mobile (DuoGlow.kt + StreamOrb.kt):
-// drawWaterOrb (Blaze, the glass drop), drawHaloRing (Halo, the gold ring), drawSplash and drawDuoEmblem.
+// v0.18.1 the Argus emblem, ported 1:1 from Argus Mobile (DuoGlow.kt + StreamOrb.kt):
+// drawWaterOrb (Argus, the glass drop), drawHaloRing (Halo, the gold ring), drawSplash and drawDuoEmblem.
 // Everything draws on a 2D canvas context in CSS pixels; t is the clock in seconds (0 = a still picture).
-// <blaze-emblem size="22" [live] [dim] [bare]> renders the emblem; it only moves while it is live, on screen, the
+// <argus-emblem size="22" [live] [dim] [bare]> renders the emblem; it only moves while it is live, on screen, the
 // window is shown and motion is on (one shared requestAnimationFrame loop for every live emblem, ~30 fps).
 (() => {
   const TAU = Math.PI * 2;
-  const COLORS = { blazeBlue: "#4DA8FF", blazeIce: "#BFE3FF", haloGold: "#FFC94D", haloCream: "#FFF0C2", haloDeep: "#E0A21F" };
+  const COLORS = { argusBlue: "#4DA8FF", argusIce: "#BFE3FF", haloGold: "#FFC94D", haloCream: "#FFF0C2", haloDeep: "#E0A21F" };
   const W = a => `rgba(255,255,255,${a})`;
   const GOLD = a => `rgba(255,201,77,${a})`;
 
@@ -100,7 +100,7 @@
     ctx.restore();
   }
 
-  /** The Blaze icon: the drop inside its gold halo, centred in a square of side w (r = .19 w). */
+  /** The Argus icon: the drop inside its gold halo, centred in a square of side w (r = .19 w). */
   function drawDuoEmblem(ctx, cx, cy, w, t = 0, alpha = 1) {
     const r = w * .19;
     drawHaloRing(ctx, cx, cy, r, t, alpha);
@@ -124,7 +124,7 @@
   // ---------------- the shared clock ----------------
   const t0 = performance.now();
   const now = () => (performance.now() - t0) / 1000;
-  const motion = () => !!(window.BlazeMotion ? window.BlazeMotion.enabled : !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const motion = () => !!(window.ArgusMotion ? window.ArgusMotion.enabled : !matchMedia("(prefers-reduced-motion: reduce)").matches);
   const isLight = () => document.documentElement.dataset.theme !== "dark";
 
   const live = new Set();       // emblems that want frames
@@ -150,7 +150,7 @@
     kick();
   }) : null;
 
-  class BlazeEmblem extends HTMLElement {
+  class ArgusEmblem extends HTMLElement {
     static get observedAttributes() { return ["live", "animate", "size", "dim", "halo-only"]; }
     constructor() {
       super();
@@ -189,18 +189,18 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, s, s);
       const a = this.hasAttribute("dim") ? .45 : 1;
-      // halo-only: Blaze's drop is out riding a streaming reply (stream.js); the label keeps just the ring.
+      // halo-only: Argus's drop is out riding a streaming reply (stream.js); the label keeps just the ring.
       const haloOnly = this.hasAttribute("halo-only");
       if (isLight() && !this.hasAttribute("bare")) drawLightBacking(ctx, s / 2, s / 2, s * .19, t, a, !haloOnly);
       if (haloOnly) drawHaloRing(ctx, s / 2, s / 2, s * .19, t, a);
       else drawDuoEmblem(ctx, s / 2, s / 2, s, t, a);
     }
   }
-  customElements.define("blaze-emblem", BlazeEmblem);
+  customElements.define("argus-emblem", ArgusEmblem);
 
-  const redrawAll = () => document.querySelectorAll("blaze-emblem").forEach(e => { e.layout(); e.sync(); });
+  const redrawAll = () => document.querySelectorAll("argus-emblem").forEach(e => { e.layout(); e.sync(); });
   new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  window.addEventListener("blazemotion", redrawAll);
+  window.addEventListener("argusmotion", redrawAll);
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => setTimeout(redrawAll, 0));
   document.addEventListener("visibilitychange", kick);
 

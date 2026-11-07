@@ -3,7 +3,7 @@
 (() => {
   async function archiveView(el, id) {
     const { col, acts } = page(el, "Archive", id ? "Archived chat" : "Old chats",
-      id ? "" : "Separate chats from before Blaze had one continuous conversation. Read-only; Blaze can still find anything in them with search_chat.");
+      id ? "" : ("Separate chats from before " + BrandName.NAME + " had one continuous conversation. Read-only; " + BrandName.NAME + " can still find anything in them with search_chat."));
     if (id) {
       const back = h("button", "btn ghost", "All archived chats"); back.onclick = () => show("archive"); acts.append(back);
       const c = await API().ReadArchived(id);

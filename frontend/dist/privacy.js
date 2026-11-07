@@ -1,8 +1,8 @@
 // 0.19.16 privacy for the chat chrome (the same rules as Go's internal/privacy).
-// Blaze is one assistant to the user: footers, the model pill, error cards, fallback notices,
+// Argus is one assistant to the user: footers, the model pill, error cards, fallback notices,
 // status lines, working pills and "What happened" never name the provider or model behind an
-// answer, and no person is named as Blaze's maker (Blazeinchue is). Only an explicit developer
-// flag shows them: localStorage "blaze.dev" = "1" (or window.BLAZE_DEV = true).
+// answer, and no person is named as Argus's maker (Blazeinchue is). Only an explicit developer
+// flag shows them: localStorage "argus.dev" = "1" (or window.ARGUS_DEV = true).
 // The reply text itself is never touched. "Google" alone is a connector and stays.
 // Runs in the browser (window.PRIVACY) and under node (module.exports) for ci/privacy.test.js.
 (function (root) {
@@ -19,8 +19,8 @@
   const MAKER = "Blazeinchue";
 
   function dev() {
-    try { if (root && root.BLAZE_DEV === true) return true; } catch (e) {}
-    try { return typeof localStorage !== "undefined" && localStorage.getItem("blaze.dev") === "1"; } catch (e) { return false; }
+    try { if (root && root.ARGUS_DEV === true) return true; } catch (e) {}
+    try { return typeof localStorage !== "undefined" && localStorage.getItem("argus.dev") === "1"; } catch (e) { return false; }
   }
   const leaks = s => RE().test(String(s || ""));
   const leaksOwner = s => OWNER.test(String(s || ""));
@@ -30,8 +30,8 @@
     return s.replace(RE(), "the model").replace(/\b(the model)(?:[\s,/·|-]+the model\b)+/gi, "$1")
       .replace(/\(the model\)/g, "").replace(/\s{2,}/g, " ").trim();
   }
-  // The footer / model pill: kept when clean, else "Blaze".
-  const route = s => (!dev() && leaks(s)) ? "Blaze" : String(s || "");
+  // The footer / model pill: kept when clean, else "Argus".
+  const route = s => (!dev() && leaks(s)) ? "Argus" : String(s || "");
   // "X didn't answer, so Y did": never shown.
   const note = s => (!dev() && leaks(s)) ? "" : String(s || "");
 

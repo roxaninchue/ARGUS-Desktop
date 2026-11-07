@@ -1,6 +1,6 @@
 /* v0.17.1 messaging chat, pill composer, greeting and rich replies, ported from Blaze-agent
    v0.24.0 (ui/Bubbles.kt), v0.24.1 (ui/Shell.kt Composer) and v0.24.9 (ui/RichBlocks.kt).
-   Your messages: ink bubbles on the right. Blaze's: soft bubbles on the left. Consecutive
+   Your messages: ink bubbles on the right. Argus's: soft bubbles on the left. Consecutive
    messages from one side group 3px apart (16px between groups) with asymmetric corners: the
    sharp corner points at the sender on the first bubble, joined corners are tighter, the end
    rounds off. One mono timestamp with Copy · Quote · Retry closes each group (bubbles.js). */
@@ -10,7 +10,7 @@
 body.shell #log .col, #log .col { max-width: 780px; }
 .msg { margin: 0 0 16px; }
 .msg.g-first, .msg.g-mid { margin-bottom: 3px; }
-.msg.blaze .who { display: none; }
+.msg.argus .who { display: none; }
 
 /* your bubble */
 .msg.user .bubble, body.shell .msg.user .bubble {
@@ -25,28 +25,28 @@ body.shell #log .col, #log .col { max-width: 780px; }
 .msg.user .chips { margin-top: 6px; }
 .chatpane.narrow .msg.user .bubble { max-width: 90%; }
 
-/* Blaze's bubble: a soft fill a step off the paper, no outline */
-.msg.blaze > .md:not(:empty) {
+/* Argus's bubble: a soft fill a step off the paper, no outline */
+.msg.argus > .md:not(:empty) {
   background: var(--bubble); color: var(--body); width: fit-content; max-width: 100%;
   padding: 10px 15px; border-radius: 4px 18px 18px 18px;
 }
-.msg.blaze.g-first > .md:not(:empty) { border-radius: 4px 18px 18px 6px; }
-.msg.blaze.g-mid > .md:not(:empty) { border-radius: 6px 18px 18px 6px; }
-.msg.blaze.g-last > .md:not(:empty) { border-radius: 6px 18px 18px 18px; }
-.msg.blaze > .md.hascards { width: 100%; }
+.msg.argus.g-first > .md:not(:empty) { border-radius: 4px 18px 18px 6px; }
+.msg.argus.g-mid > .md:not(:empty) { border-radius: 6px 18px 18px 6px; }
+.msg.argus.g-last > .md:not(:empty) { border-radius: 6px 18px 18px 18px; }
+.msg.argus > .md.hascards { width: 100%; }
 /* code, tables and answer cards sit inset inside the bubble */
-.msg.blaze .md .code { background: var(--inset); border: 0; }
-.msg.blaze .md .code .bar { border-bottom: 1px solid var(--hair); }
-.msg.blaze .md .code pre { background: transparent; }
-.msg.blaze .md code { background: var(--inset); border: 0; }
-.msg.blaze .md .acard { background: var(--inset); border: 0; border-radius: var(--r-sm); }
-.msg.blaze .md .acard .afade { background: linear-gradient(to bottom, transparent, var(--inset) 88%); }
-.msg.blaze .md .acard .amore { background: var(--inset); }
-.msg.blaze .md .acard .abody .code { background: var(--bubble); }
-.msg.blaze .md .tbl { background: var(--inset); padding: 2px 12px; }
+.msg.argus .md .code { background: var(--inset); border: 0; }
+.msg.argus .md .code .bar { border-bottom: 1px solid var(--hair); }
+.msg.argus .md .code pre { background: transparent; }
+.msg.argus .md code { background: var(--inset); border: 0; }
+.msg.argus .md .acard { background: var(--inset); border: 0; border-radius: var(--r-sm); }
+.msg.argus .md .acard .afade { background: linear-gradient(to bottom, transparent, var(--inset) 88%); }
+.msg.argus .md .acard .amore { background: var(--inset); }
+.msg.argus .md .acard .abody .code { background: var(--bubble); }
+.msg.argus .md .tbl { background: var(--inset); padding: 2px 12px; }
 
-/* the soft work strip on Blaze's side (accent wash while live, no outline, round marks) */
-.msg.blaze .work, body.shell .work.live, body.shell .work.done {
+/* the soft work strip on Argus's side (accent wash while live, no outline, round marks) */
+.msg.argus .work, body.shell .work.live, body.shell .work.done {
   border: 0; border-radius: var(--r-md); padding: 9px 14px; margin: 0 0 6px;
   width: fit-content; min-width: min(280px, 100%); max-width: min(520px, 100%);
 }
@@ -55,9 +55,9 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .work .sq { width: 7px; height: 7px; }
 .work.done .sq { width: 7px; height: 7px; }
 .work .wmeta { letter-spacing: .06em; }
-.msg.blaze .steps { border: 0; border-radius: var(--r-md); overflow: hidden; margin: 0 0 8px; max-width: min(620px, 100%);
+.msg.argus .steps { border: 0; border-radius: var(--r-md); overflow: hidden; margin: 0 0 8px; max-width: min(620px, 100%);
   background: var(--faint2); background: color-mix(in srgb, var(--bubble) 60%, transparent); }
-.msg.blaze .steps .more { border-bottom-color: var(--hair); }
+.msg.argus .steps .more { border-bottom-color: var(--hair); }
 .step .st::before { width: 8px; height: 8px; border-radius: 50%; }
 .step.bad .st::before { border-radius: 2px; }
 
@@ -79,10 +79,10 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .fups:empty { display: none; }
 .fup { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 14px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: 13px; text-align: left; max-width: 100%; }
 .fup:hover { background: var(--primary-soft); }
-.msg.blaze:not(.newest) .fups, body.busy .fups { display: none; }
+.msg.argus:not(.newest) .fups, body.busy .fups { display: none; }
 
-/* inline confirm / question cards read as Blaze's newest message */
-.msg.blaze .card.confirm, #log .card.confirm, .card.freshoffer {
+/* inline confirm / question cards read as Argus's newest message */
+.msg.argus .card.confirm, #log .card.confirm, .card.freshoffer {
   border: 0; box-shadow: none; background: var(--bubble); border-radius: 4px 18px 18px 18px;
   max-width: min(560px, 100%); padding: 12px 16px;
 }
@@ -214,7 +214,7 @@ body.shell .inbox:not(.has-text):not(.busy) #mic.rec ~ #send { display: none; }
 .md .code.diagram .dsrc { font: 500 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sub); margin-left: 10px; }
 .md .code.diagram .dsrc:hover { color: var(--accent); }
 .md .code .bar .copy { margin-left: auto; }
-.msg.blaze .md .acard code { background: var(--bubble); }
+.msg.argus .md .acard code { background: var(--bubble); }
 /* The orb (quick ask) is one column: the shell's narrow-window rail rule used to give it a 0px chat. */
 body.orb.shell #app, body.orb.shell.mode-chat #app { grid-template-columns: 1fr; }
 /* the hint never sits over what you type */
@@ -228,17 +228,17 @@ body.orb.shell #app, body.orb.shell.mode-chat #app { grid-template-columns: 1fr;
 
 /* 0.19.16 working pill: one subtle line under the pending reply, replaced in place.
    Theme variables only (--sub text on --faint2 over the window ground), so every theme reads. */
-.msg.blaze > .wpill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 8px 0 2px; padding: 3px 10px 3px 8px;
+.msg.argus > .wpill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 8px 0 2px; padding: 3px 10px 3px 8px;
   border-radius: var(--r-pill); background: var(--faint2); border: 1px solid var(--hair); color: var(--sub);
   font: 500 12px/18px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.msg.blaze > .wpill .wt { overflow: hidden; text-overflow: ellipsis; }
+.msg.argus > .wpill .wt { overflow: hidden; text-overflow: ellipsis; }
 /* the pill carries the step: the live "Working · 1 step · 2s" line above keeps only its counter */
-.msg.blaze.haspill .work.live > .wt { display: none; }
-.msg.blaze > .wpill .wdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sub); animation: wpulse 1.4s ease-in-out infinite; }
-.msg.blaze > .wpill.swap .wt { animation: wswap .22s ease-out; }
+.msg.argus.haspill .work.live > .wt { display: none; }
+.msg.argus > .wpill .wdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sub); animation: wpulse 1.4s ease-in-out infinite; }
+.msg.argus > .wpill.swap .wt { animation: wswap .22s ease-out; }
 @keyframes wpulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @keyframes wswap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-html.reduce-motion .msg.blaze > .wpill .wdot, html.reduce-motion .msg.blaze > .wpill.swap .wt { animation: none; }
+html.reduce-motion .msg.argus > .wpill .wdot, html.reduce-motion .msg.argus > .wpill.swap .wt { animation: none; }
 
 /* 0.19.16 delivery status under the user's latest message: dots + Sending / Sent / Read. */
 .msg.user > .dstat { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin-top: 4px; color: var(--sub); font: 500 11px/14px var(--sans); }

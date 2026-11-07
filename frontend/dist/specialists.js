@@ -105,7 +105,7 @@ const Specs = (() => {
       if (st === "interrupted") {
         const res = h("button", "btn accent sm", `${icon("retry", "i sm")}<span>Resume</span>`); res.onclick = () => API().AgentResume(v.handle);
         const dis = h("button", "btn line sm", "Discard"); dis.onclick = async () => { await API().AgentDiscard(v.handle); remove(v.handle); };
-        acts.append(h("span", "sp-note", "Blaze closed while it was working."), h("span", "grow"), res, dis);
+        acts.append(h("span", "sp-note", (BrandName.NAME + " closed while it was working.")), h("span", "grow"), res, dis);
       }
       if ((v.changes || []).length) {
         const ch = h("div", "sp-sec sp-changes");

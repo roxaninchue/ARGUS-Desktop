@@ -1,4 +1,4 @@
-// Blaze composer (v0.5): + menu attachments (images, files, folders), drag-and-drop and
+// Argus composer (v0.5): + menu attachments (images, files, folders), drag-and-drop and
 // paste, the mic (local Whisper), and the two modes: Work (Plan / Build, Ctrl+Tab) and
 // Approval (Auto / Autopilot, Shift+Tab). Loaded before app.js; uses its helpers at call time.
 
@@ -46,7 +46,7 @@ function composerBar() { return composerLead() + composerTail(); }
 // No network or model calls. It stops while the field is focused or has text, while recording,
 // in Plan / Autopilot (their own placeholder), and when the system asks for reduced motion.
 const Hints = (() => {
-  const MAX = 8, ROTATE_MS = 3000, DEFAULT = "Ask Blaze to do something…";
+  const MAX = 8, ROTATE_MS = 3000, DEFAULT = ("Ask " + BrandName.NAME + " to do something…");
   const CONN = { google: ["Check my Gmail…", "What's on my calendar today?"], github: ["Check my GitHub notifications…"],
     spotify: ["Play something on Spotify…"], notion: ["Search my Notion…"], slack: ["Catch up on Slack…"] };
   const FALLBACKS = ["Run the tests here and fix what fails", "How much disk space is left?", "Design a landing page for…",
@@ -114,7 +114,7 @@ function initComposer(p) {
   $(".rcancel", p).onclick = () => stopRec(true);
   const input = $("#input", p);
   input.addEventListener("paste", onPaste);
-  // v0.19.1: warm the connection to Blaze Cloud on the first key press (the app limits it to once a minute).
+  // v0.19.1: warm the connection to Argus Cloud on the first key press (the app limits it to once a minute).
   input.addEventListener("keydown", prewarmCloud);
   // Files dropped anywhere on the window attach to the message (Wails resolves real paths).
   if (window.runtime && typeof window.runtime.OnFileDrop === "function") {
@@ -130,7 +130,7 @@ function initComposer(p) {
   setTimeout(() => Hints.start(), 0);
 }
 
-// v0.19.1: open the connection to Blaze Cloud before Send. Throttled here too, so typing never floods the bridge.
+// v0.19.1: open the connection to Argus Cloud before Send. Throttled here too, so typing never floods the bridge.
 // v0.19.7: every 25 s at most (was a minute), also when the window becomes visible, and a
 // keep-warm ping every 45 s while the window has focus and was used in the last 5 minutes.
 let lastPrewarm = 0, lastUse = Date.now();
@@ -153,7 +153,7 @@ function drawModes(p = pane) {
   const ib = $(".inbox", p);
   if (ib) { ib.classList.toggle("plan", MODES.work_mode === "plan"); ib.classList.toggle("pilot", MODES.approval === "autopilot"); }
   const i = $("#input", p);
-  if (i) i.placeholder = MODES.work_mode === "plan" ? "Plan mode: Blaze reads and scouts, then proposes a plan. It changes nothing." : (MODES.approval === "autopilot" ? "Autopilot: Blaze works until it's done and decides on its own." : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || "Ask Blaze to do something…");
+  if (i) i.placeholder = MODES.work_mode === "plan" ? ("Plan mode: " + BrandName.NAME + " reads and scouts, then proposes a plan. It changes nothing.") : (MODES.approval === "autopilot" ? ("Autopilot: " + BrandName.NAME + " works until it's done and decides on its own.") : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || ("Ask " + BrandName.NAME + " to do something…"));
   if (typeof Hints !== "undefined") { const ib2 = $(".inbox", p); if (ib2) ib2.classList.toggle("hinting", MODES.work_mode !== "plan" && MODES.approval !== "autopilot" && !!($(".phint", p) || {}).textContent); }
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
@@ -243,7 +243,7 @@ function drawAttach() {
   const imgs = ATT.some(x => x.kind === "image");
   if (warn) {
     warn.style.display = imgs && S && !S.vision_model ? "" : "none";
-    warn.innerHTML = `${cmIcon("image")}<span>None of your models can see images, so Blaze sends them as file paths. Add a model that can see pictures, or use Blaze Cloud.</span><a class="go">Add a model</a>`;
+    warn.innerHTML = `${cmIcon("image")}<span>None of your models can see images, so ${BrandName.NAME} sends them as file paths. Add a model that can see pictures, or use ${BrandName.NAME} Cloud.</span><a class="go">Add a model</a>`;
     const g = $(".go", warn); if (g) g.onclick = () => addModels();
   }
 }
@@ -262,14 +262,14 @@ function plusItems() {
   return [
     { name: "Image…", icon: "image", desc: "png, jpg, gif, webp · or paste one", run: () => pick("image") },
     { name: "File…", icon: "file", desc: "any file; text goes in the message", run: () => pick("file") },
-    { name: "Folder…", icon: "folder", desc: "Blaze gets its file tree", run: () => pick("folder") },
+    { name: "Folder…", icon: "folder", desc: "Argus gets its file tree", run: () => pick("folder") },
     { name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => window.CSVKit && CSVKit.pick() },
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },
     { name: MODES.work_mode === "plan" ? "Build mode" : "Plan mode", icon: "plan", desc: (MODES.work_mode === "plan" ? "switch back to every tool (now Plan)" : "read and scout only, then a plan") + " · Ctrl+Tab", run: () => setWorkMode(MODES.work_mode === "plan" ? "build" : "plan") },
     { name: MODES.approval === "autopilot" ? "Auto mode" : "Autopilot", icon: "pilot", desc: (MODES.approval === "autopilot" ? "ask before risky actions again (now Autopilot)" : "work until done, decide instead of asking") + " · Shift+Tab", run: () => setApproval(MODES.approval === "autopilot" ? "auto" : "autopilot") },
     { name: "Model", icon: "model", desc: (($("#routeText") || {}).textContent || "") + (window.CloudModels && CloudModels.on() ? "" : " · Custom"), run: () => { const r = $("#route"); modelPopover($("#plus") || r); } },
-    { name: "Views", icon: "views", desc: "Memory, Jobs, Schedule, Accounts, Doctor…", sub: async () => window.BlazeViews ? BlazeViews.items() : [] },
+    { name: "Views", icon: "views", desc: "Memory, Jobs, Schedule, Accounts, Doctor…", sub: async () => window.ArgusViews ? ArgusViews.items() : [] },
     { name: "Commands", icon: "slash", desc: "type / in the box", sub: async () => COMMANDS.map(c => ({ ...c, slash: true })) },
   ];
 }
@@ -314,7 +314,7 @@ function voiceCard(st) {
     if (!st.engine && st.engine_how === "brew") parts.push("whisper.cpp with Homebrew");
     if (!st.have_model) parts.push(`the Whisper <b>${esc(m.name)}</b> model (${m.mb} MB)`);
     box.innerHTML = `<div class="vh"><span class="label acc">Set up voice input</span><span class="label weak">Free · runs on this PC</span></div>
-      <div class="vt">Blaze turns speech into text with Whisper, on your own computer. Nothing you say leaves it. It needs a one-time download of ${parts.join(" and ")}.</div>
+      <div class="vt">${BrandName.NAME} turns speech into text with Whisper, on your own computer. Nothing you say leaves it. It needs a one-time download of ${parts.join(" and ")}.</div>
       <div class="vmodels seg">${(st.models || []).map(x => `<button data-m="${x.name}" class="${x.name === st.model ? "on" : ""}" title="${esc(x.note)}">${esc(x.name)} · ${x.mb} MB</button>`).join("")}</div>
       <div class="vprog" style="display:none"><div class="bar bprog ind"><i></i></div><div class="label weak vpt"></div></div>
       <div class="actions"><button class="btn accent sm yes">Download and set up</button><button class="btn line sm no">Not now</button></div>`;
@@ -363,7 +363,7 @@ async function startRec() {
       rec = { kind: "web", stream, ctx, node, src, chunks, rate: ctx.sampleRate, t0: Date.now() };
       recUI(true); return;
     } catch (e) {
-      if (e && e.name === "NotAllowedError" && !(STT && STT.native)) { voiceCard({ error: "Blaze isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again." }); return; }
+      if (e && e.name === "NotAllowedError" && !(STT && STT.native)) { voiceCard({ error: (BrandName.NAME + " isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again.") }); return; }
     }
   }
   // 2) A recorder program (WebKitGTK on Linux has no WebView microphone).
@@ -372,7 +372,7 @@ async function startRec() {
     if (!err) { rec = { kind: "native", t0: Date.now() }; recUI(true); return; }
     voiceCard({ error: err }); return;
   }
-  voiceCard({ error: "No microphone is available to Blaze here. Check that one is connected and allowed. On Linux, installing pipewire (pw-record), pulseaudio-utils or alsa-utils also works." });
+  voiceCard({ error: ("No microphone is available to " + BrandName.NAME + " here. Check that one is connected and allowed. On Linux, installing pipewire (pw-record), pulseaudio-utils or alsa-utils also works.") });
 }
 
 async function stopRec(cancel) {
@@ -453,11 +453,11 @@ on("autoreply", () => {
   renderAnswer(current, true);
   const col = $("#log .col", pane);
   col.append(apNote());
-  current = blazeMsg(); col.append(current.el);
+  current = argusMsg(); col.append(current.el);
   thinking(true, "Deciding and continuing");
   scrollDown();
 });
-function apNote() { return h("div", "apnote", `<span class="label acc">Autopilot</span><span>You're away, so Blaze decides by best practice and keeps going.</span>`); }
+function apNote() { return h("div", "apnote", `<span class="label acc">Autopilot</span><span>You're away, so ${BrandName.NAME} decides by best practice and keeps going.</span>`); }
 on("ap_blocked", b => {
   if (!current) return;
   current.el.append(h("div", "apnote bad", `<span class="label ink">Blocked</span><span>${esc(b.title)} <span class="mono">${esc((b.detail || "").slice(0, 120))}</span>: ${esc(b.why)}.</span>`));

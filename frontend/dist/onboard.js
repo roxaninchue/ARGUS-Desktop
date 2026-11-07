@@ -1,13 +1,13 @@
 // First-run onboarding (v0.19.14): two steps, sign in and an optional folder, then a chat whose
 // first answer works. Nothing else is asked up front: notifications, the shortcut, the tray and
-// start-at-login live in Settings, and Blaze asks for a folder or notifications when a task
+// start-at-login live in Settings, and Argus asks for a folder or notifications when a task
 // first needs one (perms.js, permissions.go). Skippable, resumable (the step is saved in
 // desktop.json) and re-openable from Settings › Behaviour › "Run setup again".
 
 const Onboard = (() => {
   const STEPS = [["signin", "Sign in"], ["folder", "Folder"]]; // same list as onboardSteps in onboarding.go
   const FREE = ["gemini", "groq", "cerebras", "openrouter", "mistral", "nvidia"];
-  const reduce = window.BlazeMotion.query;
+  const reduce = window.ArgusMotion.query;
   let step = 0, root = null, pick = "", more = false;
 
   const hasModel = st => (st.providers || []).some(p => p.ready && p.id !== "pollinations");
@@ -30,7 +30,7 @@ const Onboard = (() => {
     step = Math.max(0, Math.min(STEPS.length - 1, at | 0));
     if (!root) {
       root = h("div", ""); root.id = "onboard";
-      root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Set up Blaze");
+      root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", ("Set up " + BrandName.NAME));
       document.body.append(root);
     }
     document.body.classList.add("onboarding");
@@ -58,7 +58,7 @@ const Onboard = (() => {
     const [id] = STEPS[step];
     root.innerHTML = "";
     const card = h("div", "obpanel");
-    const top = h("div", "obtop", `<img class="logo" src="logo.svg" alt=""><span class="bname">Blaze</span><span class="obdots" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((x, i) => `<span class="${i === step ? "on" : i < step ? "done" : ""}"></span>`).join("")}</span><span class="label weak obcount">${step + 1} of ${STEPS.length} · ${esc(STEPS[step][1])}</span><span class="grow"></span>`);
+    const top = h("div", "obtop", `<img class="logo" src="logo.svg" alt=""><span class="bname">${BrandName.NAME}</span><span class="obdots" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((x, i) => `<span class="${i === step ? "on" : i < step ? "done" : ""}"></span>`).join("")}</span><span class="label weak obcount">${step + 1} of ${STEPS.length} · ${esc(STEPS[step][1])}</span><span class="grow"></span>`);
     const sk = h("button", "btn ghost sm", "Skip setup"); sk.onclick = skip; top.append(sk);
     const body = h("div", "obbody " + id);
     const nav = h("div", "obnav");
@@ -79,31 +79,31 @@ const Onboard = (() => {
   // The orb above each step's title.
   const head = (body, title, lead, size) => { const o = h("div", "obhead"); o.append(orb(size || 72, "obmini")); o.append(h("div", "obht", `<h1>${title}</h1><p class="lead">${lead}</p>`)); body.append(o); };
 
-  // 01 · Sign in (Blaze Cloud: no keys), or connect a model in Custom mode.
+  // 01 · Sign in (Argus Cloud: no keys), or connect a model in Custom mode.
   function signin(body, nav) {
     if (!(window.CloudModels && CloudModels.on())) return model(body, nav);
     const ch = CloudModels.choice || {};
     const ok = ch.signed_in || (typeof ACCT !== "undefined" && ACCT && ACCT.signed_in);
     const email = ch.email || (typeof ACCT !== "undefined" && ACCT && ACCT.user && ACCT.user.email) || "";
-    head(body, ok ? "You're signed in" : "Sign in to Blaze", ok ? "Blaze Cloud answers with no API keys and picks a good model for each message." : "Blaze Cloud answers with no API keys. It's the same account as Blaze on your phone.");
-    if (ok) body.append(h("div", "obok", `<span class="sq2 ok">${icon("check", "i sm")}</span><span>Signed in as <b>${esc(email || "your Blaze account")}</b></span>`));
+    head(body, ok ? "You're signed in" : ("Sign in to " + BrandName.NAME), ok ? (BrandName.NAME + " Cloud answers with no API keys and picks a good model for each message.") : (BrandName.NAME + " Cloud answers with no API keys. It's the same account as " + BrandName.NAME + " on your phone."));
+    if (ok) body.append(h("div", "obok", `<span class="sq2 ok">${icon("check", "i sm")}</span><span>Signed in as <b>${esc(email || ("your " + BrandName.NAME + " account"))}</b></span>`));
     else if (typeof signinForm === "function") {
       const f = signinForm(async () => { if (window.CloudModels) await CloudModels.load(); S = await API().State(); go(1); });
       f.classList.add("obsign"); body.append(f);
     }
     const own = h("button", "btn ghost xs obown", "Use my own API keys instead"); own.onclick = () => { close(); show("settings", "models"); };
     nav.append(own); // in the footer's free left slot (step 1 has no Back), so it never scrolls out of view at 800x600
-    navBtns(nav, ok ? "Continue" : "Not now", { note: ok ? "" : "Blaze answers once you sign in.", quiet: !ok });
+    navBtns(nav, ok ? "Continue" : "Not now", { note: ok ? "" : (BrandName.NAME + " answers once you sign in."), quiet: !ok });
   }
 
-  // 02 · Folder (optional): where Blaze reads and edits files.
+  // 02 · Folder (optional): where Argus reads and edits files.
   function folder(body, nav) {
     const f = (S.prefs && S.prefs.folder) || "", home = (S.info && S.info.home) || "";
     const chosen = !!f && f !== home;
     const shown = home && f.startsWith(home) ? "~" + f.slice(home.length) : f;
-    head(body, "Pick a folder to work in", "Optional. Blaze reads and edits files only where you point it, and asks before anything risky. Change it any time from the folder chip.");
+    head(body, "Pick a folder to work in", ("Optional. " + BrandName.NAME + " reads and edits files only where you point it, and asks before anything risky. Change it any time from the folder chip."));
     const box = h("div", "obfolder" + (chosen ? " set" : ""));
-    box.innerHTML = chosen ? `<span class="sq2 ok">${icon("check", "i sm")}</span><span class="mono obpath">${esc(shown)}</span><span class="grow"></span>` : `<span class="obpath sub">No folder yet. Blaze starts in your home folder.</span><span class="grow"></span>`;
+    box.innerHTML = chosen ? `<span class="sq2 ok">${icon("check", "i sm")}</span><span class="mono obpath">${esc(shown)}</span><span class="grow"></span>` : `<span class="obpath sub">No folder yet. ${BrandName.NAME} starts in your home folder.</span><span class="grow"></span>`;
     const pick = h("button", chosen ? "btn line sm" : "btn accent sm", chosen ? "Change" : "Choose a folder");
     pick.onclick = async () => { pick.disabled = true; const d = await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } S = await API().State(); draw(); };
     box.append(pick); body.append(box);
@@ -117,7 +117,7 @@ const Onboard = (() => {
   function model(body, nav) {
     const provs = (S.providers || []).filter(p => p.id !== "pollinations");
     const ready = provs.filter(p => p.ready);
-    head(body, "Connect a model", "Blaze needs one AI model that can use tools. These have free tiers; add a key and Blaze tests it straight away. Add more later and Auto switches when one is busy.");
+    head(body, "Connect a model", (BrandName.NAME + " needs one AI model that can use tools. These have free tiers; add a key and " + BrandName.NAME + " tests it straight away. Add more later and Auto switches when one is busy."));
     const grid = h("div", "obtiles");
     const shown = provs.filter(p => more || FREE.includes(p.id) || p.ready);
     if (!pick) pick = (ready[0] || shown[0] || {}).id || "";
@@ -130,12 +130,12 @@ const Onboard = (() => {
     body.append(grid);
     const p = provs.find(x => x.id === pick);
     if (p) body.append(keyPanel(p));
-    navBtns(nav, hasModel(S) ? "Continue" : "Skip for now", { note: hasModel(S) ? "" : "Blaze can't act until it has a model." });
+    navBtns(nav, hasModel(S) ? "Continue" : "Skip for now", { note: hasModel(S) ? "" : (BrandName.NAME + " can't act until it has a model.") });
   }
 
   function keyPanel(p) {
     const box = h("div", "obkey");
-    const head = h("div", "obkh", `${logo(p.id)}<div><div class="tn">${esc(p.short)}</div><div class="sub small">${p.ready ? `Connected · using <span class="mono">${esc(p.model || "its default model")}</span>` : p.keyless ? "Runs on this computer. Install it, then Blaze checks it's running." : p.id === "custom" ? "Any OpenAI-compatible service. Set its address in Accounts › API Keys." : `Paste your ${esc(p.short)} key.${p.key_hint && p.key_hint !== "…" ? ` It starts <span class="mono">${esc(p.key_hint)}</span>.` : ""}`}</div></div>`);
+    const head = h("div", "obkh", `${logo(p.id)}<div><div class="tn">${esc(p.short)}</div><div class="sub small">${p.ready ? `Connected · using <span class="mono">${esc(p.model || "its default model")}</span>` : p.keyless ? ("Runs on this computer. Install it, then " + BrandName.NAME + " checks it's running.") : p.id === "custom" ? "Any OpenAI-compatible service. Set its address in Accounts › API Keys." : `Paste your ${esc(p.short)} key.${p.key_hint && p.key_hint !== "…" ? ` It starts <span class="mono">${esc(p.key_hint)}</span>.` : ""}`}</div></div>`);
     box.append(head);
     const out = h("div", "obout small");
     const result = r => { if (r && r.ok) { out.innerHTML = `<span class="ok">${icon("check", "i sm")} Works. Saved in ${esc(r.where || "your keychain")}; using <span class="mono">${esc(r.model || "")}</span>.</span>`; setTimeout(async () => { S = await API().State(); setModel(S.model, S.selection); draw(); }, 900); } else out.innerHTML = `<span class="bad">${esc((r && r.error) || "That didn't work.")}</span>`; };

@@ -1,4 +1,4 @@
-// Blaze picker filter (v0.7.4): one ranker for every list you narrow by typing in the composer:
+// Argus picker filter (v0.7.4): one ranker for every list you narrow by typing in the composer:
 // the "/" command menu, its pickers (/skills, /model, /project, /theme, + › Commands) and @files.
 // Name first (prefix > word-start > substring > fuzzy initials), then tags, then description
 // (two letters or more).
@@ -10,7 +10,7 @@
   const span = (a, n) => Array.from({ length: n }, (_, k) => a + k);
 
   // Fuzzy: the first letter starts a word, every next letter either follows the previous
-  // one or starts a later word. "wdb" → web-design-blaze, "sli" ↛ shell-sysadmin.
+  // one or starts a later word. "wdb" → web-design-argus, "sli" ↛ shell-sysadmin.
   function fuzzy(name, q) {
     const n = name.toLowerCase();
     const go = (qi, from, prev) => {

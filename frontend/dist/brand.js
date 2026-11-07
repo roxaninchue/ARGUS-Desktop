@@ -15,7 +15,7 @@ const BRAND = {
   deepseek: { name: "DeepSeek" }, moonshot: { name: "Kimi" }, openai: { name: "OpenAI" },
   anthropic: { name: "Anthropic" }, xai: { name: "xAI" }, ollama: { name: "Ollama" },
 };
-// No public logo: a custom OpenAI-compatible endpoint and local MCP commands use Blaze line marks.
+// No public logo: a custom OpenAI-compatible endpoint and local MCP commands use Argus line marks.
 const BRAND_LINE = {
   custom: '<path d="M2.5 4.5h11v7h-11z"/><path d="m5 7 1.5 1L5 9M8 9.5h3"/>',
   local: '<rect x="1.5" y="3" width="13" height="10"/><path d="m4 6.5 2 1.5-2 1.5M7.5 10h4"/>',

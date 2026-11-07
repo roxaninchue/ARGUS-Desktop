@@ -1,4 +1,4 @@
-// Blaze Desktop UI. Talks to Go through window.go.main.App and Wails events.
+// Argus Desktop UI. Talks to Go through window.go.main.App and Wails events.
 const API = () => window.go.main.App;
 const on = (ev, fn) => window.runtime.EventsOn(ev, fn);
 const $ = (s, el = document) => el.querySelector(s);
@@ -33,7 +33,7 @@ let S = null;          // State from Go
 let view = "work";     // current main view
 let tab = "work";      // last chat tab: work | design
 let busy = false;
-let current = null;    // the Blaze turn being streamed
+let current = null;    // the Argus turn being streamed
 let convId = "";
 let attachments = [];  // @ files for the next message
 let pane = null;       // the chat pane (log + composer), moved between Work and Design
@@ -52,7 +52,7 @@ async function boot() {
   for (let i = 0; i < 40 && !S; i++) {
     try { S = await API().State(); } catch (e) { await sleep(250); }
   }
-  if (!S) { $("#view").innerHTML = '<div class="page"><div class="col"><div class="label acc">Blaze</div><h1>Blaze couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit Blaze and open it again.</p></div></div>'; return; }
+  if (!S) { $("#view").innerHTML = ('<div class="page"><div class="col"><div class="label acc">' + BrandName.NAME + '</div><h1>' + BrandName.NAME + ' couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit ' + BrandName.NAME + ' and open it again.</p></div></div>'); return; }
   applyTheme();
   $("#ver").textContent = S.version || "";
   pane = buildPane();
@@ -67,7 +67,7 @@ async function boot() {
   setInterval(refreshJobCount, 4000);
   if (window.refreshConnCount) refreshConnCount(S.connected);
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
-  // v0.19.3: Blaze can stay open for days, so look again once a day (quietly when offline).
+  // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
   setInterval(() => { if (!S.prefs.no_update_check) checkUpdate(true); }, 864e5);
 }
 
@@ -105,13 +105,13 @@ function updPill(u) {
     b.onclick = () => { if (typeof show === "function") show("work"); setTimeout(() => { updateCard(); const c = $("#log .col .updcard", pane); if (c) c.scrollIntoView({ block: "nearest" }); }, 60); };
     const at = $("#routerBtn"); if (at) at.before(b); else $("#top").append(b);
   }
-  b.title = `Blaze ${u.latest} is out. You have ${u.current}.`;
+  b.title = `${BrandName.NAME} ${u.latest} is out. You have ${u.current}.`;
 }
 
 function updateCard() {
   const u = UPD; if (!u || $("#log .col .updcard", pane)) return;
   const card = h("div", "card confirm updcard", `<div class="title"><span class="label acc">Update ready</span></div>
-    <div>Blaze <span class="mono ink">${esc(u.latest)}</span> is out. You have <span class="mono">${esc(u.current)}</span>.</div>
+    <div>${BrandName.NAME} <span class="mono ink">${esc(u.latest)}</span> is out. You have <span class="mono">${esc(u.current)}</span>.</div>
     <div class="sub small" style="margin-top:4px">${esc(u.method || "")}</div><div class="label weak updstatus" style="margin-top:8px"></div>
     <div class="actions"><button class="btn accent sm yes">${u.can_auto ? "Update now" : "Open downloads page"}</button><button class="btn line sm no">Later</button><button class="btn ghost sm skip">Skip this version</button></div>`);
   card.querySelector(".yes").onclick = () => { if (!u.can_auto) return API().OpenURL(u.page); card.remove(); SelfUpdate.run(); };
@@ -140,7 +140,7 @@ function setFolder(path) {
 // The chip shows the model that answered last, or the default before any answer.
 function setModel(label, sel) {
   if (sel) S.selection = sel;
-  if (label && window.CloudModels && CloudModels.on()) label = "Blaze Cloud"; // never a provider or model (v0.19.1)
+  if (label && window.CloudModels && CloudModels.on()) label = (BrandName.NAME + " Cloud"); // never a provider or model (v0.19.1)
   if (label && window.PRIVACY) label = PRIVACY.route(label); // 0.19.16: nor with your own keys, unless the developer flag is on
   const t = $("#routeText"); if (!t) return;
   t.textContent = label || (S.selection && S.selection.auto ? "Auto · add a model" : "No model");
@@ -157,7 +157,7 @@ addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); newChat(); }
   if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); show("settings"); }
   if (e.key === "Escape") {
-    // In the orb, Esc hides Blaze (after closing any open menu first).
+    // In the orb, Esc hides Argus (after closing any open menu first).
     if (document.body.classList.contains("orb") && !popEl && !menuOpen()) { e.preventDefault(); API().HideWindow(); }
     closePop();
   }
@@ -182,7 +182,7 @@ async function clearContext() {
   if (view !== "work" && view !== "design") show("work");
   const col = $("#log .col", pane);
   if (col && col.children.length && !$(".hero", col)) {
-    col.append(h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">Blaze looks older things up from memory</span>`));
+    col.append(h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">${BrandName.NAME} looks older things up from memory</span>`));
     scrollDown(true);
   }
   $("#input").focus();
@@ -237,7 +237,7 @@ const capPills = m => {
   return `<span class="caps">${out.join("")}</span>`;
 };
 
-// "Add a model": BlazeRouter when it is on, else Settings › Models (v0.19.1).
+// "Add a model": ArgusRouter when it is on, else Settings › Models (v0.19.1).
 function addModels() { if (window.Router && Router.addModels) Router.addModels(); else show("settings", "models"); }
 
 // The model switcher: Auto, or any ready provider and any of its models.
@@ -251,12 +251,12 @@ async function modelPopover(anchor) {
     $(".mg", p).onclick = () => { closePop(); addModels(); };
     const body = $(".pbody", p);
     const sel = st.selection || { auto: true };
-    if (window.Router) Router.pickerTop(body, closePop, rpicks); // BlazeRouter presets first (router.js)
+    if (window.Router) Router.pickerTop(body, closePop, rpicks); // ArgusRouter presets first (router.js)
     const auto = h("button", "opt" + (sel.auto ? " sel" : ""), `<span class="on-mark">${sel.auto ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">Auto (free routing)</span><span class="od">Fastest healthy model in your chain; skips ones that are resting</span></span>`);
     auto.onclick = async () => { const l = await API().SelectModel("auto", ""); setModel(l); closePop(); };
     body.append(auto);
     const ready = (st.providers || []).filter(x => x.ready && x.id !== "pollinations");
-    if (!ready.length) body.append(h("div", "pnote", "No provider is set up yet. Add a free key to start, or switch to Blaze Cloud."));
+    if (!ready.length) body.append(h("div", "pnote", ("No provider is set up yet. Add a free key to start, or switch to " + BrandName.NAME + " Cloud.")));
     ready.forEach(pv => {
       const isCur = !sel.auto && sel.provider === pv.id;
       const row = h("button", "opt" + (isCur ? " sel" : ""), `<span class="on-mark">${isCur ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">${esc(pv.short)}</span><span class="om">${esc(isCur ? sel.model : pv.model || "choose a model")}</span></span><span class="chev">${icon("chev", "i sm")}</span>`);
@@ -288,7 +288,7 @@ function drawModelRows(list, pv, ml, current, pick) {
     const no = m.tools === "no";
     const r = h("button", "mrow" + (m.id === current ? " cur" : "") + (no ? " no" : ""), `<span class="mid" title="${esc(m.name || m.id)}${m.note ? " · " + esc(m.note) : ""}">${esc(m.id)}</span>${capPills(m)}`);
     r.dataset.id = m.id;
-    if (no) r.title = "This model can't call tools, so Blaze can't act with it.";
+    if (no) r.title = ("This model can't call tools, so " + BrandName.NAME + " can't act with it.");
     r.onclick = e => { e.stopPropagation(); pick(m); };
     list.append(r);
   });
@@ -323,7 +323,7 @@ async function refreshSide() {
     $("#chatsLabel").textContent = "Conversation";
     $("#chatsCtx").textContent = "· one mind";
     const nav = $("#chats"); nav.innerHTML = "";
-    const m = h("button", "chat main" + ((view === "work" || view === "design") && (convId === "main" || !convId) ? " on" : ""), `<span class="t">Blaze</span><span class="when">${esc(S.version || "")}</span>`);
+    const m = h("button", "chat main" + ((view === "work" || view === "design") && (convId === "main" || !convId) ? " on" : ""), `<span class="t">${BrandName.NAME}</span><span class="when">${esc(S.version || "")}</span>`);
     m.title = "Your one continuous conversation. /clear starts a fresh context.";
     m.onclick = () => openChat("main");
     nav.append(m);
@@ -361,7 +361,7 @@ async function openChat(id) {
   loadConv(conv);
   if (conv.running) { // still answering: pick the live answer back up
     const col = $("#log .col", pane);
-    if (col) { const hr = $(".hero", col); if (hr) hr.remove(); current = blazeMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…"); }
+    if (col) { const hr = $(".hero", col); if (hr) hr.remove(); current = argusMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…"); }
   }
   show(tab === "design" ? "design" : "work");
   refreshSide();
@@ -425,7 +425,7 @@ function buildPane() {
       <div id="attach" class="attach"></div>
       <div class="irow">
         ${composerLead()}
-        <div class="ifield"><span class="phint" aria-hidden="true"></span><textarea id="input" rows="1" placeholder="Ask Blaze to do something…" aria-label="Message Blaze"></textarea></div>
+        <div class="ifield"><span class="phint" aria-hidden="true"></span><textarea id="input" rows="1" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Message ${BrandName.NAME}"></textarea></div>
         ${composerTail()}
         <button id="send" class="sendbtn" title="Send (Enter)" aria-label="Send">${icon("send", "i sm")}<span class="sr">Send</span></button>
       </div>
@@ -454,7 +454,7 @@ function hero() {
   if (document.body.classList.contains("orb")) {
     const box = h("div", "hero orbhero");
     const cv = h("canvas", "orbbig"); cv.width = 360; cv.height = 360;
-    box.append(cv, h("div", "big", "Ask anything"), h("p", "lead", "Blaze can act on this computer: files, commands, code, the web."));
+    box.append(cv, h("div", "big", "Ask anything"), h("p", "lead", (BrandName.NAME + " can act on this computer: files, commands, code, the web.")));
     col.append(box); particleOrb(cv, 180);
     return;
   }
@@ -475,11 +475,11 @@ function hero() {
   });
   box.append(sug); col.append(box);
   const noModel = () => { if (S.setup_done && !(S.providers || []).some(p => p.ready && p.id !== "pollinations")) {
-    const c = h("div", "callout acc", `${icon("key")}<div><b>No model yet.</b> Blaze needs one AI model that can use tools. A free key takes a minute. <a data-go="providers" style="color:var(--accent);cursor:pointer">Add one</a></div>`);
+    const c = h("div", "callout acc", `${icon("key")}<div><b>No model yet.</b> ${BrandName.NAME} needs one AI model that can use tools. A free key takes a minute. <a data-go="providers" style="color:var(--accent);cursor:pointer">Add one</a></div>`);
     c.style.marginTop = "18px"; $("a", c).onclick = () => addModels();
     box.append(c);
   } };
-  if (window.CloudModels) CloudModels.heroCallout(box, noModel); else noModel(); // v0.19: Blaze Cloud needs only a sign-in
+  if (window.CloudModels) CloudModels.heroCallout(box, noModel); else noModel(); // v0.19: Argus Cloud needs only a sign-in
 }
 
 // Messages loaded from a saved chat have no time; live ones are stamped (bubbles.js groups by it).
@@ -501,7 +501,7 @@ function loadConvInner(conv) {
     if (m.role === "user" && isAgentResult(m.content)) { col.append(agentNote(m.content)); turn = null; }
     else if (m.role === "user") { col.append(userMsg(m.content, m.attach)); turn = null; }
     else if (m.role === "assistant") {
-      if (!turn) { turn = blazeMsg(); turns.push(turn); col.append(turn.el); }
+      if (!turn) { turn = argusMsg(); turns.push(turn); col.append(turn.el); }
       (m.tool_calls || []).forEach(tc => {
         if (Agents.isMainTool(tc.function.name)) {
           const hm = /agent "([^"]+)"/.exec(results[tc.id] || "");
@@ -554,12 +554,12 @@ function userMsg(content, att) {
   return m;
 }
 
-function blazeMsg() {
+function argusMsg() {
   // A new answer starts while the previous one is still live (autopilot's autoreply, retry):
   // close the previous one's working line so it never shimmers forever.
   if (current && current.workEl && !current.finished) finishWork(current);
-  const el = h("div", "msg blaze"); el.dataset.at = stampNow();
-  el.append(h("div", "who", `<span class="mk"></span><span class="label">Blaze</span>`));
+  const el = h("div", "msg argus"); el.dataset.at = stampNow();
+  el.append(h("div", "who", `<span class="mk"></span><span class="label">${BrandName.NAME}</span>`));
   // One quiet status line per turn (Settings › Behaviour › Show every step turns the raw list back on).
   const workEl = h("button", "work", `<span class="sq"></span><span class="wt"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg>`);
   workEl.style.display = "none";
@@ -724,7 +724,7 @@ function sendLabel() {
   const send = $("#send", pane), i = $("#input", pane); if (!send) return;
   const stop = busy && !(i && i.value.trim()) && !ATT.length;
   // The pill composer (v0.17.1): the mic shows while it's empty, a round send arrow once there's
-  // text, a stop square while Blaze works.
+  // text, a stop square while Argus works.
   const ib = send.closest(".inbox");
   if (ib) { ib.classList.toggle("has-text", !!(i && i.value.trim()) || ATT.length > 0 || attachments.length > 0); ib.classList.toggle("busy", !!busy); ib.classList.toggle("hasatt", ATT.length > 0 || attachments.length > 0); }
   if (send.dataset.stop === String(stop)) return;
@@ -745,7 +745,7 @@ function thinking(onOff, text) {
   }
   if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
   if (onOff && current) {
-    thinkingEl = h("div", "thinking", `<span class="sq has-orb"><blaze-emblem class="morb" size="22" live aria-hidden="true"></blaze-emblem></span><span>${esc(text || "Thinking")}</span>`);
+    thinkingEl = h("div", "thinking", `<span class="sq has-orb"><argus-emblem class="morb" size="22" live aria-hidden="true"></argus-emblem></span><span>${esc(text || "Thinking")}</span>`);
     current.el.append(thinkingEl); scrollDown();
   }
 }
@@ -774,13 +774,13 @@ async function sendText(text, files, att) {
   const bubble = userMsg(text + (files || []).map(f => `\n<attached path="${f}"></attached>`).join(""), att);
   col.append(bubble);
   if (busy) {
-    // Blaze is mid-answer: no queue. Go stops that answer (keeping its text) and answers
+    // Argus is mid-answer: no queue. Go stops that answer (keeping its text) and answers
     // this at once; the "turn" event opens the new answer.
     scrollDown(true);
     await API().SendWith(text, files || [], att || []);
     return;
   }
-  current = blazeMsg(); current.pendingUser = true; col.append(current.el);
+  current = argusMsg(); current.pendingUser = true; col.append(current.el);
   setBusy(true); thinking(true);
   scrollDown(true);
   const r = await API().SendWith(text, files || [], att || []);
@@ -798,7 +798,7 @@ on("turn", t => {
   } else if (current && current.pendingUser) { current.pendingUser = false; return; }
   else if (current) return;
   else { const q = $(".msg.user.queued", col); if (q) q.classList.remove("queued"); }
-  current = blazeMsg(); col.append(current.el);
+  current = argusMsg(); col.append(current.el);
   setBusy(true); thinking(true); scrollDown();
 });
 
@@ -827,7 +827,7 @@ function foldSteps(turn) {
   more.textContent = `${hidden.length} earlier step${hidden.length > 1 ? "s" : ""} · show`;
 }
 
-const isBad = r => /^Error|^exit [1-9]|did NOT approve|^Refused|^Blaze couldn't|^Tool error/.test(r || "");
+const isBad = r => /^Error|^exit [1-9]|did NOT approve|^Refused|^Argus couldn't|^Tool error/.test(r || "");
 function summary(result) {
   const lines = String(result || "").split("\n").map(x => x.trim()).filter(Boolean);
   let first = lines[0] || "";
@@ -864,8 +864,8 @@ function routeMeta(turn, d) {
   if (!turn || $(".meta", turn.el)) return;
   const m = h("div", "meta");
   const secs = d && d.seconds ? ` · ${d.seconds.toFixed(1)}s` : "";
-  // Blaze Cloud: just "Blaze Cloud", no provider, model or "X didn't answer, so Y did" (v0.19.1, as on mobile).
-  if (d && window.CloudModels && CloudModels.on()) d = Object.assign({}, d, { route: "Blaze Cloud", note: "" });
+  // Argus Cloud: just "Argus Cloud", no provider, model or "X didn't answer, so Y did" (v0.19.1, as on mobile).
+  if (d && window.CloudModels && CloudModels.on()) d = Object.assign({}, d, { route: (BrandName.NAME + " Cloud"), note: "" });
   if (d && window.PRIVACY) d = Object.assign({}, d, { route: PRIVACY.route(d.route), note: PRIVACY.note(d.note) });
   m.innerHTML = `<span class="route"><span class="dot${d && d.keyless ? " off" : ""}"></span>${esc((d && d.route) || "")}${secs}</span>${d && d.note ? `<span class="note">${esc(d.note)}</span>` : ""}<span class="grow"></span><span class="acts"><button class="btn ghost xs cp" title="Copy answer">${icon("copy", "i sm")}</button><button class="btn ghost xs rt" title="Ask again">${icon("retry", "i sm")}</button></span>`;
   const text = turn.text;
@@ -991,17 +991,17 @@ on("confirm", c => {
 });
 on("done", d => {
   thinking(false);
-  // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Blaze bubble: no meta row.
+  // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
   else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
 });
-// v0.19.14: a background run's final (Done ✓ … / Couldn't finish …) lands as its own plain Blaze
+// v0.19.14: a background run's final (Done ✓ … / Couldn't finish …) lands as its own plain Argus
 // message in its chat, even while another answer is on its way.
 function bgFinalBubble(text, kind) {
-  const el = h("div", "msg blaze bgfinal" + (kind ? " " + kind : "")); el.dataset.at = stampNow();
-  el.append(h("div", "who", `<span class="mk"></span><span class="label">Blaze</span>`));
+  const el = h("div", "msg argus bgfinal" + (kind ? " " + kind : "")); el.dataset.at = stampNow();
+  el.append(h("div", "who", `<span class="mk"></span><span class="label">${BrandName.NAME}</span>`));
   const workEl = h("button", "work"); workEl.style.display = "none";
   const stepsEl = h("div", "steps"); stepsEl.style.display = "none";
   const mdEl = h("div", "md");
@@ -1011,7 +1011,7 @@ function bgFinalBubble(text, kind) {
   renderAnswer(t, true);
   return el;
 }
-on("blaze_msg", m => {
+on("argus_msg", m => {
   if (!m || !m.text) return;
   if (m.conv && convId && m.conv !== convId) { refreshSide(); return; } // saved in its own chat
   const col = $("#log .col", pane); if (!col) return;
@@ -1019,7 +1019,7 @@ on("blaze_msg", m => {
   if (current && current.el && current.el.parentNode === col) col.insertBefore(el, current.el); else col.append(el);
   scrollDown(); refreshSide();
 });
-// Focus decides whether a final also sends a desktop notification (only when Blaze isn't focused).
+// Focus decides whether a final also sends a desktop notification (only when Argus isn't focused).
 (() => {
   const tell = () => { try { API().SetFocused(document.hasFocus() && !document.hidden); } catch (e) {} };
   window.addEventListener("focus", tell); window.addEventListener("blur", tell);
@@ -1068,7 +1068,7 @@ function setOrb(onOff) {
   if (S && S.desktop) S.desktop.orb = !!onOff;
   if (onOff) {
     if (!$("#orbbar")) {
-      const bar = h("div", "", `<canvas width="44" height="44"></canvas><span class="label ink">Blaze</span><span class="grow"></span>
+      const bar = h("div", "", `<canvas width="44" height="44"></canvas><span class="label ink">${BrandName.NAME}</span><span class="grow"></span>
         <button class="themebtn" title="Switch theme"></button>
         <button class="btn ghost xs" data-o="new" title="New chat">${icon("plus", "i sm")}<span>New</span></button>
         <button class="btn ghost xs" data-o="expand" title="Open the full window">${icon("open", "i sm")}<span>Expand</span></button>
@@ -1102,7 +1102,7 @@ function particleOrb(cv, size) {
     if (!cv.isConnected && now - t0 > 1000) return;
     const css = getComputedStyle(document.documentElement);
     const acc = css.getPropertyValue("--accent").trim() || "#E6E6EA", ink = css.getPropertyValue("--ink").trim() || "#111110";
-    const still = window.BlazeMotion && !window.BlazeMotion.enabled, el = still ? 0 : now - t0;   // reduced motion: one still frame
+    const still = window.ArgusMotion && !window.ArgusMotion.enabled, el = still ? 0 : now - t0;   // reduced motion: one still frame
     const a = el / 4000, R = size * .38 * dpr, c = size / 2 * dpr, breathe = 1 + Math.sin(el / 900) * .03;
     ctx.clearRect(0, 0, cv.width, cv.height);
     pts.forEach(([x, y, z], i) => {
@@ -1137,10 +1137,10 @@ function setupFrame() {
 // ---------- command menu ----------
 // /model is two levels: Auto or a provider, then that provider's models.
 async function modelMenuItems() {
-  const items = (await API().Models() || []).map(m => m.provider === "blaze-cloud"
-    ? { name: m.name, desc: (m.current ? "in use · " : "") + m.model, run: async () => setModel(await API().SelectModel("blaze-cloud", "")) }
-    : m.provider === "blazerouter" && window.Router
-    ? { name: "BlazeRouter", desc: (m.current ? "in use · " : "") + m.model, sub: () => Router.menuItems() }
+  const items = (await API().Models() || []).map(m => m.provider === "argus-cloud"
+    ? { name: m.name, desc: (m.current ? "in use · " : "") + m.model, run: async () => setModel(await API().SelectModel("argus-cloud", "")) }
+    : m.provider === "argusrouter" && window.Router
+    ? { name: "ArgusRouter", desc: (m.current ? "in use · " : "") + m.model, sub: () => Router.menuItems() }
     : m.provider === "auto"
     ? { name: "Auto (free routing)", desc: (m.current ? "in use · " : "") + "fastest healthy model in your chain", run: async () => setModel(await API().SelectModel("auto", "")) }
     : { name: m.name, desc: (m.current ? "in use · " : "") + m.model, sub: async () => {
@@ -1153,7 +1153,7 @@ async function modelMenuItems() {
 const COMMANDS = [
   { name: "new", desc: "New chat in a project (in Chat: a fresh context)", run: () => newChat() },
   { name: "model", desc: "Switch provider and model, or Auto", sub: modelMenuItems },
-  { name: "router", desc: "BlazeRouter: providers, keys, combos, usage", run: () => show("router") },
+  { name: "router", desc: "ArgusRouter: providers, keys, combos, usage", run: () => show("router") },
   { name: "project", desc: "Switch project or make a new one", sub: async () => [{ name: "General", desc: "No project", run: () => switchProject("") }].concat((await API().Projects() || []).map(p => ({ name: p.name, desc: p.folder, run: () => switchProject(p.id) }))).concat([{ name: "New project…", desc: "Pick a folder", run: () => newProject() }]) },
   { name: "folder", desc: "Change the working folder", run: () => $("#folder").click() },
   { name: "design", desc: "Open the Design tab", run: () => show("design") },
@@ -1174,15 +1174,15 @@ const COMMANDS = [
   { name: "schedule", desc: "Scheduled jobs", run: () => show("schedule") },
   { name: "doctor", desc: "Check models, shell and tools", run: () => show("doctor") },
   { name: "usage", desc: "Tokens and cost per model", run: () => show("settings", "usage") },
-  { name: "memory", desc: "Your memory graph: what Blaze remembers", run: () => show("memory") },
+  { name: "memory", desc: "Your memory graph: what Argus remembers", run: () => show("memory") },
   { name: "settings", desc: "Models, behaviour, appearance", run: () => show("settings") },
-  { name: "update", desc: "Check for a new version of Blaze", run: () => show("settings", "updates") },
+  { name: "update", desc: "Check for a new version of Argus", run: () => show("settings", "updates") },
 ];
 
-// /skills: the skills Blaze can use, with their tags (Settings › Skills) for the filter.
+// /skills: the skills Argus can use, with their tags (Settings › Skills) for the filter.
 async function skillMenuItems() {
   const s = (await API().State()).skills || [];
-  if (!s.length) return [{ name: "No skills yet", desc: "Ask Blaze to save one after a task", run: () => {} }];
+  if (!s.length) return [{ name: "No skills yet", desc: "Ask Argus to save one after a task", run: () => {} }];
   let tags = {};
   try { (await API().SkillList() || []).forEach(v => { tags[v.name] = v.tags || []; }); } catch (e) { tags = {}; }
   return s.map(x => { const n = x.split(":")[0]; return { name: n, desc: x.split(":").slice(1).join(":").trim(), tags: tags[n] || [], run: () => { const i = $("#input"); i.value = `Use the ${n} skill: `; i.focus(); } }; });
@@ -1302,9 +1302,9 @@ async function retry() {
   const col = $("#log .col", pane);
   const msgs = col.querySelectorAll(".msg");
   const last = msgs[msgs.length - 1];
-  if (last && last.classList.contains("blaze")) last.remove();
+  if (last && last.classList.contains("argus")) last.remove();
   col.querySelectorAll(":scope > .card.err").forEach(c => c.remove());
-  current = blazeMsg(); col.append(current.el);
+  current = argusMsg(); col.append(current.el);
   setBusy(true); thinking(true);
   const r = await API().Retry();
   if (r !== "ok") { current.el.remove(); current = null; setBusy(r === "busy"); }
@@ -1325,11 +1325,11 @@ async function newProject() {
 }
 
 function newProjectView(el, folder) {
-  const { col } = page(el, "New project", "Set up the project", "A project keeps its own chats and instructions, and Blaze always works in its folder.");
+  const { col } = page(el, "New project", "Set up the project", ("A project keeps its own chats and instructions, and " + BrandName.NAME + " always works in its folder."));
   const g = h("div", "box pad formgrid");
   g.innerHTML = `<div><div class="label" style="margin-bottom:6px">Folder</div><div class="mono" style="color:var(--ink)">${esc(folder)}</div></div>
     <div><div class="label" style="margin-bottom:6px">Name</div><input class="field nm" value="${esc(base(folder))}"></div>
-    <div><div class="label" style="margin-bottom:6px">Instructions <span class="weak">optional</span></div><textarea class="field ins" placeholder="Anything Blaze should always follow here, e.g. 'TypeScript, pnpm, Tailwind. Run pnpm test before saying done.'"></textarea></div>`;
+    <div><div class="label" style="margin-bottom:6px">Instructions <span class="weak">optional</span></div><textarea class="field ins" placeholder="Anything ${BrandName.NAME} should always follow here, e.g. 'TypeScript, pnpm, Tailwind. Run pnpm test before saying done.'"></textarea></div>`;
   const row = h("div", "keyrow"); row.style.marginTop = "16px";
   const ok = h("button", "btn accent", "Create project"), cancel = h("button", "btn line", "Cancel");
   ok.onclick = async () => {
@@ -1357,7 +1357,7 @@ async function projectView(el, id) {
   if (!(d.chats || []).length) rows.append(h("div", "empty", "<b>No chats yet</b>Start one with New chat."));
   g1.append(rows);
 
-  const g2 = group("Instructions", "Blaze always follows these in this project.");
+  const g2 = group("Instructions", (BrandName.NAME + " always follows these in this project."));
   const box = h("div", "box pad formgrid");
   const nm = h("input", "field"); nm.value = p.name;
   const ins = h("textarea", "field"); ins.value = p.instructions || ""; ins.placeholder = "e.g. Python 3.12 with uv. Keep functions small. Never push to main.";
@@ -1365,8 +1365,8 @@ async function projectView(el, id) {
   sv.onclick = async () => { await API().UpdateProject(p.id, nm.value, ins.value); sv.textContent = "Saved"; setTimeout(() => sv.textContent = "Save", 1200); refreshSide(); };
   box.append(nm, ins, sv); g2.append(box);
 
-  // The pinned brief Blaze sends with every turn and keeps up to date (update_brief).
-  const gb = group("Brief", "Pinned for Blaze every turn: purpose, rules, key files, in progress. Blaze updates it too.");
+  // The pinned brief Argus sends with every turn and keeps up to date (update_brief).
+  const gb = group("Brief", ("Pinned for " + BrandName.NAME + " every turn: purpose, rules, key files, in progress. " + BrandName.NAME + " updates it too."));
   const bbox = h("div", "box pad formgrid");
   const bt = h("textarea", "field brief"); bt.placeholder = "Purpose: …\nRules: …\nKey files: …\nIn progress: …"; bt.maxLength = 2400;
   const bcount = h("span", "label weak");
@@ -1403,11 +1403,11 @@ let D = null;            // DesignView from Go
 let viewing = 0;         // version being viewed (0 = live)
 let compare = [];        // versions picked to compare
 let device = "desktop", selectOn = false, selection = null, frameTheme = "light";
-let stripOpen = localStorage.getItem("blaze.strip") !== "0";
+let stripOpen = localStorage.getItem("argus.strip") !== "0";
 
 function designView(el) {
   const wrap = h("div", "design");
-  const w = +localStorage.getItem("blaze.dside") || 400;
+  const w = +localStorage.getItem("argus.dside") || 400;
   wrap.style.setProperty("--dside", Math.max(300, Math.min(w, 760)) + "px");
   wrap.innerHTML = `<div class="dmain">
       <div class="dbar">
@@ -1434,7 +1434,7 @@ function designView(el) {
   $("#dselect").onclick = () => { selectOn = !selectOn; drawStage(); };
   $("#ddirs").onclick = () => directions();
   $("#dopen").onclick = () => API().OpenPreview(viewing);
-  const strip = () => { $("#dstrip").classList.toggle("closed", !stripOpen); localStorage.setItem("blaze.strip", stripOpen ? "1" : "0"); $("#dvtoggle").classList.toggle("on", stripOpen); };
+  const strip = () => { $("#dstrip").classList.toggle("closed", !stripOpen); localStorage.setItem("argus.strip", stripOpen ? "1" : "0"); $("#dvtoggle").classList.toggle("on", stripOpen); };
   $("#dvtoggle").onclick = () => { stripOpen = !stripOpen; strip(); };
   $("#dstripx").onclick = () => { stripOpen = false; strip(); };
   strip();
@@ -1448,7 +1448,7 @@ function designView(el) {
     const right = wrap.getBoundingClientRect().right;
     $$("iframe", wrap).forEach(f => f.style.pointerEvents = "none");
     const move = ev => { const nw = Math.max(300, Math.min(right - ev.clientX, wrap.clientWidth - 360)); wrap.style.setProperty("--dside", nw + "px"); };
-    const up = () => { split.classList.remove("drag"); removeEventListener("mousemove", move); removeEventListener("mouseup", up); $$("iframe", wrap).forEach(f => f.style.pointerEvents = ""); localStorage.setItem("blaze.dside", parseInt(getComputedStyle(wrap).getPropertyValue("--dside"))); };
+    const up = () => { split.classList.remove("drag"); removeEventListener("mousemove", move); removeEventListener("mouseup", up); $$("iframe", wrap).forEach(f => f.style.pointerEvents = ""); localStorage.setItem("argus.dside", parseInt(getComputedStyle(wrap).getPropertyValue("--dside"))); };
     addEventListener("mousemove", move); addEventListener("mouseup", up);
   };
   drawDesign();
@@ -1572,7 +1572,7 @@ function drawStage() {
     const box = h("div", "fbox " + device);
     if (compare.length === 2) box.prepend(h("div", "label fcap", n ? "Version " + pad(n) : "Live"));
     const f = h("iframe", "pframe"); f.src = frameURL(n);
-    f.onload = () => { try { f.contentWindow.postMessage({ blaze: "mode", on: selectOn && compare.length !== 2 }, "*"); f.contentWindow.postMessage({ blaze: "theme", value: frameTheme }, "*"); } catch (e) {} };
+    f.onload = () => { try { f.contentWindow.postMessage({ argus: "mode", on: selectOn && compare.length !== 2 }, "*"); f.contentWindow.postMessage({ argus: "theme", value: frameTheme }, "*"); } catch (e) {} };
     box.append(f); frames.append(box);
   });
   st.append(frames);
@@ -1588,7 +1588,7 @@ function drawVersions() {
   const box = $("#dversions"); if (!box || !D) return;
   box.innerHTML = "";
   const vs = (D.versions || []).slice().reverse();
-  if (!vs.length) { box.append(h("div", "vempty", "Each change Blaze makes is saved here as a version you can view, compare and restore.")); return; }
+  if (!vs.length) { box.append(h("div", "vempty", ("Each change " + BrandName.NAME + " makes is saved here as a version you can view, compare and restore."))); return; }
   const cmp = $("#dcmp").checked;
   vs.forEach((v, i) => {
     const t = h("button", "vtile" + ((viewing === v.n && !cmp) || compare.includes(v.n) ? " on" : ""));
@@ -1618,8 +1618,8 @@ function directions() {
 // Messages from the preview (selection).
 addEventListener("message", e => {
   const m = e.data || {};
-  if (m.blaze === "selected") { selection = m.items.length ? m : null; drawSelBar(); }
-  if (m.blaze === "down") { closePop(); closeMenu(); }
+  if (m.argus === "selected") { selection = m.items.length ? m : null; drawSelBar(); }
+  if (m.argus === "down") { closePop(); closeMenu(); }
 });
 // Clicking into the preview (or any iframe) moves focus out of the app's document:
 // treat it as a click outside and collapse open popovers. Covers pages the picker
@@ -1650,7 +1650,7 @@ function drawSelBar() {
     </div>`;
   const frame = $(".pframe", st);
   const post = msg => { try { frame && frame.contentWindow.postMessage(msg, "*"); } catch (e) {} };
-  $(".x", bar).onclick = () => { selection = null; post({ blaze: "clear" }); bar.remove(); };
+  $(".x", bar).onclick = () => { selection = null; post({ argus: "clear" }); bar.remove(); };
   const form = $(".sbform", bar), input = $("input", form), tweak = $(".sbtweak", bar);
   let action = "";
   const tweaks = {};
@@ -1671,7 +1671,7 @@ function drawSelBar() {
     if (inp.dataset.p === "font-size") inp.value = parseInt(s.fontSize) || 16;
     if (inp.dataset.p === "padding") inp.value = parseInt(s.padding) || 0;
     if (inp.dataset.p === "border-radius") inp.value = parseInt(s.borderRadius) || 0;
-    inp.oninput = () => { const v = inp.value + (inp.dataset.u || ""); tweaks[inp.dataset.p] = v; post({ blaze: "style", prop: inp.dataset.p, value: v }); };
+    inp.oninput = () => { const v = inp.value + (inp.dataset.u || ""); tweaks[inp.dataset.p] = v; post({ argus: "style", prop: inp.dataset.p, value: v }); };
   });
   $(".apply", tweak).onclick = () => designEdit("Restyle", (input.value ? input.value + "\n" : "") + "Set these CSS values in the source: " + Object.entries(tweaks).map(([k, v]) => `${k}: ${v}`).join("; "));
   const go = () => { if (!input.value.trim() && action !== "Restyle") return; designEdit(action, action === "Replace text" ? `Replace its text with: ${input.value}` : input.value); };
@@ -1685,7 +1685,7 @@ function designEdit(action, request) {
   const t = D.target.kind === "url" ? `dev server ${D.target.url} (find the source file)` : D.target.path;
   let text = `[Design edit] ${action}\nFile: ${t}`;
   selection.items.forEach(it => {
-    // A 3D part is an entry in the page's blaze-parts JSON, not a tag in the markup.
+    // A 3D part is an entry in the page's argus-parts JSON, not a tag in the markup.
     text += it.part ? `\nPart: ${it.part.id} (${it.part.label || it.part.id})\n\`\`\`json\n${it.html}\n\`\`\`` : `\nElement: ${it.selector}\n\`\`\`html\n${it.html}\n\`\`\``;
   });
   text += `\nRequest: ${request}`;
@@ -1803,7 +1803,7 @@ async function buildProviderPanel(x, p, redraw) {
       ml.innerHTML = `<div class="pnote">${how === "detect" ? "Checking which models your plan allows…" : "Loading models…"}</div>`;
       const l = how === "detect" ? await API().DetectModels(p.id) : await API().ModelOptions(p.id, how === "refresh");
       drawModelRows(ml, p, l, p.model, async m => {
-        if (m.tools === "no") { mf.innerHTML = `<span class="bad">${esc(m.id)} can't call tools, so Blaze can't act with it. Pick one marked Tools.</span>`; return; }
+        if (m.tools === "no") { mf.innerHTML = `<span class="bad">${esc(m.id)} can't call tools, so ${BrandName.NAME} can't act with it. Pick one marked Tools.</span>`; return; }
         await API().SetProviderModel(p.id, m.id); p.model = m.id; $(".cur", bar).textContent = m.id; $$(".mrow", ml).forEach(r => r.classList.toggle("cur", r.dataset.id === m.id)); await refreshState();
       });
       mf.innerHTML = `${l.plan ? `<span class="pill acc">${esc(l.plan)}</span>` : ""}<span>${(l.models || []).length} models${l.fetched ? " · live list " + esc(l.fetched) : " · built-in list"}</span>`;
@@ -1835,7 +1835,7 @@ const SECTIONS = [
 let settingsSection = "models";
 
 function settingsView(el, focus) {
-  if (focus === "providers") { addModels(); return; } // moved into BlazeRouter
+  if (focus === "providers") { addModels(); return; } // moved into ArgusRouter
   if (focus) settingsSection = focus;
   if (!SECTIONS.some(x => x[0] === settingsSection)) settingsSection = "models";
   const wrap = h("div", "settings");
@@ -1848,7 +1848,7 @@ function settingsView(el, focus) {
     b.onclick = () => { settingsSection = id; $$("button", nav).forEach(x => x.classList.toggle("on", x === b)); drawSection(); };
     nav.append(b);
   });
-  nav.append(h("div", "sver", `Blaze ${esc(S.version)} · shared with Blaze CLI in ~/.blaze`));
+  nav.append(h("div", "sver", `${BrandName.NAME} ${esc(S.version)} · shared with ${BrandName.NAME} CLI in ~/.argus`));
   wrap.append(nav, pageEl); el.append(wrap);
   const drawSection = async () => {
     await refreshState();
@@ -1954,7 +1954,7 @@ async function setModels(col, redraw) {
 }
 
 async function setProviders(col, redraw) {
-  col.append(h("p", "lead", "Add keys for the AI services you use. A second key for the same service joins its key ring: when one runs out of quota, Blaze carries on with the next. Keys are stored in your system keychain."));
+  col.append(h("p", "lead", ("Add keys for the AI services you use. A second key for the same service joins its key ring: when one runs out of quota, " + BrandName.NAME + " carries on with the next. Keys are stored in your system keychain.")));
   col.lastChild.style.marginBottom = "20px";
   const g = group("Providers");
   g.append(providerRows(redraw));
@@ -1995,11 +1995,11 @@ async function setBehaviour(col, redraw) {
   g1.append(bx);
   const gA = group("Chat");
   const bxA = h("div", "box pad formgrid"); gA.append(bxA);
-  const g2 = group("Design tab", "When Blaze makes something visual, open it in Design:");
+  const g2 = group("Design tab", ("When " + BrandName.NAME + " makes something visual, open it in Design:"));
   const seg2 = h("div", "seg");
   [["ask", "Ask first"], ["always", "Always"], ["never", "Never"]].forEach(([k, t]) => { const b = h("button", (S.prefs.design_mode || "ask") === k ? "on" : "", t); b.onclick = async () => { await API().SetDesignMode(k); S.prefs.design_mode = k; redraw(); }; seg2.append(b); });
   g2.append(seg2);
-  const g3 = group("Style", "How Blaze should talk to you (optional).");
+  const g3 = group("Style", ("How " + BrandName.NAME + " should talk to you (optional)."));
   const pers = h("textarea", "field"); pers.placeholder = "e.g. Short answers. Explain like I'm new to coding."; pers.value = S.persona || "";
   const ps = h("button", "btn line sm", "Save style"); ps.style.marginTop = "8px";
   ps.onclick = async () => { await API().SetPersona(pers.value); ps.textContent = "Saved"; setTimeout(() => ps.textContent = "Save style", 1200); };
@@ -2049,13 +2049,13 @@ function voiceGroup(redraw) {
 
 // Settings › Behaviour › Background agents: how many run at once.
 function agentsGroup(redraw) {
-  const g = group("Background agents & specialists", "Blaze does your tasks itself. It starts a background agent or splits work across specialists only when you ask (and for Design's Directions). More at once finishes sooner but works your computer harder.");
+  const g = group("Background agents & specialists", (BrandName.NAME + " does your tasks itself. It starts a background agent or splits work across specialists only when you ask (and for Design's Directions). More at once finishes sooner but works your computer harder."));
   const row = h("div", "hkrow", `<span class="tt">Run at most</span>`);
   const seg = h("div", "seg");
   const cur = S.prefs.max_agents || (S.info && S.info.cores && S.info.cores <= 2 ? 1 : 3);
   [1, 2, 3, 4, 6].forEach(n => { const b = h("button", cur === n ? "on" : "", `${n} at once`); b.onclick = async () => { S.prefs.max_agents = await API().SetMaxAgents(n); redraw(); }; seg.append(b); });
   row.append(seg);
-  const bx = h("div", "box pad formgrid"); bx.append(row, h("div", "hknote", "Extra agents and specialists wait in a queue and start when one finishes. Specialists that change code each work in their own git worktree (or a copy of the folder) until Blaze reviews and applies their changes."));
+  const bx = h("div", "box pad formgrid"); bx.append(row, h("div", "hknote", ("Extra agents and specialists wait in a queue and start when one finishes. Specialists that change code each work in their own git worktree (or a copy of the folder) until " + BrandName.NAME + " reviews and applies their changes.")));
   g.append(bx);
   return g;
 }
@@ -2065,11 +2065,11 @@ function backgroundGroup(redraw) {
   const d = S.desktop || {};
   const mac = d.os === "darwin";
   const where = mac ? "menu bar" : "system tray";
-  const g = group("Background & shortcut", `Blaze can stay in the ${where} and open a small quick-ask orb from anywhere.`);
+  const g = group("Background & shortcut", `${BrandName.NAME} can stay in the ${where} and open a small quick-ask orb from anywhere.`);
   const bx = h("div", "box pad formgrid");
-  const tb = h("label", "toggle", `<input type="checkbox" ${d.background ? "checked" : ""}><span><span class="tt">Keep running in the background</span><span class="td">Closing the window hides Blaze in the ${where}. Quit from the ${where} menu.${d.tray ? "" : " The " + where + " isn't available here, so closing still quits."}</span></span>`);
+  const tb = h("label", "toggle", `<input type="checkbox" ${d.background ? "checked" : ""}><span><span class="tt">Keep running in the background</span><span class="td">Closing the window hides ${BrandName.NAME} in the ${where}. Quit from the ${where} menu.${d.tray ? "" : " The " + where + " isn't available here, so closing still quits."}</span></span>`);
   $("input", tb).onchange = async e => { await API().SetBackground(e.target.checked); d.background = e.target.checked; };
-  const ta = h("label", "toggle", `<input type="checkbox" ${d.autostart ? "checked" : ""}><span><span class="tt">Start Blaze when you sign in</span><span class="td">It starts hidden, ready for the shortcut.</span></span>`);
+  const ta = h("label", "toggle", `<input type="checkbox" ${d.autostart ? "checked" : ""}><span><span class="tt">Start ${BrandName.NAME} when you sign in</span><span class="td">It starts hidden, ready for the shortcut.</span></span>`);
   $("input", ta).onchange = async e => { const err = await API().SetAutostart(e.target.checked); if (err) { e.target.checked = !e.target.checked; note.textContent = err; } else redraw(); };
   const row = h("div", "hkrow", `<span class="tt">Quick-ask shortcut</span>`);
   const seg = h("div", "seg");
@@ -2078,7 +2078,7 @@ function backgroundGroup(redraw) {
   row.append(seg);
   const note = h("div", "hknote");
   const st = h("div", "hkstatus");
-  if (d.wayland) st.innerHTML = `<span class="dot ink"></span><span>Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run <span class="mono">blaze-desktop --orb</span>.</span>`;
+  if (d.wayland) st.innerHTML = `<span class="dot ink"></span><span>Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run <span class="mono">argus-desktop --orb</span>.</span>`;
   else if (d.hotkey === "off") st.innerHTML = `<span class="dot off"></span><span>Shortcut off. The ${where} icon still opens quick ask.</span>`;
   else st.innerHTML = `<span class="dot ${d.hotkey_ok ? "" : "ink"}"></span><span>${esc(d.hotkey_note || "")}</span>`;
   if (d.needs_access) {
@@ -2097,11 +2097,11 @@ async function setAppearance(col, redraw) {
   const seg = h("div", "seg");
   [["system", "System"], ["light", "Light"], ["dark", "Dark"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
   g.append(seg);
-  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('blaze.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span><span class="td">Turns off the glass shimmer and animated effects.</span></span>`);
+  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span><span class="td">Turns off the glass shimmer and animated effects.</span></span>`);
   $("input", motion).onchange = e => {
-    localStorage.setItem('blaze.reduceMotion', e.target.checked ? '1' : '0');
-    if (window.BlazeMotion && typeof window.BlazeMotion.sync === 'function') window.BlazeMotion.sync();
-    else if (window.BlazeMotion) window.BlazeMotion.enabled = !e.target.checked;
+    localStorage.setItem('argus.reduceMotion', e.target.checked ? '1' : '0');
+    if (window.ArgusMotion && typeof window.ArgusMotion.sync === 'function') window.ArgusMotion.sync();
+    else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
   g.append(motion);
@@ -2109,16 +2109,16 @@ async function setAppearance(col, redraw) {
 }
 
 async function setMemory(col) {
-  const g = group("What Blaze remembers", "Lasting facts Blaze saves as you work. Edit freely, one fact per line. Saved in Blaze's local database (~/.blaze/blaze.db); each chat only gets the facts that matter to it.");
+  const g = group(("What " + BrandName.NAME + " remembers"), ("Lasting facts " + BrandName.NAME + " saves as you work. Edit freely, one fact per line. Saved in " + BrandName.NAME + "'s local database (~/.argus/argus.db); each chat only gets the facts that matter to it."));
   g.id = "memory";
-  const mem = h("textarea", "field"); mem.style.minHeight = "260px"; mem.value = S.memory || ""; mem.placeholder = "Nothing yet. Blaze saves lasting facts here as you work, or type your own.";
+  const mem = h("textarea", "field"); mem.style.minHeight = "260px"; mem.value = S.memory || ""; mem.placeholder = ("Nothing yet. " + BrandName.NAME + " saves lasting facts here as you work, or type your own.");
   const ms = h("button", "btn line sm", "Save"); ms.style.marginTop = "8px"; ms.onclick = async () => { await API().SetMemory(mem.value); ms.textContent = "Saved"; setTimeout(() => ms.textContent = "Save", 1200); };
   const mg = h("button", "btn ghost sm", "Open the memory graph"); mg.style.cssText = "margin:8px 0 0 6px"; mg.onclick = () => show("memory");
   g.append(mem, ms, mg); col.append(g);
 }
 
 async function setSkills(col) {
-  const g = group("Skills", "Reusable instructions Blaze loads when a task matches. Ask Blaze to save one after a task; same SKILL.md format as the phone app.");
+  const g = group("Skills", ("Reusable instructions " + BrandName.NAME + " loads when a task matches. Ask " + BrandName.NAME + " to save one after a task; same SKILL.md format as the phone app."));
   const sk = h("div", "rows");
   (S.skills || []).forEach((s, i) => { const [n, ...d] = s.split(":"); sk.append(h("div", "r", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t mono small">${esc(n)}</div><div class="s">${esc(d.join(":").trim())}</div></div><span></span>`)); });
   if (!(S.skills || []).length) sk.append(h("div", "empty", "<b>No skills yet</b>After a task, say “save this as a skill”."));
@@ -2128,7 +2128,7 @@ async function setSkills(col) {
 async function setComputer(col, redraw) {
   const rf = h("button", "btn ghost xs", `${icon("retry", "i sm")}Detect again`);
   rf.onclick = async () => { rf.textContent = "Detecting…"; await API().RefreshPC(); redraw(); };
-  const g = group("Detected", "Blaze reads this itself so it never has to ask what you're running.", rf);
+  const g = group("Detected", (BrandName.NAME + " reads this itself so it never has to ask what you're running."), rf);
   g.append(pcTable(S.info)); col.append(g);
 }
 
@@ -2141,14 +2141,14 @@ async function setUpdates(col) {
   const drawU = u => {
     if (!u) { ur.textContent = `You have ${S.version}.`; return; }
     if (u.error) ur.textContent = `You have ${u.current || S.version}. ${u.error}`;
-    else if (u.available) ur.textContent = `Blaze ${u.latest} is out. You have ${u.current}. ${u.method || ""}`;
+    else if (u.available) ur.textContent = `${BrandName.NAME} ${u.latest} is out. You have ${u.current}. ${u.method || ""}`;
     else ur.textContent = `You're on the latest version, ${u.current}.`;
     ins.style.display = u.available ? "" : "none";
     ins.textContent = u.can_auto ? "Update now" : "Open downloads page";
   };
   chk.onclick = async () => { chk.disabled = true; chk.textContent = "Checking…"; drawU(await checkUpdate(false)); chk.disabled = false; chk.textContent = "Check again"; };
   ins.onclick = () => UPD && (UPD.can_auto ? installUpdate(bx) : API().OpenURL(UPD.page));
-  const t3 = h("label", "toggle", `<input type="checkbox" ${S.prefs.no_update_check ? "" : "checked"}><span class="tt">Check for updates when Blaze opens</span>`);
+  const t3 = h("label", "toggle", `<input type="checkbox" ${S.prefs.no_update_check ? "" : "checked"}><span class="tt">Check for updates when ${BrandName.NAME} opens</span>`);
   $("input", t3).onchange = e => { API().SetUpdateCheck(e.target.checked); S.prefs.no_update_check = !e.target.checked; };
   t3.style.marginTop = "14px"; t3.style.display = "flex";
   ub.append(chk, ins); bx.append(ur, us, ub, t3); drawU(UPD); g.append(bx); col.append(g);
@@ -2178,7 +2178,7 @@ function doctorView(el) {
 
 // ---------- jobs ----------
 function jobsView(el) {
-  const { col, acts } = page(el, "Jobs", "Background jobs", "Servers, watchers and long builds Blaze started. They stop when you quit Blaze.");
+  const { col, acts } = page(el, "Jobs", "Background jobs", ("Servers, watchers and long builds " + BrandName.NAME + " started. They stop when you quit " + BrandName.NAME + "."));
   const rf = h("button", "btn line sm", `${icon("retry", "i sm")}Refresh`); acts.append(rf);
   const rows = h("div", "rows"); const box = h("div", "logbox"); box.style.marginTop = "14px"; box.style.display = "none";
   col.append(rows, box);
@@ -2195,21 +2195,21 @@ function jobsView(el) {
       if (running) { const st = h("button", "btn line xs", "Stop"); st.onclick = async () => { box.style.display = ""; box.textContent = await API().JobStop(id); refreshJobCount(); draw(); }; a.append(st); }
       r.append(a); rows.append(r);
     });
-    if (!jobs.length) { rows.append(h("div", "empty", "<b>No background jobs</b>When Blaze starts a server or watcher, it shows up here.")); if (t.trim() && !/no jobs/i.test(t)) { box.style.display = ""; box.textContent = t; } }
+    if (!jobs.length) { rows.append(h("div", "empty", ("<b>No background jobs</b>When " + BrandName.NAME + " starts a server or watcher, it shows up here."))); if (t.trim() && !/no jobs/i.test(t)) { box.style.display = ""; box.textContent = t; } }
   };
   rf.onclick = draw; draw();
 }
 
 // ---------- schedule ----------
 function scheduleView(el) {
-  const { col } = page(el, "Schedule", "Scheduled jobs", `They run even when Blaze is closed, through ${S.info.os === "windows" ? "Task Scheduler" : "cron"}. To add one, ask in chat, e.g. “every day at 7 back up my notes folder”.`);
+  const { col } = page(el, "Schedule", "Scheduled jobs", `They run even when ${BrandName.NAME} is closed, through ${S.info.os === "windows" ? "Task Scheduler" : "cron"}. To add one, ask in chat, e.g. “every day at 7 back up my notes folder”.`);
   const body = h("div"); col.append(body);
   const draw = async () => {
     body.innerHTML = "";
     const list = await API().Schedules() || [];
     const rows = h("div", "rows"); const box = h("div", "logbox"); box.style.display = "none"; box.style.marginTop = "14px";
     list.forEach((j, i) => {
-      const r = h("div", "r", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(j.name)} <span class="pill">${esc(j.when)}</span></div><div class="s mono">${esc(j.command || "blaze: " + j.prompt)}</div></div>`);
+      const r = h("div", "r", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(j.name)} <span class="pill">${esc(j.when)}</span></div><div class="s mono">${esc(j.command || "argus: " + j.prompt)}</div></div>`);
       const b = h("div", "acts");
       const lg = h("button", "btn ghost xs", "Log"); lg.onclick = async () => { box.style.display = ""; box.textContent = await API().ScheduleLog(j.name); };
       const rm = h("button", "btn ghost xs", "Remove"); rm.onclick = async () => { await API().RemoveSchedule(j.name); draw(); };
@@ -2223,5 +2223,5 @@ function scheduleView(el) {
 
 window.addEventListener("load", () => {
   if (window.go && window.runtime) boot();
-  else document.body.innerHTML = '<p style="padding:40px;font-family:monospace">Blaze UI needs the desktop app.</p>';
+  else document.body.innerHTML = ('<p style="padding:40px;font-family:monospace">' + BrandName.NAME + ' UI needs the desktop app.</p>');
 });

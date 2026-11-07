@@ -1,4 +1,4 @@
-/* v0.19 Blaze Music (music.js) + the shared Store, Downloads, sheets and mini player (media-store.js).
+/* v0.19 Argus Music (music.js) + the shared Store, Downloads, sheets and mini player (media-store.js).
    Glass language: frosted panels, pill buttons, round covers, nothing square (round.css radii). */
 
 .mz { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 120px; display: flex; flex-direction: column; gap: 16px; }

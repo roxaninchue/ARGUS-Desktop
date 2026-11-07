@@ -1,9 +1,9 @@
-// v0.19 The Store and the Downloads list, shared by Blaze Music and Blaze Video (mobile
+// v0.19 The Store and the Downloads list, shared by Argus Music and Argus Video (mobile
 // StoreUi.kt / DownloadsUi.kt). Sources: YouTube, Jamendo (free client_id), Internet Archive
 // (CC / public domain), public-domain films, Blender open movies; a pasted link works in any
-// search box. Every item shows its licence; Play streams through Blaze, Download keeps a copy.
-const BlazeMediaStore = (() => {
-  const M = () => window.BlazeMusic;
+// search box. Every item shows its licence; Play streams through Argus, Download keeps a copy.
+const ArgusMediaStore = (() => {
+  const M = () => window.ArgusMusic;
   const mi = (n, c) => M().mi(n, c);
   const st = { audio: { src: "youtube", q: "", items: [], next: "", err: "", setup: "", busy: false }, video: { src: "youtube", q: "", items: [], next: "", err: "", setup: "", busy: false } };
 
@@ -59,16 +59,16 @@ const BlazeMediaStore = (() => {
       grid.append(c);
     });
     res.append(grid);
-    if (s.busy) res.append(h("div", "mzsmall center", `<blaze-emblem size="22" live></blaze-emblem> Searching\u2026`));
+    if (s.busy) res.append(h("div", "mzsmall center", `<argus-emblem size="22" live></argus-emblem> Searching\u2026`));
     else if (s.next) { const m = h("button", "btn line sm mzmore", "More results"); m.onclick = () => run(res, kind, opts, true); res.append(m); }
     if (s.err && s.items.length) res.append(h("div", "mzsmall", esc(s.err)));
   }
   function jamendoSetup(res, kind, opts) {
     const card = h("div", "mzhero glass col");
-    card.innerHTML = `<div class="t">Jamendo needs a free client_id</div><p class="mzsmall">Blaze can get it for you: ask Blaze \u201cset up the Jamendo Store\u201d. Or make one at <b>devportal.jamendo.com</b> (My applications \u2192 new app) and paste its Client ID here.</p>
-      <form class="mzacts"><input class="field mzfield" placeholder="Client ID"><button class="btn accent sm" type="submit">Save</button><button class="btn line sm ask" type="button">Ask Blaze to set it up</button></form>`;
+    card.innerHTML = `<div class="t">Jamendo needs a free client_id</div><p class="mzsmall">${BrandName.NAME} can get it for you: ask ${BrandName.NAME} \u201cset up the Jamendo Store\u201d. Or make one at <b>devportal.jamendo.com</b> (My applications \u2192 new app) and paste its Client ID here.</p>
+      <form class="mzacts"><input class="field mzfield" placeholder="Client ID"><button class="btn accent sm" type="submit">Save</button><button class="btn line sm ask" type="button">Ask ${BrandName.NAME} to set it up</button></form>`;
     $("form", card).onsubmit = async e => { e.preventDefault(); const v = $("input", card).value.trim(); if (!v) return; const r = await API().MediaJamendoSet(v); M().toast(r, 4000); if (/^Saved/.test(r)) { st[kind].setup = ""; run(res, kind, opts, false); } };
-    $(".ask", card).onclick = () => { if (typeof show === "function") { show("work"); const i = $("#input"); if (i) { i.value = "Set up the Jamendo Store for Blaze Music (get a free client_id at devportal.jamendo.com and save it with jamendo_setup)."; i.focus(); } } };
+    $(".ask", card).onclick = () => { if (typeof show === "function") { show("work"); const i = $("#input"); if (i) { i.value = ("Set up the Jamendo Store for " + BrandName.NAME + " Music (get a free client_id at devportal.jamendo.com and save it with jamendo_setup)."); i.focus(); } } };
     res.append(card);
   }
   function linkDialog(kind, opts) {
@@ -87,7 +87,7 @@ const BlazeMediaStore = (() => {
     const box = h("div", "mzitemsheet");
     box.innerHTML = `<div class="mzis-top"><span class="th ${it.square ? "sq" : ""}">${it.thumb ? `<img src="${esc(it.thumb)}" alt="">` : mi(kind === "video" ? "film" : "note")}</span>
       <div class="m"><div class="t">${esc(it.title)}</div><div class="s">${esc([it.author, it.duration_text].filter(Boolean).join(" \u00b7 "))}</div>${it.licence ? `<span class="pill ${/CC|public/i.test(it.licence) ? "acc" : ""}">${esc(it.licence)}</span>` : ""}</div></div>
-      <div class="mzis-q"><div class="mzsmall center"><blaze-emblem size="22" live></blaze-emblem> Getting the qualities\u2026</div></div>`;
+      <div class="mzis-q"><div class="mzsmall center"><argus-emblem size="22" live></argus-emblem> Getting the qualities\u2026</div></div>`;
     const d = M().dialog(kind === "video" ? "Video" : "Song", box, []);
     let v = null;
     try { v = await API().MediaStoreOpen(kind, it); } catch (e) { v = { error: String(e) }; }
@@ -112,11 +112,11 @@ const BlazeMediaStore = (() => {
     el.innerHTML = `<div class="mzdl"></div>`;
     const box = $(".mzdl", el);
     const draw = async () => {
-      if (!box.isConnected) { window.removeEventListener("blazemedia:downloads", draw); return; }
+      if (!box.isConnected) { window.removeEventListener("argusmedia:downloads", draw); return; }
       let jobs = [];
       try { jobs = (await API().MediaDownloads() || []).filter(j => j.kind === kind); } catch (e) {}
       box.innerHTML = "";
-      if (!jobs.length) { box.append(h("div", "mzempty", `<b>No downloads</b>${kind === "video" ? "Videos" : "Songs"} you download from the Store, or ask Blaze to download, appear here and land in your ${kind === "video" ? "Videos" : "Music"} folder.`)); return; }
+      if (!jobs.length) { box.append(h("div", "mzempty", `<b>No downloads</b>${kind === "video" ? "Videos" : "Songs"} you download from the Store, or ask ${BrandName.NAME} to download, appear here and land in your ${kind === "video" ? "Videos" : "Music"} folder.`)); return; }
       const done = jobs.filter(j => j.st === "DONE" || j.st === "CANCELED");
       if (done.length) { const c = h("button", "btn ghost xs mzclear", "Clear finished"); c.onclick = () => { done.forEach(j => API().MediaDlDismiss(j.id)); }; box.append(c); }
       jobs.slice().reverse().forEach(j => {
@@ -131,14 +131,14 @@ const BlazeMediaStore = (() => {
         if (act) btn("Pause", "pause", () => API().MediaDlPause(j.id));
         if (j.st === "PAUSED" || j.st === "FAILED") btn("Resume", "retry", () => API().MediaDlResume(j.id));
         if (j.st === "DONE" && kind === "audio") btn("Play", "play", () => { const t = M().track("file:" + j.out) || (M().lib().songs || []).find(x => x.u === j.out); if (t) M().playList([t]); });
-        if (j.st === "DONE" && kind === "video") btn("Watch", "play", () => { if (window.BlazeVideo) { const t = (M().lib().videos || []).find(x => x.u === j.out); if (t) BlazeVideo.play(t); } });
+        if (j.st === "DONE" && kind === "video") btn("Watch", "play", () => { if (window.ArgusVideo) { const t = (M().lib().videos || []).find(x => x.u === j.out); if (t) ArgusVideo.play(t); } });
         btn(act || j.st === "PAUSED" ? "Cancel" : "Remove from list", "x", () => (act || j.st === "PAUSED" ? API().MediaDlCancel(j.id) : API().MediaDlDismiss(j.id)));
         box.append(r);
       });
     };
-    window.addEventListener("blazemedia:downloads", draw);
+    window.addEventListener("argusmedia:downloads", draw);
     draw();
   }
   return { view, downloads, open };
 })();
-window.BlazeMediaStore = BlazeMediaStore;
+window.ArgusMediaStore = ArgusMediaStore;

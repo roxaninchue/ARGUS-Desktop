@@ -16,13 +16,13 @@
 
 /* v0.18.1 ThinkingOrb marks: a small emblem (duo.js) replaces each square mark. The emblem is a little larger than
    its slot (the halo's glow) and overflows it without moving the layout. */
-blaze-emblem.morb { display: block; flex: none; pointer-events: none; }
+argus-emblem.morb { display: block; flex: none; pointer-events: none; }
 .has-orb { position: relative; display: inline-grid !important; place-items: center; background: none !important; border: 0 !important; animation: none !important; overflow: visible; }
-.has-orb > blaze-emblem.morb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.msg.blaze .who .mk.has-orb { width: 14px; height: 14px; }
-.msg.blaze .work .sq.has-orb { width: 12px; height: 12px; }
-.msg.blaze .work.done .sq.has-orb .morb { opacity: .75; transition: opacity .15s; }
-.msg.blaze .work.done:hover .sq.has-orb .morb { opacity: 1; }
+.has-orb > argus-emblem.morb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.msg.argus .who .mk.has-orb { width: 14px; height: 14px; }
+.msg.argus .work .sq.has-orb { width: 12px; height: 12px; }
+.msg.argus .work.done .sq.has-orb .morb { opacity: .75; transition: opacity .15s; }
+.msg.argus .work.done:hover .sq.has-orb .morb { opacity: 1; }
 .thinking .sq.has-orb { width: 16px; height: 16px; }
 .acard .amk.has-orb { width: 10px; height: 10px; }
 .step .st.has-orb::before { display: none; }
@@ -32,9 +32,9 @@ blaze-emblem.morb { display: block; flex: none; pointer-events: none; }
 .sprow .sp-mk.has-orb { width: 12px; height: 12px; }
 
 /* v0.18.1 StreamOrb + duoShimmer overlays (stream.js): drawn over the reply, never in its layout. */
-.msg.blaze { position: relative; }
-.msg.blaze > .sdrop, .msg.blaze > .sshim { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
-.msg.blaze > .sdrop { will-change: transform; }
+.msg.argus { position: relative; }
+.msg.argus > .sdrop, .msg.argus > .sshim { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+.msg.argus > .sdrop { will-change: transform; }
 
 
 /* v0.18.1 EdgeParticles (edge.js): the body is the stacking context, so the particle canvas at z-index -1 paints

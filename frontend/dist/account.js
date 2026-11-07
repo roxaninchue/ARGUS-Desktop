@@ -1,5 +1,5 @@
-// Blaze account: sign in / create an account (Google, GitHub, email + password)
-// through Blaze's sign-in service, and Settings › Account. Optional: connectors,
+// Argus account: sign in / create an account (Google, GitHub, email + password)
+// through Argus's sign-in service, and Settings › Account. Optional: connectors,
 // chats stay on this computer either way; model keys sync with the account while
 // signed in (keysync.go). Loaded after accounts.js.
 
@@ -37,7 +37,7 @@ function topAvatar() {
 }
 
 // The plan badge (Basic / Standard / Pro) sits centred on the avatar's bottom edge, like the
-// website's. The plan comes from Blaze Cloud's /v1/billing/me (AccountPlan, cached 10 minutes).
+// website's. The plan comes from Argus Cloud's /v1/billing/me (AccountPlan, cached 10 minutes).
 const PLAN_NAMES = { basic: "Basic", standard: "Standard", pro: "Pro" };
 let PLAN = "", planFor = "";
 async function planBadge(u, force) {
@@ -120,7 +120,7 @@ function mfaForm(onDone) {
   const box = h("div", "signbox mfabox");
   const draw = () => {
     box.innerHTML = `<div class="label acc">Two-factor sign-in</div><h2>${byEmail ? "Check your email" : "Enter your code"}</h2>
-      <p class="sub small">${byEmail ? (m.sent_to ? `Blaze sent a 6-digit code to <span class="mono">${esc(m.sent_to)}</span>. It works for 10 minutes.` : `Blaze can send a 6-digit code to <span class="mono">${esc(m.email_hint || "your email")}</span>.`) : "Open your authenticator app and type the 6-digit code for Blaze."}${rec ? " You can also use a recovery code." : ""}</p>
+      <p class="sub small">${byEmail ? (m.sent_to ? `${BrandName.NAME} sent a 6-digit code to <span class="mono">${esc(m.sent_to)}</span>. It works for 10 minutes.` : `${BrandName.NAME} can send a 6-digit code to <span class="mono">${esc(m.email_hint || "your email")}</span>.`) : ("Open your authenticator app and type the 6-digit code for " + BrandName.NAME + ".")}${rec ? " You can also use a recovery code." : ""}</p>
       <form class="formgrid signform" autocomplete="off">
         <div class="fg"><label class="label">${byEmail ? "6-digit code from the email" : "Code"}</label><input class="field mono" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required></div>
         <div class="out small" role="alert"></div>
@@ -167,14 +167,14 @@ function signinForm(onDone) {
   const box = h("div", "signbox");
   const pend = st.pending;
   if (pend) {
-    box.innerHTML = `<div class="label acc">Blaze account</div><h2>Finish in your browser</h2>
-      <div class="waitline"><span class="sq"></span><span>Waiting for ${esc(pend === "github" ? "GitHub" : "Google")} to send you back to Blaze…</span></div>
+    box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>Finish in your browser</h2>
+      <div class="waitline"><span class="sq"></span><span>Waiting for ${esc(pend === "github" ? "GitHub" : "Google")} to send you back to ${BrandName.NAME}…</span></div>
       <div class="keyrow" style="margin-top:16px"><button class="btn line sm cancel">Cancel</button></div>`;
     $(".cancel", box).onclick = async () => { await API().AccountCancel(); await loadAccount(); box.replaceWith(signinForm(onDone)); };
     return box;
   }
   const up = signMode === "signup";
-  box.innerHTML = `<div class="label acc">Blaze account</div><h2>${up ? "Create your Blaze account" : "Sign in to Blaze"}</h2>
+  box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>${up ? ("Create your " + BrandName.NAME + " account") : ("Sign in to " + BrandName.NAME)}</h2>
     <p class="sub small">Optional. Your chats, connectors and keys stay on this computer either way.</p>
     <div class="oauthbtns"></div>
     <div class="ordiv"><span class="label weak">or with email</span></div>
@@ -185,7 +185,7 @@ function signinForm(onDone) {
       <div class="out small" role="alert"></div>
       <button class="btn accent go" type="submit">${up ? "Create account" : "Sign in"}</button>
     </form>
-    <div class="switch small sub">${up ? "Already have an account?" : "New to Blaze?"} <button class="btn ghost xs sw">${up ? "Sign in" : "Create an account"}</button></div>`;
+    <div class="switch small sub">${up ? "Already have an account?" : ("New to " + BrandName.NAME + "?")} <button class="btn ghost xs sw">${up ? "Sign in" : "Create an account"}</button></div>`;
   const ob = $(".oauthbtns", box);
   [["google", "Google"], ["github", "GitHub"]].forEach(([id, name]) => {
     const on = st.login && st.login[id];
@@ -200,7 +200,7 @@ function signinForm(onDone) {
     };
     ob.append(b);
   });
-  if (!st.online) $(".ordiv", box).insertAdjacentHTML("afterend", `<div class="callout small">${icon("x")}<div>Blaze can't reach its sign-in service right now. Check your connection.</div></div>`);
+  if (!st.online) $(".ordiv", box).insertAdjacentHTML("afterend", `<div class="callout small">${icon("x")}<div>${BrandName.NAME} can't reach its sign-in service right now. Check your connection.</div></div>`);
   $(".sw", box).onclick = () => { signMode = up ? "signin" : "signup"; box.replaceWith(signinForm(onDone)); };
   const form = $("form", box);
   form.onsubmit = async e => {
@@ -212,7 +212,7 @@ function signinForm(onDone) {
     if (r && r.mfa) { MFA = r.mfa; box.replaceWith(mfaForm(onDone)); return; }
     if (!r || r.error) { out.className = "out small bad"; out.textContent = (r && r.error) || "Sign-in failed."; return; }
     ACCT = r.state || await loadAccount();
-    toast(up ? "Welcome to Blaze" : "Signed in as " + ACCT.user.email, "ok");
+    toast(up ? ("Welcome to " + BrandName.NAME) : "Signed in as " + ACCT.user.email, "ok");
     onDone && onDone();
   };
   return box;
@@ -226,7 +226,7 @@ function accountCard(compact, redraw) {
   if (u.has_password) via.push("Email");
   const since = u.created_at ? new Date(u.created_at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
   card.append(avatar(u, !compact));
-  const main = h("div", "um", `<div class="label acc">Blaze account</div><div class="un">${esc(u.name || u.email.split("@")[0])}</div><div class="ue mono">${esc(u.email)}</div>`);
+  const main = h("div", "um", `<div class="label acc">${BrandName.NAME} account</div><div class="un">${esc(u.name || u.email.split("@")[0])}</div><div class="ue mono">${esc(u.email)}</div>`);
   card.append(main);
   const acts = h("div", "uacts");
   if (compact) {
@@ -243,7 +243,7 @@ function accountCard(compact, redraw) {
       acts.append(rm);
     }
     const so = h("button", "btn line sm", "Sign out");
-    so.onclick = async () => { so.disabled = true; await API().AccountSignOut(); await loadAccount(); toast("Signed out of Blaze"); redraw && redraw(); };
+    so.onclick = async () => { so.disabled = true; await API().AccountSignOut(); await loadAccount(); toast(("Signed out of " + BrandName.NAME)); redraw && redraw(); };
     acts.append(so);
   }
   card.append(acts);
@@ -251,7 +251,7 @@ function accountCard(compact, redraw) {
 }
 
 function signedOutCard() {
-  const card = h("div", "ucard compact out click", `<span class="uav off">${icon("user")}</span><div class="um"><div class="label">Blaze account</div><div class="un">Not signed in</div><div class="ue">Sign in with Google, GitHub or email. Optional.</div></div>`);
+  const card = h("div", "ucard compact out click", `<span class="uav off">${icon("user")}</span><div class="um"><div class="label">${BrandName.NAME} account</div><div class="un">Not signed in</div><div class="ue">Sign in with Google, GitHub or email. Optional.</div></div>`);
   const b = h("button", "btn line sm", "Sign in");
   b.onclick = e => { e.stopPropagation(); show("signin"); };
   card.onclick = () => show("signin");
@@ -282,9 +282,9 @@ window.SETTINGS_FNS.account = async (col, redraw) => {
   }
   col.append(accountCard(false, redraw));
   const g = group("What your account does", "");
-  g.append(h("div", "box pad note2 acctnote", "Your Blaze account is who you are across Blaze apps. One-click connectors work with or without it, and your connectors never leave this computer. Your chats and memory stay here too unless you switch on Sync across devices below, which keeps an encrypted copy only your passphrase opens. Your model keys follow your account to Blaze on your phone and other computers."));
+  g.append(h("div", "box pad note2 acctnote", ("Your " + BrandName.NAME + " account is who you are across " + BrandName.NAME + " apps. One-click connectors work with or without it, and your connectors never leave this computer. Your chats and memory stay here too unless you switch on Sync across devices below, which keeps an encrypted copy only your passphrase opens. Your model keys follow your account to " + BrandName.NAME + " on your phone and other computers.")));
   col.append(g);
-  const ks = group("Model keys", "Shared with Blaze CLI on this computer. While you're signed in, they also sync, encrypted, with Blaze on your phone and your other computers.");
+  const ks = group("Model keys", ("Shared with " + BrandName.NAME + " CLI on this computer. While you're signed in, they also sync, encrypted, with " + BrandName.NAME + " on your phone and your other computers."));
   const kb = h("div", "box pad keyrow");
   const kn = h("div", "note2", "");
   const fmt = st => st && st.lastSync ? "Last synced " + new Date(st.lastSync * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Not synced yet";
@@ -301,14 +301,14 @@ window.SETTINGS_FNS.account = async (col, redraw) => {
   col.append(securityGroup(redraw));
   const d = group("Delete account");
   const bx = h("div", "box pad keyrow dangerrow");
-  bx.append(h("div", "note2", "Deletes your Blaze account and signs out everywhere. Nothing on this computer is removed."));
+  bx.append(h("div", "note2", ("Deletes your " + BrandName.NAME + " account and signs out everywhere. Nothing on this computer is removed.")));
   const del = h("button", "btn ghost sm danger", "Delete account");
   del.onclick = async () => {
     if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = "Delete for good? Click again"; return; }
     del.disabled = true;
     const err = await API().AccountDelete();
     if (err) { toast(err, "error"); del.disabled = false; return; }
-    await loadAccount(); toast("Your Blaze account is deleted"); redraw();
+    await loadAccount(); toast(("Your " + BrandName.NAME + " account is deleted")); redraw();
   };
   bx.append(del); d.append(bx); col.append(d);
 };
@@ -318,7 +318,7 @@ function securityGroup(redraw) {
   const u = ACCT.user, tf = u.two_factor_methods || {};
   const g = group("Security", tf.app ? "Two-factor sign-in with your authenticator app is on." : "Ask for a second step when you sign in on a new device.");
   const bx = h("div", "box pad");
-  const row = h("label", "toggle", `<input type="checkbox" ${tf.email ? "checked" : ""}><span><span class="tt">Email codes</span><span class="td" style="display:block">When you sign in, Blaze emails a 6-digit code to <span class="mono">${esc(u.email)}</span>.</span></span>`);
+  const row = h("label", "toggle", `<input type="checkbox" ${tf.email ? "checked" : ""}><span><span class="tt">Email codes</span><span class="td" style="display:block">When you sign in, ${BrandName.NAME} emails a 6-digit code to <span class="mono">${esc(u.email)}</span>.</span></span>`);
   const cb = $("input", row), step = h("div", "keyrow mfastep"), out = h("div", "out small", "");
   step.hidden = true;
   cb.onchange = async () => {
@@ -360,7 +360,7 @@ on("account", async st => {
   if (view === "accounts" && connRedraw) connRedraw();
 });
 
-COMMANDS.splice(COMMANDS.findIndex(c => c.name === "accounts"), 0, { name: "account", desc: "Your Blaze account: sign in, sign out", run: () => { loadAccount().then(a => show(a.signed_in ? "settings" : "signin", a.signed_in ? "account" : undefined)); } });
+COMMANDS.splice(COMMANDS.findIndex(c => c.name === "accounts"), 0, { name: "account", desc: "Your Argus account: sign in, sign out", run: () => { loadAccount().then(a => show(a.signed_in ? "settings" : "signin", a.signed_in ? "account" : undefined)); } });
 
 // Show the account's picture in the top bar once the app is up (the service is optional).
 setTimeout(() => { loadAccount().catch(() => {}); }, 1500);

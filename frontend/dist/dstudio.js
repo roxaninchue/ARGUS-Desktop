@@ -26,9 +26,9 @@
   const note = (t, kind) => (typeof toast === "function" ? toast(t, kind) : toastLine(t));
   const DS = {
     mode: "page",
-    tab: localStorage.getItem("blaze.dtab") || "chat",
+    tab: localStorage.getItem("argus.dtab") || "chat",
     zoom: 1,
-    cmpView: localStorage.getItem("blaze.cmpview") || "side", // side | slider
+    cmpView: localStorage.getItem("argus.cmpview") || "side", // side | slider
     box: null, // the selected element's live box from the preview
   };
   window.DSTUDIO = DS;
@@ -96,7 +96,7 @@
     const head = $(".dstriphead", strip);
     if (head) {
       const cv = h("div", "seg cvseg", `<button data-v="side" title="Side by side, same zoom">Side by side</button><button data-v="slider" title="One frame, drag to reveal">Slider</button>`);
-      cv.querySelectorAll("button").forEach(b => b.onclick = () => { DS.cmpView = b.dataset.v; localStorage.setItem("blaze.cmpview", DS.cmpView); syncBar(); drawStage(); });
+      cv.querySelectorAll("button").forEach(b => b.onclick = () => { DS.cmpView = b.dataset.v; localStorage.setItem("argus.cmpview", DS.cmpView); syncBar(); drawStage(); });
       const t = $("#dcmp", head); if (t) t.closest("label").after(cv); else head.append(cv);
     }
 
@@ -146,7 +146,7 @@
   }
   function setTab(k, quiet) {
     if (!TABS.some(t => t[0] === k)) k = "chat";
-    DS.tab = k; localStorage.setItem("blaze.dtab", k);
+    DS.tab = k; localStorage.setItem("argus.dtab", k);
     $$(".dtabs [data-p]").forEach(b => { b.classList.toggle("on", b.dataset.p === k); b.setAttribute("aria-selected", b.dataset.p === k ? "true" : "false"); });
     $$(".dpanes .dpane").forEach(p => p.classList.toggle("on", p.dataset.p === k));
     if (k === "inspect") drawInspect();
@@ -195,7 +195,7 @@
     layoutFrames();
     syncBar();
     // Select mode in the studio means handles: tell the frame once it has loaded.
-    const f = frame(); if (f && selectOn) f.addEventListener("load", () => setTimeout(() => post({ blaze: "mode", on: selectOn && compare.length !== 2 }), 30), { once: true });
+    const f = frame(); if (f && selectOn) f.addEventListener("load", () => setTimeout(() => post({ argus: "mode", on: selectOn && compare.length !== 2 }), 30), { once: true });
   };
   let ro = null;
   setInterval(() => {
@@ -215,12 +215,12 @@
   };
   addEventListener("message", e => {
     const m = e.data || {};
-    if (m.blaze === "selected" && view === "design") {
+    if (m.argus === "selected" && view === "design") {
       // First pick while chatting with an empty composer: show the element's controls.
       const i = $("#input");
       if (m.items && m.items.length && DS.tab === "chat" && (!i || !i.value.trim())) setTab("inspect");
     }
-    if (m.blaze === "box" && m.box && view === "design") { DS.box = m.box; syncBoxFields(); }
+    if (m.argus === "box" && m.box && view === "design") { DS.box = m.box; syncBoxFields(); }
   });
 
   function selected() { return selection && selection.items && selection.items.length ? selection.items[selection.items.length - 1] : null; }
@@ -232,7 +232,7 @@
   }
   function writeStyle(it, props) {
     if (!it || !it.target) return;
-    window.postMessage({ blaze: "edit", edit: { kind: "style", target: it.target, props }, html: it.html, selector: it.selector }, "*");
+    window.postMessage({ argus: "edit", edit: { kind: "style", target: it.target, props }, html: it.html, selector: it.selector }, "*");
   }
   function numRow(lab, key, unit) {
     const r = h("label", "inum", `<span>${lab}</span><input type="number" step="1" data-k="${key}" aria-label="${lab}"><em>${unit || ""}</em>`);
@@ -244,7 +244,7 @@
   function commitBox(k, v) {
     if (v === "" || isNaN(+v)) { syncBoxFields(); return; }
     if (viewing) { note("You're viewing an old version. Go back to live to edit."); syncBoxFields(); return; }
-    post({ blaze: "setbox", box: { [k]: Math.round(+v) } });
+    post({ argus: "setbox", box: { [k]: Math.round(+v) } });
   }
   function syncBoxFields() {
     const b = DS.box; if (!b) return;
@@ -253,7 +253,7 @@
   function sliderRow(lab, prop, min, max, val, it) {
     const r = h("label", "isl", `<span>${lab}</span><input type="range" min="${min}" max="${max}" value="${val}" aria-label="${lab}"><input type="number" class="iv" min="${min}" max="${max}" value="${val}" aria-label="${lab} value"><em>px</em>`);
     const rng = $("input[type=range]", r), num = $(".iv", r);
-    const live = v => { rng.value = v; num.value = v; post({ blaze: "style", prop, value: v + "px" }); };
+    const live = v => { rng.value = v; num.value = v; post({ argus: "style", prop, value: v + "px" }); };
     const commit = v => writeStyle(it, { [prop]: Math.round(+v) + "px" });
     rng.oninput = () => live(rng.value); rng.onchange = () => commit(rng.value);
     num.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); num.blur(); } };
@@ -282,7 +282,7 @@
       g.append(grid);
       const acts = h("div", "irow");
       const rs = h("button", "btn ghost xs", `${icon("m_reset", "i sm")}Reset position`);
-      rs.onclick = () => { post({ blaze: "setbox", box: { x: 0, y: 0 } }); };
+      rs.onclick = () => { post({ argus: "setbox", box: { x: 0, y: 0 } }); };
       acts.append(rs, h("span", "ihint", "Arrows nudge · Shift ×10"));
       g.append(acts);
       p.append(g);
@@ -291,9 +291,9 @@
     const g2 = h("div", "igrp", `<div class="igh">Colour</div>`);
     const bg = st.background && !/rgba\(0, 0, 0, 0\)|transparent/.test(st.background) ? st.background : "";
     [["Text", "color", st.color], ["Fill", "background-color", bg || "rgba(255,255,255,0)"]].forEach(([lab, prop, v]) => {
-      const f = BlazeColor.field({
-        label: lab, value: BlazeColor.util.css2hex(v || "#000000"), alpha: true,
-        onChange: c => post({ blaze: "style", prop, value: c }),
+      const f = ArgusColor.field({
+        label: lab, value: ArgusColor.util.css2hex(v || "#000000"), alpha: true,
+        onChange: c => post({ argus: "style", prop, value: c }),
         onCommit: c => { if (viewing) { note("You're viewing an old version. Go back to live to edit."); return; } selection.items.forEach(x => writeStyle(x, { [prop]: c })); },
       });
       g2.append(f.el);
@@ -307,9 +307,9 @@
     );
     p.append(g3);
     const g4 = h("div", "igrp iacts");
-    const et = h("button", "btn line sm", `${icon("m_text", "i sm")}Edit text`); et.onclick = () => post({ blaze: "retype" });
+    const et = h("button", "btn line sm", `${icon("m_text", "i sm")}Edit text`); et.onclick = () => post({ argus: "retype" });
     if (!it.leaf || !(it.text || "").trim() || many) et.disabled = true;
-    const ask = h("button", "btn line sm", `${icon("m_ask", "i sm")}Ask Blaze`);
+    const ask = h("button", "btn line sm", `${icon("m_ask", "i sm")}Ask ${BrandName.NAME}`);
     ask.onclick = () => { setTab("chat"); const b = $(".selbar .sbacts [data-a=Ask]"); if (b) b.click(); };
     g4.append(et, ask);
     p.append(g4);
@@ -334,10 +334,10 @@
     const g = h("div", "igrp bcols", `<div class="igh">Brand colours</div>`);
     const save = async patch => { const cur = (await call("BrandKit")) || {}; Object.assign(cur, patch); await call("SetBrand", cur); };
     [["Ink", "ink"], ["Paper", "paper"]].forEach(([lab, k]) => {
-      g.append(BlazeColor.field({ label: lab, value: b[k] || (k === "ink" ? "#111112" : "#ffffff"), alpha: false, onCommit: c => save({ [k]: c }) }).el);
+      g.append(ArgusColor.field({ label: lab, value: b[k] || (k === "ink" ? "#111112" : "#ffffff"), alpha: false, onCommit: c => save({ [k]: c }) }).el);
     });
     const acc = (b.accents || []).slice(0, 6);
-    acc.forEach((c, i) => g.append(BlazeColor.field({ label: "Accent " + (i + 1), value: c, alpha: false, onCommit: async v => { const cur = (await call("BrandKit")) || {}; const a = (cur.accents || []).slice(); a[i] = v; save({ accents: a }); } }).el));
+    acc.forEach((c, i) => g.append(ArgusColor.field({ label: "Accent " + (i + 1), value: c, alpha: false, onCommit: async v => { const cur = (await call("BrandKit")) || {}; const a = (cur.accents || []).slice(); a[i] = v; save({ accents: a }); } }).el));
     if (acc.length < 6) {
       const add = h("button", "btn ghost xs", `${icon("plus", "i sm")}Add accent`);
       add.onclick = async () => { const cur = (await call("BrandKit")) || {}; await save({ accents: (cur.accents || []).concat("#4da8ff") }); drawBrand(); };
@@ -364,13 +364,13 @@
     if (selection && selectOn && e.key.startsWith("Arrow")) {
       e.preventDefault();
       const s = e.shiftKey ? 10 : 1;
-      post({ blaze: "nudge", dx: e.key === "ArrowLeft" ? -s : e.key === "ArrowRight" ? s : 0, dy: e.key === "ArrowUp" ? -s : e.key === "ArrowDown" ? s : 0 });
+      post({ argus: "nudge", dx: e.key === "ArrowLeft" ? -s : e.key === "ArrowRight" ? s : 0, dy: e.key === "ArrowUp" ? -s : e.key === "ArrowDown" ? s : 0 });
     }
   });
 
   // ---------- every colour input in Design gets the wheel ----------
   let mo = null;
-  const upgrade = () => { if (view !== "design" || !window.BlazeColor) return; const d = $(".design"); if (d) BlazeColor.upgradeAll(d); $$(".pop").forEach(p => BlazeColor.upgradeAll(p)); };
+  const upgrade = () => { if (view !== "design" || !window.ArgusColor) return; const d = $(".design"); if (d) ArgusColor.upgradeAll(d); $$(".pop").forEach(p => ArgusColor.upgradeAll(p)); };
   if (typeof MutationObserver !== "undefined") {
     mo = new MutationObserver(() => { clearTimeout(mo.t); mo.t = setTimeout(upgrade, 30); });
     mo.observe(document.body, { childList: true, subtree: true });

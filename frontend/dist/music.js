@@ -1,20 +1,20 @@
-// v0.19 Blaze Music (ported from Blaze Mobile's MusicActivity / MusicService / MediaUi). The
-// library is the user's music folders plus Blaze's downloads (internal/media, media_app.go);
+// v0.19 Argus Music (ported from Argus Mobile's MusicActivity / MusicService / MediaUi). The
+// library is the user's music folders plus Argus's downloads (internal/media, media_app.go);
 // one <audio> lives outside the views, so music keeps playing on every tab, with a mini player
 // in the corner. Player: queue, shuffle, repeat, sleep timer (fade out), equalizer + fades
-// (WebAudio), lyrics and karaoke (LRCLIB), likes, playlists, smart lists, daily mixes, Blaze DJ,
+// (WebAudio), lyrics and karaoke (LRCLIB), likes, playlists, smart lists, daily mixes, Argus DJ,
 // Wrapped, the Store (YouTube, Jamendo, Internet Archive, by link) and downloads. The agent
 // drives it through "media:cmd" events (music_play / music_ops). OS media keys go through
 // navigator.mediaSession where the webview supports it.
 //
-// Entry points (kept to a tiny hook so the shell rebuild can move them): BlazeViews.LIST gets
-// Music and Video, window.VIEWS.music renders the view, window.BlazeApps.list is a registry a
+// Entry points (kept to a tiny hook so the shell rebuild can move them): ArgusViews.LIST gets
+// Music and Video, window.VIEWS.music renders the view, window.ArgusApps.list is a registry a
 // Home screen can read, and a small round button pair sits in the top bar.
-const BlazeMusic = (() => {
-  const L = window.BlazeMediaLogic;
+const ArgusMusic = (() => {
+  const L = window.ArgusMediaLogic;
   // ---------------------------------------------------------------- the apps registry (Home hook)
-  const Apps = window.BlazeApps = window.BlazeApps || {
-    list: [], register(a) { if (!this.list.some(x => x.id === a.id)) this.list.push(a); window.dispatchEvent(new CustomEvent("blazeapps")); },
+  const Apps = window.ArgusApps = window.ArgusApps || {
+    list: [], register(a) { if (!this.list.some(x => x.id === a.id)) this.list.push(a); window.dispatchEvent(new CustomEvent("argusapps")); },
   };
 
   // ---------------------------------------------------------------- icons (16 px grid, round caps)
@@ -66,7 +66,7 @@ const BlazeMusic = (() => {
   async function reload() {
     try { lib = Object.assign(lib, await API().MediaLibrary() || {}); } catch (e) {}
     byKey = new Map([...(lib.songs || []), ...(lib.videos || [])].map(t => [t.k, t]));
-    window.dispatchEvent(new CustomEvent("blazemedia:library"));
+    window.dispatchEvent(new CustomEvent("argusmedia:library"));
     if (view === "music") paint();
   }
   const soon = () => { clearTimeout(reloadT); reloadT = setTimeout(reload, 250); };
@@ -127,7 +127,7 @@ const BlazeMusic = (() => {
     if (at) a.currentTime = at / 1000;
     if (play) { graph(); if (P.ctx && P.ctx.state === "suspended") P.ctx.resume(); a.play().catch(() => {}); }
     if (!t.stream) API().MediaPlayed(t.k);
-    if (window.BlazeVideo && play) BlazeVideo.pause();
+    if (window.ArgusVideo && play) ArgusVideo.pause();
     session(); sync(); report(true);
   }
   function playList(list, start = 0, shuffle = false) {
@@ -197,7 +197,7 @@ const BlazeMusic = (() => {
       volume: P.volume, sub_id: "", up_next: up };
   }
   function report(force) {
-    if (window.BlazeVideo && BlazeVideo.active() && !(P.audio && !P.audio.paused)) return; // the video player reports while it's in charge
+    if (window.ArgusVideo && ArgusVideo.active() && !(P.audio && !P.audio.paused)) return; // the video player reports while it's in charge
     if (!force && Date.now() - P.lastReport < 3000) return;
     P.lastReport = Date.now();
     try { API().MediaReport(state()); } catch (e) {}
@@ -208,7 +208,7 @@ const BlazeMusic = (() => {
     const t = cur(); if (!t) return;
     try {
       const art = artURL(t);
-      ms.metadata = new MediaMetadata({ title: t.t, artist: t.a || "", album: t.al || "Blaze Music", artwork: art ? [{ src: art, sizes: "512x512" }] : [] });
+      ms.metadata = new MediaMetadata({ title: t.t, artist: t.a || "", album: t.al || (BrandName.NAME + " Music"), artwork: art ? [{ src: art, sizes: "512x512" }] : [] });
       ms.setActionHandler("play", () => toggle()); ms.setActionHandler("pause", () => audio().pause());
       ms.setActionHandler("nexttrack", () => next(false)); ms.setActionHandler("previoustrack", () => prev());
       ms.setActionHandler("seekto", d => seekTo((d.seekTime || 0) * 1000));
@@ -238,7 +238,7 @@ const BlazeMusic = (() => {
       case "crossfade": P.fade = c.num || 0; sync(); break;
       case "sleep": setSleep(c.num || 0); break;
       case "dj": P.dj = c.value === "on"; if (P.dj && list.length && !(P.audio && !P.audio.paused)) playList(list, 0); sync(); break;
-      case "video": case "subs": case "subs_off": if (window.BlazeVideo) BlazeVideo.cmd(c); break;
+      case "video": case "subs": case "subs_off": if (window.ArgusVideo) ArgusVideo.cmd(c); break;
     }
   }
 
@@ -310,7 +310,7 @@ const BlazeMusic = (() => {
   }
   function confirmDelete(t) {
     const own = t.src !== "download";
-    dialog(`Delete \u201c${t.t.slice(0, 40)}\u201d?`, own ? `It's in your own folder (${esc((t.u || "").split(/[\\/]/).slice(-2, -1)[0] || "")}). Blaze removes the file from this PC and from every playlist.` : "It's removed from this PC and from every playlist.",
+    dialog(`Delete \u201c${t.t.slice(0, 40)}\u201d?`, own ? `It's in your own folder (${esc((t.u || "").split(/[\\/]/).slice(-2, -1)[0] || "")}). ${BrandName.NAME} removes the file from this PC and from every playlist.` : "It's removed from this PC and from every playlist.",
       [["Cancel", () => {}, "ghost"], ["Delete", () => { API().MediaDelete(t.k, own).then(err => err && toast(err)); }, "accent warn"]]);
   }
 
@@ -329,10 +329,10 @@ const BlazeMusic = (() => {
     const songs = lib.songs || [];
     root.innerHTML = `
       <div class="mzhead">
-        <div class="mzh-t"><span class="label acc">Blaze Music</span><h1>${tab === "store" ? "Find music" : tab === "downloads" ? "Downloads" : "Your music"}</h1></div>
+        <div class="mzh-t"><span class="label acc">${BrandName.NAME} Music</span><h1>${tab === "store" ? "Find music" : tab === "downloads" ? "Downloads" : "Your music"}</h1></div>
         <div class="seg mzpill" role="tablist">${[["library", "Library"], ["store", "Store"], ["downloads", "Downloads"]].map(([id, n]) => `<button data-t="${id}" class="${tab === id ? "on" : ""}">${n}${id === "downloads" && dlActive ? ` <span class="mzbadge">${dlActive}</span>` : ""}</button>`).join("")}</div>
         <span class="grow"></span>
-        <button class="btn ghost sm mzswitch" title="Blaze Video">${mi("film", "i sm")}Video</button>
+        <button class="btn ghost sm mzswitch" title="${BrandName.NAME} Video">${mi("film", "i sm")}Video</button>
         ${tab === "library" ? `<button class="btn line sm mzfolders" title="Music folders">${mi("folder", "i sm")}Folders</button>` : ""}
       </div>
       <div class="mzbody"><div class="mzmain"></div><aside class="mznp glass"></aside></div>`;
@@ -340,8 +340,8 @@ const BlazeMusic = (() => {
     $(".mzswitch", root).onclick = () => show("video");
     const fb = $(".mzfolders", root); if (fb) fb.onclick = e => { e.stopPropagation(); folders(fb); };
     const main = $(".mzmain", root);
-    if (tab === "store") BlazeMediaStore.view(main, "audio", { play: playStream });
-    else if (tab === "downloads") BlazeMediaStore.downloads(main, "audio");
+    if (tab === "store") ArgusMediaStore.view(main, "audio", { play: playStream });
+    else if (tab === "downloads") ArgusMediaStore.downloads(main, "audio");
     else library(main, songs);
     nowPlaying($(".mznp", root));
   }
@@ -353,7 +353,7 @@ const BlazeMusic = (() => {
         const def = !(lib.prefs || {}).no_defaults;
         p.innerHTML = `<div class="phd"><span class="label">Scanned folders</span><span class="grow"></span>${lib.scanning ? '<span class="label weak">Scanning\u2026</span>' : ""}</div>
           <div class="mzflist">${(lib.folders || []).map(f => `<div class="mzf"><span class="p" title="${esc(f)}">${esc(f)}</span>${(lib.prefs.folders || []).includes(f) ? `<button class="mzround ghost sm" data-rm="${esc(f)}" aria-label="Remove">${mi("x", "i sm")}</button>` : ""}</div>`).join("")}</div>
-          <label class="toggle mzdef"><input type="checkbox" ${def ? "checked" : ""}><span><span class="tt">Music and Videos folders</span><span class="td">Scan your home Music and Videos folders. Blaze's downloads are always included.</span></span></label>
+          <label class="toggle mzdef"><input type="checkbox" ${def ? "checked" : ""}><span><span class="tt">Music and Videos folders</span><span class="td">Scan your home Music and Videos folders. ${BrandName.NAME}'s downloads are always included.</span></span></label>
           <div class="mzfacts"><button class="btn line sm add">${mi("plus", "i sm")}Add folder</button><button class="btn ghost sm scan">${mi("retry", "i sm")}Rescan</button></div>`;
         $$("[data-rm]", p).forEach(b => b.onclick = async () => { lib.folders = await API().MediaRemoveFolder(b.dataset.rm); lib.prefs.folders = (lib.prefs.folders || []).filter(x => x !== b.dataset.rm); draw(); });
         $(".add", p).onclick = async () => { lib.folders = await API().MediaAddFolder(); await reload(); draw(); };
@@ -385,7 +385,7 @@ const BlazeMusic = (() => {
     draw();
   }
   function emptyLibrary(box) {
-    box.append(h("div", "mzempty big", `<span class="mzemblem"><blaze-emblem size="44" ${lib.scanning ? "live" : ""}></blaze-emblem></span><b>${lib.scanning ? "Looking through your music folders\u2026" : "No songs yet"}</b>Songs in your Music folder (and folders you add) show up here and play offline. Find more in the Store, or ask Blaze to download some.`));
+    box.append(h("div", "mzempty big", `<span class="mzemblem"><argus-emblem size="44" ${lib.scanning ? "live" : ""}></argus-emblem></span><b>${lib.scanning ? "Looking through your music folders\u2026" : "No songs yet"}</b>Songs in your Music folder (and folders you add) show up here and play offline. Find more in the Store, or ask ${BrandName.NAME} to download some.`));
     const acts = h("div", "mzacts center");
     acts.innerHTML = `<button class="btn accent sm st">${mi("search", "i sm")}Open the Store</button><button class="btn line sm fo">${mi("folder", "i sm")}Add a folder</button>`;
     $(".st", acts).onclick = () => { tab = "store"; paint(); };
@@ -455,9 +455,9 @@ const BlazeMusic = (() => {
   }
   async function forYou(box, songs) {
     const recent = (lib.recent || []).map(track).filter(Boolean).slice(0, 12);
-    // Blaze DJ + Wrapped + tools
+    // Argus DJ + Wrapped + tools
     const hero = h("div", "mzhero glass");
-    hero.innerHTML = `<div class="mzhero-l"><span class="mzemblem"><blaze-emblem size="34" ${P.dj ? "live" : ""}></blaze-emblem></span><div><div class="t">Blaze DJ</div><div class="s">${P.dj ? "On: keeps the music going with songs you love." : "Plays the songs you love and keeps adding more when the queue runs out."}</div></div></div>
+    hero.innerHTML = `<div class="mzhero-l"><span class="mzemblem"><argus-emblem size="34" ${P.dj ? "live" : ""}></argus-emblem></span><div><div class="t">${BrandName.NAME} DJ</div><div class="s">${P.dj ? "On: keeps the music going with songs you love." : "Plays the songs you love and keeps adding more when the queue runs out."}</div></div></div>
       <div class="mzhero-a"><button class="btn ${P.dj ? "line" : "accent"} sm dj">${mi("dj", "i sm")}${P.dj ? "Stop DJ" : "Start DJ"}</button><button class="btn line sm wr">${mi("spark", "i sm")}Wrapped</button><button class="mzround ghost sm more" aria-label="More">${mi("more")}</button></div>`;
     $(".dj", hero).onclick = async () => { P.dj = !P.dj; API().MediaSetPref("dj", String(P.dj)); if (P.dj) { const t = await API().MediaDJ(10) || []; if (t.length && !(P.audio && !P.audio.paused)) playList(t, 0); } paint(); };
     $(".wr", hero).onclick = () => wrapped("year");
@@ -492,7 +492,7 @@ const BlazeMusic = (() => {
     const body = h("div", "mzwrap");
     const seg = h("div", "seg", ["month", "year", "all"].map(p => `<button data-p="${p}" class="${p === period ? "on" : ""}">${p === "month" ? "This month" : p === "year" ? "This year" : "All time"}</button>`).join(""));
     body.append(seg);
-    if (!w) body.append(h("div", "mzempty", "<b>Nothing played yet</b>Wrapped counts songs you play in Blaze Music."));
+    if (!w) body.append(h("div", "mzempty", ("<b>Nothing played yet</b>Wrapped counts songs you play in " + BrandName.NAME + " Music.")));
     else {
       body.append(h("div", "mzstats", [["Minutes", w.minutes], ["Plays", w.plays], ["Songs", w.songs], ["Artists", w.artists]].map(([k, v]) => `<div class="st"><span class="v">${v}</span><span class="label">${k}</span></div>`).join("")));
       if ((w.top_songs || []).length) body.append(h("div", "mzwl", `<span class="label">Top songs</span>${w.top_songs.map((s, i) => `<div class="r"><span class="n">${i + 1}</span><span class="t">${esc(s.track.t)}</span><span class="s">${s.plays} plays</span></div>`).join("")}`));
@@ -504,7 +504,7 @@ const BlazeMusic = (() => {
   }
   function importDialog() {
     const f = h("input", "field mzfield"); f.placeholder = "https://open.spotify.com/playlist/\u2026 or a YouTube playlist link";
-    const box = h("div", "mzform"); box.append(h("p", "mzsmall", "Every song is found on YouTube and downloaded into Blaze Music; a playlist with the same name fills as they finish."), f);
+    const box = h("div", "mzform"); box.append(h("p", "mzsmall", ("Every song is found on YouTube and downloaded into " + BrandName.NAME + " Music; a playlist with the same name fills as they finish.")), f);
     dialog("Import a playlist", box, [["Cancel", () => {}, "ghost"], ["Import", () => { const v = f.value.trim(); if (!v) return false; toast("Importing\u2026"); API().MediaImport(v).then(r => toast(r, 5000)); }, "accent"]]);
     setTimeout(() => f.focus(), 50);
   }
@@ -515,12 +515,12 @@ const BlazeMusic = (() => {
     npEl = el;
     const t = cur();
     if (!t) {
-      el.innerHTML = `<div class="mznp-empty"><span class="mzemblem"><blaze-emblem size="40"></blaze-emblem></span><b>Nothing playing</b><span>Pick a song, or ask Blaze: \u201cplay something chill\u201d.</span></div>`;
+      el.innerHTML = `<div class="mznp-empty"><span class="mzemblem"><argus-emblem size="40"></argus-emblem></span><b>Nothing playing</b><span>Pick a song, or ask ${BrandName.NAME}: \u201cplay something chill\u201d.</span></div>`;
       return;
     }
     const a = audio(), playing = !a.paused;
     el.innerHTML = `
-      <div class="mznp-top"><span class="label">${playing ? "Now playing" : "Paused"}</span><span class="grow"></span><blaze-emblem size="18" ${playing ? "live" : "dim"}></blaze-emblem></div>
+      <div class="mznp-top"><span class="label">${playing ? "Now playing" : "Paused"}</span><span class="grow"></span><argus-emblem size="18" ${playing ? "live" : "dim"}></argus-emblem></div>
       <div class="mznp-stage">${panel === "art" ? cover(t, "xl") : ""}<div class="mznp-panel"></div></div>
       <div class="mznp-meta"><div class="m"><div class="t">${esc(t.t)}</div><div class="s">${esc(t.a || (t.stream ? "Streaming" : "Unknown artist"))}</div></div>
         <button class="mzround ghost like ${liked(t.k) ? "on" : ""}" aria-label="${liked(t.k) ? "Unlike" : "Like"}">${mi(liked(t.k) ? "heartf" : "heart")}</button></div>
@@ -611,13 +611,13 @@ const BlazeMusic = (() => {
         } else if (pn._cur !== i) {
           pn._cur = i;
           $$(".mzlyr p", pn).forEach((p, j) => p.classList.toggle("on", j === i));
-          const on = $(".mzlyr p.on", pn); if (on) on.scrollIntoView({ block: "center", behavior: BlazeMotionOK() ? "smooth" : "auto" });
+          const on = $(".mzlyr p.on", pn); if (on) on.scrollIntoView({ block: "center", behavior: ArgusMotionOK() ? "smooth" : "auto" });
         }
       }
     }
     if (mini) { const b = $(".bar i", mini); if (b) b.style.width = (dur ? pos / dur * 100 : 0) + "%"; }
   }
-  const BlazeMotionOK = () => !window.BlazeMotion || BlazeMotion.enabled !== false;
+  const ArgusMotionOK = () => !window.ArgusMotion || ArgusMotion.enabled !== false;
 
   // ---------------------------------------------------------------- mini player (stays on every tab)
   let mini = null;
@@ -626,7 +626,7 @@ const BlazeMusic = (() => {
     else if (root && root.isConnected) { const n = $(".mznp", root); if (n) nowPlaying(n); }
     if (root && root.isConnected) $$(".mzrow", root).forEach(r => r.classList.remove("on"));
     miniSync();
-    window.dispatchEvent(new CustomEvent("blazemedia:player", { detail: state() }));
+    window.dispatchEvent(new CustomEvent("argusmedia:player", { detail: state() }));
   }
   function miniSync() {
     const t = cur(), hide = !t || view === "music";
@@ -637,7 +637,7 @@ const BlazeMusic = (() => {
     mini.classList.toggle("in", !hide);
     if (!t) return;
     const playing = P.audio && !P.audio.paused;
-    mini.innerHTML = `<button class="open" title="Open Blaze Music">${cover(t, "sm")}<span class="m"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.a || "Blaze Music")}</span></span></button>
+    mini.innerHTML = `<button class="open" title="Open ${BrandName.NAME} Music">${cover(t, "sm")}<span class="m"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.a || (BrandName.NAME + " Music"))}</span></span></button>
       <button class="mzround sm pp" aria-label="${playing ? "Pause" : "Play"}">${mi(playing ? "pause" : "play", "i sm")}</button><button class="mzround ghost sm nx" aria-label="Next">${mi("next", "i sm")}</button><span class="bar"><i></i></span>`;
     $(".open", mini).onclick = () => show("music");
     $(".pp", mini).onclick = toggle; $(".nx", mini).onclick = () => next(false);
@@ -660,8 +660,8 @@ const BlazeMusic = (() => {
   if (window.runtime) {
     on("media:library", soon);
     on("media:scan", s => { lib.scanning = !!s; if (!s) soon(); });
-    on("media:downloads", () => { dlCount(); window.dispatchEvent(new CustomEvent("blazemedia:downloads")); });
-    on("media:cmd", c => (c && ["video", "subs", "subs_off"].includes(c.op) && window.BlazeVideo ? BlazeVideo.cmd(c) : cmd(c)));
+    on("media:downloads", () => { dlCount(); window.dispatchEvent(new CustomEvent("argusmedia:downloads")); });
+    on("media:cmd", c => (c && ["video", "subs", "subs_off"].includes(c.op) && window.ArgusVideo ? ArgusVideo.cmd(c) : cmd(c)));
     on("media:prefs", p => { if (p) lib.prefs = p; });
     on("media:work", w => { if (w) toast(w, 1800); });
   }
@@ -677,14 +677,14 @@ const BlazeMusic = (() => {
   // ---------------------------------------------------------------- entry points
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.music = (el, arg) => musicView(el, arg);
-  if (window.BlazeViews) {
-    BlazeViews.LIST.push({ id: "music", name: "Music", icon: "music", desc: "Blaze Music: your songs, playlists, mixes, the Store", open: () => show("music") });
-    BlazeViews.LIST.push({ id: "video", name: "Video", icon: "film", desc: "Blaze Video: your videos, series, subtitles, the Store", open: () => show("video") });
+  if (window.ArgusViews) {
+    ArgusViews.LIST.push({ id: "music", name: "Music", icon: "music", desc: "Argus Music: your songs, playlists, mixes, the Store", open: () => show("music") });
+    ArgusViews.LIST.push({ id: "video", name: "Video", icon: "film", desc: "Argus Video: your videos, series, subtitles, the Store", open: () => show("video") });
   }
   Apps.register({ id: "music", name: "Music", icon: MI.note, desc: "Your songs, playlists and mixes", open: () => show("music") });
   if (typeof COMMANDS !== "undefined") {
-    COMMANDS.push({ name: "music", desc: "Blaze Music: your songs, playlists, the Store", run: () => show("music") });
-    COMMANDS.push({ name: "video", desc: "Blaze Video: your videos, series, subtitles", run: () => show("video") });
+    COMMANDS.push({ name: "music", desc: "Argus Music: your songs, playlists, the Store", run: () => show("music") });
+    COMMANDS.push({ name: "video", desc: "Argus Video: your videos, series, subtitles", run: () => show("video") });
   }
   // v0.19.14: the round Music | Video pair left the top bar (less chrome on the chat surface).
   // Both stay one click away in the account menu (shell.js), in Search and as /music and /video.
@@ -692,4 +692,4 @@ const BlazeMusic = (() => {
   return { init, reload, cmd, playList, playKeys, toggle, next, prev, state, cur, track, lib: () => lib, info: () => info, url, fileURL, artURL, cover, mi, menu, dialog, toast, meta, paint,
     pause: () => P.audio && P.audio.pause(), playing: () => !!(P.audio && !P.audio.paused) };
 })();
-window.BlazeMusic = BlazeMusic;
+window.ArgusMusic = ArgusMusic;

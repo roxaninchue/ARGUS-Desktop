@@ -173,7 +173,7 @@ body.onboarding #app { visibility: hidden; }
 @media (max-width: 900px) { #onboard { grid-template-columns: 1fr; } .obrail { display: none; } .obtour { grid-template-columns: 1fr; } .obfacts { grid-template-columns: 1fr; } .obfacts > div + div { border-left: 0; border-top: 1px solid var(--hair); } }
 @media (prefers-reduced-motion: reduce) { #onboard { animation: none; } }
 
-/* ---------------- Blaze account (v0.5.0) ---------------- */
+/* ---------------- Argus account (v0.5.0) ---------------- */
 .signpage .col { max-width: 440px; }
 .signbox { border: 1px solid var(--hair2); background: var(--raised); padding: 28px; display: grid; gap: 14px; box-shadow: inset 3px 0 0 var(--accent); }
 .signbox h2 { font: 600 22px/1.2 var(--display); color: var(--ink); letter-spacing: -.02em; margin: -4px 0 0; }
@@ -251,7 +251,7 @@ body.onboarding #app { visibility: hidden; }
 .obpath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obfolder .btn { flex: none; }
 .obnav .obown { margin: 0; }
-.obpanel .obnav { padding: 12px 18px; border-radius: 0 0 var(--r-card) var(--r-card); border-left: 0; border-right: 0; border-bottom: 0; margin: 0; flex: none; }
+.obpanel .obnav { padding: 12px 18px; border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); border-left: 0; border-right: 0; border-bottom: 0; margin: 0; flex: none; }
 @media (max-width: 640px), (max-height: 660px) {
   #onboard { padding: 12px; }
   .obpanel { max-height: calc(100vh - 24px); }

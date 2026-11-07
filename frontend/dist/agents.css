@@ -52,7 +52,7 @@
 .agnote .label { color: var(--weak); }
 .agnote .label b { color: var(--ink); font-weight: 500; }
 
-/* A message sent while Blaze was answering waits its turn. */
+/* A message sent while Argus was answering waits its turn. */
 .msg.user.queued .bubble { opacity: .6; }
 .msg.user.queued::after { content: "Queued"; display: block; text-align: right; font: 500 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin-top: 4px; }
 

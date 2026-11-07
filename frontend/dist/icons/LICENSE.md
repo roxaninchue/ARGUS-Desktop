@@ -1,8 +1,8 @@
 # Brand logos
 
-These SVGs identify the services Blaze connects to. Each logo is a trademark of its
+These SVGs identify the services Argus connects to. Each logo is a trademark of its
 owner and is used only to show which service a row or tile is about; it does not
-mean the owner endorses Blaze. Follow each brand's guidelines if you reuse them.
+mean the owner endorses Argus. Follow each brand's guidelines if you reuse them.
 
 | File | Source | Licence of the SVG | Colour |
 | --- | --- | --- | --- |
@@ -19,4 +19,4 @@ OpenAI https://openai.com/brand · Kimi https://moonshotai.github.io/Branding-Gu
 
 Simple Icons' own disclaimer applies: "We ask that all users read our legal disclaimer
 before using icons from Simple Icons" (https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md).
-A custom OpenAI-compatible endpoint and local MCP commands have no logo and use Blaze line marks.
+A custom OpenAI-compatible endpoint and local MCP commands have no logo and use Argus line marks.

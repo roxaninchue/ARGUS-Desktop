@@ -4,11 +4,11 @@
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_500.ttf); font-weight: 500; }
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_600.ttf); font-weight: 600; }
 
-/* Blaze v0.18.2: the v0.18.0 glass look (dark-first monochrome frosted glass from Blaze Mobile)
+/* Argus v0.18.2: the v0.18.0 glass look (dark-first monochrome frosted glass from Argus Mobile)
    with the mobile design's chat on top (v0.17.1): messaging bubbles, the pill composer, rich replies,
    and nothing square: every edge uses the radius tokens below (ci/nosquare.test.js guards it).
    Surfaces: ground (window), chrome (sidebar, bars), paper (content), raised (cards, popovers),
-   bubble (Blaze's messages), inset (blocks inside a bubble), field (the composer pill).
+   bubble (Argus's messages), inset (blocks inside a bubble), field (the composer pill).
    Primary buttons use the monochrome ink fill (--primary), not the old classic blue. */
 :root {
   --ground: #F4F4F5; --ground-top: #F8F8F9; --ink: #111112;
@@ -222,9 +222,9 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
 .msg.user .bubble { max-width: 80%; background: linear-gradient(180deg, rgba(17,17,18,.09), rgba(17,17,18,.06)); border: 1px solid rgba(17,17,18,.10); border-radius: var(--r-card); color: var(--ink); padding: 11px 14px; white-space: pre-wrap; word-break: break-word; font-size: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
 :root[data-theme=dark] .msg.user .bubble { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.18)); border-color: rgba(255,255,255,.22); color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
-.msg.blaze .who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.msg.blaze .who .mk { width: 8px; height: 8px; background: var(--accent); }
-.msg.blaze .bubble, .msg.blaze .md { background: rgba(255,255,255,.04); border-radius: var(--r-card); }
+.msg.argus .who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.msg.argus .who .mk { width: 8px; height: 8px; background: var(--accent); }
+.msg.argus .bubble, .msg.argus .md { background: rgba(255,255,255,.04); border-radius: var(--r-card); }
 .md { color: var(--body); font-size: 14px; line-height: 1.62; }
 .md > * + * { margin-top: .7em; }
 .md h1, .md h2, .md h3 { font-family: var(--display); color: var(--ink); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
