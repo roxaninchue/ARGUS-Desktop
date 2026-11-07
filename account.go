@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/biolock"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
 	"path/filepath"
@@ -36,13 +37,16 @@ type cloudState struct {
 	pending string // "google" | "github" while a browser sign-in runs
 	cancel  context.CancelFunc
 	online  bool
+	lock    *biolock.Guard // 0.20.0: the session behind Windows Hello / Touch ID (nil in tests)
+	vault   biolock.Vault
 }
 
 func accountFile() string { return filepath.Join(config.Dir(), "desktop", "account.json") }
 
 func (a *App) startCloud() {
 	dir := filepath.Join(config.Dir(), "desktop")
-	a.cloud = &cloudState{client: cloud.New(cloud.BaseURL(dir)), sec: connect.Keychain()}
+	guard, vault := newSessionStore() // every key passes through; the session goes through the lock
+	a.cloud = &cloudState{client: cloud.New(cloud.BaseURL(dir)), sec: guard, lock: guard, vault: vault}
 	if b, err := os.ReadFile(accountFile()); err == nil {
 		var u cloud.User
 		if json.Unmarshal(b, &u) == nil && u.ID != "" {
@@ -83,12 +87,17 @@ func (cs *cloudState) refreshProviders(force bool) {
 
 func (a *App) emitAccount() {
 	if a.ctx != nil {
-		wr.EventsEmit(a.ctx, "account", a.AccountState())
+		st := a.AccountState()
+		setTrayLock(st.Bio != nil && st.Bio.On && !st.Locked)
+		wr.EventsEmit(a.ctx, "account", st)
 	}
 }
 
 // checkSession confirms a saved session is still good (signed out elsewhere, deleted…).
 func (a *App) checkSession() {
+	if a.cloud.lock != nil && a.cloud.lock.Locked() {
+		return // sealed until the user unlocks; an empty read here is not "signed out"
+	}
 	tok, _ := a.cloud.sec.Get(sessionKey)
 	if tok == "" {
 		if a.cloud.user != nil {
@@ -157,6 +166,8 @@ type AccountView struct {
 	Online   bool            `json:"online"`
 	Pending  string          `json:"pending"` // provider while its browser sign-in runs
 	Service  string          `json:"service"` // the Worker's base URL
+	Locked   bool            `json:"locked"`  // 0.20.0: show the lock screen (Windows Hello / Touch ID)
+	Bio      *BioView        `json:"bio,omitempty"`
 }
 
 func (a *App) AccountState() AccountView {
@@ -166,9 +177,10 @@ func (a *App) AccountState() AccountView {
 		return AccountView{}
 	}
 	go cs.refreshProviders(false)
+	bio := a.bioView()
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	v := AccountView{User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Service: cs.client.Base,
+	v := AccountView{Bio: bio, Locked: bio != nil && bio.Locked, User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Service: cs.client.Base,
 		Login: map[string]bool{"email": cs.online}}
 	if cs.prov != nil {
 		for k, on := range cs.prov.Login {
@@ -461,6 +473,12 @@ func (a *App) AccountSignOut() string {
 
 // AccountDelete deletes the Argus account (connectors and keys on this computer stay).
 func (a *App) AccountDelete() string {
+	if err := a.approveSensitive("Delete your " + brand.NAME + " account"); err != nil {
+		if m := a.bioMessage(err, "Not deleted"); m != "cancelled" {
+			return m
+		}
+		return "Not deleted."
+	}
 	tok, _ := a.cloud.sec.Get(sessionKey)
 	if tok == "" {
 		_ = a.setSession(nil)

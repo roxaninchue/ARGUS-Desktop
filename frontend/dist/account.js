@@ -344,8 +344,92 @@ function securityGroup(redraw) {
     };
     ok.onclick = done; inp.onkeydown = e => { if (e.key === "Enter") done(); };
   };
-  bx.append(row, step, out); g.append(bx);
+  bx.append(row, step, out);
+  const bio = bioRow(redraw);
+  if (bio) bx.prepend(bio);
+  g.append(bx);
   return g;
+}
+
+// 0.20.0 Account › Security: Unlock with Windows Hello / Touch ID (biolock_app.go). Hidden where the
+// platform has none (Linux). The row explains when the build can only check presence (unsigned macOS).
+function bioRow(redraw) {
+  const b = ACCT && ACCT.bio;
+  if (!b || (!b.available && !b.on)) return null;
+  const what = b.label || "Windows Hello";
+  const desc = !b.available ? esc(b.reason || (what + " isn't available right now."))
+    : b.on ? (b.key_bound ? `Your sign-in is sealed by ${esc(what)}. ${BrandName.NAME} opens with one fingerprint, face or PIN tap, and asks again before deleting your account.`
+      : `${BrandName.NAME} asks for ${esc(what)} when it opens and before deleting your account. This build can't seal your sign-in to ${esc(what)} yet, so it stays in your keychain.`)
+    : `Open ${BrandName.NAME} and approve sensitive actions with your fingerprint, face or PIN instead of signing in again.`;
+  const wrap = h("div", "biorow");
+  const row = h("label", "toggle", `<input type="checkbox" ${b.on ? "checked" : ""} ${b.available || b.on ? "" : "disabled"}><span><span class="tt">Unlock with ${esc(what)}</span><span class="td" style="display:block">${desc}</span></span>`);
+  const cb = $("input", row), out = h("div", "out small", "");
+  cb.onchange = async () => {
+    const want = cb.checked; cb.checked = !want; cb.disabled = true;
+    out.className = "out small sub"; out.textContent = `Waiting for ${what}…`;
+    const err = await (want ? API().BioEnable() : API().BioDisable());
+    cb.disabled = false;
+    if (err && err !== "cancelled") { out.className = "out small bad"; out.textContent = err; return; }
+    out.textContent = "";
+    if (!err) { ACCT = await loadAccount(); toast(want ? `${what} is on` : `${what} is off`, "ok"); redraw && redraw(); }
+  };
+  wrap.append(row, out);
+  if (b.on) {
+    const lk = h("button", "btn line sm", "Lock now");
+    lk.onclick = () => API().BioLock();
+    const kr = h("div", "keyrow"); kr.append(lk); wrap.append(kr);
+  }
+  return wrap;
+}
+
+// The lock screen: Argus opened with the lock on. One button, tried once by itself.
+let bioLockEl = null, bioAutoTried = false;
+function bioLockScreen(st) {
+  const show = !!(st && st.locked);
+  document.body.classList.toggle("biolocked", show);
+  if (!show) { if (bioLockEl) { bioLockEl.remove(); bioLockEl = null; } bioAutoTried = false; return; }
+  if (bioLockEl) return;
+  const what = (st.bio && st.bio.label) || "Windows Hello";
+  bioLockEl = h("div", "biolock", `<div class="bioc"><img class="logo big" src="logo.svg" alt=""><div class="bname">${BrandName.UPPER}</div>
+    <h2>${BrandName.NAME} is locked</h2><p class="sub small">${st.user && st.user.email ? `Signed in as <span class="mono">${esc(st.user.email)}</span>.` : ""}</p>
+    <button class="btn accent go">Unlock with ${esc(what)}</button><div class="out small" role="alert"></div>
+    <button class="btn ghost xs other">Sign in another way</button></div>`);
+  const go = $(".go", bioLockEl), out = $(".out", bioLockEl);
+  const unlock = async () => {
+    go.disabled = true; out.className = "out small sub"; out.textContent = `Waiting for ${what}…`;
+    const err = await API().BioUnlock();
+    go.disabled = false;
+    if (!err) { out.textContent = ""; return; } // the "account" event takes the lock screen away
+    out.className = err === "cancelled" ? "out small sub" : "out small bad";
+    out.textContent = err === "cancelled" ? "" : err;
+  };
+  go.onclick = unlock;
+  $(".other", bioLockEl).onclick = async () => { await API().BioSignInAgain(); };
+  document.body.append(bioLockEl);
+  if (!bioAutoTried && document.hasFocus()) { bioAutoTried = true; setTimeout(unlock, 300); }
+}
+
+// Offered once after the first sign-in on a computer with Windows Hello or Touch ID.
+let bioOfferEl = null;
+function bioOffer(st) {
+  const b = st && st.bio;
+  if (!b || !b.offer || st.locked || bioOfferEl || document.body.classList.contains("onboarding")) return;
+  const what = b.label || "Windows Hello";
+  bioOfferEl = h("div", "biooffer", `<div class="bioc"><div class="label acc">${BrandName.NAME} account</div><h2>Unlock with ${esc(what)} next time?</h2>
+    <p class="sub small">${BrandName.NAME} seals your sign-in with ${esc(what)}, then opens and approves sensitive actions with one fingerprint, face or PIN tap. You can change this in Settings › Account › Security.</p>
+    <div class="out small" role="alert"></div><div class="keyrow"><button class="btn accent yes">Turn on</button><button class="btn ghost no">Not now</button></div></div>`);
+  const close = async () => { await API().BioOfferSeen(); if (bioOfferEl) { bioOfferEl.remove(); bioOfferEl = null; } };
+  $(".no", bioOfferEl).onclick = close;
+  $(".yes", bioOfferEl).onclick = async e => {
+    const btn = e.currentTarget, out = $(".out", bioOfferEl); btn.disabled = true;
+    out.className = "out small sub"; out.textContent = `Waiting for ${what}…`;
+    const err = await API().BioEnable();
+    btn.disabled = false;
+    if (err && err !== "cancelled") { out.className = "out small bad"; out.textContent = err; return; }
+    if (err === "cancelled") { out.textContent = ""; return; }
+    toast(`${what} is on`, "ok"); await close();
+  };
+  document.body.append(bioOfferEl);
 }
 
 // A Google/GitHub sign-in that needs a second factor comes back here.
@@ -354,6 +438,7 @@ on("account_mfa", m => { MFA = m; if (document.body.classList.contains("onboardi
 on("account", async st => {
   ACCT = st || await loadAccount();
   topAvatar();
+  bioLockScreen(ACCT); bioOffer(ACCT);
   if (document.body.classList.contains("onboarding") && window.Onboard) { if (window.CloudModels) await CloudModels.load(); Onboard.redraw(); return; } // setup's sign-in step
   if (view === "signin") { if (ACCT.signed_in) show("settings", "account"); else show("signin"); }
   if (view === "settings" && settingsSection === "account") show("settings", "account");
@@ -363,4 +448,6 @@ on("account", async st => {
 COMMANDS.splice(COMMANDS.findIndex(c => c.name === "accounts"), 0, { name: "account", desc: "Your Argus account: sign in, sign out", run: () => { loadAccount().then(a => show(a.signed_in ? "settings" : "signin", a.signed_in ? "account" : undefined)); } });
 
 // Show the account's picture in the top bar once the app is up (the service is optional).
-setTimeout(() => { loadAccount().catch(() => {}); }, 1500);
+// The lock screen must be up before anything else is usable, so ask at once (the avatar call stays).
+loadAccount().then(st => bioLockScreen(st)).catch(() => {});
+setTimeout(() => { loadAccount().then(st => { bioLockScreen(st); bioOffer(st); }).catch(() => {}); }, 1500);

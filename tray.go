@@ -24,6 +24,7 @@ var (
 	trayMu     sync.Mutex
 	trayStatus *systray.MenuItem
 	trayRouter *systray.MenuItem
+	trayLock   *systray.MenuItem // 0.20.0: "Lock Argus", shown while Windows Hello / Touch ID unlock is on
 )
 
 // trayReady builds the menu: Quick ask, Open Argus, a status line, Quit Argus.
@@ -36,11 +37,14 @@ func (a *App) trayReady() {
 	systray.AddSeparator()
 	st := systray.AddMenuItem("Idle", "What "+brand.NAME+" is doing")
 	st.Disable()
+	lk := systray.AddMenuItem("Lock "+brand.NAME, "Lock "+brand.NAME+" until you unlock it with your fingerprint, face or PIN")
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit "+brand.NAME, "Stop "+brand.NAME+" completely")
 	trayMu.Lock()
 	trayStatus = st
 	trayRouter = br
+	trayLock = lk
+	lk.Hide() // shown once the lock is on (setTrayLock)
 	br.Hide() // shown once ArgusRouter is on (setTrayRouter)
 	trayMu.Unlock()
 	a.sh.mu.Lock()
@@ -58,12 +62,30 @@ func (a *App) trayReady() {
 				a.ShowMain()
 			case <-br.ClickedCh:
 				a.OpenRouterDashboard()
+			case <-lk.ClickedCh:
+				a.BioLock()
+				a.ShowMain()
 			case <-quit.ClickedCh:
 				a.quit()
 				return
 			}
 		}
 	}()
+}
+
+// setTrayLock shows "Lock Argus" only while the lock is on and Argus is unlocked.
+func setTrayLock(show bool) {
+	trayMu.Lock()
+	lk := trayLock
+	trayMu.Unlock()
+	if lk == nil {
+		return
+	}
+	if show {
+		lk.Show()
+	} else {
+		lk.Hide()
+	}
 }
 
 // setTrayStatus updates the disabled status line in the tray menu.
