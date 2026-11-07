@@ -17,7 +17,7 @@
   const when = s => new Date(s * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   function syncGroup() {
-    const g = group("Sync across devices", "Your memory and chats follow your Blaze account to Blaze on your phone, your other computers and Blaze on the web. They're encrypted on this computer with a passphrase only you know, so Blaze's service only ever stores scrambled copies. Private chats never sync.");
+    const g = group("Sync across devices", ("Your memory and chats follow your " + BrandName.NAME + " account to " + BrandName.NAME + " on your phone, your other computers and " + BrandName.NAME + " on the web. They're encrypted on this computer with a passphrase only you know, so " + BrandName.NAME + "'s service only ever stores scrambled copies. Private chats never sync."));
     const bx = h("div", "box pad syncbox");
     const row = h("label", "toggle", `<input type="checkbox"><span><span class="tt">Sync across devices</span><span class="td" style="display:block">Memory, plus the newest 300 messages of each chat right away. Older messages follow a few hundred at a time.</span></span>`);
     const cb = $("input", row);
@@ -25,7 +25,7 @@
     step.hidden = true;
     step.innerHTML = `<input class="field" type="password" autocomplete="new-password" placeholder="Sync passphrase (8+ characters)"><button class="btn accent sm">Turn on</button><button class="btn ghost sm">Cancel</button>`;
     const [inp, go, cancel] = [$("input", step), ...step.querySelectorAll("button")];
-    const hint = h("div", "note2 small", "Use the same passphrase on every device. It's never sent anywhere or saved; Blaze keeps only the key made from it, in this computer's keychain. If you forget it, your synced copy can't be opened.");
+    const hint = h("div", "note2 small", ("Use the same passphrase on every device. It's never sent anywhere or saved; " + BrandName.NAME + " keeps only the key made from it, in this computer's keychain. If you forget it, your synced copy can't be opened."));
     hint.hidden = true;
     const st = h("div", "out small sub", "");
     const acts = h("div", "keyrow");

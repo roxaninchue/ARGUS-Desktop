@@ -1,4 +1,4 @@
-// Blaze accounts, kept in KV only (free tier):
+// Argus accounts, kept in KV only (free tier):
 //   user:<id>                   the account (JSON)
 //   email:<lower-email>         -> user id
 //   ident:<provider>:<subject>  -> user id (Google / GitHub sign-in)

@@ -1,6 +1,6 @@
 # v0.4.7: Background agents
 
-Blaze works like this: the main chat hands long work to background agents and stays
+Argus works like this: the main chat hands long work to background agents and stays
 free for chatting while they run.
 
 ## How it works
@@ -29,7 +29,7 @@ free for chatting while they run.
   collapse to "Done · N steps" and expand to the step log (same rows as the main
   chat) and the agent's report. Approvals and `ask_user` questions show on the card
   and block only that agent.
-- **Restart.** Agents persist to `~/.blaze/desktop/agents/<handle>.json` after every
+- **Restart.** Agents persist to `~/.argus/desktop/agents/<handle>.json` after every
   step. Anything running when the app closed comes back as "Interrupted" with Resume
   (continues from the saved history) and Discard. Finished agents are pruned after
   7 days.

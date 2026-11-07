@@ -30,7 +30,7 @@
         "oauth"
       ],
       "version": 1,
-      "sha256": "714f7c5f84fa0f133379722f3681f25ce7df56b0eb68c61d7e7c41d6f0e852f4",
+      "sha256": "27b8a3273aecf88a4a4eb81a1297694d9d8fe020fdaa0387a457f0e09533a8b3",
       "files": [
         "SKILL.md"
       ]
@@ -54,7 +54,7 @@
     },
     {
       "name": "classroom-sync",
-      "description": "Sync Google Classroom into Blaze - list the student's courses and upcoming assignments, then add each one to Schedule with a reminder 24 hours before it is due, without duplicates. Use for \"sync my Classroom\", \"what assignments are due\", \"remind me of my coursework\" or a weekly assignment check.",
+      "description": "Sync Google Classroom into Argus - list the student's courses and upcoming assignments, then add each one to Schedule with a reminder 24 hours before it is due, without duplicates. Use for \"sync my Classroom\", \"what assignments are due\", \"remind me of my coursework\" or a weekly assignment check.",
       "tags": [
         "student",
         "google-classroom",
@@ -64,14 +64,14 @@
         "sync"
       ],
       "version": 1,
-      "sha256": "f6766826fe87e6a1347a6a46d1477e7ffb2c646b491fc49253c8d8936b791a2d",
+      "sha256": "bcd9c969e4862cc733e2fe60079131bc8a5f5784cfad668a3fb9a4c0b18357f9",
       "files": [
         "SKILL.md"
       ]
     },
     {
       "name": "code-review",
-      "description": "Review code changes - a diff, a branch, a pull request or a file - for bugs, security, performance, readability and tests, and report findings ranked by severity with concrete fixes. Use when the user asks to \"review\", \"check my code\", \"look over this PR\" or before merging Blaze's own work.",
+      "description": "Review code changes - a diff, a branch, a pull request or a file - for bugs, security, performance, readability and tests, and report findings ranked by severity with concrete fixes. Use when the user asks to \"review\", \"check my code\", \"look over this PR\" or before merging Argus's own work.",
       "tags": [
         "code",
         "review",
@@ -80,7 +80,7 @@
         "git"
       ],
       "version": 1,
-      "sha256": "3e37831937cc73e6b08d6db1ed0ed0a98b58d1e4b4c6032679731807be4f858b",
+      "sha256": "af6f5f1ac0df346a972ea75de99626ac80d960d5a75fec495f4322b9c9db51b8",
       "files": [
         "SKILL.md"
       ]
@@ -97,7 +97,7 @@
         "schedule"
       ],
       "version": 1,
-      "sha256": "98906026418a50d5a01b1c9e95b5434fa34570588f5338768c41d63026609657",
+      "sha256": "47e31194ea7fd9aff0b3520942978ebb91af06bd752c7e63615c5df38ff6c0bd",
       "files": [
         "SKILL.md"
       ]
@@ -147,7 +147,7 @@
         "comparison"
       ],
       "version": 1,
-      "sha256": "971702c8de39058dd31f9856b7912e0460e2ac85056a5e167e6a08d5e19e5c3e",
+      "sha256": "334655296b83f9fbc6354a7b544aa8c91994deda585469fa52db2788f2159114",
       "files": [
         "SKILL.md"
       ]
@@ -215,7 +215,7 @@
         "harvard"
       ],
       "version": 1,
-      "sha256": "fe09c1a44bcfc2c6803b955eb8ed3a434b21e417443d1c11e6e859787b1ee51c",
+      "sha256": "556df6e68009fe0c47bdde3f7ac98319ba99f5375e7ef4938c05074cda5b2021",
       "files": [
         "SKILL.md"
       ]
@@ -266,7 +266,7 @@
         "teamwork"
       ],
       "version": 1,
-      "sha256": "031bd044aba52d30667b382659b3223f32b7c842fe2f12e094952b998acc3844",
+      "sha256": "6371e6c24e6fa9156d81783fc82a984503408c8bd0eeb3c9c76889ce38f6b685",
       "files": [
         "SKILL.md"
       ]
@@ -283,7 +283,7 @@
         "design"
       ],
       "version": 1,
-      "sha256": "fe06164a641159f999d948a5241bc01ed5eb3c407be94defef06b99a8fd037e0",
+      "sha256": "720a31c851b9dd6a1ea17a0426c87745f4f00d4b442340cfb64c8c0818224c95",
       "files": [
         "SKILL.md"
       ]
@@ -300,7 +300,7 @@
         "performance"
       ],
       "version": 1,
-      "sha256": "be549b58047c72e84e8473908adb0a85a5f990a52a32f800a9e6bcca8f5519b0",
+      "sha256": "e4bff3047436d78031d38b85f5fc3fdaa834b329a7a5f1822877d942874211f4",
       "files": [
         "SKILL.md",
         "assets/template.html"
@@ -318,7 +318,7 @@
         "summary"
       ],
       "version": 1,
-      "sha256": "b8f9b191cd604656e742a9db4bc92322d0003dad7ae7b4e80816295f811ab2bc",
+      "sha256": "e236bb64512b62fa6912ac73384a8b97d25e03afd28683e096d574660eae5168",
       "files": [
         "SKILL.md"
       ]
@@ -493,7 +493,7 @@
     },
     {
       "name": "skill-creator",
-      "description": "How to write or improve a Blaze skill (SKILL.md) - when a workflow is worth saving, how to name and describe it so it's found, how to structure the steps, checklists and templates, and how to update it later. Use before calling write_skill, when the user says \"save this as a skill\" or teaches you a method, or when an existing skill turned out wrong.",
+      "description": "How to write or improve an Argus skill (SKILL.md) - when a workflow is worth saving, how to name and describe it so it's found, how to structure the steps, checklists and templates, and how to update it later. Use before calling write_skill, when the user says \"save this as a skill\" or teaches you a method, or when an existing skill turned out wrong.",
       "tags": [
         "skills",
         "meta",
@@ -501,7 +501,7 @@
         "workflow"
       ],
       "version": 1,
-      "sha256": "9bbb94815541715e45bcd02d293da1ea46a7b2835d0f3da0c149c50a1afcd202",
+      "sha256": "9ab314ca79a2b26f720d7da29f4ae5141800a839c7e156850e86038e3307221c",
       "files": [
         "SKILL.md"
       ]
@@ -517,7 +517,7 @@
         "pptx"
       ],
       "version": 1,
-      "sha256": "d34d2aba796ea445a4937fb6f3b2da3612cb6f9d17bd66f90cc8ea0fc18bb698",
+      "sha256": "9288f0f353cea403fdbf7c2995f198ccb21504e68b1eb03582e12ffdad3c6c16",
       "files": [
         "SKILL.md",
         "assets/deck.html"
@@ -535,7 +535,7 @@
         "revision"
       ],
       "version": 1,
-      "sha256": "3dc19fe038dc5bb495d816d3d0c47d92995e363ef53149a562029d67eabc9681",
+      "sha256": "3c5946980b13b82e32b8c564cd792d99801b76904f5320e29b759a860ee39459",
       "files": [
         "SKILL.md"
       ]
@@ -553,7 +553,7 @@
         "mockup"
       ],
       "version": 1,
-      "sha256": "a4c4d85e4d5321c3b001a0e5b523fdd531b4f1f0fc57caa38999b546dc5db5d1",
+      "sha256": "6489cefea3c1d82714f66ac4d06e43b51470a7d83d8aec86f23f563a6e25c5d7",
       "files": [
         "SKILL.md",
         "assets/mockup.html"
@@ -594,17 +594,17 @@
       ]
     },
     {
-      "name": "web-design-blaze-classic",
-      "description": "Design or build pages, apps or components in the classic Blaze look from blazeinchue.netlify.app - paper #fcfcfc, ink #111110, one blue accent #1f4bd8, square edges, Inter + Inter Tight, mono uppercase labels, hairline-ruled grids and particle-dot hovers. Use for anything Blaze-branded or when the user asks for \"the Blaze style\".",
+      "name": "web-design-argus-classic",
+      "description": "Design or build pages, apps or components in the classic Argus look from blazeinchue.netlify.app - paper #fcfcfc, ink #111110, one blue accent #1f4bd8, square edges, Inter + Inter Tight, mono uppercase labels, hairline-ruled grids and particle-dot hovers. Use for anything Argus-branded or when the user asks for \"the Argus style\".",
       "tags": [
         "design",
         "web",
         "css",
         "brand",
-        "blaze"
+        "argus"
       ],
       "version": 1,
-      "sha256": "44a556c2ef45c15cc1b451ff03c01c80a2ab62dd36ec04674ad09fd98dec40ca",
+      "sha256": "f272fc06ccfa1a6ecedf0721010382d5b6332a74e66948c71ea8ba522d02c472",
       "files": [
         "SKILL.md",
         "assets/starter.html",
@@ -623,7 +623,7 @@
         "motion"
       ],
       "version": 1,
-      "sha256": "c829bb557cc9fb7adf56076d5fca52ba5ea23cc273bf35693e516540f3b4e6f2",
+      "sha256": "aab7527479a06773fe3e12a71e3cdceb358262d42a9beb889e05e8b08c5e27a1",
       "files": [
         "SKILL.md",
         "assets/starter.html",
@@ -632,7 +632,7 @@
     },
     {
       "name": "weekly-digest",
-      "description": "Set up and run a weekly store digest - last week's orders and revenue, best sellers, top social posts and what to post next - as a scheduled Blaze job that sends a short report every week. Use for \"weekly report for my store\", \"how did HomeGlow do this week\", \"send me a summary every Sunday\".",
+      "description": "Set up and run a weekly store digest - last week's orders and revenue, best sellers, top social posts and what to post next - as a scheduled Argus job that sends a short report every week. Use for \"weekly report for my store\", \"how did HomeGlow do this week\", \"send me a summary every Sunday\".",
       "tags": [
         "ecommerce",
         "analytics",
@@ -642,24 +642,24 @@
         "shopify"
       ],
       "version": 1,
-      "sha256": "dc27118f37d0164a2235bf75dbad93cc06661dd0a01ba11d0fa7db3de38edab0",
+      "sha256": "22878792925817bd2606749e6c0380bc37c49b1bc82b45862e305b63b99faded",
       "files": [
         "SKILL.md"
       ]
     },
     {
       "name": "whatsapp-replies",
-      "description": "Draft WhatsApp replies to customers and leads on the desktop - order status, delivery questions, prices, complaints, follow-ups - in the store's voice, then send them through the paired Android phone over Blaze Link only after the seller approves each message. Use for \"reply to this customer\", \"answer my WhatsApp messages\", \"follow up with buyers\".",
+      "description": "Draft WhatsApp replies to customers and leads on the desktop - order status, delivery questions, prices, complaints, follow-ups - in the store's voice, then send them through the paired Android phone over Argus Link only after the seller approves each message. Use for \"reply to this customer\", \"answer my WhatsApp messages\", \"follow up with buyers\".",
       "tags": [
         "whatsapp",
         "customer-service",
         "messages",
         "ecommerce",
-        "blaze-link",
+        "argus-link",
         "approval"
       ],
       "version": 1,
-      "sha256": "192ee307857c01f1c479fecb42ce3802c6ffd7b012f7ae0e9dc809db4bbefeb3",
+      "sha256": "3beae93b31ae509687645dfc43a55b4f52f0a4e6be2d00e1d69756a3afa90d13",
       "files": [
         "SKILL.md"
       ]

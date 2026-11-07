@@ -1,4 +1,4 @@
-// 0.19.16 run events: the ONE place the chat reads "what is Blaze doing" and "did my message
+// 0.19.16 run events: the ONE place the chat reads "what is Argus doing" and "did my message
 // arrive" from. Go sends normalized "run_event"s (internal/runevents; that file is where the Site
 // run-event contract plugs in); this module also derives the same events from the classic turn's
 // events (tool, status, delta, done…) and from local tools, so every path looks the same to the
@@ -6,9 +6,9 @@
 //
 // Vocabulary (in):  run_event {type: message_sending|message_received|message_read|step|
 //                   specialty_loaded|specialty_updated, text?, run_id?, client_msg_id?, conv?, offline?}
-// Classic stub:     the classic stream has no receipt of its own: the first thing Blaze sends back
+// Classic stub:     the classic stream has no receipt of its own: the first thing Argus sends back
 //                   (status, tool, delta, route, done) is Sent and Read at once; a network error
-//                   keeps it at Sending; any other error is Sent (Blaze had it).
+//                   keeps it at Sending; any other error is Sent (Argus had it).
 // Out: { kind: "status", state: sending|sent|read, offline? } and { kind: "step", text } and
 //      { kind: "end" }.
 // Runs in the browser (window.RunEvents) and under node (module.exports) for ci/runevents.test.js.
@@ -44,7 +44,7 @@
   // ---- specialty / specialist lines: what the help is for, never which one ----
   const GENERIC_HELP = /\b(using|updating|updated|loading|loaded|bringing in|brought in|briefing|applying)\s+(an?|the)?\s*(specialty|specialist)s?\b/gi;
   const HELP_WORD = /\b(specialty|specialties|specialist|specialists|playbook|playbooks)\b/gi;
-  const LEAD_ASK = /^(please|pls|hey blaze|blaze|ok|okay|so|from now on|now|can you|could you|would you|will you|i need you to|i want you to|help me|go ahead and)[\s,]+/i;
+  const LEAD_ASK = /^(please|pls|hey argus|argus|ok|okay|so|from now on|now|can you|could you|would you|will you|i need you to|i want you to|help me|go ahead and)[\s,]+/i;
   const NON_VERB = /^(what|who|whom|whose|why|how|when|where|which|is|are|was|were|am|do|does|did|can|could|would|will|should|shall|may|might|i|i'm|im|my|we|our|you|your|it|its|the|a|an|this|that|these|those|there|here|hi|hello|hey|thanks|thank)\b/i;
   const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function cleanDetail(s, names) {
@@ -169,12 +169,12 @@
             return false;
           case "message_received": m.run = true; return to("sent");
           case "message_read": m.run = true; return to("sent") | to("read") ? true : false;
-          default: return to("read"); // a step or specialty: Blaze is on it
+          default: return to("read"); // a step or specialty: Argus is on it
         }
       }
       switch (ev) {
         // The classic stream has no receipt of its own: thinking is this app getting ready (it
-        // happens offline too), so nothing moves until Blaze answers; then Sent and Read land together.
+        // happens offline too), so nothing moves until Argus answers; then Sent and Read land together.
         case "thinking": return false;
         case "status": case "tool": case "delta": case "route": case "done": case "confirm": { const a = to("sent"), b = to("read"); return a || b; }
         case "error":

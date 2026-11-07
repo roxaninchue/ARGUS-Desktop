@@ -1,9 +1,9 @@
-// Blaze Memory screen (v0.5): memories, skills and projects as a force graph on one canvas.
+// Argus Memory screen (v0.5): memories, skills and projects as a force graph on one canvas.
 // Square particle-dot nodes, ink + one blue accent, mono uppercase labels.
 // Cheap by design: Barnes-Hut repulsion, the simulation cools and stops, only what is on
 // screen is drawn, labels only when zoomed in, nothing runs while the screen is hidden.
 (() => {
-  const RM = window.BlazeMotion.query;   // OS reduced motion or Settings › Reduce motion
+  const RM = window.ArgusMotion.query;   // OS reduced motion or Settings › Reduce motion
   const SORT_AT = 0.78;          // replay: share of the timeline spent adding memories
   const MAX_PARTICLES = 700;
   let M = null;                  // the live screen (one at a time)
@@ -70,12 +70,12 @@
     M = new MemoryScreen(root, g, arg);
   };
 
-  // blaze.db was written by a newer Blaze: memory is off until this one is updated.
+  // argus.db was written by a newer Argus: memory is off until this one is updated.
   function updateState(root, notice) {
     root.className = "mem mem-empty";
-    root.innerHTML = `<div class="label acc">Memory</div><h1>Please update Blaze</h1>
+    root.innerHTML = `<div class="label acc">Memory</div><h1>Please update ${BrandName.NAME}</h1>
       <p class="lead"></p>
-      <div class="mem-eacts"><button class="btn line sm" data-a="update">Update Blaze</button></div>`;
+      <div class="mem-eacts"><button class="btn line sm" data-a="update">Update ${BrandName.NAME}</button></div>`;
     $(".lead", root).textContent = notice;
     $("[data-a=update]", root).onclick = () => { show("work"); if (typeof SelfUpdate !== "undefined") SelfUpdate.run(); };
   }
@@ -84,7 +84,7 @@
     root.className = "mem mem-empty";
     root.innerHTML = `<div class="mem-orb"><canvas width="240" height="240"></canvas></div>
       <div class="label acc">Memory</div><h1>Nothing remembered yet</h1>
-      <p class="lead">As you work, Blaze saves lasting facts here: how you like things, your setup, your projects. Try “remember that I use pnpm”.</p>
+      <p class="lead">As you work, ${BrandName.NAME} saves lasting facts here: how you like things, your setup, your projects. Try “remember that I use pnpm”.</p>
       <div class="mem-eacts"><button class="btn line sm" data-a="chat">Start a chat</button><button class="btn ghost sm" data-a="edit">Write memories by hand</button></div>`;
     const cv = $("canvas", root); cv.width = 240 * devicePixelRatio; cv.height = 240 * devicePixelRatio; cv.style.width = cv.style.height = "120px";
     if (typeof particleOrb === "function") particleOrb(cv, 120);
@@ -123,7 +123,7 @@
           <div class="mtools"><button class="mt" data-z="out" title="Zoom out">${ic("minus")}</button><button class="mt" data-z="in" title="Zoom in">${ic("plus")}</button><button class="mt" data-z="fit" title="Fit (double-click)">${ic("fit")}</button></div>
           <div class="mlegend"><span><i class="lg mem"></i>Memory</span><span><i class="lg skill"></i>Skill</span><span><i class="lg proj"></i>Project</span></div>
           <div class="mtime">
-            <button class="mplay" title="Replay how Blaze's memory grew">${ic("play")}</button>
+            <button class="mplay" title="Replay how ${BrandName.NAME}'s memory grew">${ic("play")}</button>
             <div class="mscrub"><canvas class="mspark"></canvas><input type="range" min="0" max="1000" value="1000" aria-label="Timeline"></div>
             <div class="mwhen"><span class="mdate label ink"></span><span class="mnum label weak"></span></div>
             <div class="seg mspeed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button></div>

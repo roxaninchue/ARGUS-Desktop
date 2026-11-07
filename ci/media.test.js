@@ -1,4 +1,4 @@
-// v0.19 Blaze Music / Video: the player's pure rules (frontend/dist/media-logic.js). Run: node ci/media.test.js
+// v0.19 Argus Music / Video: the player's pure rules (frontend/dist/media-logic.js). Run: node ci/media.test.js
 const assert = require("assert");
 const L = require("../frontend/dist/media-logic.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };

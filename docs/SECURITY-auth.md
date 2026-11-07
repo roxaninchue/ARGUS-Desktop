@@ -1,4 +1,4 @@
-# Security: Blaze sign-in and one-click connectors (`blaze-auth`)
+# Security: Argus sign-in and one-click connectors (`blaze-auth`)
 
 This describes the `blaze-auth` Cloudflare Worker (`cloud/`, live at
 `https://blaze-auth.blaze-app.workers.dev`) and the desktop code that talks to it
@@ -13,7 +13,7 @@ The Worker does two jobs:
    provider's OAuth client secret (Worker secrets `<NAME>_CLIENT_ID` /
    `<NAME>_CLIENT_SECRET`, never in the repo or the desktop binary), swaps the provider's
    authorization code for tokens, and hands the tokens to the desktop once.
-2. **Blaze accounts**: email + password, or "Sign in with Google / GitHub".
+2. **Argus accounts**: email + password, or "Sign in with Google / GitHub".
 
 Storage is one Workers KV namespace (`KV` in `cloud/wrangler.toml`). There is no other
 database.
@@ -42,7 +42,7 @@ database.
 5. The desktop checks `state` matches what it started with, then `POST /oauth/redeem`
    with `K` and the PKCE verifier. The Worker checks `sha256(verifier)` against the stored
    challenge with a constant-time compare, **deletes the code record**, and returns the
-   tokens (connect) or a new Blaze session (sign-in).
+   tokens (connect) or a new Argus session (sign-in).
 
 ## What the Worker receives
 
@@ -57,7 +57,7 @@ database.
 | sign-in only (server side) | Google: `sub`, email, `email_verified`, name, picture (`openidconnect.googleapis.com/v1/userinfo`). GitHub: user id, login, name, avatar URL, and verified emails (`api.github.com/user`, `/user/emails`) |
 | `POST /oauth/redeem` | one-time code, PKCE verifier, client label |
 | `POST /oauth/<p>/refresh` | a provider refresh token (passed to the provider; the response is returned, nothing is stored) |
-| `GET /v1/me`, `POST /v1/logout`, `POST /v1/account/delete` | the Blaze session token (`Authorization: Bearer bz_…`) |
+| `GET /v1/me`, `POST /v1/logout`, `POST /v1/account/delete` | the Argus session token (`Authorization: Bearer bz_…`) |
 
 Passwords are hashed with PBKDF2-SHA256 (100,000 iterations by default, 16-byte random
 salt) and only the hash is kept. For sign-in with Google/GitHub, the provider access token
@@ -116,21 +116,21 @@ By the time anyone could read it, that provider code has been exchanged and is s
 ## Where your tokens end up
 
 On your computer, in the OS keychain (Windows Credential Manager, macOS Keychain, Linux
-Secret Service) through `github.com/zalando/go-keyring`, under service `blaze-cli`
+Secret Service) through `github.com/zalando/go-keyring`, under service `argus-cli`
 (`internal/connect/store.go`, `account.go`):
 
 - connector tokens: key `connector:<provider>` (JSON: access, refresh, type, scope, expiry);
-- Blaze session token: key `blaze-account:session`.
+- Argus session token: key `argus-account:session`.
 
 If the keychain can't be written, saving fails with an error; these tokens have no
 plain-file fallback. Non-secret state is in files readable only by you (mode `0600`):
-`~/.blaze/desktop/connectors.json` (enabled flags, granted scopes, account label, per-tool
-approval) and `~/.blaze/desktop/account.json` (your Blaze profile: id, email, name, avatar).
+`~/.argus/desktop/connectors.json` (enabled flags, granted scopes, account label, per-tool
+approval) and `~/.argus/desktop/account.json` (your Argus profile: id, email, name, avatar).
 
 ## How to revoke access
 
-**A connector, from Blaze:** **Disconnect** on the connector's page deletes the tokens from the
-keychain. For Google, Blaze also calls `https://oauth2.googleapis.com/revoke` (best effort).
+**A connector, from Argus:** **Disconnect** on the connector's page deletes the tokens from the
+keychain. For Google, Argus also calls `https://oauth2.googleapis.com/revoke` (best effort).
 For the others, also revoke at the provider:
 
 - Google: <https://myaccount.google.com/permissions>
@@ -139,7 +139,7 @@ For the others, also revoke at the provider:
 - Notion: Settings › Connections in Notion
 - Slack: your workspace's app management page
 
-**Your Blaze account:** Sign out calls `POST /v1/logout`, which deletes that session from
+**Your Argus account:** Sign out calls `POST /v1/logout`, which deletes that session from
 KV, and removes it from the keychain. Delete account (`POST /v1/account/delete`) deletes
 the user record, the email and identity links, and every session. Connector tokens and
 keys on your computer stay until you disconnect them.
@@ -150,10 +150,10 @@ provider's console and `wrangler secret put` stops refreshes with the old one.
 
 ## Known risks (not changed)
 
-- **`/oauth/<p>/refresh` is unauthenticated.** It adds Blaze's client secret to any refresh
-  token it's given, so a leaked Blaze-issued refresh token can be turned into access tokens
-  through the Worker without knowing the secret. Requiring a Blaze session here would break
-  one-click connectors for people without a Blaze account, so it is left as is.
+- **`/oauth/<p>/refresh` is unauthenticated.** It adds Argus's client secret to any refresh
+  token it's given, so a leaked Argus-issued refresh token can be turned into access tokens
+  through the Worker without knowing the secret. Requiring an Argus session here would break
+  one-click connectors for people without an Argus account, so it is left as is.
 - **Provider tokens sit in KV in plaintext for the redeem window** (now at most 2 minutes,
   deleted as soon as they're redeemed). Anyone with read access to this KV namespace on the
   Cloudflare account could read them in that window. Encrypting the record with a key

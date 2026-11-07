@@ -1,5 +1,5 @@
-// Skill sync for Blaze accounts: the user's own skills (the ones Blaze learned or they wrote,
-// not the bundled library) follow the account across Blaze Android, Desktop and CLI.
+// Skill sync for Argus accounts: the user's own skills (the ones Argus learned or they wrote,
+// not the bundled library) follow the account across Argus Android, Desktop and CLI.
 //
 //   GET  /v1/skills  (Bearer session) -> {rev, blob, key, updated_at}
 //   POST /v1/skills  {rev, blob}      -> {rev}; 409 {error:"conflict", rev} when another device wrote first

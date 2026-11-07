@@ -11,7 +11,7 @@ Keep a student team organised with one shared source of truth and short, friendl
 
 ## 1. Set it up
 - Ask for: the assignment brief, due date (and any check-in dates), group members' names, and how the group talks (usually WhatsApp).
-- Create a Blaze project for it (folder `group-<course>-<topic>`), and write `TASKS.md` there:
+- Create an Argus project for it (folder `group-<course>-<topic>`), and write `TASKS.md` there:
   - Header: course, title, due date, members, submission format.
   - Table: # · task · owner · due · status (todo / doing / done / blocked) · notes.
 - Put the brief's summary and rules into the project brief (`update_brief`) so every later chat knows them.
@@ -30,7 +30,7 @@ Keep a student team organised with one shared source of truth and short, friendl
 - Write a message that fits on one phone screen: greeting, 1-line status, each member's next task and date (with an emoji tick for done), one ask, the next meeting. Plain text, no Markdown tables, *bold* only with WhatsApp asterisks.
 - Example shape:
   "Hi team 👋 Status: 6/12 tasks done, on track for Fri 20 Nov.\n✅ Chanda – intro\n⏳ Mutale – data section, by Tue\n⏳ Luke – slides 4-8, by Wed\nAsk: send sources to the doc by tonight 🙏\nCall: Thu 19:00"
-- Show it for the student to copy. If a phone is paired over Blaze Link, offer to send it with `phone_ask` - and only after the student approves the exact text and the group name.
+- Show it for the student to copy. If a phone is paired over Argus Link, offer to send it with `phone_ask` - and only after the student approves the exact text and the group name.
 
 ## Checklist
 - [ ] Brief, due date, members and channel collected.

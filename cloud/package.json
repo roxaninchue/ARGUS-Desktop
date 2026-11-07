@@ -2,7 +2,7 @@
   "name": "blaze-auth",
   "version": "0.9.7",
   "private": true,
-  "description": "Blaze accounts and the one-click OAuth connector broker, on Cloudflare Workers + KV (free tier).",
+  "description": "Argus accounts and the one-click OAuth connector broker, on Cloudflare Workers + KV (free tier).",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",

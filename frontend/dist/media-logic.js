@@ -1,4 +1,4 @@
-// v0.19 Blaze Music / Video: the pure rules the player uses (the same as Blaze Mobile's
+// v0.19 Argus Music / Video: the pure rules the player uses (the same as Argus Mobile's
 // MediaLogic.kt / Extras.kt / VideoSmart.kt and internal/media). Node-testable: ci/media.test.js.
 (function (root) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -92,5 +92,5 @@
 
   const api = { shuffleOrder, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.BlazeMediaLogic = api;
+  else root.ArgusMediaLogic = api;
 })(typeof window !== "undefined" ? window : this);

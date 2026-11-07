@@ -1,4 +1,4 @@
-/* v0.19 Blaze Cloud + Custom models (cloudmodels.js). Uses the glass tokens; radii from round.css's scale. */
+/* v0.19 Argus Cloud + Custom models (cloudmodels.js). Uses the glass tokens; radii from round.css's scale. */
 .cmlead { margin-bottom: 20px; }
 .cmchoice > button { border-radius: var(--r-card); align-items: flex-start; }
 .cmchoice .ct { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

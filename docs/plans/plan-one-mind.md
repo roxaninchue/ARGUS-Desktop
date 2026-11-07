@@ -1,20 +1,20 @@
 # One mind (v0.16.0)
 
-Luke's top priority for 1.0: Blaze has **one continuous conversation** instead of separate chats, and a memory that is the source of truth for what it knows. Projects keep their own threads. Blaze Android mirrors the schema and the shared prompt text below, word for word.
+Luke's top priority for 1.0: Argus has **one continuous conversation** instead of separate chats, and a memory that is the source of truth for what it knows. Projects keep their own threads. Argus Android mirrors the schema and the shared prompt text below, word for word.
 
 ## What the user sees
-- **One conversation.** In Chat mode the sidebar shows *Blaze* (the main thread, conversation id `main`) and *Archive*. No "New chat" outside projects. `/clear` opens a fresh context window on the same thread; nothing is deleted.
+- **One conversation.** In Chat mode the sidebar shows *Argus* (the main thread, conversation id `main`) and *Archive*. No "New chat" outside projects. `/clear` opens a fresh context window on the same thread; nothing is deleted.
 - **Projects keep their own threads** exactly as before (per-project chat list, New chat, Brief).
 - **Archive** (`/views › Archive`, sidebar): every chat from before one mind, read-only. Their words are also in the journal, so `search_chat` / `read_turn` find them.
 - **Memory graph** shows the memories table.
 - **Settings › Behaviour › Learning › Review past conversations when idle** (on by default).
 
 ## Never lose data
-- On first launch `migrateMind` copies every old chat into the journal (`UNIQUE(conv, turn)`, so a re-run never duplicates) and imports blaze.db memories into the memories table. Each step sets a `meta` flag only after it finishes; a failure retries next launch. Chat files are never changed or deleted.
-- Memories are mirrored back into blaze.db (`mirror` column) so Blaze CLI keeps seeing them.
+- On first launch `migrateMind` copies every old chat into the journal (`UNIQUE(conv, turn)`, so a re-run never duplicates) and imports argus.db memories into the memories table. Each step sets a `meta` flag only after it finishes; a failure retries next launch. Chat files are never changed or deleted.
+- Memories are mirrored back into argus.db (`mirror` column) so Argus CLI keeps seeing them.
 
 ## Storage
-Own database `~/.blaze/desktop/mind.db` (Blaze CLI owns blaze.db and refuses a newer schema). SQLite with FTS5 (porter unicode61).
+Own database `~/.argus/desktop/mind.db` (Argus CLI owns argus.db and refuses a newer schema). SQLite with FTS5 (porter unicode61).
 
 ```sql
 CREATE TABLE IF NOT EXISTS journal(
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS memories(
   source_turn INTEGER NOT NULL DEFAULT 0, -- journal.id it came from (0 = typed or imported)
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL,
-  mirror INTEGER NOT NULL DEFAULT 0 -- blaze.db memories.id kept in step for Blaze CLI
+  mirror INTEGER NOT NULL DEFAULT 0 -- argus.db memories.id kept in step for Argus CLI
 );
 CREATE INDEX IF NOT EXISTS memories_subject ON memories(kind, subject);
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(subject, text, content='memories', content_rowid='id', tokenize='porter unicode61');
@@ -76,9 +76,9 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 After each finished turn: journal the turn, then one cheap extraction call (`ExtractPrompt`, last ~6000 chars of the turn, EXISTING = pinned core) and `Save` each line. Background; never blocks the answer.
 
 ## Idle review
-When Blaze has had no turn for 10 minutes, is not busy, is on mains power (Linux sysfs; unknown = yes) and the CPU is quiet, it reviews one chunk (≤12000 chars) of unreviewed journal turns, at most once per 10 minutes. Same `ExtractPrompt`. A failed model call leaves the turns queued. Toggle: prefs `mind_review` (Settings).
+When Argus has had no turn for 10 minutes, is not busy, is on mains power (Linux sysfs; unknown = yes) and the CPU is quiet, it reviews one chunk (≤12000 chars) of unreviewed journal turns, at most once per 10 minutes. Same `ExtractPrompt`. A failed model call leaves the turns queued. Toggle: prefs `mind_review` (Settings).
 
-**Model:** the memory passes go through **BlazeRouter `auto/best-free`** (free tiers only, cheapest and healthiest first) while the router runs, else `llm.Quick` (free models first). Never paid quota.
+**Model:** the memory passes go through **ArgusRouter `auto/best-free`** (free tiers only, cheapest and healthiest first) while the router runs, else `llm.Quick` (free models first). Never paid quota.
 
 ## Context ladder (`mind.Ladder`)
 1. **Recent** — history under budget (12k tokens or 60% of the model's context, whichever is smaller): turns word for word.
@@ -106,7 +106,7 @@ CONTEXT RESET: earlier turns are NOT in this prompt. You don't remember them; lo
 
 `ExtractPrompt` (after-turn pass and idle review; answer is a JSON array):
 ```
-You maintain the user's memory for Blaze. From the conversation below, list what is worth remembering for months: profile facts (name, school, work, where they live), standing preferences (with every condition the user attached), people in their life and who they are to them, project state, decisions and why, commitments and deadlines.
+You maintain the user's memory for Argus. From the conversation below, list what is worth remembering for months: profile facts (name, school, work, where they live), standing preferences (with every condition the user attached), people in their life and who they are to them, project state, decisions and why, commitments and deadlines.
 Skip: procedure, how a tool works, one-off values (prices, counts, order numbers, codes), small talk, secrets and passwords, anything already in EXISTING unless it changed.
 Write lines no broader or firmer than the user said. Mark your inferences "(inferred)".
 Answer ONLY a JSON array, [] when nothing: [{"kind":"profile|preference|person|project|decision|fact","subject":"who or what it is about","text":"one line","related":"other subjects, comma-separated"}]

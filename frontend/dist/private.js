@@ -1,4 +1,4 @@
-// Private chat (v0.19.1, Blaze Mobile's private chat). The ghost button in the top bar opens a
+// Private chat (v0.19.1, Argus Mobile's private chat). The ghost button in the top bar opens a
 // chat that saves nothing: no chat file, history, title, memories or skills (private_app.go).
 // A "Private" pill replaces Home | Chat | Projects. Leaving (ghost, pill, Esc or any other
 // view) asks "Leave private chat?" and throws it away.

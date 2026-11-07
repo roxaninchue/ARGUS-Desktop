@@ -80,7 +80,7 @@ export async function matchTotp(secret: string, code: string, after = -1, ms = D
 }
 
 export function otpauthURI(secret: string, email: string): string {
-  return `otpauth://totp/Blaze:${encodeURIComponent(email)}?secret=${secret}&issuer=Blaze`;
+  return `otpauth://totp/Argus:${encodeURIComponent(email)}?secret=${secret}&issuer=Argus`;
 }
 
 const normRecovery = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, "");

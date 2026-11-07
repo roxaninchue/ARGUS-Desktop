@@ -1,6 +1,6 @@
 // 0.19.16 working pill + delivery status (the UI half; the logic is runEvents.js).
 //
-// Working pill: one subtle line under the pending Blaze reply with what Blaze is doing right now
+// Working pill: one subtle line under the pending Argus reply with what Argus is doing right now
 // ("Reading your CSV", "Searching the web", "Bringing in a specialist"), replaced in place as the
 // work moves. Nothing for the first ~2 s; gone when the reply (or the failure) lands. A background
 // run (the ack-and-background path) keeps its pill under its "got it" bubble until its final lands.
@@ -130,7 +130,7 @@
   on("error", d => { feed("error", d); if (turnKey) { drop(turnKey); turnKey = null; } });
   on("stopped", () => { if (turnKey) { drop(turnKey); turnKey = null; } });
   // A background final lands: that chat's background pills go.
-  on("blaze_msg", m => {
+  on("argus_msg", m => {
     if (m && m.run_id && pills.has(m.run_id)) { drop(m.run_id); delete runHost[m.run_id]; return; }
     for (const [k, x] of [...pills]) if (k !== turnKey && (!x.host || !x.host.isConnected || !m || !m.conv || typeof convId === "undefined" || m.conv === convId)) drop(k);
   });

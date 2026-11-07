@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ARGUS mark, the SVG master for every desktop icon (0.20.0).
+     The brushed-silver A: four slanted bars, the same numbers as ArgusGeom.BARS in Argus Mobile
+     (ui/ArgusMark.kt), scaled from -0.5..0.5 units to a 1000-unit box centred on 500,500.
+     Silver runs top-left to bottom-right: #F7F9FB, #B9C1CA, #EDF0F3, #8E98A3.
+     build/icon/gen.go reads the polygons and the stops from this file; edit here, then run
+     `go run ./build/icon` from the repo root to regenerate every PNG, ICO and ICNS. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="silver" x1="0" y1="0" x2="1000" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7F9FB"/>
+      <stop offset="0.333" stop-color="#B9C1CA"/>
+      <stop offset="0.667" stop-color="#EDF0F3"/>
+      <stop offset="1" stop-color="#8E98A3"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#silver)">
+    <polygon points="430.4,193.4 468.4,253.9 113.9,889.6 0.0,912.1"/>
+    <polygon points="538.7,298.9 571.0,352.3 302.4,777.1 218.0,816.5"/>
+    <polygon points="549.9,433.9 627.3,448.0 827.0,784.1 746.8,777.1"/>
+    <polygon points="499.3,82.3 1000.0,917.7 911.4,898.0 503.5,222.9"/>
+  </g>
+</svg>

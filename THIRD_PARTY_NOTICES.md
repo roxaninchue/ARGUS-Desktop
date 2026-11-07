@@ -1,10 +1,10 @@
 # Third-party notices
 
-Blaze Desktop includes code adapted from the projects below.
+Argus Desktop includes code adapted from the projects below.
 
 ## OmniRoute
 
-BlazeRouter (`internal/router`, its dashboard in `internal/router/web` and the model catalog `internal/router/omniroute_catalog.json`) is a Go port of the routing core of OmniRoute: the auto/* presets and their category:tier ranking, combos and strategies, last-known-good preference, chaos fan-out and the provider catalog.
+ArgusRouter (`internal/router`, its dashboard in `internal/router/web` and the model catalog `internal/router/omniroute_catalog.json`) is a Go port of the routing core of OmniRoute: the auto/* presets and their category:tier ranking, combos and strategies, last-known-good preference, chaos fan-out and the provider catalog.
 
 Source: https://github.com/diegosouzapw/OmniRoute
 

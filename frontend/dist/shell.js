@@ -1,11 +1,11 @@
 // The calm shell (v0.11.0, plan part A), v0.19: no sidebar. The top bar has the B logo, the tabs
-// Home | Chat | Projects (Blaze Mobile's order), Search (Ctrl+K), the BlazeRouter dot and an avatar
+// Home | Chat | Projects (Argus Mobile's order), Search (Ctrl+K), the ArgusRouter dot and an avatar
 // menu; an Exit chip whenever another view is open. Chat is one continuous conversation (onechat.js),
 // Home is the board (home.js), Projects keep their own chats. The old Work/Design tabs, theme button and
 // model chip stay in the DOM with their handlers; they live in /views, the avatar menu and the + menu.
 const Shell = (() => {
   const TABS = ["home", "chat", "projects"];
-  let mode = TABS.includes(localStorage.getItem("blaze-shell-mode")) ? localStorage.getItem("blaze-shell-mode") : "home";
+  let mode = TABS.includes(localStorage.getItem("argus-shell-mode")) ? localStorage.getItem("argus-shell-mode") : "home";
   // The tab to open at launch, read before boot's first refreshSide() overwrites the saved one
   // (v0.19.14 fix: launch always landed on Chat). Home unless the user last left Chat open.
   const launch = mode === "chat" ? "chat" : "home";
@@ -72,12 +72,12 @@ const Shell = (() => {
   // After every show(): the tab, the Exit chip and the pill's state.
   function sync() {
     const t = typeof view !== "undefined" ? tabOf(view) : "";
-    if (t) { mode = t; if (t !== "projects") localStorage.setItem("blaze-shell-mode", t); }
+    if (t) { mode = t; if (t !== "projects") localStorage.setItem("argus-shell-mode", t); }
     paint();
     const inView = !t || view === "design";
     const chip = $("#exitChip"); if (!chip) return;
     chip.style.display = inView ? "" : "none";
-    $("#exitName").textContent = (view === "history" ? "Search" : window.BlazeViews ? BlazeViews.label(view) : view).toUpperCase();
+    $("#exitName").textContent = (view === "history" ? "Search" : window.ArgusViews ? ArgusViews.label(view) : view).toUpperCase();
     $("#pill").classList.toggle("dim", !t);
     chips();
     if (window.OneChat) OneChat.decorate();
@@ -103,7 +103,7 @@ const Shell = (() => {
       ...list.map(c => ({ name: c.id === "main" ? "Chat" : c.title, desc: (c.id === "main" ? "Your one conversation" : "Chat") + " · " + (c.updated || ""), run: () => c.id === "main" ? go("chat") : openChat(c.id) })),
       ...arch.map(c => ({ name: c.title || "Untitled", desc: "Earlier chat · " + (c.updated || ""), run: () => show("archive", c.id) })),
       ...[{ id: "", name: "General" }, ...projects].map(p => ({ name: p.name, desc: "Project" + (p.folder ? " · " + p.folder : ""), run: () => switchProject(p.id) })),
-      ...(window.BlazeViews ? BlazeViews.items().map(v => ({ ...v, desc: "View · " + v.desc })) : []),
+      ...(window.ArgusViews ? ArgusViews.items().map(v => ({ ...v, desc: "View · " + v.desc })) : []),
       ...COMMANDS.filter(c => c.run).map(c => ({ name: "/" + c.name, desc: c.desc, run: c.run })),
     ];
     const go = () => { openMenu("sub", items, "Search"); const i = $("#input"); if (i) i.focus(); };
@@ -117,7 +117,7 @@ const Shell = (() => {
     if (id) show("project", id); else go("chat");
   }
 
-  // Account, Settings, BlazeRouter, Theme, Model, Updates, Sign out.
+  // Account, Settings, ArgusRouter, Theme, Model, Updates, Sign out.
   async function avatarMenu(anchor) {
     if (popEl && popEl.dataset.kind === "avatar") { closePop(); return; }
     let acct = null;
@@ -145,14 +145,14 @@ const Shell = (() => {
         if (typeof pickAvatar === "function") row(AV, u.avatar_url ? "Change picture" : "Add picture", "PNG, JPEG or WebP", () => { closePop(); pickAvatar(); });
         if (u.avatar_url) row(icon("x", "i sm"), "Remove picture", "Back to your initial", async () => { closePop(); const r = await API().AccountAvatar(""); if (!r || r.error) { toast((r && r.error) || "Couldn't remove the picture.", "bad"); return; } await loadAccount(); });
       }
-      row(AV, "Account", acct && acct.signed_in ? "Your Blaze account" : "Sign in to sync keys", () => { closePop(); show(acct && acct.signed_in ? "settings" : "signin", acct && acct.signed_in ? "account" : undefined); });
+      row(AV, "Account", acct && acct.signed_in ? ("Your " + BrandName.NAME + " account") : "Sign in to sync keys", () => { closePop(); show(acct && acct.signed_in ? "settings" : "signin", acct && acct.signed_in ? "account" : undefined); });
       row(icon("sliders", "i sm"), "Settings", "Behaviour, appearance, memory, skills", () => { closePop(); show("settings"); });
-      if (window.Router && Router.view && Router.view.enabled) row(icon("layers", "i sm"), "BlazeRouter dashboard", (window.Router && Router.view && Router.view.note) || "Models, keys and usage", () => { closePop(); show("router"); });
+      if (window.Router && Router.view && Router.view.enabled) row(icon("layers", "i sm"), (BrandName.NAME + "Router dashboard"), (window.Router && Router.view && Router.view.note) || "Models, keys and usage", () => { closePop(); show("router"); });
       row(icon("route", "i sm"), "Model", ($("#routeText") || {}).textContent || "", () => { closePop(); modelPopover(anchor); });
       row(icon(dark ? "moon" : "sun", "i sm"), "Theme", dark ? "Dark · click for light" : "Light · click for dark", () => { const t = $("#themeBtn"); if (t) t.click(); closePop(); });
-      row(icon("grid", "i sm"), "All views", "Memory, Jobs, Schedule, Accounts, Doctor…", () => { closePop(); BlazeViews.picker(); });
-      if (window.BlazeMusic) row(BlazeMusic.mi("note", "i sm"), "Music", "Your songs, playlists, the Store", () => { closePop(); show("music"); });
-      if (window.VIEWS && VIEWS.video) row(window.BlazeMusic ? BlazeMusic.mi("film", "i sm") : icon("open", "i sm"), "Video", "Your videos, series, subtitles", () => { closePop(); show("video"); });
+      row(icon("grid", "i sm"), "All views", "Memory, Jobs, Schedule, Accounts, Doctor…", () => { closePop(); ArgusViews.picker(); });
+      if (window.ArgusMusic) row(ArgusMusic.mi("note", "i sm"), "Music", "Your songs, playlists, the Store", () => { closePop(); show("music"); });
+      if (window.VIEWS && VIEWS.video) row(window.ArgusMusic ? ArgusMusic.mi("film", "i sm") : icon("open", "i sm"), "Video", "Your videos, series, subtitles", () => { closePop(); show("video"); });
       row(icon("dl", "i sm"), "Check for updates", UPD && UPD.available ? "A new version is ready" : "", () => { closePop(); show("settings", "updates"); });
       if (acct && acct.signed_in) row(icon("x", "i sm"), "Sign out", "", async () => { closePop(); await API().AccountSignOut(); if (typeof loadAccount === "function") await loadAccount(); });
     }, { width: 300 });

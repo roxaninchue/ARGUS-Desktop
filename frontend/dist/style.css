@@ -4,18 +4,21 @@
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_500.ttf); font-weight: 500; }
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_600.ttf); font-weight: 600; }
 
-/* Blaze v0.18.2: the v0.18.0 glass look (dark-first monochrome frosted glass from Blaze Mobile)
+/* Argus v0.18.2: the v0.18.0 glass look (dark-first monochrome frosted glass from Argus Mobile)
    with the mobile design's chat on top (v0.17.1): messaging bubbles, the pill composer, rich replies,
    and nothing square: every edge uses the radius tokens below (ci/nosquare.test.js guards it).
    Surfaces: ground (window), chrome (sidebar, bars), paper (content), raised (cards, popovers),
-   bubble (Blaze's messages), inset (blocks inside a bubble), field (the composer pill).
-   Primary buttons use the monochrome ink fill (--primary), not the old classic blue. */
+   bubble (Argus's messages), inset (blocks inside a bubble), field (the composer pill).
+   Primary buttons use the monochrome ink fill (--primary), not the old classic blue.
+   0.20.0 ARGUS palette (docs/BRAND.md on mobile): light = paper #F6F7F9, ink Argus Black, Cobalt #0D28FF accent and
+   primary (7.6:1 on white); dark = cobalt night #06103D to Argus Black, accent text #6A8FFF (6.6:1), Silver #A6ABB3
+   secondary text, Electric Blue #3466FF primary with white text (4.68:1). ci/contrast.test.js guards every pair. */
 :root {
-  --ground: #F4F4F5; --ground-top: #F8F8F9; --ink: #111112;
+  --ground: #F6F7F9; --ground-top: #FFFFFF; --ink: #0A0A0A;
   --body: rgba(17,17,18,.84); --sub: rgba(17,17,18,.62); --weak: rgba(17,17,18,.36);
-  --hair: rgba(17,17,18,.15); --hair2: rgba(17,17,18,.18); --faint: rgba(17,17,18,.04); --faint2: rgba(17,17,18,.07);
+  --hair: rgba(17,17,18,.15); --hair2: rgba(166,171,179,.55); --faint: rgba(17,17,18,.04); --faint2: rgba(17,17,18,.07);
   --chrome: rgba(255,255,255,.38); --paper: rgba(255,255,255,.20); --raised: rgba(255,255,255,.50); --sunk: rgba(17,17,18,.04);
-  --accent: #18181B; --accent-ink: #000000; --accent-soft: rgba(17,17,18,.08); --on-accent: #FFFFFF; --on-ink: #FFFFFF;
+  --accent: #0D28FF; --accent-ink: #0A1FC2; --accent-soft: rgba(13,40,255,.10); --on-accent: #FFFFFF; --on-ink: #FFFFFF;
   --error: #D9918A; --warning: #D6C08E; --success: #A6C9A8;
   --shadow: 0 8px 22px rgba(8,8,10,.12);
   --shadow-lg: 0 18px 55px rgba(8,8,10,.18);
@@ -24,25 +27,27 @@
   --display: InterTight, Inter, system-ui, sans-serif;
   --side: 236px;
   --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-card: 22px; --r-lg: 24px; --r-sheet: 28px; --r-pill: 999px;
-  --primary: #18181B; --primary-hover: #2A2A2E; --on-primary: #fff; --primary-soft: rgba(17,17,18,.10);
+  --primary: #0D28FF; --primary-hover: #3466FF; --on-primary: #fff; --primary-soft: rgba(13,40,255,.12);
   --bubble: rgba(255,255,255,.58); --inset: rgba(255,255,255,.34); --field: rgba(255,255,255,.62); --field-line: rgba(17,17,18,.12);
+  --glow-a: rgba(13,40,255,.05); --glow-b: rgba(166,171,179,.12);
   color-scheme: light;
 }
 :root[data-theme=dark] {
-  --ground: #0A0A0C; --ground-top: #141417; --ink: #F2F2F3;
-  --body: rgba(242,242,243,.87); --sub: rgba(242,242,243,.62); --weak: rgba(242,242,243,.36);
+  --ground: #0A0A0A; --ground-top: #06103D; --ink: #FFFFFF;
+  --body: rgba(242,242,243,.87); --sub: #A6ABB3; --weak: rgba(242,242,243,.36);
   --hair: rgba(255,255,255,.14); --hair2: rgba(255,255,255,.18); --faint: rgba(255,255,255,.06); --faint2: rgba(255,255,255,.08);
   --chrome: rgba(17,17,19,.74); --paper: rgba(24,24,28,.72); --raised: rgba(255,255,255,.08); --sunk: rgba(0,0,0,.18);
-  --accent: #E6E6EA; --accent-ink: #FFFFFF; --accent-soft: rgba(255,255,255,.16); --on-accent: #0E0E10; --on-ink: #0E0E10;
+  --accent: #6A8FFF; --accent-ink: #A9BEFF; --accent-soft: rgba(52,102,255,.20); --on-accent: #0A0A0A; --on-ink: #0A0A0A;
   --error: #D9918A; --warning: #D6C08E; --success: #A6C9A8;
   --shadow: 0 8px 22px rgba(0,0,0,.26);
   --shadow-lg: 0 18px 44px rgba(0,0,0,.42);
-  --primary: #E6E6EA; --primary-hover: #F2F2F3; --on-primary: #0E0E10; --primary-soft: rgba(255,255,255,.14);
+  --primary: #3466FF; --primary-hover: #0D28FF; --on-primary: #FFFFFF; --primary-soft: rgba(52,102,255,.18);
   --bubble: rgba(255,255,255,.08); --inset: rgba(0,0,0,.16); --field: rgba(255,255,255,.07); --field-line: rgba(255,255,255,.15);
+  --glow-a: rgba(52,102,255,.10); --glow-b: rgba(13,40,255,.08);
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: var(--ground); background-image: radial-gradient(circle at 15% 10%, rgba(255,255,255,.05), transparent 18%), radial-gradient(circle at 90% 75%, rgba(255,255,255,.035), transparent 24%), linear-gradient(180deg, var(--ground-top), var(--ground)); color: var(--body); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+html, body { height: 100%; background: var(--ground); background-image: radial-gradient(circle at 15% 10%, var(--glow-a, rgba(255,255,255,.05)), transparent 18%), radial-gradient(circle at 90% 75%, var(--glow-b, rgba(255,255,255,.035)), transparent 24%), linear-gradient(180deg, var(--ground-top), var(--ground)); color: var(--body); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, textarea, select { font: inherit; color: inherit; background: none; border: 0; outline: none; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
@@ -113,7 +118,9 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
   box-shadow: inset 0 1px 0 rgba(255,255,255,.16), var(--shadow);
 }
 .brand { display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 8px; flex: none; }
-.logo { width: 20px; height: 20px; display: block; filter: drop-shadow(0 6px 12px rgba(255,201,77,.32)); }
+.logo { width: 20px; height: 20px; display: block; filter: drop-shadow(0 4px 10px rgba(13,40,255,.30)); }
+/* 0.20.0: the silver A is too faint on paper, so on light it sits on the app icon's cobalt-black tile. */
+:root:not([data-theme=dark]) img.logo, :root:not([data-theme=dark]) img.hmark { background: linear-gradient(180deg, #06103D, #0A0A0A); border-radius: 24%; padding: 12%; }
 .brand .bname { font: 600 14px var(--display); color: var(--ink); letter-spacing: -.01em; }
 .brand .ver { font: 10.5px var(--mono); color: var(--weak); margin-left: auto; }
 #newChat {
@@ -222,9 +229,9 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
 .msg.user .bubble { max-width: 80%; background: linear-gradient(180deg, rgba(17,17,18,.09), rgba(17,17,18,.06)); border: 1px solid rgba(17,17,18,.10); border-radius: var(--r-card); color: var(--ink); padding: 11px 14px; white-space: pre-wrap; word-break: break-word; font-size: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
 :root[data-theme=dark] .msg.user .bubble { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.18)); border-color: rgba(255,255,255,.22); color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
-.msg.blaze .who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.msg.blaze .who .mk { width: 8px; height: 8px; background: var(--accent); }
-.msg.blaze .bubble, .msg.blaze .md { background: rgba(255,255,255,.04); border-radius: var(--r-card); }
+.msg.argus .who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.msg.argus .who .mk { width: 8px; height: 8px; background: var(--accent); }
+.msg.argus .bubble, .msg.argus .md { background: rgba(255,255,255,.04); border-radius: var(--r-card); }
 .md { color: var(--body); font-size: 14px; line-height: 1.62; }
 .md > * + * { margin-top: .7em; }
 .md h1, .md h2, .md h3 { font-family: var(--display); color: var(--ink); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }

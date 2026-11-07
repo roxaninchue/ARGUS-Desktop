@@ -1,5 +1,5 @@
-// Model-key sync for Blaze accounts: one encrypted blob per account that Blaze Desktop,
-// Blaze CLI and Blaze Android merge into their own key stores.
+// Model-key sync for Argus accounts: one encrypted blob per account that Argus Desktop,
+// Argus CLI and Argus Android merge into their own key stores.
 //
 //   GET  /v1/keys  (Bearer session) -> {rev, blob, key, updated_at}
 //   POST /v1/keys  {rev, blob}      -> {rev}; 409 {error:"conflict", rev} when another device wrote first

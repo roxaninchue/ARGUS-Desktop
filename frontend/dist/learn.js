@@ -1,4 +1,4 @@
-// v0.7 Learning (learn_app.go): a small mark in the chat and a toast when Blaze saves,
+// v0.7 Learning (learn_app.go): a small mark in the chat and a toast when Argus saves,
 // updates or forgets a memory or creates/changes a skill; Settings › Behaviour › Learning;
 // Settings › Skills with the bundled library (on/off, view, reset, delete, restore).
 (() => {
@@ -17,7 +17,7 @@
   // The message the mark belongs to: the answer being streamed, else the last answer in the open chat.
   function targetMsg() {
     if (current && current.el && current.el.isConnected) return current.el;
-    const all = $$("#log .msg.blaze");
+    const all = $$("#log .msg.argus");
     return all[all.length - 1] || null;
   }
 
@@ -55,14 +55,14 @@
 
   // ---------------- Settings › Behaviour › Learning ----------------
   function learningGroup(redraw) {
-    const g = group("Learning", "Blaze keeps memories and skills on this computer (shared with Blaze CLI). You can see, edit or forget them in Memory and Settings › Skills.");
+    const g = group("Learning", (BrandName.NAME + " keeps memories and skills on this computer (shared with " + BrandName.NAME + " CLI). You can see, edit or forget them in Memory and Settings › Skills."));
     const bx = h("div", "box pad formgrid");
-    const t1 = h("label", "toggle", `<input type="checkbox" ${learnOn() ? "checked" : ""}><span><span class="tt">Learn automatically</span><span class="td">Blaze saves lasting facts and preferences as they come up, replaces ones that changed, and turns repeated workflows into skills. A tiny check after each answer decides if anything is worth keeping; it uses your cheapest model and stops at your spend cap. Off: it saves only when you ask.</span></span>`);
+    const t1 = h("label", "toggle", `<input type="checkbox" ${learnOn() ? "checked" : ""}><span><span class="tt">Learn automatically</span><span class="td">${BrandName.NAME} saves lasting facts and preferences as they come up, replaces ones that changed, and turns repeated workflows into skills. A tiny check after each answer decides if anything is worth keeping; it uses your cheapest model and stops at your spend cap. Off: it saves only when you ask.</span></span>`);
     $("input", t1).onchange = async e => { await API().SetLearn(e.target.checked); S.prefs.learn = { ...(S.prefs.learn || {}), off: !e.target.checked }; };
-    const t2 = h("label", "toggle", `<input type="checkbox" ${marksOn() ? "checked" : ""}><span><span class="tt">Show what Blaze learns</span><span class="td">A small mark under the answer (and a toast) whenever a memory or skill is saved, changed or forgotten.</span></span>`);
+    const t2 = h("label", "toggle", `<input type="checkbox" ${marksOn() ? "checked" : ""}><span><span class="tt">Show what ${BrandName.NAME} learns</span><span class="td">A small mark under the answer (and a toast) whenever a memory or skill is saved, changed or forgotten.</span></span>`);
     $("input", t2).onchange = async e => { await API().SetLearnMarks(e.target.checked); S.prefs.learn = { ...(S.prefs.learn || {}), no_marks: !e.target.checked }; };
     const rvOn = !(S && S.prefs && S.prefs.mind_review === false);
-    const t3 = h("label", "toggle", `<input type="checkbox" ${rvOn ? "checked" : ""}><span><span class="tt">Review past conversations when idle</span><span class="td">One mind: when Blaze has been idle for 10 minutes (on mains power, CPU quiet), it reads older conversation in small chunks on your cheapest model and files what matters into memory. Off: only what each turn saves.</span></span>`);
+    const t3 = h("label", "toggle", `<input type="checkbox" ${rvOn ? "checked" : ""}><span><span class="tt">Review past conversations when idle</span><span class="td">One mind: when ${BrandName.NAME} has been idle for 10 minutes (on mains power, CPU quiet), it reads older conversation in small chunks on your cheapest model and files what matters into memory. Off: only what each turn saves.</span></span>`);
     $("input", t3).onchange = async e => { if (API().SetMindReview) await API().SetMindReview(e.target.checked); S.prefs.mind_review = e.target.checked; };
     bx.append(t1, t2, t3); g.append(bx);
     return g;
@@ -77,9 +77,9 @@
 
   // ---------------- Settings › Skills ----------------
   const STATE = {
-    bundled: ["Bundled", "Ships with Blaze. Updates arrive with new versions."],
-    edited: ["Edited", "A bundled skill you (or Blaze) changed. Updates never overwrite it."],
-    own: ["Yours", "Made by you or by Blaze for you."],
+    bundled: ["Bundled", ("Ships with " + BrandName.NAME + ". Updates arrive with new versions.")],
+    edited: ["Edited", ("A bundled skill you (or " + BrandName.NAME + ") changed. Updates never overwrite it.")],
+    own: ["Yours", ("Made by you or by " + BrandName.NAME + " for you.")],
     removed: ["Removed", "A bundled skill you deleted. Restore brings it back."],
   };
   let filter = "";
@@ -89,7 +89,7 @@
     const live = list.filter(s => s.state !== "removed");
     const on = live.filter(s => s.enabled).length;
     const search = h("input", "field sksearch"); search.placeholder = "Filter skills"; search.value = filter;
-    const g = group("Skills", `Reusable instructions Blaze loads when a task matches: ${live.length} skills, ${on} on. Same SKILL.md format as Blaze CLI and the phone app (~/.blaze/skills). Ask Blaze to "save this as a skill" after a task.`, search);
+    const g = group("Skills", `Reusable instructions ${BrandName.NAME} loads when a task matches: ${live.length} skills, ${on} on. Same SKILL.md format as ${BrandName.NAME} CLI and the phone app (~/.argus/skills). Ask ${BrandName.NAME} to "save this as a skill" after a task.`, search);
     const rows = h("div", "rows skrows");
     const draw = () => {
       rows.innerHTML = "";
@@ -150,7 +150,7 @@
     const g = group("Data", "For mobile data and slow connections.");
     const bx = h("div", "box pad formgrid");
     const on = !!(S && S.prefs && S.prefs.low_data);
-    const t = h("label", "toggle", `<input type="checkbox" ${on ? "checked" : ""}><span><span class="tt">Low-data mode</span><span class="td">Text first: Blaze reads the screen as text instead of screenshots, skips images, previews and big downloads unless you ask, keeps answers short, and shows the MB each task used in its work card.</span></span>`);
+    const t = h("label", "toggle", `<input type="checkbox" ${on ? "checked" : ""}><span><span class="tt">Low-data mode</span><span class="td">Text first: ${BrandName.NAME} reads the screen as text instead of screenshots, skips images, previews and big downloads unless you ask, keeps answers short, and shows the MB each task used in its work card.</span></span>`);
     $("input", t).onchange = async e => { await API().SetLowData(e.target.checked); S.prefs.low_data = e.target.checked; };
     bx.append(t); g.append(bx);
     return g;
@@ -167,7 +167,7 @@
   const GRADES = [["Again", "<10m"], ["Hard", ""], ["Good", ""], ["Easy", ""]];
   async function learnView(el, deck) {
     const { col, acts } = page(el, "Learn", "Flashcards", "Cards the tutor skill made from your notes, PDFs and slides. Review what's due each day; cards you know come back less often.");
-    const ask = h("button", "btn line", "Make cards with Blaze");
+    const ask = h("button", "btn line", ("Make cards with " + BrandName.NAME));
     ask.onclick = () => { show("work"); const i = $("#input"); i.value = "Turn my notes into flashcards: "; i.focus(); };
     acts.append(ask);
     const decks = (API().FlashDecks ? await API().FlashDecks() : []) || [];
@@ -179,7 +179,7 @@
       r.onclick = () => show("learn", d.name);
       rows.append(r);
     });
-    if (!decks.length) rows.append(h("div", "empty", "<b>No flashcards yet.</b>Ask Blaze: \"make flashcards from lecture 4\" and attach the PDF or slides."));
+    if (!decks.length) rows.append(h("div", "empty", ("<b>No flashcards yet.</b>Ask " + BrandName.NAME + ": \"make flashcards from lecture 4\" and attach the PDF or slides.")));
     g.append(rows); col.append(g);
   }
 

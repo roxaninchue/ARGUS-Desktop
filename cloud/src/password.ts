@@ -70,12 +70,12 @@ export async function forgot(req: Request, env: Env): Promise<Response> {
   await hit(env, ek, 3600);
   const link = `${site}/?reset=${token}#reset`;
   const text = [
-    "Set a new password for your Blaze account",
+    "Set a new password for your Argus account",
     `Open this link within 1 hour to choose a new password:\n${link}`,
     "If you signed up with Google or GitHub, this lets you add a password, so you can also sign in with your email.",
     "If you didn't ask for this, ignore this email. Nothing changes until the link is used.",
   ].join("\n\n");
-  await sendMail(env, u.email, "Set a new password for your Blaze account", text);
+  await sendMail(env, u.email, "Set a new password for your Argus account", text);
   return json({ ok: true });
 }
 
@@ -206,7 +206,7 @@ export async function mfaVerify(req: Request, env: Env): Promise<Response> {
 }
 
 /** Ends a first-factor sign-in: a session, or 401 mfa_required when 2FA is on. */
-export async function signInOrMfa(env: Env, u: User, client: unknown, fallback = "Blaze"): Promise<string> {
+export async function signInOrMfa(env: Env, u: User, client: unknown, fallback = "Argus"): Promise<string> {
   const c = cleanName(client) || fallback;
   if (u.totp_secret || u.mfa_email) await requireSecondFactor(env, u, c);
   return createSession(env, u, c);
@@ -215,7 +215,7 @@ export async function signInOrMfa(env: Env, u: User, client: unknown, fallback =
 // ---------------- emailed codes (0.9.1) ----------------
 
 function codeMail(code: string, what: string): string {
-  return `Your Blaze code is ${code}\n\nUse it to ${what}. It expires in 10 minutes.\nIf this wasn't you, change your password; nobody can sign in without this code.\n\nBlaze`;
+  return `Your Argus code is ${code}\n\nUse it to ${what}. It expires in 10 minutes.\nIf this wasn't you, change your password; nobody can sign in without this code.\n\nArgus`;
 }
 
 /** Emails a sign-in code for a parked 2FA sign-in. */
@@ -236,7 +236,7 @@ export async function mfaEmailLogin(req: Request, env: Env): Promise<Response> {
   rec.ecode_exp = Math.min(rec.exp, now() + ECODE_TTL);
   rec.sends = (rec.sends || 0) + 1;
   await env.KV.put(key, JSON.stringify(rec), { expirationTtl: Math.max(60, rec.exp - now()) });
-  if (!(await sendMail(env, u.email, "Your Blaze sign-in code: " + code, codeMail(code, "finish signing in to Blaze")))) throw new HttpError(502, "mail_failed");
+  if (!(await sendMail(env, u.email, "Your Argus sign-in code: " + code, codeMail(code, "finish signing in to Argus")))) throw new HttpError(502, "mail_failed");
   return json({ ok: true, sent_to: maskEmail(u.email), sends_left: ECODE_SENDS - rec.sends });
 }
 
@@ -251,7 +251,7 @@ export async function mfaEmailSend(req: Request, env: Env): Promise<Response> {
   u.email_code = { h: await hashEmailCode(u.id, code), exp: now() + ECODE_TTL, tries: 0, purpose };
   await putUser(env, u);
   const what = purpose === "enable" ? "turn on emailed sign-in codes" : "turn off emailed sign-in codes";
-  if (!(await sendMail(env, u.email, "Your Blaze code: " + code, codeMail(code, what)))) throw new HttpError(502, "mail_failed");
+  if (!(await sendMail(env, u.email, "Your Argus code: " + code, codeMail(code, what)))) throw new HttpError(502, "mail_failed");
   return json({ ok: true, sent_to: maskEmail(u.email) });
 }
 

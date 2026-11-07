@@ -1,4 +1,4 @@
-/* Blaze Link · Phone view (link.js). Square hairlines, mono labels, classic palette. */
+/* Argus Link · Phone view (link.js). Square hairlines, mono labels, classic palette. */
 .lnk .group { margin-top: 22px; }
 .lnk-rows { border-top: 1px solid var(--hair); }
 .lnk-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--hair); }

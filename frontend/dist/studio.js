@@ -15,7 +15,7 @@
     pin: '<path d="M8 14.5s-4.5-4.4-4.5-8a4.5 4.5 0 0 1 9 0c0 3.6-4.5 8-4.5 8z"/><circle cx="8" cy="6.5" r="1.5"/>',
     text: '<path d="M3 3.5h10M8 3.5v9.5M6 13h4"/>',
   });
-  const S2 = { mode: "", dirs: [], cards: {}, audits: {}, critic: true, slider: 50, timeline: localStorage.getItem("blaze.timeline") === "1" };
+  const S2 = { mode: "", dirs: [], cards: {}, audits: {}, critic: true, slider: 50, timeline: localStorage.getItem("argus.timeline") === "1" };
   window.STUDIO = S2;
   const call = (fn, ...a) => (API()[fn] ? API()[fn](...a) : Promise.resolve(null));
   const note = (t, kind) => (typeof toast === "function" ? toast(t, kind) : toastLine(t));
@@ -49,7 +49,7 @@
     if (head) {
       const tl = h("label", "toggle", `<input type="checkbox" id="dtl"${S2.timeline ? " checked" : ""}><span class="label">Timeline</span>`);
       head.insertBefore(tl, $("#dcmp", head).closest("label"));
-      $("input", tl).onchange = e => { S2.timeline = e.target.checked; localStorage.setItem("blaze.timeline", S2.timeline ? "1" : "0"); drawVersions(); };
+      $("input", tl).onchange = e => { S2.timeline = e.target.checked; localStorage.setItem("argus.timeline", S2.timeline ? "1" : "0"); drawVersions(); };
     }
     // Drop a screenshot anywhere on the stage to copy it.
     const st = $("#dstage", el);
@@ -169,7 +169,7 @@
     const post = m => { try { frame && frame.contentWindow.postMessage(m, "*"); } catch (e) {} };
     const acts = $(".sbacts", bar);
     if (items.every(it => it.part)) return parts3d(bar, items, one, post);
-    if (one.leaf && one.text) { const rt = h("button", "", "Retype"); rt.title = "Edit the text right in the page (or double-click it)"; rt.onclick = () => post({ blaze: "retype" }); acts.prepend(rt); }
+    if (one.leaf && one.text) { const rt = h("button", "", "Retype"); rt.title = "Edit the text right in the page (or double-click it)"; rt.onclick = () => post({ argus: "retype" }); acts.prepend(rt); }
     // Voice while pointing: hold the mic and say what to change.
     const mic = h("button", "micbtn", `${icon("mic", "i sm")}<span>Hold to talk</span>`);
     mic.title = "Hold, say what to change (\"bigger, warmer, less busy\"), let go";
@@ -210,13 +210,13 @@
   async function writeBack(edit, it, why) {
     const r = await call("ApplyEdit", { file: "", edit });
     if (r && r.ok) { editDone(r); return true; }
-    // Not writable by hand (framework expression, ambiguous match): Blaze does it.
+    // Not writable by hand (framework expression, ambiguous match): Argus does it.
     const vals = Object.entries(edit.props || {}).map(([k, v]) => `${k}: ${v}`).join("; ");
-    const req = edit.kind === "text" ? `Replace its text with: ${edit.new_text}` : edit.kind === "style" ? (why ? why + "\n" : "") + "Set these CSS values in the source: " + vals : edit.kind === "part" ? (why ? why + "\n" : "") + "Set these values on this part in the blaze-parts block: " + vals : "Remove it";
+    const req = edit.kind === "text" ? `Replace its text with: ${edit.new_text}` : edit.kind === "style" ? (why ? why + "\n" : "") + "Set these CSS values in the source: " + vals : edit.kind === "part" ? (why ? why + "\n" : "") + "Set these values on this part in the argus-parts block: " + vals : "Remove it";
     const t = D.target.kind === "url" ? `dev server ${D.target.url} (find the source file)` : D.target.path;
     const what = edit.kind === "part" ? `Part: ${edit.target.id}\n\`\`\`json\n${(it && it.html) || ""}\n\`\`\`` : `Element: ${(it && it.selector) || ""}\n\`\`\`html\n${(it && it.html) || ""}\n\`\`\``;
     sendText(`[Design edit] ${edit.kind === "text" ? "Replace text" : edit.kind === "part" ? "Adjust part" : "Restyle"}\nFile: ${t}\n${what}\nRequest: ${req}`, []);
-    note("Blaze is making that change" + (r && r.error ? ` (${r.error})` : ""));
+    note((BrandName.NAME + " is making that change") + (r && r.error ? ` (${r.error})` : ""));
     return false;
   }
   function editDone(r, label) {
@@ -232,7 +232,7 @@
     t.onmouseenter = () => clearTimeout(t._k);
   }
   // 3D parts (three-d-design skill): colour, scale and turn write straight to the part's entry
-  // in the page's blaze-parts JSON; arrow keys in the preview nudge it. No text or CSS tools.
+  // in the page's argus-parts JSON; arrow keys in the preview nudge it. No text or CSS tools.
   function parts3d(bar, items, one, post) {
     const acts = $(".sbacts", bar);
     $$("button", acts).forEach(b => { if (b.dataset.a === "Replace text") b.remove(); if (b.dataset.a === "Restyle") b.textContent = "Adjust"; });
@@ -250,7 +250,7 @@
     const changed = {};
     $$("input", tweak).forEach(inp => {
       if (inp.dataset.p === "color") inp.value = rgbHex(one.styles && one.styles.color);
-      inp.oninput = () => { changed[inp.dataset.p] = inp.value; post({ blaze: "style3d", prop: inp.dataset.p, value: inp.value }); };
+      inp.oninput = () => { changed[inp.dataset.p] = inp.value; post({ argus: "style3d", prop: inp.dataset.p, value: inp.value }); };
     });
     $(".apply", tweak).onclick = async () => {
       const text = ($(".sbform input", bar) || {}).value || "";
@@ -268,11 +268,11 @@
 
   addEventListener("message", e => {
     const m = e.data || {};
-    if (m.blaze === "edit" && m.edit && view === "design") {
+    if (m.argus === "edit" && m.edit && view === "design") {
       if (viewing) { note("You're viewing an old version. Go back to live to edit."); return; }
       writeBack(m.edit, { selector: m.selector, html: m.html });
     }
-    if (m.blaze === "audit" && m.id && S2.audits[m.id]) S2.audits[m.id](m.report);
+    if (m.argus === "audit" && m.id && S2.audits[m.id]) S2.audits[m.id](m.report);
   });
 
   // ---------- 5. the critic ----------
@@ -289,7 +289,7 @@
       const done = r => { delete S2.audits[id]; res(r); };
       S2.audits[id] = done;
       const t = setTimeout(() => done(null), 12000);
-      f.onload = () => setTimeout(() => { try { f.contentWindow.postMessage({ blaze: "audit", id }, "*"); } catch (e) { clearTimeout(t); done(null); } }, 700);
+      f.onload = () => setTimeout(() => { try { f.contentWindow.postMessage({ argus: "audit", id }, "*"); } catch (e) { clearTimeout(t); done(null); } }, 700);
       f.src = D.target.kind === "file" ? frameURL(n) : frameURL(0);
       host.append(f);
     })));
@@ -426,7 +426,7 @@
       col.append(box); row.append(col);
     });
     const mix = h("div", "dirmix", `<input class="field" placeholder="Mix them: header from B, colours from C, footer from A"><button class="btn accent sm">Mix</button>`);
-    const go = async () => { const v = $("input", mix).value.trim(); if (!v) return; const r = await call("MixDirections", v); if (r !== "ok") note(r, "error"); else note("Blaze is mixing the directions into your files"); };
+    const go = async () => { const v = $("input", mix).value.trim(); if (!v) return; const r = await call("MixDirections", v); if (r !== "ok") note(r, "error"); else note((BrandName.NAME + " is mixing the directions into your files")); };
     $("button", mix).onclick = go; $("input", mix).onkeydown = e => { if (e.key === "Enter") go(); };
     if (running) $("button", mix).disabled = true;
     st.append(head, row, mix);
@@ -447,10 +447,10 @@
   function brandBody(p, [b, tv, pr]) {
     const draw = (b) => {
       p.innerHTML = `<div class="phd"><span class="label">Brand kit</span><span class="grow"></span>${b && (b.accents || []).length ? `<button class="btn ghost xs clr">Clear</button>` : ""}</div>
-        <div class="pbody">${b && (b.paper || (b.accents || []).length || (b.fonts || []).length) ? `<div class="bk"><div class="sws">${swatches(b)}</div><div class="bkline"><span class="label">Fonts</span>${esc((b.fonts || []).join(", ") || "—")}</div><div class="bkline"><span class="label">Radius</span>${esc(b.radius || "—")}</div>${b.source ? `<div class="bkline"><span class="label">From</span><span class="mono">${esc(b.source)}</span></div>` : ""}<textarea class="field notes" rows="2" placeholder="Notes Blaze should always follow (voice, dos and don'ts)">${esc(b.notes || "")}</textarea></div>` : `<div class="pnote" style="padding:0 0 8px">Pull a brand from a site or a logo. Every design then follows it without being told.</div>`}
+        <div class="pbody">${b && (b.paper || (b.accents || []).length || (b.fonts || []).length) ? `<div class="bk"><div class="sws">${swatches(b)}</div><div class="bkline"><span class="label">Fonts</span>${esc((b.fonts || []).join(", ") || "—")}</div><div class="bkline"><span class="label">Radius</span>${esc(b.radius || "—")}</div>${b.source ? `<div class="bkline"><span class="label">From</span><span class="mono">${esc(b.source)}</span></div>` : ""}<textarea class="field notes" rows="2" placeholder="Notes ${BrandName.NAME} should always follow (voice, dos and don'ts)">${esc(b.notes || "")}</textarea></div>` : `<div class="pnote" style="padding:0 0 8px">Pull a brand from a site or a logo. Every design then follows it without being told.</div>`}
         <div class="urlform"><input class="field mono" placeholder="yourbrand.com"><button class="btn accent sm u">Pull</button></div>
         <label class="btn line sm logo" style="margin-top:8px;display:inline-flex">${icon("drop", "i sm")}From a logo image…<input type="file" accept="image/png,image/jpeg,image/gif" hidden></label></div>
-        <div class="pft" style="display:block"><div class="label">Taste</div><div class="pnote" style="padding:4px 0">${tv && tv.prompt ? esc(tv.prompt.split("\n").slice(1).join(" ")) : "Blaze learns your fonts, colours and spacing from what you keep and undo."}</div>
+        <div class="pft" style="display:block"><div class="label">Taste</div><div class="pnote" style="padding:4px 0">${tv && tv.prompt ? esc(tv.prompt.split("\n").slice(1).join(" ")) : (BrandName.NAME + " learns your fonts, colours and spacing from what you keep and undo.")}</div>
         <div style="display:flex;gap:8px;align-items:center"><label class="toggle"><input type="checkbox" class="tl"${pr && pr.no_taste ? "" : " checked"}><span class="label">Learn my taste</span></label><span class="grow"></span><button class="btn ghost xs fg">Forget</button></div></div>`;
       const u = $(".u", p), inp = $(".urlform input", p);
       const pull = async () => { if (!inp.value.trim()) return; u.textContent = "Reading…"; u.disabled = true; const r = await call("BrandFromURL", inp.value.trim()); if (r.error) { note(r.error, "error"); u.textContent = "Pull"; u.disabled = false; return; } draw(r.brand); };
@@ -472,12 +472,12 @@
   }
   function copyPop(anchor) {
     openPop(anchor, p => {
-      p.innerHTML = `<div class="phd"><span class="label">Copy any window</span></div><div class="pbody"><div class="pnote" style="padding:0 0 8px">Blaze rebuilds it as editable code in this project's stack. Bring the app or site you like to the front, then:</div>
+      p.innerHTML = `<div class="phd"><span class="label">Copy any window</span></div><div class="pbody"><div class="pnote" style="padding:0 0 8px">${BrandName.NAME} rebuilds it as editable code in this project's stack. Bring the app or site you like to the front, then:</div>
         <input class="field" placeholder="Anything to change while copying? (optional)">
-        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn accent sm win">${icon("window", "i sm")}Copy the window behind Blaze</button></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn accent sm win">${icon("window", "i sm")}Copy the window behind ${BrandName.NAME}</button></div>
         <label class="dropzone">Or drop a screenshot here, or click to choose one<input type="file" accept="image/*" hidden></label></div>`;
       const extra = () => $("input.field", p).value;
-      $(".win", p).onclick = async () => { const x = extra(); closePop(); note("Taking a screenshot of the window behind Blaze…"); const r = await call("CopyWindow", x); if (r !== "ok") note(r, "error"); };
+      $(".win", p).onclick = async () => { const x = extra(); closePop(); note(("Taking a screenshot of the window behind " + BrandName.NAME + "…")); const r = await call("CopyWindow", x); if (r !== "ok") note(r, "error"); };
       const dz = $(".dropzone", p);
       $("input[type=file]", dz).onchange = e => { const f = e.target.files[0]; if (f) { closePop(); copyFile(f, extra()); } };
       dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };

@@ -1,4 +1,4 @@
-// The usage meter (v0.19.9): Blaze Cloud messages left today, the same numbers as Blaze CLI (gateway
+// The usage meter (v0.19.9): Argus Cloud messages left today, the same numbers as Argus CLI (gateway
 // 0.7.0). A small chip in the top bar: plain while there's room, amber at 20% or less, red when
 // empty. Click for the details (messages, tokens, reset time, the last reply) and your own daily
 // cap. It refreshes after every reply; it never spends a message to check.
@@ -13,7 +13,7 @@
     const q = U && U.quota;
     if (!U || !U.cloud || !U.signed_in || !q) { if (b) b.remove(); return; }
     if (!b) {
-      b = h("button", "chip usagechip"); b.id = "usageChip"; b.title = "Blaze Cloud usage today";
+      b = h("button", "chip usagechip"); b.id = "usageChip"; b.title = (BrandName.NAME + " Cloud usage today");
       b.onclick = e => { e.stopPropagation(); pop(b); };
       const at = document.getElementById("updPill") || document.getElementById("routerBtn");
       if (at) at.before(b); else { const t = document.getElementById("top"); if (t) t.append(b); }
@@ -23,7 +23,7 @@
     b.textContent = q.requests_limit > 0 ? `${n(q.requests_left)} left` : "Unlimited";
     // A heads-up once a day when it gets low, before it runs out.
     const day = (q.resets_at || "").slice(0, 10);
-    if (p <= 0.1 && q.requests_left > 0 && warned !== day && typeof toast === "function") { warned = day; toast(`${n(q.requests_left)} Blaze Cloud messages left today`, "warn"); }
+    if (p <= 0.1 && q.requests_left > 0 && warned !== day && typeof toast === "function") { warned = day; toast(`${n(q.requests_left)} ${BrandName.NAME} Cloud messages left today`, "warn"); }
   }
 
   function bar(used, limit) {
@@ -35,13 +35,13 @@
   function pop(anchor) {
     const old = document.querySelector(".usagepop"); if (old) { old.remove(); return; }
     const q = U.quota, box = h("div", "pop usagepop");
-    box.innerHTML = `<div class="label acc">Blaze Cloud today${q.plan ? ` · ${esc(q.plan[0].toUpperCase() + q.plan.slice(1))}` : ""}</div>
+    box.innerHTML = `<div class="label acc">${BrandName.NAME} Cloud today${q.plan ? ` · ${esc(q.plan[0].toUpperCase() + q.plan.slice(1))}` : ""}</div>
       <div class="urow"><span>Messages</span><span>${n(q.requests_used)} of ${q.requests_limit > 0 ? n(q.requests_limit) : "unlimited"}</span></div>${bar(q.requests_used, q.requests_limit)}
       <div class="urow"><span>Tokens</span><span>${q.tokens_limit > 0 ? `${n(q.tokens_used)} of ${n(q.tokens_limit)}` : `${n(q.tokens_used)} · no cap`}</span></div>${bar(q.tokens_used, q.tokens_limit)}
       ${q.last_reply_tokens ? `<div class="urow sub"><span>Last reply</span><span>${n(q.last_reply_tokens)} tokens</span></div>` : ""}
       <div class="urow sub"><span>Resets</span><span>${esc(when(q.resets_at))}</span></div>
       <form class="ucap"><label class="small sub">Your daily cap <input class="field" type="number" min="0" step="1" value="${U.cap || ""}" placeholder="none"> messages</label><button class="btn line xs">Save</button></form>
-      <div class="small weak">Checking this is free. The cap stops Blaze before it goes over.</div>`;
+      <div class="small weak">Checking this is free. The cap stops ${BrandName.NAME} before it goes over.</div>`;
     box.querySelector(".ucap").onsubmit = async e => {
       e.preventDefault();
       const v = parseInt(box.querySelector(".ucap input").value || "0", 10) || 0;

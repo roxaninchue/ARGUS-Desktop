@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/biolock"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,16 +16,16 @@ import (
 
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/lacksonkapapahue/blaze-desktop/internal/cloud"
-	"github.com/lacksonkapapahue/blaze-desktop/internal/config"
-	"github.com/lacksonkapapahue/blaze-desktop/internal/connect"
+	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/connect"
 )
 
-// Blaze accounts and one-click connectors, through blaze-auth (cloud/ in this repo,
+// Argus accounts and one-click connectors, through blaze-auth (cloud/ in this repo,
 // a free Cloudflare Worker). The session token lives in the OS keychain; the signed-in
-// user's name and email are cached in ~/.blaze/desktop/account.json for the UI.
+// user's name and email are cached in ~/.argus/desktop/account.json for the UI.
 
-const sessionKey = "blaze-account:session"
+const sessionKey = "argus-account:session"
 
 type cloudState struct {
 	mu      sync.Mutex
@@ -35,13 +37,16 @@ type cloudState struct {
 	pending string // "google" | "github" while a browser sign-in runs
 	cancel  context.CancelFunc
 	online  bool
+	lock    *biolock.Guard // 0.20.0: the session behind Windows Hello / Touch ID (nil in tests)
+	vault   biolock.Vault
 }
 
 func accountFile() string { return filepath.Join(config.Dir(), "desktop", "account.json") }
 
 func (a *App) startCloud() {
 	dir := filepath.Join(config.Dir(), "desktop")
-	a.cloud = &cloudState{client: cloud.New(cloud.BaseURL(dir)), sec: connect.Keychain()}
+	guard, vault := newSessionStore() // every key passes through; the session goes through the lock
+	a.cloud = &cloudState{client: cloud.New(cloud.BaseURL(dir)), sec: guard, lock: guard, vault: vault}
 	if b, err := os.ReadFile(accountFile()); err == nil {
 		var u cloud.User
 		if json.Unmarshal(b, &u) == nil && u.ID != "" {
@@ -82,12 +87,17 @@ func (cs *cloudState) refreshProviders(force bool) {
 
 func (a *App) emitAccount() {
 	if a.ctx != nil {
-		wr.EventsEmit(a.ctx, "account", a.AccountState())
+		st := a.AccountState()
+		setTrayLock(st.Bio != nil && st.Bio.On && !st.Locked)
+		wr.EventsEmit(a.ctx, "account", st)
 	}
 }
 
 // checkSession confirms a saved session is still good (signed out elsewhere, deleted…).
 func (a *App) checkSession() {
+	if a.cloud.lock != nil && a.cloud.lock.Locked() {
+		return // sealed until the user unlocks; an empty read here is not "signed out"
+	}
 	tok, _ := a.cloud.sec.Get(sessionKey)
 	if tok == "" {
 		if a.cloud.user != nil {
@@ -156,6 +166,8 @@ type AccountView struct {
 	Online   bool            `json:"online"`
 	Pending  string          `json:"pending"` // provider while its browser sign-in runs
 	Service  string          `json:"service"` // the Worker's base URL
+	Locked   bool            `json:"locked"`  // 0.20.0: show the lock screen (Windows Hello / Touch ID)
+	Bio      *BioView        `json:"bio,omitempty"`
 }
 
 func (a *App) AccountState() AccountView {
@@ -165,9 +177,10 @@ func (a *App) AccountState() AccountView {
 		return AccountView{}
 	}
 	go cs.refreshProviders(false)
+	bio := a.bioView()
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	v := AccountView{User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Service: cs.client.Base,
+	v := AccountView{Bio: bio, Locked: bio != nil && bio.Locked, User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Service: cs.client.Base,
 		Login: map[string]bool{"email": cs.online}}
 	if cs.prov != nil {
 		for k, on := range cs.prov.Login {
@@ -274,7 +287,7 @@ func (a *App) AccountEmailCodesSend(on bool) AccountResult {
 	to, err := a.cloud.client.EmailCodesSend(ctx, tok, purpose)
 	if err != nil {
 		if errors.Is(err, cloud.ErrNotConfigured) {
-			return AccountResult{Error: "Emailed codes aren't switched on at Blaze yet."}
+			return AccountResult{Error: "Emailed codes aren't switched on at " + brand.NAME + " yet."}
 		}
 		return AccountResult{Error: cloud.Message(err)}
 	}
@@ -382,7 +395,7 @@ func (a *App) AccountEmail(mode, name, email, password string) AccountResult {
 // arrives as an "account" event; "" means the browser is open.
 func (a *App) AccountSignIn(provider string) string {
 	if provider != "google" && provider != "github" {
-		return "Blaze can't sign in with " + provider + "."
+		return brand.NAME + " can't sign in with " + provider + "."
 	}
 	cs := a.cloud
 	cs.refreshProviders(false)
@@ -390,7 +403,7 @@ func (a *App) AccountSignIn(provider string) string {
 	if cs.prov == nil || !cs.prov.Login[provider] {
 		cs.mu.Unlock()
 		if !cs.online {
-			return "Couldn't reach Blaze's sign-in service. Check your internet connection."
+			return "Couldn't reach " + brand.NAME + "'s sign-in service. Check your internet connection."
 		}
 		return "Sign in with " + titleCase(provider) + " isn't switched on yet. Use your email instead."
 	}
@@ -458,8 +471,14 @@ func (a *App) AccountSignOut() string {
 	return ""
 }
 
-// AccountDelete deletes the Blaze account (connectors and keys on this computer stay).
+// AccountDelete deletes the Argus account (connectors and keys on this computer stay).
 func (a *App) AccountDelete() string {
+	if err := a.approveSensitive("Delete your " + brand.NAME + " account"); err != nil {
+		if m := a.bioMessage(err, "Not deleted"); m != "cancelled" {
+			return m
+		}
+		return "Not deleted."
+	}
 	tok, _ := a.cloud.sec.Get(sessionKey)
 	if tok == "" {
 		_ = a.setSession(nil)

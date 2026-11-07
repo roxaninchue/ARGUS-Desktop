@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  Blaze 3D mockup starter (three-d-design skill).
+  Argus 3D mockup starter (three-d-design skill).
   Copy this file, rename it (design/<thing>-3d.html), set the title, then describe the object
-  in the blaze-parts JSON below. The scene is built from that JSON, so the Design tab can pick a
+  in the argus-parts JSON below. The scene is built from that JSON, so the Design tab can pick a
   part, show its numbers, and write colour, size, position and rotation back to it exactly.
 -->
 <html lang="en">
@@ -37,7 +37,7 @@
     cone radius, height; sphere radius; torus radius, tube; capsule radius, height; plane size [w, d];
     group (no geometry, holds children); custom (built in CUSTOM below, same id).
 -->
-<script type="application/json" id="blaze-parts">
+<script type="application/json" id="argus-parts">
 {
   "name": "Example stool",
   "units": "mm",
@@ -68,7 +68,7 @@ import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 
 // ---- 1. Read the parts -------------------------------------------------------------------
 // Everything below is driven by this object; change the JSON, not the code, to change a part.
-const spec = JSON.parse(document.getElementById("blaze-parts").textContent);
+const spec = JSON.parse(document.getElementById("argus-parts").textContent);
 const U = spec.scale ?? 0.001;          // scene units per mockup unit
 const deg = d => (d || 0) * Math.PI / 180;
 document.title = spec.name || document.title;
@@ -193,9 +193,9 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener("resize", resize); resize();
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
-// ---- 12. Hand the scene to Blaze's Design tab ---------------------------------------------
+// ---- 12. Hand the scene to Argus's Design tab ---------------------------------------------
 // Design raycasts clicks with these to pick parts and reads each part's numbers from spec.
-window.__blazeScene = { THREE, scene, camera, renderer, controls, parts, spec };
+window.__argusScene = { THREE, scene, camera, renderer, controls, parts, spec };
 </script>
 </body>
 </html>

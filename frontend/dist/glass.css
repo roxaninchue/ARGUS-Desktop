@@ -62,11 +62,11 @@
   }
 }
 
-#side, #top, #newChat, .chat, .nav, .tabs, .chip, .themebtn, .pop, .menu, .msg.user .bubble, .msg.blaze .bubble, .steps, .step, .field, textarea.field, .btn, .pill, .seg, .toggle input, .code, .callout, .sheet, .modal, .toast, .card, .settings-row {
+#side, #top, #newChat, .chat, .nav, .tabs, .chip, .themebtn, .pop, .menu, .msg.user .bubble, .msg.argus .bubble, .steps, .step, .field, textarea.field, .btn, .pill, .seg, .toggle input, .code, .callout, .sheet, .modal, .toast, .card, .settings-row {
   border-radius: var(--r-md);
 }
 
-#side, #top, .tabs, .pop, .menu, .field, .btn, .pill, .seg, .code, .msg.blaze .bubble, .steps, .step, .card, .modal, .sheet, .toast {
+#side, #top, .tabs, .pop, .menu, .field, .btn, .pill, .seg, .code, .msg.argus .bubble, .steps, .step, .card, .modal, .sheet, .toast {
   background: var(--g-tile);
   border: 1px solid var(--g-hair);
 }

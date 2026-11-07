@@ -35,7 +35,7 @@ const Bubbles = (() => {
     return d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + hm;
   }
 
-  const sideOf = el => !el.classList || !el.classList.contains("msg") ? null : el.classList.contains("user") ? "me" : el.classList.contains("blaze") ? "blaze" : null;
+  const sideOf = el => !el.classList || !el.classList.contains("msg") ? null : el.classList.contains("user") ? "me" : el.classList.contains("argus") ? "argus" : null;
   const textOf = el => el.__turn ? MD.splitFollowups(el.__turn.text || "", true).text : (el.querySelector(".bubble") || el).innerText || (el.querySelector(".bubble") || el).textContent || "";
 
   function quote(text) {
@@ -47,13 +47,13 @@ const Bubbles = (() => {
     i.dispatchEvent(new Event("input"));
   }
 
-  function gmFor(el, side, isLastBlaze) {
+  function gmFor(el, side, isLastArgus) {
     const gm = document.createElement("span"); gm.className = "gm";
     const t = time(+el.dataset.at || 0);
     const parts = [];
     if (t) parts.push(`<span class="gt">${t}</span>`);
     const acts = [["copy", "Copy"]];
-    if (side === "blaze") { acts.push(["quote", "Quote"]); if (isLastBlaze) acts.push(["retry", "Retry"]); }
+    if (side === "argus") { acts.push(["quote", "Quote"]); if (isLastArgus) acts.push(["retry", "Retry"]); }
     acts.forEach(([k, l]) => parts.push(`<button class="ga" data-a="${k}" title="${l}">${l}</button>`));
     gm.innerHTML = parts.join('<span class="gd"></span>');
     gm.dataset.key = t + "|" + acts.map(a => a[0]).join(",");
@@ -66,14 +66,14 @@ const Bubbles = (() => {
     const kids = [...col.children];
     const sides = kids.map(sideOf);
     const pos = positions(sides, kids.map(k => +((k.dataset && k.dataset.at) || 0)));
-    const blazes = kids.filter((k, i) => sides[i] === "blaze");
-    const lastBlaze = blazes[blazes.length - 1];
+    const arguss = kids.filter((k, i) => sides[i] === "argus");
+    const lastArgus = arguss[arguss.length - 1];
     kids.forEach((el, i) => {
       if (!sides[i]) return;
       const want = "g-" + pos[i];
       ["g-single", "g-first", "g-mid", "g-last"].forEach(c => { if (c !== want && el.classList.contains(c)) el.classList.remove(c); });
       if (!el.classList.contains(want)) el.classList.add(want);
-      const newest = el === lastBlaze;
+      const newest = el === lastArgus;
       if (el.classList.contains("newest") !== newest) el.classList.toggle("newest", newest);
       const ends = pos[i] === "single" || pos[i] === "last";
       const metas = [...el.children].filter(c => c.classList.contains("meta"));

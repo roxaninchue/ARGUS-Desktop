@@ -1,6 +1,6 @@
 # v0.19 Workstream D: Music and Video (branch `feat/v019-media`)
 
-Ported Blaze Mobile's Music and Video apps (`mediaapps/`, `storeapi/`, mobile v0.34.0) to the desktop.
+Ported Argus Mobile's Music and Video apps (`mediaapps/`, `storeapi/`, mobile v0.34.0) to the desktop.
 Calls aren't part of this workstream; they're handled elsewhere.
 
 ## Layout
@@ -20,19 +20,19 @@ Calls aren't part of this workstream; they're handled elsewhere.
 Everything goes through small hooks, so the new shell can move them:
 
 - **Views:** `window.VIEWS.music` and `window.VIEWS.video`, so `show("music")` and `show("video")` work. Both take an optional arg: `show("music","store")`, `show("music","library:playlists")`, `show("video","downloads")`.
-- **Views registry:** `BlazeViews.LIST` gets `music` and `video`, so they appear in `/views`, Ctrl+K and the Exit chip label. Icons are added as `IC.music` and `IC.film`.
-- **Home hook:** `window.BlazeApps.list` is a registry of `{id, name, icon (svg path), desc, open()}` holding Music and Video. It fires a `blazeapps` window event on change, so a Home screen can draw tiles from it.
+- **Views registry:** `ArgusViews.LIST` gets `music` and `video`, so they appear in `/views`, Ctrl+K and the Exit chip label. Icons are added as `IC.music` and `IC.film`.
+- **Home hook:** `window.ArgusApps.list` is a registry of `{id, name, icon (svg path), desc, open()}` holding Music and Video. It fires a `argusapps` window event on change, so a Home screen can draw tiles from it.
 - **Slash commands:** `/music` and `/video` are pushed into `COMMANDS`.
 - **Top bar:** `#mediaBtns` is a small round ♪/▶ pair inserted before `#searchBtn` (falls back to `#routerBtn`/`#themeBtn`, then the end of `#top`). The new shell can delete it if Home carries the tiles.
 - **Mini player:** `#mzMini` is fixed bottom-left over the sidebar (202 px wide) and hidden inside Music. It watches `#view` with a MutationObserver, so it needs no hook in `show()`. If the new shell moves the sidebar, reposition `.mzmini` in `music.css`.
 - **Agent:** `open_view` accepts `music` and `video` (`view_app.go` `openableViews`).
-- **Window events for other UI:** `blazemedia:player` (detail = player state), `blazemedia:library` and `blazemedia:downloads`.
-- **JS API:** `BlazeMusic.{init, playList, playKeys, toggle, next, prev, state, cur, lib}` and `BlazeVideo.{play, pause, active, cmd}`.
+- **Window events for other UI:** `argusmedia:player` (detail = player state), `argusmedia:library` and `argusmedia:downloads`.
+- **JS API:** `ArgusMusic.{init, playList, playKeys, toggle, next, prev, state, cur, lib}` and `ArgusVideo.{play, pause, active, cmd}`.
 
 ## Go side
 
-- `media.New(~/.blaze/media)` loads everything; `mediaGet()` in `media_app.go` starts it lazily on first use, so `app.go` needs no startup hook.
-- **Scan:** `~/Music`, plus `~/Videos` (or `~/Movies` on macOS), plus any folders the user adds, plus Blaze's download folders.
+- `media.New(~/.argus/media)` loads everything; `mediaGet()` in `media_app.go` starts it lazily on first use, so `app.go` needs no startup hook.
+- **Scan:** `~/Music`, plus `~/Videos` (or `~/Movies` on macOS), plus any folders the user adds, plus Argus's download folders.
   - Walks up to 8 levels deep and 30 000 files, skipping hidden folders.
   - Tags and embedded covers come from `github.com/dhowden/tag` (now a direct dependency). Falls back to a folder `cover.jpg`/`folder.jpg`, or `<video>.jpg` / `poster.jpg`.
   - Unchanged files (same size and mtime) come from the `scan.json` cache.
@@ -47,7 +47,7 @@ Everything goes through small hooks, so the new shell can move them:
   - Fetches 8 MB ranged parts and resumes from `.part` files.
   - Backoff runs 2 s to 5 min over up to 8 tries. Expired or refused URLs (403/410/`expire=`) are refreshed from the source.
   - Supports pause, resume, cancel and dismiss, and checks free space first.
-  - Finished files go to `~/Music/Blaze/Music` and `~/Videos/Blaze/Videos` (`~/Movies` on macOS).
+  - Finished files go to `~/Music/Argus/Music` and `~/Videos/Argus/Videos` (`~/Movies` on macOS).
   - ffmpeg merges YouTube video+audio and remuxes DASH audio. Without ffmpeg, video offers only YouTube's one-file qualities, and audio is kept as sent (m4a/webm).
 - **Store sources** (same as mobile):
   - YouTube: InnerTube WEB search; streams from VISIONOS → ANDROID_VR → ANDROID → IOS, each probed 1 KB at 1.5 MB.
@@ -66,10 +66,10 @@ Everything goes through small hooks, so the new shell can move them:
   - Player commands reach the UI as `media:cmd` events.
 - **LLM:** recap and subtitle translation use `llm.CompleteWith(ctx, a.cfg, …)`. The taste line goes to memory through `mindSave` (kind preference, subject "music and video taste") every 5 plays/downloads. Download done/failed goes through `a.send` (desktop notification, low urgency).
 
-## ~/.blaze changes (additive, backward compatible)
+## ~/.argus changes (additive, backward compatible)
 
-New folder `~/.blaze/media/` holds:
-- `prefs.json`, `library.json` (Blaze downloads), `scan.json`
+New folder `~/.argus/media/` holds:
+- `prefs.json`, `library.json` (Argus downloads), `scan.json`
 - `playlists.json`, `recent.json`, `recent-videos.json`, `liked.json`
 - `plays.json` (≤6000, ≥3 s, no streams), `positions.json` (≤300)
 - `art.json`, `tags.json`, `taste.json`, `imports.json`, `downloads.json`, `jamendo.json` (0600)
@@ -92,9 +92,9 @@ Nothing existing is changed. **CLI follow-up:** none required; the CLI never rea
 | Playlists (create/rename/delete/add/remove/move, unique names, 60 chars) | **Ported** | |
 | Smart lists (Most played, On repeat, Recently added, Forgotten favourites, Never played, Liked), Daily Mixes (≤3) | **Ported** | |
 | Wrapped (month / year / all) | **Ported** | Sheet plus `music_ops wrapped` |
-| Blaze DJ | **Ported** | Tops up the queue when it runs out |
+| Argus DJ | **Ported** | Tops up the queue when it runs out |
 | Taste → Store ideas + memory line | **Ported** | |
-| Tag fixer + iTunes covers | **Ported** | Folder files are renamed in Blaze only (`tags.json`); files are never rewritten |
+| Tag fixer + iTunes covers | **Ported** | Folder files are renamed in Argus only (`tags.json`); files are never rewritten |
 | Playlist import (YouTube, Spotify playlist/album) | **Ported** | |
 | Store: YouTube, Jamendo, Archive audio, PD films, Blender, by link; licences; stream or download; data saver | **Ported** | Data saver is a manual setting (no metered-network detection on desktop) |
 | Downloads (ranges, resume, backoff, refresh, pause/resume/cancel/dismiss, mux, fileName) | **Ported** | ffmpeg replaces MediaMuxer |

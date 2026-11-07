@@ -1,7 +1,7 @@
 // Connectors: the user's own accounts and MCP servers (detail pages, chat cards,
 // toasts, /connect). The tabbed Accounts screen is accounts.js. Loaded after app.js.
-// Sign-in happens in the system browser; the sign-in comes back to Blaze on
-// 127.0.0.1 (or blaze://), and tokens live in the OS keychain.
+// Sign-in happens in the system browser; the sign-in comes back to Argus on
+// 127.0.0.1 (or argus://), and tokens live in the OS keychain.
 
 IC.plug = '<path d="M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5v2"/>';
 IC.link = '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5A2.5 2.5 0 0 0 9.5 3L8.8 3.7M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5A2.5 2.5 0 0 0 6.5 13l.7-.7"/>';
@@ -17,7 +17,7 @@ function statusLine(c) {
   const [t, cls] = STATUS[c.status] || STATUS.not_connected;
   let text = t;
   if (c.status === "connected") text = c.account ? `Connected as ${c.account}` : "Connected";
-  if (c.status === "connected" && !c.enabled) text = "Off for Blaze" + (c.account ? ` · ${c.account}` : "");
+  if (c.status === "connected" && !c.enabled) text = ("Off for " + BrandName.NAME) + (c.account ? ` · ${c.account}` : "");
   return `<span class="cstat" title="${esc(text)}"><span class="dot ${c.status === "connected" && !c.enabled ? "off" : cls}"></span><span>${esc(text)}</span></span>`;
 }
 
@@ -50,7 +50,7 @@ function connAction(c, after) {
 function mcpRows(list) {
   const rows = h("div", "rows");
   list.forEach((s, i) => {
-    const st = { ready: ["", `${(s.tools || []).length} tools`], error: ["ink", "Can't connect"], unchecked: ["warn", "Not checked yet"], disabled: ["off", "Off for Blaze"] }[s.status] || ["off", ""];
+    const st = { ready: ["", `${(s.tools || []).length} tools`], error: ["ink", "Can't connect"], unchecked: ["warn", "Not checked yet"], disabled: ["off", ("Off for " + BrandName.NAME)] }[s.status] || ["off", ""];
     const where = s.transport === "stdio" ? [s.command].concat(s.args || []).join(" ") : s.url;
     const r = h("div", "r click", `${cicon(s.transport === "stdio" ? "local" : "mcp")}<div class="main"><div class="t">${esc(s.name)} <span class="pill">${esc(s.transport === "stdio" ? "local" : s.transport)}</span></div><div class="s mono small">${esc(where)}</div></div><span class="cstat"><span class="dot ${st[0]}"></span><span>${esc(st[1])}</span></span>`);
     r.onclick = () => show("mcp", s.id);
@@ -71,8 +71,8 @@ function addMcpForm(onDone) {
     <div class="fg local" style="display:none"><label class="label">Command</label><input class="field mono cmd" placeholder="npx"></div>
     <div class="fg local" style="display:none"><label class="label">Arguments</label><input class="field mono args" placeholder="-y @modelcontextprotocol/server-filesystem ~/Documents"></div>
     <div class="fg local" style="display:none"><label class="label">Environment <span class="weak">optional · KEY=value per line, \${VAR} reads yours</span></label><textarea class="field mono env" rows="2" placeholder="GITHUB_TOKEN=\${GITHUB_TOKEN}"></textarea></div>
-    <div class="fg remote"><label class="label">More headers <span class="weak">optional · Name: value per line</span></label><textarea class="field mono hdrs" rows="2" placeholder="X-Workspace: blaze"></textarea></div>
-    <div class="label weak note">Blaze lists the server's tools now. Each tool asks before it runs until you set it to Always allow. Servers are shared with Blaze CLI in ~/.blaze/mcp.json; a token stays in your system keychain.</div>
+    <div class="fg remote"><label class="label">More headers <span class="weak">optional · Name: value per line</span></label><textarea class="field mono hdrs" rows="2" placeholder="X-Workspace: argus"></textarea></div>
+    <div class="label weak note">${BrandName.NAME} lists the server's tools now. Each tool asks before it runs until you set it to Always allow. Servers are shared with ${BrandName.NAME} CLI in ~/.argus/mcp.json; a token stays in your system keychain.</div>
     <div class="keyrow"><button class="btn accent sm add">${icon("plus", "i sm")}Add server</button><button class="btn ghost sm cancel">Cancel</button><span class="out small"></span></div>`;
   $$(".trs button", box).forEach(b => b.onclick = () => {
     tr = b.dataset.t; $$(".trs button", box).forEach(x => x.classList.toggle("on", x === b));
@@ -97,7 +97,7 @@ function modeSeg(t, owner, after) {
   const seg = h("div", "seg modes");
   [["ask", "Ask"], ["always", "Always allow"], ["off", "Off"]].forEach(([k, n]) => {
     const b = h("button", t.mode === k ? "on" : "", n);
-    b.title = k === "ask" ? "Show an approval card each time" : k === "always" ? "Run without asking" : "Hide this tool from Blaze";
+    b.title = k === "ask" ? "Show an approval card each time" : k === "always" ? "Run without asking" : ("Hide this tool from " + BrandName.NAME);
     b.onclick = async () => { const err = await API().ConnectorToolMode(owner, t.name, k === t.default ? "" : k); if (err) toast(err, "error"); else { t.mode = k; $$("button", seg).forEach(x => x.classList.toggle("on", x === b)); after && after(); } };
     seg.append(b);
   });
@@ -143,7 +143,7 @@ async function connectorView(el, id) {
     const cn = connAction(c, redraw); if (c.status === "needs_setup") { cn.className = "btn accent sm"; cn.textContent = "Connect"; cn.disabled = true; cn.title = "Fill in the setup first"; } acts.append(cn);
   }
 
-  // One click: Blaze's sign-in service holds the developer app, so there's nothing to set up.
+  // One click: Argus's sign-in service holds the developer app, so there's nothing to set up.
   const live = c.status === "connected" || c.status === "expired";
   if (c.one_click && !live && c.status !== "connecting") {
     const g = group("Connect");
@@ -154,14 +154,14 @@ async function connectorView(el, id) {
     col.append(h("div", "callout soonnote", `${icon("plug")}<div>One-click Connect for ${esc(c.name)} is coming soon. Until then, connect it with your own ${c.auth === "token" ? "token" : "developer app"} below.</div></div>`));
   }
 
-  if (c.status === "expired") col.append(h("div", "callout", `${icon("retry")}<div>Your ${esc(c.name)} connection has expired. Reconnect it before Blaze can use it.</div>`));
+  if (c.status === "expired") col.append(h("div", "callout", `${icon("retry")}<div>Your ${esc(c.name)} connection has expired. Reconnect it before ${BrandName.NAME} can use it.</div>`));
 
   // Waiting for the browser or a device code.
   if (c.pending) {
     const g = group(c.pending.kind === "device" ? "Enter this code on GitHub" : "Finish in your browser");
     const bx = h("div", "box pad pend");
     if (c.pending.kind === "device") {
-      bx.innerHTML = `<div class="devcode mono">${esc(c.pending.user_code)}</div><div class="sub small">Blaze opened <span class="mono">${esc(c.pending.url)}</span>. Type the code there and approve; this page updates by itself.</div>
+      bx.innerHTML = `<div class="devcode mono">${esc(c.pending.user_code)}</div><div class="sub small">${BrandName.NAME} opened <span class="mono">${esc(c.pending.url)}</span>. Type the code there and approve; this page updates by itself.</div>
         <div class="keyrow" style="margin-top:12px"><button class="btn line sm cp">${icon("copy", "i sm")}Copy code</button><button class="btn ghost sm op">${icon("ext", "i sm")}Open GitHub again</button></div>`;
       $(".cp", bx).onclick = () => { navigator.clipboard.writeText(c.pending.user_code); toast("Code copied"); };
     } else {
@@ -177,7 +177,7 @@ async function connectorView(el, id) {
   // Setup: fields, steps, console link, redirect choice.
   let setupG = null;
   if (c.status !== "connecting") {
-    const g = group(c.auth === "token" ? "Connect with a token" : "Your developer app", c.auth === "token" ? "" : "Make a free developer app and paste its ID. Blaze then talks to " + esc(c.name) + " directly from this computer.");
+    const g = group(c.auth === "token" ? "Connect with a token" : "Your developer app", c.auth === "token" ? "" : ("Make a free developer app and paste its ID. " + BrandName.NAME + " then talks to ") + esc(c.name) + " directly from this computer.");
     const steps = h("ol", "csteps"); (c.steps || []).forEach(s => steps.append(h("li", "", esc(s))));
     const consoleBtn = h("button", "btn line sm", `${icon("ext", "i sm")}Open ${esc(c.console_name || "the developer console")}`); consoleBtn.onclick = () => API().OpenURL(c.console);
     const fields = h("div", "formgrid cfields");
@@ -207,7 +207,7 @@ async function connectorView(el, id) {
       const r2 = h("div", "keyrow");
       if (c.custom_scheme) {
         const seg = h("div", "seg");
-        [["", "Loopback · 127.0.0.1"], ["scheme", "blaze:// link"]].forEach(([k, n]) => { const b = h("button", (c.redirect || "") === k ? "on" : "", n); b.onclick = async () => { await API().ConnectorSetRedirect(c.id, k); redraw(); }; seg.append(b); });
+        [["", "Loopback · 127.0.0.1"], ["scheme", "argus:// link"]].forEach(([k, n]) => { const b = h("button", (c.redirect || "") === k ? "on" : "", n); b.onclick = async () => { await API().ConnectorSetRedirect(c.id, k); redraw(); }; seg.append(b); });
         r2.append(seg);
       }
       const uri = h("span", "mono small uri", esc(c.redirect_uri));
@@ -236,12 +236,12 @@ async function connectorView(el, id) {
     if (!live && !oneClickish) col.append(g);
   }
   if (c.status === "connected" || c.status === "expired") {
-    const g = group("Use with Blaze");
+    const g = group(("Use with " + BrandName.NAME));
     const bx = h("div", "box pad formgrid");
-    const tg = h("label", "toggle", `<input type="checkbox" ${c.enabled ? "checked" : ""}><span><span class="tt">Let Blaze use ${esc(c.name)}</span><span class="td">When off, its tools are hidden from Blaze; the sign-in stays.</span></span>`);
+    const tg = h("label", "toggle", `<input type="checkbox" ${c.enabled ? "checked" : ""}><span><span class="tt">Let ${BrandName.NAME} use ${esc(c.name)}</span><span class="td">When off, its tools are hidden from ${BrandName.NAME}; the sign-in stays.</span></span>`);
     $("input", tg).onchange = async e => { await API().ConnectorSetEnabled(c.id, e.target.checked); redraw(); };
     bx.append(tg);
-    if (c.since) bx.append(h("div", "note2", `Connected ${esc(c.since)}${c.via === "broker" ? " in one click" : ""}${(c.granted || []).length ? ". Blaze can " + esc(c.granted.join(", ")) + "." : "."}`));
+    if (c.since) bx.append(h("div", "note2", `Connected ${esc(c.since)}${c.via === "broker" ? " in one click" : ""}${(c.granted || []).length ? (". " + BrandName.NAME + " can ") + esc(c.granted.join(", ")) + "." : "."}`));
     g.append(bx); col.append(g);
   }
 
@@ -274,10 +274,10 @@ async function mcpView(el, id) {
   const rm = h("button", "btn ghost sm", "Remove");
   rm.onclick = async () => { if (!rm.dataset.sure) { rm.dataset.sure = 1; rm.textContent = "Remove? Click again"; return; } await API().MCPRemove(id); show("accounts"); };
   acts.append(rf, rm); head.append(acts); col.append(head);
-  if (s.error) col.append(h("div", "callout", `${icon("x")}<div><b>Blaze can't reach this server.</b> <span class="mono small">${esc(s.error)}</span></div>`));
-  const g = group("Use with Blaze");
+  if (s.error) col.append(h("div", "callout", `${icon("x")}<div><b>${BrandName.NAME} can't reach this server.</b> <span class="mono small">${esc(s.error)}</span></div>`));
+  const g = group(("Use with " + BrandName.NAME));
   const bx = h("div", "box pad formgrid");
-  const t1 = h("label", "toggle", `<input type="checkbox" ${s.enabled ? "checked" : ""}><span><span class="tt">Let Blaze use this server</span><span class="td">${s.transport === "stdio" ? "Blaze starts it when a tool is needed and stops it when Blaze quits." : s.has_token ? "Its token is saved in your system keychain." : "No token saved."}</span></span>`);
+  const t1 = h("label", "toggle", `<input type="checkbox" ${s.enabled ? "checked" : ""}><span><span class="tt">Let ${BrandName.NAME} use this server</span><span class="td">${s.transport === "stdio" ? (BrandName.NAME + " starts it when a tool is needed and stops it when " + BrandName.NAME + " quits.") : s.has_token ? "Its token is saved in your system keychain." : "No token saved."}</span></span>`);
   $("input", t1).onchange = async e => { await API().MCPSetEnabled(id, e.target.checked); redraw(); };
   bx.append(t1);
   if (s.checked) bx.append(h("div", "note2", `Checked ${esc(s.checked)} · ${(s.tools || []).length} tools`));
@@ -321,13 +321,13 @@ on("connector_suggest", d => {
   $(".no", card).onclick = () => card.remove();
 });
 on("connector_reauth", d => {
-  const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label ink">Reconnect ${esc(d.name)}</span></div><div>Your ${esc(d.name)} connection has expired. Reconnect it before Blaze can use it for this request.</div>
+  const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label ink">Reconnect ${esc(d.name)}</span></div><div>Your ${esc(d.name)} connection has expired. Reconnect it before ${BrandName.NAME} can use it for this request.</div>
     <div class="actions"><button class="btn accent sm go">${icon("retry", "i sm")}Reconnect</button></div>`);
   card.classList.add("reauth");
   $(".go", card).onclick = async () => { const r = await API().ConnectorConnect(d.id); if (r && r.status === "error") { toast(r.error, "error"); show("connector", d.id); } else $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; };
 });
 on("connector_consent", d => {
-  const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${esc(d.name)} needs your OK</span></div><div>To do this, Blaze needs permission to ${esc((d.scopes || []).join(", "))}. ${esc(d.name)} will ask you in the browser; nothing else changes.</div>
+  const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${esc(d.name)} needs your OK</span></div><div>To do this, ${BrandName.NAME} needs permission to ${esc((d.scopes || []).join(", "))}. ${esc(d.name)} will ask you in the browser; nothing else changes.</div>
     <div class="actions"><button class="btn accent sm go">Grant access</button><button class="btn ghost sm no">Not now</button></div>`);
   $(".go", card).onclick = async () => { const r = await API().ConnectorGrant(d.id, d.tool); if (r && r.status === "error") toast(r.error, "error"); else $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; };
   $(".no", card).onclick = () => card.remove();
@@ -343,20 +343,20 @@ COMMANDS.splice(COMMANDS.findIndex(c => c.name === "jobs"), 0, { name: "connect"
 
 // Tool steps for connector and MCP tools get their plain words from steps.js.
 
-// v0.8.1: Settings › MCP servers. The same servers as Accounts, shared with Blaze CLI
-// through ~/.blaze/mcp.json: add, open (tools, approval per tool), turn on or off.
+// v0.8.1: Settings › MCP servers. The same servers as Accounts, shared with Argus CLI
+// through ~/.argus/mcp.json: add, open (tools, approval per tool), turn on or off.
 SECTIONS.splice(SECTIONS.findIndex(s => s[0] === "skills"), 0, ["mcp", "MCP servers", "layers"]);
 window.SETTINGS_FNS = window.SETTINGS_FNS || {};
 window.SETTINGS_FNS.mcp = async (col, redraw) => {
   await loadConnectors();
   const list = CV.mcp || [];
-  const g = group("MCP servers", `Tools from Model Context Protocol servers, as <span class="mono">mcp__server__tool</span>. Shared with Blaze CLI in <span class="mono">${esc(CV.mcp_file || "~/.blaze/mcp.json")}</span>: edit either and both see it.`);
+  const g = group("MCP servers", `Tools from Model Context Protocol servers, as <span class="mono">mcp__server__tool</span>. Shared with ${BrandName.NAME} CLI in <span class="mono">${esc(CV.mcp_file || "~/.argus/mcp.json")}</span>: edit either and both see it.`);
   if (CV.mcp_error) g.append(h("div", "pnote bad", esc(CV.mcp_error)));
   const rows = mcpRows(list);
   $$(".r", rows).forEach((r, i) => {
     const s = list[i]; if (!s) return;
     const sw = h("label", "toggle", `<input type="checkbox"${s.enabled ? " checked" : ""}>`);
-    sw.title = s.enabled ? "On for Blaze" : "Off for Blaze";
+    sw.title = s.enabled ? ("On for " + BrandName.NAME) : ("Off for " + BrandName.NAME);
     sw.onclick = e => e.stopPropagation();
     $("input", sw).onchange = async e => { const err = await API().MCPSetEnabled(s.id, e.target.checked); if (err) toast(err, "error"); redraw(); };
     r.append(sw);

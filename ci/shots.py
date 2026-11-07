@@ -97,7 +97,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"chat-{theme}.png"))
         pg.evaluate("loadConv(window.__convAbout)"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"about-phone-{theme}.png"))
-        if "Settings › Blaze Desktop" not in pg.evaluate("document.querySelector('#log').innerText"):
+        if "Settings › Argus Desktop" not in pg.evaluate("document.querySelector('#log').innerText"):
             errs.append("self-knowledge chat should show the pairing steps")
         pg.evaluate("loadConv(window.__conv)"); pg.wait_for_timeout(200)
         pg.evaluate("document.querySelector('#input').value='/'; onType()"); pg.wait_for_timeout(300)
@@ -122,7 +122,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"project-{theme}.png"))
         pg.evaluate("show('design')"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(out / f"design-{theme}.png"))
-        pg.evaluate("""selectOn=true; drawStage(); window.postMessage({blaze:'selected', items:[{selector:'section.hero > h1', tag:'h1', text:'Warm light for every corner of home.', html:'<h1>Warm light</h1>', styles:{color:'rgb(27,27,27)', background:'rgba(0,0,0,0)', fontSize:'54px', padding:'0px', borderRadius:'0px'}}]}, '*')"""); pg.wait_for_timeout(500)
+        pg.evaluate("""selectOn=true; drawStage(); window.postMessage({argus:'selected', items:[{selector:'section.hero > h1', tag:'h1', text:'Warm light for every corner of home.', html:'<h1>Warm light</h1>', styles:{color:'rgb(27,27,27)', background:'rgba(0,0,0,0)', fontSize:'54px', padding:'0px', borderRadius:'0px'}}]}, '*')"""); pg.wait_for_timeout(500)
         pg.evaluate("document.querySelector('.sbacts [data-a=Restyle]').click()"); pg.wait_for_timeout(200)
         pg.screenshot(path=str(out / f"design-select-{theme}.png"))
         # v0.8.0 Design studio: states board, critic, brand kit, phone, ship, directions, write-back toast.
@@ -140,29 +140,29 @@ with sync_playwright() as p:
         pg.evaluate("""closePop(); const u = window.__sample + '/index.html'; window.__dirs = [{handle:'direction-a',letter:'A',angle:'Bold and editorial',status:'done',url:u,path:'/tmp/a'},{handle:'direction-b',letter:'B',angle:'Warm and friendly',status:'done',url:u,path:'/tmp/b'},{handle:'direction-c',letter:'C',angle:'Minimal and precise',status:'running',now:'Editing index.html',url:u,path:'/tmp/c'}]; fire('directions', window.__dirs)"""); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"design-directions-{theme}.png"))
         pg.evaluate("window.__dirs=[]; fire('directions', []); document.querySelector('#dtl').click()"); pg.wait_for_timeout(400)
-        pg.evaluate("window.postMessage({blaze:'edit', edit:{kind:'text', target:{tag:'h1'}, old_text:'Warm light', new_text:'Warm light for every corner'}}, '*')"); pg.wait_for_timeout(500)
+        pg.evaluate("window.postMessage({argus:'edit', edit:{kind:'text', target:{tag:'h1'}, old_text:'Warm light', new_text:'Warm light for every corner'}}, '*')"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"design-writeback-{theme}.png"))
         pg.evaluate("document.querySelector('#dtl').click(); document.querySelectorAll('#toasts .toast').forEach(t => t.remove())")
         # v0.20 Design studio: Inspect with exact box + colour fields, the colour wheel, equal-zoom compare.
-        pg.evaluate("""selectOn=true; drawStage(); window.postMessage({blaze:'selected', items:[{selector:'section.hero > h1', tag:'h1', text:'Warm light for every corner of home.', html:'<h1>Warm light</h1>', leaf:true, target:{tag:'h1',classes:[],text:'Warm light',index:0}, box:{x:0,y:0,w:560,h:132}, styles:{color:'rgb(27,27,27)', background:'rgba(0,0,0,0)', fontSize:'54px', padding:'0px', borderRadius:'0px'}}]}, '*')"""); pg.wait_for_timeout(600)
+        pg.evaluate("""selectOn=true; drawStage(); window.postMessage({argus:'selected', items:[{selector:'section.hero > h1', tag:'h1', text:'Warm light for every corner of home.', html:'<h1>Warm light</h1>', leaf:true, target:{tag:'h1',classes:[],text:'Warm light',index:0}, box:{x:0,y:0,w:560,h:132}, styles:{color:'rgb(27,27,27)', background:'rgba(0,0,0,0)', fontSize:'54px', padding:'0px', borderRadius:'0px'}}]}, '*')"""); pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"design-studio-inspect-{theme}.png"))
         pg.evaluate("document.querySelector('.p-inspect .cwf-sw').click()"); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"design-studio-wheel-{theme}.png"))
-        pg.evaluate("BlazeColor.close(); selection=null; selectOn=false; document.querySelector('#dcmpbtn').click(); compare=[2,3]; drawStage()"); pg.wait_for_timeout(900)
+        pg.evaluate("ArgusColor.close(); selection=null; selectOn=false; document.querySelector('#dcmpbtn').click(); compare=[2,3]; drawStage()"); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"design-studio-compare-{theme}.png"))
         pg.evaluate("document.querySelector('#dcmpbtn').click(); compare=[]; drawStage(); DSTUDIO.setTab('chat')")
         pg.evaluate("show('work'); document.querySelector('#route').click()"); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"router-picker-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('.pop .brpick').length") < 7:
-            errs.append("BlazeRouter presets missing from the model popover")
+            errs.append("ArgusRouter presets missing from the model popover")
         pg.evaluate("[...document.querySelectorAll('.pop .opt')].find(o => /Google Gemini/.test(o.textContent)).click()"); pg.wait_for_timeout(400)
         pg.evaluate("document.querySelector('.pop .models:not([style*=none])').scrollIntoView({block: 'center'})"); pg.wait_for_timeout(100)
         pg.screenshot(path=str(out / f"model-picker-{theme}.png"))
-        # BlazeRouter: top-bar button, dashboard view (real dashboard page, stubbed /api), Settings card.
+        # ArgusRouter: top-bar button, dashboard view (real dashboard page, stubbed /api), Settings card.
         pg.evaluate("closePop(); show('router')"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(out / f"router-home-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('#routerBtn .brdot.green') && !!document.querySelector('.brview iframe.brframe')"):
-            errs.append("BlazeRouter button or dashboard view missing")
+            errs.append("ArgusRouter button or dashboard view missing")
         pg.evaluate("show('router', 'providers')"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(out / f"router-providers-{theme}.png"))
         pg.evaluate("show('settings', 'models')"); pg.wait_for_timeout(600)
@@ -171,7 +171,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"router-classic-{theme}.png"))
         pg.evaluate("show('settings', 'providers')"); pg.wait_for_timeout(600)
         if pg.evaluate("view") != "router":
-            errs.append("old Settings › Providers link should open BlazeRouter")
+            errs.append("old Settings › Providers link should open ArgusRouter")
         pg.evaluate("SetRouterOff = window.go.main.App.SetRouterOn(false).then(() => show('router'))"); pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"router-off-{theme}.png"))
         pg.evaluate("window.go.main.App.SetRouterOn(true).then(() => show('work'))"); pg.wait_for_timeout(400)
@@ -182,7 +182,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"shell-avatar-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('.pop.shmenu .opt').length") < 7:
             errs.append("avatar menu is missing items")
-        pg.evaluate("closePop(); BlazeViews.picker()"); pg.wait_for_timeout(400)
+        pg.evaluate("closePop(); ArgusViews.picker()"); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"shell-views-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('#menu .mi').length") < 8:
             errs.append("/views picker is missing views")
@@ -247,7 +247,7 @@ with sync_playwright() as p:
             errs.append("idle-review toggle missing")
         pg.evaluate("window.__enterProject()"); pg.wait_for_timeout(400)
         # v0.19 topic-aware chat: the "Topic · Pizza" chip above the composer and its topic list.
-        pg.evaluate("loadConv(window.__conv); show('work'); BlazeTopics.refresh()"); pg.wait_for_timeout(300)
+        pg.evaluate("loadConv(window.__conv); show('work'); ArgusTopics.refresh()"); pg.wait_for_timeout(300)
         if pg.evaluate("(document.querySelector('#composer .topicrow.show .tt') || {}).textContent") != "Pizza":
             errs.append("topics: the chip above the composer should show the current topic")
         pg.screenshot(path=str(out / f"topic-chip-{theme}.png"))
@@ -288,7 +288,7 @@ with sync_playwright() as p:
         if "Low-data mode" not in pg.evaluate("document.querySelector('#view').innerText"):
             errs.append("low-data setting missing")
         pg.evaluate("show('work')"); pg.wait_for_timeout(200)
-        # v0.14.0 Blaze Link: the Phone view (paired phone online, then the pairing QR code).
+        # v0.14.0 Argus Link: the Phone view (paired phone online, then the pairing QR code).
         pg.evaluate("show('phone')"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"link-phone-{theme}.png"))
         if "Galaxy A12" not in pg.evaluate("document.querySelector('#view').innerText"):
@@ -303,7 +303,7 @@ with sync_playwright() as p:
           for (let i = 0; i < 8; i++) { fire('tool', {id: 'x'+i, name: i < 2 ? 'file_read' : 'file_edit', args: '{"path":"index.html"}'});
             fire('tool_done', {id: 'x'+i, result: i < 3 ? 'Read index.html (120 lines)' : "Error in file_edit: the arguments weren't valid JSON (unexpected end of JSON input). Call it again with a JSON object."}); }
           fire('repair', {dropped: ['a call with no tool name'], repairs: []});
-          fire('error', {message: "Google Gemini refused the conversation's format (Request contains an invalid argument.). Blaze repaired the history; try again, or switch model.", detail: 'No model could answer:\\n- Google Gemini: HTTP 400: Request contains an invalid argument.', kind: 'model', failures: []});""")
+          fire('error', {message: "Google Gemini refused the conversation's format (Request contains an invalid argument.). Argus repaired the history; try again, or switch model.", detail: 'No model could answer:\\n- Google Gemini: HTTP 400: Request contains an invalid argument.', kind: 'model', failures: []});""")
         pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"error-{theme}.png"))
         # v0.4: hidden tool steps. Mid-turn shimmer status line, then the quiet "Worked for 12s".
@@ -348,16 +348,16 @@ with sync_playwright() as p:
               fire('done', {route: 'Google Gemini · gemini-3.8-flash', seconds: 14.2});""")
             pg.wait_for_timeout(500)
             pg.screenshot(path=str(out / f"steps-{tag}collapsed-{theme}.png"))
-            line = pg.evaluate("[...document.querySelectorAll('.msg.blaze')].pop().querySelector('.work.done').textContent.trim()")
+            line = pg.evaluate("[...document.querySelectorAll('.msg.argus')].pop().querySelector('.work.done').textContent.trim()")
             if line != "Worked · 6 steps · 14s":
                 errs.append("collapsed line: " + repr(line))
-            pg.evaluate("""const m = [...document.querySelectorAll('.msg.blaze')].pop(); m.querySelector('.work.done').click();
+            pg.evaluate("""const m = [...document.querySelectorAll('.msg.argus')].pop(); m.querySelector('.work.done').click();
               const rows = m.querySelectorAll('.step'); rows[0].querySelector('.head').click(); rows[4].querySelector('.head').click();""")
             pg.wait_for_timeout(400)
-            pg.evaluate("[...document.querySelectorAll('.msg.blaze')].pop().querySelector('.work').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(200)
+            pg.evaluate("[...document.querySelectorAll('.msg.argus')].pop().querySelector('.work').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(200)
             pg.screenshot(path=str(out / f"steps-{tag}expanded-{theme}.png"))
-            cmd = pg.evaluate("[...document.querySelectorAll('.msg.blaze')].pop().querySelector('.step .cmd').textContent")
-            if not cmd.startswith("cat ~/Projects/blaze/package.json"):
+            cmd = pg.evaluate("[...document.querySelectorAll('.msg.argus')].pop().querySelector('.step .cmd').textContent")
+            if not cmd.startswith("cat ~/Projects/argus/package.json"):
                 errs.append("expanded step lost its exact command: " + repr(cmd))
         steps_turn(pg, "", None)
         # v0.4.7: background agents. Dispatch, then keep chatting while the agent works.
@@ -468,14 +468,14 @@ with sync_playwright() as p:
         zp.goto(url); zp.wait_for_timeout(600)
         zp.evaluate("loadConv(window.__conv); show('work')"); zp.wait_for_timeout(300)
         zp.evaluate("document.querySelector('.work.done').click(); document.querySelector('#log').scrollTop = 0"); zp.wait_for_timeout(300)
-        zp.locator(".msg.blaze").first.screenshot(path=str(out / f"marks-{theme}.png"))
-        if zp.evaluate("document.querySelectorAll('.msg.blaze blaze-emblem.morb').length") < 3:
+        zp.locator(".msg.argus").first.screenshot(path=str(out / f"marks-{theme}.png"))
+        if zp.evaluate("document.querySelectorAll('.msg.argus argus-emblem.morb').length") < 3:
             errs.append("mini orb marks missing")
         zp.evaluate("""newChat().then(() => { sendText('Remember that my name is Luke', []);
           fire('tool', {id: 'm1', name: 'remember', args: '{"fact":"Name is Luke"}'}); fire('tool_done', {id: 'm1', result: 'Remembered.'});
           fire('tool', {id: 'm2', name: 'file_read', args: '{"path":"notes.md"}'}); document.querySelector('.work').click(); })""")
         zp.wait_for_timeout(700)
-        zp.locator(".msg.blaze").first.screenshot(path=str(out / f"marks-live-{theme}.png"))
+        zp.locator(".msg.argus").first.screenshot(path=str(out / f"marks-live-{theme}.png"))
         zp.close()
         # v0.4.1: answer cards. A saved chat whose long table sits in a collapsed card above the short answer.
         pg.evaluate("loadConv(window.__cardConv); show('work')"); pg.wait_for_timeout(500)
@@ -490,7 +490,7 @@ with sync_playwright() as p:
         pg.evaluate("newChat()"); pg.wait_for_timeout(300)
         pg.evaluate("""sendText('Compare the roadmap phases', []);
           fire('route', {route: 'Google Gemini · gemini-3.8-flash'});
-          fire('delta', 'Blaze Desktop is roughly **a third of the way to 1.0**.\\n\\n:::card Roadmap\\n' + window.__roadmap.split('\\n').slice(0, 5).join('\\n'));""")
+          fire('delta', 'Argus Desktop is roughly **a third of the way to 1.0**.\\n\\n:::card Roadmap\\n' + window.__roadmap.split('\\n').slice(0, 5).join('\\n'));""")
         pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"card-streaming-{theme}.png"))
         pg.evaluate("""fire('delta', '\\n' + window.__roadmap.split('\\n').slice(5).join('\\n') + '\\n:::\\n');
@@ -580,7 +580,7 @@ with sync_playwright() as p:
         pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"orb-chat-{theme}.png"))
         steps_turn(pg, "orb-", None)
-        pg.evaluate("""newChat().then(() => { sendText('How far is Blaze from 1.0?', []);
+        pg.evaluate("""newChat().then(() => { sendText('How far is Argus from 1.0?', []);
           fire('delta', window.__cardReply); fire('done', {route: 'Google Gemini · gemini-3.8-flash', seconds: 2.9}); })""")
         pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"card-orb-{theme}.png"))
@@ -606,9 +606,9 @@ with sync_playwright() as p:
         if flipped == theme:
             errs.append("theme button didn't switch the theme")
         pg.evaluate("document.querySelector('#themeBtn').click()"); pg.wait_for_timeout(400)
-        # v0.4.8: /update updates Blaze right in the chat (no Settings screen).
+        # v0.4.8: /update updates Argus right in the chat (no Settings screen).
         pg.evaluate("newChat()"); pg.wait_for_timeout(300)
-        pg.evaluate("""window.__upd = {current: 'v0.4.7', latest: 'v0.4.8', available: true, can_auto: true, method: 'Blaze downloads the setup and restarts.', page: ''};
+        pg.evaluate("""window.__upd = {current: 'v0.4.7', latest: 'v0.4.8', available: true, can_auto: true, method: 'Argus downloads the setup and restarts.', page: ''};
           document.querySelector('#input').value = '/upd'; onType();""")
         pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"update-command-{theme}.png"))
@@ -677,7 +677,7 @@ with sync_playwright() as p:
         for v, arg in [("connector", "google"), ("connector", "spotify"), ("mcp", "linear")]:
             pg.evaluate(f"show('{v}', '{arg}')"); pg.wait_for_timeout(500)
             pg.screenshot(path=str(out / f"{v}-{arg}-{theme}.png"))
-        # v0.5.0: one-click connectors through blaze-auth, and Blaze accounts.
+        # v0.5.0: one-click connectors through blaze-auth, and Argus accounts.
         pg.set_viewport_size({"width": 1280, "height": 900})
         pg.evaluate("show('connector', 'slack')"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"connector-oneclick-{theme}.png"))
@@ -715,7 +715,7 @@ with sync_playwright() as p:
         pg.evaluate("""show('work'); loadConv(window.__conv);
           fire('connector_reauth', {id: 'github', name: 'GitHub'});
           fire('confirm', {id: 'k1', title: 'Send this email from Gmail?', detail: 'To: gloria@example.com\\nSubject: Fees plan', always: true});
-          fire('connector_suggest', {id: 'slack', name: 'Slack', action: 'connect', reason: 'Blaze needs Slack to read #general for this.'});
+          fire('connector_suggest', {id: 'slack', name: 'Slack', action: 'connect', reason: 'Argus needs Slack to read #general for this.'});
           fire('toast', {text: 'Google is now connected', kind: 'ok'});"""); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"connector-cards-{theme}.png"))
         # v0.4.x: first-run onboarding, every step (plus macOS permissions).
@@ -735,7 +735,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"settings-vision-{theme}.png"))
         if not pg.evaluate("/Proactive suggestions/.test(document.querySelector('#view').textContent)"):
             errs.append("Settings › Notifications did not render")
-        # v0.8.1: Settings › MCP servers (shared with Blaze CLI via ~/.blaze/mcp.json).
+        # v0.8.1: Settings › MCP servers (shared with Argus CLI via ~/.argus/mcp.json).
         pg.evaluate("show('settings','mcp')"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"settings-mcp-{theme}.png"))
         # The privacy indicator while the screen is read, then a clicked suggestion in the chat.
@@ -782,7 +782,7 @@ with sync_playwright() as p:
         if pg.evaluate("!!document.querySelector('.chat .t.typing') && getComputedStyle(document.querySelector('.chat .t.typing'), '::after').content !== 'none'"):
             errs.append("blinking caret still drawn")
         pg.evaluate("StreamOrb.thaw(); fire('done', {seconds: 2})"); pg.wait_for_timeout(1700)
-        if pg.evaluate("!!document.querySelector('.sdrop, .sshim')") or not pg.evaluate("(([...document.querySelectorAll('#log .msg.blaze')].pop() || document).querySelector('.who blaze-emblem') || {hasAttribute: () => false}).hasAttribute('dim')"):
+        if pg.evaluate("!!document.querySelector('.sdrop, .sshim')") or not pg.evaluate("(([...document.querySelectorAll('#log .msg.argus')].pop() || document).querySelector('.who argus-emblem') || {hasAttribute: () => false}).hasAttribute('dim')"):
             errs.append("the drop should glide home and the pair rest dimmed beside the newest reply")
         if not pg.evaluate("window.__runDemo()"):
             errs.append("edge particles should be on while a run is active")
@@ -800,7 +800,7 @@ with sync_playwright() as p:
     # v0.18.1 Reduce motion (the Settings toggle): the drop just sits at the end, no shimmer, no particles,
     # no live emblems.
     pg = b.new_page(viewport={"width": 1280, "height": 820}, device_scale_factor=1)
-    pg.add_init_script("localStorage.setItem('blaze.reduceMotion', '1');" + f"window.__theme='dark';window.__sample='{sample}';" + mock)
+    pg.add_init_script("localStorage.setItem('argus.reduceMotion', '1');" + f"window.__theme='dark';window.__sample='{sample}';" + mock)
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     guard(pg, errs)
@@ -808,7 +808,7 @@ with sync_playwright() as p:
     pg.evaluate("window.__streamDemo(300)")
     pg.screenshot(path=str(out / "chat-reduced-motion-dark.png"))
     still = pg.evaluate("""() => { const s = document.querySelector('.sshim'); const e = document.querySelector('#edge-particles');
-      return { motion: BlazeMotion.enabled, shimmer: !!s && getComputedStyle(s).display !== 'none', edge: !!e && getComputedStyle(e).display !== 'none',
+      return { motion: ArgusMotion.enabled, shimmer: !!s && getComputedStyle(s).display !== 'none', edge: !!e && getComputedStyle(e).display !== 'none',
         drop: !!document.querySelector('.sdrop') }; }""")
     if still["motion"] or still["shimmer"] or still["edge"] or not still["drop"]:
         errs.append("reduced motion should leave only a still drop: " + str(still))
@@ -841,7 +841,7 @@ with sync_playwright() as p:
         errs.append("Doctor has no Fix buttons for the macOS permissions")
     if errs:
         print("JS errors:", errs); allerrs.extend("macos: " + e for e in errs)
-    # v0.19 Blaze Cloud + Custom models: Settings › Models and the model menu, both themes (cloudmodels.js).
+    # v0.19 Argus Cloud + Custom models: Settings › Models and the model menu, both themes (cloudmodels.js).
     # The menu opens from the avatar: #route is hidden in the shell.
     for theme in (__import__("os").environ.get("SHOTS_THEMES") or "light,dark").split(","):
         pg = b.new_page(viewport={"width": 1280, "height": 820}, device_scale_factor=1)
@@ -855,12 +855,12 @@ with sync_playwright() as p:
         pg.evaluate("window.__signIn(); window.go.main.App.SetModelsMode('cloud').then(() => " + go_models + ")"); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"models-cloud-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('.cmchoice button.on[data-mode=cloud]') && !!document.querySelector('.cmstatus.ok')"):
-            errs.append("Settings › Models: Blaze Cloud should be chosen and ready")
+            errs.append("Settings › Models: Argus Cloud should be chosen and ready")
         pg.evaluate(menu); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"models-picker-cloud-{theme}.png"))
-        if not pg.evaluate("!!document.querySelector('.pop .cmopt.sel') && document.querySelector('#routeText').textContent === 'Blaze Cloud' && !document.querySelector('.pop .opt.sel:not(.cmopt)')"):
-            errs.append("model menu: Blaze Cloud should be first and the only one ticked")
-        pg.evaluate("closePop(); window.__cmStatus = {ready: false, code: 403, line: \"You're on the Blaze waiting list. You'll get access as soon as you're approved.\"}; " + go_models); pg.wait_for_timeout(900)
+        if not pg.evaluate("!!document.querySelector('.pop .cmopt.sel') && document.querySelector('#routeText').textContent === 'Argus Cloud' && !document.querySelector('.pop .opt.sel:not(.cmopt)')"):
+            errs.append("model menu: Argus Cloud should be first and the only one ticked")
+        pg.evaluate("closePop(); window.__cmStatus = {ready: false, code: 403, line: \"You're on the Argus waiting list. You'll get access as soon as you're approved.\"}; " + go_models); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"models-waitlisted-{theme}.png"))
         if "waiting list" not in pg.evaluate("(document.querySelector('.cmstatus') || {}).textContent || ''"):
             errs.append("Settings › Models: the waiting-list line is missing")
@@ -873,14 +873,14 @@ with sync_playwright() as p:
         pg.evaluate(menu); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"models-picker-custom-{theme}.png"))
         if pg.evaluate("!!document.querySelector('.pop .cmopt.sel')"):
-            errs.append("model menu: Blaze Cloud must not be ticked in Custom")
+            errs.append("model menu: Argus Cloud must not be ticked in Custom")
         pg.evaluate("closePop(); window.go.main.App.AccountSignOut().then(() => window.go.main.App.SetModelsMode('cloud')).then(() => " + go_models + ")"); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"models-signedout-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('.cmstatus .btn.accent')"):
             errs.append("Settings › Models: signed out should offer Sign in")
         if errs:
             print("JS errors:", errs); allerrs.extend(f"models-{theme}: {e}" for e in errs)
-    # v0.19 Blaze Music and Video, dark and light (ci/media_shots.py).
+    # v0.19 Argus Music and Video, dark and light (ci/media_shots.py).
     allerrs.extend(__import__("media_shots").run(b, root, out, mock, url, sample, guard))
     b.close()
 # v0.17.1 mobile design: home, messaging, composer states, rich replies, confirm card (ci/design_shots.py).

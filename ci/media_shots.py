@@ -1,4 +1,4 @@
-# v0.19 Blaze Music + Video shots, dark and light (called from ci/shots.py; same radius guard).
+# v0.19 Argus Music + Video shots, dark and light (called from ci/shots.py; same radius guard).
 import pathlib
 
 
@@ -16,7 +16,7 @@ def run(b, root, out, mock, url, sample, guard):
         pg.evaluate("show('music')"); pg.wait_for_timeout(500)
         pg.evaluate("""() => { const a = HTMLMediaElement.prototype; Object.defineProperty(a, 'src', { set(v) { this._s = v; }, get() { return this._s || ''; }, configurable: true }); a.play = function () { Object.defineProperty(this, 'paused', { value: false, configurable: true }); this.dispatchEvent(new Event('play')); return Promise.resolve(); };
           a.pause = function () { Object.defineProperty(this, 'paused', { value: true, configurable: true }); this.dispatchEvent(new Event('pause')); };
-          BlazeMusic.playList(window.__media.songs, 0); }"""); pg.wait_for_timeout(600)
+          ArgusMusic.playList(window.__media.songs, 0); }"""); pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"music-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('.mznp .mzctl') && document.querySelectorAll('.mzgrid .mztile').length >= 3"):
             errs.append("music: Now playing or mixes missing")
@@ -47,7 +47,7 @@ def run(b, root, out, mock, url, sample, guard):
         pg.screenshot(path=str(out / f"video-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('.mzvgrid .mzitem').length") < 5:
             errs.append("video: library tiles missing")
-        pg.evaluate("BlazeVideo.play(window.__media.videos[1])"); pg.wait_for_timeout(700)
+        pg.evaluate("ArgusVideo.play(window.__media.videos[1])"); pg.wait_for_timeout(700)
         pg.evaluate("document.querySelector('.mzv .rc').click()"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"video-player-{theme}.png"))
         if "supplier" not in pg.evaluate("document.querySelector('.mzv-recap').innerText"):

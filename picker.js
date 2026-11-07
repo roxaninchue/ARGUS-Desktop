@@ -1,11 +1,11 @@
-// Injected into design previews by Blaze: hover outlines, click to select, live style tweaks,
+// Injected into design previews by Argus: hover outlines, click to select, live style tweaks,
 // and (v0.8.0) direct edits that write back to the source (retype, drag, resize; v0.20: eight
 // handles, Shift for proportions, arrow-key nudges, exact values from the inspector), the
 // critic's in-page audit, the states board (?__state=…), hot reload and phone comments.
 // 3D mockups (three-d-design skill) can also pick, tweak and nudge their parts.
 (function () {
-  if (window.__blazePicker) return;
-  window.__blazePicker = true;
+  if (window.__argusPicker) return;
+  window.__argusPicker = true;
   const Q = new URLSearchParams(location.search);
   const inFrame = window.parent !== window;
   let on = false, hoverBox, boxes = [], picked = [], handles = null, editing = null;
@@ -13,7 +13,7 @@
   const post = m => { try { parent.postMessage(m, "*"); } catch (e) {} };
   function mk(color, fill) {
     const d = document.createElement("div");
-    d.setAttribute("data-blaze-ui", "");
+    d.setAttribute("data-argus-ui", "");
     d.style.cssText = css + `border:1.5px solid ${color};background:${fill};display:none`;
     document.documentElement.appendChild(d); return d;
   }
@@ -21,7 +21,7 @@
     const r = el.getBoundingClientRect();
     Object.assign(d.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
   }
-  const isUI = el => !!(el && el.closest && el.closest("[data-blaze-ui]"));
+  const isUI = el => !!(el && el.closest && el.closest("[data-argus-ui]"));
   const goodClass = c => !/^(hover|active|focus|is-|has-|ng-|v-|svelte-|css-|jsx-|sc-|_)/.test(c) && !/^[a-z]+-[0-9a-z]{5,}$/i.test(c);
   function selector(el) {
     if (el.id) return "#" + CSS.escape(el.id);
@@ -37,7 +37,7 @@
     }
     return parts.join(" > ");
   }
-  // target: how Blaze finds this element in the source file (tag, id, classes, text, and
+  // target: how Argus finds this element in the source file (tag, id, classes, text, and
   // its position among elements with the same tag and classes).
   function target(el) {
     const tag = el.tagName.toLowerCase();
@@ -61,13 +61,13 @@
     boxes.forEach(b => b.remove()); boxes = [];
     if (parts.length) { // 3D parts: the outline lives in the scene, the bar sits under the canvas
       const r = scene3d().renderer.domElement.getBoundingClientRect();
-      post({ blaze: "selected", items: picked.map(info).concat(parts.map(info3d)), rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } });
+      post({ argus: "selected", items: picked.map(info).concat(parts.map(info3d)), rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } });
       return;
     }
     picked.forEach(el => { const b = mk("#1F4BD8", "rgba(31,75,216,.10)"); place(b, el); boxes.push(b); });
     drawHandles();
     const r = picked.length ? picked[picked.length - 1].getBoundingClientRect() : null;
-    post({ blaze: "selected", items: picked.map(info), rect: r && { left: r.left, top: r.top, bottom: r.bottom, width: r.width } });
+    post({ argus: "selected", items: picked.map(info), rect: r && { left: r.left, top: r.top, bottom: r.bottom, width: r.width } });
   }
 
   // ---- direct manipulation (v0.20 studio): a selection frame with eight handles. Drag the
@@ -78,7 +78,7 @@
   const KNOBS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const CURSOR = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
   let dragging = null, suppressClick = false, nudge = null;
-  function ui(tag) { const d = document.createElement(tag || "div"); d.setAttribute("data-blaze-ui", ""); document.documentElement.appendChild(d); return d; }
+  function ui(tag) { const d = document.createElement(tag || "div"); d.setAttribute("data-argus-ui", ""); document.documentElement.appendChild(d); return d; }
   function px(v) { return Math.round(v) + "px"; }
   function boxOf(el) {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -108,9 +108,9 @@
     });
     grip.onpointerdown = e => drag(e, "move");
   }
-  function report(el) { const b = boxOf(el); post({ blaze: "box", box: { x: b.x, y: b.y, w: b.w, h: b.h } }); }
+  function report(el) { const b = boxOf(el); post({ argus: "box", box: { x: b.x, y: b.y, w: b.w, h: b.h } }); }
   function writeBox(el, props, html) {
-    post({ blaze: "edit", edit: { kind: "style", target: target(el), props }, html: html || el.outerHTML.slice(0, 3000), selector: selector(el) });
+    post({ argus: "edit", edit: { kind: "style", target: target(el), props }, html: html || el.outerHTML.slice(0, 3000), selector: selector(el) });
   }
   function drag(e, mode) {
     e.preventDefault(); e.stopPropagation();
@@ -209,7 +209,7 @@
       el.contentEditable = "false"; el.removeAttribute("contenteditable"); editing = null;
       const after = (el.innerText || "").trim();
       if (!keep) { el.innerText = before; drawHandles(); return; }
-      if (after !== before) post({ blaze: "edit", edit: { kind: "text", target: Object.assign(target(el), { text: before.slice(0, 120) }), old_text: before, new_text: after }, html: el.outerHTML.slice(0, 3000), selector: selector(el) });
+      if (after !== before) post({ argus: "edit", edit: { kind: "text", target: Object.assign(target(el), { text: before.slice(0, 120) }), old_text: before, new_text: after }, html: el.outerHTML.slice(0, 3000), selector: selector(el) });
       send();
     };
     const key = ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); done(true); } if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(false); } };
@@ -218,11 +218,11 @@
   }
 
   // ---- 3D parts (three-d-design skill) ----
-  // A mockup exposes window.__blazeScene = { THREE, scene, camera, renderer, parts, spec }, and
-  // every part's root object carries userData.part = its id in the page's blaze-parts JSON.
+  // A mockup exposes window.__argusScene = { THREE, scene, camera, renderer, parts, spec }, and
+  // every part's root object carries userData.part = its id in the page's argus-parts JSON.
   // Clicks on the canvas are raycast to a part; orbit drags are left alone.
   let parts = [], hoverPart = null, helpers = [], hoverHelper = null, down = null, nudged = null;
-  const scene3d = () => { const z = window.__blazeScene; return z && z.THREE && z.scene && z.camera && z.renderer ? z : null; };
+  const scene3d = () => { const z = window.__argusScene; return z && z.THREE && z.scene && z.camera && z.renderer ? z : null; };
   const onCanvas = el => { const z = scene3d(); return !!(z && el === z.renderer.domElement); };
   function partAt(e) {
     const z = scene3d(); if (!z) return null;
@@ -231,7 +231,7 @@
     ray.setFromCamera(new z.THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), z.camera);
     for (const hit of ray.intersectObjects(z.scene.children, true)) {
       let o = hit.object;
-      if (!o.visible || o.userData.blazeUI) continue;
+      if (!o.visible || o.userData.argusUI) continue;
       while (o && !(o.userData && o.userData.part)) o = o.parent;
       if (o) return o;
     }
@@ -256,7 +256,7 @@
   }
   function helper(o, color) {
     const z = scene3d(), h = new z.THREE.BoxHelper(o, color);
-    h.userData.blazeUI = true; h.raycast = () => {}; z.scene.add(h); return h;
+    h.userData.argusUI = true; h.raycast = () => {}; z.scene.add(h); return h;
   }
   function drawParts() {
     const z = scene3d(); if (!z) return;
@@ -284,7 +284,7 @@
     });
   }
   // Arrow keys nudge the picked part in the mockup's units (Shift ×10); PageUp/PageDown raise and
-  // lower it. The new position is saved to the blaze-parts block once the keys go quiet.
+  // lower it. The new position is saved to the argus-parts block once the keys go quiet.
   addEventListener("keydown", e => {
     if (!on || parts.length !== 1 || editing) return;
     const step = (e.shiftKey ? 10 : 1) * ((scene3d().spec || {}).nudge || 10);
@@ -298,7 +298,7 @@
     clearTimeout(nudged && nudged.t);
     nudged = { pos, t: setTimeout(() => {
       sp.position = pos; nudged = null;
-      post({ blaze: "edit", edit: { kind: "part", target: { tag: "part", id: sp.id, classes: [], text: sp.label || sp.id, index: 0 }, props: { position: JSON.stringify(pos) } }, html: JSON.stringify(sp, null, 1), selector: "part#" + sp.id });
+      post({ argus: "edit", edit: { kind: "part", target: { tag: "part", id: sp.id, classes: [], text: sp.label || sp.id, index: 0 }, props: { position: JSON.stringify(pos) } }, html: JSON.stringify(sp, null, 1), selector: "part#" + sp.id });
       send();
     }, 600) };
   }, true);
@@ -340,23 +340,23 @@
   addEventListener("scroll", () => { if (picked.length) { boxes.forEach((b, i) => place(b, picked[i])); drawHandles(); } }, true);
   addEventListener("message", e => {
     const m = e.data || {};
-    if (m.blaze === "mode") {
+    if (m.argus === "mode") {
       on = !!m.on;
       if (!on) { picked = []; boxes.forEach(b => b.remove()); boxes = []; if (hoverBox) hoverBox.style.display = "none"; clear3d(); drawHandles(); }
       document.documentElement.style.cursor = on ? "crosshair" : "";
     }
-    if (m.blaze === "clear") { picked = []; clear3d(); send(); }
-    if (m.blaze === "style3d") tweak3d(m.prop, m.value);
-    if (m.blaze === "style") { picked.forEach(el => el.style.setProperty(m.prop, m.value)); boxes.forEach((b, i) => place(b, picked[i])); drawHandles(); }
-    if (m.blaze === "retype") { if (picked[0]) retype(picked[0]); }
-    if (m.blaze === "nudge") nudgeBy(+m.dx || 0, +m.dy || 0);
-    if (m.blaze === "setbox" && m.box) setBox(m.box);
-    if (m.blaze === "theme") { document.documentElement.style.colorScheme = m.value; }
-    if (m.blaze === "audit") { audit().then(report => post({ blaze: "audit", id: m.id, report })); }
+    if (m.argus === "clear") { picked = []; clear3d(); send(); }
+    if (m.argus === "style3d") tweak3d(m.prop, m.value);
+    if (m.argus === "style") { picked.forEach(el => el.style.setProperty(m.prop, m.value)); boxes.forEach((b, i) => place(b, picked[i])); drawHandles(); }
+    if (m.argus === "retype") { if (picked[0]) retype(picked[0]); }
+    if (m.argus === "nudge") nudgeBy(+m.dx || 0, +m.dy || 0);
+    if (m.argus === "setbox" && m.box) setBox(m.box);
+    if (m.argus === "theme") { document.documentElement.style.colorScheme = m.value; }
+    if (m.argus === "audit") { audit().then(report => post({ argus: "audit", id: m.id, report })); }
   });
-  // A press anywhere in the page tells Blaze, so open menus and pickers outside the
+  // A press anywhere in the page tells Argus, so open menus and pickers outside the
   // preview close (clicks inside an iframe never reach the app's own document).
-  addEventListener("pointerdown", e => { if (!isUI(e.target)) post({ blaze: "down" }); }, true);
+  addEventListener("pointerdown", e => { if (!isUI(e.target)) post({ argus: "down" }); }, true);
 
   // ---- the critic's audit (contrast, alt text, labels, tap targets, overflow, weight) ----
   function rgb(c) { const m = (c || "").match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] === undefined ? 1 : +m[3] } : null; }
@@ -428,7 +428,7 @@
       }
     } };
     for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (e) {} }
-    const style = document.createElement("style"); style.setAttribute("data-blaze-ui", "");
+    const style = document.createElement("style"); style.setAttribute("data-argus-ui", "");
     let base = "";
     const ctl = "a,button,input,select,textarea,[role=button],[tabindex],.btn,.button";
     if (pseudo) {
@@ -451,7 +451,7 @@
       document.querySelectorAll("ul,ol,tbody,[role=list],.list,.grid,.cards").forEach(list => {
         if (list.closest("nav,header,footer") || isUI(list) || list.children.length < 2) return;
         [...list.children].forEach(c => c.style.display = "none");
-        if (!marked.length) { const n = document.createElement(list.tagName === "TBODY" ? "tr" : list.tagName === "UL" || list.tagName === "OL" ? "li" : "div"); n.setAttribute("data-blaze-ui", ""); n.style.cssText = "display:block;padding:24px;text-align:center;color:#888;font:14px system-ui;border:1px dashed #ccc;list-style:none"; n.textContent = "Nothing here yet (no empty state designed)"; list.appendChild(n); }
+        if (!marked.length) { const n = document.createElement(list.tagName === "TBODY" ? "tr" : list.tagName === "UL" || list.tagName === "OL" ? "li" : "div"); n.setAttribute("data-argus-ui", ""); n.style.cssText = "display:block;padding:24px;text-align:center;color:#888;font:14px system-ui;border:1px dashed #ccc;list-style:none"; n.textContent = "Nothing here yet (no empty state designed)"; list.appendChild(n); }
       });
     }
     if (st === "error") {
@@ -466,19 +466,19 @@
   const state = Q.get("__state");
   if (state) { if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => forceStates(state)); else forceStates(state); }
 
-  // ---- hot reload + phone comments (when not inside Blaze's own frame) ----
+  // ---- hot reload + phone comments (when not inside Argus's own frame) ----
   if (!inFrame && window.EventSource) {
-    try { const es = new EventSource("/__blaze/live"); es.onmessage = e => { if (e.data === "reload") location.reload(); }; } catch (e) {}
+    try { const es = new EventSource("/__argus/live"); es.onmessage = e => { if (e.data === "reload") location.reload(); }; } catch (e) {}
   }
   if (!inFrame && /(?:^|; )bzphone=1/.test(document.cookie)) {
-    const tip = document.createElement("div"); tip.setAttribute("data-blaze-ui", "");
+    const tip = document.createElement("div"); tip.setAttribute("data-argus-ui", "");
     tip.style.cssText = "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;font:600 12px/1 system-ui;padding:9px 12px;border-radius:999px;opacity:.88;pointer-events:none;transition:opacity .4s";
-    tip.textContent = "Blaze preview · long-press to comment"; document.documentElement.appendChild(tip);
+    tip.textContent = "Argus preview · long-press to comment"; document.documentElement.appendChild(tip);
     setTimeout(() => tip.style.opacity = "0", 3500);
-    const pins = () => fetch("/__blaze/comment").then(r => r.json()).then(cs => {
+    const pins = () => fetch("/__argus/comment").then(r => r.json()).then(cs => {
       document.querySelectorAll("[data-bz-pin]").forEach(p => p.remove());
       (cs || []).filter(c => !c.resolved && (!c.path || c.path === location.pathname)).forEach((c, i) => {
-        const p = document.createElement("div"); p.setAttribute("data-blaze-ui", ""); p.setAttribute("data-bz-pin", "");
+        const p = document.createElement("div"); p.setAttribute("data-argus-ui", ""); p.setAttribute("data-bz-pin", "");
         p.style.cssText = `position:absolute;z-index:2147483646;left:calc(${c.x * 100}% - 11px);top:${c.y - 11}px;width:22px;height:22px;border-radius:50% 50% 50% 0;background:#1F4BD8;color:#fff;font:700 11px/22px system-ui;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.3)`;
         p.textContent = i + 1; p.title = c.text; p.onclick = () => alert(c.text);
         document.body.appendChild(p);
@@ -492,10 +492,10 @@
       timer = setTimeout(() => {
         if (isUI(el)) return;
         const text = prompt("Comment on this spot:"); if (!text) return;
-        fetch("/__blaze/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sel: selector(el), text, x: sx / document.documentElement.scrollWidth, y: sy, path: location.pathname }) }).then(pins);
+        fetch("/__argus/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sel: selector(el), text, x: sx / document.documentElement.scrollWidth, y: sy, path: location.pathname }) }).then(pins);
       }, 650);
     }, { passive: true });
     ["touchend", "touchmove", "touchcancel"].forEach(ev => addEventListener(ev, e => { if (ev !== "touchmove" || Math.hypot(e.touches[0].pageX - sx, e.touches[0].pageY - sy) > 10) clearTimeout(timer); }, { passive: true }));
   }
-  post({ blaze: "ready", title: document.title });
+  post({ argus: "ready", title: document.title });
 })();

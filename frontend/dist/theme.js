@@ -25,9 +25,9 @@ const Theme = (() => {
     if (view === "settings" && typeof settingsSection !== "undefined" && settingsSection === "appearance") show("settings", "appearance");
   }
   function setMotion(on) {
-    localStorage.setItem('blaze.reduceMotion', on ? '0' : '1');
-    if (window.BlazeMotion && typeof window.BlazeMotion.sync === 'function') window.BlazeMotion.sync();
-    else if (window.BlazeMotion) window.BlazeMotion.enabled = !on;
+    localStorage.setItem('argus.reduceMotion', on ? '0' : '1');
+    if (window.ArgusMotion && typeof window.ArgusMotion.sync === 'function') window.ArgusMotion.sync();
+    else if (window.ArgusMotion) window.ArgusMotion.enabled = !on;
     const onEl = document.querySelector('#reduceMotionToggle');
     if (onEl) onEl.checked = !on;
   }

@@ -173,7 +173,7 @@ body.onboarding #app { visibility: hidden; }
 @media (max-width: 900px) { #onboard { grid-template-columns: 1fr; } .obrail { display: none; } .obtour { grid-template-columns: 1fr; } .obfacts { grid-template-columns: 1fr; } .obfacts > div + div { border-left: 0; border-top: 1px solid var(--hair); } }
 @media (prefers-reduced-motion: reduce) { #onboard { animation: none; } }
 
-/* ---------------- Blaze account (v0.5.0) ---------------- */
+/* ---------------- Argus account (v0.5.0) ---------------- */
 .signpage .col { max-width: 440px; }
 .signbox { border: 1px solid var(--hair2); background: var(--raised); padding: 28px; display: grid; gap: 14px; box-shadow: inset 3px 0 0 var(--accent); }
 .signbox h2 { font: 600 22px/1.2 var(--display); color: var(--ink); letter-spacing: -.02em; margin: -4px 0 0; }
@@ -251,7 +251,7 @@ body.onboarding #app { visibility: hidden; }
 .obpath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obfolder .btn { flex: none; }
 .obnav .obown { margin: 0; }
-.obpanel .obnav { padding: 12px 18px; border-radius: 0 0 var(--r-card) var(--r-card); border-left: 0; border-right: 0; border-bottom: 0; margin: 0; flex: none; }
+.obpanel .obnav { padding: 12px 18px; border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); border-left: 0; border-right: 0; border-bottom: 0; margin: 0; flex: none; }
 @media (max-width: 640px), (max-height: 660px) {
   #onboard { padding: 12px; }
   .obpanel { max-height: calc(100vh - 24px); }
@@ -263,3 +263,17 @@ body.onboarding #app { visibility: hidden; }
   .obsign.signbox { padding: 12px 14px; gap: 7px; }
   .obsign .obtn { height: 34px; }
 }
+
+/* 0.20.0 Unlock with Windows Hello / Touch ID: the lock screen (covers the whole window) and the one-time offer. */
+.biolock { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: var(--ground); background-image: radial-gradient(circle at 50% 110%, var(--glow-a), transparent 55%), linear-gradient(180deg, var(--ground-top), var(--ground)); }
+body.biolocked > :not(.biolock):not(script) { visibility: hidden; }
+.biolock .bioc { display: grid; justify-items: center; gap: 10px; text-align: center; max-width: 360px; padding: 32px; border-radius: var(--r-sheet); }
+.biolock .logo.big { width: 64px; height: 64px; border-radius: 24%; }
+.biolock .bname { font: 500 12px var(--sans); letter-spacing: .35em; color: var(--sub); }
+.biolock h2 { font: 600 20px var(--display); color: var(--ink); margin-top: 6px; }
+.biolock .go { margin-top: 8px; min-width: 220px; border-radius: var(--r-pill); }
+.biolock .other { margin-top: 4px; }
+.biooffer { position: fixed; right: 20px; bottom: 20px; z-index: 8000; max-width: 380px; }
+.biooffer .bioc { background: var(--raised); backdrop-filter: blur(22px) saturate(1.4); border: 1px solid var(--hair); border-radius: var(--r-card); box-shadow: var(--shadow-lg); padding: 18px 20px; display: grid; gap: 8px; }
+.biooffer h2 { font: 600 16px var(--display); color: var(--ink); }
+.biorow { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--hair); }

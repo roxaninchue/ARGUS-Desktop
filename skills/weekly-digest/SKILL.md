@@ -1,6 +1,6 @@
 ---
 name: weekly-digest
-description: Set up and run a weekly store digest - last week's orders and revenue, best sellers, top social posts and what to post next - as a scheduled Blaze job that sends a short report every week. Use for "weekly report for my store", "how did HomeGlow do this week", "send me a summary every Sunday".
+description: Set up and run a weekly store digest - last week's orders and revenue, best sellers, top social posts and what to post next - as a scheduled Argus job that sends a short report every week. Use for "weekly report for my store", "how did HomeGlow do this week", "send me a summary every Sunday".
 tags: [ecommerce, analytics, report, schedule, social-media, shopify]
 version: 1
 ---
@@ -10,7 +10,7 @@ version: 1
 Every week, one short report: what sold, what worked on social, what to do next.
 
 ## 1. Sources (set up once, remember them)
-- **Orders**: Shopify Admin API (api-integration skill: a custom app with `read_orders` and `read_products`, token saved in Blaze's key store, never in the prompt or a file in the repo), or a weekly orders CSV export the seller drops in a folder, or an order sheet.
+- **Orders**: Shopify Admin API (api-integration skill: a custom app with `read_orders` and `read_products`, token saved in Argus's key store, never in the prompt or a file in the repo), or a weekly orders CSV export the seller drops in a folder, or an order sheet.
 - **Social**: Instagram/Facebook insights export, TikTok analytics export, or numbers the seller pastes. Without access, ask for the top 3 posts' reach and clicks.
 - Save the choices with `remember` (store name, source type, folder paths, currency, report day).
 
@@ -24,7 +24,7 @@ Every week, one short report: what sold, what worked on social, what to do next.
 
 ## 3. Schedule it
 - After the seller agrees: `schedule` action add, name `store-weekly-digest`, when `weekly sun 18:00` (or their day/time), prompt: "Run the weekly-digest skill for <store>: read <sources>, write reports/weekly-<week>.md, and notify me with the headline and next week's 3 posts."
-- The job runs unattended: it can read data and write the report, but sends nothing to customers. A `notify` shows the headline on the PC; with Blaze Link the seller can ask the phone for it.
+- The job runs unattended: it can read data and write the report, but sends nothing to customers. A `notify` shows the headline on the PC; with Argus Link the seller can ask the phone for it.
 
 ## Checklist
 - [ ] Order and social sources chosen and remembered; tokens kept in the key store.

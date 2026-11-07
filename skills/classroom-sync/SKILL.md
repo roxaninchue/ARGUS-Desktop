@@ -1,16 +1,16 @@
 ---
 name: classroom-sync
-description: Sync Google Classroom into Blaze - list the student's courses and upcoming assignments, then add each one to Schedule with a reminder 24 hours before it is due, without duplicates. Use for "sync my Classroom", "what assignments are due", "remind me of my coursework" or a weekly assignment check.
+description: Sync Google Classroom into Argus - list the student's courses and upcoming assignments, then add each one to Schedule with a reminder 24 hours before it is due, without duplicates. Use for "sync my Classroom", "what assignments are due", "remind me of my coursework" or a weekly assignment check.
 tags: [student, google-classroom, assignments, schedule, reminders, sync]
 version: 1
 ---
 
 # Classroom sync
 
-Every upcoming Classroom assignment becomes a one-time Blaze reminder 24 hours before it's due.
+Every upcoming Classroom assignment becomes a one-time Argus reminder 24 hours before it's due.
 
 ## 0. Needs
-- The Google connector (Accounts › Google). Classroom permission is asked the first time a Classroom tool runs: a Grant access button appears in the chat. If Google isn't connected, Blaze shows a Connect button; wait for it.
+- The Google connector (Accounts › Google). Classroom permission is asked the first time a Classroom tool runs: a Grant access button appears in the chat. If Google isn't connected, Argus shows a Connect button; wait for it.
 - Tools: `classroom_courses`, `classroom_coursework` (connector tools; turn them on with find_tools "classroom" if they aren't loaded), and `schedule`.
 
 ## 1. Read

@@ -2,10 +2,10 @@
 // selection bar's restyle, swap colour, 3D parts, the brand kit) picks from a full HSV
 // wheel with a brightness slider, an optional opacity slider, a hex field, the system
 // picker, the brand kit and page swatches and the recent colours.
-//   BlazeColor.picker(host, { value, alpha, swatches, onChange, onCommit, size })
-//   BlazeColor.pop(anchor, { value, alpha, onChange, onCommit })   floating wheel
-//   BlazeColor.field({ value, alpha, label, onChange, onCommit })  swatch + hex input
-//   BlazeColor.upgrade(input[type=color])                          wheel for a native input
+//   ArgusColor.picker(host, { value, alpha, swatches, onChange, onCommit, size })
+//   ArgusColor.pop(anchor, { value, alpha, onChange, onCommit })   floating wheel
+//   ArgusColor.field({ value, alpha, label, onChange, onCommit })  swatch + hex input
+//   ArgusColor.upgrade(input[type=color])                          wheel for a native input
 (() => {
   const CU = {
     hex2rgb(h) { h = h.trim().replace("#", ""); if (h.length === 3 || h.length === 4) h = h.split("").map(c => c + c).join(""); if (h.length === 6) h += "ff"; const n = parseInt(h, 16); return { r: (n >>> 24) & 255, g: (n >>> 16) & 255, b: (n >>> 8) & 255, a: (n & 255) / 255 }; },
@@ -17,8 +17,8 @@
     norm(h) { h = (h || "").trim(); if (/^rgba?\(/i.test(h)) return CU.css2hex(h); return h.startsWith("#") ? h : "#" + h; },
     solid(h) { return CU.rgb2hex({ ...CU.hex2rgb(CU.norm(h)), a: 1 }); },
   };
-  const RECENT = (() => { try { return JSON.parse(localStorage.getItem("blaze.recentColors") || "[]").slice(0, 9); } catch (e) { return []; } })();
-  const saveRecent = () => { try { localStorage.setItem("blaze.recentColors", JSON.stringify(RECENT)); } catch (e) {} };
+  const RECENT = (() => { try { return JSON.parse(localStorage.getItem("argus.recentColors") || "[]").slice(0, 9); } catch (e) { return []; } })();
+  const saveRecent = () => { try { localStorage.setItem("argus.recentColors", JSON.stringify(RECENT)); } catch (e) {} };
   let palette = null, paletteAt = 0;
   async function getPalette() {
     if (palette && Date.now() - paletteAt < 4000) return palette;
@@ -150,5 +150,5 @@
   }
   function upgradeAll(root) { (root || document).querySelectorAll('input[type="color"]:not(.cw-native)').forEach(i => { if (!i.closest(".cw")) upgrade(i); }); }
 
-  window.BlazeColor = { picker, pop, field, upgrade, upgradeAll, close: closePop, util: CU, palette: getPalette };
+  window.ArgusColor = { picker, pop, field, upgrade, upgradeAll, close: closePop, util: CU, palette: getPalette };
 })();

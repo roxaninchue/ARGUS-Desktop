@@ -1,4 +1,4 @@
-// Accounts: one screen for everything Blaze can sign in to, with square tabs
+// Accounts: one screen for everything Argus can sign in to, with square tabs
 // All / Connections / Logins / API Keys. Connections sign in through the browser
 // (OAuth or a device code) plus your MCP servers; Logins take a token; API Keys are
 // the model providers. Sign-ins, tokens and keys live in the OS keychain.
@@ -24,7 +24,7 @@ function connectorRow(c, redraw, opts = {}) {
   const st = c.status;
   let stat = "";
   if (st === "connected" && c.enabled) stat = acctStatus("Connected", "", c.account ? "Connected as " + c.account : "Connected");
-  else if (st === "connected") stat = acctStatus("Off", "off", "Connected, but off for Blaze");
+  else if (st === "connected") stat = acctStatus("Off", "off", ("Connected, but off for " + BrandName.NAME));
   else if (st === "expired") stat = acctStatus("Expired", "ink");
   else if (st === "connecting") stat = acctStatus("Waiting", "warn", "Finish signing in in your browser");
   else if (c.one_click) stat = acctStatus("One click", "", "Connect signs you in through the browser. No keys needed.");
@@ -103,14 +103,14 @@ async function drawAccounts(body, redraw) {
   if (t === "all" || t === "logins") {
     list.append(acctSection("Logins", logins.length));
     const b = box(); logins.forEach(c => b.append(connectorRow(c, redraw)));
-    if (t === "logins") list.append(h("div", "anote", "Logins take a token or integration secret you make on the service's site. Blaze checks it, then keeps it in your system keychain."));
+    if (t === "logins") list.append(h("div", "anote", ("Logins take a token or integration secret you make on the service's site. " + BrandName.NAME + " checks it, then keeps it in your system keychain.")));
   }
   if (t === "all" || t === "keys") {
     list.append(acctSection("API keys", provs.filter(p => p.ready).length + " of " + provs.length));
     const b = box(); provs.forEach(p => b.append(keyRow(p, redraw)));
-    if (t === "keys") list.append(h("div", "anote", "Model providers. A second key for the same service joins its key ring: when one runs out of quota, Blaze carries on with the next."));
+    if (t === "keys") list.append(h("div", "anote", ("Model providers. A second key for the same service joins its key ring: when one runs out of quota, " + BrandName.NAME + " carries on with the next.")));
   }
-  list.append(h("div", "anote", `Sign-ins come back to <span class="mono">${esc(CV.loopback || "127.0.0.1")}</span>. Tokens and keys stay in your system keychain, never in a file. One-click Connect signs in through Blaze's sign-in service, which never keeps your tokens.`));
+  list.append(h("div", "anote", `Sign-ins come back to <span class="mono">${esc(CV.loopback || "127.0.0.1")}</span>. Tokens and keys stay in your system keychain, never in a file. One-click Connect signs in through ${BrandName.NAME}'s sign-in service, which never keeps your tokens.`));
   body.innerHTML = ""; body.append(list);
 }
 
@@ -128,7 +128,7 @@ function acctTabs(onPick) {
 function accountsView(el, tabArg) {
   if (tabArg && ATABS.some(t => t[0] === tabArg)) acctTab = tabArg;
   const pg = h("div", "page acctpage"); const col = h("div", "col"); pg.append(col); el.append(pg);
-  col.append(h("div", "phead", `<div class="ph"><div class="label acc">Accounts</div><h1>Accounts</h1><p class="lead">What Blaze can use for you: your apps, logins, MCP servers and model keys.</p></div>`));
+  col.append(h("div", "phead", `<div class="ph"><div class="label acc">Accounts</div><h1>Accounts</h1><p class="lead">What ${BrandName.NAME} can use for you: your apps, logins, MCP servers and model keys.</p></div>`));
   const body = h("div");
   const redraw = async () => { if (view === "accounts") await drawAccounts(body, redraw); };
   col.append(acctTabs(redraw), body);

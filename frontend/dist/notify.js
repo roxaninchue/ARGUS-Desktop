@@ -5,7 +5,7 @@ IC.bell = IC.bell || '<path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3zM6.5 14h3"/>';
 IC.eye = IC.eye || '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><rect x="6.5" y="6.5" width="3" height="3"/>';
 
 // ---------- privacy indicator ----------
-// Shown whenever Blaze reads the screen (text or pixels), for at least a moment so a
+// Shown whenever Argus reads the screen (text or pixels), for at least a moment so a
 // fast cached read is still visible. "Turn off" switches screen reading off.
 const SCR = { on: false, since: 0, hideT: 0, how: "" };
 function screenIndicator(on, how) {
@@ -66,7 +66,7 @@ on("suggest", e => {
 SECTIONS.splice(Math.max(0, SECTIONS.findIndex(s => s[0] === "appearance")), 0, ["notifications", "Notifications", "bell"]);
 window.SETTINGS_FNS = window.SETTINGS_FNS || {};
 window.SETTINGS_FNS.notifications = async (col, redraw) => {
-  col.append(h("p", "lead", "Blaze tells you when something needs you, and can look at your screen when you ask about what's on it. Everything here stays on this computer."));
+  col.append(h("p", "lead", (BrandName.NAME + " tells you when something needs you, and can look at your screen when you ask about what's on it. Everything here stays on this computer.")));
   col.lastChild.style.marginBottom = "20px";
   const [nv, vv] = await Promise.all([API().NotifyStatus(), API().VisionStatus()]);
   const n = nv || {}, p = { ...(n.prefs || {}) };
@@ -83,7 +83,7 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   const drawStat = v => {
     const ok = !!v.method && !v.last_error;
     st.innerHTML = `<span class="sq ${v.prefs && v.prefs.off ? "off" : ok ? "" : "ink"}"></span><div class="main"><div class="t">${v.prefs && v.prefs.off ? "Off" : esc(v.method || "No way to show notifications was found")}</div>
-      <div class="s">${v.method ? `${v.kind === "native" ? "Built into your system" : "Through a command"}${v.clicks ? " · clicking one opens Blaze" : ""}${v.fallback && v.fallback !== v.method ? ` · scheduled jobs use ${esc(v.fallback)}` : ""} · checked ${esc(v.probed || "")}, cached in <span class="mono">~/.blaze/notify.json</span>` : esc((v.missing || []).join(" · "))}</div>
+      <div class="s">${v.method ? `${v.kind === "native" ? "Built into your system" : "Through a command"}${v.clicks ? (" · clicking one opens " + BrandName.NAME) : ""}${v.fallback && v.fallback !== v.method ? ` · scheduled jobs use ${esc(v.fallback)}` : ""} · checked ${esc(v.probed || "")}, cached in <span class="mono">~/.argus/notify.json</span>` : esc((v.missing || []).join(" · "))}</div>
       ${v.last_error ? `<div class="s bad">Last error: ${esc(v.last_error)}</div>` : ""}</div>`;
     const tb = h("button", "btn line sm", "Send a test"); const out = h("span", "small sub tout");
     tb.onclick = async () => { tb.disabled = true; tb.textContent = "Sending…"; const err = await API().TestNotify(); tb.disabled = false; tb.textContent = "Send a test"; out.innerHTML = err ? `<span class="bad">${esc(err)}</span>` : "Sent. Didn't see it? Check your system's notification settings."; };
@@ -93,15 +93,15 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   det.onclick = async () => { det.textContent = "Detecting…"; const v = await API().ProbeNotify(); Object.assign(n, v || {}); det.innerHTML = `${icon("retry", "i sm")}Detect again`; drawStat(n); };
   const bx1 = h("div", "box pad formgrid");
   bx1.append(
-    tg(!p.off, "Show notifications", "Only for things that matter: a finished task while Blaze is hidden, a failed job, a reminder you asked for.", v => { p.off = !v; save().then(() => drawStat(n)); }),
-    tg(!p.no_tasks, "When a chat or background job finishes", "Only when Blaze's window is hidden and the work took a while.", v => { p.no_tasks = !v; save(); }),
+    tg(!p.off, "Show notifications", ("Only for things that matter: a finished task while " + BrandName.NAME + " is hidden, a failed job, a reminder you asked for."), v => { p.off = !v; save().then(() => drawStat(n)); }),
+    tg(!p.no_tasks, "When a chat or background job finishes", ("Only when " + BrandName.NAME + "'s window is hidden and the work took a while."), v => { p.no_tasks = !v; save(); }),
     tg(!p.no_jobs, "When a scheduled job runs", "Failures always show; a job that worked waits out quiet hours.", v => { p.no_jobs = !v; save(); }),
   );
   g1.append(st, bx1);
 
   // 02 proactive suggestions
   const ck = h("button", "btn ghost xs", "Check now");
-  const g2 = group("Proactive suggestions", "Off by default. When on, Blaze glances at the front window now and then and speaks up only when it can genuinely help: an error, a failing build, a confusing form. Most checks end in silence.", ck);
+  const g2 = group("Proactive suggestions", ("Off by default. When on, " + BrandName.NAME + " glances at the front window now and then and speaks up only when it can genuinely help: an error, a failing build, a confusing form. Most checks end in silence."), ck);
   const bx2 = h("div", "box pad formgrid");
   const ws = h("div", "nstat slim");
   const drawWatch = s => { ws.innerHTML = `<span class="sq ${p.proactive && !p.off ? "" : "off"}"></span><div class="main"><div class="s">${esc(s || (p.proactive ? "Waiting for the next check" : "Off"))}</div></div>`; };
@@ -133,12 +133,12 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   g2.append(bx2);
 
   // 03 screen vision
-  const g3 = group("Screen vision", "How Blaze reads your screen when you ask about it. Text comes from the accessibility tree; a downscaled screenshot is the fallback. A bar at the top shows whenever the screen is being read.");
+  const g3 = group("Screen vision", ("How " + BrandName.NAME + " reads your screen when you ask about it. Text comes from the accessibility tree; a downscaled screenshot is the fallback. A bar at the top shows whenever the screen is being read."));
   const v = vv || {}; const vp = { ...(v.prefs || {}) }; const caps = v.caps || {};
   const vsave = async () => { const r = await API().SetVisionPrefs(vp); if (S) S.vision = vp; return r; };
   const bx3 = h("div", "box pad formgrid");
   bx3.append(
-    tg(!vp.off, "Let Blaze read my screen", "Only the front window that isn't Blaze, only while you're asking or a suggestion check runs. Password fields are never read.", x => { vp.off = !x; vsave(); }),
+    tg(!vp.off, ("Let " + BrandName.NAME + " read my screen"), ("Only the front window that isn't " + BrandName.NAME + ", only while you're asking or a suggestion check runs. Password fields are never read."), x => { vp.off = !x; vsave(); }),
     tg(!vp.no_pixels, "Allow screenshots", "For windows with little readable text. Downscaled, password fields blurred, never saved to disk. Off: text only.", x => { vp.no_pixels = !x; vsave(); }),
   );
   const mac = v.os === "darwin";
@@ -160,7 +160,7 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   const pvs = h("div", "small sub pvnote");
   const drawPV = pv => {
     pvb.innerHTML = "";
-    pvb.append(tg(!!pv.on, "Private vision", "Pictures never leave this computer. Blaze reads them here (text with the OCR built into your OS, plus size and colours) and sends models only that text. Text, code, errors and UI come through well; photos and visual detail don't.", async x => drawPV(await API().SetPrivateVision(x))), pvs);
+    pvb.append(tg(!!pv.on, "Private vision", ("Pictures never leave this computer. " + BrandName.NAME + " reads them here (text with the OCR built into your OS, plus size and colours) and sends models only that text. Text, code, errors and UI come through well; photos and visual detail don't."), async x => drawPV(await API().SetPrivateVision(x))), pvs);
     pvs.textContent = pv.engine ? `On-device OCR: ${pv.engine} · ${pv.note}` : (pv.note || "No on-device OCR found");
   };
   if (API().PrivateVision) API().PrivateVision().then(drawPV).catch(() => {});
@@ -173,7 +173,7 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   const drawHist = list => {
     hist.innerHTML = "";
     (list || []).slice(0, 12).forEach(e => hist.append(h("div", "r hrow", `<span class="label weak ntime">${esc(fmtWhen(e.at))}</span><div class="main"><div class="t">${esc(e.title)}${e.kind === "suggest" ? ` <span class="pill acc">Suggestion</span>` : ""}${e.error ? ` <span class="pill">Not shown</span>` : ""}</div><div class="s">${esc(e.error || e.body || "")}</div></div><span class="label weak">${esc(e.method || "")}</span>`)));
-    if (!(list || []).length) hist.append(h("div", "empty", "<b>Nothing yet</b>Notifications Blaze sends show up here."));
+    if (!(list || []).length) hist.append(h("div", "empty", ("<b>Nothing yet</b>Notifications " + BrandName.NAME + " sends show up here.")));
   };
   drawHist(n.history);
   clr.onclick = async () => { await API().ClearNotifyHistory(); drawHist([]); };

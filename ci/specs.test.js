@@ -20,7 +20,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
   const dom = new JSDOM(page, {
-    url: "http://blaze.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -97,12 +97,12 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     const users = [...d.querySelectorAll(".msg.user")]; const last = users[users.length - 1];
     ok(sent[sent.length - 1] === "second" && last && !last.classList.contains("queued"), "no queue: a mid-answer message goes straight out");
     w.fire("stopped", { resumable: true }); w.fire("turn", { kind: "user" }); await tick(30);
-    const blz = [...d.querySelectorAll(".msg.blaze")];
+    const blz = [...d.querySelectorAll(".msg.argus")];
     ok(blz.length >= 2 && blz[blz.length - 1].compareDocumentPosition(last) & 2, "no queue: the interrupting message gets its own answer right after it");
     w.fire("done", { route: "x" }); await tick(20);
     A.SendWith = sw;
     const g = w.agentsGroup(() => {}); d.body.append(g);
-    ok(!g.querySelector("#leadWorks") && /only when you ask/.test(g.textContent), "no lead mode: Blaze does tasks itself, specialists only on request");
+    ok(!g.querySelector("#leadWorks") && /only when you ask/.test(g.textContent), "no lead mode: Argus does tasks itself, specialists only on request");
     g.remove();
   }
 
@@ -134,15 +134,15 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     w.eval("selectOn = true; drawStage()"); await tick(40);
     const fr = d.querySelector("#dstage .pframe"), sent = [];
     if (fr && fr.contentWindow) fr.contentWindow.postMessage = m => sent.push(m);
-    w.postMessage({ blaze: "selected", items: [{ selector: "section.hero > h1", tag: "h1", text: "Warm light", html: "<h1>Warm light</h1>", leaf: true, target: { tag: "h1", classes: [], text: "Warm light", index: 0 }, box: { x: 4, y: -2, w: 640, h: 72 }, styles: { color: "rgb(27, 27, 27)", background: "rgba(0, 0, 0, 0)", fontSize: "54px", padding: "0px", borderRadius: "0px" } }] }, "*");
+    w.postMessage({ argus: "selected", items: [{ selector: "section.hero > h1", tag: "h1", text: "Warm light", html: "<h1>Warm light</h1>", leaf: true, target: { tag: "h1", classes: [], text: "Warm light", index: 0 }, box: { x: 4, y: -2, w: 640, h: 72 }, styles: { color: "rgb(27, 27, 27)", background: "rgba(0, 0, 0, 0)", fontSize: "54px", padding: "0px", borderRadius: "0px" } }] }, "*");
     await tick(60);
     const insp = d.querySelector(".dpane.p-inspect");
     ok(insp && insp.classList.contains("on"), "studio: picking an element opens Inspect");
     const fx = insp && insp.querySelector("input[data-k=x]"), fw = insp && insp.querySelector("input[data-k=w]");
     ok(fx && fx.value === "4" && fw && fw.value === "640", "studio: Inspect shows the element's position and size");
     if (fw) { fw.value = "520"; fw.dispatchEvent(new w.Event("change")); }
-    ok(sent.some(m => m && m.blaze === "setbox" && m.box && m.box.w === 520), "studio: typing a width sends it to the preview to apply and write back");
-    w.postMessage({ blaze: "box", box: { x: 30, y: -2, w: 520, h: 72 } }, "*"); await tick(20);
+    ok(sent.some(m => m && m.argus === "setbox" && m.box && m.box.w === 520), "studio: typing a width sends it to the preview to apply and write back");
+    w.postMessage({ argus: "box", box: { x: 30, y: -2, w: 520, h: 72 } }, "*"); await tick(20);
     ok(fx && fx.value === "30", "studio: dragging in the preview updates the fields live");
     const fields = insp ? [...insp.querySelectorAll(".cwf")] : [];
     ok(fields.length === 2 && fields[0].querySelector(".cwf-hex").value === "#1B1B1B", "studio: Text and Fill colour fields with hex (" + (fields[0] && fields[0].querySelector(".cwf-hex").value) + ")");
@@ -160,7 +160,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     if (pop) { const ph = pop.querySelector(".cw-hex"); ph.value = "#2F6F5E80"; ph.dispatchEvent(new w.Event("input")); ph.dispatchEvent(new w.Event("blur")); }
     await tick(30);
     ok(hx && hx.value === "#2F6F5E80", "colour wheel: 8-digit hex keeps its opacity");
-    w.BlazeColor.close();
+    w.ArgusColor.close();
     // Native colour inputs elsewhere in Design get the wheel too.
     const ci = d.createElement("input"); ci.type = "color"; ci.value = "#e8743b"; d.querySelector(".design").append(ci); await tick(80);
     ok(ci.classList.contains("cw-native") && ci.nextElementSibling && ci.nextElementSibling.classList.contains("cwup"), "colour wheel: plain colour inputs in Design are upgraded");

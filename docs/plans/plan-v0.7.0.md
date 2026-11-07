@@ -11,10 +11,10 @@
   Assets are referenced by relative path from the body.
 - **Seeding** (`internal/skillpack.Seed`, run on start): the skills folder stays the source of
   truth (shared with the CLI and the Android app) and the SQLite skills index follows it. State
-  lives in `~/.blaze/skills/.bundled.json` so every app sharing the folder agrees:
+  lives in `~/.argus/skills/.bundled.json` so every app sharing the folder agrees:
   - missing and never seeded → written;
-  - on disk and byte-identical (after CRLF→LF) to what Blaze last wrote, pack version ≥ recorded → upgraded;
-  - on disk but changed (by the user or by Blaze's `write_skill`) → kept, shown as *Edited*, with
+  - on disk and byte-identical (after CRLF→LF) to what Argus last wrote, pack version ≥ recorded → upgraded;
+  - on disk but changed (by the user or by Argus's `write_skill`) → kept, shown as *Edited*, with
     *Update* when the pack has a newer version (Reset takes it);
   - seeded before and now gone → recorded as deleted, never re-seeded (Restore brings it back);
   - a user's own skill with a bundled name → theirs wins;
@@ -24,7 +24,7 @@
 - **Settings › Skills** (`frontend/dist/learn.js`): filter, state badge (Bundled · vN / Edited / Yours /
   Removed), tags, View (SKILL.md preview), Reset, Delete, Restore, on/off switch.
 - 19 skills: web-design-teamofkeys (+ tokens.css, starter.html; studied from teamofkeys.com's CSS
-  and JS), web-design-blaze-classic (+ tokens.css, starter.html; from blazeinchue.netlify.app),
+  and JS), web-design-argus-classic (+ tokens.css, starter.html; from blazeinchue.netlify.app),
   landing-page-builder (+ template.html), slide-deck (+ deck.html), document-writing,
   deep-research, code-review, debugging, git-pr-workflow, writing-tests, refactoring,
   data-analysis, shell-sysadmin, email-drafting, planning-task-breakdown, image-assets, web-audit,
@@ -50,7 +50,7 @@
 - **UI**: every memory/skill change emits a `learned` event: a square mark under the answer
   (click → Memory or Settings › Skills) and a toast for skills, automatic saves or when the chat
   isn't visible. **Settings › Behaviour › Learning**: "Learn automatically" (default on) and "Show
-  what Blaze learns" (default on), stored in `desktop.json` `learn: {off, no_marks}`.
+  what Argus learns" (default on), stored in `desktop.json` `learn: {off, no_marks}`.
 
 ## Tests
 

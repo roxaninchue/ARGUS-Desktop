@@ -1,12 +1,12 @@
-// v0.19 Blaze Video (ported from Blaze Mobile's VideoActivity / VideoUi). Library: the user's
-// Videos folder and Blaze downloads, with Continue watching (resume position), series grouped
+// v0.19 Argus Video (ported from Argus Mobile's VideoActivity / VideoUi). Library: the user's
+// Videos folder and Argus downloads, with Continue watching (resume position), series grouped
 // from titles (S01E02, 1x02, Episode 3), the Store and downloads. Player: speed, subtitles
 // (files next to the video, saved tracks, YouTube captions, load a .srt/.vtt, AI translation),
 // Skip intro (learned per series from the first jump past it), Up next countdown with autoplay,
 // AI recap of what happened so far, picture-in-picture and full screen. The agent drives it
 // through video_ops ("media:cmd" video / subs / subs_off).
-const BlazeVideo = (() => {
-  const L = window.BlazeMediaLogic, M = () => window.BlazeMusic;
+const ArgusVideo = (() => {
+  const L = window.ArgusMediaLogic, M = () => window.ArgusMusic;
   const mi = (n, c) => M().mi(n, c);
   const VI = {
     back10: '<path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M4.5 2v2.5H7"/><text x="8" y="10" font-size="4.6" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif">10</text>',
@@ -35,7 +35,7 @@ const BlazeVideo = (() => {
     if (V.track && V.el && root.contains(V.el)) return; // never rebuild under a playing video
     root.innerHTML = `
       <div class="mzhead">
-        <div class="mzh-t"><span class="label acc">Blaze Video</span><h1>${tab === "store" ? "Find videos" : tab === "downloads" ? "Downloads" : "Your videos"}</h1></div>
+        <div class="mzh-t"><span class="label acc">${BrandName.NAME} Video</span><h1>${tab === "store" ? "Find videos" : tab === "downloads" ? "Downloads" : "Your videos"}</h1></div>
         <div class="seg mzpill">${[["library", "Library"], ["store", "Store"], ["downloads", "Downloads"]].map(([id, n]) => `<button data-t="${id}" class="${tab === id ? "on" : ""}">${n}</button>`).join("")}</div>
         <span class="grow"></span><button class="btn ghost sm mzswitch">${mi("note", "i sm")}Music</button>
       </div>
@@ -43,8 +43,8 @@ const BlazeVideo = (() => {
     $$(".mzpill button", root).forEach(b => b.onclick = () => { tab = b.dataset.t; paint(); });
     $(".mzswitch", root).onclick = () => show("music");
     const main = $(".mzmain", root);
-    if (tab === "store") BlazeMediaStore.view(main, "video", { play: playStream });
-    else if (tab === "downloads") BlazeMediaStore.downloads(main, "video");
+    if (tab === "store") ArgusMediaStore.view(main, "video", { play: playStream });
+    else if (tab === "downloads") ArgusMediaStore.downloads(main, "video");
     else library(main);
   }
   function library(main) {
@@ -55,7 +55,7 @@ const BlazeVideo = (() => {
     const draw = () => {
       box.innerHTML = "";
       if (!vids.length) {
-        box.append(h("div", "mzempty big", `<span class="mzemblem"><blaze-emblem size="44" ${lib().scanning ? "live" : ""}></blaze-emblem></span><b>${lib().scanning ? "Looking through your videos\u2026" : "No videos yet"}</b>Videos in your Videos folder show up here, with subtitles and where you left off. Find more in the Store.`));
+        box.append(h("div", "mzempty big", `<span class="mzemblem"><argus-emblem size="44" ${lib().scanning ? "live" : ""}></argus-emblem></span><b>${lib().scanning ? "Looking through your videos\u2026" : "No videos yet"}</b>Videos in your Videos folder show up here, with subtitles and where you left off. Find more in the Store.`));
         const a = h("div", "mzacts center", `<button class="btn accent sm">${mi("search", "i sm")}Open the Store</button>`); $("button", a).onclick = () => { tab = "store"; paint(); }; box.append(a);
         return;
       }
@@ -101,7 +101,7 @@ const BlazeVideo = (() => {
   }
   function del(v) {
     const own = v.src !== "download";
-    M().dialog(`Delete \u201c${v.t.slice(0, 40)}\u201d?`, own ? "It's in your own folder. Blaze removes the file from this PC." : "It's removed from this PC.", [["Cancel", () => {}, "ghost"], ["Delete", () => { if (V.track && V.track.k === v.k) close(); API().MediaDelete(v.k, own).then(e => e && M().toast(e)); }, "accent warn"]]);
+    M().dialog(`Delete \u201c${v.t.slice(0, 40)}\u201d?`, own ? ("It's in your own folder. " + BrandName.NAME + " removes the file from this PC.") : "It's removed from this PC.", [["Cancel", () => {}, "ghost"], ["Delete", () => { if (V.track && V.track.k === v.k) close(); API().MediaDelete(v.k, own).then(e => e && M().toast(e)); }, "accent warn"]]);
   }
 
   // ---------------------------------------------------------------- the player
@@ -253,7 +253,7 @@ const BlazeVideo = (() => {
   }
   function session(v) {
     const ms = navigator.mediaSession; if (!ms) return;
-    try { ms.metadata = new MediaMetadata({ title: v.t, artist: v.a || "Blaze Video", artwork: [] }); ms.setActionHandler("play", toggle); ms.setActionHandler("pause", toggle); } catch (e) {}
+    try { ms.metadata = new MediaMetadata({ title: v.t, artist: v.a || (BrandName.NAME + " Video"), artwork: [] }); ms.setActionHandler("play", toggle); ms.setActionHandler("pause", toggle); } catch (e) {}
   }
 
   // ---------------------------------------------------------------- subtitles
@@ -316,7 +316,7 @@ const BlazeVideo = (() => {
   async function recap() {
     const v = V.track, el = V.el; if (!v || !el) return;
     const box = el.closest(".mzvplayer"), card = $(".mzv-recap", box);
-    card.hidden = false; card.innerHTML = `<div class="label">Recap</div><div class="mzsmall"><blaze-emblem size="18" live></blaze-emblem> Reading what's been said so far\u2026</div>`;
+    card.hidden = false; card.innerHTML = `<div class="label">Recap</div><div class="mzsmall"><argus-emblem size="18" live></argus-emblem> Reading what's been said so far\u2026</div>`;
     const text = await API().MediaRecap(v.k, Math.round(el.currentTime * 1000), V.subOn);
     if (!card.isConnected) return;
     card.innerHTML = `<div class="mzv-rh"><span class="label">Recap so far</span><span class="grow"></span><button class="mzround ghost sm" aria-label="Close recap">${mi("x", "i sm")}</button></div><div class="body">${MD && MD.render ? MD.render(text) : esc(text)}</div>`;
@@ -351,13 +351,13 @@ const BlazeVideo = (() => {
       const s = V.subs.find(x => x.id === c.value); if (s) subOn(s);
     } else if (c.op === "subs_off") subOn(null);
   }
-  window.addEventListener("blazemedia:library", () => { if (view === "video" && !V.track) paint(); });
+  window.addEventListener("argusmedia:library", () => { if (view === "video" && !V.track) paint(); });
   const vw = document.getElementById("view");
   if (vw) new MutationObserver(() => { if (V.el && !V.el.isConnected) { save(true); V.el = null; V.track = null; } }).observe(vw, { childList: true });
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.video = (el, arg) => videoView(el, arg);
-  if (window.BlazeApps) BlazeApps.register({ id: "video", name: "Video", icon: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="m6.5 6 3.5 2-3.5 2z"/>', desc: "Your videos, series and subtitles", open: () => show("video") });
+  if (window.ArgusApps) ArgusApps.register({ id: "video", name: "Video", icon: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="m6.5 6 3.5 2-3.5 2z"/>', desc: "Your videos, series and subtitles", open: () => show("video") });
   return { cmd, play, pause: () => V.el && V.el.pause(), active: () => !!(V.el && V.el.isConnected && !V.el.paused), paint };
 })();
-window.BlazeVideo = BlazeVideo;
+window.ArgusVideo = ArgusVideo;

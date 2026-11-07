@@ -1,4 +1,4 @@
-// v0.19 one infinite chat (Blaze Mobile's Chat): no chats sidebar. The Chat tab is the one main
+// v0.19 one infinite chat (Argus Mobile's Chat): no chats sidebar. The Chat tab is the one main
 // conversation. It opens on its last turns (OpenMainPage); older turns page in as you scroll up
 // (MainHistory), then the chats from before one mind, newest first (read-only, ReadArchived), so nothing
 // saved is lost. Search finds any message (SearchHistory) and jumps to it. Projects keep their own chats
@@ -13,7 +13,7 @@ const OneChat = (() => {
     msgs.forEach(m => { if (m.role === "tool") { const r = /agent "([^"]+)"/.exec(m.content || ""); if (r) out.add(r[1]); } });
     return out;
   };
-  const ctxSep = () => h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">Blaze looks older things up from memory</span>`);
+  const ctxSep = () => h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">${BrandName.NAME} looks older things up from memory</span>`);
 
   // Renders messages with the chat's own renderer (loadConv) into a detached column; returns its nodes.
   function render(msgs, agents, start, ctxFrom) {
@@ -41,7 +41,7 @@ const OneChat = (() => {
     else if (bar !== col.firstElementChild) col.prepend(bar);
     const end = st.mainDone && st.arch && st.archAt >= st.arch.length;
     if (end) {
-      bar.innerHTML = `<span class="label weak">${st.arch.length ? "The beginning of your chats with Blaze" : "The beginning of your conversation"}</span>`;
+      bar.innerHTML = `<span class="label weak">${st.arch.length ? ("The beginning of your chats with " + BrandName.NAME) : "The beginning of your conversation"}</span>`;
       bar.classList.add("end");
     } else {
       bar.classList.remove("end");
@@ -124,7 +124,7 @@ const OneChat = (() => {
     topBar();
     if (pg.running) {
       const hr = $(".hero", col); if (hr) hr.remove();
-      current = blazeMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…");
+      current = argusMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…");
     }
     show(tab === "design" ? "design" : "work");
     scrollDown(true);
@@ -157,7 +157,7 @@ const OneChat = (() => {
   // Launch: Home on first run, then the tab the user last left (Home or Chat); the Chat tab is always
   // the one conversation, so a project the backend reopened is left.
   async function boot() {
-    const last = window.Shell ? Shell.launch : localStorage.getItem("blaze-shell-mode");
+    const last = window.Shell ? Shell.launch : localStorage.getItem("argus-shell-mode");
     if (S && S.project) {
       const p = await API().OpenProject(""); S.project = null;
       if (p && p.folder) { S.prefs.folder = p.folder; setFolder(p.folder); }
@@ -196,26 +196,26 @@ const OneChat = (() => {
       };
       rows.append(r);
     });
-    if (!list.length) rows.append(h("div", "empty", "<b>No projects yet</b>A project is a folder Blaze works in, with its own chats and instructions."));
+    if (!list.length) rows.append(h("div", "empty", ("<b>No projects yet</b>A project is a folder " + BrandName.NAME + " works in, with its own chats and instructions.")));
     g.append(rows); col.append(g);
   }
 
   // Search every message: the one conversation, then earlier chats.
   function historyView(el, q) {
-    const { col } = page(el, "Search", "Search your conversation", "Every message in Chat and in your earlier chats. Blaze remembers all of it either way.");
+    const { col } = page(el, "Search", "Search your conversation", ("Every message in Chat and in your earlier chats. " + BrandName.NAME + " remembers all of it either way."));
     const inp = h("input", "field hsearch"); inp.placeholder = "Search messages…"; inp.value = q || "";
     const out = h("div", "rows hresults");
     col.append(inp, out);
     let t = 0;
     const run = async () => {
       const v = inp.value.trim(); out.innerHTML = "";
-      if (!v) { out.append(h("div", "empty", "<b>Type to search</b>Words from anything you or Blaze said.")); return; }
+      if (!v) { out.append(h("div", "empty", ("<b>Type to search</b>Words from anything you or " + BrandName.NAME + " said."))); return; }
       const hits = (API().SearchHistory ? await API().SearchHistory(v) : []) || [];
       if (inp.value.trim() !== v) return;
       out.innerHTML = "";
       if (!hits.length) { out.append(h("div", "empty", `<b>Nothing found</b>No message has “${esc(v)}”.`)); return; }
       hits.forEach(x => {
-        const r = h("div", "r click", `<span class="n">${x.role === "user" ? "You" : "Blaze"}</span><div class="main"><div class="t">${esc(x.snippet)}</div><div class="d">${esc(x.conv === "main" ? "Chat" : "Earlier chat · " + (x.title || "") + (x.when ? " · " + x.when : ""))}</div></div><span class="label weak">${x.conv === "main" ? "Jump" : "Open"}</span>`);
+        const r = h("div", "r click", `<span class="n">${x.role === "user" ? "You" : BrandName.NAME}</span><div class="main"><div class="t">${esc(x.snippet)}</div><div class="d">${esc(x.conv === "main" ? "Chat" : "Earlier chat · " + (x.title || "") + (x.when ? " · " + x.when : ""))}</div></div><span class="label weak">${x.conv === "main" ? "Jump" : "Open"}</span>`);
         r.onclick = () => x.conv === "main" ? jumpTo(x.index) : show("archive", x.conv);
         out.append(r);
       });

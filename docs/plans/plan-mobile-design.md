@@ -1,6 +1,6 @@
 # v0.17.1: the mobile design on the desktop
 
-Source: Blaze-agent (Android) v0.24.0 messaging chat, v0.24.1 pill composer, v0.24.5 mascot, v0.24.8 no square UI, v0.24.9 rich replies, v0.25.2 solid Blaze blue. Patch-only bump (repo rule).
+Source: Blaze-agent (Android) v0.24.0 messaging chat, v0.24.1 pill composer, v0.24.5 mascot, v0.24.8 no square UI, v0.24.9 rich replies, v0.25.2 solid Argus blue. Patch-only bump (repo rule).
 
 ## Mapping
 | Android | Desktop |
@@ -18,4 +18,4 @@ Source: Blaze-agent (Android) v0.24.0 messaging chat, v0.24.1 pill composer, v0.
 Chat history in the sidebar, Archive, Search over chats, the model chip/route line, `?` shortcuts, Plan / Autopilot modes, Design / Studio. Only restyled.
 
 ## Left out
-Kroki (graphviz/dot/plantuml/d2 needs deflate encoding), the deck's card-flip 3D animation (a slide/tilt transition instead), per-message timestamps for chats saved before this version (messages don't store a time; only live ones show it), the BlazeRouter dashboard page itself (its own iframe page in `internal/router/web`).
+Kroki (graphviz/dot/plantuml/d2 needs deflate encoding), the deck's card-flip 3D animation (a slide/tilt transition instead), per-message timestamps for chats saved before this version (messages don't store a time; only live ones show it), the ArgusRouter dashboard page itself (its own iframe page in `internal/router/web`).

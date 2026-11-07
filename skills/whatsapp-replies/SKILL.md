@@ -1,17 +1,17 @@
 ---
 name: whatsapp-replies
-description: Draft WhatsApp replies to customers and leads on the desktop - order status, delivery questions, prices, complaints, follow-ups - in the store's voice, then send them through the paired Android phone over Blaze Link only after the seller approves each message. Use for "reply to this customer", "answer my WhatsApp messages", "follow up with buyers".
-tags: [whatsapp, customer-service, messages, ecommerce, blaze-link, approval]
+description: Draft WhatsApp replies to customers and leads on the desktop - order status, delivery questions, prices, complaints, follow-ups - in the store's voice, then send them through the paired Android phone over Argus Link only after the seller approves each message. Use for "reply to this customer", "answer my WhatsApp messages", "follow up with buyers".
+tags: [whatsapp, customer-service, messages, ecommerce, argus-link, approval]
 version: 1
 ---
 
 # WhatsApp replies (draft here, send from the phone)
 
-Blaze drafts on the PC; the paired phone sends. Every single send needs the seller's explicit yes.
+Argus drafts on the PC; the paired phone sends. Every single send needs the seller's explicit yes.
 
 ## 0. Needs
-- Blaze Link: a phone paired in the Phone view (`/phone`). Without it, still draft the replies and show them to copy.
-- `phone_ask` asks the PC user for approval before any send (it can't be skipped, even in Autopilot) and Blaze Android asks again on the phone.
+- Argus Link: a phone paired in the Phone view (`/phone`). Without it, still draft the replies and show them to copy.
+- `phone_ask` asks the PC user for approval before any send (it can't be skipped, even in Autopilot) and Argus Android asks again on the phone.
 
 ## 1. Get the conversation
 - If the seller pastes messages or a screenshot, use those. With a paired phone, ask it to read them: `phone_ask` "Read my latest unread WhatsApp messages from customers (names and text only)". Reading doesn't send anything.

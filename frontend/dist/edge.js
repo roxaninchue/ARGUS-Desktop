@@ -1,4 +1,4 @@
-// v0.18.1 EdgeParticles, ported from Blaze Mobile (BlazeGlass.kt EdgePath + EdgeParticles): ~40 round dots drifting
+// v0.18.1 EdgeParticles, ported from Argus Mobile (BlazeGlass.kt EdgePath + EdgeParticles): ~40 round dots drifting
 // along the window's edge (every 3rd the other way, a sin wobble), faint links between neighbours closer than 60 px,
 // ~24 fps. Shown only while a run is active (thinking, streaming, tools) and fading in/out over 320 ms. Zero frames
 // when idle, when the window is hidden, or under reduced motion. The canvas sits behind the app (z-index -1 in the
@@ -29,7 +29,7 @@
   Object.assign(cv.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", pointerEvents: "none", zIndex: "-1", opacity: "0", display: "none" });
   document.body.prepend(cv);
 
-  const motion = () => !!(window.BlazeMotion ? window.BlazeMotion.enabled : !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const motion = () => !!(window.ArgusMotion ? window.ArgusMotion.enabled : !matchMedia("(prefers-reduced-motion: reduce)").matches);
   const FADE = 320, FPS_MS = 1000 / 24;
   let active = false, vis = 0, raf = 0, last = 0, lastTs = 0, time = 0, frozen = false;
 
@@ -117,7 +117,7 @@
     setBusy = function (b) { orig.apply(this, arguments); set(!!b); };
   }
   document.addEventListener("visibilitychange", () => document.hidden ? stopNow() : kick());
-  window.addEventListener("blazemotion", () => motion() ? kick() : stopNow());
+  window.addEventListener("argusmotion", () => motion() ? kick() : stopNow());
   window.addEventListener("resize", () => { if (raf) draw(); });
 
   window.EdgeParticles = {

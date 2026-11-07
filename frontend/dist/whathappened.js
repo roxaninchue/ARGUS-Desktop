@@ -1,5 +1,5 @@
 // "What happened" under each reply (v0.19.7): the turn id that matches the gateway's logs, time to
-// first word, each step's model and service, every Blaze Cloud attempt (retries, hedges, errors),
+// first word, each step's model and service, every Argus Cloud attempt (retries, hedges, errors),
 // and the tools with their timings. Closed by default; for working out why a reply was odd.
 (() => {
   const ms = v => v == null ? "" : v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(2)} s`;
@@ -11,8 +11,8 @@
     const P = window.PRIVACY; if (!P || P.dev()) return t;
     const s = x => P.scrub(x || "");
     return Object.assign({}, t, { error: s(t.error),
-      steps: (t.steps || []).map(x => Object.assign({}, x, { route: P.route(x.route || "Blaze"), provider: "", model: "", error: s(x.error), note: P.note(x.note) })),
-      attempts: (t.attempts || []).map(x => Object.assign({}, x, { provider: "Blaze Cloud", model: "", error: s(x.error), server_timing: s(x.server_timing), lane: s(x.lane) })) });
+      steps: (t.steps || []).map(x => Object.assign({}, x, { route: P.route(x.route || BrandName.NAME), provider: "", model: "", error: s(x.error), note: P.note(x.note) })),
+      attempts: (t.attempts || []).map(x => Object.assign({}, x, { provider: (BrandName.NAME + " Cloud"), model: "", error: s(x.error), server_timing: s(x.server_timing), lane: s(x.lane) })) });
   }
   function body(t) {
     t = clean(t);
@@ -28,7 +28,7 @@
     const steps = (t.steps || []).map(s => `<tr><td>${s.n}</td><td>${e(s.route || s.provider || "")}${s.model && s.model !== s.route ? ` <span class="weak">${e(s.model)}</span>` : ""}</td><td>${s.ttft_ms ? ms(s.ttft_ms) : ""}</td><td>${sec(s.seconds)}</td><td>${s.tokens_in || s.tokens_out ? `${s.tokens_in || 0} → ${s.tokens_out || 0}` : ""}</td><td>${e(s.finish || "")}${s.error ? ` <span class="bad">${e(s.error)}</span>` : ""}${s.note ? ` <span class="weak">${e(s.note)}</span>` : ""}</td></tr>`).join("");
     if (steps) rows.push(`<div class="wh-h">Steps</div><table class="wh-t"><tr><th>#</th><th>Model</th><th>First word</th><th>Took</th><th>Tokens</th><th>Ended</th></tr>${steps}</table>`);
     const att = (t.attempts || []).map((a, i) => `<tr><td>${i + 1}</td><td>${e(a.provider || "")}${a.model ? ` · ${e(a.model)}` : ""}</td><td>${a.status || ""}</td><td>${a.ttfb_ms ? ms(a.ttfb_ms) : ""}</td><td>${sec(a.seconds)}</td><td>${[a.client_ttft_ms ? "first word " + ms(a.client_ttft_ms) : "", a.server_ttft_ms ? "gateway TTFT " + ms(a.server_ttft_ms) : "", a.lane ? a.lane + " lane" : "", a.fast_lane ? "fast lane" : "", a.fallback ? "after a fallback" : "", a.tools_dropped ? "tools dropped" : "", a.hedged ? "hedged" : "", a.replay ? "replayed" : "", a.finish || ""].filter(Boolean).join(", ")}${a.server_timing ? ` <span class="weak mono">${e(a.server_timing)}</span>` : ""}${a.error ? ` <span class="bad">${e(a.error)}</span>` : ""}</td></tr>`).join("");
-    if (att) rows.push(`<div class="wh-h">Blaze Cloud requests</div><table class="wh-t"><tr><th>#</th><th>Provider · model</th><th>Status</th><th>Gateway first byte</th><th>Took</th><th>Notes</th></tr>${att}</table>`);
+    if (att) rows.push(`<div class="wh-h">${BrandName.NAME} Cloud requests</div><table class="wh-t"><tr><th>#</th><th>Provider · model</th><th>Status</th><th>Gateway first byte</th><th>Took</th><th>Notes</th></tr>${att}</table>`);
     const tools = (t.tools || []).map(x => `<tr><td>${x.step}</td><td class="mono">${e(x.name)}</td><td>${sec(x.seconds)}</td><td>${x.blocked ? "blocked" : x.error ? `<span class="bad">${e(x.error)}</span>` : "ok"}</td></tr>`).join("");
     rows.push(tools ? `<div class="wh-h">Tools</div><table class="wh-t"><tr><th>Step</th><th>Tool</th><th>Took</th><th>Result</th></tr>${tools}</table>` : `<div class="wh-h">Tools</div><div class="weak small">None</div>`);
     return rows.join("");

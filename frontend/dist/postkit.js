@@ -1,8 +1,8 @@
 // Post kit (v0.19.11, postkit_app.go + internal/postkit): give a photo or an idea, choose the
-// platforms, and get a full blaze.postkit/1 kit: one hook, 3 hashtags, alt text, a caption per
+// platforms, and get a full argus.postkit/1 kit: one hook, 3 hashtags, alt text, a caption per
 // platform within its limit, and crops for 1:1, 4:5, 9:16 and 16:9. Copy any part, copy all,
 // copy the JSON, or Export (kit JSON, captions and the cropped photos). Open checks a kit made by
-// another Blaze app. Copy-out only: Blaze never posts for you.
+// another Argus app. Copy-out only: Argus never posts for you.
 (() => {
   let OPT = null;
   const st = { photo: null, idea: "", language: "en", platforms: null, kit: null, busy: false, req: 0, note: "", error: "", problems: [] };
@@ -28,7 +28,7 @@
   async function postkitView(el) {
     const o = await opts();
     if (!st.platforms) st.platforms = [...(o.default_platforms || ["instagram", "tiktok", "x"])];
-    const { col, acts } = page(el, "Creators", "Post kit", "Add a photo or type an idea. Blaze writes the hook, 3 hashtags, alt text and a caption for each platform you choose, and frames the photo for every format. You copy it out; Blaze never posts for you.");
+    const { col, acts } = page(el, "Creators", "Post kit", ("Add a photo or type an idea. " + BrandName.NAME + " writes the hook, 3 hashtags, alt text and a caption for each platform you choose, and frames the photo for every format. You copy it out; " + BrandName.NAME + " never posts for you."));
     const openB = h("button", "btn line", "Open a kit");
     openB.onclick = async () => { const r = await API().PostKitOpen(); if (r && (r.kit || r.error)) { take(r); draw(); } };
     acts.append(openB);
@@ -114,7 +114,7 @@
     st.busy = true; st.error = ""; st.note = ""; redraw();
     let r;
     try { r = await API().PostKitMake({ idea: st.idea, photo: st.photo ? st.photo.path : "", language: st.language, platforms: st.platforms }); }
-    catch (e) { r = { error: "Blaze couldn't make the kit right now. Try again in a moment." }; }
+    catch (e) { r = { error: (BrandName.NAME + " couldn't make the kit right now. Try again in a moment.") }; }
     if (id !== st.req) return; // a newer request replaced this one
     st.busy = false;
     take(r || {});
@@ -149,7 +149,7 @@
     g.append(h("div", "gh", `<span class="label">Your kit</span>`));
     $(".gh", g).append(right);
     if (st.note) g.append(h("div", "gd pk-note", esc(st.note)));
-    if (st.problems.length) g.append(h("div", "pk-err pk-problems", "This kit doesn't fully match blaze.postkit/1:<br>" + st.problems.map(esc).join("<br>")));
+    if (st.problems.length) g.append(h("div", "pk-err pk-problems", "This kit doesn't fully match argus.postkit/1:<br>" + st.problems.map(esc).join("<br>")));
     const top = h("div", "box pad pk-top");
     top.append(field("Hook", k.hook, `${(k.hook || "").trim().split(/\s+/).filter(Boolean).length} / 12 words`));
     top.append(field("Hashtags", (k.hashtags || []).join(" ")));
@@ -205,7 +205,7 @@
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.postkit = postkitView;
-  if (window.BlazeViews && !BlazeViews.find("postkit")) BlazeViews.LIST.splice(BlazeViews.LIST.length - 2, 0, { id: "postkit", name: "Post kit", icon: "sparks", desc: "Creators: a photo or an idea becomes captions, hashtags, alt text and crops", open: () => show("postkit") });
+  if (window.ArgusViews && !ArgusViews.find("postkit")) ArgusViews.LIST.splice(ArgusViews.LIST.length - 2, 0, { id: "postkit", name: "Post kit", icon: "sparks", desc: "Creators: a photo or an idea becomes captions, hashtags, alt text and crops", open: () => show("postkit") });
   if (typeof COMMANDS !== "undefined") COMMANDS.push({ name: "postkit", desc: "Post kit: captions, hashtags, alt text and crops from a photo or an idea", run: () => show("postkit") });
   window.PostKit = { state: st, xlen };
 })();

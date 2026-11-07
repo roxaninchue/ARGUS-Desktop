@@ -1,4 +1,4 @@
-// Pinned comments on pages shipped from Blaze Desktop (v0.8.0). Public by design: a
+// Pinned comments on pages shipped from Argus Desktop (v0.8.0). Public by design: a
 // shipped page carries <script src=".../v1/comments.js" data-site="<id>">, anyone with
 // the link can read and add pins, and the desktop app reads them back. One KV key per
 // site (comments:<site>), capped at 200 pins, with a soft per-IP limit on writes.

@@ -1,4 +1,4 @@
-// BlazeRouter in the UI: the top-bar button (icon + status dot), the in-app dashboard
+// ArgusRouter in the UI: the top-bar button (icon + status dot), the in-app dashboard
 // view (show("router", page)), the Settings card that replaced "Models", and the
 // presets at the top of the model popover and /model. The old Models and Providers &
 // keys editors stay reachable behind "Classic editor".
@@ -13,9 +13,9 @@ const Router = (() => {
 
   function paint() {
     const b = $("#routerBtn"); if (!b) return;
-    b.style.display = RV && RV.enabled ? "" : "none"; // v0.19.1: Blaze Cloud answers; the router is opt-in
+    b.style.display = RV && RV.enabled ? "" : "none"; // v0.19.1: Argus Cloud answers; the router is opt-in
     b.innerHTML = `${ICON}<span class="bt">Router</span><span class="brdot ${lvl(RV)}"></span>`;
-    b.title = "BlazeRouter · " + note(RV) + (RV && RV.url ? " · " + RV.url : "");
+    b.title = (BrandName.NAME + "Router · ") + note(RV) + (RV && RV.url ? " · " + RV.url : "");
     b.classList.toggle("on", typeof view !== "undefined" && view === "router");
     const dot = $(".brview .brbar .brdot"); if (dot) dot.className = "brdot " + lvl(RV);
     const n = $(".brview .brbar .note"); if (n) n.textContent = note(RV);
@@ -36,9 +36,9 @@ const Router = (() => {
     page = page || "";
     const v = await info();
     const wrap = h("div", "brview");
-    const bar = h("div", "brbar", `<span class="brdot ${lvl(v)}"></span><span class="label">BlazeRouter</span><span class="note"></span>`);
+    const bar = h("div", "brbar", `<span class="brdot ${lvl(v)}"></span><span class="label">${BrandName.NAME}Router</span><span class="note"></span>`);
     $(".note", bar).textContent = note(v);
-    const sw = h("button", "brswitch" + (v && v.enabled ? " on" : "")); sw.title = v && v.enabled ? "Turn BlazeRouter off" : "Turn BlazeRouter on";
+    const sw = h("button", "brswitch" + (v && v.enabled ? " on" : "")); sw.title = v && v.enabled ? ("Turn " + BrandName.NAME + "Router off") : ("Turn " + BrandName.NAME + "Router on");
     sw.onclick = async () => { const err = await API().SetRouterOn(!(RV && RV.enabled)); if (err) toastErr(err); show("router", page); };
     const ob = h("button", "btn ghost xs", `${icon("open", "i sm")}Open in browser`);
     ob.onclick = async () => { const err = await API().OpenRouterDashboard(); if (err) toastErr(err); };
@@ -46,15 +46,15 @@ const Router = (() => {
     wrap.append(bar); el.append(wrap);
     if (v && !v.enabled) { wrap.append(offPanel()); return; }
     const url = await API().RouterDashboardURL(page);
-    if (!url) { wrap.append(offPanel("BlazeRouter couldn't start. " + note(RV))); return; }
-    const f = h("iframe", "brframe"); f.src = url + (url.includes("#") ? "&" : "#") + "theme=" + (document.documentElement.dataset.theme || "light"); f.title = "BlazeRouter dashboard";
+    if (!url) { wrap.append(offPanel((BrandName.NAME + "Router couldn't start. ") + note(RV))); return; }
+    const f = h("iframe", "brframe"); f.src = url + (url.includes("#") ? "&" : "#") + "theme=" + (document.documentElement.dataset.theme || "light"); f.title = (BrandName.NAME + "Router dashboard");
     f.setAttribute("referrerpolicy", "no-referrer");
     wrap.append(f);
     info();
   }
 
   function offPanel(msg) {
-    const o = h("div", "broff", `<div><div class="label acc">BlazeRouter</div><div class="big">${esc(msg || "BlazeRouter is off.")}</div><p>It routes every chat across your free providers, with fallback when one is resting. Your keys stay in Blaze's shared store, so Blaze CLI keeps working.</p></div>`);
+    const o = h("div", "broff", `<div><div class="label acc">${BrandName.NAME}Router</div><div class="big">${esc(msg || (BrandName.NAME + "Router is off."))}</div><p>It routes every chat across your free providers, with fallback when one is resting. Your keys stay in ${BrandName.NAME}'s shared store, so ${BrandName.NAME} CLI keeps working.</p></div>`);
     const b = h("button", "btn accent", "Turn on");
     b.onclick = async () => { const err = await API().SetRouterOn(true); if (err) toastErr(err); show("router"); };
     $("div", o).append(b);
@@ -63,11 +63,11 @@ const Router = (() => {
 
   function toastErr(m) { if (typeof toast === "function") toast(m, "err"); else console.warn(m); }
 
-  // Settings › BlazeRouter (replaces "Models"; "Providers & keys" moved into it).
+  // Settings › ArgusRouter (replaces "Models"; "Providers & keys" moved into it).
   async function settingsCard(col, redraw) {
     const v = await info();
-    col.append(h("p", "lead", "BlazeRouter runs on this computer and routes every chat across your free providers, falling back when one is rate-limited. Add keys, build combos and watch usage on its dashboard."));
-    const c = h("div", "brcard", `<div class="top"><span class="brdot ${lvl(v)}"></span><span class="t">BlazeRouter</span><span class="grow"></span></div><div class="s"></div><div class="kv"></div><div class="acts"></div>`);
+    col.append(h("p", "lead", (BrandName.NAME + "Router runs on this computer and routes every chat across your free providers, falling back when one is rate-limited. Add keys, build combos and watch usage on its dashboard.")));
+    const c = h("div", "brcard", `<div class="top"><span class="brdot ${lvl(v)}"></span><span class="t">${BrandName.NAME}Router</span><span class="grow"></span></div><div class="s"></div><div class="kv"></div><div class="acts"></div>`);
     $(".s", c).textContent = note(v);
     const sw = h("button", "brswitch" + (v && v.enabled ? " on" : "")); sw.title = "On / off";
     sw.onclick = async () => { const err = await API().SetRouterOn(!(RV && RV.enabled)); if (err) toastErr(err); redraw(); };
@@ -76,7 +76,7 @@ const Router = (() => {
     const row = (k, val) => kv.append(h("span", "label", esc(k)), h("span", "mono", esc(val)));
     row("Address", v && v.url ? v.url.replace(/\/$/, "") + "/v1" : "not running");
     row("Model in use", (S && S.model) || "—");
-    row("Blaze uses it", v && v.in_use ? "yes" : "no — pick a BlazeRouter preset in the model menu");
+    row((BrandName.NAME + " uses it"), v && v.in_use ? "yes" : ("no — pick an " + BrandName.NAME + "Router preset in the model menu"));
     if (v && v.key) row("Local key", v.key.slice(0, 6) + "…" + v.key.slice(-4));
     const acts = $(".acts", c);
     const a = (cls, label, fn) => { const b = h("button", "btn " + cls, label); b.onclick = fn; acts.append(b); };
@@ -96,24 +96,24 @@ const Router = (() => {
     }
   }
 
-  // Model popover: BlazeRouter presets first (the curated ones), then "All presets".
+  // Model popover: ArgusRouter presets first (the curated ones), then "All presets".
   async function picks() { try { return await API().RouterPicker() || []; } catch (e) { return []; } }
   function pickerTop(body, close, picks) {
-    if (!RV || !RV.enabled) return; // off: Blaze Cloud and Custom only
+    if (!RV || !RV.enabled) return; // off: Argus Cloud and Custom only
     picks = picks || [];
-    const top = picks.filter(p => p.group === "blazerouter" || p.group === "combo");
+    const top = picks.filter(p => p.group === "argusrouter" || p.group === "combo");
     const more = picks.filter(p => p.group === "preset");
     if (!top.length) return;
-    body.append(h("div", "grp brgrp", "BlazeRouter"));
+    body.append(h("div", "grp brgrp", (BrandName.NAME + "Router")));
     const opt = p => {
-      const b = h("button", "opt brpick" + (p.current ? " sel" : ""), `<span class="on-mark">${p.current ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">${esc(p.name.replace(/^BlazeRouter · /, ""))}</span><span class="od">${esc(p.desc)}</span></span>`);
+      const b = h("button", "opt brpick" + (p.current ? " sel" : ""), `<span class="on-mark">${p.current ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">${esc(p.name.replace(/^ArgusRouter · /, ""))}</span><span class="od">${esc(p.desc)}</span></span>`);
       b.onclick = async () => { const l = await API().SelectModel(p.provider, p.model); setModel(l); close(); info(); };
       return b;
     };
     top.forEach(p => body.append(opt(p)));
     if (more.length) {
       const list = h("div", "models"); list.style.display = "none";
-      const m = h("button", "opt", `<span class="on-mark"></span><span class="col2"><span class="ot">All BlazeRouter presets</span><span class="od">${more.length} more: auto/&lt;category&gt;:&lt;tier&gt; and friends</span></span><span class="chev">${icon("chev", "i sm")}</span>`);
+      const m = h("button", "opt", `<span class="on-mark"></span><span class="col2"><span class="ot">All ${BrandName.NAME}Router presets</span><span class="od">${more.length} more: auto/&lt;category&gt;:&lt;tier&gt; and friends</span></span><span class="chev">${icon("chev", "i sm")}</span>`);
       m.onclick = () => { list.style.display = list.style.display ? "" : "none"; };
       more.forEach(p => list.append(opt(p)));
       body.append(m, list);
@@ -121,7 +121,7 @@ const Router = (() => {
     body.append(h("div", "grp brgrp", "Direct"));
   }
 
-  // /model: BlazeRouter's submenu.
+  // /model: ArgusRouter's submenu.
   async function menuItems() {
     const picks = await API().RouterPicker() || [];
     return picks.filter(p => p.group !== "provider").map(p => ({ name: p.model, desc: (p.current ? "in use · " : "") + p.desc, run: async () => { setModel(await API().SelectModel(p.provider, p.model)); info(); } }));
@@ -132,16 +132,16 @@ const Router = (() => {
   window.SETTINGS_FNS = window.SETTINGS_FNS || {};
   window.SETTINGS_FNS.models = settingsCard;
 
-  // The embedded dashboard follows Blaze's theme, and asks Blaze to open links / save its theme.
+  // The embedded dashboard follows Argus's theme, and asks Argus to open links / save its theme.
   new MutationObserver(() => {
     const f = $(".brview iframe.brframe");
-    if (f && f.contentWindow) f.contentWindow.postMessage({ blazeTheme: document.documentElement.dataset.theme }, "*");
+    if (f && f.contentWindow) f.contentWindow.postMessage({ argusTheme: document.documentElement.dataset.theme }, "*");
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   window.addEventListener("message", e => {
     const f = $(".brview iframe.brframe"), d = e.data;
-    if (!f || e.source !== f.contentWindow || !d || !d.blazeRouter) return;
-    if (d.blazeRouter === "open" && /^https?:\/\//.test(d.url || "")) API().OpenURL(d.url);
-    if (d.blazeRouter === "theme" && (d.theme === "light" || d.theme === "dark") && typeof Theme !== "undefined") Theme.set(d.theme);
+    if (!f || e.source !== f.contentWindow || !d || !d.argusRouter) return;
+    if (d.argusRouter === "open" && /^https?:\/\//.test(d.url || "")) API().OpenURL(d.url);
+    if (d.argusRouter === "theme" && (d.theme === "light" || d.theme === "dark") && typeof Theme !== "undefined") Theme.set(d.theme);
   });
 
   const init = () => {
@@ -151,7 +151,7 @@ const Router = (() => {
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 
-  // addModels: where "Add a model" goes. BlazeRouter's Providers page when it is on, else Settings › Models.
+  // addModels: where "Add a model" goes. ArgusRouter's Providers page when it is on, else Settings › Models.
   function addModels() { if (RV && RV.enabled) show("router", "providers"); else show("settings", "models"); }
 
   return { info, paint, addModels, picks, pickerTop, menuItems, get view() { return RV; } };

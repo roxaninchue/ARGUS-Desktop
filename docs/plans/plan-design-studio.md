@@ -23,7 +23,7 @@ Built:
   arrow nudges (Shift ×10) written once after a pause. Every change is written back to the
   source through `ApplyEdit` and saved as a version.
 - **Inspect tab**: exact X / Y / W / H, Reset position, Text and Fill colours, font size,
-  padding, radius, Edit text, Ask Blaze.
+  padding, radius, Edit text, Ask Argus.
 - **Colour wheel** (`colorwheel.js`): HSV wheel, brightness, opacity, hex (3/4/6/8 digits),
   system picker, brand kit + page swatches, recent colours. Used by Inspect and the Brand
   tab, and every plain colour input in Design (restyle, swap colour, 3D parts) gets it too.
@@ -40,7 +40,7 @@ main-package tests; jsdom: steps 80/80, specs 51/51 (17 new), picker 48/48, hand
 (new), nosquare 6/6, design 35/35. Handles also checked in headless Chromium.
 
 ## Phase 2: 3D and Motion
-- 3D mode: the existing blaze-parts mockups (three-d-design skill) in the studio canvas:
+- 3D mode: the existing argus-parts mockups (three-d-design skill) in the studio canvas:
   orbit/zoom, turntable, wireframe, explode, click a part, Inspect for colour (wheel),
   scale, turn and position, written back to the parts JSON (`ApplyPart`).
 - Motion mode: a timeline drawer for a page's CSS animations / keyframes (tracks, drag to
@@ -50,6 +50,6 @@ main-package tests; jsdom: steps 80/80, specs 51/51 (17 new), picker 48/48, hand
 
 ## Phase 3: Audio and the rest
 - Audio mode: tracks with waveforms, mute/solo, play, real WAV export (Web Audio render
-  from a `blaze-audio` spec the model writes), sound-logo templates.
+  from a `argus-audio` spec the model writes), sound-logo templates.
 - Notes rail button (phone + shared-link comments), share for review, quick-prompt chips
   per mode, New design picker for 3D / motion / sound, mobile-concept parity check.

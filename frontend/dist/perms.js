@@ -1,4 +1,4 @@
-// v0.19.14 just-in-time permissions. Setup asks for nothing; Blaze asks for a folder or for
+// v0.19.14 just-in-time permissions. Setup asks for nothing; Argus asks for a folder or for
 // notifications the first time a task needs one, with a one-line reason, and a "no" gets an
 // honest fallback line. Risky steps already ask on their confirm card; this adds the card's
 // one-line reason and says plainly that a declined step wasn't done. Go side: permissions.go.
@@ -14,7 +14,7 @@ const Perms = (() => {
     return new Promise(resolve => {
       const c = h("div", "permask", `<span class="pmi">${icon(p.kind === "notify" ? "bell" : "folder", "i sm")}</span><div class="pmt">${esc(p.reason)}</div>
         <div class="pmb"><button class="btn accent xs yes">${esc(p.allow || "Allow")}</button><button class="btn ghost xs no">${esc(p.deny || "Not now")}</button></div>`);
-      c.setAttribute("role", "group"); c.setAttribute("aria-label", "Blaze is asking");
+      c.setAttribute("role", "group"); c.setAttribute("aria-label", (BrandName.NAME + " is asking"));
       const answer = async allow => {
         $$("button", c).forEach(b => b.disabled = true);
         let r = null;
@@ -73,7 +73,7 @@ const Perms = (() => {
   let since = 0, ackAt = 0;
   if (window.runtime) {
     on("done", d => { if (d && d.ack && !ackAt) ackAt = Date.now(); });
-    on("blaze_msg", () => { ackAt = 0; });
+    on("argus_msg", () => { ackAt = 0; });
   }
   setInterval(() => {
     const now = Date.now(), b = typeof busy !== "undefined" && busy;

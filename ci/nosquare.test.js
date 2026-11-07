@@ -45,7 +45,7 @@ ok(!inline.length, "no script sets a zero radius inline" + (inline.length ? ": "
 // Every core component still declares a radius somewhere (the audit list from mobile v0.24.8, desktop names).
 const MUST = [".btn", ".field", ".inbox", ".sendbtn", ".pop", ".menu", ".opt", ".card", ".acard", ".code", ".box", ".rows", ".kv",
   ".chat", ".nav", ".snav button", ".tabs", ".tabs button", ".chip", ".seg", ".seg button", ".mseg", ".toggle input", ".pill",
-  ".suggest button", ".msg.user .bubble", ".msg.blaze > .md:not(:empty)", ".fup", ".jump", ".shavatar", ".shexit", ".dot", ".work .sq",
+  ".suggest button", ".msg.user .bubble", ".msg.argus > .md:not(:empty)", ".fup", ".jump", ".shavatar", ".shexit", ".dot", ".work .sq",
   ".pframe", ".vtile", ".selbar", ".dempty", ".picker", ".agcard", ".specs", ".abox", ".toast", ".brcard", ".achip", ".callout",
   ".kbd", ".logo", ".md ol.flow .fdot", ".md .deck .dcard", ".step .st::before"];
 const has = sel => rules.some(r => /border-radius/.test(r.body) && r.sel.split(",").map(s => s.trim().replace(/\s+/g, " ")).includes(sel));

@@ -1,8 +1,8 @@
 # Built by CI from the prebuilt binary in this folder.
-pkgname=blaze-desktop
-pkgver=${BLAZE_VERSION:-0.1.0}
+pkgname=argus-desktop
+pkgver=${ARGUS_VERSION:-0.1.0}
 pkgrel=1
-pkgdesc="Blaze assistant for your computer"
+pkgdesc="Argus assistant for your computer"
 arch=('x86_64')
 url="https://blazeinchue.pages.dev"
 license=('custom')
@@ -10,7 +10,9 @@ depends=('gtk3' 'webkit2gtk-4.1' 'libx11')
 options=('!debug' '!strip')
 source=()
 package() {
-  install -Dm755 "$startdir/blaze-desktop" "$pkgdir/usr/bin/blaze-desktop"
-  install -Dm644 "$startdir/blaze.desktop" "$pkgdir/usr/share/applications/blaze.desktop"
-  install -Dm644 "$startdir/appicon.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/blaze.png"
+  install -Dm755 "$startdir/argus-desktop" "$pkgdir/usr/bin/argus-desktop"
+  install -Dm644 "$startdir/argus.desktop" "$pkgdir/usr/share/applications/argus.desktop"
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "$startdir/hicolor/${s}x${s}/apps/argus.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/argus.png"
+  done
 }

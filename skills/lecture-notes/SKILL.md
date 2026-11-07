@@ -10,7 +10,7 @@ version: 1
 From audio or messy notes to something worth revising from, without inventing anything the lecturer didn't say.
 
 ## 1. Get the text
-- Audio or video file (m4a, mp3, wav, mp4): transcribe it on this PC with Blaze's local Whisper speech-to-text (the same engine as voice input; free and offline). If the file is long (> 30 min), transcribe in chunks and keep timestamps every few minutes. If Whisper isn't set up, say what to install and offer to do it with `install_tool`.
+- Audio or video file (m4a, mp3, wav, mp4): transcribe it on this PC with Argus's local Whisper speech-to-text (the same engine as voice input; free and offline). If the file is long (> 30 min), transcribe in chunks and keep timestamps every few minutes. If Whisper isn't set up, say what to install and offer to do it with `install_tool`.
 - Low-data mode: never upload audio to an online service; local Whisper only.
 - Photos of the board or handwritten notes: read them with the vision tools if available, otherwise ask the student to type the key lines.
 - Pasted or typed notes: use them as they are.

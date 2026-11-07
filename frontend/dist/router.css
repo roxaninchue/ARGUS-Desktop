@@ -1,4 +1,4 @@
-/* BlazeRouter: the top-bar button, its in-app dashboard view and the Settings card. */
+/* ArgusRouter: the top-bar button, its in-app dashboard view and the Settings card. */
 .routerbtn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; flex: none; border: 1px solid var(--hair2); background: var(--raised); color: var(--ink); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .routerbtn:hover, .routerbtn.on { border-color: var(--ink); }
 .routerbtn .i { width: 14px; height: 14px; }
