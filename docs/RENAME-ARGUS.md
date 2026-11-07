@@ -74,3 +74,6 @@ The only things kept are names of live systems outside this repo; each one is li
   (server change + redeploy). Desktop's account sign-in uses the 127.0.0.1 loopback today and doesn't need it.
 - Blaze CLI still uses `~/.blaze` and the `blaze-cli` keychain, so keys/MCP/skills are no longer shared with it.
 - Old chats keep "Blaze" where it was saved in their text.
+- Biometric unlock (0.20.0) uses Argus-only names: prefs `~/.argus/desktop/biolock.json`, sealed-blob
+  prefix `argus-biolock-v1`. Nothing to keep there.
+- Icons are generated from `build/icon/argus-mark.svg` with `go run ./build/icon`.
