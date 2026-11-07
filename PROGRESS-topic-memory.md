@@ -5,7 +5,7 @@ Branch `feat/v019-topic-memory` (clone at /workspace/work/ws-memory), based on l
 exist in bd-glass; 9d9a246 is that branch's head.
 
 ## What the user asked
-"Infinite chat and Blaze still remembers everything … hi → pizza → make a rocket: ignore the
+"Infinite chat and Argus still remembers everything … hi → pizza → make a rocket: ignore the
 pizza chat; back to pizza: ignore the rocket as if it never existed, unless something important
 about the rocket needs addressing."
 
@@ -58,7 +58,7 @@ about the rocket needs addressing."
   - saves carry-over: the heuristic pass runs right away; a model pass runs in the background
     when a topic is left;
   - saves carry lines of kind deadline/decision/preference/promise to the memory table via
-    `mindSave`, so they show up in every chat and reach CLI through the blaze.db mirror;
+    `mindSave`, so they show up in every chat and reach CLI through the argus.db mirror;
   - emits the `topic` event.
 
   Bindings: `ChatTopics() topics.View`, `TopicMemoryOn()`, `SetTopicMemory(on)`. The setting
@@ -119,10 +119,10 @@ CHROME=/usr/bin/chromium python3 ci/shots.py
 - There is no Settings toggle for `SetTopicMemory` (another workstream owns Settings); the
   binding exists.
 
-## CLI follow-up (Blaze CLI)
+## CLI follow-up (Argus CLI)
 - CLI needs no change to keep working: only new tables were added, nothing was renamed.
 - CLI would benefit from the same behaviour. It could port `internal/topics` (pure Go) and
   read/write `chat_topics` for its long sessions. Carry lines already reach CLI through the
-  mind → blaze.db mirror.
+  mind → argus.db mirror.
 - Mobile (LongChat.kt) could mirror the same algorithm. The thresholds and prompts are constants
   in segment.go and assemble.go.

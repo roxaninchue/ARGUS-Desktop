@@ -26,7 +26,7 @@ A week of on-brand posts the seller can actually publish, each with its visual a
 
 ## 4. Schedule
 - After the seller approves, add one Schedule item per post with `schedule` (action add, name `post-<date>-<platform>`, when `once YYYY-MM-DD HH:MM` at the posting time, prompt: "Post reminder: <platform> · <hook>. Files: content/<date>/. Caption ready in caption.txt.").
-- Blaze does not post on the seller's accounts by itself; it reminds and has everything ready.
+- Argus does not post on the seller's accounts by itself; it reminds and has everything ready.
 
 ## Checklist
 - [ ] Store, audience, platforms, goals and products known.

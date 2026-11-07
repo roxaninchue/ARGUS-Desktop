@@ -14,10 +14,10 @@ Code: `internal/studio` (pure Go, tested), `studio_app.go` (bound methods), `pic
    branch at `/__dir/<handle>/<page>`. The lead is told not to review them;
    `PickDirection` applies one and discards the rest, `MixDirections` sends a
    `[Directions mix]` with the branch folders.
-3. **Taste + brand** — `~/.blaze/desktop/taste.json`. A value a version introduced and its
+3. **Taste + brand** — `~/.argus/desktop/taste.json`. A value a version introduced and its
    child kept: +1; dropped: −1; restored away from: −1; hand edit: +2 (Undo: −3).
    Brand kit lives in the project's design state; both go into the system prompt.
-4. **Copy window** — `screen.Look` (window behind Blaze) or a dropped/pasted image →
+4. **Copy window** — `screen.Look` (window behind Argus) or a dropped/pasted image →
    `[Copy window]` message with the image and the detected stack.
 5. **Critic** — hidden iframes at 390/820/1280 run the audit in `picker.js`;
    `studio.Score` weights accessibility 50%, layout 30%, speed 20%. Auto-fix below the
@@ -30,8 +30,8 @@ Code: `internal/studio` (pure Go, tested), `studio_app.go` (bound methods), `pic
 8. **History** — `Version.Parent` + `DesignState.Head`: restoring branches the timeline.
    Compare shows a before/after slider. `RestoreElement` swaps one element back.
 9. **Phone** — a second listener on the LAN behind a random token (cookie after the QR
-   link). `/__blaze/live` (SSE) reloads on every version and on outside file changes;
-   `/__blaze/comment` stores pins.
+   link). `/__argus/live` (SSE) reloads on every version and on outside file changes;
+   `/__argus/comment` stores pins.
 10. **Ship** — `studio.Stage` (static copy, or `npm run build` output), then
     `wrangler pages deploy` or a force-pushed `gh-pages` branch. Shared pages load
     `/v1/comments.js` from the Worker (KV `comments:<site>`, open CORS, 200 pins).

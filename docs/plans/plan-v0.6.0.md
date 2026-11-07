@@ -23,7 +23,7 @@ to wait (one short progress line) while others still run, summarising once all a
 ## Isolation (`internal/agents/isolate.go`)
 
 - **Git repo** (any folder inside a work tree with a commit): `git worktree add -b
-  blaze/<name> ~/.blaze/desktop/worktrees/<name>-<rand> HEAD`. A subfolder workdir maps
+  argus/<name> ~/.argus/desktop/worktrees/<name>-<rand> HEAD`. A subfolder workdir maps
   to the same subfolder in the worktree. Parallel specialists get distinct branches.
   If the original had uncommitted changes, `check_specialist` notes that the worktree
   started from the last commit.

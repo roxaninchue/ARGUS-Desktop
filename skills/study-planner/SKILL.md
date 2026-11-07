@@ -7,7 +7,7 @@ version: 1
 
 # Study planner
 
-Goal: a realistic plan the student actually follows, saved where Blaze can remind them, that bends instead of breaking when a day is missed.
+Goal: a realistic plan the student actually follows, saved where Argus can remind them, that bends instead of breaking when a day is missed.
 
 ## 1. Gather (ask only what memory and Classroom can't answer)
 - Exams: course, date and time of each (check `recall` and, if Google is connected, `classroom_coursework` / `gcal_events` first).
@@ -25,7 +25,7 @@ Goal: a realistic plan the student actually follows, saved where Blaze can remin
 
 ## 3. Show it, then save it
 - Show the plan as a compact table: date · time · course · topic · task. One line per session, no essays.
-- After the student says yes, save each day's first session as a Schedule item with `schedule` (action add, when `once YYYY-MM-DD HH:MM`, a Blaze prompt like "Study reminder: NET103 subnetting, 2 sessions, practise past paper Q3-5"). Name items `study-<course>-<date>`.
+- After the student says yes, save each day's first session as a Schedule item with `schedule` (action add, when `once YYYY-MM-DD HH:MM`, an Argus prompt like "Study reminder: NET103 subnetting, 2 sessions, practise past paper Q3-5"). Name items `study-<course>-<date>`.
 - Also `remember` the exam dates and the plan's file path so later chats can find it. Write the full plan to `study-plan.md` in the project folder.
 
 ## 4. Re-plan on a missed day

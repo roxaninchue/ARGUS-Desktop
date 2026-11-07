@@ -6,7 +6,7 @@ per step before the user has said anything. Now a turn pulls only the rows it ne
 
 ## The database
 
-- `internal/store`: `~/.blaze/blaze.db`, pure-Go SQLite (`modernc.org/sqlite`, no
+- `internal/store`: `~/.argus/argus.db`, pure-Go SQLite (`modernc.org/sqlite`, no
   cgo, so the Windows and macOS cross-builds are unchanged), WAL mode, one
   connection, schema versioned with `PRAGMA user_version`.
 - Tables: `memories` (id, text, norm, category, project, chat, created, updated,
@@ -17,7 +17,7 @@ per step before the user has said anything. Now a turn pulls only the rows it ne
   (created time, project, chat, AI category) are imported and renamed to
   `*.migrated`. Importing is idempotent: if `memory.md` reappears (the CLI or a hand
   edit), the next start imports the new lines and skips the rest.
-- Skills: the `~/.blaze/skills/*/SKILL.md` folder (shared with Android and the CLI)
+- Skills: the `~/.argus/skills/*/SKILL.md` folder (shared with Android and the CLI)
   stays the source of truth; the index follows it by file count and mtime.
 
 ## Prompting
@@ -33,7 +33,7 @@ per step before the user has said anything. Now a turn pulls only the rows it ne
   hidden alias).
 - **Tool list:** a core set every step (run_shell, file_*, web_search, fetch_page,
   git, job_log, remember, recall, forget, load_skill, find_tools, notify, plus the
-  agent tools, update_blaze and connectors as before). The rest are named in one
+  agent tools, update_argus and connectors as before). The rest are named in one
   `MORE TOOLS` line; `find_tools(query)` searches the tools index and turns matches
   on for the rest of that conversation (stored per chat / per background agent).
   Calling one by its exact name also works and turns it on.
