@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import worker from "../src/index";
 import type { Env } from "../src/util";
+import { signUpVerified } from "./kit";
 
 class FakeKV {
   m = new Map<string, { v: any; meta: any }>();
@@ -20,7 +21,7 @@ beforeEach(() => { n++; env = { KV: new FakeKV() as unknown as KVNamespace, BASE
 
 describe("0.9.3 avatars", () => {
   it("upload, serve, show on /v1/me, reset to letter", async () => {
-    const s = await (await call("POST", "/v1/auth/signup", JSON.stringify({ email: "a@example.com", password: "hunter2hunter2" }), { "Content-Type": "application/json" })).json() as any;
+    const s = await signUpVerified((p, b) => call("POST", p, JSON.stringify(b), { "Content-Type": "application/json" }), env, { email: "a@example.com", password: "hunter2hunter2" });
     const A = { Authorization: "Bearer " + s.token };
     expect(s.user.avatar_url).toBe("");
     expect((await call("POST", "/v1/me/avatar", PNG, { ...A, "Content-Type": "image/png" })).status).toBe(200);

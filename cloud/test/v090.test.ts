@@ -4,6 +4,8 @@ import worker from "../src/index";
 import { b64url } from "../src/util";
 import { base32Decode, base32Encode, totpAt, timeStep } from "../src/mfa";
 import type { Env } from "../src/util";
+import { signUpOnly, signUpVerified } from "./kit";
+import { DISPOSABLE_LIST_VERSION } from "../src/disposable";
 
 class FakeKV {
   m = new Map<string, { v: string; exp: number }>();
@@ -68,8 +70,17 @@ async function webLogin(ret = SITE + "/account?x=1#old"): Promise<URL> {
 }
 const frag = (u: URL, k: string) => new URLSearchParams(u.hash.slice(1)).get(k);
 
+const send = (p: string, b: unknown) => call("POST", p, b);
+/** 0.10.0: a verified account with its first session. */
 async function signup(email = "luke@example.com", password = "hunter2hunter2") {
-  return j(await call("POST", "/v1/auth/signup", { email, password }));
+  return signUpVerified(send, env, { email, password });
+}
+/** Marks an account unverified in KV, like one made before 0.10.0 (sign-up gave a session at once). */
+function makeLegacyUnverified(email = "luke@example.com") {
+  const id = kv.m.get(`email:${email}`)!.v;
+  const e = kv.m.get(`user:${id}`)!;
+  const u = JSON.parse(e.v); u.email_verified = false; kv.m.set(`user:${id}`, { v: JSON.stringify(u), exp: 0 });
+  return id as string;
 }
 
 beforeEach(() => {
@@ -89,9 +100,9 @@ afterEach(() => {
 
 describe("0.9.0 discovery", () => {
   it("reports 0.9.0, web_login, two_factor and password_reset only with the mailer", async () => {
-    expect(await j(await call("GET", "/health"))).toEqual({ ok: true, service: "blaze-auth", version: "0.9.7" });
+    expect(await j(await call("GET", "/health"))).toMatchObject({ ok: true, service: "blaze-auth", version: "0.10.0", disposable_list_version: DISPOSABLE_LIST_VERSION });
     let d = await j(await call("GET", "/v1/providers"));
-    expect(d).toMatchObject({ version: "0.9.7", web_login: true, two_factor: true, password_reset: false });
+    expect(d).toMatchObject({ version: "0.10.0", web_login: true, two_factor: true, password_reset: false, signup_verify: true, disposable_list_version: DISPOSABLE_LIST_VERSION });
     env.GATEWAY = gateway();
     expect((await j(await call("GET", "/v1/providers"))).password_reset).toBe(false); // token still missing
     env.INTERNAL_TOKEN = TOKEN;
@@ -130,7 +141,8 @@ describe("web sign-in: GET /v1/auth/{google|github}/web + POST /v1/auth/web/rede
   });
   it("redirects back with a one-time code that redeems once for a session, on the same account as app sign-in", async () => {
     stubGitHub("luke@example.com");
-    const pre = await signup("luke@example.com"); // unverified password account: the verified GitHub email takes it over
+    expect((await signUpOnly(send, env, { email: "luke@example.com", password: "hunter2hunter2" })).status).toBe(202); // unverified password account: the verified GitHub email takes it over
+    const pre = { user: { id: kv.m.get("email:luke@example.com")!.v } };
     const back = await webLogin();
     expect(back.origin + back.pathname + back.search).toBe(SITE + "/account?x=1");
     const code = frag(back, "bz_oauth") as string;
@@ -348,6 +360,7 @@ describe("two-factor (TOTP)", () => {
   });
   it("a verified provider email taking over an unverified account also drops that account's 2FA", async () => {
     await enabled();
+    makeLegacyUnverified(); // 0.10.0: only an account from before verification can be unverified with 2FA
     stubGitHub("luke@example.com");
     const r = await call("POST", "/v1/auth/web/redeem", { code: frag(await webLogin(), "bz_oauth") });
     expect(r.status).toBe(200);
@@ -371,6 +384,7 @@ describe("two-factor (TOTP)", () => {
   });
   it("a reset on an unverified account drops its 2FA; on a verified one 2FA stays", async () => {
     await enabled();
+    makeLegacyUnverified();
     env.GATEWAY = gateway();
     env.INTERNAL_TOKEN = TOKEN;
     const resetOnce = async (pw: string) => {
@@ -397,7 +411,7 @@ describe("two-factor (TOTP)", () => {
 
 describe("0.9.6 session validity", () => {
   it("a session stays valid when a stale write drops it from the user's list", async () => {
-    const r: any = await j(await call("POST", "/v1/auth/signup", { email: "race@example.com", password: "longpassword1", client: "CLI" }));
+    const r: any = await signUpVerified(send, env, { email: "race@example.com", password: "longpassword1", client: "CLI" });
     const tok = r.token as string;
     // Simulate a lost update: another edge rewrites the user record without this session.
     const key = kv.keys("user:")[0]!;

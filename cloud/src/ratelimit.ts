@@ -31,6 +31,7 @@ async function field(req: Request, names: string[]): Promise<string> {
 
 const GROUP: Record<string, string> = {
   "/v1/auth/login": "login", "/v1/auth/signup": "signup",
+  "/v1/auth/signup/verify": "verify", "/v1/auth/signup/resend": "verifysend", // 0.10.0
   "/v1/auth/2fa/verify": "mfa", "/v1/auth/2fa/email": "mfa", "/v1/auth/2fa/email/send": "mfasend",
   "/v1/auth/password/forgot": "forgot", "/v1/auth/password/reset": "reset", "/v1/auth/password/set": "pwset",
   "/v1/auth/device/start": "devstart", "/v1/auth/device/approve": "devapprove", "/v1/auth/device/deny": "devdeny",
@@ -51,6 +52,8 @@ export async function guard(req: Request, env: Env, path: string): Promise<void>
   if (g === "login" || g === "forgot") acct = await field(req, ["email"]);
   else if (g === "mfa") acct = await field(req, ["mfa_token", "token"]);
   else if (g === "reset") acct = await field(req, ["token"]);
+  else if (g === "verify" || g === "verifysend") acct = await field(req, ["verify_token"]);
+  else if (g === "signup") acct = await field(req, ["email"]);
   if (!acct && (g === "mfasend" || g === "avatar" || g === "pwset" || g === "devapprove")) {
     const a = req.headers.get("Authorization") || "";
     acct = a ? a : await field(req, ["mfa_token", "token"]);

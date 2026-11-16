@@ -42,10 +42,12 @@ of provider tokens.
 
 | Method | Path | What |
 | --- | --- | --- |
-| GET | `/health` | `{"ok":true,"service":"blaze-auth","version":"0.9.0"}` |
+| GET | `/health` | `{"ok":true,"service":"blaze-auth","version":"0.10.0","disposable_list_version","disposable_list_size"}` |
 | GET | `/v1/providers` | which sign-ins and connectors are configured |
-| POST | `/v1/auth/signup` | `{email, password, name?}` → `201 {token, user}` (`409 email_taken`) |
-| POST | `/v1/auth/login` | `{email, password}` → `{token, user}` (`401 invalid_credentials`, `429 rate_limited`) |
+| POST | `/v1/auth/signup` | `{email, password, name?, client?, device?}` → `202 {verify_required:true, verify_token, email_hint}` and a 6-digit code by email; no session (0.10.0). `400 disposable_email`, `409 email_taken` (canonical address), `429 rate_limited`, `503 not_configured` (no mailer) |
+| POST | `/v1/auth/signup/verify` | `{verify_token, code, client?}` → `{token, user}` (or `401 mfa_required`); `400 invalid_code {tries_left}`, `400 verify_expired` (0.10.0) |
+| POST | `/v1/auth/signup/resend` | `{verify_token}` → `{ok:true}`; 3 mails per token (`429 rate_limited`), `400 verify_expired` (0.10.0) |
+| POST | `/v1/auth/login` | `{email, password}` → `{token, user}` (`401 invalid_credentials`, `429 rate_limited`; 0.10.0: `403 email_unverified {verify_token, email_hint}`, `403 disposable_email`) |
 | GET | `/v1/auth/{google,github}/start` | `?state&code_challenge&redirect` → provider sign-in |
 | POST | `/v1/auth/redeem` (= `/oauth/redeem`) | `{code, code_verifier}` → `{kind:"session", token, user}` |
 | GET | `/v1/auth/{google,github}/web` | `?return=<https URL on an ALLOWED_ORIGINS origin>` → provider sign-in → `302 <return>#bz_oauth=<code>` (or `#bz_oauth_error=<code>`) (0.9.0) |
@@ -57,7 +59,7 @@ of provider tokens.
 | POST | `/v1/auth/2fa/enable` | Bearer `{code}` → `{recovery_codes: [10], user}` (0.9.0) |
 | POST | `/v1/auth/2fa/disable` | Bearer `{code}` (TOTP or recovery code) → `{ok, user}` (0.9.0) |
 | POST | `/v1/auth/2fa/verify` | `{mfa_token, code}` → `{token, user}` (0.9.0) |
-| GET | `/v1/me` | `Authorization: Bearer bz_…` → `{user}` |
+| GET | `/v1/me` | `Authorization: Bearer bz_…` → `{user}`; 0.10.0: every Bearer call of an unverified or disposable account answers `403 {error:"account_locked", reason:"email_unverified"\|"disposable_email"}` (except `/v1/logout` and `/v1/account/delete`) |
 | POST | `/v1/logout` | ends this session |
 | POST | `/v1/account/delete` | `{"confirm":"delete"}` → deletes the account, identities, sessions and synced keys |
 | GET | `/v1/keys` | Bearer → `{rev, blob, key, updated_at}`: the account's synced model keys (encrypted blob) and the blob key |

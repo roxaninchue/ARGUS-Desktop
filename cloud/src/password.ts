@@ -214,7 +214,7 @@ export async function signInOrMfa(env: Env, u: User, client: unknown, fallback =
 
 // ---------------- emailed codes (0.9.1) ----------------
 
-function codeMail(code: string, what: string): string {
+export function codeMail(code: string, what: string): string {
   return `Your Argus code is ${code}\n\nUse it to ${what}. It expires in 10 minutes.\nIf this wasn't you, change your password; nobody can sign in without this code.\n\nArgus`;
 }
 

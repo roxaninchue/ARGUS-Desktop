@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import worker from "../src/index";
 import { b64url, hashPassword, verifyPassword, loopbackRedirect, normEmail } from "../src/util";
 import type { Env } from "../src/util";
+import { signUpOnly, signUpVerified } from "./kit";
 
 // In-memory KV with TTLs, enough of the KVNamespace API for the Worker.
 class FakeKV {
@@ -35,6 +36,8 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
   if (body !== undefined) h["Content-Type"] = "application/json";
   return worker.fetch(new Request(BASE + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }), env);
 }
+
+const send = (p: string, b: unknown) => call("POST", p, b);
 
 async function pkce() {
   const b = new Uint8Array(32);
@@ -89,15 +92,13 @@ describe("health and discovery", () => {
 
 describe("email + password accounts", () => {
   it("signs up, signs in, reads /v1/me, logs out and deletes", async () => {
-    let r = await call("POST", "/v1/auth/signup", { email: "Luke@Example.com", password: "hunter2hunter2", name: "Luke" });
-    expect(r.status).toBe(201);
-    const s: any = await r.json();
+    const s: any = await signUpVerified(send, env, { email: "Luke@Example.com", password: "hunter2hunter2", name: "Luke" });
     expect(s.token).toMatch(/^bz_/);
-    expect(s.user).toMatchObject({ email: "luke@example.com", name: "Luke", has_password: true, email_verified: false });
+    expect(s.user).toMatchObject({ email: "luke@example.com", name: "Luke", has_password: true, email_verified: true });
     expect(JSON.stringify([...kv.m.values()])).not.toContain(s.token); // only the hash is stored
 
-    r = await call("POST", "/v1/auth/signup", { email: "luke@example.com", password: "another-password" });
-    expect(r.status).toBe(409);
+    let r: Response;
+    expect((await signUpOnly(send, env, { email: "luke@example.com", password: "another-password" })).status).toBe(409);
 
     r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(200);
@@ -116,7 +117,7 @@ describe("email + password accounts", () => {
     expect(r.status).toBe(400);
     r = await call("POST", "/v1/account/delete", { confirm: "delete" }, { Authorization: `Bearer ${s.token}` });
     expect(r.status).toBe(200);
-    expect(kv.keys("user:").length + kv.keys("email:").length + kv.keys("sess:").length).toBe(0);
+    expect(kv.keys("user:").length + kv.keys("email:").length + kv.keys("sess:").length + kv.keys("canon:").length).toBe(0);
     r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(401);
   });
@@ -130,7 +131,7 @@ describe("email + password accounts", () => {
   });
 
   it("rate-limits failed sign-ins per email", async () => {
-    await call("POST", "/v1/auth/signup", { email: "rl@example.com", password: "hunter2hunter2" });
+    await signUpVerified(send, env, { email: "rl@example.com", password: "hunter2hunter2" });
     const codes: number[] = [];
     for (let i = 0; i < 10; i++) codes.push((await call("POST", "/v1/auth/login", { email: "rl@example.com", password: "wrong-password" }, { ip: `10.9.${i}.1` })).status);
     expect(codes.slice(0, 8).every(c => c === 401)).toBe(true);
@@ -291,12 +292,12 @@ describe("sign in with GitHub / Google", () => {
   it("a verified provider email takes over an unverified password account", async () => {
     env.GITHUB_CLIENT_ID = "x";
     env.GITHUB_CLIENT_SECRET = "y";
-    const pre: any = await (await call("POST", "/v1/auth/signup", { email: "victim@example.com", password: "attacker-pass" })).json();
+    expect((await signUpOnly(send, env, { email: "victim@example.com", password: "attacker-pass" })).status).toBe(202);
+    const preId = kv.m.get("email:victim@example.com")!.v;
     stubGitHub("victim@example.com");
     const a = await githubLogin();
-    expect(a.user.id).toBe(pre.user.id);
+    expect(a.user.id).toBe(preId);
     expect(a.user.has_password).toBe(false);
-    expect((await call("GET", "/v1/me", undefined, { Authorization: `Bearer ${pre.token}` })).status).toBe(401);
     expect((await call("POST", "/v1/auth/login", { email: "victim@example.com", password: "attacker-pass" })).status).toBe(401);
   });
 
@@ -310,8 +311,7 @@ describe("sign in with GitHub / Google", () => {
 
 describe("model key sync", () => {
   async function session(email: string) {
-    const r = await call("POST", "/v1/auth/signup", { email, password: "hunter2hunter2" });
-    return ((await r.json()) as { token: string }).token;
+    return ((await signUpVerified(send, env, { email, password: "hunter2hunter2" })) as { token: string }).token;
   }
   const blob = btoa("x".repeat(60));
 
@@ -385,8 +385,7 @@ describe("shared-page comments (v0.8.0)", () => {
 
 describe("skill sync", () => {
   it("stores the skills blob per account, shares the keys blob key, and is removed with the account", async () => {
-    const r0 = await call("POST", "/v1/auth/signup", { email: "skills-a@example.com", password: "hunter2hunter2" });
-    const A = { Authorization: `Bearer ${((await r0.json()) as { token: string }).token}` };
+    const A = { Authorization: `Bearer ${(await signUpVerified(send, env, { email: "skills-a@example.com", password: "hunter2hunter2" })).token}` };
     expect((await call("GET", "/v1/skills")).status).toBe(401);
     const g = (await (await call("GET", "/v1/skills", undefined, A)).json()) as { rev: number; blob: string; key: string };
     expect(g).toMatchObject({ rev: 0, blob: "" });

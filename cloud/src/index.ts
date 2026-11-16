@@ -9,9 +9,11 @@ import {
 } from "./util";
 import { PROVIDERS, ProviderId, provider, credentials, callbackURL, pickScopes, tokenRequest, fetchProfile, Tokens } from "./providers";
 import {
-  publicUser, userByEmail, createUser, createSession, requireUser, endSession, deleteAccount, getUser, userForIdentity,
-  checkLimit, hit,
+  publicUser, userByEmail, createUser, requireUser, endSession, deleteAccount, getUser, userForIdentity,
+  checkLimit, hit, emailTaken, lockReason,
 } from "./accounts";
+import { assertRealEmail, canonicalEmail, isDisposableEmail, DISPOSABLE_LIST_VERSION, DISPOSABLE_LIST_SIZE } from "./disposable";
+import { startVerify, signupVerify, signupResend } from "./verify";
 import { getKeys, putKeys } from "./keys";
 import { getSkills, putSkills } from "./skills";
 import { comments } from "./comments";
@@ -20,7 +22,7 @@ import { guard } from "./ratelimit";
 import { deviceStart, deviceInfo, deviceApprove, deviceDeny, devicePoll } from "./device";
 import { forgot, reset, setPassword, mfaSetup, mfaEnable, mfaDisable, mfaVerify, signInOrMfa, mailerConfigured, mfaEmailLogin, mfaEmailSend, mfaEmailEnable, mfaEmailDisable } from "./password";
 
-export const VERSION = "0.9.7";
+export const VERSION = "0.10.0";
 const STATE_TTL = 600; // the user has 10 minutes to finish at the provider
 const CODE_TTL = 120; // the desktop redeems within seconds of the loopback redirect; 2 minutes is slack, and the KV minimum is 60
 
@@ -123,10 +125,12 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   if (path === "/" || path === "/health") {
     if (m !== "GET") throw new HttpError(405, "method_not_allowed");
-    return json({ ok: true, service: "blaze-auth", version: VERSION });
+    return json({ ok: true, service: "blaze-auth", version: VERSION, disposable_list_version: DISPOSABLE_LIST_VERSION, disposable_list_size: DISPOSABLE_LIST_SIZE });
   }
   if (path === "/v1/providers" && m === "GET") return providers(env);
   if (path === "/v1/auth/signup" && m === "POST") return signup(req, env);
+  if (path === "/v1/auth/signup/verify" && m === "POST") return signupVerify(req, env);
+  if (path === "/v1/auth/signup/resend" && m === "POST") return signupResend(req, env);
   if (path === "/v1/auth/login" && m === "POST") return login(req, env);
   if (path === "/v1/auth/web/redeem" && m === "POST") return webRedeem(req, env);
   if (path === "/v1/auth/password/forgot" && m === "POST") return forgot(req, env);
@@ -152,7 +156,7 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json({ user: publicUser(user) });
   }
   if (path === "/v1/logout" && m === "POST") {
-    const { user, hash } = await requireUser(env, req);
+    const { user, hash } = await requireUser(env, req, true); // a locked account may still sign out
     await endSession(env, user, hash);
     return json({ ok: true });
   }
@@ -180,7 +184,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if ((r = /^\/v1\/avatar\/([A-Za-z0-9_-]{1,64})$/.exec(path)) && (m === "GET" || m === "HEAD")) return getAvatar(env, r[1] as string);
   if (path === "/v1/account/delete" && m === "POST") {
-    const { user } = await requireUser(env, req);
+    const { user } = await requireUser(env, req, true); // ... and delete itself
     const b = await readJSON(req);
     if (b.confirm !== "delete") throw new HttpError(400, "confirm_required", { hint: 'send {"confirm":"delete"}' });
     await deleteAccount(env, user);
@@ -209,6 +213,8 @@ function providers(env: Env): Response {
     two_factor: true,
     two_factor_methods: { app: true, email: mailerConfigured(env) },
     device_login: true,
+    signup_verify: true,
+    disposable_list_version: DISPOSABLE_LIST_VERSION,
     features: { app_redirect: true },
     app_redirect: "blaze://auth/cb",
   });
@@ -216,22 +222,38 @@ function providers(env: Env): Response {
 
 // ---------------- email + password ----------------
 
+// 0.10.0: sign-up makes an unverified account and emails a code; no session until /v1/auth/signup/verify.
+// Limits: 5 sign-ups an hour per IP; 3 new accounts a day per canonical address and per app install (`device`).
+const SIGNUP_IP_MAX = 5;
+const SIGNUP_DAY_MAX = 3;
+const DAY = 86400;
+
 async function signup(req: Request, env: Env): Promise<Response> {
   const ip = clientIP(req);
-  softLimit(`signup:${ip}`, 10, 3600);
-  await checkLimit(env, `signup:${ip}`, 20);
+  softLimit(`signup:${ip}`, SIGNUP_IP_MAX, 3600);
+  await checkLimit(env, `signup:${ip}`, SIGNUP_IP_MAX);
   const b = await readJSON(req);
   const email = normEmail(b.email);
   if (!email) throw new HttpError(400, "invalid_email");
   if (!validPassword(b.password)) throw new HttpError(400, "invalid_password", { hint: "8 to 256 characters" });
   const name = cleanName(b.name);
-  if (await userByEmail(env, email)) {
+  const device = typeof b.device === "string" ? b.device.trim().slice(0, 200) : "";
+  if (!mailerConfigured(env)) throw new HttpError(503, "not_configured");
+  await assertRealEmail(env, email, 400); // 400 disposable_email
+  const ck = `signup:canon:${await sha256(canonicalEmail(email))}`;
+  const dk = device ? `signup:dev:${await sha256("dev:" + device)}` : "";
+  await checkLimit(env, ck, SIGNUP_DAY_MAX);
+  if (dk) await checkLimit(env, dk, SIGNUP_DAY_MAX);
+  if (await emailTaken(env, email)) {
     await hit(env, `signup:${ip}`, 3600);
     throw new HttpError(409, "email_taken");
   }
   const u = await createUser(env, { email, name, passwordHash: await hashPassword(b.password, iterations(env)), verified: false });
-  const token = await createSession(env, u, cleanName(b.client) || "Argus");
-  return json({ token, user: publicUser(u) }, 201);
+  await hit(env, `signup:${ip}`, 3600);
+  await hit(env, ck, DAY);
+  if (dk) await hit(env, dk, DAY);
+  const v = await startVerify(env, u);
+  return json({ verify_required: true, verify_token: v.verify_token, email_hint: v.email_hint }, 202);
 }
 
 async function login(req: Request, env: Env): Promise<Response> {
@@ -250,6 +272,13 @@ async function login(req: Request, env: Env): Promise<Response> {
     await hit(env, ik, 900);
     await hit(env, ek, 900);
     throw new HttpError(401, "invalid_credentials");
+  }
+  // 0.10.0: the password was right, but the account may not be used yet.
+  if (isDisposableEmail(u.email)) throw new HttpError(403, "disposable_email");
+  if (!u.email_verified) {
+    softLimit(`verify:login:${u.id}`, 5, 600);
+    const v = await startVerify(env, u); // the same /v1/auth/signup/verify finishes it
+    throw new HttpError(403, "email_unverified", { verify_token: v.verify_token, email_hint: v.email_hint });
   }
   const token = await signInOrMfa(env, u, b.client); // 401 mfa_required when 2FA is on
   return json({ token, user: publicUser(u) });
@@ -324,6 +353,8 @@ async function callback(req: Request, env: Env, pid: string): Promise<Response> 
     if (rec.flow === "login") {
       const prof = await fetchProfile(p.id, tokens.access_token);
       const u = await userForIdentity(env, p.id, prof);
+      const why = lockReason(u); // 0.10.0: e.g. an old account made without a verified email
+      if (why) throw new HttpError(403, why);
       out = { kind: "login", provider: p.id, cc: rec.cc, uid: u.id, exp: now() + CODE_TTL };
     } else {
       out = { kind: "tokens", provider: p.id, cc: rec.cc, tokens, scopes: tokens.scope ? tokens.scope.split(/[\s,]+/).filter(Boolean) : rec.scopes, exp: now() + CODE_TTL };
@@ -417,7 +448,10 @@ async function webCallback(env: Env, pid: ProviderId, rec: StateRecord, q: URLSe
   try {
     const tokens = await tokenRequest(p, creds, { grant_type: "authorization_code", code, redirect_uri: callbackURL(env, p.id) });
     const prof = await fetchProfile(p.id, tokens.access_token);
-    uid = (await userForIdentity(env, p.id, prof)).id; // same account as app sign-in
+    const u = await userForIdentity(env, p.id, prof); // same account as app sign-in
+    const why = lockReason(u);
+    if (why) throw new HttpError(403, why);
+    uid = u.id;
   } catch (e) {
     const c = e instanceof HttpError ? String(e.extra.provider_error || e.code) : "server_error";
     if (!(e instanceof HttpError)) console.error("web callback", (e as Error)?.name || "Error");

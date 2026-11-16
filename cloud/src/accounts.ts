@@ -8,11 +8,15 @@
 //   reset:<sha256(token)>       password-reset link {uid}, 1 h, single use (0.9.0)
 //   mfa:<sha256(token)>         sign-in waiting for its second factor, 5 min (0.9.0, mfa.ts)
 //   webcode:<sha256(code)>      one-time code from a web sign-in redirect, 2 min (0.9.0)
+//   canon:<sha256(canonical)>   -> user id: one account per inbox (0.10.0, disposable.ts canonicalEmail)
+//   verify:<sha256(token)>      sign-up email verification in progress (0.10.0, verify.ts)
+//   mx:<domain>                 DoH "can this domain receive mail" answer, 1 day (0.10.0)
 // Session tokens are opaque random strings; only their SHA-256 is stored.
 
 import { Env, HttpError, randomToken, sha256 } from "./util";
 import { deleteKeys } from "./keys";
 import { deleteSkills } from "./skills";
+import { assertRealEmail, canonKey, isDisposableEmail } from "./disposable";
 import type { Profile, ProviderId } from "./providers";
 
 export const SESSION_TTL = 90 * 24 * 3600;
@@ -90,14 +94,34 @@ export async function createUser(env: Env, f: { email: string; name: string; ava
   };
   if (f.passwordHash) u.password_hash = f.passwordHash;
   await env.KV.put(`email:${f.email}`, u.id);
+  await env.KV.put(await canonKey(f.email), u.id);
   await putUser(env, u);
   return u;
+}
+
+/** 0.10.0: the account already using this inbox (exact address or its canonical form), or null. */
+export async function emailTaken(env: Env, email: string): Promise<boolean> {
+  if (await env.KV.get(`email:${email}`)) return true;
+  return !!(await env.KV.get(await canonKey(email)));
+}
+
+export type LockReason = "email_unverified" | "disposable_email";
+/** 0.10.0: why this account may not be used (no session, no API), or null. A disposable address wins: verifying won't help. */
+export function lockReason(u: User): LockReason | null {
+  if (isDisposableEmail(u.email)) return "disposable_email";
+  if (!u.email_verified) return "email_unverified";
+  return null;
+}
+export function assertUnlocked(u: User): void {
+  const why = lockReason(u);
+  if (why) throw new HttpError(403, "account_locked", { reason: why });
 }
 
 // ---------------- sessions ----------------
 
 /** Makes a session and saves the user (its session list changes). */
 export async function createSession(env: Env, u: User, client: string): Promise<string> {
+  assertUnlocked(u); // 0.10.0: a locked account never gets a session, whichever path asked
   const token = "bz_" + randomToken(32);
   const h = await sha256(token);
   const t = now();
@@ -139,8 +163,9 @@ function bearer(req: Request): string | null {
   return m ? (m[1] as string) : null;
 }
 
-/** The signed-in user and their session hash, or 401. */
-export async function requireUser(env: Env, req: Request): Promise<{ user: User; hash: string }> {
+/** The signed-in user and their session hash, or 401; 403 account_locked for a locked account (0.10.0)
+ *  unless [allowLocked] (only sign-out and account deletion). */
+export async function requireUser(env: Env, req: Request, allowLocked = false): Promise<{ user: User; hash: string }> {
   const tok = bearer(req);
   if (!tok) throw new HttpError(401, "unauthorized");
   const h = await sha256(tok);
@@ -151,6 +176,7 @@ export async function requireUser(env: Env, req: Request): Promise<{ user: User;
   // on eventually consistent KV, so a stale write elsewhere could drop a fresh hash and sign a client out.
   // Every revocation path deletes sess:<hash>, so the key alone is the truth.
   if (!u || u.id !== s.uid) throw new HttpError(401, "unauthorized");
+  if (!allowLocked) assertUnlocked(u);
   return { user: u, hash: h };
 }
 
@@ -166,6 +192,8 @@ export async function deleteAccount(env: Env, u: User): Promise<void> {
   for (const i of u.identities) await env.KV.delete(`ident:${i.provider}:${i.subject}`);
   const owner = await env.KV.get(`email:${u.email}`);
   if (owner === u.id) await env.KV.delete(`email:${u.email}`);
+  const ck = await canonKey(u.email);
+  if ((await env.KV.get(ck)) === u.id) await env.KV.delete(ck);
   await env.KV.delete(`user:${u.id}`);
   await deleteKeys(env, u.id);
   await deleteSkills(env, u.id);
@@ -179,6 +207,9 @@ export async function deleteAccount(env: Env, u: User): Promise<void> {
  * links to an existing account with that email. If that account was made with an
  * unverified email + password, the verified owner wins: the password and every
  * session on it are dropped (stops someone pre-registering your address).
+ * 0.10.0: a new account needs a provider-verified email (403 email_unverified), a real
+ * one (403 disposable_email) and a free inbox (409 email_taken). An already linked
+ * identity is returned as is; the caller refuses it if lockReason says so.
  */
 export async function userForIdentity(env: Env, provider: ProviderId, p: Profile): Promise<User> {
   const ik = `ident:${provider}:${p.subject}`;
@@ -194,7 +225,9 @@ export async function userForIdentity(env: Env, provider: ProviderId, p: Profile
     }
   }
   const email = p.email && p.emailVerified ? p.email.trim().toLowerCase() : null;
-  let u: User | null = email ? await userByEmail(env, email) : null;
+  if (!email) throw new HttpError(403, "email_unverified");
+  await assertRealEmail(env, email, 403);
+  let u: User | null = await userByEmail(env, email);
   if (u) {
     if (!u.email_verified && u.password_hash) {
       delete u.password_hash;
@@ -211,9 +244,8 @@ export async function userForIdentity(env: Env, provider: ProviderId, p: Profile
     if (!u.name) u.name = p.name;
     if (!u.avatar_url && !u.avatar_off) u.avatar_url = p.avatar;
   } else {
-    // No verified email: give the account a private placeholder so it can't collide.
-    const addr = email || `${provider}-${p.subject}@users.blaze.invalid`;
-    u = await createUser(env, { email: addr, name: p.name, avatar: p.avatar, verified: !!email });
+    if (await emailTaken(env, email)) throw new HttpError(409, "email_taken");
+    u = await createUser(env, { email, name: p.name, avatar: p.avatar, verified: true });
   }
   u.identities = u.identities.filter(i => !(i.provider === provider && i.subject === p.subject));
   u.identities.push({ provider, subject: p.subject, email: p.email });

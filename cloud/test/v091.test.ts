@@ -4,6 +4,7 @@ import worker from "../src/index";
 import { b64url } from "../src/util";
 import { base32Decode, base32Encode, totpAt, timeStep } from "../src/mfa";
 import type { Env } from "../src/util";
+import { signUpVerified } from "./kit";
 
 class FakeKV {
   m = new Map<string, { v: string; exp: number }>();
@@ -68,8 +69,9 @@ async function webLogin(ret = SITE + "/account?x=1#old"): Promise<URL> {
 }
 const frag = (u: URL, k: string) => new URLSearchParams(u.hash.slice(1)).get(k);
 
+/** 0.10.0: a verified account with its first session (signup -> emailed code -> verify). */
 async function signup(email = "luke@example.com", password = "hunter2hunter2") {
-  return j(await call("POST", "/v1/auth/signup", { email, password }));
+  return signUpVerified((p: string, b: unknown) => call("POST", p, b), env, { email, password });
 }
 
 beforeEach(() => {

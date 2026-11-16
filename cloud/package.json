@@ -1,6 +1,6 @@
 {
   "name": "blaze-auth",
-  "version": "0.9.7",
+  "version": "0.10.0",
   "private": true,
   "description": "Argus accounts and the one-click OAuth connector broker, on Cloudflare Workers + KV (free tier).",
   "type": "module",
