@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -240,7 +241,9 @@ func TestChoiceLoadSave(t *testing.T) {
 	if !strings.Contains(string(raw), `"future_key": 42`) {
 		t.Errorf("unknown key dropped: %s", raw)
 	}
-	if st, _ := os.Stat(Path(dir)); st.Mode().Perm() != 0o600 {
+	// Windows has no Unix mode bits: Go reports a writable file as 0666 whatever
+	// Chmod asked for, so the owner-only check is for macOS and Linux.
+	if st, _ := os.Stat(Path(dir)); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 	d := LoadChoice(dir, false)

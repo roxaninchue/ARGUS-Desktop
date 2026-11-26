@@ -908,17 +908,19 @@ func (m *Manager) markExpired(id string) {
 
 // renew is access after the API answered 401 to stale: if another call already
 // refreshed while this one waited (the stored token changed and isn't due), it
-// returns that token instead of refreshing a second time.
+// returns that token instead of refreshing a second time. The check and the
+// refresh run under one hold of refreshMu, so concurrent 401s for the same stale
+// token can't all slip past the check and each refresh (8 callers, 2 refreshes on
+// the macOS runner before 0.21.0).
 func (m *Manager) renew(ctx context.Context, id, stale string) (string, error) {
 	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
 	tok := m.store.Token(id)
 	if tok != nil && stale != "" && tok.AccessToken != stale && !m.store.Conn(id).Expired &&
 		(tok.ExpiresAt == 0 || time.Now().Add(60*time.Second).UnixMilli() < tok.ExpiresAt) {
-		m.refreshMu.Unlock()
 		return tok.AccessToken, nil
 	}
-	m.refreshMu.Unlock()
-	return m.access(ctx, id, true)
+	return m.accessLocked(ctx, id, true)
 }
 
 // access returns a usable access token, refreshing it when it's (about to be)
@@ -926,6 +928,11 @@ func (m *Manager) renew(ctx context.Context, id, stale string) (string, error) {
 func (m *Manager) access(ctx context.Context, id string, force bool) (string, error) {
 	m.refreshMu.Lock()
 	defer m.refreshMu.Unlock()
+	return m.accessLocked(ctx, id, force)
+}
+
+// accessLocked is access with refreshMu already held.
+func (m *Manager) accessLocked(ctx context.Context, id string, force bool) (string, error) {
 	tok := m.store.Token(id)
 	if tok == nil {
 		return "", ErrNotConnected
