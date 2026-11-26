@@ -38,3 +38,31 @@ Playwright shots of Home, Chat, Projects, Settings in both themes with `ci/mock.
 - Bot orbs, Need-you banner, approval cards: features desktop doesn't have yet (overhaul slices).
 - Lucide icons in place of the hand-drawn 16 px set.
 - Released as 0.21.0 (Finn said merge and build, 2026-11-26).
+
+## 0.23 pass (feat/mobile-look-2)
+Finn, 2026-11-27: "Please have a look at Argus-mobile look and give desktop a change, push frequently." Frontend only
+(`frontend/dist`), branch `feat/mobile-look-2` from main 811a27e8 (0.22.1). Not merged, VERSION not bumped, no release.
+
+| Mobile | Desktop |
+| --- | --- |
+| `icons/LucidePaths.kt` (Lucide 0.460, 102 icons, `LucideSpec.strokeFor`: 2.25 at ≤ 16 px) | `lucide.js`: the same paths and names plus 29 the desktop needs (chevron-up, external-link, file, folder, sliders-horizontal, eye-off, route, layout-grid, film, …). `Lucide.svg(name, cls)` draws a 24-unit glyph; `Lucide.fix(dict)` swaps the old 16-unit `IC` / `CIC` entries for a `<g class="lc" transform="scale(.6667)">` of the Lucide paths, so every `icon(n)` caller keeps working. `style.css`: `svg.i.lc, svg.i .lc { stroke-width: 2.25px }`. Inline, no CDN. |
+| `ArgusSettings.GROUPS` + `YouPage` (name on top, groups) | `app.js` `SETTINGS_GROUPS` / `settingsNav()`: account card (letter avatar, name, e-mail; opens Account), then "" (Usage, Memory), Argus (Models, Behaviour), Apps & skills (Accounts, MCP servers, Skills), You & this computer (Notifications, Appearance, This computer), System (Updates, About). A section no group names is added to System, so a module's new section is never dropped. |
+| `SettingsGroup` / `SettingsRow` (caps title 16 dp in, Surface card, icon 20 · label · value · chevron, hairline from 50 dp) | `settings.css`: `.sgroup`, `.scard`, `.srow` (icon 18 · `.stl` · `.sval` · `.schev`), hairline from 42 px; chosen row = ink 8 % + 600. Values: Models (Argus Cloud / Custom / Auto), Appearance (Match system / Dark / Light), Updates (version), NEW badge kept. Nav 284 px (232 under 900 px, values hidden). |
+| Page cards, `SpaceToggleRow` (switch at the end) | `settings.css`: `.spage .group` titles inset 16 px; `.box`, `.rows`, `.choice > button` as glass cards (`--r-card`); `.box.formgrid` children as rows with hairlines, `.toggle` row-reversed so the switch ends the row. |
+| `ArgusAppearanceSection` (Theme segmented, Reduced motion row) | `setAppearance`: Match system / Dark / Light (Mobile's order), Reduce motion in its own "Motion" card. |
+| `MenuRow` (44 dp glass disc, title 600, sub mute) | `kit.css`: avatar menu `.pop.shmenu .opt .on-mark` and + menu `#menu .mi .mn svg` as 32 / 28 px glass discs; + menu titles in Inter 500 (were mono). |
+| `EmptyState` (30 dp icon at 55 %, title, body, centred) | `kit.css` `.empty`: Lucide "inbox" as a `data:` mask at 55 % ink, title 600, body mute; a one-line status without `<b>` keeps no icon. |
+| `BotChatRow` (avatar disc, name 620, preview, hairlines) | Home › Recent (`home.js` `.hric` disc, `.hrecrows` card) and Projects rows (`onechat.js` `.prow`: folder disc, name 600, path, chevron in place of 01 / OPEN). All `.rows` are glass cards. |
+| — | Fix: the project chat crumb's back chevron sat above the name (`.pcrumb .btn` inline-flex, chevron-left). |
+
+### Checks run here
+- `ci/contrast.test.js` 24/24, `ci/nosquare.test.js` 6/6, `ci/runevents.test.js` 58/58, `ci/steps.test.js` 80/80, `ci/media.test.js` ok: the same as main.
+- jsdom suites (run with jsdom installed locally): identical results on main and on this branch. Already failing on main 811a27e8: avatar 8/11 (menu shows who you are; Add picture and Sign out; page error), design 33/35 (empty state greeting; page error), picker 47/48, postkit 27/28, reveal 8/9, specs 50/51, usage 6/7, whathappened 14/15, writing 11/12 — every "page error" is `Cannot read properties of null (reading 'clearRect')` (no canvas in jsdom). handles 19/19 and workpills 30/30 pass.
+- `ci/shots.py` (light, first ~135 shots before the local 2-minute limit): no radius-guard or page errors, the same as main. Focused before/after shots of Home, Chat, Projects, menus and Settings pages in both themes, checked by eye for overflow, clipping and contrast.
+
+### Still not done
+- Media player (`music.js` / `video.js`), memory graph controls (`memory.js`), Design studio tools (`studio.js` / `dstudio.js`), the window controls and a few one-off glyphs keep their hand-drawn 16 px icons.
+- Settings search (Mobile's floating "Search settings" pill) and Mobile's labels ("Apps & connectors", "Wallet & logins") — desktop keeps its own section names.
+- Bot orbs, Need-you banner, approval cards: features the desktop doesn't have.
+- Chips and the slash-command menu are unchanged (mono command names kept on purpose).
+- The jsdom suites above still fail as on main (canvas in jsdom).

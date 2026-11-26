@@ -2,6 +2,13 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased (feat/mobile-look-2: more of the Argus Mobile look)
+- **Settings look like the phone's.** Your account sits on top (picture letter, name, e-mail). Below it the settings are grouped in rounded glass cards under small headings (Argus, Apps & skills, You & this computer, System), each row with an icon, its name, a short value where it helps (Argus Cloud, Light, the version) and an arrow. Every setting is still there. On each page, switches sit at the end of their row with thin lines between rows.
+- **New icons.** Argus now uses the same Lucide icons as Argus Mobile, built into the app, so they show up offline too.
+- **Menus and empty lists match the phone.** The account menu and the + menu show each icon in a small round glass button with the name and a short description. Empty lists show a soft icon, a title and a line telling you what to do.
+- **Home and Projects.** Recent chats on Home sit in one glass card with a small chat icon on each row. Projects show a folder icon, the name and the folder, and an arrow instead of 01 / 02 and OPEN. In a project chat the back arrow sits next to the project name again.
+- Appearance: the theme choice reads Match system / Dark / Light, and Reduce motion has its own card.
+
 ## v0.22.1 (questions about your computer get the tools again)
 - **"What dir are we in?" works again.** Argus Desktop asked the gateway to drop the tools on turns that didn't look like an action (`blaze_tools: auto`), using Argus Mobile's list of action words. Questions about this computer ("what dir are we in?", "which branch am I on?", "how much disk is free?") matched none of them, so the model got no tools at all: it imitated the prompt's `find_tools(query)` line as text, made up the shell output, and the answer ended up in Details. Desktop no longer asks for that; every turn carries its 16 core tools (`internal/cloudai/client.go`).
 - **A tool call written as `name("…")` now runs.** When a model writes a Python-style call on its own line (`find_tools("run shell command pwd")`, `run_shell(command="pwd")`), Argus holds it back from the reply and runs it like a real call (`internal/llm/pycall.go`). Before, it showed in the reply and nothing ran.
