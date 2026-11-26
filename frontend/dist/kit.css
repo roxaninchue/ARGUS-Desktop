@@ -37,3 +37,17 @@
 /* Light theme: a glass disc on a white card all but disappears, so discs take a faint ink fill and a firmer rim. */
 :root:not([data-theme=dark]) .rows .r.prow .pdisc, :root:not([data-theme=dark]) .smeav.off,
 :root:not([data-theme=dark]) .pop.shmenu .opt .on-mark:not(:empty), :root:not([data-theme=dark]) #menu .mi .mn svg.i { background: var(--faint2); border-color: var(--hair2); }
+
+/* The project chat crumb: the back chevron sits beside the project name (it sat above it). */
+.pcrumb .btn { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
+
+/* Home › Recent as Mobile's chat list: one Surface card, each row a small glass disc (chat or earlier chat), the
+   title, the date in meta, hairlines between from the title's edge. */
+.hrecrows { border-radius: var(--r-card); background: var(--spec), var(--gl); border: 1px solid var(--glb); padding: 4px; }
+:root:not([data-theme=dark]) .hrecrows { box-shadow: inset 0 1px 0 var(--glass-rim-top, transparent); }
+.hrecrow { position: relative; margin: 0; height: 48px; padding: 0 12px 0 8px; gap: 12px; border-radius: calc(var(--r-card) - 6px); }
+.hrecrow + .hrecrow::before { content: ""; position: absolute; left: 52px; right: 12px; top: 0; height: 1px; background: var(--hair); }
+.hrecrow:hover::before, .hrecrow:hover + .hrecrow::before { opacity: 0; }
+.hrecrow .hric { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--ink); }
+:root:not([data-theme=dark]) .hrecrow .hric { background: var(--faint2); border-color: var(--hair2); }
+.hrhead { margin-bottom: 8px; }

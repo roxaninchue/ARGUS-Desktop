@@ -155,7 +155,7 @@ const Home = (() => {
     $(".hall", box).onclick = () => Shell.search();
     const ul = h("div", "hrecrows");
     rows.forEach(r => {
-      const b = h("button", "hrecrow", `<span class="t">${esc(r.t)}</span>${r.d ? `<span class="d">${esc(r.d)}</span>` : ""}<span class="grow"></span><span class="w">${esc(r.w)}</span>`);
+      const b = h("button", "hrecrow", `<span class="hric">${Lucide.svg(r.d === "Earlier chat" ? "history" : "message-circle", "i sm")}</span><span class="t">${esc(r.t)}</span>${r.d ? `<span class="d">${esc(r.d)}</span>` : ""}<span class="grow"></span><span class="w">${esc(r.w)}</span>`);
       b.onclick = r.go; ul.append(b);
     });
     box.append(ul);

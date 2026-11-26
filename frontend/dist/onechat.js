@@ -172,7 +172,7 @@ const OneChat = (() => {
     const v = $("#view"); if (!v) return;
     $$(".pcrumb", v).forEach(e => e.remove());
     if (!(S && S.project) || (view !== "work" && view !== "design")) return;
-    const c = h("div", "pcrumb", `<button class="btn ghost xs">${icon("chev", "i sm back")}<span>${esc(S.project.name)}</span></button><span class="label weak">Project chat</span>`);
+    const c = h("div", "pcrumb", `<button class="btn ghost xs">${Lucide.svg("chevron-left", "i sm")}<span>${esc(S.project.name)}</span></button><span class="label weak">Project chat</span>`);
     $("button", c).onclick = () => show("project", S.project.id);
     v.prepend(c);
   }
