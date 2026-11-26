@@ -21,6 +21,8 @@ type Fake struct {
 
 	Created []bgrun.CreateReq
 	Results map[string][][]bgrun.ToolResult
+	// Added are the tools sent with tool results (find_tools mid-run), per run.
+	Added   map[string][]any
 	Deleted []string
 	Gets    int
 	// Extra are runs GET /v1/runs lists besides the created ones (another device's, or ones
@@ -133,6 +135,20 @@ func (f *Fake) List(_ context.Context) ([]bgrun.Summary, error) {
 }
 
 // ToolResults implements bgrun.API.
+// ToolResultsWithTools answers like ToolResults and records the tools added to the run.
+func (f *Fake) ToolResultsWithTools(ctx context.Context, id string, res []bgrun.ToolResult, tools any) error {
+	if err := f.ToolResults(ctx, id, res); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Added == nil {
+		f.Added = map[string][]any{}
+	}
+	f.Added[id] = append(f.Added[id], tools)
+	return nil
+}
+
 func (f *Fake) ToolResults(_ context.Context, id string, res []bgrun.ToolResult) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

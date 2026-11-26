@@ -10,11 +10,17 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/longchat"
+	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
+	"github.com/lacksonkapapahue/argus-desktop/internal/store"
 )
 
 func testApp(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("ARGUS_HOME", t.TempDir())
+	// Cleanups run last-registered first, so the shared databases close before TempDir's removal
+	// (Windows can't delete an open file).
+	t.Cleanup(func() { store.CloseDefault(); longchat.CloseDefault(); mind.CloseDefault() })
 	a := NewApp()
 	a.cfg = config.Load()
 	close(a.ready)

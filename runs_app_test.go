@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -134,14 +133,9 @@ func deskSetup(t *testing.T, cloud, focused bool) *deskEnv {
 // waited on the run.
 func (d *deskEnv) warm() { _, _ = d.a.runRequest(context.Background(), d.a.screen()) }
 
-// ackLimit is how long a turn may take to show its ack. Windows runners have slow shared disks, so
-// they get more room; the event-order and composer checks are what prove the turn ended first.
-func ackLimit() time.Duration {
-	if runtime.GOOS == "windows" {
-		return 5 * time.Second
-	}
-	return time.Second
-}
+// ackLimit is how long a turn may take to show its ack: at once, on every OS. (0.21.0 gave Windows
+// 5 s while the test databases reopened their file on every query; they keep a connection now.)
+func ackLimit() time.Duration { return time.Second }
 
 // turn is App.turn without the Wails context: the user message, the session start, bgTurn.
 func (d *deskEnv) turn(ctx context.Context, text string) (*session, bool) {

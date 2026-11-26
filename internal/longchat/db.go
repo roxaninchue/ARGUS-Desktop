@@ -78,9 +78,12 @@ func Open(path string) (*DB, error) {
 	}
 	s.SetMaxOpenConns(1)
 	if testing.Testing() {
-		// Tests: no idle connection keeps the file open, so Windows can delete each test's
-		// TempDir (an open handle made t.TempDir's cleanup fail with "used by another process").
-		s.SetMaxIdleConns(0)
+		// Tests: an idle connection closes soon after its last query, so Windows can delete each
+		// test's TempDir (an open handle made t.TempDir's cleanup fail with "used by another
+		// process"; testing retries the removal for 2 s). Tests that use an App also close the shared
+		// databases in their cleanup. 0.21.0 dropped idle connections altogether, which reopened the
+		// file on every query and made a first turn take 1.3-2.8 s on the Windows runner.
+		s.SetConnMaxIdleTime(200 * time.Millisecond)
 	}
 	if _, err := s.Exec(schema + topicSchema); err != nil { // topicSchema: additive v0.19 tables (topics.go)
 		s.Close()

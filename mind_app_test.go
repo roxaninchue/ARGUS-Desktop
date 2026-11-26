@@ -127,10 +127,13 @@ func TestMindToolsAndPrompt(t *testing.T) {
 	if strings.Contains(sys, "NET103 group") {
 		t.Error("people aren't pinned; they're looked up")
 	}
-	for _, n := range []string{"memory_search", "memory_save", "memory_update"} {
+	for _, n := range []string{"memory_search", "memory_save"} {
 		if !tools.IsCore(n) {
 			t.Errorf("%s should be core", n)
 		}
+	}
+	if tools.IsCore("memory_update") { // 0.22 lean tools: in the tool table, found with find_tools
+		t.Error("memory_update belongs in the tool table")
 	}
 }
 

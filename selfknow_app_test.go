@@ -34,8 +34,9 @@ func TestSystemPromptHasAboutYou(t *testing.T) {
 			t.Errorf("system prompt misses %q", want)
 		}
 	}
-	if !tools.IsCore(selfknow.ToolName) {
-		t.Error("about_argus should be a core tool")
+	// 0.22 lean tools: about_argus is in the tool table (find_tools turns it on), not sent every turn.
+	if tools.IsCore(selfknow.ToolName) || !strings.Contains(strings.Join(tools.Extra(), ","), selfknow.ToolName) {
+		t.Error("about_argus should be in the tool table")
 	}
 }
 

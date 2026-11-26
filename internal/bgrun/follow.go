@@ -23,6 +23,10 @@ type Follower struct {
 	// working pill and delivery status read them through internal/runevents). Optional.
 	OnEvent func(e Event)
 	OnCall  func(c ToolCall)
+	// NewTools, after a batch of device calls ran, returns the tool schemas to add to the run from
+	// its next step (find_tools turned tools on), or nil. The gateway merges them by name. Optional;
+	// only an API with ToolResultsWithTools sends them.
+	NewTools func(calls []ToolCall) any
 	// Sleep waits between polls; tests replace it. It returns early when ctx ends.
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Poll is the first wait between polls (it grows to MaxPoll while nothing happens).
@@ -157,7 +161,17 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 				return fin, ctx.Err()
 			}
 			if len(res) > 0 {
-				if err := f.API.ToolResults(ctx, id, res); err != nil && StatusOf(err) != 409 {
+				var add any
+				if f.NewTools != nil {
+					add = f.NewTools(v.Pending)
+				}
+				var err error
+				if ta, ok := f.API.(ToolAdder); ok && add != nil {
+					err = ta.ToolResultsWithTools(ctx, id, res, add)
+				} else {
+					err = f.API.ToolResults(ctx, id, res)
+				}
+				if err != nil && StatusOf(err) != 409 {
 					// 409: already answered (another follower or a retry). Anything else: try again.
 					fails++
 					if fails >= tries {
