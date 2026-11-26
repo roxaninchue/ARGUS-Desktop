@@ -23,6 +23,12 @@ the tools it turned on with the tool results (`POST /v1/runs/{id}/tool_results` 
 the run can call them from its next step (`runNewTools` in `runs_app.go`, `bgrun.Follower.NewTools`). This replaced
 the 0.19.14 keyword pre-activation (a regex on ".csv" that turned `csv_report` on): no keyword routing.
 
+## Cloud tools in runs (gateway 0.9.44)
+A Cloud run's create carries `argus_cloud_tools: ["web_search", "fetch_page"]` (`runCloudTools`), and the gateway runs
+those two itself inside the run, with the same runners, charging and rate limits as Mobile's cloud tool loop. A search
+or page read no longer round-trips through the PC. An older gateway ignores the field and sends them here as before.
+`find_tools` and `load_skill` stay on the desktop: the gateway's catalog and skill bodies are Mobile's.
+
 ## The rule
 1. Do not add to `core`. Growing it needs Finn's go, recorded here with the date.
 2. Register the tool (`tools.Register`) and stop there: registration puts it in the tool table.
@@ -38,5 +44,3 @@ None yet.
 ## Next
 - `remember`/`recall` (argus.db memories) and `memory_search`/`memory_save` (the mind) are both core while both memory
   systems are live; folding them into one pair would bring the core to 14.
-- Gateway: `web_search` and `fetch_page` running inside Cloud runs (`CLOUD_TOOLS` in gateway `runs.ts`), like Mobile's
-  `/v1/loop`, so a search step doesn't round-trip through the PC.
