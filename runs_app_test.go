@@ -128,6 +128,21 @@ func deskSetup(t *testing.T, cloud, focused bool) *deskEnv {
 	return d
 }
 
+// warm does the one-time work a first turn pays in a fresh ARGUS_HOME (creating the chat index
+// and memory stores, the tool catalogue) before a test starts timing a turn. On the Windows runner
+// that cold start alone took 1.3-2.8 s per test and failed the 0.21.0 build, though the turn never
+// waited on the run.
+func (d *deskEnv) warm() { _, _ = d.a.runRequest(context.Background(), d.a.screen()) }
+
+// ackLimit is how long a turn may take to show its ack. Windows runners have slow shared disks, so
+// they get more room; the event-order and composer checks are what prove the turn ended first.
+func ackLimit() time.Duration {
+	if runtime.GOOS == "windows" {
+		return 5 * time.Second
+	}
+	return time.Second
+}
+
 // turn is App.turn without the Wails context: the user message, the session start, bgTurn.
 func (d *deskEnv) turn(ctx context.Context, text string) (*session, bool) {
 	a := d.a
@@ -153,14 +168,8 @@ func TestDeskCloudAckThenDone(t *testing.T) {
 	d.fake.ScriptFor = func(bgrun.CreateReq) []bgrun.View {
 		return []bgrun.View{bgruntest.Running(), bgruntest.NeedsDevice("c1", "schedule_add", `{"at":"9:00"}`), bgruntest.Done("Reminder set for 9:00 tomorrow.", "Reminder set for 9:00 tomorrow.", "reminder")}
 	}
-	// Warm the one-time work every first turn pays (opening the chat index and memory stores in a
-	// fresh ARGUS_HOME, the tool catalogue) before the clock starts: on the Windows runner that
-	// cold start alone took 2.8 s and failed the 0.21.0 build, though the turn never waited on the run.
-	_, _ = d.a.runRequest(context.Background(), d.a.screen())
-	limit := time.Second
-	if runtime.GOOS == "windows" {
-		limit = 5 * time.Second // slow shared disks; the order checks below are what prove the turn ended first
-	}
+	d.warm()
+	limit := ackLimit()
 	start := time.Now()
 	s, ok := d.turn(context.Background(), "remind me to call mum at 9 tomorrow")
 	if !ok {
@@ -564,12 +573,13 @@ func TestDeskCloudActionWithoutGatewayAckStillAcks(t *testing.T) {
 		return []bgrun.View{bgruntest.Running(), bgruntest.NeedsDevice("call_1", "run_shell", `{"command":"echo argus-43-ok"}`),
 			bgruntest.Running(), bgruntest.Done("argus-43-ok", "argus-43-ok", "search")} // the receipt calls it a search
 	}
+	d.warm()
 	start := time.Now()
 	s, ok := d.turn(context.Background(), "Run this command and tell me its exact output: echo argus-$((42+1))-ok")
 	if !ok {
 		t.Fatal("not handled as a run")
 	}
-	if took := time.Since(start); took > time.Second {
+	if took := time.Since(start); took > ackLimit() {
 		t.Fatalf("ack took %v", took)
 	}
 	evs, _ := d.tap.snap()
