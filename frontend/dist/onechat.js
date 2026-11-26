@@ -188,7 +188,7 @@ const OneChat = (() => {
     const g = group("Projects", "", h("span", "count", String(list.length)));
     const rows = h("div", "rows");
     list.forEach((p, i) => {
-      const r = h("div", "r click", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(p.name)}</div><div class="d mono">${esc(p.folder || "")}</div></div><span class="label weak">Open</span>`);
+      const r = h("div", "r click prow", `<span class="n pdisc">${Lucide.svg("folder")}</span><div class="main"><div class="t">${esc(p.name)}</div><div class="d mono">${esc(p.folder || "")}</div></div>${Lucide.svg("chevron-right", "i sm pchev")}`); r.title = "Open " + p.name;
       r.onclick = async () => {
         leaveTurn(); const pr = await API().OpenProject(p.id); convId = "";
         if (pr && pr.folder) { S.prefs.folder = pr.folder; setFolder(pr.folder); }

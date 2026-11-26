@@ -1879,7 +1879,7 @@ function settingsNav(nav, onPick) {
     const me = h("button", "sme" + (settingsSection === "account" ? " on" : ""));
     me.dataset.s = "account";
     const nm = acct ? (acct.name || acct.email || "Your account") : "Not signed in";
-    const sub = acct ? (acct.name && acct.email ? acct.email : "Account") : `Sign in to sync your ${BrandName.NAME} account`;
+    const sub = acct ? (acct.name && acct.email ? acct.email : "Account") : "Sign in (optional)";
     const av = acct && typeof avColor === "function" ? `<span class="smeav" style="background:${avColor(acct)}">${esc(avLetter(acct))}</span>` : `<span class="smeav off">${Lucide.svg("user")}</span>`;
     me.innerHTML = `${av}<span class="smet"><span class="smen">${esc(nm)}</span><span class="smes">${esc(sub)}</span></span>${Lucide.svg("chevron-right", "i sm schev")}`;
     me.onclick = () => onPick("account", me);
