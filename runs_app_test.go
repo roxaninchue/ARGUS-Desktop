@@ -65,6 +65,18 @@ func (d *deskTap) find(prefix string) []string {
 	return out
 }
 
+// waitNotes waits up to 5s for at least n desktop notifications and returns them all.
+func (d *deskTap) waitNotes(n int) []string {
+	for i := 0; i < 500; i++ {
+		if _, notes := d.snap(); len(notes) >= n {
+			return notes
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, notes := d.snap()
+	return notes
+}
+
 func (d *deskTap) waitFor(t *testing.T, prefix string) string {
 	t.Helper()
 	for i := 0; i < 500; i++ {
@@ -429,7 +441,9 @@ func TestDeskLocalAckAndBackground(t *testing.T) {
 			t.Fatalf("background turn leaked progress: %s", e)
 		}
 	}
-	_, notes := d.tap.snap()
+	// The final reaches the chat (argus_msg) before the Notifier sends its notification, so wait
+	// for it rather than reading it at once: on a slow runner (Windows CI) it lands a moment later.
+	notes := d.tap.waitNotes(1)
 	if len(notes) != 1 {
 		t.Fatalf("unfocused: want one notification, got %v", notes)
 	}
