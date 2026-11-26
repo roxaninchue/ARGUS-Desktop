@@ -47,6 +47,10 @@ type CreateReq struct {
 	Tools       any             `json:"tools,omitempty"`
 	Task        string          `json:"task,omitempty"`
 	ToolChoice  any             `json:"tool_choice,omitempty"`
+	// CloudTools asks the gateway to run these tools itself inside the run (gateway 0.9.44:
+	// web_search, fetch_page), so a search step doesn't round-trip through this computer. An
+	// older gateway ignores it and sends them here as before.
+	CloudTools []string `json:"argus_cloud_tools,omitempty"`
 }
 
 // Created is the 202 (or 200 + existing for a known client_msg_id).

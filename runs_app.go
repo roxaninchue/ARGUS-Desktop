@@ -119,6 +119,10 @@ func osTimeZone() string {
 	return ""
 }
 
+// runCloudTools are the tools a Cloud run asks the gateway to run itself (like Argus Mobile's
+// cloud tool loop): they need nothing from this computer.
+var runCloudTools = []string{"web_search", "fetch_page"}
+
 func (a *App) runsAPI() bgrun.API {
 	if runsAPIOverride != nil {
 		return runsAPIOverride
@@ -341,6 +345,7 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 		TZ:          osTimeZone(),
 		Messages:    llm.Wire(llm.Sanitize(msgs), true, false),
 		Task:        cloudai.Task(msgs, sent, false),
+		CloudTools:  runCloudTools,
 	}
 	if len(sent) > 0 {
 		req.Tools = llm.AdaptTools(sent, "")
