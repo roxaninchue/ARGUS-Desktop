@@ -377,7 +377,45 @@
     return parts.join(" · ");
   }
 
-  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place };
+  // Antigravity-style finished rows (0.21.0): the live phrase in the past tense, the verb quiet and what it
+  // touched in ink. "Reading vite.config.ts" → Analyzed + vite.config.ts #L1-40; "Running the tests" → Ran the tests.
+  const PAST = [["Reading", "Analyzed"], ["Running", "Ran"], ["Searching", "Searched"], ["Editing", "Edited"], ["Writing", "Wrote"],
+    ["Looking through", "Looked through"], ["Calling", "Called"], ["Opening", "Opened"], ["Installing", "Installed"], ["Downloading", "Downloaded"],
+    ["Checking", "Checked"], ["Starting", "Started"], ["Using", "Used"], ["Asking", "Asked"], ["Getting", "Got"], ["Deleting", "Deleted"],
+    ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
+    ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
+    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"]];
+  const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
+  // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
+  function past(phrase) {
+    const t = String(phrase || "").trim();
+    for (const [a, b] of PAST) if (t === a || t.startsWith(a + " ")) return { verb: b, rest: t.slice(a.length).trim() };
+    return { verb: "", rest: t };
+  }
+  // The line range a file_read result showed ("   1  …" … "  40  …") as "#L1-40", or "".
+  function lines(result) {
+    const nums = String(result || "").split("\n").map(l => /^\s*(\d+)  /.exec(l)).filter(Boolean).map(m => +m[1]);
+    return nums.length ? `#L${nums[0]}-${nums[nums.length - 1]}` : "";
+  }
+  // One finished row: { verb, obj, file, range, shell } for app.js to draw.
+  function row(name, args, result) {
+    const p = past(describe(name, args));
+    const shell = SHELL.test(name || "");
+    if (name === "file_read" || name === "file_edit" || name === "file_write") {
+      const a = parseArgs(args), f = String(a.path || a.file || "").split(/[\\/]/).pop() || p.rest;
+      return { verb: name === "file_read" ? "Analyzed" : p.verb, obj: f, file: true, range: name === "file_read" ? lines(result) : "", shell: false };
+    }
+    return { verb: p.verb || (shell ? "Ran" : ""), obj: p.verb ? p.rest : p.rest.replace(/^./, c => p.verb || !shell ? c : c.toLowerCase()), file: false, range: "", shell };
+  }
+  // "Worked for 14s" / "Worked for 2m" / "Worked for 2m 5s".
+  function workedFor(secs) {
+    if (secs == null || !isFinite(secs) || secs < 1) return "Worked";
+    const s = Math.round(secs);
+    return "Worked for " + (s < 60 ? s + "s" : Math.floor(s / 60) + "m" + (s % 60 ? " " + (s % 60) + "s" : ""));
+  }
+  const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
+
+  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -666,12 +666,14 @@ function setStatus(turn, text) {
 function liveMeta(turn) {
   const w = turn.workEl;
   let m = $(".wmeta", w);
-  if (!m) { m = h("span", "wmeta label"); $(".wt", w).before(m); }
+  if (!m) { m = h("span", "wmeta"); $(".wt", w).after(m); }
   const draw = () => {
     if (turn.finished) { clearInterval(turn.tick); turn.tick = 0; m.remove(); return; }
     const n = turn.order.length, secs = (Date.now() - turn.started) / 1000;
     const tk = turn.tokens, k = v => v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(v);
-    m.textContent = ["Working", n ? `${n} step${n === 1 ? "" : "s"}` : "", secs >= 1 ? (secs >= 60 ? `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s` : `${Math.round(secs)}s`) : "", tk ? `in ${k(tk.in)} · out ${k(tk.out)}` : "", mbText(turn)].filter(Boolean).join(" · ");
+    // 0.21.0 Antigravity style: the phrase, then just the clock ("1m 34s"); tokens and data stay quiet after it.
+    m.textContent = [STEPS.clock(secs), tk ? `in ${k(tk.in)} · out ${k(tk.out)}` : "", mbText(turn)].filter(Boolean).join(" · ");
+    w.title = `Working · ${n} step${n === 1 ? "" : "s"}`;
   };
   draw();
   if (!turn.tick) turn.tick = setInterval(draw, 1000);
@@ -697,10 +699,10 @@ function finishWork(turn, seconds, label) {
   if (!turn.order.length) { w.style.display = "none"; w.classList.remove("live"); $(".wt", w).innerHTML = ""; return; }
   const secs = seconds != null ? seconds : (Date.now() - turn.started) / 1000;
   const n = turn.order.length;
-  const txt = (label || STEPS.workedLine(n, secs)) + (mbText(turn) ? " · " + mbText(turn) : "");
+  const txt = (label || STEPS.workedFor(secs)) + (mbText(turn) ? " · " + mbText(turn) : "");
   w.classList.remove("live"); w.classList.add("done");
   $(".wt", w).innerHTML = `<span class="phrase">${esc(txt)}</span>`;
-  w.title = `Click to ${turn.open ? "hide" : "see"} each step and its exact command`;
+  w.title = `${n} step${n === 1 ? "" : "s"} · click to ${turn.open ? "hide" : "see"} each one`;
   w.setAttribute("aria-expanded", turn.open);
   w.style.display = showSteps() ? "none" : "";
 }
@@ -810,7 +812,7 @@ function addStep(turn, id, name, args) {
   const s = h("div", "step run", `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   $(".cmd", s).textContent = STEPS.detail(name, args);
-  s.dataset.tool = name;
+  s.dataset.tool = name; s._args = args;
   turn.stepsEl.append(s); turn.steps[id] = s; turn.order.push(s);
   foldSteps(turn);
   return s;
@@ -847,6 +849,11 @@ function finishStep(turn, s, result) {
   // Only steps that took a noticeable time show it.
   if (s._t0) { const d = (Date.now() - s._t0) / 1000; s.querySelector(".dur").textContent = d < 1 ? "" : d < 60 ? d.toFixed(d < 10 ? 1 : 0) + "s" : Math.floor(d / 60) + "m " + Math.round(d % 60) + "s"; }
   s.querySelector(".res").textContent = String(result || "").trim() || "(no output)";
+  // 0.21.0 Antigravity rows: "Ran the tests ⛉ ›", "Analyzed ▢ vite.config.ts #L1-40 ›".
+  const r = STEPS.row(s.dataset.tool, s._args, result);
+  const fileIc = r.file ? `<svg class="i sm fic" viewBox="0 0 16 16">${IC.file}</svg>` : "";
+  const shield = r.shell ? `<svg class="i sm shield" viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4.1c0 3.2-2.1 5.4-5 6.5-2.9-1.1-5-3.3-5-6.5V3.6z"/></svg>` : "";
+  s.querySelector(".ph").innerHTML = `${r.verb ? `<span class="pv">${esc(r.verb)}</span> ` : ""}${fileIc}<span class="po">${esc(r.obj)}</span>${r.range ? ` <span class="pr">${esc(r.range)}</span>` : ""}${shield}`;
   // The same error again collapses into the previous row with a ×N count.
   if (bad && turn) {
     const i = turn.order.indexOf(s), prev = turn.order.slice(0, i).reverse().find(x => !x.dataset.dup);

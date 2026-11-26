@@ -1,0 +1,246 @@
+/* 0.21.0 Argus Mobile look on the desktop. Loads last, so it settles the cascade.
+   Source: Argus Mobile's ARGUS kit (ui/argus/ArgusTokens.kt, ui/argus/kit/*, docs/overhaul/04-design-ia.md §2):
+   - ground: flat bg + three soft radial blobs (Modifier.argusGround), no cobalt gradient;
+   - glass levels: Surface (glassFill + specular + 1px rim, no blur), Raised (glassFill2), Chrome (frosted 24px),
+     Sheet (frosted 30px);
+   - ink primary fills (white on dark, near-black on light), onInk text; colour only for state + the ARGUS mark;
+   - Inter type scale: section heads 12/650 +1 uppercase (no mono labels), meta 12.5 tabular;
+   - radii: card 20, composer 29, sheet 26, banner 18, row 16, tool 14, button 13, field 12;
+   - chat: your message an ink bubble 20/20/6/20, Argus's reply on the page with no bubble;
+   - composer: 58px frosted pill, 42px glass + disc, ink send disc.
+   Tokens live in style.css; this file maps components onto them. */
+
+/* ---------------- glass tokens (glass.css names → kit levels) ---------------- */
+:root, :root[data-theme=dark] {
+  --g-tile: var(--gl); --g-hair: var(--glb);
+  --glass-fill: var(--gl); --glass-fill-strong: var(--gl2);
+  --glass-rim-top: rgba(255,255,255,.16); --glass-rim-bottom: transparent; --glass-sheen: transparent;
+  --glass-shadow: var(--shadow);
+}
+:root:not([data-theme=dark]) { --glass-rim-top: rgba(255,255,255,.9); }
+
+/* Surface: fill + top sheen + rim (no blur, smooth scrolling). Chrome / Sheet: frosted. */
+.glass-low, .glass, .glass-high, .card, .hstarter, .card.hcard {
+  background: var(--spec), var(--gl); border: 1px solid var(--glb);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.glass-high { background: var(--spec), var(--gl2); }
+.glass-low::before, .glass::before, .glass-high::before, .glass-low::after, .glass::after, .glass-high::after { background: none; }
+.pop, .menu, .modal, .sheet, .toast, .htoast {
+  background: var(--sheet); border: 1px solid var(--glb); box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6);
+}
+.modal, .sheet { border-radius: var(--r-sheet); }
+.pop, .menu { border-radius: var(--r-banner); }
+.toast, .htoast { border-radius: var(--r-btn); }
+
+/* ---------------- type ---------------- */
+body { font-size: 14px; color: var(--body); }
+.pill { font: 600 11px/1 var(--sans); letter-spacing: .01em; text-transform: none; padding: 4px 8px; border-radius: var(--r-pill); }
+.pill.acc { background: var(--accent-soft); color: var(--ink); }
+.kbd { font: 500 11px/1 var(--sans); border: 1px solid var(--hair2); border-bottom-width: 1px; padding: 3px 6px; border-radius: 6px; background: var(--faint); color: var(--sub); }
+.chip { font: 500 12.5px var(--sans); }
+.gm .gt, .chat .when, .hrecrow .w, .count, .work .wmeta, .modechip, .shchip, .shexit .label, .shmenu .shwho {
+  font-family: var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+.work .wmeta { font-size: 12.5px; text-transform: none; font-weight: 560; }
+
+/* ---------------- buttons (ArgusButton: glass / primary ink / danger) ---------------- */
+.btn { border-radius: var(--r-btn); font-weight: 560; }
+.btn.accent { background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,0) 60%), var(--primary); color: var(--on-primary); box-shadow: 0 6px 18px rgba(0,0,0,.22); border: 0; }
+.btn.accent:hover { background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0) 60%), var(--primary-hover); }
+.btn.line { background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--ink); }
+.btn.line:hover { border-color: var(--glb2); }
+.btn.ghost { color: var(--sub); border: 0; background: transparent; }
+.btn.ghost:hover { color: var(--ink); background: var(--faint); }
+.btn.danger { color: var(--error); }
+.btn.danger:hover { background: color-mix(in srgb, var(--danger) 16%, transparent); border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--error); }
+.btn.on { background: var(--ink); color: var(--on-ink); }
+.btn:active, .chip:active, .hstarter:active, .shavatar:active { transform: scale(.97); }
+
+/* fields: glass fill, focus = 3px gl2 ring + rim2 */
+.field { border-radius: var(--r-sm); background: var(--gl); border: 1px solid var(--glb); }
+.field:focus { border-color: var(--glb2); box-shadow: 0 0 0 3px var(--gl2); }
+
+/* segmented + toggles: ink is "on" */
+.seg { border-radius: var(--r-pill); padding: 3px; background: var(--gl); border: 1px solid var(--glb); gap: 2px; }
+.seg button { border-radius: var(--r-pill); }
+.seg button + button { border-left: 0; }
+.seg button.on { background: var(--ink); color: var(--on-ink); }
+.toggle input { width: 38px; height: 22px; border-radius: var(--r-pill); background: var(--faint2); border: 1px solid var(--glb); }
+.toggle input::after { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); }
+.toggle input:checked { background: var(--ink); border-color: var(--ink); }
+.toggle input:checked::after { left: 18px; background: var(--on-ink); }
+
+/* status dots: colour only for state */
+.dot { border-radius: 50%; background: var(--success-fill); }
+.dot.off { background: var(--weak); }
+.dotnew { border-radius: 50%; background: var(--unread); }
+
+/* ---------------- top bar (ArgusTopBar, Chrome level) ---------------- */
+#top {
+  height: 56px; border-radius: var(--r-card); border: 1px solid var(--glb);
+  background: var(--chrome); box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+  backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7);
+}
+#top .brand .bname { font: 600 13px var(--sans); letter-spacing: .35em; text-transform: uppercase; }
+.logo { filter: none; }
+
+/* the mode switcher: a frosted pill, the chosen mode an ink pill */
+.tabs, #pill.shpill { padding: 3px; border-radius: var(--r-pill); background: var(--gl); border: 1px solid var(--glb); box-shadow: none; }
+.tabs button { height: 30px; padding: 0 16px; font: 560 13.5px var(--sans); color: var(--sub); border-radius: var(--r-pill); }
+.tabs button:hover { color: var(--ink); background: transparent; }
+.tabs button.on, #pill.shpill button.on { background: var(--ink); color: var(--on-ink); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.tabs.dim button.on { background: var(--faint2); color: var(--sub); box-shadow: none; }
+
+/* round glass icon buttons (.ib): 38px visual */
+.chip, .themebtn, .routerbtn, .shsearch {
+  border-radius: var(--r-pill); background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--sub);
+}
+.chip:hover, .themebtn:hover, .routerbtn:hover, .shsearch:hover { background: var(--spec), var(--gl2); border-color: var(--glb2); color: var(--ink); }
+#top .chip, #top .themebtn, #top .routerbtn, #top .shsearch { height: 36px; }
+#top .themebtn { width: 36px; }
+.shavatar { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--ink); color: var(--on-ink); font: 600 14px var(--display); }
+.shavatar:hover { box-shadow: 0 0 0 3px var(--gl2); }
+.avplan[data-plan="pro"] { background: var(--ink); color: var(--on-ink); }
+
+/* ---------------- Home (Team-mode look: display title, glass cards) ---------------- */
+.hgreet, .hhero .hgreet { font: 600 32px/1.19 var(--display); letter-spacing: -.025em; color: var(--ink); }
+.hdate { color: var(--sub); }
+.hask, .hask.hbig {
+  border-radius: var(--r-card); border: 1px solid var(--glb);
+  background: var(--chrome); box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 12px 40px rgba(0,0,0,.20);
+  backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7);
+}
+:root:not([data-theme=dark]) .hask, :root:not([data-theme=dark]) .hask.hbig { background: var(--chrome); box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 10px 34px rgba(30,30,60,.10); }
+.hask .hmk { background: var(--brand); box-shadow: 0 0 12px var(--brand-soft); }
+.hask.hbig .hinput { font: 16px/1.45 var(--sans); }
+.hask .hinput::placeholder { color: var(--sub); }
+.hsend { border-radius: var(--r-pill); }
+.hkeys { font: 500 11.5px var(--sans); letter-spacing: 0; text-transform: none; color: var(--weak); }
+.hfolder { height: 30px; }
+.hstarter { border-radius: var(--r-card); padding: 14px 16px; gap: 6px; }
+:root:not([data-theme=dark]) .hstarter, :root:not([data-theme=dark]) .card.hcard { background: var(--spec), var(--gl); box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow); }
+.hstarter:hover { transform: none; border-color: var(--glb2); }
+.hstarter:hover .label { color: var(--ink); }
+.hstarter .label { font-size: 11px; }
+.hstarter .t { font-size: 14px; line-height: 1.43; }
+.hrecrow { height: 44px; border-radius: var(--r-row, 16px); }
+.hrecrow .t { font: 560 14.5px var(--sans); }
+.hrecrow .d, .hrecrow .w { font: 12.5px var(--sans); color: var(--meta); font-variant-numeric: tabular-nums; }
+.card.hcard { border-radius: var(--r-card); padding: 14px 12px 16px 16px; }
+.hpeek { border-radius: var(--r-card); background: var(--gl); border-color: var(--glb); }
+.htile { width: 32px; height: 32px; border-radius: 50%; background: var(--spec), var(--gl2); border: 1px solid var(--glb); box-shadow: none; }
+.htitle { font: 600 15px var(--sans); }
+.hval { font-weight: 600; }
+.hchange.up, :root[data-theme=dark] .hchange.up { color: var(--success); }
+.hchange.down, :root[data-theme=dark] .hchange.down { color: var(--error); }
+
+/* ---------------- chat (AgentText / UserBubble / WorkChip) ---------------- */
+.msg.user .bubble, body.shell .msg.user .bubble {
+  background: var(--ink); color: var(--on-ink); border: 0; padding: 10px 15px; font-size: 15px; line-height: 1.4;
+  border-radius: 20px 20px 6px 20px; box-shadow: 0 6px 18px rgba(0,0,0,.22);
+}
+.msg.user.g-first .bubble { border-radius: 20px 20px 6px 20px; }
+.msg.user.g-mid .bubble { border-radius: 20px 6px 6px 20px; }
+.msg.user.g-last .bubble { border-radius: 20px 6px 6px 20px; }
+.msg.user.cont .bubble, body.shell .msg.user.cont .bubble { background: var(--gl2); color: var(--sub); box-shadow: none; }
+
+/* Argus's reply sits on the page, full width, no bubble (A-team v2.16 rule) */
+.msg.argus > .md:not(:empty), .msg.argus.g-first > .md:not(:empty), .msg.argus.g-mid > .md:not(:empty), .msg.argus.g-last > .md:not(:empty) {
+  background: transparent; padding: 2px 0; border-radius: var(--r-sm); width: 100%; font-size: 15px; line-height: 1.45; color: var(--body);
+}
+.msg.argus .md .code, .msg.argus .md .acard, .msg.argus .md .tbl { background: var(--spec), var(--gl); border: 1px solid var(--glb); border-radius: var(--r-tool); }
+.msg.argus .md .acard .afade { background: linear-gradient(to bottom, transparent, var(--ground) 88%); }
+.msg.argus .md code { background: var(--faint2); border-radius: 6px; }
+
+/* ---------------- work strip, Antigravity style (0.21.0) ----------------
+   Live: "Testing the endpoints  1m 34s ⌄" as one quiet line, no pill, no dot. Done: "Worked for 2m ›".
+   Open: plain rows under it, "Ran the tests ⛉ ›", "Analyzed ▢ vite.config.ts #L1-40 ›"; a row opens to its
+   "$ command" and output in one dark terminal box. */
+.msg.argus .work, body.shell .work.live, body.shell .work.done, .msg.argus .work.live, .msg.argus .work.done {
+  display: inline-flex; align-items: baseline; gap: 8px; width: auto; min-width: 0; max-width: 100%;
+  margin: 2px 0 8px; padding: 2px 0; background: transparent; border: 0; box-shadow: none; border-radius: var(--r-xs);
+  font: 400 14.5px/1.45 var(--sans); color: var(--sub); cursor: pointer;
+}
+.msg.argus .work .sq, .msg.argus .work .sq.has-orb { display: none !important; } /* polish.css forces .has-orb to inline-grid !important */
+.msg.argus.haspill .work.live > .wt { display: grid; } /* the live title always shows (Antigravity); the pill under the reply stays */
+.msg.argus .work .wt { flex: 0 1 auto; }
+.msg.argus .work.live .wt { color: var(--sub); }
+.msg.argus .work .wmeta { order: 2; margin: 0; font: 400 14.5px/1.45 var(--sans); color: var(--sub); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msg.argus .work .chev { order: 3; align-self: center; width: 14px; height: 14px; color: var(--sub); transform: rotate(-90deg); transition: transform .15s; }
+.msg.argus .work.open .chev { transform: none; }
+.msg.argus .work:hover, .msg.argus .work:hover .wmeta, .msg.argus .work:hover .chev { color: var(--ink); }
+.msg.argus .work.done .phrase { color: inherit; }
+
+.msg.argus .steps, body.shell .msg.argus .steps {
+  background: transparent; border: 0; box-shadow: none; border-radius: var(--r-xs); overflow: visible;
+  margin: -2px 0 12px 12px; padding: 0; max-width: min(760px, 100%);
+}
+.msg.argus .steps .more { border: 0; padding: 4px 0; font: 400 13.5px var(--sans); color: var(--weak); border-radius: var(--r-xs); }
+.msg.argus .steps .step, .msg.argus .steps .step + .step { border: 0; background: transparent; border-radius: var(--r-xs); }
+.msg.argus .step .head { height: auto; min-height: 30px; padding: 4px 0; gap: 6px; font: 400 14.5px/1.45 var(--sans); background: transparent; }
+.msg.argus .step .head:hover, .msg.argus .step.open .head { background: transparent; }
+.msg.argus .step .st, .msg.argus .step .st.has-orb { display: none !important; }
+.msg.argus .step.bad .ph .pv { color: var(--error); }
+.msg.argus .step .ph { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; color: var(--sub); }
+.msg.argus .step .ph .pv { color: var(--sub); }
+.msg.argus .step .ph .po { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.msg.argus .step .ph .pr { color: var(--body); }
+.msg.argus .step .ph .fic { width: 14px; height: 14px; color: var(--sub); }
+.msg.argus .step .ph .shield { width: 13px; height: 13px; color: var(--sub); margin-left: 3px; }
+.msg.argus .step.run .ph { color: var(--sub); }
+.msg.argus .step .sum { font: 500 12.5px var(--sans); letter-spacing: 0; text-transform: none; color: var(--error); }
+.msg.argus .step .dur { font: 12.5px var(--sans); color: var(--weak); }
+.msg.argus .step .chev { width: 14px; height: 14px; color: var(--sub); transform: rotate(-90deg); }
+.msg.argus .step.open .chev { transform: none; color: var(--ink); }
+.msg.argus .step:hover .ph, .msg.argus .step:hover .ph .pv, .msg.argus .step:hover .chev { color: var(--ink); }
+.msg.argus .step .rep { border-radius: 6px; font-family: var(--sans); }
+
+/* the opened row: one terminal box, "$ command" on top, the output under a hairline */
+.msg.argus .step .body { margin: 4px 0 10px; padding: 0; background: #0E0E11; border: 1px solid rgba(255,255,255,.10); border-radius: var(--r-sm); overflow: hidden; }
+.msg.argus .step .blk { padding: 10px 14px; }
+.msg.argus .step .blk + .blk { margin: 0; border-top: 1px solid rgba(255,255,255,.08); }
+.msg.argus .step .blk .label { display: none; }
+.msg.argus .step .body pre { font: 12.5px/1.55 var(--mono); color: #E6E6EA; max-height: 300px; }
+.msg.argus .step .body pre.cmd { color: #E6E6EA; }
+.msg.argus .step .body pre.cmd::before { content: "$ "; color: #8A8A93; }
+.msg.argus .step.bad .body pre.res { color: #FF8085; }
+
+/* follow-ups and inline cards */
+.fup { background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--ink); font-weight: 500; }
+.fup:hover { border-color: var(--glb2); background: var(--spec), var(--gl2); }
+.msg.argus .card.confirm, #log .card.confirm, .card.freshoffer, .ag-q {
+  background: var(--spec), var(--gl); border: 1px solid var(--glb); border-radius: var(--r-card); box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+}
+#log .card.confirm { border-left: 3px solid var(--waiting); }
+.card.err, #log .card.err { background: color-mix(in srgb, var(--danger) 12%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: var(--r-card); }
+.card.err .title .label { color: var(--error); }
+.jump { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+
+/* ---------------- composer (58px frosted pill) ---------------- */
+.inbox, body.shell .inbox {
+  border-radius: var(--r-composer); border: 1px solid var(--glb); background: var(--chrome);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 12px 40px rgba(0,0,0,.30), 0 2px 8px rgba(0,0,0,.20);
+  backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7);
+}
+:root:not([data-theme=dark]) .inbox, :root:not([data-theme=dark]) body.shell .inbox { box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 10px 34px rgba(30,30,60,.10), 0 2px 6px rgba(30,30,60,.06); }
+.inbox:focus-within { border-color: var(--glb2); box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 0 0 3px var(--gl2), 0 12px 40px rgba(0,0,0,.25); }
+.inbox.tall, .inbox.hasatt { border-radius: var(--r-lg); }
+.inbox.pilot, .inbox.pilot:focus-within { border-color: var(--brand); }
+.irow { padding: 7px; gap: 6px; align-items: center; }
+.irow .plusbtn, body.shell .irow .plusbtn { width: 42px; height: 42px; background: var(--spec), var(--gl2); border: 1px solid var(--glb); }
+.irow .plusbtn:hover { background: var(--spec), var(--gl2); border-color: var(--glb2); }
+.irow #plus.open { background: var(--ink); color: var(--on-ink); }
+#input { font-size: 16px; min-height: 42px; padding: 10px 4px; }
+.phint { font-size: 16px; top: 10px; color: var(--sub); }
+#input::placeholder { color: var(--sub); }
+.irow #mic, .irow .sendbtn, .sendbtn { width: 42px; height: 42px; border-radius: 50%; }
+.irow .sendbtn:not(:disabled), .sendbtn.on, .irow #mic.rec { background: var(--ink); color: var(--on-ink); }
+.modechip, .shchip { border-radius: var(--r-pill); }
+.modechip.pilot, .shchip { color: var(--brand-text); border-color: var(--brand); }
+
+/* shell.css paints the dark user bubble as a white-glass gradient; the kit's is plain ink. */
+:root[data-theme=dark] body.shell .msg.user .bubble { background: var(--ink); color: var(--on-ink); border: 0; }
+:root[data-theme=dark] body.shell .msg.user.cont .bubble { background: var(--gl2); color: var(--sub); }

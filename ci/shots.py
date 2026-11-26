@@ -349,7 +349,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(500)
             pg.screenshot(path=str(out / f"steps-{tag}collapsed-{theme}.png"))
             line = pg.evaluate("[...document.querySelectorAll('.msg.argus')].pop().querySelector('.work.done').textContent.trim()")
-            if line != "Worked · 6 steps · 14s":
+            if line != "Worked for 14s":
                 errs.append("collapsed line: " + repr(line))
             pg.evaluate("""const m = [...document.querySelectorAll('.msg.argus')].pop(); m.querySelector('.work.done').click();
               const rows = m.querySelectorAll('.step'); rows[0].querySelector('.head').click(); rows[4].querySelector('.head').click();""")
