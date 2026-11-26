@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -76,6 +77,11 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 	s.SetMaxOpenConns(1)
+	if testing.Testing() {
+		// Tests: no idle connection keeps the file open, so Windows can delete each test's
+		// TempDir (an open handle made t.TempDir's cleanup fail with "used by another process").
+		s.SetMaxIdleConns(0)
+	}
 	if _, err := s.Exec(schema + topicSchema); err != nil { // topicSchema: additive v0.19 tables (topics.go)
 		s.Close()
 		return nil, fmt.Errorf("longchat.db: %w", err)

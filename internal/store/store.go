@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode"
 
@@ -71,6 +72,11 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 	s.SetMaxOpenConns(1) // one connection: no "database is locked" between our own goroutines
+	if testing.Testing() {
+		// Tests: no idle connection keeps the file open, so Windows can delete each test's
+		// TempDir (an open handle made t.TempDir's cleanup fail with "used by another process").
+		s.SetMaxIdleConns(0)
+	}
 	d := &DB{sql: s, Path: path}
 	if err := d.migrate(); err != nil {
 		s.Close()

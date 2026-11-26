@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -550,10 +551,14 @@ func TestScanServeAndLibrary(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "Music", "notes.txt"), make([]byte, 5000), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vid := filepath.Join(home, "Videos", "Show S01E01.mp4")
+	videos := "Videos" // the scanned video folder is ~/Movies on macOS (Folders)
+	if runtime.GOOS == "darwin" {
+		videos = "Movies"
+	}
+	vid := filepath.Join(home, videos, "Show S01E01.mp4")
 	_ = os.MkdirAll(filepath.Dir(vid), 0o755)
 	_ = os.WriteFile(vid, make([]byte, 20000), 0o644)
-	_ = os.WriteFile(filepath.Join(home, "Videos", "Show S01E01.en.srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(home, videos, "Show S01E01.en.srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n"), 0o644)
 	_ = os.MkdirAll(filepath.Join(home, "Music", ".hidden"), 0o755)
 	writeMP3(t, filepath.Join(home, "Music", ".hidden", "x.mp3"), "Hidden", "", "")
 
