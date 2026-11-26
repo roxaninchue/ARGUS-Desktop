@@ -2,6 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased (branch feat/mobile-look): the Argus Mobile look
+- **Argus on your computer now looks like Argus on your phone.** The same near-black (dark) and cool-paper (light) background with soft light behind the glass, frosted top bar and message box, glass cards, and the chosen tab as a solid pill. Buttons are ink, not blue; colour only shows up where it means something (done, failed, waiting, unread) and in the Argus mark. Your messages sit in an ink bubble, Argus's replies read straight on the page, and section titles use the same type as the phone. Details in `docs/plans/plan-mobile-look.md`.
+- Tests: `ci/contrast.test.js` with the new palette, `ci/nosquare.test.js`.
+
 ## v0.20.0 (Blaze is now Argus; a new icon; unlock with Windows Hello or Touch ID)
 - **Blaze is now Argus.** The app, its windows, menus, tray, installers, notifications and help all say Argus, and it is made by Blazeinchue. Plans are now called Insight, Oracle and Panoptes. Your settings and chats now live under the Argus name, so this version starts fresh: sign in once and pick your folder again. A few names stay as they are because the phone app and our servers still use them (the phone pairing link, synced data, and the connection to Argus Cloud); `docs/RENAME-ARGUS.md` lists them.
 - **A new icon and new colours.** The silver A from the Argus phone app replaces the old flame, everywhere: the app, the Dock and taskbar, the tray (light, dark and macOS template versions), the installer and the browser tab. The colours follow the phone app too: paper and cobalt in light mode, cobalt night with electric blue in dark mode. Every text colour still passes the contrast checks in both modes.

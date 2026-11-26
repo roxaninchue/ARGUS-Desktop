@@ -1,6 +1,7 @@
 @font-face { font-family: Inter; src: url(fonts/inter_400.ttf); font-weight: 400; }
 @font-face { font-family: Inter; src: url(fonts/inter_500.ttf); font-weight: 500; }
 @font-face { font-family: Inter; src: url(fonts/inter_600.ttf); font-weight: 600; }
+@font-face { font-family: Inter; src: url(fonts/inter_700.ttf); font-weight: 700; }
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_500.ttf); font-weight: 500; }
 @font-face { font-family: InterTight; src: url(fonts/inter_tight_600.ttf); font-weight: 600; }
 
@@ -13,45 +14,62 @@
    0.20.0 ARGUS palette (docs/BRAND.md on mobile): light = paper #F6F7F9, ink Argus Black, Cobalt #0D28FF accent and
    primary (7.6:1 on white); dark = cobalt night #06103D to Argus Black, accent text #6A8FFF (6.6:1), Silver #A6ABB3
    secondary text, Electric Blue #3466FF primary with white text (4.68:1). ci/contrast.test.js guards every pair. */
+/* 0.21.0 (Argus Mobile look): the tokens of Argus Mobile's ARGUS kit (ui/argus/ArgusTokens.kt, docs/overhaul/04-design-ia.md
+   §2 on mobile: A-team v2 + liquid glass). Monochrome ink on a near-black / cool-paper ground, glass for depth, colour only
+   for state (danger, success, waiting, unread) and the ARGUS brand cobalt (focus ring, the mark). Primary fills are ink,
+   not a hue. ci/contrast.test.js guards every pair. Old names kept so every stylesheet picks the look up:
+   --ground = bg, --body/--ink = ink, --sub = mute, --weak = dim, --hair/--hair2 = line/line2, --raised = glassFill2,
+   --field = glassFill, --chrome = chrome, --sheet = sheet. */
 :root {
-  --ground: #F6F7F9; --ground-top: #FFFFFF; --ink: #0A0A0A;
-  --body: rgba(17,17,18,.84); --sub: rgba(17,17,18,.62); --weak: rgba(17,17,18,.36);
-  --hair: rgba(17,17,18,.15); --hair2: rgba(166,171,179,.55); --faint: rgba(17,17,18,.04); --faint2: rgba(17,17,18,.07);
-  --chrome: rgba(255,255,255,.38); --paper: rgba(255,255,255,.20); --raised: rgba(255,255,255,.50); --sunk: rgba(17,17,18,.04);
-  --accent: #0D28FF; --accent-ink: #0A1FC2; --accent-soft: rgba(13,40,255,.10); --on-accent: #FFFFFF; --on-ink: #FFFFFF;
-  --error: #D9918A; --warning: #D6C08E; --success: #A6C9A8;
-  --shadow: 0 8px 22px rgba(8,8,10,.12);
-  --shadow-lg: 0 18px 55px rgba(8,8,10,.18);
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --ground: #EEF0F4; --ground-top: #EEF0F4; --ink: #111114;
+  --body: #111114; --sub: #64646C; --weak: #A2A2AA; --meta: #646469;
+  --hair: rgba(0,0,0,.08); --hair2: rgba(0,0,0,.22); --faint: rgba(0,0,0,.035); --faint2: rgba(0,0,0,.045);
+  --chrome: rgba(255,255,255,.60); --paper: rgba(255,255,255,.62); --raised: rgba(255,255,255,.78); --sunk: rgba(0,0,0,.045);
+  --sheet: rgba(250,250,252,.94); --scrim: rgba(0,0,0,.35);
+  --gl: rgba(255,255,255,.62); --gl2: rgba(255,255,255,.78); --glb: rgba(255,255,255,.90); --glb2: rgba(0,0,0,.12);
+  --spec: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.40) 45%, rgba(255,255,255,.20));
+  --accent: #111114; --accent-ink: #111114; --accent-soft: rgba(0,0,0,.07); --on-accent: #FFFFFF; --on-ink: #FFFFFF;
+  --brand: #0D28FF; --brand-text: #0D28FF; --brand-soft: rgba(13,40,255,.12);
+  --error: #C0272D; --danger: #E5484D; --warning: #895C00; --waiting: #E0A020; --success: #0D744A; --success-fill: #128A59; --unread: #2F7BFF;
+  --shadow: 0 6px 22px rgba(0,0,0,.12);
+  --shadow-lg: 0 10px 34px rgba(30,30,60,.10), 0 2px 6px rgba(30,30,60,.06);
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --display: InterTight, Inter, system-ui, sans-serif;
   --side: 236px;
-  --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-card: 22px; --r-lg: 24px; --r-sheet: 28px; --r-pill: 999px;
-  --primary: #0D28FF; --primary-hover: #3466FF; --on-primary: #fff; --primary-soft: rgba(13,40,255,.12);
-  --bubble: rgba(255,255,255,.58); --inset: rgba(255,255,255,.34); --field: rgba(255,255,255,.62); --field-line: rgba(17,17,18,.12);
-  --glow-a: rgba(13,40,255,.05); --glow-b: rgba(166,171,179,.12);
+  --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-card: 20px; --r-lg: 24px; --r-sheet: 26px; --r-pill: 999px;
+  --r-btn: 13px; --r-tool: 14px; --r-banner: 18px; --r-composer: 29px;
+  --primary: #111114; --primary-hover: #2A2A30; --on-primary: #FFFFFF; --primary-soft: rgba(0,0,0,.07);
+  --bubble: rgba(255,255,255,0); --inset: rgba(0,0,0,.045); --field: rgba(255,255,255,.62); --field-line: rgba(255,255,255,.90);
+  --blob-a: #FFFFFF; --blob-b: #DFE3EC; --blob-c: #E6E9F0;
+  --glow-a: transparent; --glow-b: transparent;
   color-scheme: light;
 }
 :root[data-theme=dark] {
-  --ground: #0A0A0A; --ground-top: #06103D; --ink: #FFFFFF;
-  --body: rgba(242,242,243,.87); --sub: #A6ABB3; --weak: rgba(242,242,243,.36);
-  --hair: rgba(255,255,255,.14); --hair2: rgba(255,255,255,.18); --faint: rgba(255,255,255,.06); --faint2: rgba(255,255,255,.08);
-  --chrome: rgba(17,17,19,.74); --paper: rgba(24,24,28,.72); --raised: rgba(255,255,255,.08); --sunk: rgba(0,0,0,.18);
-  --accent: #6A8FFF; --accent-ink: #A9BEFF; --accent-soft: rgba(52,102,255,.20); --on-accent: #0A0A0A; --on-ink: #0A0A0A;
-  --error: #D9918A; --warning: #D6C08E; --success: #A6C9A8;
-  --shadow: 0 8px 22px rgba(0,0,0,.26);
-  --shadow-lg: 0 18px 44px rgba(0,0,0,.42);
-  --primary: #3466FF; --primary-hover: #0D28FF; --on-primary: #FFFFFF; --primary-soft: rgba(52,102,255,.18);
-  --bubble: rgba(255,255,255,.08); --inset: rgba(0,0,0,.16); --field: rgba(255,255,255,.07); --field-line: rgba(255,255,255,.15);
-  --glow-a: rgba(52,102,255,.10); --glow-b: rgba(13,40,255,.08);
+  --ground: #0B0B0D; --ground-top: #0B0B0D; --ink: #F2F2F4;
+  --body: #F2F2F4; --sub: #A6A6AE; --weak: #6B6B73; --meta: #A6A6AB;
+  --hair: rgba(255,255,255,.09); --hair2: rgba(255,255,255,.22); --faint: rgba(255,255,255,.07); --faint2: rgba(255,255,255,.09);
+  --chrome: rgba(14,14,18,.58); --paper: rgba(255,255,255,.055); --raised: rgba(255,255,255,.09); --sunk: rgba(0,0,0,.18);
+  --sheet: rgba(22,22,27,.93); --scrim: rgba(0,0,0,.35);
+  --gl: rgba(255,255,255,.055); --gl2: rgba(255,255,255,.09); --glb: rgba(255,255,255,.14); --glb2: rgba(255,255,255,.26);
+  --spec: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.02) 42%, rgba(255,255,255,0) 60%, rgba(255,255,255,.04));
+  --accent: #F2F2F4; --accent-ink: #F2F2F4; --accent-soft: rgba(255,255,255,.09); --on-accent: #0B0B0D; --on-ink: #0B0B0D;
+  --brand: #3466FF; --brand-text: #86A3FF; --brand-soft: rgba(52,102,255,.18);
+  --error: #FF8085; --danger: #FF5A5F; --warning: #E0A020; --waiting: #E0A020; --success: #3ECF8E; --success-fill: #3ECF8E; --unread: #3B82F6;
+  --shadow: 0 6px 26px rgba(0,0,0,.35);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.30);
+  --primary: #F2F2F4; --primary-hover: #FFFFFF; --on-primary: #0B0B0D; --primary-soft: rgba(255,255,255,.09);
+  --bubble: rgba(255,255,255,0); --inset: rgba(255,255,255,.055); --field: rgba(255,255,255,.055); --field-line: rgba(255,255,255,.14);
+  --blob-a: rgba(255,255,255,.10); --blob-b: rgba(255,255,255,.06); --blob-c: rgba(255,255,255,.07);
+  --glow-a: transparent; --glow-b: transparent;
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: var(--ground); background-image: radial-gradient(circle at 15% 10%, var(--glow-a, rgba(255,255,255,.05)), transparent 18%), radial-gradient(circle at 90% 75%, var(--glow-b, rgba(255,255,255,.035)), transparent 24%), linear-gradient(180deg, var(--ground-top), var(--ground)); color: var(--body); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+html, body { height: 100%; background: var(--ground); background-image: radial-gradient(75vmax 75vmax at 15% 8%, var(--blob-a), transparent 60%), radial-gradient(75vmax 75vmax at 92% 30%, var(--blob-b), transparent 60%), radial-gradient(75vmax 75vmax at 40% 100%, var(--blob-c), transparent 60%); color: var(--body); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, textarea, select { font: inherit; color: inherit; background: none; border: 0; outline: none; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
-::selection { background: var(--accent); color: var(--on-accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+::selection { background: var(--brand); color: #FFFFFF; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--hair2); border: 3px solid transparent; background-clip: content-box; border-radius: var(--r-pill); }
@@ -60,8 +78,8 @@ svg.i { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none;
 svg.i.sm { width: 13px; height: 13px; }
 
 .grow { flex: 1; }
-.label { font: 500 10.5px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--sub); }
-.label.ink { color: var(--ink); } .label.weak { color: var(--weak); } .label.acc { color: var(--accent); }
+.label { font: 650 11px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }
+.label.ink { color: var(--ink); } .label.weak { color: var(--weak); } .label.acc { color: var(--sub); }
 .mono { font-family: var(--mono); }
 .small { font-size: 12.5px; }
 .acc2, .ok { color: var(--accent); } .bad { color: var(--ink); font-weight: 500; }
