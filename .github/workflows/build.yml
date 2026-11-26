@@ -24,10 +24,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
+      - name: Install Playwright
+        run: pip install -q playwright && python -m playwright install --with-deps chromium
       - name: Screenshot the UI
+        # -u: unbuffered, so what shots.py printed shows even when it exits early. On failure every
+        # line of ERRORS.txt becomes an annotation, so the reason is on the run page, not only in the
+        # shots that never get pushed.
         run: |
-          pip install -q playwright && python -m playwright install --with-deps chromium
-          python ci/shots.py
+          python -u ci/shots.py && exit 0
+          code=$?
+          if [ -f shots/ERRORS.txt ]; then while IFS= read -r l; do echo "::error title=UI shots::$l"; done < shots/ERRORS.txt; else echo "::error title=UI shots::ci/shots.py exited $code without ERRORS.txt (see the log above)"; fi
+          exit $code
+      - name: Keep the shots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: shots-failed, path: shots, if-no-files-found: ignore }
       - name: Push screenshots to the shots branch
         run: |
           cd shots
