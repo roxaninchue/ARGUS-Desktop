@@ -324,7 +324,11 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	if len(tools) > 0 {
 		body["tools"] = llm.AdaptTools(tools, "")
 		body["tool_choice"] = llm.ToolChoice(ctx)
-		body["blaze_tools"] = "auto" // gateway 0.6.9 drops them on turns with no action intent
+		// No "blaze_tools": "auto" (0.22.1). With it the gateway deletes the tools on any short
+		// turn its Mobile action regex doesn't match, so "What dir are we in?" reached the model
+		// with no tools: it wrote find_tools("run shell command pwd") as text and made up the
+		// shell output. On a desktop a question about this computer needs the tools, and the
+		// 0.22 lean set (16 core) is what keeps a turn's tool list cheap.
 	}
 	b, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(ctx)

@@ -150,6 +150,9 @@ func (g *TextGuard) judge(eol bool) verdict {
 			if n, _ := splitNameLine(head, g.Known); n != "" {
 				return vHoldRest
 			}
+			if m := rePyCall.FindStringSubmatch(head); m != nil && ResolveName(m[1], g.Known) != "" {
+				return vHoldRest // find_tools("…") on its own line (0.22.1)
+			}
 			if i >= 0 {
 				if n, _ := splitNameLine(head[:i], g.Known); n != "" {
 					return vHoldRest

@@ -119,6 +119,8 @@ func ExtractTextCalls(text string, known []string) (string, []ToolCall) {
 	rest = nameThenJSON(rest, known, add)
 	// 6. An envelope written after prose on the same line: "Let's call x.{"tool":"x",...}".
 	rest = inlineEnvelopes(rest, add)
+	// 7. A Python-style call on its own line: find_tools("…"), run_shell(command="pwd").
+	rest = pyCalls(rest, known, add)
 
 	if len(calls) == 0 {
 		return text, nil
@@ -418,6 +420,13 @@ func LooksLikeToolText(text string, known []string) bool {
 	first := strings.SplitN(t, "\n", 2)[0]
 	if n, _ := splitNameLine(first, known); n != "" {
 		return true
+	}
+	for _, l := range strings.Split(t, "\n") {
+		if rePyCall.MatchString(l) {
+			if g := rePyCall.FindStringSubmatch(l); ResolveName(g[1], known) != "" {
+				return true
+			}
+		}
 	}
 	if strings.HasPrefix(t, "{") {
 		if _, _, ok := envelope(t); ok {

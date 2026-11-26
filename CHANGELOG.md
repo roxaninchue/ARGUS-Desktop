@@ -2,6 +2,11 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.22.1 (questions about your computer get the tools again)
+- **"What dir are we in?" works again.** Argus Desktop asked the gateway to drop the tools on turns that didn't look like an action (`blaze_tools: auto`), using Argus Mobile's list of action words. Questions about this computer ("what dir are we in?", "which branch am I on?", "how much disk is free?") matched none of them, so the model got no tools at all: it imitated the prompt's `find_tools(query)` line as text, made up the shell output, and the answer ended up in Details. Desktop no longer asks for that; every turn carries its 16 core tools (`internal/cloudai/client.go`).
+- **A tool call written as `name("…")` now runs.** When a model writes a Python-style call on its own line (`find_tools("run shell command pwd")`, `run_shell(command="pwd")`), Argus holds it back from the reply and runs it like a real call (`internal/llm/pycall.go`). Before, it showed in the reply and nothing ran.
+- Tests: `TestPythonStyleTextCalls`, `TestTextGuardHoldsPythonStyleCall`, `TestGatewayRequestShape` checks the tools always go. CI: `TestDeskLocalAckAndBackground` waits for its notification instead of racing it (Windows build).
+
 ## v0.22.0 (lean tools, like Argus Mobile)
 - **Faster, cheaper turns.** Each turn now carries 16 core tools instead of 25. The rest (git, notifications, views, questions about Argus, reading saved outputs and older turns, project briefs, updating Argus…) sit in the tool table, and Argus finds them with find_tools when a request needs them. The prompt's pointer to that table is one fixed line instead of a list of names that changed as tools turned on, so provider prompt caches hit more often. Rules for adding tools: `docs/LEAN-TOOLS.md`.
 - **Tools found mid-task work in Cloud runs.** When Argus turns a tool on with find_tools while working in the background, that tool joins the run from its next step. The old shortcut that turned the CSV tools on whenever a message said ".csv" is gone (no keyword routing).

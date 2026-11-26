@@ -107,6 +107,12 @@ func TestGatewayRequestShape(t *testing.T) {
 	if f.bodies[1]["blaze_task"] != "agent" || f.bodies[1]["tool_choice"] != "auto" || f.bodies[1]["stream"] != nil {
 		t.Errorf("agent body %v", f.bodies[1])
 	}
+	// The tools always go: never "blaze_tools": "auto", which let the gateway drop them on
+	// questions like "What dir are we in?" (0.22.0 live).
+	_, _ = g.Complete(context.Background(), user("What dir are we in?"), tool("run_shell"), nil, false)
+	if _, ok := f.bodies[2]["blaze_tools"]; ok || f.bodies[2]["tools"] == nil {
+		t.Errorf("question body %v", f.bodies[2])
+	}
 }
 
 func TestGatewaySignedOut(t *testing.T) {
