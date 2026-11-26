@@ -355,3 +355,30 @@ func TestFailedReplyNeverDone(t *testing.T) {
 		t.Errorf("real done lost its mark: %q", ok.Message())
 	}
 }
+
+// find_tools inside a Cloud run: the tools it turned on go to the gateway with the results, so the
+// run can call them from its next step (0.22, replaces keyword pre-activation).
+func TestFindToolsMidRunAddsTools(t *testing.T) {
+	f := &bgruntest.Fake{}
+	f.Seed("r1", "desk-1", bgruntest.Running(), bgruntest.NeedsDevice("call_1", "find_tools", `{"query":"csv report"}`),
+		bgruntest.NeedsDevice("call_2", "csv_report", `{"path":"a.csv"}`), bgruntest.Done("Report written.", "Report written.", "files"))
+	dev := func(_ context.Context, c bgrun.ToolCall) (string, bool) { return "ok", true }
+	fl := follower(f, dev)
+	fl.NewTools = func(calls []bgrun.ToolCall) any {
+		for _, c := range calls {
+			if c.Function.Name == "find_tools" {
+				return []string{"csv_report"}
+			}
+		}
+		return nil
+	}
+	if _, err := fl.Follow(context.Background(), "r1", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Added["r1"]) != 1 {
+		t.Fatalf("tools added %v times, want once (only after find_tools): %v", len(f.Added["r1"]), f.Added)
+	}
+	if _, res, _ := f.Snapshot(); len(res["r1"]) != 2 {
+		t.Fatalf("both calls answered: %v", res)
+	}
+}

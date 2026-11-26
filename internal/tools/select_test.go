@@ -46,8 +46,30 @@ func TestFindToolsActivates(t *testing.T) {
 	if !strings.Contains(Run(e, "find_tools", `{"query":""}`), "schedule") {
 		t.Error("an empty query lists the extra tools")
 	}
-	if strings.Contains(ExtraLine(conv), "download_file") || !strings.Contains(ExtraLine(conv), "schedule") {
-		t.Errorf("ExtraLine lists only what's still off: %s", ExtraLine(conv))
+	// The prompt's pointer to the tool table is the same text whatever is on (cacheable), and
+	// names no tools one by one.
+	if ExtraLine(conv) != ExtraLine("chat:other") || strings.Contains(ExtraLine(conv), "download_file") || !strings.Contains(ExtraLine(conv), "find_tools") {
+		t.Errorf("ExtraLine should be one stable pointer: %q", ExtraLine(conv))
+	}
+	// An exact name from the prompt turns that tool on.
+	if r := Run(e, "find_tools", `{"query":"forget"}`); !strings.Contains(r, "- forget:") || !names(Select(conv))["forget"] {
+		t.Errorf("find_tools by exact name: %s", r)
+	}
+}
+
+// 0.22 lean tools: the per-turn core stays small; the rest are in the tool table.
+func TestLeanCore(t *testing.T) {
+	n := 0
+	for range core {
+		n++
+	}
+	if n > 16 {
+		t.Errorf("core has %d tools; new tools go in the tool table (docs/LEAN-TOOLS.md)", n)
+	}
+	for _, off := range []string{"git", "forget", "notify", "open_view", "about_argus", "memory_update", "read_turn", "read_artifact", "update_brief"} {
+		if core[off] {
+			t.Errorf("%s should be in the tool table, not the core", off)
+		}
 	}
 }
 
@@ -108,23 +130,5 @@ func TestTokenSavings(t *testing.T) {
 	}
 	if afterTools*2 > beforeTools {
 		t.Errorf("tool list too big: %d vs %d", afterTools, beforeTools)
-	}
-}
-
-// A message naming a CSV turns the CSV tools on before the turn (a Cloud run's tools are fixed at start).
-func TestActivateForCSV(t *testing.T) {
-	testHome(t, t.TempDir())
-	for _, n := range []string{"csv_report", "csv_summary"} {
-		if _, ok := registry[n]; !ok {
-			Register(n, "test "+n, nil, nil, func(e *Env, a map[string]any) string { return "ok" })
-		}
-	}
-	SyncIndex()
-	if got := ActivateFor("chat:a", "What's the capital of Zambia?"); len(got) != 0 || names(Select("chat:a"))["csv_report"] {
-		t.Fatalf("turned on without a CSV: %v", got)
-	}
-	ActivateFor("chat:b", "Make a CSV report of sales-4.csv in this folder")
-	if s := names(Select("chat:b")); !s["csv_report"] || !s["csv_summary"] {
-		t.Fatalf("csv tools not on: %v", s)
 	}
 }

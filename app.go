@@ -713,7 +713,6 @@ func (a *App) run(ctx context.Context, s *session) {
 		hist, longExtra := a.longContext(ctx, s, full) // brief + rolling summary + recent turns (longchat_app.go)
 		hist = dropAcks(hist)                          // ack bubbles are for the user, never the model (runs_app.go)
 		conv := "chat:" + s.id
-		tools.ActivateFor(conv, lastUserText(hist)) // e.g. csv_report for "report on x.csv"
 		q := recentQuery(hist)
 		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
 		private := isPrivate(s.id)
@@ -728,7 +727,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		// Connector tools join only when connected and enabled, and a group's tools
 		// only after the model loads it, so the list stays small.
 		// Argus's own tools: the core set plus what find_tools turned on in this chat.
-		all := append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), updateArgusTool(), weatherTool())
+		all := append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), weatherTool())
 		if private {
 			// No specialists (they keep files) and nothing that saves memories or skills.
 			all = privateTools(append(append(tools.Select(conv), a.conn.Tools()...), weatherTool()))
@@ -1146,7 +1145,7 @@ RULES
 - Look before you change: file_list / file_read / git status first. Make the smallest correct change, then run it or its tests to check.
 - Servers, watchers and long builds go in run_shell background=true; then job_log. open_url shows a local server or file to the user.
 - Missing program? install_tool (the user approves it).
-- Only your core tools are loaded each turn. MORE TOOLS below lists the rest by name: call find_tools(query) to turn them on (or call one by its exact name). Memories and skills are also picked per turn: recall(query) and load_skill(name) reach the rest. Never use sudo or admin rights without asking.
+- Only your core tools are loaded each turn. The rest are in the tool table (MORE TOOLS below): call find_tools(query) with what you need to do and they join from your next step (or call one by its exact name). Memories and skills are also picked per turn: recall(query) and load_skill(name) reach the rest. Never use sudo or admin rights without asking.
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.

@@ -168,7 +168,29 @@ func (a *App) ensureBgRuns() *bgrun.Manager {
 }
 
 func (a *App) follower(conv string) *bgrun.Follower {
-	return &bgrun.Follower{API: a.runsAPI(), Device: a.deviceFor(conv), Poll: runsPoll, Sleep: runsSleep}
+	return &bgrun.Follower{API: a.runsAPI(), Device: a.deviceFor(conv), Poll: runsPoll, Sleep: runsSleep, NewTools: a.runNewTools(conv)}
+}
+
+// runNewTools: after find_tools (or a connector group load) ran inside a Cloud run, the tools it
+// turned on go to the gateway with the results, so the run can call them from its next step.
+// This replaces the 0.19.14 keyword pre-activation (no keyword routing, docs/LEAN-TOOLS.md).
+func (a *App) runNewTools(conv string) func([]bgrun.ToolCall) any {
+	return func(calls []bgrun.ToolCall) any {
+		grew := false
+		for _, c := range calls {
+			if n := c.Function.Name; n == "find_tools" || n == "connector_tools" {
+				grew = true
+			}
+		}
+		if !grew {
+			return nil
+		}
+		all := tools.Select("chat:" + conv)
+		if a.conn != nil {
+			all = append(all, a.conn.Tools()...)
+		}
+		return a.modeTools(all)
+	}
 }
 
 // followerFor follows run e and tells the chat what it is doing (working pill, delivery status)
@@ -290,7 +312,6 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	hist, longExtra := a.longContext(withSkipFold(ctx), s, full)
 	hist = dropAcks(hist)
 	conv := "chat:" + id
-	tools.ActivateFor(conv, lastUserText(hist)) // a run's tools are fixed at start: find_tools inside it can't add them
 	q := recentQuery(hist)
 	sys := promptOrder(a.systemStable(q), longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, "") + weatherLine
 	msgs := append([]llm.Message{{Role: "system", Content: persona.System()}, {Role: "system", Content: sys + a.firstNameLine()}}, hist...)
@@ -299,7 +320,7 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	if a.conn != nil {
 		all = append(all, a.conn.Tools()...)
 	}
-	all = append(all, updateArgusTool(), weatherTool())
+	all = append(all, weatherTool())
 	return msgs, a.modeTools(all)
 }
 

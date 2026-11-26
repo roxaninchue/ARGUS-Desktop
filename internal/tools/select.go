@@ -8,20 +8,23 @@ package tools
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/store"
 )
 
-// core tools are sent every turn.
+// core tools are sent every turn (0.22 lean set, like Argus Mobile's lean harness): what a
+// turn must be able to do with no lookup. Everything else lives in the tool table in argus.db,
+// where find_tools finds it. Don't grow this list to advertise a feature: register the tool and
+// write its description for search (docs/LEAN-TOOLS.md).
 var core = map[string]bool{
 	"run_shell": true, "file_read": true, "file_write": true, "file_edit": true, "file_list": true, "file_search": true,
-	"web_search": true, "fetch_page": true, "git": true, "job_log": true,
-	"remember": true, "recall": true, "forget": true, "load_skill": true, "find_tools": true,
-	"notify": true, "open_view": true, "about_argus": true, "memory_search": true, "memory_save": true, "memory_update": true, "search_chat": true, "read_turn": true, "read_artifact": true, "update_brief": true,
+	"web_search": true, "fetch_page": true, "job_log": true,
+	"remember": true, "recall": true, "memory_search": true, "memory_save": true, "search_chat": true,
+	"load_skill": true, "find_tools": true,
 }
 
 // hidden tools still run when called but are never offered (old aliases).
@@ -97,58 +100,17 @@ func Activate(conv string, names ...string) {
 	}
 }
 
-// autoOn turns on-demand tools on before a turn when the user's own words clearly need them.
-// A Cloud run's tool list is fixed when the run starts, so a find_tools call inside the run can't
-// add them (live 0.19.14: every "Make a CSV report of x.csv" run skipped csv_report and wrote
-// pandas scripts; one called find_tools, then couldn't call csv_report).
-var autoOn = []struct {
-	re    *regexp.Regexp
-	names []string
-}{
-	{regexp.MustCompile(`(?i)(\.(csv|tsv)\b|\bcsv\b|\btsv\b)`), []string{"csv_report", "csv_summary"}},
-}
-
-// ActivateFor turns on the tools the user's message needs (see autoOn) and returns their names.
-func ActivateFor(conv, text string) []string {
-	var names []string
-	for _, r := range autoOn {
-		if r.re.MatchString(text) {
-			for _, n := range r.names {
-				if _, ok := registry[n]; ok {
-					names = append(names, n)
-				}
-			}
-		}
-	}
-	if len(names) > 0 {
-		Activate(conv, names...)
-	}
-	return names
-}
-
-// ExtraLine is the one-line hint for the system prompt naming the on-demand tools.
+// ExtraLine is the prompt's pointer to the tool table. It is the same text every turn (no list
+// of names that changes as tools turn on), so the prompt stays short and cacheable; find_tools
+// searches the table.
 func ExtraLine(conv string) string {
-	ex := Extra()
-	if len(ex) == 0 {
+	if len(Extra()) == 0 {
 		return ""
 	}
-	on := map[string]bool{}
-	if d := DB(); d != nil {
-		for _, n := range d.Active(conv) {
-			on[n] = true
-		}
-	}
-	var off []string
-	for _, n := range ex {
-		if !on[n] {
-			off = append(off, n)
-		}
-	}
-	if len(off) == 0 {
-		return ""
-	}
-	return "\nMORE TOOLS (not loaded; find_tools(query) turns them on): " + strings.Join(off, ", ") + "\n"
+	return moreTools
 }
+
+const moreTools = "\nMORE TOOLS: the tool table holds the rest (git, downloads, HTTP APIs, running code, installing programs, schedules, the screen, background jobs, notifications, views, reading saved outputs and older turns, connected accounts, questions about " + brand.NAME + " itself, updating this app…). find_tools(query) finds them and turns them on from your next step. A tool these instructions name that isn't in your list is in the table: find_tools with its name turns it on.\n"
 
 func (e *Env) conv() string {
 	if e == nil || e.Conv == nil {
@@ -158,14 +120,20 @@ func (e *Env) conv() string {
 }
 
 func init() {
-	register("find_tools", "Find and turn on more tools for this conversation (downloads, HTTP APIs, running code, installing programs, schedules, the screen, background job control, deleting files…). They're usable from your next step.",
+	register("find_tools", "Find and turn on more tools from the tool table for this conversation (git, downloads, HTTP APIs, running code, installing programs, schedules, the screen, background jobs, notifications, views, saved outputs and older turns, project briefs, questions about "+brand.NAME+" itself, updating "+brand.NAME+", deleting files…). They're usable from your next step.",
 		[]prop{p("query", "string", "What you need to do, e.g. 'download a file' or 'schedule a daily task'. Empty lists every extra tool.")}, []string{"query"},
 		func(e *Env, a args) string {
 			q := strings.TrimSpace(a.s("query"))
 			var names []string
+			// An exact tool name (the prompt names a tool that's in the table) turns that one on first.
+			for _, w := range strings.FieldsFunc(q, func(r rune) bool { return r == ',' || r == ' ' }) {
+				if x, ok := registry[w]; ok && !core[w] && !hidden[w] && x.run != nil {
+					names = append(names, w)
+				}
+			}
 			if d := DB(); d != nil && q != "" {
 				for _, n := range d.SearchTools(q, 12) {
-					if !core[n] && !hidden[n] && registry[n].run != nil {
+					if !core[n] && !hidden[n] && registry[n].run != nil && !contains(names, n) {
 						names = append(names, n)
 					}
 					if len(names) == 5 {
@@ -192,6 +160,15 @@ func init() {
 			}
 			return b.String()
 		})
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
 }
 
 func firstSentence(s string) string {

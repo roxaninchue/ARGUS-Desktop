@@ -15,6 +15,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // resumeMarker is written just before an update restarts Argus while agents run.
@@ -28,6 +29,18 @@ func updateArgusTool() llm.Tool {
 	t.Function.Description = "Update " + brand.NAME + " (this app) to the newest release. Use when the user asks you to update " + brand.NAME + " or yourself. It checks the " + brand.NAME + " downloads site, and if there's a new version " + brand.NAME + " downloads and installs it in the chat and restarts by itself. Never use a shell command to update " + brand.NAME + "."
 	t.Function.Parameters = map[string]any{"type": "object", "properties": map[string]any{}}
 	return t
+}
+
+// update_argus lives in the tool table (0.22 lean tools): find_tools turns it on when the user
+// asks for an update. The chat loop and Cloud runs still run it through selfUpdate.
+func init() {
+	t := updateArgusTool()
+	tools.Register(t.Function.Name, t.Function.Description, nil, nil, func(e *tools.Env, _ map[string]any) string {
+		if theApp == nil {
+			return "Error: " + brand.NAME + " Desktop is still starting."
+		}
+		return theApp.selfUpdate()
+	})
 }
 
 // selfUpdate runs update_argus: check, then hand the install to the chat's update line.

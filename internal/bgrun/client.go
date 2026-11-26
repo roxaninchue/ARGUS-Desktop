@@ -289,6 +289,17 @@ func (h *HTTP) ToolResults(ctx context.Context, id string, res []ToolResult) err
 	return h.do(ctx, "POST", "/runs/"+url.PathEscape(id)+"/tool_results", map[string]any{"results": res}, nil)
 }
 
+// ToolAdder is an API that can add tools to a run with its tool results (gateway 0.8.41+:
+// tools the app turned on mid-run join the run's list from the next step).
+type ToolAdder interface {
+	ToolResultsWithTools(ctx context.Context, id string, res []ToolResult, tools any) error
+}
+
+// ToolResultsWithTools is POST /v1/runs/{id}/tool_results with tools to add.
+func (h *HTTP) ToolResultsWithTools(ctx context.Context, id string, res []ToolResult, tools any) error {
+	return h.do(ctx, "POST", "/runs/"+url.PathEscape(id)+"/tool_results", map[string]any{"results": res, "tools": tools}, nil)
+}
+
 // Delete is DELETE /v1/runs/{id} (the desktop has shown the final).
 func (h *HTTP) Delete(ctx context.Context, id string) error {
 	return h.do(ctx, "DELETE", "/runs/"+url.PathEscape(id), nil, nil)

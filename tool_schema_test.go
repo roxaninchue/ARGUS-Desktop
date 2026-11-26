@@ -13,7 +13,7 @@ import (
 // "required": null, so Argus Cloud upstreams answered 400 ("invalid JSON schema for tool
 // list_agents") and Desktop showed "busy" on most turns.
 func TestEveryToolSchemaIsStrictValid(t *testing.T) {
-	all := append(append(append(tools.All(), agents.MainTools()...), agents.SpecTools()...), updateArgusTool(), weatherTool())
+	all := append(append(append(tools.All(), agents.MainTools()...), agents.SpecTools()...), weatherTool())
 	for _, tl := range all {
 		checkToolSchema(t, tl)
 	}
