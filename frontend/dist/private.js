@@ -3,7 +3,7 @@
 // A "Private" pill replaces Home | Chat | Projects. Leaving (ghost, pill, Esc or any other
 // view) asks "Leave private chat?" and throws it away.
 const Private = (() => {
-  const GHOST = '<svg class="i" viewBox="0 0 16 16"><path d="M3.5 14V7a4.5 4.5 0 0 1 9 0v7l-1.5-1.2L9.5 14 8 12.8 6.5 14 5 12.8z"/><circle cx="6.3" cy="7" r=".6"/><circle cx="9.7" cy="7" r=".6"/></svg>';
+  const GHOST = Lucide.svg("ghost");
   let on = false;
 
   function hero() {

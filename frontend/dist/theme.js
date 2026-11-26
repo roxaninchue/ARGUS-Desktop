@@ -2,8 +2,8 @@
 // Click flips between light and dark; right-click goes back to following the system.
 // Settings › Appearance keeps the full System / Light / Dark choice.
 const Theme = (() => {
-  const SUN = `<svg class="i sm" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"/></svg>`;
-  const MOON = `<svg class="i sm" viewBox="0 0 16 16"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z"/></svg>`;
+  const SUN = Lucide.svg("sun", "i sm");
+  const MOON = Lucide.svg("moon", "i sm");
   const isDark = () => document.documentElement.dataset.theme === "dark";
 
   function paint() {

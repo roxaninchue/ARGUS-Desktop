@@ -68,7 +68,7 @@ const Onboard = (() => {
   }
 
   function navBtns(nav, next, opts = {}) {
-    if (step > 0) { const b = h("button", "btn line", `<svg class="i sm" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>Back`); b.onclick = () => go(step - 1); nav.append(b); }
+    if (step > 0) { const b = h("button", "btn line", `${Lucide.svg("chevron-left", "i sm")}Back`); b.onclick = () => go(step - 1); nav.append(b); }
     nav.append(h("span", "grow"));
     if (opts.note) nav.append(h("span", "obnote", opts.note));
     const n = h("button", opts.quiet ? "btn line" : "btn accent", `${esc(next || "Continue")}${icon("chev", "i sm")}`);
@@ -107,7 +107,7 @@ const Onboard = (() => {
     const pick = h("button", chosen ? "btn line sm" : "btn accent sm", chosen ? "Change" : "Choose a folder");
     pick.onclick = async () => { pick.disabled = true; const d = await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } S = await API().State(); draw(); };
     box.append(pick); body.append(box);
-    if (step > 0) { const b = h("button", "btn line", `<svg class="i sm" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>Back`); b.onclick = () => go(step - 1); nav.append(b); }
+    if (step > 0) { const b = h("button", "btn line", `${Lucide.svg("chevron-left", "i sm")}Back`); b.onclick = () => go(step - 1); nav.append(b); }
     nav.append(h("span", "grow"));
     const st = h("button", "btn accent", `${chosen ? "Start chatting" : "Skip and start"}${icon("chev", "i sm")}`); st.onclick = () => finish();
     nav.append(st);

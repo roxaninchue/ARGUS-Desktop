@@ -27,6 +27,7 @@ const IC = {
   dl: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/>',
   grow: '<path d="M9.5 2.5h4v4M13.5 2.5 9.5 6.5M6.5 13.5h-4v-4M2.5 13.5l4-4"/>', shrink: '<path d="M13.5 6.5h-4v-4M9.5 6.5l4-4M2.5 9.5h4v4M6.5 9.5l-4 4"/>', trash: '<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.7 9h6.6l.7-9"/>', ext: '<path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/>',
 };
+Lucide.fix(IC); // v0.23: Lucide glyphs, like Argus Mobile (lucide.js)
 const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 16 16">${IC[n] || ""}</svg>`;
 
 let S = null;          // State from Go
@@ -852,7 +853,7 @@ function finishStep(turn, s, result) {
   // 0.21.0 Antigravity rows: "Ran the tests ⛉ ›", "Analyzed ▢ vite.config.ts #L1-40 ›".
   const r = STEPS.row(s.dataset.tool, s._args, result);
   const fileIc = r.file ? `<svg class="i sm fic" viewBox="0 0 16 16">${IC.file}</svg>` : "";
-  const shield = r.shell ? `<svg class="i sm shield" viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4.1c0 3.2-2.1 5.4-5 6.5-2.9-1.1-5-3.3-5-6.5V3.6z"/></svg>` : "";
+  const shield = r.shell ? `${Lucide.svg("shield", "i sm shield")}` : "";
   s.querySelector(".ph").innerHTML = `${r.verb ? `<span class="pv">${esc(r.verb)}</span> ` : ""}${fileIc}<span class="po">${esc(r.obj)}</span>${r.range ? ` <span class="pr">${esc(r.range)}</span>` : ""}${shield}`;
   // The same error again collapses into the previous row with a ×N count.
   if (bad && turn) {

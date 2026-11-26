@@ -2,8 +2,8 @@
 // two-factor, keys, tokens and any field added later. A small eye button sits inside the field;
 // it switches the field between dots and plain text and back. Fields opt out with data-noreveal.
 (() => {
-  const EYE = '<svg class="i sm" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
-  const SHUT = '<svg class="i sm" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="m2.5 13.5 11-11"/></svg>';
+  const EYE = Lucide.svg("eye", "i sm");
+  const SHUT = Lucide.svg("eye-off", "i sm");
   function wrap(inp) {
     if (inp.dataset.reveal || inp.hasAttribute("data-noreveal")) return;
     inp.dataset.reveal = "1";
