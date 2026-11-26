@@ -2,9 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
-## Unreleased (branch feat/mobile-look): the Argus Mobile look
+## v0.21.0 (the Argus Mobile look; Antigravity-style work steps)
 - **Argus on your computer now looks like Argus on your phone.** The same near-black (dark) and cool-paper (light) background with soft light behind the glass, frosted top bar and message box, glass cards, and the chosen tab as a solid pill. Buttons are ink, not blue; colour only shows up where it means something (done, failed, waiting, unread) and in the Argus mark. Your messages sit in an ink bubble, Argus's replies read straight on the page, and section titles use the same type as the phone. Details in `docs/plans/plan-mobile-look.md`.
-- Tests: `ci/contrast.test.js` with the new palette, `ci/nosquare.test.js`.
+- **Work steps read like Antigravity.** While Argus works, one quiet line says what it's doing and a clock ("Running the tests 1m 34s"). When it's done the line becomes "Worked for 2m ›". Open it for plain rows in the past tense: "Ran the tests", "Analyzed package.json", "Edited vite.config.ts", "Searched the web for …", with a shield on commands and the file's line range on reads ("#L1-40"). Open a row to see "$ the command" and its output in one dark terminal box. A failed step's verb turns red with "Failed" beside it.
+- Tests: `ci/contrast.test.js` with the new palette, `ci/nosquare.test.js`, `ci/steps.test.js`; `ci/shots.py` expects "Worked for 14s".
 
 ## v0.20.0 (Blaze is now Argus; a new icon; unlock with Windows Hello or Touch ID)
 - **Blaze is now Argus.** The app, its windows, menus, tray, installers, notifications and help all say Argus, and it is made by Blazeinchue. Plans are now called Insight, Oracle and Panoptes. Your settings and chats now live under the Argus name, so this version starts fresh: sign in once and pick your folder again. A few names stay as they are because the phone app and our servers still use them (the phone pairing link, synced data, and the connection to Argus Cloud); `docs/RENAME-ARGUS.md` lists them.

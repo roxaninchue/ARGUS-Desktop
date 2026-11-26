@@ -155,13 +155,58 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .md .acard .afade { background: linear-gradient(to bottom, transparent, var(--ground) 88%); }
 .msg.argus .md code { background: var(--faint2); border-radius: 6px; }
 
-/* the work chip: "Worked for 2m 10s · 7 steps ›" */
-.msg.argus .work, body.shell .work.live, body.shell .work.done {
-  border-radius: var(--r-pill); padding: 6px 14px; min-width: 0; background: var(--spec), var(--gl); border: 1px solid var(--glb); color: var(--body);
+/* ---------------- work strip, Antigravity style (0.21.0) ----------------
+   Live: "Testing the endpoints  1m 34s ⌄" as one quiet line, no pill, no dot. Done: "Worked for 2m ›".
+   Open: plain rows under it, "Ran the tests ⛉ ›", "Analyzed ▢ vite.config.ts #L1-40 ›"; a row opens to its
+   "$ command" and output in one dark terminal box. */
+.msg.argus .work, body.shell .work.live, body.shell .work.done, .msg.argus .work.live, .msg.argus .work.done {
+  display: inline-flex; align-items: baseline; gap: 8px; width: auto; min-width: 0; max-width: 100%;
+  margin: 2px 0 8px; padding: 2px 0; background: transparent; border: 0; box-shadow: none; border-radius: var(--r-xs);
+  font: 400 14.5px/1.45 var(--sans); color: var(--sub); cursor: pointer;
 }
-body.shell .work.live { background: var(--spec), var(--gl2); }
-.work .sq { border-radius: 50%; background: var(--success-fill); }
-.msg.argus .steps { background: var(--spec), var(--gl); border: 1px solid var(--glb); border-radius: var(--r-tool); }
+.msg.argus .work .sq, .msg.argus .work .sq.has-orb { display: none !important; } /* polish.css forces .has-orb to inline-grid !important */
+.msg.argus.haspill .work.live > .wt { display: grid; } /* the live title always shows (Antigravity); the pill under the reply stays */
+.msg.argus .work .wt { flex: 0 1 auto; }
+.msg.argus .work.live .wt { color: var(--sub); }
+.msg.argus .work .wmeta { order: 2; margin: 0; font: 400 14.5px/1.45 var(--sans); color: var(--sub); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msg.argus .work .chev { order: 3; align-self: center; width: 14px; height: 14px; color: var(--sub); transform: rotate(-90deg); transition: transform .15s; }
+.msg.argus .work.open .chev { transform: none; }
+.msg.argus .work:hover, .msg.argus .work:hover .wmeta, .msg.argus .work:hover .chev { color: var(--ink); }
+.msg.argus .work.done .phrase { color: inherit; }
+
+.msg.argus .steps, body.shell .msg.argus .steps {
+  background: transparent; border: 0; box-shadow: none; border-radius: var(--r-xs); overflow: visible;
+  margin: -2px 0 12px 12px; padding: 0; max-width: min(760px, 100%);
+}
+.msg.argus .steps .more { border: 0; padding: 4px 0; font: 400 13.5px var(--sans); color: var(--weak); border-radius: var(--r-xs); }
+.msg.argus .steps .step, .msg.argus .steps .step + .step { border: 0; background: transparent; border-radius: var(--r-xs); }
+.msg.argus .step .head { height: auto; min-height: 30px; padding: 4px 0; gap: 6px; font: 400 14.5px/1.45 var(--sans); background: transparent; }
+.msg.argus .step .head:hover, .msg.argus .step.open .head { background: transparent; }
+.msg.argus .step .st, .msg.argus .step .st.has-orb { display: none !important; }
+.msg.argus .step.bad .ph .pv { color: var(--error); }
+.msg.argus .step .ph { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 5px; color: var(--sub); }
+.msg.argus .step .ph .pv { color: var(--sub); }
+.msg.argus .step .ph .po { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.msg.argus .step .ph .pr { color: var(--body); }
+.msg.argus .step .ph .fic { width: 14px; height: 14px; color: var(--sub); }
+.msg.argus .step .ph .shield { width: 13px; height: 13px; color: var(--sub); margin-left: 3px; }
+.msg.argus .step.run .ph { color: var(--sub); }
+.msg.argus .step .sum { font: 500 12.5px var(--sans); letter-spacing: 0; text-transform: none; color: var(--error); }
+.msg.argus .step .dur { font: 12.5px var(--sans); color: var(--weak); }
+.msg.argus .step .chev { width: 14px; height: 14px; color: var(--sub); transform: rotate(-90deg); }
+.msg.argus .step.open .chev { transform: none; color: var(--ink); }
+.msg.argus .step:hover .ph, .msg.argus .step:hover .ph .pv, .msg.argus .step:hover .chev { color: var(--ink); }
+.msg.argus .step .rep { border-radius: 6px; font-family: var(--sans); }
+
+/* the opened row: one terminal box, "$ command" on top, the output under a hairline */
+.msg.argus .step .body { margin: 4px 0 10px; padding: 0; background: #0E0E11; border: 1px solid rgba(255,255,255,.10); border-radius: var(--r-sm); overflow: hidden; }
+.msg.argus .step .blk { padding: 10px 14px; }
+.msg.argus .step .blk + .blk { margin: 0; border-top: 1px solid rgba(255,255,255,.08); }
+.msg.argus .step .blk .label { display: none; }
+.msg.argus .step .body pre { font: 12.5px/1.55 var(--mono); color: #E6E6EA; max-height: 300px; }
+.msg.argus .step .body pre.cmd { color: #E6E6EA; }
+.msg.argus .step .body pre.cmd::before { content: "$ "; color: #8A8A93; }
+.msg.argus .step.bad .body pre.res { color: #FF8085; }
 
 /* follow-ups and inline cards */
 .fup { background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--ink); font-weight: 500; }
