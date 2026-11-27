@@ -2,7 +2,7 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
-## Unreleased (feat/mobile-look-2: more of the Argus Mobile look)
+## v0.23.0 (more of the Argus Mobile look)
 - **Settings look like the phone's.** Your account sits on top (picture letter, name, e-mail). Below it the settings are grouped in rounded glass cards under small headings (Argus, Apps & skills, You & this computer, System), each row with an icon, its name, a short value where it helps (Argus Cloud, Light, the version) and an arrow. Every setting is still there. On each page, switches sit at the end of their row with thin lines between rows.
 - **New icons.** Argus now uses the same Lucide icons as Argus Mobile, built into the app, so they show up offline too.
 - **Menus and empty lists match the phone.** The account menu and the + menu show each icon in a small round glass button with the name and a short description. Empty lists show a soft icon, a title and a line telling you what to do.
