@@ -21,6 +21,19 @@
     return all[all.length - 1] || null;
   }
 
+  const MARK_TTL_MS = 7000;
+  const MARK_HOVER_GRACE_MS = 2500;
+
+  function dismissMark(b, box) {
+    if (!b || b._gone) return;
+    b._gone = true;
+    b.classList.add("out");
+    setTimeout(() => {
+      b.remove();
+      if (box && !box.children.length) box.remove();
+    }, 380);
+  }
+
   function mark(ev) {
     const d = describe(ev);
     const msg = targetMsg();
@@ -30,7 +43,13 @@
     const b = h("button", "learnmark " + d.kind + (ev.action === "forgot" ? " forgot" : ""),
       `<span class="sq"></span><span class="label">${esc(d.word)}${ev.auto ? " · auto" : ""}</span><span class="lt">${esc(d.text)}</span>`);
     b.title = d.kind === "skill" ? "Open Settings › Skills" : "Open Memory";
-    b.onclick = () => d.kind === "skill" ? show("settings", "skills") : show("memory");
+    b.onclick = () => { clearTimeout(b._t); d.kind === "skill" ? show("settings", "skills") : show("memory"); };
+    const arm = ms => { clearTimeout(b._t); b._t = setTimeout(() => dismissMark(b, box), ms); };
+    b.addEventListener("mouseenter", () => clearTimeout(b._t));
+    b.addEventListener("focusin", () => clearTimeout(b._t));
+    b.addEventListener("mouseleave", () => { if (!b._gone) arm(MARK_HOVER_GRACE_MS); });
+    b.addEventListener("focusout", () => { if (!b._gone) arm(MARK_HOVER_GRACE_MS); });
+    arm(MARK_TTL_MS);
     box.append(b);
     return b;
   }

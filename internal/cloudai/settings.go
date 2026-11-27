@@ -38,7 +38,11 @@ type Choice struct {
 	FallbackToCloud bool            `json:"fallback_to_cloud,omitempty"`
 	Overrides       map[string]Pick `json:"overrides,omitempty"` // chat | code | vision
 	GatewayURL      string          `json:"gateway_url,omitempty"`
-	path            string
+	// Argus Mobile parity: manual gateway model pick ("" = Auto), reasoning effort, and 2 recent keys.
+	ModelPick   string   `json:"model_pick,omitempty"`
+	ModelEffort string   `json:"model_effort,omitempty"`
+	ModelRecent []string `json:"model_recent,omitempty"`
+	path        string
 }
 
 // Path is where the choice lives under dir (~/.argus).
@@ -102,6 +106,25 @@ func (c *Choice) SetOverride(task, provider, model string) bool {
 	return true
 }
 
+// SetModelPick persists the user's manual gateway pick ("" = Auto) and effort, updating the 2 most recent picks.
+func (c *Choice) SetModelPick(key, effort string) {
+	c.ModelPick = strings.TrimSpace(key)
+	c.ModelEffort = validEffort(effort)
+	if c.ModelPick == "" {
+		c.ModelEffort = ""
+		return
+	}
+	rec := make([]string, 0, 2)
+	rec = append(rec, c.ModelPick)
+	for _, prev := range c.ModelRecent {
+		prev = strings.TrimSpace(prev)
+		if prev != "" && prev != c.ModelPick && len(rec) < 2 {
+			rec = append(rec, prev)
+		}
+	}
+	c.ModelRecent = rec
+}
+
 // Save writes models.json atomically (0600), keeping keys this version doesn't know.
 func (c *Choice) Save() error {
 	c.normalize()
@@ -112,7 +135,7 @@ func (c *Choice) Save() error {
 	if b, err := os.ReadFile(c.path); err == nil {
 		_ = json.Unmarshal(b, &raw)
 	}
-	for _, k := range []string{"mode", "fallback_to_cloud", "overrides", "gateway_url"} {
+	for _, k := range []string{"mode", "fallback_to_cloud", "overrides", "gateway_url", "model_pick", "model_effort", "model_recent"} {
 		delete(raw, k)
 	}
 	mine := map[string]json.RawMessage{}

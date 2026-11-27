@@ -342,6 +342,7 @@ const Bots = (() => {
     shell.innerHTML = "";
     shell.append(rosterCol);
     if (hasOpen) shell.append(threadPaneEl(activeDetail));
+    if (window.ModelPicker && ModelPicker.syncChips) ModelPicker.syncChips();
   }
 
   function teamCardEl(t, working, isOpen) {

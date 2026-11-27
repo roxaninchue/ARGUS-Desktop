@@ -82,6 +82,10 @@ body { font-size: calc(14px * var(--ts)); }
 .btc-title { font-size: calc(16px * var(--ts)); }
 .br-name, .bot-tname, .bot-tinput { font-size: calc(14.5px * var(--ts)); }
 
+/* Model Picker */
+.mp-chip, .mp-fchip, .mp-rname { font-size: calc(12.5px * var(--ts)); }
+.mp-rtitle, .mp-auto-txt b { font-size: calc(14px * var(--ts)); }
+
 /* ---------------- Compact spacing mode (:root[data-compact="1"]) ---------------- */
 :root[data-compact="1"] .msg { margin-bottom: 16px; }
 :root[data-compact="1"] .msg.user .bubble, :root[data-compact="1"] body.shell .msg.user .bubble { padding: 7px 12px; }

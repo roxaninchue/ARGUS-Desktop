@@ -17,7 +17,7 @@
       r = document.createElement("div");
       r.className = "topicrow";
       r.innerHTML = `<div class="topicpop" role="menu" hidden></div><button class="topicchip" type="button" aria-haspopup="true" title="${BrandName.NAME} answers with this topic's context only"><span class="tk">Topic</span><span class="tt"></span><span class="tn"></span></button>`;
-      const before = inbox.querySelector("#quote") || inbox.querySelector("#attach") || inbox.querySelector(".irow");
+      const before = inbox.querySelector(".mp-toprow") || inbox.querySelector("#quote") || inbox.querySelector("#attach") || inbox.querySelector(".irow");
       inbox.insertBefore(r, before || inbox.firstChild);
       r.querySelector(".topicchip").onclick = e => { e.stopPropagation(); toggle(!open); };
     }

@@ -321,6 +321,10 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	if len(avoid) > 0 {
 		body["blaze_avoid"] = avoid
 	}
+	mp := ManualPickFrom(ctx)
+	if mp.Effort != "" {
+		body["reasoning_effort"] = mp.Effort
+	}
 	if len(tools) > 0 {
 		body["tools"] = llm.AdaptTools(tools, "")
 		body["tool_choice"] = llm.ToolChoice(ctx)
@@ -348,6 +352,11 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	}
 	turn := TurnFrom(ctx)
 	turn.Apply(req.Header) // v0.19.1: X-Blaze-Turn / X-Blaze-Prefer
+	if mp.Prefer != "" && req.Header.Get(PreferHeader) == "" {
+		if safe := headerSafe(mp.Prefer); safe != "" {
+			req.Header.Set(PreferHeader, safe)
+		}
+	}
 	g.mu.Lock()
 	g.lastRoute = ""
 	g.mu.Unlock()
@@ -376,10 +385,20 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	st.Lane = resp.Header.Get("X-Blaze-Lane")
 	st.ToolsDropped = resp.Header.Get("X-Blaze-Tools-Dropped") == "1"
 	st.Replay = resp.Header.Get("X-Blaze-Replay") != ""
+	NoteGatewayModelsAt(resp.Header.Get(ModelsAtHeader))
 	if prov != "" && model != "" {
 		g.mu.Lock()
 		g.lastRoute = prov + "/" + model
 		g.mu.Unlock()
+	}
+	if mp.Prefer != "" {
+		servedRoute := strings.TrimSpace(resp.Header.Get(RouteRespHeader))
+		if servedRoute == "" && prov != "" && model != "" {
+			servedRoute = prov + "/" + model
+		}
+		if st.Fallback || (servedRoute != "" && servedRoute != mp.Prefer && strings.Contains(servedRoute, "/")) {
+			MarkModelFailed(mp.Prefer)
+		}
 	}
 	if resp.StatusCode >= 300 {
 		g.noteQuota(quota, 0) // a 429 still says what's left
