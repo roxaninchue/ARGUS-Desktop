@@ -3,7 +3,7 @@
 // presets at the top of the model popover and /model. The old Models and Providers &
 // keys editors stay reachable behind "Classic editor".
 const Router = (() => {
-  const ICON = '<svg class="i" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.5"/><circle cx="13" cy="3.5" r="1.5"/><circle cx="13" cy="8" r="1.5"/><circle cx="13" cy="12.5" r="1.5"/><path d="M4.5 8h7M4.5 8 11.5 3.5M4.5 8l7 4.5"/></svg>';
+  const ICON = Lucide.svg("route");
   let RV = null;         // last RouterView from Go
   let classic = false;   // Settings: show the old editors under the card
   const lvl = v => (v && v.level) || "red";

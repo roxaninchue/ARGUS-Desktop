@@ -126,7 +126,7 @@ const Bubbles = (() => {
   function attach(p) {
     const log = p.querySelector("#log"); if (!log || p.querySelector(".jump")) return;
     const j = document.createElement("button"); j.className = "jump"; j.title = "Jump to the newest message"; j.setAttribute("aria-label", "Jump to the newest message");
-    j.innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>';
+    j.innerHTML = Lucide.svg("arrow-down");
     j.onclick = () => { log.scrollTo ? log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }) : (log.scrollTop = log.scrollHeight); };
     p.append(j);
     const upd = () => j.classList.toggle("on", log.scrollHeight - log.scrollTop - log.clientHeight > 320);

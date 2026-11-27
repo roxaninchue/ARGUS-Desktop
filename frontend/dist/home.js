@@ -19,7 +19,8 @@ const Home = (() => {
     into: '<path d="M8 1.5v4M8 10.5v4M1.5 8h4M10.5 8h4"/>',
     custom: '<path d="M3 13h3l7-7-3-3-7 7z"/>',
   };
-  const tile = t => `<span class="htile"><svg class="i sm" viewBox="0 0 16 16">${TI[t] || TI.custom}</svg></span>`;
+  const TL = { weather: "cloud-sun", news: "newspaper", sports: "trophy", prices: "trending-up", github: "github", schedule: "calendar-clock", deadlines: "flag", recents: "history", into: "sparkles", custom: "pencil" };
+  const tile = t => `<span class="htile">${Lucide.svg(TL[t] || TL.custom, "i sm")}</span>`;
   const ago = (t, now) => {
     if (!t) return "Not updated yet";
     const m = Math.max(0, Math.floor((now - t) / 60000));
@@ -108,7 +109,7 @@ const Home = (() => {
   // The big input: Enter sends, Shift+Enter is a new line. Sends to the one conversation.
   function askBox() {
     const f = h("form", "hask hbig", `<textarea class="hinput" rows="2" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Ask ${BrandName.NAME}"></textarea>
-      <div class="hkbar"><button type="button" class="chip hfolder" title="The folder ${BrandName.NAME} works in"><svg class="i sm" viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8h-13z"/></svg><span></span></button>
+      <div class="hkbar"><button type="button" class="chip hfolder" title="The folder ${BrandName.NAME} works in">${Lucide.svg("folder", "i sm")}<span></span></button>
       <span class="grow"></span><span class="hkeys label weak">Enter to send</span><button class="btn accent sm hsend" type="submit" aria-label="Send">${icon("send", "i sm")}<span>Ask</span></button></div>`);
     const ta = $(".hinput", f), chip = $(".hfolder", f);
     const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : ("Pick the folder " + BrandName.NAME + " works in (optional)"); };
@@ -154,7 +155,7 @@ const Home = (() => {
     $(".hall", box).onclick = () => Shell.search();
     const ul = h("div", "hrecrows");
     rows.forEach(r => {
-      const b = h("button", "hrecrow", `<span class="t">${esc(r.t)}</span>${r.d ? `<span class="d">${esc(r.d)}</span>` : ""}<span class="grow"></span><span class="w">${esc(r.w)}</span>`);
+      const b = h("button", "hrecrow", `<span class="hric">${Lucide.svg(r.d === "Earlier chat" ? "history" : "message-circle", "i sm")}</span><span class="t">${esc(r.t)}</span>${r.d ? `<span class="d">${esc(r.d)}</span>` : ""}<span class="grow"></span><span class="w">${esc(r.w)}</span>`);
       b.onclick = r.go; ul.append(b);
     });
     box.append(ul);

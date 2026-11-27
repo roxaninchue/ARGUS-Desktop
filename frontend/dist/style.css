@@ -76,6 +76,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 ::-webkit-scrollbar-thumb:hover { background-color: var(--weak); }
 svg.i { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 svg.i.sm { width: 13px; height: 13px; }
+/* v0.23 Lucide (lucide.js): 24-unit glyphs, Mobile's stroke (2.25 at 16 px and under). A .lc group inside an older 16-unit svg is scaled by 2/3, so the same 2.25 reads the same. */
+svg.i.lc, svg.i .lc { stroke-width: 2.25px; }
+svg.i.lc.lg, .blogo.big svg.i.lc { stroke-width: 2px; }
 
 .grow { flex: 1; }
 .label { font: 650 11px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }

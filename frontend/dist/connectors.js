@@ -3,8 +3,8 @@
 // Sign-in happens in the system browser; the sign-in comes back to Argus on
 // 127.0.0.1 (or argus://), and tokens live in the OS keychain.
 
-IC.plug = '<path d="M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5v2"/>';
-IC.link = '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5A2.5 2.5 0 0 0 9.5 3L8.8 3.7M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5A2.5 2.5 0 0 0 6.5 13l.7-.7"/>';
+IC.plug = IC.plug || '<path d="M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5v2"/>';
+IC.link = IC.link || '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5A2.5 2.5 0 0 0 9.5 3L8.8 3.7M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5A2.5 2.5 0 0 0 6.5 13l.7-.7"/>';
 const cicon = (id, big) => logo(id, big ? "big" : "");
 
 let CV = null; // last Connectors() view
@@ -123,7 +123,7 @@ async function connectorView(el, id) {
   const c = (CV.connectors || []).find(x => x.id === id);
   if (!c) { show("accounts"); return; }
   const pg = h("div", "page"); const col = h("div", "col"); pg.append(col); el.append(pg);
-  const back = h("button", "btn ghost xs back", `<svg class="i sm" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>Accounts`); back.onclick = () => show(acctReturn());
+  const back = h("button", "btn ghost xs back", `${Lucide.svg("chevron-left", "i sm")}Accounts`); back.onclick = () => show(acctReturn());
   col.append(back);
   const head = h("div", "phead chead", `${cicon(c.id, true)}<div class="ph"><div class="label acc">Connector</div><h1>${esc(c.name)}</h1><div class="lead">${esc(c.blurb)} · ${statusLine(c)}</div></div>`);
   const acts = h("div", "acts"); head.append(acts); col.append(head);
@@ -262,7 +262,7 @@ async function mcpView(el, id) {
   const s = (CV.mcp || []).find(x => x.id === id);
   if (!s) { show("accounts"); return; }
   const pg = h("div", "page"); const col = h("div", "col"); pg.append(col); el.append(pg);
-  const back = h("button", "btn ghost xs back", `<svg class="i sm" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>Accounts`); back.onclick = () => show(acctReturn());
+  const back = h("button", "btn ghost xs back", `${Lucide.svg("chevron-left", "i sm")}Accounts`); back.onclick = () => show(acctReturn());
   col.append(back);
   const where = s.transport === "stdio" ? [s.command].concat(s.args || []).join(" ") : s.url;
   const head = h("div", "phead chead", `${cicon(s.transport === "stdio" ? "local" : "mcp", true)}<div class="ph"><div class="label acc">MCP server · ${esc(s.transport === "stdio" ? "local" : s.transport)}</div><h1>${esc(s.name)}</h1><div class="lead mono small">${esc(where)}</div></div>`);

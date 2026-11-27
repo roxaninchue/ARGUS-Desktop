@@ -27,6 +27,7 @@ const IC = {
   dl: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/>',
   grow: '<path d="M9.5 2.5h4v4M13.5 2.5 9.5 6.5M6.5 13.5h-4v-4M2.5 13.5l4-4"/>', shrink: '<path d="M13.5 6.5h-4v-4M9.5 6.5l4-4M2.5 9.5h4v4M6.5 9.5l-4 4"/>', trash: '<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.7 9h6.6l.7-9"/>', ext: '<path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/>',
 };
+Lucide.fix(IC); // v0.23: Lucide glyphs, like Argus Mobile (lucide.js)
 const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 16 16">${IC[n] || ""}</svg>`;
 
 let S = null;          // State from Go
@@ -852,7 +853,7 @@ function finishStep(turn, s, result) {
   // 0.21.0 Antigravity rows: "Ran the tests ⛉ ›", "Analyzed ▢ vite.config.ts #L1-40 ›".
   const r = STEPS.row(s.dataset.tool, s._args, result);
   const fileIc = r.file ? `<svg class="i sm fic" viewBox="0 0 16 16">${IC.file}</svg>` : "";
-  const shield = r.shell ? `<svg class="i sm shield" viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4.1c0 3.2-2.1 5.4-5 6.5-2.9-1.1-5-3.3-5-6.5V3.6z"/></svg>` : "";
+  const shield = r.shell ? `${Lucide.svg("shield", "i sm shield")}` : "";
   s.querySelector(".ph").innerHTML = `${r.verb ? `<span class="pv">${esc(r.verb)}</span> ` : ""}${fileIc}<span class="po">${esc(r.obj)}</span>${r.range ? ` <span class="pr">${esc(r.range)}</span>` : ""}${shield}`;
   // The same error again collapses into the previous row with a ×N count.
   if (bad && turn) {
@@ -1840,6 +1841,60 @@ const SECTIONS = [
   ["skills", "Skills", "book"], ["computer", "This computer", "cpu"], ["updates", "Updates", "dl"],
 ];
 let settingsSection = "models";
+// v0.23 Settings as Argus Mobile's You page (ArgusSettings.GROUPS / kit SettingsGroup): the account on top, then
+// grouped glass cards of rows (icon · title · value · chevron) under small caps section labels. Every SECTIONS entry
+// shows: one no group names lands in System, so a section added by a module is never dropped.
+const SETTINGS_GROUPS = [
+  ["", ["usage", "memory"]],
+  [BrandName.NAME, ["models", "behaviour"]],
+  ["Apps & skills", ["accounts", "mcp", "skills"]],
+  ["You & this computer", ["notifications", "appearance", "computer"]],
+  ["System", ["updates", "about"]],
+];
+function settingsValue(id) {
+  if (id === "models") {
+    if (window.CloudModels && CloudModels.choice) return CloudModels.on() ? BrandName.NAME + " Cloud" : "Custom";
+    const sel = S.selection || { auto: true }; return sel.auto ? "Auto" : (sel.label || "");
+  }
+  if (id === "appearance") return ({ light: "Light", dark: "Dark" })[S.prefs && S.prefs.theme] || "Match system";
+  if (id === "updates") return S.version || "";
+  return "";
+}
+function settingsNav(nav, onPick) {
+  const acct = typeof ACCT !== "undefined" && ACCT && ACCT.signed_in && ACCT.user;
+  const placed = new Set(SETTINGS_GROUPS.flatMap(g => g[1]).concat(["account"]));
+  const groups = SETTINGS_GROUPS.map(([t, ids]) => [t, ids.slice()]);
+  SECTIONS.forEach(([id]) => { if (!placed.has(id)) groups[groups.length - 1][1].splice(-1, 0, id); });
+  const row = (id, name, ic, extraCls = "") => {
+    const b = h("button", "srow" + extraCls + (id === settingsSection ? " on" : ""));
+    b.dataset.s = id;
+    const v = settingsValue(id);
+    b.innerHTML = `${Lucide.svg(Lucide.MAP[ic] || ic, "i sic")}<span class="stl">${esc(name)}</span>${v ? `<span class="sval">${esc(v)}</span>` : ""}${Lucide.svg("chevron-right", "i sm schev")}`;
+    if (id === "updates") b.insertBefore(h("span", "count", UPD && UPD.available && !UPD.skipped ? "NEW" : ""), b.querySelector(".schev"));
+    b.onclick = () => onPick(id, b);
+    return b;
+  };
+  const sec = id => SECTIONS.find(x => x[0] === id);
+  if (sec("account")) {
+    const me = h("button", "sme" + (settingsSection === "account" ? " on" : ""));
+    me.dataset.s = "account";
+    const nm = acct ? (acct.name || acct.email || "Your account") : "Not signed in";
+    const sub = acct ? (acct.name && acct.email ? acct.email : "Account") : "Sign in (optional)";
+    const av = acct && typeof avColor === "function" ? `<span class="smeav" style="background:${avColor(acct)}">${esc(avLetter(acct))}</span>` : `<span class="smeav off">${Lucide.svg("user")}</span>`;
+    me.innerHTML = `${av}<span class="smet"><span class="smen">${esc(nm)}</span><span class="smes">${esc(sub)}</span></span>${Lucide.svg("chevron-right", "i sm schev")}`;
+    me.onclick = () => onPick("account", me);
+    nav.append(me);
+  }
+  groups.forEach(([title, ids]) => {
+    const items = ids.map(sec).filter(Boolean);
+    if (!items.length) return;
+    const g = h("div", "sgroup");
+    if (title) g.append(h("div", "sgt label", esc(title)));
+    const card = h("div", "scard");
+    items.forEach(([id, name, ic]) => card.append(row(id, name, ic)));
+    g.append(card); nav.append(g);
+  });
+}
 
 function settingsView(el, focus) {
   if (focus === "providers") { addModels(); return; } // moved into ArgusRouter
@@ -1848,13 +1903,7 @@ function settingsView(el, focus) {
   const wrap = h("div", "settings");
   const nav = h("nav", "snav", `<span class="label">Settings</span>`);
   const pageEl = h("div", "spage"); const col = h("div", "col"); pageEl.append(col);
-  SECTIONS.forEach(([id, name, ic]) => {
-    const b = h("button", id === settingsSection ? "on" : "", `${icon(ic)}<span>${esc(name)}</span>`);
-    b.dataset.s = id;
-    if (id === "updates") b.append(h("span", "count", UPD && UPD.available && !UPD.skipped ? "NEW" : ""));
-    b.onclick = () => { settingsSection = id; $$("button", nav).forEach(x => x.classList.toggle("on", x === b)); drawSection(); };
-    nav.append(b);
-  });
+  settingsNav(nav, (id, b) => { settingsSection = id; $$(".srow, .sme", nav).forEach(x => x.classList.toggle("on", x === b)); drawSection(); });
   nav.append(h("div", "sver", `${BrandName.NAME} ${esc(S.version)} · shared with ${BrandName.NAME} CLI in ~/.argus`));
   wrap.append(nav, pageEl); el.append(wrap);
   const drawSection = async () => {
@@ -2102,7 +2151,7 @@ function backgroundGroup(redraw) {
 async function setAppearance(col, redraw) {
   const g = group("Theme");
   const seg = h("div", "seg");
-  [["system", "System"], ["light", "Light"], ["dark", "Dark"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
+  [["system", "Match system"], ["dark", "Dark"], ["light", "Light"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
   g.append(seg);
   const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span><span class="td">Turns off the glass shimmer and animated effects.</span></span>`);
   $("input", motion).onchange = e => {
@@ -2111,8 +2160,9 @@ async function setAppearance(col, redraw) {
     else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
-  g.append(motion);
-  col.append(g);
+  // Mobile's Appearance: the theme as a segmented control, Reduced motion as a row in its own card.
+  const g2 = group("Motion"); const bx = h("div", "box pad formgrid"); bx.append(motion); g2.append(bx);
+  col.append(g, g2);
 }
 
 async function setMemory(col) {

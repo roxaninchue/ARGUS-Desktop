@@ -3,8 +3,8 @@
 // chats stay on this computer either way; model keys sync with the account while
 // signed in (keysync.go). Loaded after accounts.js.
 
-IC.user = '<circle cx="8" cy="5.5" r="2.75"/><path d="M2.5 14c.6-2.9 2.8-4.5 5.5-4.5s4.9 1.6 5.5 4.5"/>';
-IC.mail = '<rect x="1.5" y="3.5" width="13" height="9"/><path d="m1.5 4 6.5 5 6.5-5"/>';
+IC.user = IC.user || '<circle cx="8" cy="5.5" r="2.75"/><path d="M2.5 14c.6-2.9 2.8-4.5 5.5-4.5s4.9 1.6 5.5 4.5"/>';
+IC.mail = IC.mail || '<rect x="1.5" y="3.5" width="13" height="9"/><path d="m1.5 4 6.5 5 6.5-5"/>';
 
 let ACCT = null; // last AccountState()
 let signMode = "signin"; // signin | signup
@@ -265,7 +265,7 @@ async function signinView(el, mode) {
   await loadAccount();
   const pg = h("div", "page signpage"); const col = h("div", "col"); pg.append(col); el.append(pg);
   if (ACCT.signed_in) { show("settings", "account"); return; }
-  const back = h("button", "btn ghost xs back", `<svg class="i sm" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>Back`); back.onclick = () => show("work");
+  const back = h("button", "btn ghost xs back", `${Lucide.svg("chevron-left", "i sm")}Back`); back.onclick = () => show("work");
   col.append(back, signinForm(() => show("settings", "account")));
 }
 

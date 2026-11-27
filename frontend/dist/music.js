@@ -40,7 +40,7 @@ const ArgusMusic = (() => {
     vol: '<path d="M2.5 6h2.5L8.5 3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/>',
   };
   const mi = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 16 16">${MI[n] || ""}</svg>`;
-  if (typeof IC !== "undefined") { IC.music = MI.note; IC.film = MI.film; }
+  if (typeof IC !== "undefined") { IC.music = IC.music || MI.note; IC.film = IC.film || MI.film; }
 
   // ---------------------------------------------------------------- service + library
   let info = { base: "", token: "", eq: ["Flat"], sleep: [5, 10, 15, 30, 45, 60, 90] };

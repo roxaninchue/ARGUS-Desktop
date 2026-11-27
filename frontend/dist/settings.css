@@ -1,0 +1,66 @@
+/* v0.23 Settings in Argus Mobile's shape (ui/argus/settings/YouPage.kt, kit/KitRows.kt SettingsGroup / SettingsRow).
+   Left: the account on top, then section labels (12/650 caps) over grouped glass cards of rows: icon 20 · title ·
+   value (mute) · chevron (dim), hairlines between rows from the title's edge. Right: each page's groups as the same
+   glass cards; switch rows put the switch at the end, like SpaceToggleRow. Loaded last. */
+
+.settings { grid-template-columns: 284px 1fr; }
+.snav { background: transparent; border-right: 1px solid var(--hair); padding: 20px 14px 28px; display: flex; flex-direction: column; gap: 16px; }
+.snav > .label { padding: 0 6px; margin-bottom: -6px; }
+
+/* The account (Mobile: name in display type, e-mail under it; tap opens Profile). */
+.snav .sme { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 64px; padding: 10px 12px;
+  border-radius: var(--r-card); background: var(--spec), var(--gl); border: 1px solid var(--glb); color: var(--ink); text-align: left; }
+.snav .sme:hover { background: var(--spec), var(--gl2); border-color: var(--glb2); color: var(--ink); }
+.snav .sme.on { background: var(--spec), var(--gl2); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.smeav { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font: 600 16px var(--sans); }
+.smeav.off { background: var(--gl2); border: 1px solid var(--glb); color: var(--ink); }
+.smeav.off svg.i { width: 18px; height: 18px; }
+.smet { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.smen { font: 600 15px/1.25 var(--sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smes { font-size: 12.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* SettingsGroup: an optional caps title, then one Surface card of rows. */
+.sgroup { display: flex; flex-direction: column; gap: 6px; }
+.sgroup .sgt { padding: 0 0 0 14px; }
+.scard { border-radius: var(--r-card); background: var(--spec), var(--gl); border: 1px solid var(--glb); padding: 4px; display: flex; flex-direction: column; }
+:root:not([data-theme=dark]) .scard, :root:not([data-theme=dark]) .snav .sme { box-shadow: inset 0 1px 0 var(--glass-rim-top, transparent); }
+
+/* SettingsRow: 20 px icon in ink, title, value in mute, chevron in dim. Desktop density: 40 px rows. */
+.snav .srow { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 40px; padding: 0 10px;
+  border-radius: calc(var(--r-card) - 6px); color: var(--ink); background: transparent; box-shadow: none; text-align: left; font-size: 13.5px; }
+.snav .srow + .srow::before { content: ""; position: absolute; left: 42px; right: 10px; top: 0; height: 1px; background: var(--hair); }
+.snav .srow:hover { background: var(--faint2); color: var(--ink); }
+.snav .srow.on { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); box-shadow: none; font-weight: 600; }
+.snav .srow:hover::before, .snav .srow.on::before, .snav .srow:hover + .srow::before, .snav .srow.on + .srow::before { opacity: 0; }
+.snav .srow svg.sic, .snav .srow.on svg.sic { width: 18px; height: 18px; color: var(--ink); }
+.snav .srow .stl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav .srow .sval { max-width: 104px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.snav svg.schev { width: 14px; height: 14px; color: var(--weak); }
+.snav .srow .count:empty { display: none; }
+.snav .srow .count { font: 650 10px var(--sans); letter-spacing: .04em; padding: 2px 7px; border-radius: var(--r-pill); background: var(--ink); color: var(--on-ink); }
+.snav .sver { padding: 2px 14px 0; font: 11px var(--sans); color: var(--sub); }
+
+/* The page: section labels sit over the card's inner edge, like Mobile's 16 dp inset titles. */
+.spage .group > .gh { padding-left: 16px; }
+.spage .group > .gd { padding-left: 16px; }
+.spage .box, .spage .rows { border-radius: var(--r-card); background: var(--spec), var(--gl); border: 1px solid var(--glb); }
+:root:not([data-theme=dark]) .spage .box, :root:not([data-theme=dark]) .spage .rows { box-shadow: inset 0 1px 0 var(--glass-rim-top, transparent); }
+.spage .rows .r { padding: 10px 16px; min-height: 52px; }
+.spage .rows > .r, .spage .rows > .xpand, .spage .rows > .empty { border-top-color: var(--hair); }
+.spage .rows .r.click:hover { background: var(--faint2); }
+
+/* A box of settings reads as a card of rows: hairlines between, each switch at the end of its row. */
+.spage .box.formgrid { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.spage .box.formgrid > * { padding-top: 12px; padding-bottom: 12px; }
+.spage .box.formgrid > * + * { border-top: 1px solid var(--hair); }
+.spage .box.formgrid > .toggle, .spage .box > .toggle { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 18px; width: 100%; }
+.spage .box.formgrid > .toggle > span, .spage .box > .toggle > span { flex: 1; min-width: 0; }
+.spage .box.formgrid > .toggle .tt { font-weight: 500; }
+
+/* Choice cards (Default model: Auto / One model) are glass too. */
+.spage .choice > button { border-radius: var(--r-card); background: var(--spec), var(--gl); border: 1px solid var(--glb); }
+.spage .choice > button.on { background: var(--spec), var(--gl2); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.spage .choice .on .radio { border-color: var(--ink); } .spage .choice .on .radio::after { background: var(--ink); }
+
+@media (max-width: 900px) { .settings { grid-template-columns: 232px 1fr; } .snav .srow .sval { display: none; } }
+.snav .on svg.schev { color: var(--weak); }

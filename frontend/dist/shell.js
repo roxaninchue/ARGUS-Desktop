@@ -9,8 +9,8 @@ const Shell = (() => {
   // The tab to open at launch, read before boot's first refreshSide() overwrites the saved one
   // (v0.19.14 fix: launch always landed on Chat). Home unless the user last left Chat open.
   const launch = mode === "chat" ? "chat" : "home";
-  const AV = '<svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="6" r="2.75"/><path d="M2.75 14c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>';
-  const SEARCH = '<svg class="i sm" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>';
+  const AV = Lucide.svg("user");
+  const SEARCH = Lucide.svg("search", "i sm");
 
   function build() {
     document.body.classList.add("shell");
@@ -162,6 +162,6 @@ const Shell = (() => {
 })();
 window.Shell = Shell;
 // Two icons the shell needs that app.js didn't have.
-IC.route = '<circle cx="3.5" cy="8" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M5 8h3l3-3.5M8 8l3 3.5"/>';
-IC.grid = '<rect x="2.5" y="2.5" width="4.5" height="4.5"/><rect x="9" y="2.5" width="4.5" height="4.5"/><rect x="2.5" y="9" width="4.5" height="4.5"/><rect x="9" y="9" width="4.5" height="4.5"/>';
+IC.route = IC.route || '<circle cx="3.5" cy="8" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M5 8h3l3-3.5M8 8l3 3.5"/>';
+IC.grid = IC.grid || '<rect x="2.5" y="2.5" width="4.5" height="4.5"/><rect x="9" y="2.5" width="4.5" height="4.5"/><rect x="2.5" y="9" width="4.5" height="4.5"/><rect x="9" y="9" width="4.5" height="4.5"/>';
 Shell.build();
