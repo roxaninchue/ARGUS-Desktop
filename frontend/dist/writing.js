@@ -67,10 +67,10 @@
     if (!sel) return;
     const s = sel, id = ++req;
     hideBar(); if (card) card.remove();
-    card = h("div", "wcard", `<div class="wc-h"><b>${mode === "translate" ? "Translate to " + esc(arg) : "Rewrite: " + esc(arg)}</b><button class="btn ghost xs wc-x" title="Reject (Esc)">✕</button></div>
+    card = h("div", "wcard", `<div class="wc-h"><b>${mode === "translate" ? "Translate to " + esc(arg) : "Rewrite: " + esc(arg)}</b><button type="button" class="btn ghost icon wc-x" title="Reject (Esc)" aria-label="Close">${Lucide.svg("x", "i sm")}</button></div>
       <div class="wc-cols"><div><div class="label">Original</div><div class="wc-orig"></div></div><div><div class="label">${mode === "translate" ? "Translation" : "New version"}</div><div class="wc-new wc-wait">Working…</div></div></div>
       <div class="wc-note small sub" hidden></div>
-      <div class="wc-acts"><button class="btn primary sm wc-ok" disabled>${s.source === "input" ? "Accept" : "Accept and copy"}</button><button class="btn line sm wc-copy" disabled>Copy</button><button class="btn ghost sm wc-again" disabled>Try again</button><button class="btn ghost sm wc-no">Reject</button></div>`);
+      <div class="wc-acts"><button type="button" class="btn primary sm wc-ok" disabled>${s.source === "input" ? "Accept" : "Accept and copy"}</button><button type="button" class="btn line icon wc-copy" title="Copy" aria-label="Copy" disabled>${Lucide.svg("copy", "i sm")}</button><button type="button" class="btn ghost icon wc-again" title="Try again" aria-label="Try again" disabled>${Lucide.svg("rotate-ccw", "i sm")}</button><button type="button" class="btn ghost icon wc-no" title="Reject" aria-label="Reject">${Lucide.svg("x", "i sm")}</button></div>`);
     card.querySelector(".wc-orig").textContent = s.text;
     card.querySelector(".wc-x").onclick = closeCard;
     card.querySelector(".wc-no").onclick = closeCard;
@@ -85,7 +85,11 @@
     if (res.note) { const n = card.querySelector(".wc-note"); n.textContent = res.note; n.hidden = false; }
     const ok = card.querySelector(".wc-ok"), cp = card.querySelector(".wc-copy");
     ok.disabled = cp.disabled = false;
-    cp.onclick = async () => { await copy(res.text); toast("Copied", "ok"); };
+    cp.onclick = async () => {
+      await copy(res.text);
+      cp.classList.add("copied"); cp.innerHTML = Lucide.svg("check", "i sm"); cp.title = "Copied";
+      setTimeout(() => { if (cp.isConnected) { cp.classList.remove("copied"); cp.innerHTML = Lucide.svg("copy", "i sm"); cp.title = "Copy"; } }, 1200);
+    };
     ok.onclick = () => accept(s, res.text);
   }
 

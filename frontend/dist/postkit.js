@@ -20,10 +20,25 @@
     let ok = false;
     try { if (window.runtime && window.runtime.ClipboardSetText) ok = await window.runtime.ClipboardSetText(text); } catch (e) {}
     if (!ok) try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
-    if (btn) { const t = btn.textContent; btn.textContent = ok ? "Copied" : "Couldn't copy"; setTimeout(() => { btn.textContent = t; }, 1400); }
+    if (btn) {
+      const prev = btn.innerHTML, prevTitle = btn.title || "Copy";
+      btn.classList.toggle("copied", ok);
+      btn.title = ok ? "Copied" : "Couldn't copy";
+      btn.innerHTML = ok ? (Lucide.svg("check", "i sm") + (btn.dataset.short ? `<span>${esc(btn.dataset.short)}</span>` : "")) : "!";
+      clearTimeout(btn._cpT);
+      btn._cpT = setTimeout(() => { btn.classList.remove("copied"); btn.title = prevTitle; btn.innerHTML = prev; }, 1400);
+    }
     return ok;
   }
-  const copyBtn = (text, label = "Copy") => { const b = h("button", "btn ghost xs pk-copy", label); b.onclick = () => copy(text, b); return b; };
+  const copyBtn = (text, label = "Copy") => {
+    const iconOnly = label === "Copy";
+    const short = label === "Copy all" ? "All" : label === "Copy JSON" ? "JSON" : "";
+    const b = h("button", "btn ghost " + (iconOnly ? "icon" : "xs") + " pk-copy", Lucide.svg("copy", "i sm") + (short ? `<span>${esc(short)}</span>` : (!iconOnly ? `<span>${esc(label)}</span>` : "")));
+    b.type = "button"; b.title = label; b.setAttribute("aria-label", label);
+    if (short) b.dataset.short = short;
+    b.onclick = () => copy(text, b);
+    return b;
+  };
 
   async function postkitView(el) {
     const o = await opts();

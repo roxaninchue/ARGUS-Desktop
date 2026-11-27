@@ -38,7 +38,7 @@ const CSVKit = (() => {
     }
     if (res.busy) { sheet.innerHTML = `<div class="csvk"><div class="csvk-busy">Cleaning ${E((req.path || "").split(/[\\/]/).pop())}…</div></div>`; return; }
     if (res.error) {
-      sheet.innerHTML = `<div class="csvk"><div class="csvk-h"><b>CSV report</b><button class="csvk-x" title="Close">×</button></div><div class="csvk-err">${E(res.error)}</div></div>`;
+      sheet.innerHTML = `<div class="csvk"><div class="csvk-h"><b>CSV report</b><button type="button" class="btn ghost icon csvk-x" title="Close" aria-label="Close">${Lucide.svg("x", "i sm")}</button></div><div class="csvk-err">${E(res.error)}</div></div>`;
       sheet.querySelector(".csvk-x").onclick = close;
       return;
     }
@@ -57,7 +57,7 @@ const CSVKit = (() => {
     const more = r.rows > r.preview.length ? `<div class="csvk-sub">First ${r.preview.length} of ${r.rows} rows. The full table is in the cleaned CSV.</div>` : "";
     const f = r.files;
     sheet.innerHTML = `<div class="csvk" role="dialog" aria-label="CSV report">
-      <div class="csvk-h"><b>${E(r.name)}</b><span class="csvk-sub">${r.rows} rows · ${r.delimiter}-separated · computed on this computer</span><button class="csvk-x" title="Close">×</button></div>
+      <div class="csvk-h"><b>${E(r.name)}</b><span class="csvk-sub">${r.rows} rows · ${r.delimiter}-separated · computed on this computer</span><button type="button" class="btn ghost icon csvk-x" title="Close" aria-label="Close">${Lucide.svg("x", "i sm")}</button></div>
       <div class="csvk-bar">
         <label>Group by <select data-k="group_by">${opts(groupCols, s.by)}</select></label>
         <label>Value <select data-k="value">${opts(numCols, s.value, [{ v: "", t: "(row count)" }])}</select></label>

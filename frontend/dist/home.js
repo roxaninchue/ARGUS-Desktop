@@ -67,6 +67,7 @@ const Home = (() => {
     col.append(askBox());
     col.append(h("div", "hpermslot"));
     col.append(startersEl());
+    if (window.Season) col.append(Season.calendar({ onDay: d => askArgus(`What's on my schedule for ${d.toLocaleDateString(navigator.language || "en-US", { weekday: "long", day: "numeric", month: "long" })}? `, true) }));
     const recent = h("div", "hrecent"); col.append(recent);
     const cards = h("div", "hcards"); col.append(cards);
     cards.append(h("div", "hcardshead", `<span class="label">Your cards</span><span class="hstamp sub"></span><span class="grow"></span>
@@ -114,7 +115,7 @@ const Home = (() => {
     const ta = $(".hinput", f), chip = $(".hfolder", f);
     const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : ("Pick the folder " + BrandName.NAME + " works in (optional)"); };
     paintChip();
-    chip.onclick = async () => { const d = await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } paintChip(); };
+    chip.onclick = async () => { const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose a working folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); if (typeof filesCache !== "undefined") { filesCache = null; filesAt = 0; } } paintChip(); };
     const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px"; };
     ta.addEventListener("input", fit);
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });

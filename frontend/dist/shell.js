@@ -4,7 +4,7 @@
 // Home is the board (home.js), Projects keep their own chats. The old Work/Design tabs, theme button and
 // model chip stay in the DOM with their handlers; they live in /views, the avatar menu and the + menu.
 const Shell = (() => {
-  const TABS = ["home", "chat", "projects"];
+  const TABS = ["home", "chat", "bots", "projects"];
   let mode = TABS.includes(localStorage.getItem("argus-shell-mode")) ? localStorage.getItem("argus-shell-mode") : "home";
   // The tab to open at launch, read before boot's first refreshSide() overwrites the saved one
   // (v0.19.14 fix: launch always landed on Chat). Home unless the user last left Chat open.
@@ -15,9 +15,9 @@ const Shell = (() => {
   function build() {
     document.body.classList.add("shell");
     const top = $("#top");
-    // Home | Chat | Projects, centred in the bar.
+    // Home | Chat | Bots | Projects, centred in the bar. (Files lives in /files, /views, Ctrl+K, and all folder/file pickers.)
     const pill = h("div", "tabs shpill"); pill.id = "pill"; pill.setAttribute("role", "tablist");
-    pill.innerHTML = `<button data-mode="home" role="tab">Home</button><button data-mode="chat" role="tab">Chat</button><button data-mode="projects" role="tab">Projects</button>`;
+    pill.innerHTML = `<button data-mode="home" role="tab">Home</button><button data-mode="chat" role="tab">Chat</button><button data-mode="bots" role="tab">Bots</button><button data-mode="projects" role="tab">Projects</button>`;
     $$("button", pill).forEach(b => b.onclick = () => go(b.dataset.mode));
     $("#tabs").after(pill);
     // DESIGN · Exit, shown while a view is open.
@@ -47,6 +47,7 @@ const Shell = (() => {
   // Which tab a view belongs to ("" = a page from /views, shown with the Exit chip).
   function tabOf(v) {
     if (v === "home") return "home";
+    if (v === "bots") return "bots";
     if (v === "projects" || v === "project" || v === "newproject") return "projects";
     if (v === "work" || v === "design") return S && S.project ? "projects" : "chat";
     return "";
@@ -55,6 +56,8 @@ const Shell = (() => {
   // A tab was clicked (or the Exit chip, Esc, the logo).
   async function go(m) {
     if (m === "home") return show("home");
+    if (m === "bots") return show("bots");
+    if (m === "files") return show("files");
     if (m === "projects") return S && S.project ? show("project", S.project.id) : show("projects");
     // Chat is always the one main conversation: leave the open project first.
     if (S && S.project && window.OneChat) return OneChat.toMain();

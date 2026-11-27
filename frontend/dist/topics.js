@@ -10,14 +10,15 @@
   let open = false;
 
   function row() {
-    const wrap = document.querySelector("#composer .cwrap");
-    if (!wrap) return null;
-    let r = wrap.querySelector(".topicrow");
+    const inbox = document.querySelector("#composer .inbox");
+    if (!inbox) return null;
+    let r = inbox.querySelector(".topicrow");
     if (!r) {
       r = document.createElement("div");
       r.className = "topicrow";
-      r.innerHTML = `<button class="topicchip" type="button" aria-haspopup="true" title="${BrandName.NAME} answers with this topic's context only"><span class="tk">Topic</span><span class="tt"></span><span class="tn"></span></button><div class="topicpop" role="menu" hidden></div>`;
-      wrap.insertBefore(r, wrap.querySelector(".inbox") || wrap.firstChild);
+      r.innerHTML = `<div class="topicpop" role="menu" hidden></div><button class="topicchip" type="button" aria-haspopup="true" title="${BrandName.NAME} answers with this topic's context only"><span class="tk">Topic</span><span class="tt"></span><span class="tn"></span></button>`;
+      const before = inbox.querySelector("#quote") || inbox.querySelector("#attach") || inbox.querySelector(".irow");
+      inbox.insertBefore(r, before || inbox.firstChild);
       r.querySelector(".topicchip").onclick = e => { e.stopPropagation(); toggle(!open); };
     }
     return r;
@@ -48,6 +49,8 @@
     const r = row(); if (!r) return;
     const show = !!view.current;
     r.classList.toggle("show", show);
+    const inbox = r.closest(".inbox");
+    if (inbox) inbox.classList.toggle("has-topic", show);
     r.querySelector(".tt").textContent = view.current || "";
     const others = Math.max(0, (view.topics || []).length - 1);
     r.querySelector(".tn").textContent = others ? `+${others}` : "";
@@ -75,9 +78,18 @@
     }
     document.addEventListener("click", () => open && toggle(false));
     document.addEventListener("keydown", e => { if (e.key === "Escape" && open) toggle(false); });
-    // The chat pane moves between Work and Design (and may be rebuilt): keep the chip in it.
-    new MutationObserver(() => { const w = document.querySelector("#composer .cwrap"); if (w && !w.querySelector(".topicrow")) draw(); })
-      .observe(document.body, { childList: true, subtree: true });
+    // The chat pane moves between Work and Design (and may be rebuilt): keep the topic strip in it.
+    // Observe #view direct children only (not document.body subtree) so streaming tokens never fire it.
+    let topRaf = 0;
+    const viewRoot = document.getElementById("view") || document.body;
+    new MutationObserver(() => {
+      if (topRaf) return;
+      topRaf = requestAnimationFrame(() => {
+        topRaf = 0;
+        const w = document.querySelector("#composer .inbox");
+        if (w && !w.querySelector(".topicrow")) draw();
+      });
+    }).observe(viewRoot, { childList: true });
     refresh();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hook); else hook();
