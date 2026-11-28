@@ -1012,20 +1012,52 @@ on("confirm", c => {
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
   const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
     <div class="actions">${btns}</div>`);
-  const done = choice => { API().AnswerChoice(c.id, choice); card.classList.add("done"); card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? "Always allowed" : choice === "once" ? "Approved" : "Declined"}</span>`; thinking(true); };
+  const done = choice => {
+    API().AnswerChoice(c.id, choice);
+    card.classList.add("done");
+    card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? "Always allowed" : choice === "once" ? "Approved" : "Declined"}</span>`;
+    foldConfirm(card, c, choice);
+    thinking(true);
+  };
   card.querySelector(".yes").onclick = () => done("once");
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
-  (current ? current.el : $("#log .col", pane)).append(card);
+  // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
+  if (current && current.mdEl && current.mdEl.parentNode === current.el) current.el.insertBefore(card, current.mdEl);
+  else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
 });
+// v0.24.1: an answered approval folds to one line ("✓ Approved · Run a risky command · rm -rf …") that opens on a
+// click, so a run with many approvals doesn't push its reply off screen.
+function foldConfirm(card, c, choice) {
+  const ok = choice !== "no";
+  const first = String(c.detail || "").split("\n")[0];
+  const sum = h("button", "cf-sum", `<span class="cf-ic ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span><span class="cf-st"></span><span class="cf-t">${esc(c.title || "")}</span><span class="cf-d mono">${esc(first)}</span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg>`);
+  sum.type = "button";
+  const syncLabel = () => { const l = card.querySelector(".actions .label"); $(".cf-st", sum).textContent = (l && l.textContent) || (ok ? "Approved" : "Declined"); };
+  syncLabel(); setTimeout(syncLabel, 0);
+  sum.setAttribute("aria-expanded", "false");
+  sum.onclick = () => { const open = card.classList.toggle("folded") === false; sum.setAttribute("aria-expanded", String(open)); };
+  card.prepend(sum);
+  card.classList.add("folded");
+}
 on("done", d => {
   thinking(false);
+  const log0 = $("#log", pane);
+  const following = log0 && log0.scrollHeight - log0.scrollTop - log0.clientHeight < 160;
+  const turnEl = current && current.el;
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
   else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
+  // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.
+  if (following && turnEl && log0 && turnEl.querySelector(".card.confirm")) {
+    const md = turnEl.querySelector(".md") || turnEl;
+    const top = md.getBoundingClientRect().top - log0.getBoundingClientRect().top + log0.scrollTop - 72;
+    if (log0.scrollHeight - top > log0.clientHeight) log0.scrollTop = Math.max(0, top);
+    else log0.scrollTop = log0.scrollHeight;
+  }
 });
 // v0.19.14: a background run's final (Done ✓ … / Couldn't finish …) lands as its own plain Argus
 // message in its chat, even while another answer is on its way.
