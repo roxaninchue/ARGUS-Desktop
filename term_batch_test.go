@@ -39,6 +39,24 @@ func TestTermPTYBatchedSequencedOutput(t *testing.T) {
 	defer a.TermClose(tab.ID)
 	a.TermInput(tab.ID, "seq 1 30000; echo BATCH_DONE\r", false)
 	waitForPTYContains(t, a, tab.ID, "BATCH_DONE\r\n", 8*time.Second)
+	// The snapshot already holds bytes that are still pending; wait (on a slow runner too) until the
+	// last emitted event has caught up with it, instead of a fixed sleep.
+	lastSeq := func() int64 {
+		mu.Lock()
+		defer mu.Unlock()
+		var s int64
+		for _, e := range events {
+			if e["tab_id"] == tab.ID {
+				s = e["seq"].(int64)
+			}
+		}
+		return s
+	}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(termFlushEvery) {
+		if lastSeq() == a.TermSnapshot(tab.ID).Seq {
+			break
+		}
+	}
 	time.Sleep(3 * termFlushEvery)
 
 	mu.Lock()

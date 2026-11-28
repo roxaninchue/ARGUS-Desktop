@@ -660,11 +660,14 @@ func (a *App) FMFileDiff(p string) FMChangeFile {
 		return FMChangeFile{Path: full}
 	}
 	root := strings.TrimSpace(rootRaw)
-	rel, err := filepath.Rel(root, full)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	// git prints the top level with symlinks and 8.3 names resolved (/private/var on macOS,
+	// C:/Users/runneradmin for RUNNER~1 on Windows), so a filepath.Rel against it can miss. Ask git
+	// where this folder sits inside the repo instead.
+	prefix, err := runGit(dir, "rev-parse", "--show-prefix")
+	if err != nil {
 		return FMChangeFile{Path: full}
 	}
-	rel = filepath.ToSlash(rel)
+	rel := strings.TrimSpace(prefix) + filepath.Base(full)
 	stOut, err := runGit(root, "status", "--porcelain=v1", "--", rel)
 	if err != nil || strings.TrimSpace(stOut) == "" {
 		return FMChangeFile{Path: full, Rel: rel}

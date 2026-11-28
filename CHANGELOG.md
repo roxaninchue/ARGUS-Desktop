@@ -7,7 +7,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Argus really works there.** With an instance chosen, commands and now the file tools (read, write, edit, list, search) act inside it: "/etc/os-release" is the instance's, and links inside it never reach your computer. Writing there doesn't ask, since it's Argus's sandbox.
 - **Terminals.** Output arrives in batches with no gaps or doubled lines when a view reattaches, several tabs per instance, a real Stop, and on Windows a real terminal (PowerShell or cmd in a ConPTY) instead of "interactive PTY requires unix".
 - **Less lag.** Streamed replies draw once per frame, the orb is throttled, hidden views stop polling, the desktop preview only streams while it's on screen and slows down while the screen is still, and the heaviest background blur is gone.
-- **The Argus Mobile look.** Cobalt-night background with a soft glow and two light arcs, your messages in a calm cobalt bubble, a cobalt-to-electric send button. The drifting particles on replies are gone. Lifetime plans show ∞ in the usage chip.
+- **The Argus Mobile look.** The phone's background: cobalt night fading to Argus black, a soft glow and two thin light arcs, your messages in a calm cobalt bubble, a cobalt-to-electric send button. The drifting particles on replies are gone. Lifetime plans show ∞ in the usage chip.
 - Build: every new command is hidden on Windows (no console flashes), the contrast check reads mobile-look.css, failing go tests show on the CI run page, and this branch builds on every push.
 
 ## v0.23.0 (more of the Argus Mobile look)
