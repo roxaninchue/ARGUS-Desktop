@@ -150,18 +150,18 @@ type Facts struct {
 	Workspace   string        `json:"workspace,omitempty"`
 	Terminals   []TermEnvInfo `json:"terminals,omitempty"`
 	Views       []Entry       `json:"views,omitempty"`
-	Commands    []Entry   `json:"commands,omitempty"`
-	Connectors  []Conn    `json:"connectors,omitempty"`
-	MCP         []MCP     `json:"mcp,omitempty"`
-	MCPFile     string    `json:"mcp_file,omitempty"`
-	Skills      []Entry   `json:"skills,omitempty"` // enabled skills
-	SkillsOff   int       `json:"skills_off"`
-	Memories    int       `json:"memories"`
-	MemoryDB    string    `json:"memory_db,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	PhonePrev   bool      `json:"phone_preview"` // Design › Phone preview exists in this app
-	System      System    `json:"system"`
-	MemoryNotes string    `json:"-"`
+	Commands    []Entry       `json:"commands,omitempty"`
+	Connectors  []Conn        `json:"connectors,omitempty"`
+	MCP         []MCP         `json:"mcp,omitempty"`
+	MCPFile     string        `json:"mcp_file,omitempty"`
+	Skills      []Entry       `json:"skills,omitempty"` // enabled skills
+	SkillsOff   int           `json:"skills_off"`
+	Memories    int           `json:"memories"`
+	MemoryDB    string        `json:"memory_db,omitempty"`
+	Model       string        `json:"model,omitempty"`
+	PhonePrev   bool          `json:"phone_preview"` // Design › Phone preview exists in this app
+	System      System        `json:"system"`
+	MemoryNotes string        `json:"-"`
 }
 
 // ---------------- reading shared state ----------------

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"image"
 	"io"
 	"net/http"
@@ -718,7 +719,7 @@ func (a *App) termCreateInstanceLocked(distroID, name string) (TermInstance, err
 	}
 
 	// Clone base rootfs rapidly using reflink if available.
-	cpCmd := exec.Command("cp", "-a", "--reflink=auto", baseDir, rf)
+	cpCmd := hidecmd.Hide(exec.Command("cp", "-a", "--reflink=auto", baseDir, rf))
 	if out, err := cpCmd.CombinedOutput(); err != nil {
 		_ = os.RemoveAll(instDir)
 		return TermInstance{}, fmt.Errorf("clone rootfs failed: %v (%s)", err, strings.TrimSpace(string(out)))
@@ -1061,7 +1062,7 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 	_ = os.MkdirAll(filepath.Join(rootfs, "root"), 0o755)
 	args := termBwrapBaseArgs(rootfs, tmpDir, hostname)
 	args = append(args, "--chdir", cwd, termDistroShell(rootfs), "-c", command)
-	cmd := exec.CommandContext(ctx, "bwrap", args...)
+	cmd := hidecmd.Hide(exec.CommandContext(ctx, "bwrap", args...))
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -1307,9 +1308,9 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		shPath := termHostShell()
 		shName = filepath.Base(shPath)
 		if shName == "bash" || shName == "zsh" || shName == "fish" {
-			cmd = exec.Command(shPath, "-i")
+			cmd = hidecmd.Hide(exec.Command(shPath, "-i"))
 		} else {
-			cmd = exec.Command(shPath)
+			cmd = hidecmd.Hide(exec.Command(shPath))
 		}
 		cmd.Dir = tabCwd
 		cmd.Env = append(os.Environ(),
@@ -1355,7 +1356,7 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		} else {
 			args = append(args, inShell, "-i")
 		}
-		cmd = exec.Command("bwrap", args...)
+		cmd = hidecmd.Hide(exec.Command("bwrap", args...))
 	}
 
 	tab := TermTab{
@@ -1964,7 +1965,7 @@ func termExtractTarGz(archivePath, destDir string) error {
 }
 
 func termExtractViaTar(archivePath, destDir string) error {
-	cmd := exec.Command("tar", "--no-same-owner", "--no-same-permissions", "-xf", archivePath, "-C", destDir)
+	cmd := hidecmd.Hide(exec.Command("tar", "--no-same-owner", "--no-same-permissions", "-xf", archivePath, "-C", destDir))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -2088,7 +2089,7 @@ func (a *App) termCreateCheckpoint(dir, label, command, kind string) (TermCheckp
 	}
 
 	gitHead := ""
-	if out, err := exec.Command("git", "-C", absDir, "rev-parse", "--short", "HEAD").Output(); err == nil {
+	if out, err := hidecmd.Hide(exec.Command("git", "-C", absDir, "rev-parse", "--short", "HEAD")).Output(); err == nil {
 		gitHead = strings.TrimSpace(string(out))
 	}
 

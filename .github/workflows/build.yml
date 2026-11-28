@@ -5,7 +5,7 @@ name: build
 # The signing secret keeps its old name (BLAZE_UPDATE_SIGNING_KEY): it is a GitHub repo setting.
 on:
   push:
-    branches: [main, 'feat/argus-everything']
+    branches: [main, 'feat/argus-everything', 'look/mobile-colors']
   # Pull requests build all four packages too, but never push shots, publish a release or file issues.
   pull_request:
     branches: [main]

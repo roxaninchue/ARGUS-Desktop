@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"net/url"
 	"os"
 	"os/exec"
@@ -405,7 +406,7 @@ func (a *App) FMOpen(p string) error {
 	case "darwin":
 		cmd = exec.Command("open", full)
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", "", full)
+		cmd = hidecmd.Hide(exec.Command("cmd", "/c", "start", "", full))
 	default:
 		cmd = exec.Command("xdg-open", full)
 	}
@@ -443,7 +444,7 @@ type FMChangesResult struct {
 }
 
 func runGit(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := hidecmd.Hide(exec.Command("git", append([]string{"-C", dir}, args...)...))
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()

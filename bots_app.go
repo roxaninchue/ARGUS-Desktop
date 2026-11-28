@@ -43,16 +43,16 @@ var (
 
 type Bot struct {
 	ID          string `json:"id"`
-	Kind        string `json:"kind"`                  // "manager" | "domain" | "custom"
+	Kind        string `json:"kind"` // "manager" | "domain" | "custom"
 	Name        string `json:"name"`
 	Label       string `json:"label"`
 	Email       string `json:"email"`
 	Portfolio   string `json:"portfolio"`
-	Face        *int   `json:"face,omitempty"`        // 0..5 (Blob, Square, Drop, Pebble, Cloud, Leaf); nil = hash from name
-	Color       string `json:"color"`                 // #RRGGBB
-	ReportsTo   string `json:"reports_to"`            // "" for manager, else bot id
-	Effort      string `json:"effort"`                // "low" | "medium" | "high" | "xhigh"
-	Mode        string `json:"mode"`                  // "personal" | "teammate"
+	Face        *int   `json:"face,omitempty"` // 0..5 (Blob, Square, Drop, Pebble, Cloud, Leaf); nil = hash from name
+	Color       string `json:"color"`          // #RRGGBB
+	ReportsTo   string `json:"reports_to"`     // "" for manager, else bot id
+	Effort      string `json:"effort"`         // "low" | "medium" | "high" | "xhigh"
+	Mode        string `json:"mode"`           // "personal" | "teammate"
 	Pinned      bool   `json:"pinned"`
 	Enabled     bool   `json:"enabled"`
 	CreatedAt   int64  `json:"created_at"`
@@ -107,9 +107,9 @@ type BotResult struct {
 	Error string `json:"error,omitempty"`
 }
 
-func botsFile() string          { return filepath.Join(config.Dir(), "desktop", "bots.json") }
-func botDir(id string) string   { return filepath.Join(config.Dir(), "desktop", "bots", id) }
-func botSoulPath(id string) string { return filepath.Join(botDir(id), "SOUL.md") }
+func botsFile() string               { return filepath.Join(config.Dir(), "desktop", "bots.json") }
+func botDir(id string) string        { return filepath.Join(config.Dir(), "desktop", "bots", id) }
+func botSoulPath(id string) string   { return filepath.Join(botDir(id), "SOUL.md") }
 func botThreadPath(id string) string { return filepath.Join(botDir(id), "thread.json") }
 
 func intPtr(v int) *int { return &v }

@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"image"
 	"image/jpeg"
 	"io"
@@ -651,7 +652,7 @@ func termEnsureInputPipeLocked(dp *termDesktopProc, rf, tmpDir, instanceID strin
 		"--setenv", "DISPLAY", dp.display,
 		xdoBin, "-",
 	)
-	cmd := exec.Command("bwrap", args...)
+	cmd := hidecmd.Hide(exec.Command("bwrap", args...))
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
@@ -811,7 +812,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		"--setenv", "DISPLAY", disp,
 		"/usr/bin/Xvfb", disp, "-screen", "0", fmt.Sprintf("%dx%dx24", termDesktopW, termDesktopH), "-fbdir", "/tmp", "-ac", "-nolisten", "tcp",
 	)
-	xvfbCmd := exec.Command("bwrap", xArgs...)
+	xvfbCmd := hidecmd.Hide(exec.Command("bwrap", xArgs...))
 	var xErr bytes.Buffer
 	xvfbCmd.Stderr = &xErr
 	if err := xvfbCmd.Start(); err != nil {
@@ -874,7 +875,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		"--chdir", "/root",
 		sh, "-c", welcomeCmd,
 	)
-	wmCmd := exec.Command("bwrap", wmArgs...)
+	wmCmd := hidecmd.Hide(exec.Command("bwrap", wmArgs...))
 	if err := wmCmd.Start(); err != nil {
 		termKillProcessTreeHard(xvfbCmd)
 		termWaitDone(xvfbDone, 500*time.Millisecond)
@@ -1150,7 +1151,7 @@ func termRunDesktopCmd(ctx context.Context, rf, tmpDir, instanceID, shellCmd str
 		"--chdir", "/root",
 		termDistroShell(rf), "-c", shellCmd,
 	)
-	cmd := exec.CommandContext(ctx, "bwrap", args...)
+	cmd := hidecmd.Hide(exec.CommandContext(ctx, "bwrap", args...))
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if cmd.ProcessState != nil {

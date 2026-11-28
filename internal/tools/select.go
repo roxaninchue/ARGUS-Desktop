@@ -39,7 +39,7 @@ var groups = map[string]string{
 	"terminal_env":   "terminal linux distro alpine ubuntu debian fedora arch instance container workspace freeze idle rollback checkpoint",
 	"distro_desktop": "desktop computer use gui screen click type mouse keyboard xvfb distro sandbox",
 	"csv_report":     "csv tsv spreadsheet excel data table clean chart plot graph bar line report pdf markdown",
-	"csv_summary": "csv report written summary pdf markdown",
+	"csv_summary":    "csv report written summary pdf markdown",
 }
 
 // IsCore says whether a tool is always sent.
