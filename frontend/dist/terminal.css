@@ -137,12 +137,46 @@
 .tm-dstage {
   flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center;
   padding: 10px; outline: none; cursor: crosshair; overflow: hidden;
+  /* v0.24.1: a double click on the desktop must reach the desktop, not select the picture (the blue wash). */
+  user-select: none; -webkit-user-select: none; -webkit-user-drag: none; touch-action: none;
 }
 .tm-dimg {
   max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 10px;
   border: 1px solid rgba(255,255,255,.12); box-shadow: 0 8px 28px rgba(0,0,0,.45);
   user-select: none; pointer-events: none;
 }
+/* v0.24.1: the desktop loading screen. */
+.tm-boot { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(440px, 90%); color: var(--sub); font-size: 13px; cursor: default; }
+.tm-bscreen {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(62,207,142,.10), rgba(96,165,250,.08)), rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.10);
+}
+.tm-bscreen i { position: absolute; display: block; border-radius: 6px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); }
+.tm-bwin.a { left: 10%; top: 14%; width: 52%; height: 50%; animation: tmPop .5s ease-out .15s both; }
+.tm-bwin.b { left: 44%; top: 30%; width: 44%; height: 46%; animation: tmPop .5s ease-out .55s both; }
+.tm-bbar { left: 4px; right: 4px; bottom: 4px; height: 8%; }
+.tm-bsweep { inset: 0; border: 0 !important; border-radius: inherit !important; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.10) 50%, transparent 70%) !important; background-size: 250% 100% !important; animation: tmSweep 1.6s linear infinite; }
+.tm-bline { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.tm-bdot { width: 8px; height: 8px; border-radius: 50%; background: #3ECF8E; animation: tmPulse 1.2s ease-in-out infinite; }
+.tm-bclock { color: var(--sub); font-size: 11.5px; }
+.tm-bprog { position: relative; width: 100%; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.08); }
+.tm-bprog b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #3ECF8E, #60A5FA); transition: width .5s ease; }
+.tm-bprog b::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: tmSweep 1.2s linear infinite; background-size: 200% 100%; }
+.tm-bsteps { display: flex; gap: 14px; list-style: none; margin: 0; padding: 0; font-size: 11.5px; }
+.tm-bsteps li { opacity: .45; }
+.tm-bsteps li.on { opacity: 1; color: var(--ink); }
+.tm-bsteps li.done { opacity: .8; }
+.tm-bsteps li.done::before { content: "✓ "; color: #3ECF8E; }
+@keyframes tmSweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes tmPulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes tmPop { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+:root:not([data-theme=dark]) .tm-bscreen { background: linear-gradient(160deg, rgba(62,207,142,.12), rgba(96,165,250,.10)), var(--faint); border-color: var(--hair2); }
+:root:not([data-theme=dark]) .tm-bscreen i { background: rgba(0,0,0,.05); border-color: var(--hair2); }
+:root:not([data-theme=dark]) .tm-bprog { background: var(--hair2); }
+@media (prefers-reduced-motion: reduce) { .tm-boot *, .tm-boot *::after { animation: none !important; } }
+html.reduce-motion .tm-boot *, html.reduce-motion .tm-boot *::after { animation: none !important; }
+
 .tm-dload {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   color: var(--sub); text-align: center; padding: 24px; font-size: 13px;
@@ -229,3 +263,37 @@
 
 /* v0.23.1: status with its dot in the instance toolbar */
 .tm-pwrst { display: inline-flex; align-items: center; gap: 6px; }
+
+/* v0.24.1: resizing. The terminal view is a size container: as it narrows, the bars stay on one line, button
+   labels drop to icons (their titles still name them), and anything left over scrolls sideways instead of
+   falling off the edge or wrapping into a second and third row. */
+.tm-shell { container: tmshell / inline-size; }
+.tm-top { flex-wrap: nowrap; }
+.tm-tabs { flex: 1 1 auto; scrollbar-width: none; }
+.tm-tabs::-webkit-scrollbar, .tm-tools::-webkit-scrollbar, .tm-dbar::-webkit-scrollbar { display: none; }
+.tm-tools { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tm-tab, .tm-tool, .tm-fbtn, .tm-mseg, .tm-pwr, .tm-pwrst, .tm-dapp { flex: none; white-space: nowrap; }
+.tm-dbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tm-dapps, .tm-dright { flex-wrap: nowrap; }
+.tm-dright { margin-left: auto; }
+@container tmshell (max-width: 1180px) {
+  .tm-tool > span:not(.tm-acdot):not(.tm-cpcnt), .tm-dright .tm-dapp > span { display: none; }
+  .tm-tool, .tm-dright .tm-dapp { padding: 0 7px; }
+  .tm-tsh { display: none; }
+}
+@container tmshell (max-width: 920px) {
+  .tm-shell { padding: 4px 8px 8px; gap: 8px; }
+  .tm-top { flex-direction: column; align-items: stretch; gap: 6px; }
+  .tm-tools { justify-content: flex-start; }
+  .tm-dapp > span, .tm-dst { display: none; }
+  .tm-dapp { padding: 0 7px; }
+  .tm-col[data-mode="split"] { flex-direction: column; }
+  .tm-col[data-mode="split"] .tm-desk { border-left: 0; border-top: 1px solid var(--hair); }
+  .tm-cppane { position: absolute; right: 8px; top: 8px; bottom: 8px; z-index: 5; box-shadow: var(--shadow); }
+  .tm-main { position: relative; }
+}
+@container tmshell (max-width: 620px) {
+  .tm-fbtn, .tm-pwrst .mono { display: none; }
+  .tm-mseg button { padding: 0 7px; }
+  .tm-dstage { padding: 4px; }
+}

@@ -81,27 +81,48 @@ const Rails = (() => {
     }
   }
 
+  // v0.24.1: in a narrow window the team rail shows compact (icons) without changing the saved choice, so the
+  // middle never gets squeezed to a sliver; widen the window and it opens again.
+  const NARROW = 1040;
+  let userWide = false; // the user opened it anyway while narrow
+  const effTeam = () => (teamState === "expanded" && window.innerWidth < NARROW && !userWide) ? "compact" : teamState;
+  let lastEff = null;
+  // The Overview floats over the page when narrow, so it starts closed there until it is opened.
+  const OV_NARROW = 1240;
+  let overNarrowOpen = false;
+  const effOver = () => overOpen && (window.innerWidth >= OV_NARROW || overNarrowOpen);
+  let lastOver = null;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth >= NARROW) userWide = false;
+    if (window.innerWidth >= OV_NARROW) overNarrowOpen = false;
+    if (effTeam() === lastEff && effOver() === lastOver) return;
+    applyState(); renderTeam();
+  });
+
   function applyState() {
     const teamEl = $("#teamRail");
     const overEl = $("#overviewRail");
     if (teamEl) {
-      teamEl.dataset.state = teamState;
-      teamEl.hidden = teamState === "closed";
+      lastEff = effTeam();
+      teamEl.dataset.state = lastEff;
+      teamEl.hidden = lastEff === "closed";
     }
     if (overEl) {
-      overEl.dataset.open = overOpen ? "1" : "0";
-      overEl.hidden = !overOpen;
+      lastOver = effOver();
+      overEl.dataset.open = lastOver ? "1" : "0";
+      overEl.hidden = !lastOver;
     }
     const tb = $("#teamRailBtn");
     if (tb) tb.classList.toggle("on", teamState !== "closed");
     const ob = $("#overviewRailBtn");
-    if (ob) ob.classList.toggle("on", overOpen);
+    if (ob) ob.classList.toggle("on", effOver());
     document.body.classList.toggle("has-team-rail", teamState !== "closed");
-    document.body.classList.toggle("has-overview-rail", overOpen);
+    document.body.classList.toggle("has-overview-rail", effOver());
   }
 
   function setTeamState(next) {
     teamState = next;
+    userWide = false;
     try { localStorage.setItem(TEAM_KEY, teamState); } catch (e) {}
     applyState();
     renderTeam();
@@ -109,7 +130,7 @@ const Rails = (() => {
 
   function toggleTeam() {
     if (teamState === "closed") setTeamState("expanded");
-    else if (teamState === "compact") setTeamState("expanded");
+    else if (effTeam() === "compact") setTeamState(window.innerWidth < NARROW ? "closed" : "expanded");
     else setTeamState("closed");
   }
 
@@ -120,7 +141,10 @@ const Rails = (() => {
     if (overOpen) refreshOverview();
   }
 
-  function toggleOverview() { setOverview(!overOpen); }
+  function toggleOverview() {
+    if (window.innerWidth < OV_NARROW) { const open = !effOver(); overNarrowOpen = open; if (open && !overOpen) setOverview(true); else { applyState(); if (open) refreshOverview(); } return; }
+    setOverview(!overOpen);
+  }
 
   // ---------- Left Team Rail ----------
   function fallbackBots() {
@@ -185,7 +209,7 @@ const Rails = (() => {
     const curView = typeof view !== "undefined" ? view : "";
     const inMainChat = curView === "work" && !(window.S && S.project);
 
-    if (teamState === "compact") {
+    if (effTeam() === "compact") {
       el.innerHTML = `
         <div class="rt-compact">
           <button type="button" class="rt-ib" data-a="expand" title="Expand Team panel" aria-label="Expand Team panel">${ic("chevron-right", "i sm")}</button>
@@ -200,7 +224,7 @@ const Rails = (() => {
         </div>
       `;
       const exp = $('[data-a="expand"]', el);
-      if (exp) exp.onclick = () => setTeamState("expanded");
+      if (exp) exp.onclick = () => { if (teamState === "expanded" && window.innerWidth < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
       const add = $('[data-a="new"]', el);
       if (add) add.onclick = openNewBot;
       $$(".rt-corb", el).forEach(b => b.onclick = () => openBotThread(b.dataset.id));
@@ -430,7 +454,7 @@ const Rails = (() => {
       </div>
     `;
 
-    $('[data-a="close"]', el).onclick = () => setOverview(false);
+    $('[data-a="close"]', el).onclick = () => { if (window.innerWidth < OV_NARROW) { overNarrowOpen = false; applyState(); } else setOverview(false); };
     $('[data-a="files"]', el).onclick = () => { if (typeof show === "function") show("files"); };
     $('[data-a="diffs"]', el).onclick = () => {
       if (typeof view !== "undefined" && view === "work" && window.Changes && Changes.toggleDrawer) {

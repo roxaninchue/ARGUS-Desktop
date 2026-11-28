@@ -5,7 +5,7 @@ name: build
 # The signing secret keeps its old name (BLAZE_UPDATE_SIGNING_KEY): it is a GitHub repo setting.
 on:
   push:
-    branches: [main, 'feat/argus-everything', 'look/mobile-colors']
+    branches: [main, 'feat/argus-everything', 'look/mobile-colors', 'fix/**']
   # Pull requests build all four packages too, but never push shots, publish a release or file issues.
   pull_request:
     branches: [main]
@@ -17,6 +17,25 @@ env:
   WAILS: github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
 
 jobs:
+  # v0.24.1: chat cards, desktop start, narrow windows and double clicks, on every push (branches too).
+  ux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Install Playwright
+        run: pip install -q playwright && python -m playwright install --with-deps chromium
+      - name: UX checks
+        run: |
+          python -u ci/ux_shots.py && exit 0
+          code=$?
+          if [ -f shots/UX-ERRORS.txt ]; then while IFS= read -r l; do [ -n "$l" ] && echo "::error title=UX::$l"; done < shots/UX-ERRORS.txt; fi
+          exit $code
+      - name: Keep the UX shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ux-shots, path: shots, if-no-files-found: ignore }
   shots:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -83,7 +83,11 @@ const ArgusTerminal = (() => {
   // Per-tab view mode for Linux distro instances ("terminal" | "desktop" | "split")
   let viewModes = {};
   let deskTimer = 0;
-  let deskBusy = false;
+  let deskBusy = null;      // v0.24.1: the paint in flight (a Promise), shared by callers instead of dropping them
+  let deskAgain = false;    // a paint was asked for while one ran: paint once more when it ends
+  let deskBoot = {};        // instance id -> { step, pct, msg, at } from desktop_boot events (the loading screen)
+  let frameQ = null;        // newest streamed frame not drawn yet; drawn once per animation frame
+  let frameRaf = 0;
   let streamInstId = null;
   let lastStreamAt = 0;
 
@@ -225,7 +229,17 @@ const ArgusTerminal = (() => {
     if (tab) {
       activeId = tab.id;
       if (tab.instance_id) viewModes[tab.id] = mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
-      if (!tab.alive && tabMode(tab) !== "desktop") { await openNewTab(tab.instance_id || "host", tabMode(tab)); return; }
+      if (!tab.alive && tabMode(tab) !== "desktop") {
+        // v0.24.1: replace the ended tab instead of piling up "Alpine #1" tabs every time it is reopened.
+        const dead = tab.id;
+        await openNewTab(tab.instance_id || "host", tabMode(tab));
+        if (activeId !== dead && tabs.some(t => t.id === dead)) {
+          tabs = tabs.filter(t => t.id !== dead);
+          if (typeof tapi().TermClose === "function") tapi().TermClose(dead).catch(() => {});
+          renderChrome();
+        }
+        return;
+      }
       renderChrome();
       await applyTabLayout();
       refreshCheckpoints();
@@ -360,6 +374,15 @@ const ArgusTerminal = (() => {
     }
 
     xterm.open(host);
+    // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
+    // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
+    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(window.S && S.prefs && S.prefs.low_data)) {
+      try {
+        const gl = new window.WebglAddon.WebglAddon();
+        gl.onContextLoss(() => { try { gl.dispose(); } catch (e) {} });
+        xterm.loadAddon(gl);
+      } catch (e) {}
+    }
 
     xterm.attachCustomKeyEventHandler(ev => {
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
@@ -459,33 +482,74 @@ const ArgusTerminal = (() => {
     stopDeskStream();
   }
 
-  async function paintDesktopFrame(startIfNeeded = false) {
-    if (!hostEl || deskBusy) return;
-    const t = activeTab();
-    const deskStage = hostEl.querySelector(".tm-dstage");
-    if (!t || !t.instance_id || !deskStage) return;
-    const mode = tabMode(t);
-    if (mode === "terminal") return;
-
-    deskBusy = true;
-    try {
-      let fr = typeof tapi().TermDesktopFrame === "function"
-        ? await tapi().TermDesktopFrame(t.instance_id)
-        : null;
-      if ((!fr || !fr.ok) && startIfNeeded && typeof tapi().TermDesktopStart === "function") {
-        deskStage.innerHTML = `<div class="tm-dload sub">${ic("loader", "i spin")}<span>Starting the desktop of ${esc(t.env_name)}…</span></div>`;
-        fr = await tapi().TermDesktopStart(t.instance_id);
-      }
-      if (!hostEl || !hostEl.isConnected || activeId !== t.id) return;
-      if (fr && fr.ok) startDeskStream(t.instance_id);
-      renderDesktopFrameResult(deskStage, t, fr);
-    } finally {
-      deskBusy = false;
+  // v0.24.1: the loading screen. A desktop-shaped skeleton with a moving progress bar, the step Go reports
+  // (desktop_boot events) and a clock, so a first start that installs packages never looks frozen.
+  const BOOT_STEPS = [["packages", "Installing the desktop"], ["display", "Starting the display"], ["desktop", "Opening the desktop"]];
+  function deskLoading(deskStage, tab) {
+    if (!deskStage) return;
+    let box = deskStage.querySelector(".tm-boot");
+    if (!box) {
+      deskStage.innerHTML = `<div class="tm-boot" role="status" aria-live="polite">
+        <div class="tm-bscreen" aria-hidden="true"><i class="tm-bwin a"></i><i class="tm-bwin b"></i><i class="tm-bbar"></i><i class="tm-bsweep"></i></div>
+        <div class="tm-bline"><span class="tm-bdot"></span><span class="tm-bmsg"></span><span class="tm-bclock mono"></span></div>
+        <div class="tm-bprog"><b></b></div>
+        <ol class="tm-bsteps">${BOOT_STEPS.map(([k, l]) => `<li data-k="${k}">${esc(l)}</li>`).join("")}</ol>
+      </div>`;
+      box = deskStage.querySelector(".tm-boot");
+      box.dataset.t0 = String(Date.now());
     }
+    const b = deskBoot[tab.instance_id] || { step: "display", pct: 20, msg: "" };
+    const at = BOOT_STEPS.findIndex(x => x[0] === b.step);
+    $(".tm-bmsg", box).textContent = b.msg || `Starting the desktop of ${tab.env_name}`;
+    $(".tm-bprog b", box).style.width = Math.max(6, Math.min(100, b.pct || 0)) + "%";
+    $$(".tm-bsteps li", box).forEach((li, i) => { li.classList.toggle("done", at > i); li.classList.toggle("on", at === i); });
+    const clk = $(".tm-bclock", box);
+    const tick = () => {
+      if (!box.isConnected) return;
+      const sec = Math.floor((Date.now() - (+box.dataset.t0 || Date.now())) / 1000);
+      clk.textContent = sec >= 2 ? `${sec}s` : "";
+      setTimeout(tick, 1000);
+    };
+    if (!box.dataset.ticking) { box.dataset.ticking = "1"; tick(); }
+  }
+
+  // v0.24.1: one paint at a time, but a call made while one runs is never lost: it waits for the running one and
+  // then paints again. The result always goes to the stage that is on screen when it lands (a re-mount replaces it).
+  function paintDesktopFrame(startIfNeeded = false) {
+    if (deskBusy) { deskAgain = true; return deskBusy; }
+    deskBusy = (async () => {
+      try { await paintOnce(startIfNeeded); }
+      finally { deskBusy = null; }
+      if (deskAgain) { deskAgain = false; await paintDesktopFrame(false); }
+    })();
+    return deskBusy;
+  }
+
+  async function paintOnce(startIfNeeded) {
+    if (!hostEl) return;
+    const t = activeTab();
+    const stageNow = () => hostEl && hostEl.isConnected ? hostEl.querySelector(".tm-dstage") : null;
+    if (!t || !t.instance_id || !stageNow()) return;
+    if (tabMode(t) === "terminal") return;
+
+    let fr = typeof tapi().TermDesktopFrame === "function" ? await tapi().TermDesktopFrame(t.instance_id) : null;
+    if ((!fr || !fr.ok) && startIfNeeded && typeof tapi().TermDesktopStart === "function") {
+      deskLoading(stageNow(), t);
+      fr = await tapi().TermDesktopStart(t.instance_id);
+    }
+    const cur = activeTab();
+    const st = stageNow();
+    // The user moved to another tab or to the terminal while it started: nothing to draw here.
+    if (!st || !cur || cur.instance_id !== t.instance_id || tabMode(cur) === "terminal") return;
+    if (fr && fr.ok) startDeskStream(t.instance_id);
+    renderDesktopFrameResult(st, cur, fr);
   }
 
   function renderDesktopFrameResult(deskStage, tab, fr) {
     if (!fr || !fr.ok || !fr.img_b64) {
+      // A start is still running (another view or the agent began it): keep the loading screen.
+      const b = deskBoot[tab.instance_id];
+      if (b && b.step !== "ready" && b.step !== "failed" && Date.now() - b.at < 300000) { deskLoading(deskStage, tab); return; }
       const msg = (fr && fr.error) || "Desktop not started yet.";
       deskStage.innerHTML = `<div class="tm-dload">
         <p class="sub">${esc(msg)}</p>
@@ -550,8 +614,11 @@ const ArgusTerminal = (() => {
           return;
         }
         if (document.hidden) return;
-        if (!deskStreamOK && Date.now() - lastStreamAt > 4000) paintDesktopFrame(false);
-      }, 4000);
+        // No picture on screen (a lost first frame) or no push stream: fetch one. Cheap: Go re-encodes only on change.
+        const st = hostEl.querySelector(".tm-dstage");
+        const noPic = st && !st.querySelector("img.tm-dimg") && !st.querySelector(".tm-dboot");
+        if (noPic || (!deskStreamOK && Date.now() - lastStreamAt > 4000)) paintDesktopFrame(false);
+      }, 2500);
     }
     setTimeout(() => fitAndResize(), 30);
   }
@@ -854,7 +921,7 @@ const ArgusTerminal = (() => {
         <button type="button" data-tm="split" class="${mode === "split" ? "on" : ""}" title="Terminal and desktop side by side">Both</button>
       </div>` : ""}
       ${inst ? `<div class="tm-pwr">
-        <span class="tm-pwrst"><span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>${esc(stWord)}${live && inst.ram_kb > 0 ? ` · <span class="mono">${fmtMB(inst.ram_kb)}</span>` : ""}</span>
+        <span class="tm-pwrst"><span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>${esc(stWord)}${live && inst.ram_kb > 0 ? `<span class="mono"> · ${fmtMB(inst.ram_kb)}</span>` : ""}</span>
         ${live
           ? `<button type="button" class="tm-tool tm-pwract" data-st="frozen" title="Pause: saves the screen and scrollback and frees its memory">${ic("pause", "i xs")}<span>Pause</span></button>
              <button type="button" class="tm-tool tm-pwract" data-st="stopped" title="Stop: closes its terminals and desktop (files stay)">${ic("square-stop", "i xs")}<span>Stop</span></button>`
@@ -1012,10 +1079,27 @@ const ArgusTerminal = (() => {
       if (!hostEl || !hostEl.isConnected) { if (streamInstId) stopDeskPoll(); return; }
       const t = activeTab();
       if (!t || t.instance_id !== fr.instance_id || tabMode(t) === "terminal") return;
-      const deskStage = hostEl.querySelector(".tm-dstage");
-      if (!deskStage) return;
       lastStreamAt = Date.now();
-      renderDesktopFrameResult(deskStage, t, fr);
+      // v0.24.1: frames that arrive faster than the screen draws are dropped; only the newest is decoded.
+      frameQ = fr;
+      if (frameRaf) return;
+      frameRaf = requestAnimationFrame(() => {
+        frameRaf = 0;
+        const f = frameQ; frameQ = null;
+        const cur = activeTab();
+        const deskStage = hostEl && hostEl.querySelector(".tm-dstage");
+        if (!f || !deskStage || !cur || cur.instance_id !== f.instance_id) return;
+        renderDesktopFrameResult(deskStage, cur, f);
+      });
+    });
+    on("desktop_boot", b => {
+      if (!b || !b.instance_id) return;
+      deskBoot[b.instance_id] = { step: b.step, pct: b.pct, msg: b.step === "failed" ? "" : (b.msg || ""), at: Date.now() };
+      const t = activeTab();
+      if (!hostEl || !hostEl.isConnected || !t || t.instance_id !== b.instance_id || tabMode(t) === "terminal") return;
+      const st = hostEl.querySelector(".tm-dstage");
+      if (st && st.querySelector(".tm-boot") && b.step !== "ready" && b.step !== "failed") deskLoading(st, t);
+      if (b.step === "ready") paintDesktopFrame(false);
     });
   }
 

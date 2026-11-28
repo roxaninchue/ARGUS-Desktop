@@ -811,11 +811,19 @@ const ComputerUse = (() => {
   // ---------- Shared Zero-Lag Interactive Event Binding ----------
   // Used by BOTH the Chat watch card / floating screen (on Take over) AND Terminal Desktop tab.
   function bindDesktopEvents(stage, getInstID, onFrame, opts = {}) {
+    // v0.24.1: map to the drawn picture, not the <img> box. With object-fit: contain the box includes the
+    // letterbox bars, so clicks landed off by the bar's size (small targets like a window's X were missed).
     const mapXY = ev => {
       const img = stage.querySelector("img") || stage;
-      const r = img.getBoundingClientRect();
-      const x = Math.max(0, Math.min(1279, Math.round(((ev.clientX - r.left) / Math.max(1, r.width)) * 1280)));
-      const y = Math.max(0, Math.min(719, Math.round(((ev.clientY - r.top) / Math.max(1, r.height)) * 720)));
+      let r = img.getBoundingClientRect();
+      let left = r.left, top = r.top, w = r.width, h = r.height;
+      if (img.tagName === "IMG" && getComputedStyle(img).objectFit === "contain") {
+        const scale = Math.min(w / 1280, h / 720);
+        const dw = 1280 * scale, dh = 720 * scale;
+        left += (w - dw) / 2; top += (h - dh) / 2; w = dw; h = dh;
+      }
+      const x = Math.max(0, Math.min(1279, Math.round(((ev.clientX - left) / Math.max(1, w)) * 1280)));
+      const y = Math.max(0, Math.min(719, Math.round(((ev.clientY - top) / Math.max(1, h)) * 720)));
       return { x, y };
     };
     const useNoFrame = () => typeof opts.streaming === "function" ? !!opts.streaming() : !!opts.streaming;
@@ -854,8 +862,12 @@ const ComputerUse = (() => {
       return enqueueSend(req);
     };
 
+    // v0.24.1: a double click must reach the desktop, never select the picture (the blue wash over everything).
+    stage.onselectstart = ev => ev.preventDefault();
+    stage.ondragstart = ev => ev.preventDefault();
     stage.onpointerdown = ev => {
       if (ev.button !== 0) return;
+      ev.preventDefault();
       stage.focus();
       try { stage.setPointerCapture(ev.pointerId); dragPtrId = ev.pointerId; } catch (e) {}
       dragging = true;
@@ -883,7 +895,7 @@ const ComputerUse = (() => {
     stage.onpointerup = endDrag;
     stage.onpointercancel = endDrag;
     stage.onclick = null;
-    stage.ondblclick = null;
+    stage.ondblclick = ev => { ev.preventDefault(); try { const sel = window.getSelection && window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges(); } catch (e) {} };
 
     stage.oncontextmenu = ev => {
       ev.preventDefault();

@@ -195,7 +195,9 @@ func termDesktopDisplay(instanceID string) string {
 
 // ---------- Openbox, tint2 & LXTerminal Configuration ----------
 
-func termWriteDesktopConfigs(rf string, inst TermInstance) {
+// termWriteDesktopConfigs writes the Openbox, tint2 and lxterminal configs. It reports whether rc.xml changed,
+// so a desktop that is already up can be told to reload it (v0.24.1: older desktops had no title-button bindings).
+func termWriteDesktopConfigs(rf string, inst TermInstance) bool {
 	cfgRoot := filepath.Join(rf, "root", ".config")
 	obDir := filepath.Join(cfgRoot, "openbox")
 	t2Dir := filepath.Join(cfgRoot, "tint2")
@@ -250,6 +252,27 @@ func termWriteDesktopConfigs(rf string, inst TermInstance) {
       <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
       <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
     </context>
+    <!-- v0.24.1: title buttons and borders had no bindings, so X, maximize and minimize did nothing. -->
+    <context name="Close">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+    </context>
+    <context name="Maximize">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>
+    </context>
+    <context name="Iconify">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Click"><action name="Iconify"/></mousebind>
+    </context>
+    <context name="Top"><mousebind button="Left" action="Drag"><action name="Resize"><edge>top</edge></action></mousebind></context>
+    <context name="Bottom"><mousebind button="Left" action="Drag"><action name="Resize"><edge>bottom</edge></action></mousebind></context>
+    <context name="Left"><mousebind button="Left" action="Drag"><action name="Resize"><edge>left</edge></action></mousebind></context>
+    <context name="Right"><mousebind button="Left" action="Drag"><action name="Resize"><edge>right</edge></action></mousebind></context>
+    <context name="TLCorner"><mousebind button="Left" action="Drag"><action name="Resize"/></mousebind></context>
+    <context name="TRCorner"><mousebind button="Left" action="Drag"><action name="Resize"/></mousebind></context>
+    <context name="BLCorner"><mousebind button="Left" action="Drag"><action name="Resize"/></mousebind></context>
+    <context name="BRCorner"><mousebind button="Left" action="Drag"><action name="Resize"/></mousebind></context>
     <context name="Client">
       <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
       <mousebind button="Middle" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
@@ -353,10 +376,30 @@ disallow_bold=false
 cursor_blinks=true
 cursor_underline=false
 `
-	_ = os.WriteFile(filepath.Join(obDir, "rc.xml"), []byte(rcXML), 0o644)
+	rcPath := filepath.Join(obDir, "rc.xml")
+	prev, _ := os.ReadFile(rcPath)
+	rcChanged := string(prev) != rcXML
+	_ = os.WriteFile(rcPath, []byte(rcXML), 0o644)
 	_ = os.WriteFile(filepath.Join(obDir, "menu.xml"), []byte(menuXML), 0o644)
 	_ = os.WriteFile(filepath.Join(t2Dir, "tint2rc"), []byte(tint2RC), 0o644)
 	_ = os.WriteFile(filepath.Join(lxDir, "lxterminal.conf"), []byte(lxConf), 0o644)
+	return rcChanged
+}
+
+// termDesktopStartLocks serialises TermDesktopStart per instance. Before v0.24.1 the pane, the floating preview,
+// a quick-app click and the agent could each start the same desktop at once: two Xvfb servers, one orphaned,
+// and the pane waiting on a start whose frame it never got.
+var termDesktopStartLocks sync.Map // instanceID -> *sync.Mutex
+
+func termDesktopStartLock(instanceID string) *sync.Mutex {
+	m, _ := termDesktopStartLocks.LoadOrStore(instanceID, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+// termEmitBoot tells the views how far a desktop start has got, for the loading screen.
+// step: packages | display | desktop | ready | failed; pct is a rough 0-100.
+func (a *App) termEmitBoot(instanceID, step string, pct int, msg string) {
+	a.termEmit("desktop_boot", map[string]any{"instance_id": instanceID, "step": step, "pct": pct, "msg": msg})
 }
 
 // ---------- Pure-Go XWD Framebuffer Decoder & Hash Deduplication ----------
@@ -776,6 +819,10 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	}
 	a.termTouchInstance(instanceID)
 
+	lk := termDesktopStartLock(instanceID)
+	lk.Lock()
+	defer lk.Unlock()
+
 	mgr := getTermMgr()
 	mgr.mu.Lock()
 	dp := mgr.desktops[instanceID]
@@ -783,6 +830,9 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		dp.wmPID > 0 && dp.wmCmd != nil && dp.wmCmd.ProcessState == nil
 	mgr.mu.Unlock()
 	if alreadyUp {
+		if termWriteDesktopConfigs(termInstanceRootfs(instanceID), inst) {
+			_ = termLaunchDesktopApp(termInstanceRootfs(instanceID), termInstanceTmp(instanceID), instanceID, "openbox --reconfigure")
+		}
 		return a.TermDesktopFrame(instanceID)
 	}
 	if dp != nil {
@@ -791,7 +841,11 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if _, err := os.Stat(filepath.Join(termInstanceRootfs(instanceID), termDesktopStampFile)); err != nil {
+		a.termEmitBoot(instanceID, "packages", 10, "Installing the desktop (first time only)")
+	}
 	if err := a.termEnsureDesktopStack(ctx, inst); err != nil {
+		a.termEmitBoot(instanceID, "failed", 0, err.Error())
 		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
 	}
 
@@ -803,6 +857,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	_ = os.Remove(filepath.Join(tmpDir, "Xvfb_screen0"))
 	_ = os.Remove(filepath.Join(tmpDir, termDesktopLaunchFifo))
 
+	a.termEmitBoot(instanceID, "display", 45, "Starting the display")
 	disp := termPickFreeDisplay()
 	dispNum := strings.TrimPrefix(disp, ":")
 	_ = os.RemoveAll(filepath.Join(tmpDir, ".X"+dispNum+"-lock"))
@@ -817,6 +872,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	var xErr bytes.Buffer
 	xvfbCmd.Stderr = &xErr
 	if err := xvfbCmd.Start(); err != nil {
+		a.termEmitBoot(instanceID, "failed", 0, "")
 		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Xvfb failed to start: " + err.Error()}
 	}
 	xvfbDone := make(chan struct{})
@@ -842,9 +898,11 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		if msg != "" {
 			msg = ": " + msg
 		}
+		a.termEmitBoot(instanceID, "failed", 0, "The display didn't start")
 		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Timed out waiting for isolated Xvfb display " + disp + msg}
 	}
 
+	a.termEmitBoot(instanceID, "desktop", 70, "Opening the desktop")
 	termWriteDesktopConfigs(rf, inst)
 	bgHex := termDistroBgHex(inst.Accent)
 	cleanName := strings.ReplaceAll(inst.Name, "'", "")
@@ -880,6 +938,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	if err := wmCmd.Start(); err != nil {
 		termKillProcessTreeHard(xvfbCmd)
 		termWaitDone(xvfbDone, 500*time.Millisecond)
+		a.termEmitBoot(instanceID, "failed", 0, "")
 		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Openbox desktop failed to start: " + err.Error()}
 	}
 	wmDone := make(chan struct{})
@@ -937,7 +996,13 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	mgr.instMu.Unlock()
 	a.termEmit("term_instances", a.TermInstances())
 
-	return a.TermDesktopFrame(instanceID)
+	fr := a.TermDesktopFrame(instanceID)
+	if fr.OK {
+		a.termEmitBoot(instanceID, "ready", 100, "")
+	} else {
+		a.termEmitBoot(instanceID, "failed", 0, fr.Error)
+	}
+	return fr
 }
 
 func termWaitDone(done <-chan struct{}, timeout time.Duration) bool {
@@ -1026,6 +1091,9 @@ func (a *App) TermDesktopStream(instanceID, subID string, enable bool) TermActio
 	}
 	if enable {
 		dp.streamSubs[subID] = true
+		// A new viewer needs the current picture even when the screen hasn't changed (v0.24.1: a pane that
+		// subscribed to a running stream waited for the next change, e.g. until a quick app was opened).
+		dp.forceNext.Store(true)
 		if dp.streamStop == nil {
 			stopCh := make(chan struct{})
 			dp.streamStop = stopCh
@@ -1111,6 +1179,7 @@ func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopC
 		return true
 	}
 
+	dp.forceNext.Store(false)
 	emitFrame(true)
 	still := 0
 	timer := time.NewTimer(termDesktopStreamTick)
@@ -1126,7 +1195,7 @@ func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopC
 				return
 			case <-time.After(termDesktopNudgeWait):
 			}
-			emitFrame(false)
+			emitFrame(dp.forceNext.Swap(false))
 			still = 0
 		case <-timer.C:
 			if emitFrame(false) {

@@ -219,6 +219,7 @@ type termDesktopProc struct {
 	streamSubs map[string]bool
 	streamStop chan struct{}
 	nudgeCh    chan struct{}
+	forceNext  atomic.Bool // the next nudge emits a frame even if the screen is unchanged (a new viewer)
 	paused     bool
 }
 
