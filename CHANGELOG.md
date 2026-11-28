@@ -10,6 +10,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Approvals fold to one line.** Once answered, an approval card becomes "✓ Approved · Run a risky command · rm -rf …" (click to see it again), and cards sit above the reply instead of under it, so the answer is always the last thing in the turn. When a turn with approvals ends, its reply's first line is in view.
 - **A narrow window stays usable.** The terminal's bars stay on one line and drop to icons as the window narrows (the leftovers scroll instead of falling off the edge), Terminal + Desktop stack instead of squeezing side by side, the team rail goes compact and Overview floats over the page instead of taking a column. Your saved layout comes back when the window is wide again.
 - **Smoother terminals.** The terminal draws on the GPU (xterm's WebGL renderer, DOM fallback), streamed desktop frames that arrive faster than the screen draws are skipped, and reopening an ended terminal replaces its tab instead of adding another.
+- Build: the release job leaves the UX screenshots out of the release (they made the first 0.24.1 publish fail).
 - Tests: `ci/ux_shots.py` on every push (approval cards fold above the reply, a desktop that starts during a re-mount shows its picture and its loading screen, 700–1100 px windows, double click selects nothing); `TestOpenboxBindsTitleButtons`, `TestDesktopStartLockPerInstance`, `TestStreamSubscribeForcesFrame`.
 
 ## v0.24.0 (terminals and desktops, one target picker, faster, the Argus Mobile background)

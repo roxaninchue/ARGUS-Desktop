@@ -219,6 +219,8 @@ jobs:
         env:
           BLAZE_UPDATE_SIGNING_KEY: ${{ secrets.BLAZE_UPDATE_SIGNING_KEY }}
         run: |
+          # Only the packages: the ux job's screenshots (ux-shots) and a failed shots run are artifacts too.
+          rm -rf art/ux-shots art/shots-failed
           mkdir rel && find art -type f ! -name 'argus-desktop-bin' ! -name '*.dmg' -exec cp {} rel/ \;
           (cd rel && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS rel/
           cat rel/SHA256SUMS
