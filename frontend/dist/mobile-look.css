@@ -1,0 +1,42 @@
+/* v0.23.1 mobile look: the ARGUS-mobile tones on the desktop so the two apps read as one family.
+   Source: argus-mobile ui/ArgusLook.kt (BubbleTones) and docs/BRAND.md.
+   - Your bubble: a calm cobalt, mixed from the mobile app's ARGUS tone #3D7EFF
+     (dark: #26262C + 42% tone = #2F4A84, 7.7:1 with #F2F2F3; light: white + 22% tone = #D4E2FF).
+   - Send button and primary fills: Cobalt #0D28FF -> Electric #3466FF with white text.
+   - Links and accents: Electric text tint #6A8FFF on dark, Cobalt #0D28FF on light.
+   Loaded last (index.html) so it wins over argus.css / shell.css at equal specificity. */
+
+:root {
+  --me-bubble: #D4E2FF; --me-ink: #0A0A0A; --me-meta: rgba(10,10,10,.6);
+  --argus-cobalt: #0D28FF; --argus-electric: #3466FF; --argus-electric-text: #6A8FFF;
+  --primary-fill: linear-gradient(135deg, #0D28FF, #3466FF);
+  --link: #0D28FF;
+}
+:root[data-theme=dark] {
+  --me-bubble: #2F4A84; --me-ink: #F2F2F3; --me-meta: rgba(242,242,243,.65);
+  --link: #6A8FFF;
+}
+
+/* your bubble */
+.msg.user .bubble, body.shell .msg.user .bubble,
+:root[data-theme=dark] body.shell .msg.user .bubble,
+:root[data-theme=dark] .msg.user .bubble {
+  background: var(--me-bubble); color: var(--me-ink); border: 0;
+  box-shadow: 0 6px 18px rgba(13,40,255,.18);
+}
+.msg.user .bubble .label.acc,
+:root[data-theme=dark] body.shell .msg.user .bubble .label.acc { color: var(--me-ink); opacity: .8; }
+.msg.user .bubble a { color: inherit; text-decoration: underline; }
+
+/* send button and primary buttons */
+.irow .sendbtn:not(:disabled), .sendbtn.on,
+:root[data-theme=dark] .irow .sendbtn:not(:disabled), :root[data-theme=dark] .sendbtn.on {
+  background: var(--primary-fill); color: #FFFFFF; border: 0;
+}
+.irow #mic.rec, :root[data-theme=dark] .irow #mic.rec { background: var(--primary-fill); color: #FFFFFF; }
+
+/* links and inline accents in Argus's replies */
+.msg.argus .md a, :root[data-theme=dark] .msg.argus .md a { color: var(--link); }
+
+/* focus ring */
+:focus-visible { outline-color: var(--argus-electric); }
