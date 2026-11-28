@@ -35,7 +35,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -127,10 +126,10 @@ type TermInstanceResp struct {
 }
 
 type TermWorkspaceResp struct {
-	Workspace  string        `json:"workspace"` // "host" or instance ID
-	Name       string        `json:"name"`
-	Instance   *TermInstance `json:"instance,omitempty"`
-	Instances  []TermInstance `json:"instances,omitempty"`
+	Workspace string         `json:"workspace"` // "host" or instance ID
+	Name      string         `json:"name"`
+	Instance  *TermInstance  `json:"instance,omitempty"`
+	Instances []TermInstance `json:"instances,omitempty"`
 }
 
 type TermInfoResp struct {
@@ -225,17 +224,17 @@ func termNextID(prefix string) string {
 	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixMilli(), termSeq.Add(1))
 }
 
-func termDesktopRoot() string       { return filepath.Join(config.Dir(), "desktop") }
-func termLinuxRoot() string         { return filepath.Join(termDesktopRoot(), "linux") }
+func termDesktopRoot() string        { return filepath.Join(config.Dir(), "desktop") }
+func termLinuxRoot() string          { return filepath.Join(termDesktopRoot(), "linux") }
 func termDistroDir(id string) string { return filepath.Join(termLinuxRoot(), id) }
-func termInstancesRoot() string     { return filepath.Join(termDesktopRoot(), "instances") }
+func termInstancesRoot() string      { return filepath.Join(termDesktopRoot(), "instances") }
 func termInstanceDir(id string) string {
 	return filepath.Join(termInstancesRoot(), id)
 }
-func termInstanceRootfs(id string) string  { return filepath.Join(termInstanceDir(id), "rootfs") }
-func termInstanceTmp(id string) string     { return filepath.Join(termInstanceDir(id), "tmp") }
-func termInstanceFrozen(id string) string  { return filepath.Join(termInstanceDir(id), "frozen") }
-func termCheckpointsRoot() string          { return filepath.Join(termDesktopRoot(), "checkpoints") }
+func termInstanceRootfs(id string) string { return filepath.Join(termInstanceDir(id), "rootfs") }
+func termInstanceTmp(id string) string    { return filepath.Join(termInstanceDir(id), "tmp") }
+func termInstanceFrozen(id string) string { return filepath.Join(termInstanceDir(id), "frozen") }
+func termCheckpointsRoot() string         { return filepath.Join(termDesktopRoot(), "checkpoints") }
 
 func termIsolator() string {
 	if runtime.GOOS != "linux" {
@@ -285,63 +284,63 @@ type termDistroSpec struct {
 
 var termDistroSpecs = []termDistroSpec{
 	{
-		ID:       "alpine",
-		Name:     "Alpine Linux",
-		Version:  "3.21",
-		SizeMB:   4,
-		Desc:     "Tiny, ultra-fast isolated Linux environment with apk, Python, Go, Git, Node & visual desktop.",
-		Hint:     []string{"apk add <pkg>", "python3 · go · git · node"},
-		URLAMD64: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-minirootfs-3.21.3-x86_64.tar.gz",
-		URLARM64: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
-		DevSetupCmd: "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
+		ID:              "alpine",
+		Name:            "Alpine Linux",
+		Version:         "3.21",
+		SizeMB:          4,
+		Desc:            "Tiny, ultra-fast isolated Linux environment with apk, Python, Go, Git, Node & visual desktop.",
+		Hint:            []string{"apk add <pkg>", "python3 · go · git · node"},
+		URLAMD64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-minirootfs-3.21.3-x86_64.tar.gz",
+		URLARM64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
+		DevSetupCmd:     "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
 		DesktopSetupCmd: "apk update && (apk del dbus dbus-daemon-launch-helper 2>/dev/null || true) && apk add --no-cache xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot font-dejavu && (apk add --no-cache adwaita-icon-theme 2>/dev/null || true)",
 	},
 	{
-		ID:       "ubuntu",
-		Name:     "Ubuntu",
-		Version:  "24.04 LTS",
-		SizeMB:   29,
-		Desc:     "Isolated Ubuntu Noble userland with apt, Python, Go, Git, Node & visual desktop.",
-		Hint:     []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64: "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-amd64.tar.gz",
-		URLARM64: "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
-		DevSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
+		ID:              "ubuntu",
+		Name:            "Ubuntu",
+		Version:         "24.04 LTS",
+		SizeMB:          29,
+		Desc:            "Isolated Ubuntu Noble userland with apt, Python, Go, Git, Node & visual desktop.",
+		Hint:            []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-amd64.tar.gz",
+		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
+		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
 	},
 	{
-		ID:       "debian",
-		Name:     "Debian",
-		Version:  "12 Bookworm",
-		SizeMB:   43,
-		Desc:     "Rock-solid isolated Debian stable environment with apt, Python, Go, Git, Node & desktop.",
-		Hint:     []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64: "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-amd64/bookworm/slim/oci/blobs/rootfs.tar.gz",
-		URLARM64: "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
-		DevSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
+		ID:              "debian",
+		Name:            "Debian",
+		Version:         "12 Bookworm",
+		SizeMB:          43,
+		Desc:            "Rock-solid isolated Debian stable environment with apt, Python, Go, Git, Node & desktop.",
+		Hint:            []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-amd64/bookworm/slim/oci/blobs/rootfs.tar.gz",
+		URLARM64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
+		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
 	},
 	{
-		ID:       "fedora",
-		Name:     "Fedora",
-		Version:  "41",
-		SizeMB:   34,
-		Desc:     "Modern isolated Fedora Linux userland with dnf, Python, Go, Git, Node & desktop.",
-		Hint:     []string{"dnf install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64: "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/x86_64/images/Fedora-Container-Base-Generic-41-1.4.x86_64.oci.tar.xz",
-		URLARM64: "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
-		DevSetupCmd: "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
+		ID:              "fedora",
+		Name:            "Fedora",
+		Version:         "41",
+		SizeMB:          34,
+		Desc:            "Modern isolated Fedora Linux userland with dnf, Python, Go, Git, Node & desktop.",
+		Hint:            []string{"dnf install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/x86_64/images/Fedora-Container-Base-Generic-41-1.4.x86_64.oci.tar.xz",
+		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
+		DevSetupCmd:     "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
 		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
 	},
 	{
-		ID:       "arch",
-		Name:     "Arch Linux",
-		Version:  "Rolling",
-		SizeMB:   150,
-		Desc:     "Isolated rolling-release Arch Linux environment with pacman, Python, Go, Git, Node & desktop.",
-		Hint:     []string{"pacman -Sy <pkg>", "python · go · git · node"},
-		URLAMD64: "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst",
-		URLARM64: "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
-		DevSetupCmd: "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
+		ID:              "arch",
+		Name:            "Arch Linux",
+		Version:         "Rolling",
+		SizeMB:          150,
+		Desc:            "Isolated rolling-release Arch Linux environment with pacman, Python, Go, Git, Node & desktop.",
+		Hint:            []string{"pacman -Sy <pkg>", "python · go · git · node"},
+		URLAMD64:        "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst",
+		URLARM64:        "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
+		DevSetupCmd:     "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
 		DesktopSetupCmd: "pacman -Sy --noconfirm --disable-sandbox xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu || pacman -Sy --noconfirm xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu",
 	},
 }
@@ -765,13 +764,13 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 		dp := mgr.desktops[instanceID]
 		if dp != nil {
 			if dp.wmPID > 0 {
-				termSignalProcessTree(dp.wmPID, syscall.SIGSTOP)
+				termPauseTree(dp.wmPID)
 			}
 			if dp.inputPID > 0 {
-				termSignalProcessTree(dp.inputPID, syscall.SIGSTOP)
+				termPauseTree(dp.inputPID)
 			}
 			if dp.xvfbPID > 0 {
-				termSignalProcessTree(dp.xvfbPID, syscall.SIGSTOP)
+				termPauseTree(dp.xvfbPID)
 			}
 			dp.paused = true
 		}
@@ -814,13 +813,13 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 			// Wake briefly if paused so capture can read the latest visual state before freezing.
 			if dp.paused {
 				if dp.xvfbPID > 0 {
-					termSignalProcessTree(dp.xvfbPID, syscall.SIGCONT)
+					termResumeTree(dp.xvfbPID)
 				}
 				if dp.wmPID > 0 {
-					termSignalProcessTree(dp.wmPID, syscall.SIGCONT)
+					termResumeTree(dp.wmPID)
 				}
 				if dp.inputPID > 0 {
-					termSignalProcessTree(dp.inputPID, syscall.SIGCONT)
+					termResumeTree(dp.inputPID)
 				}
 			}
 			frame := a.TermDesktopFrame(instanceID)
@@ -885,13 +884,13 @@ func (a *App) termWakeInstance(instanceID string) TermActionResp {
 		mgr.mu.Lock()
 		if dp := mgr.desktops[instanceID]; dp != nil {
 			if dp.xvfbPID > 0 {
-				termSignalProcessTree(dp.xvfbPID, syscall.SIGCONT)
+				termResumeTree(dp.xvfbPID)
 			}
 			if dp.wmPID > 0 {
-				termSignalProcessTree(dp.wmPID, syscall.SIGCONT)
+				termResumeTree(dp.wmPID)
 			}
 			if dp.inputPID > 0 {
-				termSignalProcessTree(dp.inputPID, syscall.SIGCONT)
+				termResumeTree(dp.inputPID)
 			}
 			dp.paused = false
 		}

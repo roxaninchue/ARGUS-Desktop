@@ -192,3 +192,8 @@ func termSignalProcessTree(rootPID int, sig syscall.Signal) {
 		_ = syscall.Kill(pids[i], sig)
 	}
 }
+
+// v0.23.1: termPauseTree / termResumeTree keep SIGSTOP/SIGCONT out of the shared files so the Windows build
+// (which has neither) compiles; an idle instance is a Linux-only state anyway.
+func termPauseTree(rootPID int)  { termSignalProcessTree(rootPID, syscall.SIGSTOP) }
+func termResumeTree(rootPID int) { termSignalProcessTree(rootPID, syscall.SIGCONT) }

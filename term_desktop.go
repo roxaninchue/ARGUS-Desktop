@@ -38,12 +38,12 @@ import (
 )
 
 const (
-	termDesktopW            = 1280
-	termDesktopH            = 720
-	termDesktopStampFile    = ".argus_desktop_v2_ok"
-	termDesktopLaunchFifo   = ".argus_launch"
-	termDesktopStreamTick   = 80 * time.Millisecond
-	termDesktopNudgeWait    = 25 * time.Millisecond
+	termDesktopW          = 1280
+	termDesktopH          = 720
+	termDesktopStampFile  = ".argus_desktop_v2_ok"
+	termDesktopLaunchFifo = ".argus_launch"
+	termDesktopStreamTick = 80 * time.Millisecond
+	termDesktopNudgeWait  = 25 * time.Millisecond
 )
 
 type TermDesktopFrameResp struct {
