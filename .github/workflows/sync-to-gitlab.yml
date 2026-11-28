@@ -1,0 +1,24 @@
+name: Sync to GitLab
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  delete:
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@gitlab.com/blazeinchue/argus-desktop.git"
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+          for b in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin | grep -v '^HEAD$'); do
+            git push gitlab "refs/remotes/origin/$b:refs/heads/$b" || echo "skip $b"
+          done
+          git push gitlab --tags || true
