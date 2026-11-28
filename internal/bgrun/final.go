@@ -31,9 +31,11 @@ type Final struct {
 	// LocalIntent: Intent is the app's own read of an action the gateway sent no ack for; it
 	// outranks the receipt's intent (live: a "read, find, and create" run's receipt said search).
 	LocalIntent bool
-	Code        string // failed: the gateway's code (models_busy, expired, …)
-	Reason      string // failed: honest, human
-	Try         string // failed: what to do next
+	// Cut: the reply never finished (the done event's cut). Never "Done ✓"; the reply says it stopped.
+	Cut    string
+	Code   string // failed: the gateway's code (models_busy, expired, …)
+	Reason string // failed: honest, human
+	Try    string // failed: what to do next
 }
 
 // intent is the receipt's intent, else the one the ack (or the local check) gave.
@@ -62,7 +64,7 @@ func InfoIntent(intent string) bool {
 // can't) is never confirmed, even with a receipt: live smoke 2026-10-23 had a reminder run end in
 // "done" with the model asking for the date and no tool run.
 func (f Final) Confirmed() bool {
-	return f.Kind == KindDone && f.Action && !f.NoProof && !InfoIntent(f.intent()) && f.DeviceRan && f.DeviceOK &&
+	return f.Kind == KindDone && f.Action && !f.NoProof && f.Cut == "" && !InfoIntent(f.intent()) && f.DeviceRan && f.DeviceOK &&
 		!replyFails.MatchString(StripFollowups(f.Reply))
 }
 
@@ -100,6 +102,9 @@ func (f Final) summary() string {
 	return FirstSentence(StripFollowups(f.Reply))
 }
 
+// CutLine ends a reply that stopped before it finished.
+const CutLine = "_This reply stopped before it finished. Say \"continue\" and " + brand.NAME + " picks up from there._"
+
 // NoToolLine ends an action reply that claims work no tool on this computer did.
 const NoToolLine = "_" + brand.NAME + " didn't run any tool for this, so nothing was actually done._"
 
@@ -123,6 +128,10 @@ func (f Final) Message() string {
 		return out
 	}
 	reply := strings.TrimSpace(f.Reply)
+	if f.Cut != "" {
+		// 0.24.2: a reply that stopped before it finished never wears "Done ✓" or reads as the whole answer.
+		return strings.TrimSpace(strings.TrimPrefix(reply, "Done ✓")) + "\n\n" + CutLine
+	}
 	if !f.Action {
 		return reply
 	}

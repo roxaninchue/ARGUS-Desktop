@@ -107,9 +107,12 @@ type Event struct {
 	Text    string   `json:"text,omitempty"`  // delta
 	Reply   string   `json:"reply,omitempty"` // done
 	Receipt *Receipt `json:"receipt,omitempty"`
-	Code    string   `json:"code,omitempty"`   // failed / error
-	Reason  string   `json:"reason,omitempty"` // failed
-	Try     string   `json:"try,omitempty"`    // failed
+	// Cut (done, gateway 0.9.17): "length" or "dropped" when the reply never finished. Gateway 0.9.45 goes on
+	// by itself in both cases, so a done that still carries it ran out of continuations.
+	Cut    string `json:"cut,omitempty"`
+	Code   string `json:"code,omitempty"`   // failed / error
+	Reason string `json:"reason,omitempty"` // failed
+	Try    string `json:"try,omitempty"`    // failed
 	// Message is a string on the older error event but an object ({role, content}) on the message
 	// event, so it is kept raw (a strict string field failed to decode every view after a reply).
 	Message json.RawMessage `json:"message,omitempty"`

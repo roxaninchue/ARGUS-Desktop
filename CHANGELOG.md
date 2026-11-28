@@ -2,6 +2,11 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.24.2 (Argus finishes what it starts; long chats look after themselves)
+- **Argus no longer stops mid-task.** A turn could end on a half sentence ("…Now the other half. Let me create the") with nothing running. The model had gone quiet while writing a big file into a tool call; Argus Cloud gave up on it after 15 seconds and passed the half reply on as finished. Now (with gateway 0.9.45) a reply that stopped early never counts as the answer: Argus picks up where it stopped and makes the call, in Cloud runs and in turns on your own models (`cont.go`, `app.go`). A stream that ends without its finish marker is a cut reply (`internal/llm`), and a Cloud run's final that still says it was cut never shows "Done ✓" (`internal/bgrun`).
+- **No more "start a fresh chat" card.** When a chat nears the model's limit, Argus folds the older turns into its notes by itself, quietly, after the turn (`compactSoon`, also after a Cloud run's request). If a model still says the chat is too long, Argus makes room and asks again on its own; the "Context reset" status line is gone too.
+- Tests: `TestRunContinuesUnfinishedAnnouncement`, `TestRunContinuesCutReply`, `TestRunTooLargeShrinksAndRetries`, `TestUnfinishedAnnouncement`, `TestStreamWithoutFinishIsCut`, `TestCutDoneIsNotDone`; `ci/shots.py` now fails if the fresh-chat card ever shows.
+
 ## v0.24.1 (desktops start on their own; approvals fold; works in a narrow window)
 - **Linux desktops start without a click.** A desktop that started while its view was re-opened (or while the preview or Argus started it too) left the pane on "Starting the desktop…" until you opened an app, because its first picture went to a pane that was gone and the stream only sends changes. Now one start runs at a time per instance, the picture always goes to the pane on screen, a new viewer gets the current picture at once, and a pane with no picture fetches one by itself (`term_desktop.go`, `terminal.js`).
 - **A real loading screen.** A desktop-shaped preview with a moving progress bar, the step it's on (Installing the desktop, first time only · Starting the display · Opening the desktop) and a clock. Reduce motion stills it.

@@ -33,6 +33,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/longchat"
 	"github.com/lacksonkapapahue/argus-desktop/internal/notify"
 	"github.com/lacksonkapapahue/argus-desktop/internal/persona"
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
@@ -315,6 +316,11 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	id := s.id
 	a.mu.Unlock()
 	hist, longExtra := a.longContext(withSkipFold(ctx), s, full)
+	if longchat.Tokens(hist) > longchat.Budget(a.contextWindow()) {
+		// 0.24.2: a Cloud run's request skips the fold (the ack waits on it), so the chat is compacted in
+		// the background instead, quietly; the user is never asked to start a fresh chat.
+		a.compactSoon(s)
+	}
 	hist = dropAcks(hist)
 	conv := "chat:" + id
 	q := recentQuery(hist)

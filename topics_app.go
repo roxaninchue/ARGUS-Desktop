@@ -105,7 +105,7 @@ func (a *App) topicContext(ctx context.Context, s *session, hist []llm.Message, 
 	// A background run's request skips the fold (a model call, ~3-4 s): the ack waits on this
 	// request, so the next classic turn folds instead (live 0.19.14 N3 run 5: ack at 3.8 s).
 	if chunk, start, upto, ok := st.FoldChunk(hist, st.Active, budget); ok && !skipFold(ctx) {
-		a.temit(s, "status", "Updating the topic note")
+		a.ctxStatus(ctx, s, "Updating the topic note")
 		t := st.Get(st.Active)
 		note, err := a.topicNote(ctx, t.Title, t.Note, chunk, start)
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -83,7 +84,7 @@ func (a *App) longContext(ctx context.Context, s *session, hist []llm.Message) (
 		st = longchat.ChatState{}
 	}
 	sum := func(prev string, chunk []llm.Message) (string, error) {
-		a.temit(s, "status", "Summarising older turns")
+		a.ctxStatus(ctx, s, "Summarising older turns")
 		msgs := []llm.Message{{Role: "system", Content: longchat.SummarisePrompt},
 			{Role: "user", Content: "CURRENT NOTE:\n" + firstNonEmpty(prev, "(none yet)") + "\n\nNEW TURNS:\n" + longchat.Transcript(chunk, st.Upto)}}
 		r, err := llm.CompleteWith(ctx, a.cfg, msgs, nil, llm.Opts{})
@@ -105,7 +106,7 @@ func (a *App) longContext(ctx context.Context, s *session, hist []llm.Message) (
 	lvl := mind.Ladder(longchat.Tokens(hist), len(sumText)/4, longchat.Tokens(out), budget, window, err != nil)
 	switch {
 	case lvl == mind.Lookup:
-		a.temit(s, "status", "Context reset: looking things up from memory")
+		// 0.24.2: no "Context reset" line for the user: the model looks older things up by itself.
 		return lookupTail(hist), extra + "\n" + mind.LookupRule + "\n"
 	case st.Summary == "":
 		out = trim(out)
@@ -133,8 +134,9 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-// emitTokens feeds the live card's token meter, and past 80% of the context window
-// offers a fresh chat that starts from a summary.
+// emitTokens feeds the live card's token meter. 0.24.2: near the model's context limit the app
+// compacts the chat by itself, quietly, after the turn (compactSoon); it never asks the user to
+// start a fresh chat. Keeping a long chat within the model's limit is the app's job by design.
 func (a *App) emitTokens(s *session, r *llm.Result, sent []llm.Message) {
 	in, out := longchat.Tokens(sent), 0
 	if r != nil && r.Usage != nil {
@@ -149,42 +151,57 @@ func (a *App) emitTokens(s *session, r *llm.Result, sent []llm.Message) {
 	if limit <= 0 {
 		limit = 32768
 	}
-	a.temit(s, "tokens", map[string]any{"in": in, "out": out, "limit": limit, "high": in*10 >= limit*8, "bytes": callBytes(sent, r)})
+	if nearLimit(in, limit) {
+		a.compactSoon(s)
+	}
+	a.temit(s, "tokens", map[string]any{"in": in, "out": out, "limit": limit, "bytes": callBytes(sent, r)})
 }
 
-// FreshChat starts a new chat that opens with a summary of the current one (offered
-// when a chat nears its model's context limit). Returns the new chat's id.
-func (a *App) FreshChat() string {
-	a.mu.Lock()
-	cur := a.cur
-	a.mu.Unlock()
-	if cur == nil || cur.id == "" {
-		return ""
+// nearLimit: the prompt is at 80% of the model's context window or more.
+func nearLimit(in, limit int) bool { return limit > 0 && in*10 >= limit*8 }
+
+// quietKey marks a compaction the user doesn't watch (no status lines).
+type quietKey struct{}
+
+func withQuiet(ctx context.Context) context.Context { return context.WithValue(ctx, quietKey{}, true) }
+
+func isQuiet(ctx context.Context) bool { v, _ := ctx.Value(quietKey{}).(bool); return v }
+
+// ctxStatus shows a context-housekeeping status line, except during a quiet compaction.
+func (a *App) ctxStatus(ctx context.Context, s *session, line string) {
+	if !isQuiet(ctx) {
+		a.temit(s, "status", line)
 	}
-	a.mu.Lock()
-	hist := append([]llm.Message(nil), cur.hist...)
-	a.mu.Unlock()
-	summary := ""
-	if d, err := longchat.Default(); err == nil {
-		st := d.State(cur.id)
-		summary = st.Summary
-		if st.Upto < len(hist) {
-			msgs := []llm.Message{{Role: "system", Content: longchat.SummarisePrompt},
-				{Role: "user", Content: "CURRENT NOTE:\n" + firstNonEmpty(summary, "(none yet)") + "\n\nNEW TURNS:\n" + longchat.Transcript(hist[st.Upto:], st.Upto)}}
-			if r, err := llm.CompleteWith(context.Background(), a.cfg, msgs, nil, llm.Opts{}); err == nil && strings.TrimSpace(r.Text) != "" {
-				summary = strings.TrimSpace(r.Text)
-			}
+}
+
+// compacting holds the sessions with a quiet compaction under way (one at a time per chat).
+var compacting sync.Map
+
+// compactTap (tests) sees each quiet compaction when it ends.
+var compactTap func(s *session)
+
+// compactSoon folds the chat's older turns into its summary / topic note in the background, with no
+// status lines and nothing for the user to do, so the next turn goes out well under the limit. It is
+// what the old "Start a fresh chat with a summary" card asked the user to do by hand.
+func (a *App) compactSoon(s *session) {
+	if s == nil || s.id == "" || isPrivate(s.id) {
+		return
+	}
+	if _, busy := compacting.LoadOrStore(s, true); busy {
+		return
+	}
+	go func() {
+		defer compacting.Delete(s)
+		a.mu.Lock()
+		hist := append([]llm.Message(nil), s.hist...)
+		a.mu.Unlock()
+		ctx, cancel := context.WithTimeout(withQuiet(context.Background()), 2*time.Minute)
+		defer cancel()
+		a.longContext(ctx, s, hist)
+		if compactTap != nil {
+			compactTap(s)
 		}
-	}
-	if summary == "" {
-		summary = longchat.Transcript(hist[max(0, len(hist)-6):], max(0, len(hist)-6))
-	}
-	ns := &session{hist: []llm.Message{{Role: "assistant", Content: "Picking up from your previous chat. Here's where we are:\n\n" + summary}}}
-	a.mu.Lock()
-	a.cur = ns
-	a.mu.Unlock()
-	a.saveConv(ns)
-	return ns.id
+	}()
 }
 
 // longChatTools: search_chat, read_turn, read_artifact, update_brief.

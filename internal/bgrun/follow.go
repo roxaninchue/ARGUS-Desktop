@@ -130,7 +130,7 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 		case v.Status == StDone:
 			fin.Kind = KindDone
 			if done != nil {
-				fin.Reply, fin.Receipt = done.Reply, done.Receipt
+				fin.Reply, fin.Receipt, fin.Cut = done.Reply, done.Receipt, done.Cut
 			}
 			if strings.TrimSpace(fin.Reply) == "" {
 				fin.Reply = v.Reply
