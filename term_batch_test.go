@@ -37,7 +37,8 @@ func TestTermPTYBatchedSequencedOutput(t *testing.T) {
 		t.Fatalf("host tab not alive: %+v", tab)
 	}
 	defer a.TermClose(tab.ID)
-	a.TermInput(tab.ID, "seq 1 30000; echo BATCH_DONE\r", false)
+	// The marker is built by printf, so the shell echoing the typed line (zsh on macOS) can't match it early.
+	a.TermInput(tab.ID, "seq 1 30000; printf 'BATCH_%s\\n' DONE\r", false)
 	waitForPTYContains(t, a, tab.ID, "BATCH_DONE\r\n", 8*time.Second)
 	// The snapshot already holds bytes that are still pending; wait (on a slow runner too) until the
 	// last emitted event has caught up with it, instead of a fixed sleep.
