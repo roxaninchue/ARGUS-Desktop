@@ -224,15 +224,15 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"shell-livecard-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('.work.live .wmeta')"):
             errs.append("live work card counter missing")
-        # v0.13.0 long-chat engine: token meter in the live card, fresh-chat offer, project brief.
+        # v0.13.0 long-chat engine: token meter in the live card, project brief (0.24.2: no fresh-chat offer).
         pg.evaluate("fire('tokens', {in: 4200, out: 600, limit: 32768, high: false})"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"longchat-meter-{theme}.png"))
         if "in 4.2k" not in pg.evaluate("(document.querySelector('.work.live .wmeta') || {}).textContent || ''"):
             errs.append("token meter missing from the live card")
         pg.evaluate("fire('tokens', {in: 27500, out: 900, limit: 32768, high: true})"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"longchat-fresh-{theme}.png"))
-        if not pg.evaluate("!!document.querySelector('.card.freshoffer .go')"):
-            errs.append("fresh-chat offer missing")
+        if pg.evaluate("!!document.querySelector('.card.freshoffer')"):
+            errs.append("a long chat must never ask the user to start a fresh chat (0.24.2)")
         pg.evaluate("fire('done', {seconds: 72}); show('work')"); pg.wait_for_timeout(300)
         pg.evaluate("show('project', 'p1')"); pg.wait_for_timeout(700)
         pg.evaluate("document.querySelector('textarea.brief').scrollIntoView({block: 'center'})"); pg.wait_for_timeout(200)

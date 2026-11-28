@@ -361,6 +361,7 @@ func ParseStream(r io.Reader, onText func(string), tick func()) (*Result, error)
 	res := &Result{}
 	acc := &streamAcc{}
 	var text strings.Builder
+	sawDone := false
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for sc.Scan() {
@@ -371,6 +372,7 @@ func ParseStream(r io.Reader, onText func(string), tick func()) (*Result, error)
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if data == "[DONE]" {
+			sawDone = true
 			break
 		}
 		var ch chunk
@@ -440,7 +442,11 @@ func ParseStream(r io.Reader, onText func(string), tick func()) (*Result, error)
 	err := sc.Err()
 	res.Text = text.String()
 	res.ToolCalls = acc.result()
-	if err != nil && !errors.Is(err, io.EOF) {
+	// 0.24.2: a stream that ends with neither a finish_reason nor [DONE] never finished either (the gateway gave up
+	// on a silent model, or a connection closed early). It used to count as a whole reply: "Let me create the" became
+	// the answer and the turn ended there.
+	unfinished := err == nil && !sawDone && res.Finish == "" && (res.Text != "" || len(res.ToolCalls) > 0)
+	if (err != nil && !errors.Is(err, io.EOF)) || unfinished {
 		if res.Text == "" && len(res.ToolCalls) == 0 {
 			return nil, err
 		}

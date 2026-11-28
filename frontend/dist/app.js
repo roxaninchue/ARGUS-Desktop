@@ -989,19 +989,11 @@ on("repair", r => {
   fx.title = (r.dropped || []).join("\n");
 });
 on("route", r => { if (r && r.route) setModel(r.route); });
-// Token meter (long-chat engine): the live card shows in/out; near the model's limit,
-// offer a fresh chat that starts from a summary (once per chat).
-let freshOffered = null;
+// Token meter (long-chat engine): the live card shows in/out. 0.24.2: no "start a fresh chat" offer any more.
+// Keeping a long chat within the model's limit is the app's job (longchat_app.go compacts it quietly).
 on("tokens", t => {
   if (!t) return;
   if (current) { current.tokens = t; current.bytes = (current.bytes || 0) + (t.bytes || 0); if (current.workEl && !current.finished && current.workEl.classList.contains("live")) liveMeta(current); }
-  if (t.high && freshOffered !== convId && current) {
-    freshOffered = convId;
-    const c = h("div", "card freshoffer", `<div class="title"><span class="label acc">Long chat</span></div><div class="detail">This chat is near the model's limit (${Math.round(t.in / 1000)}k of ${Math.round(t.limit / 1000)}k tokens). Start a fresh chat that picks up from a summary?</div><div class="actions"><button class="btn accent sm go">Start a fresh chat with a summary</button><button class="btn ghost sm no">Not now</button></div>`);
-    $(".go", c).onclick = async () => { $(".go", c).disabled = true; $(".go", c).textContent = "Summarising…"; const id = await API().FreshChat(); if (id) { await refreshSide(); openChat(id); } else c.remove(); };
-    $(".no", c).onclick = () => c.remove();
-    current.el.append(c); scrollDown();
-  }
 });
 on("model", m => { if (m) setModel(m.label, m.selection); });
 on("confirm", c => {

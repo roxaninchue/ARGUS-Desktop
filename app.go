@@ -655,7 +655,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	// (privacy.OwnerReply: always Blazeinchue, never a person's name) runs before anything shows.
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
-	forceTool, toolsRan, textRetries, proofRetries := intent, 0, 0, 0
+	forceTool, toolsRan, textRetries, proofRetries, contRetries := intent, 0, 0, 0, 0
+	shrink := 0 // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		if ok, st := a.pv.noteTurn(changed, urls, prompt); ok {
 			a.temit(s, "design", map[string]any{"target": st.Target, "versions": len(st.Versions), "three": a.pv.threeD(st)})
@@ -729,6 +730,9 @@ func (a *App) run(ctx context.Context, s *session) {
 		// (same voice in every Argus app, and provider prompt caches hit); Desktop's own
 		// instructions, the user's first name and the local time follow in a second one.
 		msgs := append([]llm.Message{{Role: "system", Content: persona.System()}, {Role: "system", Content: sys + a.firstNameLine()}}, hist...)
+		if shrink > 0 {
+			msgs = llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1])
+		}
 		// Connector tools join only when connected and enabled, and a group's tools
 		// only after the model loads it, so the list stays small.
 		// Argus's own tools: the core set plus what find_tools turned on in this chat.
@@ -813,6 +817,19 @@ func (a *App) run(ctx context.Context, s *session) {
 				}
 			}
 		}
+		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
+			// 0.24.2: the chat outgrew the model's context. The app makes room by itself (folds older turns,
+			// then trims harder) and asks again; the user never sees "start a new chat".
+			shrink++
+			if shrink == 1 {
+				a.mu.Lock()
+				full := append([]llm.Message(nil), s.hist...)
+				a.mu.Unlock()
+				a.longContext(withQuiet(ctx), s, full)
+			}
+			step--
+			continue
+		}
 		if err != nil {
 			// Keep what the user already saw, so Continue picks up from there.
 			kept := a.keepPartial(s, shown())
@@ -860,6 +877,14 @@ func (a *App) run(ctx context.Context, s *session) {
 				// v0.19.13: an empty reply is an error with Retry, never an empty "done" bubble.
 				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": step > 0})
 				return
+			}
+			if len(sent) > 0 && contRetries < maxContinue && ctx.Err() == nil && (r.Truncated() || unfinishedAnnouncement(r.Text)) {
+				// 0.24.2: the reply broke off, hit the output limit, or ended mid-announcement ("Let me create
+				// the") with no tool call. Go on from where it stopped instead of ending the turn on it.
+				contRetries++
+				note = continueNote
+				a.temit(s, "status", "Picking up where the reply stopped")
+				continue
 			}
 			if intent && toolsRan == 0 && claimsDone(r.Text) {
 				// v0.19.13: it says the work is done, but no tool ran this turn.

@@ -118,7 +118,8 @@ func PlainText(who string, code int, raw string) string {
 		}
 		return brand.NAME + " can't reach " + who + ". Check your internet connection, then try again."
 	case strings.Contains(low, "context") && (strings.Contains(low, "length") || strings.Contains(low, "too long") || strings.Contains(low, "token")):
-		return "This chat got too long for " + who + ". Start a new chat, or try again and " + brand.NAME + " will trim it."
+		// 0.24.2: never "start a new chat": the app already folded and trimmed the chat before this shows.
+		return who + " couldn't take this much at once, even after " + brand.NAME + " made room. Try again."
 	}
 	if len(t) < 160 && !strings.Contains(t, "{") {
 		return who + ": " + t

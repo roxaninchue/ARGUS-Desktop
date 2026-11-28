@@ -382,3 +382,16 @@ func TestFindToolsMidRunAddsTools(t *testing.T) {
 		t.Fatalf("both calls answered: %v", res)
 	}
 }
+
+// 0.24.2: a done whose reply never finished is never "Done ✓" and says it stopped.
+func TestCutDoneIsNotDone(t *testing.T) {
+	f := bgrun.Final{Kind: bgrun.KindDone, Action: true, DeviceRan: true, DeviceOK: true, Intent: "code", Cut: "length",
+		Reply: "I've got the extension built. Now the other half. Let me create the"}
+	if f.Confirmed() {
+		t.Fatal("a cut reply must not be confirmed")
+	}
+	m := f.Message()
+	if strings.HasPrefix(m, "Done ✓") || !strings.HasSuffix(m, bgrun.CutLine) {
+		t.Fatalf("message = %q", m)
+	}
+}
