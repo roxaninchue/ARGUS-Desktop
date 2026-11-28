@@ -103,11 +103,12 @@ func (a *App) termDesktopBusy(instanceID string) bool {
 }
 
 func (a *App) termDesktopRejectHost(instanceID string) error {
-	if runtime.GOOS != "linux" || termIsolator() == "" {
-		return fmt.Errorf("isolated visual desktop requires Linux with bubblewrap (bwrap)")
-	}
+	// This Computer is refused first, whatever the OS, so the reason never reads as "install bwrap".
 	if strings.TrimSpace(instanceID) == "" || instanceID == "host" {
 		return fmt.Errorf("computer use and virtual desktop control are only permitted on isolated Linux distro instances, never on This Computer")
+	}
+	if runtime.GOOS != "linux" || termIsolator() == "" {
+		return fmt.Errorf("isolated Linux desktops need Linux with bubblewrap (bwrap)")
 	}
 	if _, ok := a.termReadInstanceMeta(instanceID); !ok {
 		return fmt.Errorf("Linux distro instance not found: %s", instanceID)
