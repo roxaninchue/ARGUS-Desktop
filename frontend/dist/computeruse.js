@@ -52,6 +52,8 @@ const ComputerUse = (() => {
   let cuPollTimer = 0;
   let cuStreamId = null;
   let cuLastStreamAt = 0;
+  let cuCardOnScreen = true;
+  let cuCardIO = null;
   let cuInlineKey = "";
   let cuFloatKey = "";
 
@@ -274,7 +276,7 @@ const ComputerUse = (() => {
 
   // ---------- Live Stream & Fallback Poll Management ----------
   function syncChatStream() {
-    const visible = (cuCard && cuCard.isConnected) || (cuFloat && cuFloat.isConnected);
+    const visible = !document.hidden && ((cuCard && cuCard.isConnected && cuCardOnScreen) || (cuFloat && cuFloat.isConnected));
     const wantId = visible && cuData.instance_id && (cuData.active || cuData.taken_over || cuFloating)
       ? cuData.instance_id
       : "";
@@ -300,7 +302,9 @@ const ComputerUse = (() => {
         stopTakeoverPoll();
         return;
       }
-      if (Date.now() - cuLastStreamAt < 2000) return;
+      // v0.23.1: the push stream sends a frame whenever the picture changes; poll only when it isn't running
+      // (was a full re-encoded frame every 1.8 s of a still screen).
+      if (cuStreamId === cuData.instance_id || document.hidden) return;
       if (typeof capi().TermDesktopFrame === "function") {
         try {
           const fr = await capi().TermDesktopFrame(cuData.instance_id);
@@ -328,6 +332,16 @@ const ComputerUse = (() => {
     const card = h("div", "cu-card");
     targetCol.append(card);
     cuCard = card;
+    // v0.23.1: a watch card scrolled out of the chat stops its stream until it is back on screen.
+    cuCardOnScreen = true;
+    if (typeof IntersectionObserver === "function") {
+      if (cuCardIO) cuCardIO.disconnect();
+      cuCardIO = new IntersectionObserver(es => {
+        const on = es.some(e => e.isIntersecting);
+        if (on !== cuCardOnScreen) { cuCardOnScreen = on; syncChatStream(); }
+      });
+      cuCardIO.observe(card);
+    }
     cuInlineKey = "";
     if (typeof scrollDown === "function") scrollDown();
     return card;
@@ -957,6 +971,7 @@ const ComputerUse = (() => {
       if (wsMenu && !e.target.closest(".ws-menu") && !e.target.closest(".ws-btn, .tm-tadd")) closeWsMenu();
     });
     window.addEventListener("resize", () => { if (cuFloating) clampFloatGeom(); });
+    document.addEventListener("visibilitychange", () => syncChatStream()); // v0.23.1: no frames while hidden
     if (typeof on === "function") {
       on("workspace_changed", r => { if (r) { wsState = r; cuInstances = r.instances || []; paintWorkspaceBar(); } });
       on("term_instances", list => {
