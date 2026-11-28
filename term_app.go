@@ -175,7 +175,7 @@ type termSession struct {
 	mu       sync.Mutex
 	tab      TermTab
 	cmd      *exec.Cmd
-	ptmx     *os.File
+	ptmx     termPTY
 	pid      int
 	history  []byte
 	lineBuf  []rune

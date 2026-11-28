@@ -15,21 +15,26 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func termStartPTY(cmd *exec.Cmd, cols, rows int) (*os.File, error) {
+func termStartPTY(cmd *exec.Cmd, cols, rows int) (termPTY, error) {
 	if cols < 20 {
 		cols = 80
 	}
 	if rows < 5 {
 		rows = 24
 	}
-	return pty.StartWithSize(cmd, &pty.Winsize{
+	f, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Rows: uint16(rows),
 		Cols: uint16(cols),
 	})
+	if err != nil {
+		return nil, err // a nil interface, not a typed nil *os.File
+	}
+	return f, nil
 }
 
-func termResizePTY(ptmx *os.File, cols, rows int) error {
-	if ptmx == nil {
+func termResizePTY(p termPTY, cols, rows int) error {
+	ptmx, ok := p.(*os.File)
+	if !ok || ptmx == nil {
 		return nil
 	}
 	if cols < 20 {
@@ -59,8 +64,9 @@ func termLiveHostCwd(pid int, fallback string) string {
 
 // termForegroundBusy reports whether a child process (like vim, nano, htop, python)
 // currently owns the PTY foreground process group rather than the shell itself.
-func termForegroundBusy(ptmx *os.File, shellPID int) bool {
-	if ptmx == nil || shellPID <= 0 {
+func termForegroundBusy(p termPTY, shellPID int) bool {
+	ptmx, ok := p.(*os.File)
+	if !ok || ptmx == nil || shellPID <= 0 {
 		return false
 	}
 	fg, err := unix.IoctlGetInt(int(ptmx.Fd()), unix.TIOCGPGRP)
