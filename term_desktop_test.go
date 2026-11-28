@@ -62,7 +62,10 @@ func TestTermDecodeXWDFrameAndJPEG(t *testing.T) {
 }
 
 func TestTermDesktopStopCleanNoOrphans(t *testing.T) {
-	seedRootfs := "/home/luke/.argus-local-test/desktop/instances/alpine-1/rootfs"
+	seedRootfs := termTestSeed("desktop/instances/alpine-1/rootfs")
+	if _, err := os.Stat(seedRootfs); err != nil {
+		seedRootfs = termTestSeed("desktop/linux/alpine") // a base rootfs with the desktop stack works too
+	}
 	if _, err := os.Stat(filepath.Join(seedRootfs, termDesktopStampFile)); err != nil {
 		if _, err2 := os.Stat(filepath.Join(seedRootfs, ".argus_desktop_ok")); err2 != nil {
 			t.Skip("pre-installed Alpine desktop rootfs not present in ~/.argus-local-test; skipping")

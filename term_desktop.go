@@ -22,7 +22,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
-	"hash/fnv"
 	"image"
 	"image/jpeg"
 	"io"
@@ -44,6 +43,13 @@ const (
 	termDesktopLaunchFifo = ".argus_launch"
 	termDesktopStreamTick = 80 * time.Millisecond
 	termDesktopNudgeWait  = 25 * time.Millisecond
+	// v0.23.1: the stream backs off while the screen is still: 80 ms while it changes, 250 ms after ~1 s
+	// without a change, 1 s after ~6 s. Any input (nudge) or change snaps it back to 80 ms.
+	termDesktopStreamMid  = 250 * time.Millisecond
+	termDesktopStreamSlow = 1000 * time.Millisecond
+	termDesktopStreamQ    = 70 // stream JPEG quality; screenshots for the agent stay at 78
+	termDesktopShotQ      = 78
+	termDesktopStatsEvery = 3 * time.Second
 )
 
 type TermDesktopFrameResp struct {
@@ -414,34 +420,44 @@ func termParseXWDHeader(raw []byte) (xwdHeader, error) {
 }
 
 func termHashXWD(raw []byte, h xwdHeader) (uint64, bool) {
-	fn := fnv.New64a()
-	// Sample every pixel word across rows with stride 16 bytes for sub-millisecond change detection.
-	nonUniform := false
-	var firstSample [4]byte
-	haveSample := false
+	// Sample one pixel word every 16 bytes for sub-millisecond change detection.
+	// v0.23.1: FNV-1a inlined over the sampled words (was hash.Hash Write per 4 bytes: ~230k interface calls).
+	const prime = 1099511628211
+	hv := uint64(14695981039346656037)
 	end := h.pixOff + h.height*h.bytesPerLine
 	pix := raw[h.pixOff:end]
+	if len(pix) < 4 {
+		return hv, false
+	}
+	first := binary.LittleEndian.Uint32(pix[0:4])
+	nonUniform := false
 	for i := 0; i+4 <= len(pix); i += 16 {
-		b0, b1, b2, b3 := pix[i], pix[i+1], pix[i+2], pix[i+3]
-		if !haveSample {
-			firstSample = [4]byte{b0, b1, b2, b3}
-			haveSample = true
-		} else if b0 != firstSample[0] || b1 != firstSample[1] || b2 != firstSample[2] || b3 != firstSample[3] {
+		w := binary.LittleEndian.Uint32(pix[i : i+4])
+		if w != first {
 			nonUniform = true
 		}
-		_, _ = fn.Write(pix[i : i+4])
+		hv ^= uint64(w)
+		hv *= prime
 	}
-	return fn.Sum64(), nonUniform
+	return hv, nonUniform
 }
 
 // termDecodeXWDToRGBA decodes standard X11 XWD v7 framebuffer dumps (from Xvfb -fbdir) into RGBA.
 func termDecodeXWDToRGBA(raw []byte) (*image.RGBA, uint64, error) {
+	return termDecodeXWDInto(raw, nil)
+}
+
+// termDecodeXWDInto decodes into dst when it has the right size (v0.23.1: reused per desktop), else a new image.
+func termDecodeXWDInto(raw []byte, dst *image.RGBA) (*image.RGBA, uint64, error) {
 	h, err := termParseXWDHeader(raw)
 	if err != nil {
 		return nil, 0, err
 	}
 	hash, _ := termHashXWD(raw, h)
-	img := image.NewRGBA(image.Rect(0, 0, h.width, h.height))
+	img := dst
+	if img == nil || img.Rect.Dx() != h.width || img.Rect.Dy() != h.height {
+		img = image.NewRGBA(image.Rect(0, 0, h.width, h.height))
+	}
 
 	// Fast path: standard Xvfb LSBFirst 32-bpp BGRA/BGRX (`red=0xff0000, green=0xff00, blue=0xff`).
 	if h.bpp == 32 && h.byteOrder == 0 && h.redMask == 0x00ff0000 && h.greenMask == 0x0000ff00 && h.blueMask == 0x000000ff {
@@ -502,16 +518,56 @@ func termEncodeXWDToJPEG(raw []byte, quality int) ([]byte, uint64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	return termJPEG(img, hash, quality)
+}
+
+func termJPEG(img *image.RGBA, hash uint64, quality int) ([]byte, uint64, error) {
 	var buf bytes.Buffer
+	buf.Grow(160 * 1024)
 	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, 0, err
 	}
 	return buf.Bytes(), hash, nil
 }
 
+// termReadFB reads Xvfb's framebuffer file into dp's reusable buffer (v0.23.1; was os.ReadFile, a fresh
+// ~3.7 MB allocation every tick, ~46 MB/s of garbage at 12.5 fps).
+func termReadFB(dp *termDesktopProc, path string) ([]byte, error) {
+	if dp == nil {
+		return os.ReadFile(path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	n := int(st.Size())
+	if cap(dp.fbBuf) < n {
+		dp.fbBuf = make([]byte, n)
+	}
+	buf := dp.fbBuf[:n]
+	m, err := io.ReadFull(f, buf)
+	if err != nil && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	return buf[:m], nil
+}
+
 func termCaptureDesktopJPEG(dp *termDesktopProc, rf, tmpDir, instanceID string, forceEncode bool) ([]byte, uint64, bool, error) {
+	return termCaptureDesktopJPEGQ(dp, rf, tmpDir, instanceID, forceEncode, termDesktopShotQ)
+}
+
+func termCaptureDesktopJPEGQ(dp *termDesktopProc, rf, tmpDir, instanceID string, forceEncode bool, quality int) ([]byte, uint64, bool, error) {
 	fbPath := filepath.Join(tmpDir, "Xvfb_screen0")
-	if raw, err := os.ReadFile(fbPath); err == nil && len(raw) >= 100 {
+	if dp != nil {
+		dp.capMu.Lock()
+		defer dp.capMu.Unlock()
+	}
+	if raw, err := termReadFB(dp, fbPath); err == nil && len(raw) >= 100 {
 		if hdr, herr := termParseXWDHeader(raw); herr == nil {
 			hash, _ := termHashXWD(raw, hdr)
 			if dp != nil {
@@ -523,7 +579,18 @@ func termCaptureDesktopJPEG(dp *termDesktopProc, rf, tmpDir, instanceID string, 
 					return cachedJPEG, hash, false, nil
 				}
 			}
-			jpg, _, jerr := termEncodeXWDToJPEG(raw, 78)
+			var dst *image.RGBA
+			if dp != nil {
+				dst = dp.rgba
+			}
+			img, _, derr := termDecodeXWDInto(raw, dst)
+			if derr != nil {
+				return nil, 0, false, derr
+			}
+			if dp != nil {
+				dp.rgba = img
+			}
+			jpg, _, jerr := termJPEG(img, hash, quality)
 			if jerr == nil && len(jpg) > 0 {
 				changed := true
 				if dp != nil {
@@ -541,7 +608,7 @@ func termCaptureDesktopJPEG(dp *termDesktopProc, rf, tmpDir, instanceID string, 
 	// Fallback to scrot only if Xvfb_screen0 is missing/unreadable.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, code, err := termRunDesktopCmd(ctx, rf, tmpDir, instanceID, "scrot -o -q 78 /tmp/.argus_frame.jpg")
+	out, code, err := termRunDesktopCmd(ctx, rf, tmpDir, instanceID, fmt.Sprintf("scrot -o -q %d /tmp/.argus_frame.jpg", quality))
 	if err != nil || code != 0 {
 		return nil, 0, false, fmt.Errorf("capture failed: %s", strings.TrimSpace(out))
 	}
@@ -976,25 +1043,55 @@ func (a *App) TermDesktopStream(instanceID, subID string, enable bool) TermActio
 	return TermActionResp{OK: true, Msg: "Stream stopped"}
 }
 
+// termDesktopStats returns the desktop's RAM and the instance meta, re-read at most every termDesktopStatsEvery
+// (v0.23.1: was a meta.json read plus three /proc tree walks on every emitted frame).
+func (a *App) termDesktopStats(instanceID string, dp *termDesktopProc) (TermInstance, int64, bool) {
+	dp.statMu.Lock()
+	defer dp.statMu.Unlock()
+	if dp.metaInst.ID == "" || time.Since(dp.metaAt) >= termDesktopStatsEvery {
+		inst, ok := a.termReadInstanceMeta(instanceID)
+		if !ok {
+			return TermInstance{}, 0, false
+		}
+		dp.metaInst, dp.metaAt = inst, time.Now()
+	}
+	if time.Since(dp.ramAt) >= termDesktopStatsEvery {
+		dp.ramKB = termProcessTreeRSSKB(dp.xvfbPID) + termProcessTreeRSSKB(dp.wmPID) + termProcessTreeRSSKB(dp.inputPID)
+		dp.ramAt = time.Now()
+	}
+	return dp.metaInst, dp.ramKB, true
+}
+
+// termNextStreamWait is the adaptive stream period: fast while the screen changes, slower the longer it is still.
+func termNextStreamWait(still int) time.Duration {
+	switch {
+	case still >= 75: // ~6 s still at the mid rate
+		return termDesktopStreamSlow
+	case still >= 12: // ~1 s still at the fast rate
+		return termDesktopStreamMid
+	default:
+		return termDesktopStreamTick
+	}
+}
+
 func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopCh <-chan struct{}) {
 	rf := termInstanceRootfs(instanceID)
 	tmpDir := termInstanceTmp(instanceID)
-	emitFrame := func(force bool) {
+	emitFrame := func(force bool) bool {
 		if dp.paused || dp.xvfbCmd == nil || dp.xvfbCmd.ProcessState != nil {
-			return
+			return false
 		}
-		jpg, _, changed, err := termCaptureDesktopJPEG(dp, rf, tmpDir, instanceID, force)
+		jpg, _, changed, err := termCaptureDesktopJPEGQ(dp, rf, tmpDir, instanceID, force, termDesktopStreamQ)
 		if err != nil || len(jpg) == 0 || (!force && !changed) {
-			return
+			return false
 		}
-		inst, ok := a.termReadInstanceMeta(instanceID)
+		inst, ramKB, ok := a.termDesktopStats(instanceID, dp)
 		if !ok {
-			return
+			return false
 		}
 		cuStateMu.Lock()
 		taken := cuTaken[instanceID]
 		cuStateMu.Unlock()
-		ramKB := termProcessTreeRSSKB(dp.xvfbPID) + termProcessTreeRSSKB(dp.wmPID) + termProcessTreeRSSKB(dp.inputPID)
 		a.termEmit("desktop_frame", TermDesktopFrameResp{
 			OK:         true,
 			InstanceID: instanceID,
@@ -1009,11 +1106,13 @@ func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopC
 			TakenOver:  taken,
 			Changed:    true,
 		})
+		return true
 	}
 
 	emitFrame(true)
-	tk := time.NewTicker(termDesktopStreamTick)
-	defer tk.Stop()
+	still := 0
+	timer := time.NewTimer(termDesktopStreamTick)
+	defer timer.Stop()
 	for {
 		select {
 		case <-stopCh:
@@ -1026,9 +1125,21 @@ func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopC
 			case <-time.After(termDesktopNudgeWait):
 			}
 			emitFrame(false)
-		case <-tk.C:
-			emitFrame(false)
+			still = 0
+		case <-timer.C:
+			if emitFrame(false) {
+				still = 0
+			} else {
+				still++
+			}
 		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(termNextStreamWait(still))
 	}
 }
 

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"os"
@@ -91,6 +92,7 @@ type TermSnapshotResp struct {
 	DataB64 string `json:"data_b64"`
 	Alive   bool   `json:"alive"`
 	Cwd     string `json:"cwd"`
+	Seq     int64  `json:"seq"` // v0.23.1: byte count at the end of the snapshot; term_pty events carry the same counter
 }
 
 type TermCheckpoint struct {
@@ -154,6 +156,12 @@ const (
 	termIdleThreshold    = 2 * time.Minute
 	termFreezeThreshold  = 8 * time.Minute
 	termWatchdogInterval = 15 * time.Second
+	// v0.23.1: PTY output batching. One event per ~frame instead of per 4 KB read; a flood (cat of a big file)
+	// is flushed early at termFlushMax so a single event never grows past it.
+	termFlushEvery = 12 * time.Millisecond
+	termFlushMax   = 64 * 1024
+	termReadBuf    = 32 * 1024
+	termTouchEvery = 10 * time.Second
 )
 
 var termInstanceAccents = []string{"#3ECF8E", "#60A5FA", "#C084FC", "#F59E0B", "#EC4899", "#22D3EE"}
@@ -167,6 +175,13 @@ type termSession struct {
 	history  []byte
 	lineBuf  []rune
 	inEscSeq bool
+	// v0.23.1: output is coalesced and sequenced. seq counts every byte the PTY ever produced; pending holds
+	// bytes not yet emitted; one term_pty event per flush (at most every termFlushEvery) instead of one per read.
+	seq        int64
+	pending    []byte
+	flushArmed bool
+	lastTouch  time.Time
+	lastWake   time.Time
 }
 
 type termDesktopProc struct {
@@ -185,6 +200,16 @@ type termDesktopProc struct {
 	frameMu    sync.Mutex
 	lastHash   uint64
 	lastJPEG   []byte
+	// v0.23.1: capture reuses one framebuffer read buffer and one RGBA image (each ~3.7 MB at 1280x720)
+	// instead of allocating both on every 80 ms tick; capMu serialises the stream loop and TermDesktopFrame.
+	capMu      sync.Mutex
+	fbBuf      []byte
+	rgba       *image.RGBA
+	statMu     sync.Mutex
+	ramKB      int64
+	ramAt      time.Time
+	metaInst   TermInstance
+	metaAt     time.Time
 	streamMu   sync.Mutex
 	streamSubs map[string]bool
 	streamStop chan struct{}
@@ -405,7 +430,13 @@ func (a *App) termDefaultCwd() string {
 	return "."
 }
 
+// termEmitHook lets tests watch terminal events (v0.23.1); nil in the app.
+var termEmitHook func(name string, payload any)
+
 func (a *App) termEmit(name string, payload any) {
+	if termEmitHook != nil {
+		termEmitHook(name, payload)
+	}
 	if a != nil && a.ctx != nil {
 		wailsrt.EventsEmit(a.ctx, name, payload)
 	}
@@ -869,6 +900,27 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 	case "running":
 		return a.termWakeInstance(instanceID)
 
+	case "stopped", "stop":
+		// v0.23.1: a real Stop: every shell tab and the desktop of this instance end, files stay. Opening a
+		// terminal or the desktop starts it again.
+		for _, ts := range a.termTabsFor(instanceID) {
+			ts.mu.Lock()
+			id := ts.tab.ID
+			ts.mu.Unlock()
+			a.TermClose(id)
+		}
+		a.TermDesktopStop(instanceID)
+		mgr.instMu.Lock()
+		if m, ok := a.termReadInstanceMeta(instanceID); ok {
+			m.State = "stopped"
+			m.DesktopRunning = false
+			m.TabID = ""
+			_ = a.termWriteInstanceMeta(m)
+		}
+		mgr.instMu.Unlock()
+		a.termEmit("term_instances", a.TermInstances())
+		return TermActionResp{OK: true, Msg: inst.Name + " stopped"}
+
 	default:
 		return TermActionResp{OK: false, Error: "Invalid state: " + targetState}
 	}
@@ -1067,34 +1119,39 @@ func (a *App) termExecInstanceCommand(ctx context.Context, instanceID, command s
 	}
 
 	// Mirror command + output into any open PTY tab for that instance so the user can watch!
-	mgr := getTermMgr()
-	mgr.mu.Lock()
-	for _, tid := range mgr.tabOrder {
-		if ts, ok := mgr.tabs[tid]; ok && ts != nil {
-			ts.mu.Lock()
-			if ts.tab.InstanceID == instanceID {
-				note := fmt.Sprintf("\r\n\x1b[36m[Argus] $ %s\x1b[0m\r\n%s", command, strings.ReplaceAll(out, "\n", "\r\n"))
-				if !strings.HasSuffix(note, "\n") {
-					note += "\r\n"
-				}
-				ts.history = append(ts.history, []byte(note)...)
-				if len(ts.history) > termHistoryMax {
-					ts.history = ts.history[len(ts.history)-termHistoryMax:]
-				}
-				a.termEmit("term_pty", map[string]any{
-					"tab_id":   tid,
-					"data_b64": base64.StdEncoding.EncodeToString([]byte(note)),
-				})
-			}
-			ts.mu.Unlock()
-		}
+	note := fmt.Sprintf("\r\n\x1b[36m[Argus] $ %s\x1b[0m\r\n%s", command, strings.ReplaceAll(out, "\n", "\r\n"))
+	if !strings.HasSuffix(note, "\n") {
+		note += "\r\n"
 	}
-	mgr.mu.Unlock()
+	for _, ts := range a.termTabsFor(instanceID) {
+		a.termWriteNote(ts, note)
+	}
 
 	if err != nil && code == 0 {
 		code = 1
 	}
 	return fmt.Sprintf("exit %d · instance %s (%s) · cwd %s\n%s", code, inst.Name, inst.DistroName, inst.SavedCwd, strings.TrimSpace(out)), true
+}
+
+// termTabsFor returns the live sessions of one instance ("" or "host" = the host tabs), in tab order.
+func (a *App) termTabsFor(envID string) []*termSession {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	defer mgr.mu.Unlock()
+	var out []*termSession
+	for _, id := range mgr.tabOrder {
+		ts := mgr.tabs[id]
+		if ts == nil {
+			continue
+		}
+		ts.mu.Lock()
+		match := ts.tab.InstanceID == envID || ((envID == "" || envID == "host") && ts.tab.InstanceID == "")
+		ts.mu.Unlock()
+		if match {
+			out = append(out, ts)
+		}
+	}
+	return out
 }
 
 // ---------- Wails Bound Terminal PTY Methods ----------
@@ -1147,7 +1204,14 @@ func (a *App) TermInfo() TermInfoResp {
 }
 
 // TermOpen spawns a real PTY interactive shell tab for "host" (This PC) or an isolated Linux instance/distro.
+// For an instance it returns the instance's live tab when there is one (see TermOpenTab for a second tab).
 func (a *App) TermOpen(envOrInstanceID, cwd string, cols, rows int) TermTab {
+	return a.TermOpenTab(envOrInstanceID, cwd, cols, rows, false)
+}
+
+// TermOpenTab is TermOpen with fresh=true opening another shell even when the instance already has one
+// (v0.23.1: several tabs per instance; each is its own bwrap shell on the same rootfs).
+func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh bool) TermTab {
 	if envOrInstanceID == "" {
 		envOrInstanceID = "host"
 	}
@@ -1187,6 +1251,8 @@ func (a *App) TermOpen(envOrInstanceID, cwd string, cols, rows int) TermTab {
 		if inst.State == "idle" || inst.State == "frozen" {
 			_ = a.termWakeInstance(inst.ID)
 		}
+	}
+	if inst != nil && !fresh {
 		mgr.mu.Lock()
 		for _, id := range mgr.tabOrder {
 			if ts, ok := mgr.tabs[id]; ok && ts != nil {
@@ -1327,8 +1393,64 @@ func (a *App) TermOpen(envOrInstanceID, cwd string, cols, rows int) TermTab {
 	return ts.tab
 }
 
+// termAppendOutputLocked records PTY output (history ring + pending batch) and arms one flush. ts.mu must be held.
+func (a *App) termAppendOutputLocked(ts *termSession, chunk []byte) (flushNow bool) {
+	ts.history = append(ts.history, chunk...)
+	if len(ts.history) > termHistoryMax {
+		// v0.23.1: copy the tail into a fresh slice so the ring does not keep the whole old backing array alive.
+		ts.history = append([]byte(nil), ts.history[len(ts.history)-termHistoryMax:]...)
+	}
+	ts.seq += int64(len(chunk))
+	ts.pending = append(ts.pending, chunk...)
+	if len(ts.pending) >= termFlushMax {
+		return true
+	}
+	if !ts.flushArmed {
+		ts.flushArmed = true
+		time.AfterFunc(termFlushEvery, func() { a.termFlush(ts) })
+	}
+	return false
+}
+
+// termFlush emits everything pending for a tab as one term_pty event tagged with the running byte count.
+func (a *App) termFlush(ts *termSession) {
+	ts.mu.Lock()
+	ts.flushArmed = false
+	if len(ts.pending) == 0 {
+		ts.mu.Unlock()
+		return
+	}
+	data := ts.pending
+	ts.pending = nil
+	seq := ts.seq
+	tabID := ts.tab.ID
+	instID := ts.tab.InstanceID
+	touch := instID != "" && time.Since(ts.lastTouch) >= termTouchEvery
+	if touch {
+		ts.lastTouch = time.Now()
+	}
+	// Emit under ts.mu so two flushes of one tab can never reorder.
+	a.termEmit("term_pty", map[string]any{
+		"tab_id":   tabID,
+		"data_b64": base64.StdEncoding.EncodeToString(data),
+		"seq":      seq,
+	})
+	ts.mu.Unlock()
+	if touch {
+		a.termTouchInstance(instID) // v0.23.1: was a meta.json read+write on every 4 KB read
+	}
+}
+
+// termWriteNote appends text that did not come from the PTY (Argus mirror lines, exit notices) and flushes it.
+func (a *App) termWriteNote(ts *termSession, note string) {
+	ts.mu.Lock()
+	a.termAppendOutputLocked(ts, []byte(note))
+	ts.mu.Unlock()
+	a.termFlush(ts)
+}
+
 func (a *App) termReadLoop(ts *termSession) {
-	buf := make([]byte, 4096)
+	buf := make([]byte, termReadBuf)
 	for {
 		ts.mu.Lock()
 		ptmx := ts.ptmx
@@ -1338,30 +1460,18 @@ func (a *App) termReadLoop(ts *termSession) {
 		}
 		n, err := ptmx.Read(buf)
 		if n > 0 {
-			chunk := make([]byte, n)
-			copy(chunk, buf[:n])
-
 			ts.mu.Lock()
-			ts.history = append(ts.history, chunk...)
-			if len(ts.history) > termHistoryMax {
-				ts.history = ts.history[len(ts.history)-termHistoryMax:]
-			}
-			tabID := ts.tab.ID
-			instID := ts.tab.InstanceID
+			now := a.termAppendOutputLocked(ts, buf[:n]) // appended by copy, buf is reused
 			ts.mu.Unlock()
-
-			if instID != "" {
-				a.termTouchInstance(instID)
+			if now {
+				a.termFlush(ts)
 			}
-			a.termEmit("term_pty", map[string]any{
-				"tab_id":   tabID,
-				"data_b64": base64.StdEncoding.EncodeToString(chunk),
-			})
 		}
 		if err != nil {
 			break
 		}
 	}
+	a.termFlush(ts)
 
 	exitCode := 0
 	if ts.cmd != nil {
@@ -1382,21 +1492,18 @@ func (a *App) termReadLoop(ts *termSession) {
 	wasFrozen := !ts.tab.Alive && ts.pid == 0
 	ts.tab.Alive = false
 	tabID := ts.tab.ID
-	if !wasFrozen {
-		notice := fmt.Sprintf("\r\n\x1b[90m[Process exited with code %d]\x1b[0m\r\n", exitCode)
-		ts.history = append(ts.history, []byte(notice)...)
-		a.termEmit("term_pty", map[string]any{
-			"tab_id":   tabID,
-			"data_b64": base64.StdEncoding.EncodeToString([]byte(notice)),
-		})
-	}
+	instID := ts.tab.InstanceID
 	ts.mu.Unlock()
 
 	if !wasFrozen {
+		a.termWriteNote(ts, fmt.Sprintf("\r\n\x1b[90m[Process exited with code %d]\x1b[0m\r\n", exitCode))
 		a.termEmit("term_exit", map[string]any{
 			"tab_id":    tabID,
 			"exit_code": exitCode,
 		})
+		if instID != "" {
+			a.termEmit("term_instances", a.TermInstances()) // v0.23.1: the picker shows "stopped" at once
+		}
 	}
 }
 
@@ -1418,6 +1525,7 @@ func (a *App) TermSnapshot(tabID string) TermSnapshotResp {
 		DataB64: base64.StdEncoding.EncodeToString(ts.history),
 		Alive:   ts.tab.Alive,
 		Cwd:     ts.tab.Cwd,
+		Seq:     ts.seq,
 	}
 }
 
@@ -1436,10 +1544,16 @@ func (a *App) TermInput(tabID, data string, autoCheckpoint bool) bool {
 	ts.mu.Lock()
 	instID := ts.tab.InstanceID
 	alive := ts.tab.Alive
+	// v0.23.1: keystrokes used to read and rewrite meta.json each time; now at most once per termTouchEvery.
+	check := instID != "" && time.Since(ts.lastWake) >= termTouchEvery
+	if check {
+		ts.lastWake = time.Now()
+		ts.lastTouch = ts.lastWake
+	}
 	ts.mu.Unlock()
 
 	// Automatically wake an idle or frozen instance when the user types into it.
-	if instID != "" {
+	if check {
 		a.termTouchInstance(instID)
 		if inst, ok := a.termReadInstanceMeta(instID); ok && (inst.State == "idle" || inst.State == "frozen") {
 			_ = a.termWakeInstance(instID)

@@ -100,7 +100,7 @@ func TestTermDesktopRejectsHost(t *testing.T) {
 
 func TestTermInstanceLifecycleIsolationAndDesktop(t *testing.T) {
 	// Skip gracefully if the base Alpine rootfs isn't staged in ~/.argus-local-test yet.
-	seedBase := "/home/luke/.argus-local-test/desktop/linux/alpine"
+	seedBase := termTestSeed("desktop/linux/alpine")
 	if _, err := os.Stat(filepath.Join(seedBase, ".argus_ok")); err != nil {
 		t.Skip("alpine base rootfs not present in ~/.argus-local-test; skipping container test")
 	}
@@ -197,6 +197,17 @@ func TestTermInstanceLifecycleIsolationAndDesktop(t *testing.T) {
 		t.Fatalf("TermDesktopInput failed: %+v", frame2)
 	}
 	a.TermDesktopStop(inst.ID)
+}
+
+// termTestSeed points at a pre-staged rootfs under $ARGUS_TEST_SEED (default ~/.argus-local-test).
+// v0.23.1: was a hard-coded /home/luke path, so the container tests skipped on every other machine.
+func termTestSeed(rel string) string {
+	root := os.Getenv("ARGUS_TEST_SEED")
+	if root == "" {
+		h, _ := os.UserHomeDir()
+		root = filepath.Join(h, ".argus-local-test")
+	}
+	return filepath.Join(root, rel)
 }
 
 func termRunHostCp(src, dst string) error {
