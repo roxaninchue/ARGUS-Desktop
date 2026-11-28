@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,9 @@ func waitForPTYContains(t *testing.T, a *App, tabID, needle string, timeout time
 }
 
 func TestTermRealPTYHostCwdAndAutoCheckpointRollback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell commands; Windows is covered by TestTermWindowsConPTY")
+	}
 	home := t.TempDir()
 	t.Setenv("ARGUS_HOME", home)
 	work := t.TempDir()
