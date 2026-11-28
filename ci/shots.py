@@ -38,6 +38,19 @@ def guard(pg, errs):
             errs.append("square corners before " + pathlib.Path(str(kw.get("path", ""))).name + ": " + ", ".join(bad[:8]))
         return orig(*a, **kw)
     pg.screenshot = shot
+    # A step whose element is gone (the UI changed) records where it broke and the run goes on, so one
+    # missing button can't hide every later shot and check (ERRORS.txt then lists them all).
+    ev = pg.evaluate
+    def evaluate(js, *a, **kw):
+        try:
+            return ev(js, *a, **kw)
+        except Exception as e:
+            import inspect
+            fr = next((f for f in inspect.stack()[1:] if f.filename.endswith(".py") and "playwright" not in f.filename), None)
+            where = (pathlib.Path(fr.filename).name + ":" + str(fr.lineno)) if fr else "?"
+            errs.append(f"step failed at {where}: " + str(e).split("\n")[0][:200])
+            return None
+    pg.evaluate = evaluate
 with sync_playwright() as p:
     b = p.chromium.launch(**({"executable_path": __import__("os").environ["CHROME"]} if __import__("os").environ.get("CHROME") else {}))
     # SHOTS_THEMES=light runs one theme (a quicker local run); CI takes both.
@@ -56,8 +69,8 @@ with sync_playwright() as p:
             errs.append("the chats sidebar should be gone")
         if "Good afternoon, Luke." not in pg.evaluate("document.querySelector('.hgreet').textContent"):
             errs.append("Home greeting missing")
-        if pg.evaluate("[...document.querySelectorAll('#pill button')].map(b => b.textContent).join('|')") != "Home|Chat|Projects":
-            errs.append("tabs should be Home | Chat | Projects")
+        if pg.evaluate("[...document.querySelectorAll('#pill button')].map(b => b.textContent).join('|')") != "Chat|Life|Desk":
+            errs.append("tabs should be Chat | Life | Desk")
         pg.evaluate("document.querySelector('.hstack[data-key=\"s:finance\"] .hcard').click()"); pg.wait_for_timeout(300)
         pg.evaluate("document.querySelector('.hstack[data-key=\"s:finance\"]').scrollIntoView({block: 'center'})"); pg.wait_for_timeout(200)
         pg.screenshot(path=str(out / f"home-stack-{theme}.png"))
@@ -153,13 +166,13 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('#dcmpbtn').click(); compare=[]; drawStage(); DSTUDIO.setTab('chat')")
         pg.evaluate("show('work'); document.querySelector('#route').click()"); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"router-picker-{theme}.png"))
-        if pg.evaluate("document.querySelectorAll('.pop .brpick').length") < 7:
-            errs.append("ArgusRouter presets missing from the model popover")
-        pg.evaluate("[...document.querySelectorAll('.pop .opt')].find(o => /Google Gemini/.test(o.textContent)).click()"); pg.wait_for_timeout(400)
-        pg.evaluate("document.querySelector('.pop .models:not([style*=none])').scrollIntoView({block: 'center'})"); pg.wait_for_timeout(100)
+        # v0.24: the model button opens the Argus Mobile Model sheet (modelpicker.js): search, filters, Auto, and
+        # Custom providers & keys. It closes on X or Esc only, so the shots close it with ModelPicker.close().
+        if not pg.evaluate("!!document.querySelector('.mp-mbg .mp-auto') && !!document.querySelector('.mp-mbg .mp-custlink') && document.querySelectorAll('.mp-mbg .mp-fchip').length >= 4"):
+            errs.append("the model button should open the Model sheet with Auto, the filters and Custom providers")
         pg.screenshot(path=str(out / f"model-picker-{theme}.png"))
         # ArgusRouter: top-bar button, dashboard view (real dashboard page, stubbed /api), Settings card.
-        pg.evaluate("closePop(); show('router')"); pg.wait_for_timeout(1200)
+        pg.evaluate("ModelPicker.close(); closePop(); show('router')"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(out / f"router-home-{theme}.png"))
         if not pg.evaluate("!!document.querySelector('#routerBtn .brdot.green') && !!document.querySelector('.brview iframe.brframe')"):
             errs.append("ArgusRouter button or dashboard view missing")
@@ -783,7 +796,7 @@ with sync_playwright() as p:
             errs.append("blinking caret still drawn")
         pg.evaluate("StreamOrb.thaw(); fire('done', {seconds: 2})"); pg.wait_for_timeout(1700)
         if pg.evaluate("!!document.querySelector('.sdrop, .sshim')") or not pg.evaluate("(([...document.querySelectorAll('#log .msg.argus')].pop() || document).querySelector('.who argus-emblem') || {hasAttribute: () => false}).hasAttribute('dim')"):
-            errs.append("the drop should glide home and the pair rest dimmed beside the newest reply")
+            errs.append("the drop should glide home and the pair rest dimmed beside the newest reply: " + str(pg.evaluate("JSON.stringify({drop: !!document.querySelector('.sdrop, .sshim'), orb: StreamOrb.state(), busy: typeof busy !== 'undefined' && busy, sheet: !!document.querySelector('.mp-mbg'), em: ((([...document.querySelectorAll('#log .msg.argus')].pop() || document).querySelector('.who argus-emblem')) || {outerHTML: 'none'}).outerHTML.slice(0, 120)})")))
         if not pg.evaluate("window.__runDemo()"):
             errs.append("v0.23.1: no edge-particle canvas should exist while a run is active")
         pg.screenshot(path=str(out / f"agent-running-{theme}.png"))
@@ -856,9 +869,9 @@ with sync_playwright() as p:
             errs.append("Settings › Models: Argus Cloud should be chosen and ready")
         pg.evaluate(menu); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"models-picker-cloud-{theme}.png"))
-        if not pg.evaluate("!!document.querySelector('.pop .cmopt.sel') && document.querySelector('#routeText').textContent === 'Argus Cloud' && !document.querySelector('.pop .opt.sel:not(.cmopt)')"):
-            errs.append("model menu: Argus Cloud should be first and the only one ticked")
-        pg.evaluate("closePop(); window.__cmStatus = {ready: false, code: 403, line: \"You're on the Argus waiting list. You'll get access as soon as you're approved.\"}; " + go_models); pg.wait_for_timeout(900)
+        if not pg.evaluate("!!document.querySelector('.mp-mbg .mp-auto.on') && document.querySelectorAll('.mp-mbg .mp-tick.on').length === 1"):
+            errs.append("model sheet: Auto should be the only one ticked on Argus Cloud")
+        pg.evaluate("ModelPicker.close(); closePop(); window.__cmStatus = {ready: false, code: 403, line: \"You're on the Argus waiting list. You'll get access as soon as you're approved.\"}; " + go_models); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"models-waitlisted-{theme}.png"))
         if "waiting list" not in pg.evaluate("(document.querySelector('.cmstatus') || {}).textContent || ''"):
             errs.append("Settings › Models: the waiting-list line is missing")
