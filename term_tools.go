@@ -24,9 +24,9 @@ import (
 func init() {
 	tools.Register(
 		"terminal_env",
-		"Manage and run commands across Argus's terminal environments and isolated Linux distro instances (Alpine, Ubuntu, Debian, Fedora, Arch). Actions: list, install_distro, create_instance, delete_instance, run, idle, freeze, wake, select_workspace, checkpoint, rollback.",
+		"Manage and run commands across Argus's terminal environments and isolated Linux distro instances (Alpine, Ubuntu, Debian, Fedora, Arch). Actions: list, install_distro, create_instance, delete_instance, run, stop, idle, freeze, wake, select_workspace, checkpoint, rollback.",
 		[][3]string{
-			{"action", "string", "Action: list, install_distro, create_instance, delete_instance, run, idle, freeze, wake, select_workspace, checkpoint, rollback"},
+			{"action", "string", "Action: list, install_distro, create_instance, delete_instance, run, stop, idle, freeze, wake, select_workspace, checkpoint, rollback"},
 			{"distro", "string", "Distro id for install_distro / create_instance: alpine, ubuntu, debian, fedora, arch"},
 			{"instance_id", "string", "Instance id (or 'host' for select_workspace)"},
 			{"name", "string", "Optional friendly name when creating an instance"},
@@ -116,13 +116,17 @@ func init() {
 				}
 				return out
 
-			case "idle", "freeze", "wake", "running":
+			case "idle", "freeze", "frozen", "wake", "running", "stop", "stopped":
 				if instID == "" {
+					instID = a.activeWorkspace()
+				}
+				if instID == "" || instID == "host" {
 					return "Error: instance_id is required."
 				}
-				target := act
-				if act == "wake" {
-					target = "running"
+				// v0.23.1: "freeze" used to be passed through as-is and always failed ("Invalid state: freeze").
+				target := map[string]string{"wake": "running", "freeze": "frozen", "stop": "stopped"}[act]
+				if target == "" {
+					target = act
 				}
 				res := a.TermInstanceSetState(instID, target)
 				if !res.OK {
