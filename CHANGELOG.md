@@ -2,7 +2,7 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
-## Unreleased (look/mobile-colors: terminals and desktops, one target picker, faster, the Argus Mobile background)
+## v0.24.0 (terminals and desktops, one target picker, faster, the Argus Mobile background)
 - **One place to say where Argus works.** The message box has one target chip ("This Computer · folder" or "Alpine #1 · Running") with Terminal and Desktop buttons beside it. Its menu lists This Computer, every Linux instance with its status, RAM and Stop/Resume, and one-click new instances (Alpine, Ubuntu, Debian, Fedora, Arch). Clicking a terminal tab makes that place Argus's target too.
 - **Argus really works there.** With an instance chosen, commands and now the file tools (read, write, edit, list, search) act inside it: "/etc/os-release" is the instance's, and links inside it never reach your computer. Writing there doesn't ask, since it's Argus's sandbox.
 - **Terminals.** Output arrives in batches with no gaps or doubled lines when a view reattaches, several tabs per instance, a real Stop, and on Windows a real terminal (PowerShell or cmd in a ConPTY) instead of "interactive PTY requires unix".
