@@ -785,11 +785,9 @@ with sync_playwright() as p:
         if pg.evaluate("!!document.querySelector('.sdrop, .sshim')") or not pg.evaluate("(([...document.querySelectorAll('#log .msg.argus')].pop() || document).querySelector('.who argus-emblem') || {hasAttribute: () => false}).hasAttribute('dim')"):
             errs.append("the drop should glide home and the pair rest dimmed beside the newest reply")
         if not pg.evaluate("window.__runDemo()"):
-            errs.append("edge particles should be on while a run is active")
+            errs.append("v0.23.1: no edge-particle canvas should exist while a run is active")
         pg.screenshot(path=str(out / f"agent-running-{theme}.png"))
-        pg.evaluate("EdgeParticles.thaw(); fire('done', {seconds: 4})"); pg.wait_for_timeout(600)
-        if pg.evaluate("getComputedStyle(document.querySelector('#edge-particles')).display") != "none":
-            errs.append("edge particles should be gone when the run ends")
+        pg.evaluate("fire('done', {seconds: 4})"); pg.wait_for_timeout(600)
         # The indicator in the orb.
         pg.set_viewport_size({"width": 400, "height": 560})
         pg.evaluate("newChat().then(() => { fire('orb', true); fire('screen', {on: true, how: 'pixels'}); })"); pg.wait_for_timeout(700)

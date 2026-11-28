@@ -1,6 +1,6 @@
 // Motion tokens (Motion.kt): ArgusMotion.enabled is false when the OS asks for reduced motion or the user turned on
 // Settings › Reduce motion. ArgusMotion.sync() re-reads both (the Settings toggle calls it) and fires a
-// "argusmotion" event on window; every animation (emblems, stream drop + shimmer, edge particles, progress bars)
+// "argusmotion" event on window; every animation (emblems, stream drop + shimmer, progress bars)
 // listens for it. CSS animations follow the html.reduce-motion class.
 (() => {
   const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');

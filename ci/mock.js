@@ -456,8 +456,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     for (let i = 0; i < 3; i++) { fire("tool", { id: "rd" + i, name: "file_read", args: '{"path":"index.html"}' }); fire("tool_done", { id: "rd" + i, result: "ok" }); }
     fire("tool", { id: "rd9", name: "file_edit", args: '{"path":"styles.css"}' });
     await new Promise(r => setTimeout(r, 500));
-    EdgeParticles.frame(3);
-    return EdgeParticles.active;
+    return !document.getElementById("edge-particles"); // v0.23.1: no edge particles any more
   };
   // Self-knowledge (v0.12): "how do I connect my phone?" answered from about_argus, not with questions.
   window.__convAbout = { id: "c9", title: "Connect my phone", messages: [
