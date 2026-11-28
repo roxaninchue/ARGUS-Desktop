@@ -4,6 +4,9 @@
 const ArgusViews = (() => {
   const badge = sel => () => { const e = $(sel); return e ? e.textContent.trim() : ""; };
   const LIST = [
+    { id: "bots", name: "Bots", icon: "bot", desc: "Your bot team: custom SOULs, friendly orbs and dedicated chats", open: () => show("bots") },
+    { id: "files", name: "Files", icon: "folder", desc: "Inbuilt file manager: browse, preview, rename and attach", open: () => show("files") },
+    { id: "terminal", name: "Terminal", icon: "square-terminal", desc: "Real shell, downloadable Linux distros, checkpoints and rollback", open: () => show("terminal") },
     { id: "memory", name: "Memory", icon: "brain", desc: "What Argus remembers: graph and timeline", open: () => show("memory") },
     { id: "jobs", name: "Jobs", icon: "sliders", desc: "Background jobs and their logs", open: () => show("jobs"), badge: badge("#jobCount") },
     { id: "schedule", name: "Schedule", icon: "clock", desc: "Timed jobs and reminders", open: () => show("schedule") },
@@ -40,7 +43,13 @@ const ArgusViews = (() => {
     const v = find(id); if (v) v.open();
   });
 
-  COMMANDS.splice(1, 0, { name: "views", desc: "Every page: Memory, Jobs, Schedule, Accounts, Doctor, Settings…", sub: async () => items() });
+  COMMANDS.splice(1, 0,
+    { name: "views", desc: "Every page: Bots, Files, Memory, Jobs, Schedule, Accounts, Doctor, Settings…", sub: async () => items() },
+    { name: "bots", desc: "Open your bot team and dedicated bot chats", run: () => show("bots") },
+    { name: "team", desc: "Open your bot team (same as /bots)", run: () => show("bots") },
+    { name: "files", desc: "Open the inbuilt file manager", run: () => show("files") },
+    { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Linux distros", run: () => show("terminal") },
+    { name: "term", desc: "Open the terminal (same as /terminal)", run: () => show("terminal") });
   return { LIST, items, picker, label, find };
 })();
 window.ArgusViews = ArgusViews;

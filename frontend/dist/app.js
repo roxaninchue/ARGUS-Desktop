@@ -65,7 +65,7 @@ async function boot() {
   if (window.OneChat) await OneChat.boot(); // v0.19: one infinite chat + Home tab (onechat.js)
   else { show("work"); if (oneMind() && API().OpenMain) { const c = await API().OpenMain(); convId = "main"; if (c && c.messages && c.messages.length) loadConv(c); } }
   if (window.Onboard && Onboard.shouldOpen(S)) show("setup"); // first run, or still no model
-  setInterval(refreshJobCount, 4000);
+  setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
   // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
@@ -149,7 +149,7 @@ function setModel(label, sel) {
   $("#route").title = (S.selection && S.selection.auto ? "Auto (free routing)" : "Default: " + (window.PRIVACY ? PRIVACY.route(S.selection?.label || "") : (S.selection?.label || ""))) + " · click to switch";
 }
 
-$("#folder").onclick = async () => { const d = await API().PickFolder(); S.prefs.folder = d; setFolder(d); };
+$("#folder").onclick = async () => { const d = window.FileManager ? await FileManager.pickFolder({ title: "Open a project folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); filesCache = null; filesAt = 0; } };
 $("#route").onclick = e => { e.stopPropagation(); modelPopover($("#route")); };
 [["#newChat", () => newChat()], ["#newProject", () => newProject()]].forEach(([s, f]) => { const b = $(s); if (b) b.onclick = f; }); // v0.19: no sidebar
 $$(".nav").forEach(b => b.onclick = () => show(b.dataset.view));
@@ -186,11 +186,13 @@ async function clearContext() {
     col.append(h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">${BrandName.NAME} looks older things up from memory</span>`));
     scrollDown(true);
   }
+  if (window.Bubbles && Bubbles.clearQuote) Bubbles.clearQuote();
   $("#input").focus();
 }
 async function newChat() {
   if (oneMind()) return clearContext();
   leaveTurn();
+  if (window.Bubbles && Bubbles.clearQuote) Bubbles.clearQuote();
   await API().NewConversation(); convId = ""; attachments = []; ATT = []; drawAttach();
   hero(); show(tab === "design" ? "design" : "work"); refreshSide();
 }
@@ -200,7 +202,13 @@ document.addEventListener("click", e => {
   const a = e.target.closest("a[data-href]");
   if (a) { e.preventDefault(); API().OpenURL(a.dataset.href); }
   const c = e.target.closest(".copy");
-  if (c) { navigator.clipboard.writeText(c.closest(".code").querySelector("pre").textContent); c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy", 1200); }
+  if (c) {
+    navigator.clipboard.writeText(c.closest(".code").querySelector("pre").textContent);
+    const prev = c.innerHTML, prevTitle = c.title || "Copy code";
+    c.classList.add("copied"); c.title = "Copied"; c.innerHTML = Lucide.svg("check", "i sm");
+    clearTimeout(c._cpT);
+    c._cpT = setTimeout(() => { c.classList.remove("copied"); c.title = prevTitle; c.innerHTML = prev; }, 1200);
+  }
   const st = e.target.closest(".step .head");
   if (st) st.setAttribute("aria-expanded", st.parentElement.classList.toggle("open"));
   if (!e.target.closest("#menu") && !e.target.closest("#plus")) closeMenu();
@@ -421,9 +429,11 @@ function buildPane() {
   const p = h("div", "chatpane");
   p.innerHTML = `<div id="log"><div class="col"></div></div>
   <div id="composer"><div class="cwrap">
-    <div id="menu" class="menu" style="display:none"></div>
     <div class="inbox">
+      <div id="menu" class="menu" style="display:none"></div>
+      <div id="quote" class="quoterow"></div>
       <div id="attach" class="attach"></div>
+      <div id="visionwarn" class="visionwarn" style="display:none"></div>
       <div class="irow">
         ${composerLead()}
         <div class="ifield"><span class="phint" aria-hidden="true"></span><textarea id="input" rows="1" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Message ${BrandName.NAME}"></textarea></div>
@@ -431,7 +441,6 @@ function buildPane() {
         <button id="send" class="sendbtn" title="Send (Enter)" aria-label="Send">${icon("send", "i sm")}<span class="sr">Send</span></button>
       </div>
     </div>
-    <div id="visionwarn" class="visionwarn" style="display:none"></div>
     <div class="hintline"><span class="label weak" id="hint"></span></div>
   </div></div>`;
   const input = $("#input", p);
@@ -548,7 +557,14 @@ function userMsg(content, att) {
     m.append(h("div", "bubble", `<span class="label acc">${esc(act)}</span> ${esc(req)}`));
     if (tags.length) m.append(h("div", "chips", tags.map(t => `<span class="fchip">${esc(t.length > 40 ? "…" + t.slice(-40) : t)}</span>`).join("")));
   } else {
-    m.append(h("div", "bubble", esc(text)));
+    const pq = window.Bubbles && Bubbles.parseQuote ? Bubbles.parseQuote(text) : null;
+    if (pq) {
+      const qSvg = window.Lucide && Lucide.svg ? Lucide.svg("quote", "i xs") : "";
+      const b = h("div", "bubble has-quote", `<div class="uquote"><span class="uqbar" aria-hidden="true"></span><div class="uqbody"><span class="uqmeta">${qSvg}<span>${esc(BrandName.NAME)}</span></span><span class="uqtext">${esc(pq.quote)}</span></div></div>${pq.body ? `<div class="utext">${esc(pq.body)}</div>` : ""}`);
+      m.append(b);
+    } else {
+      m.append(h("div", "bubble", esc(text)));
+    }
     if (files.length) m.append(h("div", "chips", files.map(f => `<span class="fchip">@ ${esc(f)}</span>`).join("")));
     const ar = attachRow(att); if (ar) m.append(ar);
   }
@@ -587,6 +603,7 @@ const CARD_MAX = () => document.body.classList.contains("orb") ? 220 : 260;
 const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => fitCard(e.target.closest(".acard")))) : null;
 
 function renderAnswer(turn, final) {
+  if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
   const fu = MD.splitFollowups(turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
@@ -759,8 +776,10 @@ function submit() {
   if (!text && !ATT.length) return;
   if (!text) text = ATT.some(a => a.kind === "image") ? "Look at this." : "Take a look at this.";
   if (/^\/\S+$/.test(text)) { const c = matchCommands(text.slice(1))[0]; if (c) { input.value = ""; runCommand(c); return; } }
+  const q = window.Bubbles && Bubbles.takeQuote ? Bubbles.takeQuote() : null;
+  const payload = q && q.text ? `> ${q.text}\n\n${text}` : text;
   input.value = ""; grow();
-  sendText(text, attachments.slice(), takeAttach());
+  sendText(payload, attachments.slice(), takeAttach());
   attachments = []; drawAttach();
 }
 
@@ -934,12 +953,15 @@ function errorCard(target, e) {
 on("thinking", () => { if (current) thinking(true); });
 // Backend progress lines can carry raw commands ("Running: cat …"): only plain words reach the line.
 on("status", t => { const p = STEPS.plainStatus(window.PRIVACY ? PRIVACY.scrub(t) : t); if (current && p) thinking(true, p); });
+// v0.23.1: tokens arrive faster than the screen refreshes. Each one used to re-run MD.render over the whole reply,
+// replace its innerHTML and read #log's scroll metrics (a forced layout) — per token. Now text is appended at once
+// and the reply is rendered and scrolled at most once per animation frame; a final render cancels a pending one.
 on("delta", d => {
   if (!current) return;
   thinking(false);
   current.text += d;
-  renderAnswer(current, false);
-  scrollDown();
+  const turn = current;
+  if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
 });
 on("tool", t => {
   if (!current) return;
@@ -1102,29 +1124,62 @@ function setOrb(onOff) {
 on("orb", v => setOrb(v));
 
 // A sphere of square particle dots, slowly turning. Stops when its canvas leaves the page.
+// v0.23.1: it ran at full refresh rate with a getComputedStyle() (a style recalc) every frame, also off screen and
+// in a hidden window. Now ~30 fps, colours re-read only when the theme changes, and no frames while the canvas is
+// scrolled away (IntersectionObserver) or the window is hidden.
+let orbColors = null;
+new MutationObserver(() => { orbColors = null; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
 function particleOrb(cv, size) {
   const ctx = cv.getContext("2d"), dpr = cv.width / size, N = size > 60 ? 260 : 60;
+  if (!ctx) return;
   const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
   const t0 = performance.now();
-  const frame = now => {
-    if (!cv.isConnected && now - t0 > 1000) return;
-    const css = getComputedStyle(document.documentElement);
-    const acc = css.getPropertyValue("--accent").trim() || "#E6E6EA", ink = css.getPropertyValue("--ink").trim() || "#111110";
+  let raf = 0, last = 0, onScreen = true, dead = false;
+  const colors = () => {
+    if (!orbColors) {
+      const css = getComputedStyle(document.documentElement);
+      orbColors = { acc: css.getPropertyValue("--accent").trim() || "#E6E6EA", ink: css.getPropertyValue("--ink").trim() || "#111110" };
+    }
+    return orbColors;
+  };
+  const draw = now => {
+    const { acc, ink } = colors();
     const still = window.ArgusMotion && !window.ArgusMotion.enabled, el = still ? 0 : now - t0;   // reduced motion: one still frame
     const a = el / 4000, R = size * .38 * dpr, c = size / 2 * dpr, breathe = 1 + Math.sin(el / 900) * .03;
+    const ca = Math.cos(a), sa = Math.sin(a), c4 = Math.cos(.4), s4 = Math.sin(.4);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    pts.forEach(([x, y, z], i) => {
-      const xr = x * Math.cos(a) - z * Math.sin(a), zr = x * Math.sin(a) + z * Math.cos(a);
-      const yr = y * Math.cos(.4) - zr * Math.sin(.4), zz = y * Math.sin(.4) + zr * Math.cos(.4);
+    for (let i = 0; i < N; i++) {
+      const [x, y, z] = pts[i];
+      const xr = x * ca - z * sa, zr = x * sa + z * ca;
+      const yr = y * c4 - zr * s4, zz = y * s4 + zr * c4;
       const d = (zz + 1) / 2, s = Math.max(1, (size > 60 ? 2.6 : 1.6) * dpr * (.45 + d * .75));
       ctx.globalAlpha = .18 + d * .82;
       ctx.fillStyle = i % 7 === 0 ? ink : acc;
       ctx.fillRect(c + xr * R * breathe - s / 2, c + yr * R * breathe - s / 2, s, s);
-    });
+    }
     ctx.globalAlpha = 1;
-    if (still) setTimeout(() => requestAnimationFrame(frame), 500); else requestAnimationFrame(frame);
+    return still;
   };
-  requestAnimationFrame(frame);
+  const frame = now => {
+    raf = 0;
+    if (!cv.isConnected && now - t0 > 1000) { stop(); return; }
+    if (now - last >= 33) { last = now; if (draw(now)) return; }   // still: drawn once, wait for a motion/theme change
+    kick();
+  };
+  const kick = () => { if (!raf && !dead && onScreen && !document.hidden) raf = requestAnimationFrame(frame); };
+  const io = typeof IntersectionObserver === "function" ? new IntersectionObserver(es => {
+    onScreen = es.some(e => e.isIntersecting);
+    if (!cv.isConnected) setTimeout(() => { if (!cv.isConnected) stop(); }, 1500);   // removed from the page: let go
+    kick();
+  }) : null;
+  const onVis = () => kick();
+  const onMotion = () => { last = 0; kick(); };
+  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); }
+  if (io) io.observe(cv);
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("argusmotion", onMotion);
+  draw(t0);
+  kick();
 }
 
 // Windows runs frameless: our own minimise / maximise / close in the top bar.
@@ -1203,7 +1258,7 @@ let menu = { items: [], idx: 0, kind: "" };
 const menuOpen = () => $("#menu") && $("#menu").style.display !== "none";
 const matchCommands = q => PickFilter.rank(COMMANDS, q);
 const NOUN = { skills: "skill", model: "model", project: "project", theme: "theme", commands: "command", attach: "item" };
-function closeMenu() { const m = $("#menu"); if (m) m.style.display = "none"; menu.kind = ""; menu.all = null; menu.cmd = ""; const pl = $("#plus"); if (pl) pl.classList.remove("open"); }
+function closeMenu() { const m = $("#menu"); if (m) { m.style.display = "none"; const ib = m.closest(".inbox"); if (ib) ib.classList.remove("has-menu"); } menu.kind = ""; menu.all = null; menu.cmd = ""; const pl = $("#plus"); if (pl) pl.classList.remove("open"); }
 
 async function openMenu(kind, items, title, opts = {}) {
   if (kind === "root") items = COMMANDS.map(c => ({ ...c, slash: true }));
@@ -1229,21 +1284,66 @@ function drawMenu() {
   const m = $("#menu"); if (!m) return;
   if (!menu.items.length && !(menu.all && menu.q.trim())) { closeMenu(); return; }
   const filtering = menu.all && menu.q.trim();
-  const head = menu.title ? `<div class="mhead label"><span>${esc(menu.title)}</span>${filtering ? `<span class="mcount">${menu.items.length} of ${menu.all.length}</span>` : ""}</div>` : "";
+  const isFile = menu.kind === "file";
+  const head = menu.title ? `<div class="mhead label"><span>${esc(menu.title)}</span>${filtering ? `<span class="mcount">${menu.items.length} of ${menu.all.length}</span>` : (isFile && menu.items.length ? `<span class="mcount">${menu.items.length}</span>` : "")}</div>` : "";
   const noun = NOUN[String(menu.title || menu.cmd).toLowerCase()] || "item";
+  const rowHtml = (it, i) => {
+    if (isFile) {
+      const ic = it.glyph ? FileIcons.svg(it.glyph, "glyph") : FileIcons.svg(it.name, !!it.dir);
+      const lbl = it.isUp || it.action ? esc(it.label || it.name) : PickFilter.hl(it.label || it.name, it._pos);
+      const dirSuffix = it.dir && !it.isUp && !it.action && !it.isRoot && !String(it.label || "").endsWith("/") ? "/" : "";
+      const sub = it.parent ? `<span class="fpar">${esc(it.parent)}</span>` : "";
+      const att = it.dir && !it.isUp && !it.action && it.fullPath ? `<span class="fattach" role="button" tabindex="-1" data-att="${i}" title="Attach this folder">Attach</span>` : "";
+      const chev = it.dir && !it.action ? `<span class="fchev" aria-hidden="true">›</span>` : "";
+      const meta = it.meta ? `<span class="fmeta">${esc(it.meta)}</span>` : "";
+      return `<button class="mi fitem${it.dir ? " is-dir" : ""}${it.action ? " is-act" : ""} ${i === menu.idx ? "on" : ""}" data-i="${i}">${ic}<span class="fbody"><span class="mn">${lbl}${dirSuffix}</span>${sub}</span>${meta}${att}${chev}</button>`;
+    }
+    return `<button class="mi ${i === menu.idx ? "on" : ""}" data-i="${i}"><span class="mn">${it.icon ? cmIcon(it.icon) : ""}${it.slash ? "/" : ""}${PickFilter.hl(it.name, it._pos)}${it.sub ? " ›" : ""}</span><span class="md2">${PickFilter.hl(it.desc || "", it._dpos)}</span></button>`;
+  };
+  const foot = isFile ? "↑↓ move · Enter open folder / attach file · Esc close" : "↑↓ move · Enter pick · Esc close";
   m.innerHTML = head + (menu.items.length
-    ? menu.items.slice(0, 60).map((it, i) => `<button class="mi ${i === menu.idx ? "on" : ""}" data-i="${i}"><span class="mn">${it.icon ? cmIcon(it.icon) : ""}${it.slash ? "/" : ""}${PickFilter.hl(it.name, it._pos)}${it.sub ? " ›" : ""}</span><span class="md2">${PickFilter.hl(it.desc || "", it._dpos)}</span></button>`).join("") +
-      `<div class="mfoot label weak">↑↓ move · Enter pick · Esc close</div>`
+    ? menu.items.slice(0, 60).map(rowHtml).join("") + `<div class="mfoot label weak">${foot}</div>`
     : `<div class="mempty">No ${esc(noun)} matches '${esc(menu.q.trim())}'</div><div class="mfoot label weak">Backspace to widen · Esc close</div>`);
   m.style.display = "";
-  m.querySelectorAll(".mi").forEach(b => { b.onmouseenter = () => { menu.idx = +b.dataset.i; m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b)); }; b.onclick = () => pickMenu(+b.dataset.i); });
+  const ib = m.closest(".inbox"); if (ib) ib.classList.add("has-menu");
+  m.querySelectorAll(".mi").forEach(b => {
+    b.onmouseenter = () => { menu.idx = +b.dataset.i; m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b)); };
+    b.onclick = e => {
+      const att = e.target.closest(".fattach");
+      if (att) { e.stopPropagation(); attachFolderItem(menu.items[+att.dataset.att]); return; }
+      pickMenu(+b.dataset.i);
+    };
+  });
   const sel = m.querySelector(".mi.on"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+}
+
+async function attachFolderItem(it) {
+  if (!it || !it.fullPath) return;
+  const input = $("#input");
+  if (input) input.value = input.value.replace(/(^|\s)@[^\s]*$/, "$1");
+  closeMenu();
+  if (API().AttachPaths) {
+    const res = await API().AttachPaths([it.fullPath]);
+    if (res && res.length && typeof addAttach === "function") addAttach(res);
+    else if (typeof toastLine === "function") toastLine(`Couldn't find "${it.fullPath}" on disk.`);
+  }
+  if (input) { grow(); sendLabel(); input.focus(); }
 }
 
 async function pickMenu(i) {
   const it = menu.items[i]; if (!it) return;
   const input = $("#input");
   if (menu.kind === "file") {
+    if (it.action) { await it.action(); return; }
+    if (it.dir) {
+      const before = input.value.slice(0, input.selectionStart), after = input.value.slice(input.selectionStart);
+      const next = before.replace(/(^|\s)@[^\s]*$/, `$1@${it.drill || ""}`);
+      input.value = next + after;
+      input.selectionStart = input.selectionEnd = next.length;
+      input.focus();
+      onType();
+      return;
+    }
     input.value = input.value.replace(/(^|\s)@[^\s]*$/, "$1");
     if (!attachments.includes(it.name)) attachments.push(it.name);
     drawAttach(); closeMenu(); input.focus(); return;
@@ -1257,8 +1357,9 @@ async function pickMenu(i) {
   if ((view === "work" || view === "design") && $("#input")) $("#input").focus();
 }
 
-let filesCache = null, filesAt = 0;
+let filesCache = null, filesAt = 0, typeSeq = 0;
 async function onType() {
+  const seq = ++typeSeq;
   const input = $("#input"), v = input.value.slice(0, input.selectionStart);
   if (/^\/\S*$/.test(v) && input.value === v) { openMenu("cmd", matchCommands(v.slice(1)).map(c => ({ ...c, slash: true }))); return; }
   // "/skills sli", "/model gpt", "/theme d": open that command's picker, narrowed.
@@ -1267,6 +1368,7 @@ async function onType() {
   if (pc) {
     if (menu.all && menu.cmd === pc.name) { filterMenu(pre[2]); return; }
     const items = await pc.sub();
+    if (seq !== typeSeq) return;
     const now = input.value.match(/^\/(\S+) (.*)$/s);
     if (!now || now[1].toLowerCase() !== pc.name) { onType(); return; }
     openMenu("sub", items, pc.name, { base: `/${now[1]} `, cmd: pc.name, q: now[2] });
@@ -1277,10 +1379,49 @@ async function onType() {
   const at = v.match(/(?:^|\s)@([^\s]*)$/);
   if (at) {
     if (!filesCache || Date.now() - filesAt > 15000) { filesCache = await API().Files() || []; filesAt = Date.now(); }
-    const hits = PickFilter.rank(filesCache.map(f => ({ name: f, base: base(f) })), at[1], { desc: () => "" })
-      .map(f => ({ ...f, prio: PickFilter.matchName(f.base, at[1].toLowerCase()) })).sort((a, b) => ((a.prio ? a.prio.tier : 9) - (b.prio ? b.prio.tier : 9))).slice(0, 30);
-    openMenu("file", hits.map(f => ({ name: f.name, desc: "", _pos: f._pos })), "Attach a file");
-    if (!hits.length) { $("#menu").innerHTML = `<div class="mhead label">Attach a file</div><div class="mempty">No file matches '${esc(at[1])}' in this folder</div>`; $("#menu").style.display = ""; }
+    if (seq !== typeSeq) return;
+    const curVal = input.value.slice(0, input.selectionStart);
+    const curAt = curVal.match(/(?:^|\s)@([^\s]*)$/);
+    if (!curAt) return;
+    const q = curAt[1];
+    const root = (S && S.prefs && S.prefs.folder) || (S && S.info && S.info.home) || "";
+    const home = (S && S.info && S.info.home) || "";
+    const disc = window.FileIcons
+      ? FileIcons.discover(filesCache, q, { root, home, rank: PickFilter.rank, matchName: PickFilter.matchName, projects: (S && S.projects) || [] })
+      : { items: PickFilter.rank(filesCache.map(f => ({ name: f, base: base(f) })), q, { desc: () => "" }).slice(0, 30).map(f => ({ name: f.name, label: f.base, parent: "", dir: false, _pos: f._pos })), externalPath: "", dirContext: "" };
+    const items = disc.items.slice();
+    // External path or no local hits: offer direct path attach + native folder discovery!
+    if (disc.externalPath || !items.length) {
+      if (disc.externalPath) {
+        const target = disc.externalPath;
+        items.push({
+          name: target, label: `Attach “${target}”`, parent: "File or folder on this PC", dir: true, glyph: "folder",
+          fullPath: target, meta: "Direct path", action: () => attachFolderItem({ fullPath: target }),
+        });
+      }
+      items.push({
+        name: "__browse_folder__", label: "Browse for a folder…", parent: "Pick any folder on this PC to attach", dir: true, glyph: "browse",
+        meta: "Folder", action: async () => {
+          input.value = input.value.replace(/(^|\s)@[^\s]*$/, "$1");
+          closeMenu();
+          const res = window.FileManager ? await FileManager.pickAttach("folder") : (API().AttachPick ? await API().AttachPick("folder") : []);
+          if (res && res.length && typeof addAttach === "function") addAttach(res);
+          grow(); sendLabel(); input.focus();
+        },
+      });
+      items.push({
+        name: "__change_folder__", label: "Switch working folder…", parent: root ? `Currently ${disc.rootLabel || root}` : "Choose a folder to browse with @", dir: true, glyph: "browse",
+        meta: "Workspace", action: async () => {
+          input.value = input.value.replace(/(^|\s)@[^\s]*$/, "$1");
+          closeMenu();
+          const d = window.FileManager ? await FileManager.pickFolder({ title: "Switch working folder" }) : (API().PickFolder ? await API().PickFolder() : "");
+          if (d) { S.prefs.folder = d; setFolder(d); filesCache = null; filesAt = 0; }
+          input.focus();
+        },
+      });
+    }
+    const title = disc.dirContext ? `Attach · ${disc.dirContext}` : "Attach a file or folder";
+    openMenu("file", items, title);
     return;
   }
   if (menu.kind === "cmd" || menu.kind === "file" || menu.all) closeMenu();
@@ -1298,8 +1439,15 @@ function onKey(e) {
   if (menuOpen() && menu.all && !menu.items.length && (e.key === "Enter" || e.key === "Tab")) {
     if (menu.cmd && e.key === "Enter" && !e.shiftKey) closeMenu(); else { e.preventDefault(); return; }
   }
-  if (e.key === "Escape") { closeMenu(); return; }
-  if (e.key === "Backspace" && !e.target.value && popAttach()) return;
+  if (e.key === "Escape") {
+    if (menuOpen()) closeMenu();
+    else if (window.Bubbles && Bubbles.hasQuote && Bubbles.hasQuote()) Bubbles.clearQuote();
+    return;
+  }
+  if (e.key === "Backspace" && !e.target.value) {
+    if (popAttach()) return;
+    if (window.Bubbles && Bubbles.hasQuote && Bubbles.hasQuote()) { Bubbles.clearQuote(); return; }
+  }
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
 }
 
@@ -1328,7 +1476,7 @@ async function switchProject(id) {
 
 // ---------- projects ----------
 async function newProject() {
-  const folder = await API().ChooseFolder();
+  const folder = window.FileManager ? await FileManager.pickFolder({ title: "Choose project folder", setWorking: false }) : await API().ChooseFolder();
   if (folder) show("newproject", folder);
 }
 
@@ -1392,7 +1540,8 @@ async function projectView(el, id) {
   const g4 = group("Recently changed files", "Click a file to attach it to a new message.");
   const fr = h("div", "rows");
   (d.recent || []).forEach((f, i) => {
-    const r = h("div", "r click", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t mono small">${esc(f.path)}</div></div><span class="label weak">${esc(f.when)}</span>`);
+    const ic = window.FileIcons ? FileIcons.svg(f.path, false) : `<span class="n">${pad(i + 1)}</span>`;
+    const r = h("div", "r click", `${ic}<div class="main"><div class="t mono small">${esc(f.path)}</div></div><span class="label weak">${esc(f.when)}</span>`);
     r.onclick = () => { attachments = [f.path]; drawAttach(); show("work"); };
     fr.append(r);
   });
@@ -2160,9 +2309,9 @@ async function setAppearance(col, redraw) {
     else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
-  // Mobile's Appearance: the theme as a segmented control, Reduced motion as a row in its own card.
+  // Mobile's Appearance: the theme as a segmented control, Size card, and Reduced motion as a row in its own card.
   const g2 = group("Motion"); const bx = h("div", "box pad formgrid"); bx.append(motion); g2.append(bx);
-  col.append(g, g2);
+  col.append(g, ...(window.ArgusScale ? [ArgusScale.renderGroup(redraw)] : []), g2);
 }
 
 async function setMemory(col) {

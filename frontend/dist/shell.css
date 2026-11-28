@@ -38,7 +38,6 @@ body.shell .work.live, body.shell .work.done { border: 1px solid var(--hair2); b
 body.shell #mic:not(.on):not(.rec), body.shell #modes { display: none; }
 .modechip { font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--hair2); padding: 2px 7px; margin-left: 6px; white-space: nowrap; }
 .modechip.pilot { color: var(--accent); border-color: var(--accent); }
-.keyshelp { font: 600 12px var(--mono); color: var(--sub); margin-right: 6px; }
 body.shell .hintline { visibility: hidden; height: 0; overflow: hidden; }
 body.shell .hintline.flash { visibility: visible; height: auto; }
 

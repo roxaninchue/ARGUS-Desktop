@@ -25,14 +25,13 @@ const fmtSize = n => !n ? "" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" :
 
 // ---------- markup ----------
 // v0.17.1 pill composer (mobile v0.24.1): a thin + on the left, the field, then the quiet extras
-// (recording line, mode chip, the ? shortcuts) and the mic, with the round Send / Stop at the end.
+// (recording line, mode chip) and the mic, with the round Send / Stop at the end.
 function composerLead() {
   return `<button id="plus" class="plusbtn" title="Attach images, files or a folder · commands" aria-label="Attach and tools">${icon("plus", "i sm")}</button>`;
 }
 function composerTail() {
   return `<span id="recline" class="recline" style="display:none"><span class="rdot"></span><span class="rtime label ink">0:00</span><button class="btn ghost xs rcancel" title="Discard">${icon("x", "i sm")}</button></span>
     <span id="modeChip" class="modechip label" title="Not the default mode · Ctrl+Tab / Shift+Tab" style="display:none"></span>
-    <button id="keysHelp" class="plusbtn keyshelp" title="">?</button>
     <div id="modes" class="modes">
       <div class="mseg" id="mWork" title="Work mode · Ctrl+Tab"><button data-m="plan">Plan</button><button data-m="build">Build</button></div>
       <div class="mseg" id="mAppr" title="Approval mode · Shift+Tab"><button data-a="auto">Auto</button><button data-a="autopilot">Autopilot</button></div>
@@ -191,8 +190,6 @@ addEventListener("keydown", e => { if (!e.defaultPrevented) modeKeys(e); }, true
 function hintText(p = pane) {
   const el = p && $("#hint", p); if (!el) return;
   if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Autopilot is working…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
-  const kh = p && $("#keysHelp", p);
-  if (kh) kh.title = `/ commands · @ files · + attach · Shift+Enter new line · Ctrl+K search · Ctrl+Tab ${MODES.work_mode === "plan" ? "Plan" : "Build"} · Shift+Tab ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"} · Ctrl+Shift+M voice`;
   el.closest(".hintline") && el.closest(".hintline").classList.remove("flash");
   el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"}</span>`;
 }
@@ -211,7 +208,7 @@ function addAttach(list) {
   const i = $("#input"); if (i) i.focus();
 }
 async function attachPaths(paths) { if (paths && paths.length) addAttach(await API().AttachPaths(paths)); }
-async function pick(kind) { addAttach(await API().AttachPick(kind)); }
+async function pick(kind) { addAttach(window.FileManager ? await FileManager.pickAttach(kind) : await API().AttachPick(kind)); }
 
 async function onPaste(e) {
   const items = [...((e.clipboardData && e.clipboardData.items) || [])].filter(it => it.kind === "file" && /^image\//.test(it.type));
@@ -227,7 +224,8 @@ async function onPaste(e) {
 
 function attachChip(a, onRemove) {
   const meta = a.kind === "folder" ? `${a.count || 0} item${a.count === 1 ? "" : "s"}` : fmtSize(a.size);
-  const vis = a.thumb ? `<img src="${a.thumb}" alt="">` : `<span class="ak">${cmIcon(a.kind === "image" ? "image" : a.kind === "folder" ? "folder" : "file")}</span>`;
+  const vis = a.thumb ? `<img src="${a.thumb}" alt="">`
+    : `<span class="ak">${window.FileIcons ? FileIcons.svg(a.name || a.path, a.kind === "folder") : cmIcon(a.kind === "image" ? "image" : a.kind === "folder" ? "folder" : "file")}</span>`;
   const c = h("span", "achip k-" + a.kind, `${vis}<span class="an" title="${esc(a.path)}">${esc(a.name || base(a.path))}</span>${meta ? `<span class="am">${esc(meta)}</span>` : ""}`);
   if (onRemove) { const x = h("button", "ax", icon("x", "i sm")); x.title = "Remove"; x.onclick = onRemove; c.append(x); }
   if (window.CSVKit) CSVKit.decorate(c, a); // W2: a CSV chip gets a "Table" button (local clean + chart + report)
@@ -237,7 +235,12 @@ function attachChip(a, onRemove) {
 function drawAttach() {
   const a = $("#attach", pane); if (!a) return;
   a.innerHTML = "";
-  attachments.forEach((f, i) => { const c = h("span", "fchip", `@ ${esc(f)} <button title="Remove">×</button>`); $("button", c).onclick = () => { attachments.splice(i, 1); drawAttach(); }; a.append(c); });
+  attachments.forEach((f, i) => {
+    const ic = window.FileIcons ? FileIcons.svg(f, false) : "@";
+    const c = h("span", "fchip", `${ic}<span class="fn" title="${esc(f)}">${esc(f)}</span><button type="button" class="fx" title="Remove" aria-label="Remove">×</button>`);
+    $("button", c).onclick = () => { attachments.splice(i, 1); drawAttach(); };
+    a.append(c);
+  });
   ATT.forEach((x, i) => a.append(attachChip(x, () => { ATT.splice(i, 1); drawAttach(); })));
   if (typeof sendLabel === "function") sendLabel();
   const warn = $("#visionwarn", pane);
@@ -328,9 +331,10 @@ function voiceCard(st) {
     };
   }
   const no = $(".no", box); if (no) no.onclick = () => closeVoice();
-  $(".cwrap", pane).prepend(box);
+  const host = $(".inbox", pane) || $(".cwrap", pane);
+  if (host) { host.prepend(box); host.classList.add("has-vcard"); }
 }
-function closeVoice() { const v = $("#vcard"); if (v) v.remove(); }
+function closeVoice() { const v = $("#vcard"); if (v) { const host = v.closest(".inbox"); v.remove(); if (host) host.classList.remove("has-vcard"); } }
 
 on("stt_progress", p => {
   const box = $("#vcard"); if (!box) return;

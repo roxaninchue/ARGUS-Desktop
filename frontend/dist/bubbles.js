@@ -36,16 +36,118 @@ const Bubbles = (() => {
   }
 
   const sideOf = el => !el.classList || !el.classList.contains("msg") ? null : el.classList.contains("user") ? "me" : el.classList.contains("argus") ? "argus" : null;
-  const textOf = el => el.__turn ? MD.splitFollowups(el.__turn.text || "", true).text : (el.querySelector(".bubble") || el).innerText || (el.querySelector(".bubble") || el).textContent || "";
+  const textOf = el => {
+    if (el.__turn) return MD.splitFollowups(el.__turn.text || "", true).text;
+    const ut = el.querySelector(".bubble .utext");
+    if (ut) return ut.innerText || ut.textContent || "";
+    return (el.querySelector(".bubble") || el).innerText || (el.querySelector(".bubble") || el).textContent || "";
+  };
 
-  function quote(text) {
-    const i = document.querySelector("#input"); if (!i) return;
-    const q = String(text || "").replace(/\s+/g, " ").trim();
-    const short = q.length > 160 ? q.slice(0, 159) + "…" : q;
-    i.value = "> " + short + "\n\n" + i.value.replace(/^> .*\n\n/, "");
-    i.focus(); i.setSelectionRange(i.value.length, i.value.length);
-    i.dispatchEvent(new Event("input"));
+  function cleanQuote(raw) {
+    let s = String(raw || "");
+    s = s.replace(/```[\w-]*\n?/g, " ").replace(/```/g, " ");
+    s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+    s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    s = s.replace(/`([^`]+)`/g, "$1");
+    s = s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1");
+    s = s.replace(/(^|[^\w])\*([^*\n]+)\*(?=[^\w]|$)/g, "$1$2");
+    s = s.replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, "$1$2");
+    s = s.replace(/~~([^~]+)~~/g, "$1");
+    s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+    s = s.replace(/^\s*>\s?/gm, "");
+    s = s.replace(/^\s*[-*•]\s+/gm, "");
+    return s.replace(/\s+/g, " ").trim();
   }
+
+  function trimQuote(s, max = 240) {
+    if (s.length <= max) return s;
+    const cut = s.slice(0, max - 1);
+    const sp = cut.lastIndexOf(" ");
+    return (sp > max * 0.65 ? cut.slice(0, sp) : cut).trimEnd() + "…";
+  }
+
+  function parseQuote(content) {
+    const s = String(content || "");
+    const m = /^((?:>[ \t]?[^\n]*(?:\n|$))+)/.exec(s);
+    if (!m) return null;
+    const q = cleanQuote(m[1].replace(/^>[ \t]?/gm, ""));
+    if (!q) return null;
+    const body = s.slice(m[0].length).replace(/^\n+/, "");
+    return { quote: q, body };
+  }
+
+  let activeQuote = null;
+  function quoteEl() {
+    const ib = document.querySelector("#composer .inbox");
+    if (!ib) return null;
+    let q = ib.querySelector("#quote");
+    if (!q) {
+      q = document.createElement("div");
+      q.id = "quote"; q.className = "quoterow";
+      const att = ib.querySelector("#attach") || ib.querySelector(".irow");
+      if (att) ib.insertBefore(q, att); else ib.prepend(q);
+    }
+    return q;
+  }
+
+  function drawQuote() {
+    const q = quoteEl();
+    if (!q) return;
+    const ib = q.closest(".inbox");
+    if (!activeQuote || !activeQuote.text) {
+      q.classList.remove("show");
+      q.innerHTML = "";
+      if (ib) ib.classList.remove("has-quote");
+      return;
+    }
+    const who = activeQuote.who || (window.BrandName ? BrandName.NAME : "Argus");
+    q.innerHTML = `<span class="qbar" aria-hidden="true"></span>`
+      + `<button type="button" class="qbody" title="Jump to quoted message">`
+      + `<span class="qmeta">${actSvg("quote")}<span class="qwho">Replying to ${who}</span></span>`
+      + `<span class="qtext"></span>`
+      + `</button>`
+      + `<button type="button" class="qx" title="Remove quote (Esc)" aria-label="Remove quote">${actSvg("x")}</button>`;
+    q.querySelector(".qtext").textContent = activeQuote.text;
+    q.querySelector(".qbody").onclick = () => {
+      const target = activeQuote && activeQuote.el;
+      if (!target || !target.isConnected) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.remove("msg-flash");
+      void target.offsetWidth;
+      target.classList.add("msg-flash");
+      clearTimeout(target._flT);
+      target._flT = setTimeout(() => target.classList.remove("msg-flash"), 1250);
+    };
+    q.querySelector(".qx").onclick = () => {
+      clearQuote();
+      const i = document.querySelector("#input");
+      if (i) i.focus();
+    };
+    q.classList.add("show");
+    if (ib) ib.classList.add("has-quote");
+  }
+
+  function quote(text, sourceEl) {
+    const cleaned = trimQuote(cleanQuote(text));
+    if (!cleaned) return;
+    const who = sourceEl && sideOf(sourceEl) === "me" ? "you" : (window.BrandName ? BrandName.NAME : "Argus");
+    activeQuote = { text: cleaned, who, el: sourceEl || null };
+    drawQuote();
+    const i = document.querySelector("#input");
+    if (i) {
+      i.focus();
+      i.setSelectionRange(i.value.length, i.value.length);
+      i.dispatchEvent(new Event("input"));
+    }
+  }
+
+  function clearQuote() { activeQuote = null; drawQuote(); }
+  function getQuote() { return activeQuote ? { ...activeQuote } : null; }
+  function hasQuote() { return !!(activeQuote && activeQuote.text); }
+  function takeQuote() { const q = getQuote(); clearQuote(); return q; }
+
+  const actSvg = name => (window.Lucide && Lucide.svg ? Lucide.svg(name, "i sm") : "");
+  const ACT_ICON = { copy: "copy", quote: "quote", retry: "rotate-ccw" };
 
   function gmFor(el, side, isLastArgus) {
     const gm = document.createElement("span"); gm.className = "gm";
@@ -54,8 +156,8 @@ const Bubbles = (() => {
     if (t) parts.push(`<span class="gt">${t}</span>`);
     const acts = [["copy", "Copy"]];
     if (side === "argus") { acts.push(["quote", "Quote"]); if (isLastArgus) acts.push(["retry", "Retry"]); }
-    acts.forEach(([k, l]) => parts.push(`<button class="ga" data-a="${k}" title="${l}">${l}</button>`));
-    gm.innerHTML = parts.join('<span class="gd"></span>');
+    acts.forEach(([k, l]) => parts.push(`<button type="button" class="ga" data-a="${k}" title="${l}" aria-label="${l}">${actSvg(ACT_ICON[k])}</button>`));
+    gm.innerHTML = parts.join("");
     gm.dataset.key = t + "|" + acts.map(a => a[0]).join(",");
     return gm;
   }
@@ -134,20 +236,44 @@ const Bubbles = (() => {
     const col = log.querySelector(".col"); watch(col);
   }
 
+  // Keep any text selection inside a message intact when clicking its Quote icon.
+  document.addEventListener("mousedown", e => {
+    const a = e.target.closest && e.target.closest('.gm .ga[data-a="quote"]');
+    if (a) e.preventDefault();
+  });
+
   // Thread actions and the picture deck, by delegation.
   document.addEventListener("click", e => {
     const a = e.target.closest && e.target.closest(".gm .ga");
     if (a) {
       const el = a.closest(".msg"), k = a.dataset.a;
-      if (k === "copy") { try { navigator.clipboard.writeText(textOf(el)); } catch (x) {} a.textContent = "Copied"; setTimeout(() => a.textContent = "Copy", 1200); }
-      if (k === "quote") quote(textOf(el));
+      if (k === "copy") {
+        try { navigator.clipboard.writeText(textOf(el)); } catch (x) {}
+        a.classList.add("copied"); a.title = "Copied"; a.innerHTML = actSvg("check");
+        clearTimeout(a._cpT);
+        a._cpT = setTimeout(() => { a.classList.remove("copied"); a.title = "Copy"; a.innerHTML = actSvg("copy"); }, 1200);
+      }
+      if (k === "quote") {
+        let picked = "";
+        try {
+          const sel = window.getSelection && window.getSelection();
+          if (sel && !sel.isCollapsed && el.contains(sel.anchorNode)) picked = sel.toString().trim();
+        } catch (x) {}
+        quote(picked || textOf(el), el);
+      }
       if (k === "retry" && typeof retry === "function") retry();
       return;
     }
     const nav = e.target.closest && e.target.closest(".deck .dnav");
     if (nav) deckMove(nav.closest(".deck"), nav.classList.contains("next") ? 1 : -1);
     const src = e.target.closest && e.target.closest(".code.diagram .dsrc");
-    if (src) { const c = src.closest(".code"); src.textContent = c.classList.toggle("src") ? "Picture" : "Source"; }
+    if (src) {
+      const c = src.closest(".code");
+      const showSrc = c.classList.toggle("src");
+      src.title = showSrc ? "Show diagram" : "Show source";
+      src.setAttribute("aria-label", src.title);
+      src.innerHTML = actSvg(showSrc ? "image" : "code");
+    }
   });
 
   function deckMove(deck, step) {
@@ -158,6 +284,6 @@ const Bubbles = (() => {
     const cnt = deck.querySelector(".dcount"); if (cnt) cnt.textContent = (i + 1) + " / " + n;
   }
 
-  return { positions, time, regroup, watch, attach, followups, deckMove, GAP_MS };
+  return { positions, time, regroup, watch, attach, followups, deckMove, quote, clearQuote, getQuote, hasQuote, takeQuote, parseQuote, cleanQuote, GAP_MS };
 })();
 window.Bubbles = Bubbles;

@@ -1,0 +1,132 @@
+/* Text & Interface Size scaling (scale.css). Loaded last so --ts cleanly scales typography across every screen.
+   Zero border-radius: 0 rules (ci/nosquare.test.js safe); zero layout distortion of 100vh or fixed canvases. */
+
+:root { --ts: 1; }
+
+/* Base & common text */
+body { font-size: calc(14px * var(--ts)); }
+.small { font-size: calc(12.5px * var(--ts)); }
+.label { font-size: calc(11px * var(--ts)); }
+.btn { font-size: calc(13px * var(--ts)); }
+.btn.sm { font-size: calc(12.5px * var(--ts)); }
+.btn.xs { font-size: calc(12px * var(--ts)); }
+.field { font-size: calc(13px * var(--ts)); }
+.field.mono { font-size: calc(12.5px * var(--ts)); }
+.chip { font-size: calc(12.5px * var(--ts)); }
+.pill { font-size: calc(11px * var(--ts)); }
+
+/* Top bar */
+#top .brand .bname { font-size: calc(13px * var(--ts)); }
+.tabs button { font-size: calc(13.5px * var(--ts)); }
+
+/* Chat messages, markdown, code blocks & work steps */
+.msg.user .bubble, body.shell .msg.user .bubble { font-size: calc(15px * var(--ts)); }
+.msg.argus > .md:not(:empty), .msg.argus.g-first > .md:not(:empty), .msg.argus.g-mid > .md:not(:empty), .msg.argus.g-last > .md:not(:empty) {
+  font-size: calc(15px * var(--ts));
+}
+.msg.argus .md h1 { font-size: calc(20px * var(--ts)); }
+.msg.argus .md h2 { font-size: calc(17px * var(--ts)); }
+.msg.argus .md h3 { font-size: calc(15.5px * var(--ts)); }
+.msg.argus .md pre, .msg.argus .md .code pre { font-size: calc(12.5px * var(--ts)); }
+.msg.argus .md code { font-size: calc(13px * var(--ts)); }
+.msg.argus .work, body.shell .work.live, body.shell .work.done, .msg.argus .work.live, .msg.argus .work.done,
+.msg.argus .work .wmeta, .msg.argus .step .head { font-size: calc(14px * var(--ts)); }
+.msg.argus .step .body pre { font-size: calc(12.5px * var(--ts)); }
+.fup { font-size: calc(13px * var(--ts)); }
+
+/* Composer, menus, topic strip & changes strip */
+#input, .phint { font-size: calc(15.5px * var(--ts)); }
+.inbox > .menu .mi .mn, .inbox > .menu .mi .md2 { font-size: calc(12.5px * var(--ts)); }
+.inbox > .menu .mi.fitem .mn { font-size: calc(13px * var(--ts)); }
+.inbox > .menu .mi.fitem .fpar { font-size: calc(11.5px * var(--ts)); }
+.topicchip { font-size: calc(12px * var(--ts)); }
+.chg-summary { font-size: calc(12.5px * var(--ts)); }
+.inbox > .quoterow .qmeta, .msg.user .uqmeta { font-size: calc(11px * var(--ts)); }
+.inbox > .quoterow .qtext { font-size: calc(13px * var(--ts)); }
+.msg.user .uqtext { font-size: calc(12.5px * var(--ts)); }
+.fchip { font-size: calc(12px * var(--ts)); }
+
+/* Home & Calendar */
+.hgreet, .hhero .hgreet { font-size: calc(32px * var(--ts)); }
+.hask.hbig .hinput { font-size: calc(15.5px * var(--ts)); }
+.hstarter .t { font-size: calc(14px * var(--ts)); }
+.hrecrow .t { font-size: calc(14px * var(--ts)); }
+.hrecrow .d, .hrecrow .w { font-size: calc(12px * var(--ts)); }
+.hcalday { font-size: calc(64px * var(--ts)); }
+.hcalmy { font-size: calc(14px * var(--ts)); }
+.hcalgrid .d { font-size: calc(13px * var(--ts)); }
+.htitle { font-size: calc(14.5px * var(--ts)); }
+.hval { font-size: calc(20px * var(--ts)); }
+.hval.big { font-size: calc(30px * var(--ts)); }
+
+/* Pages, Projects & Settings */
+.page h1, .spage h1 { font-size: calc(24px * var(--ts)); }
+.rows .r .main .t { font-size: calc(14px * var(--ts)); }
+.rows .r.prow .main .t { font-size: calc(15px * var(--ts)); }
+.rows .r .main .s { font-size: calc(12.5px * var(--ts)); }
+.snav .srow { font-size: calc(13.5px * var(--ts)); }
+.snav .srow .sval { font-size: calc(12.5px * var(--ts)); }
+.toggle .tt { font-size: calc(13.5px * var(--ts)); }
+.toggle .td { font-size: calc(12.5px * var(--ts)); }
+
+/* File Manager & Diff Review */
+.fm-place, .fm-row .fn { font-size: calc(13px * var(--ts)); }
+.fm-crumb { font-size: calc(12.5px * var(--ts)); }
+.fm-row .fsize, .fm-row .ftype, .fm-row .fmod { font-size: calc(12px * var(--ts)); }
+.fm-ptext pre, .diff-lines { font-size: calc(12px * var(--ts)); }
+.diff-name { font-size: calc(12.5px * var(--ts)); }
+
+/* Bots / Team */
+.bots-tname { font-size: calc(28px * var(--ts)); }
+.bots-tsub, .br-prev { font-size: calc(13px * var(--ts)); }
+.btc-title { font-size: calc(16px * var(--ts)); }
+.br-name, .bot-tname, .bot-tinput { font-size: calc(14.5px * var(--ts)); }
+
+/* Model Picker */
+.mp-chip, .mp-fchip, .mp-rname { font-size: calc(12.5px * var(--ts)); }
+.mp-rtitle, .mp-auto-txt b { font-size: calc(14px * var(--ts)); }
+
+/* ---------------- Compact spacing mode (:root[data-compact="1"]) ---------------- */
+:root[data-compact="1"] .msg { margin-bottom: 16px; }
+:root[data-compact="1"] .msg.user .bubble, :root[data-compact="1"] body.shell .msg.user .bubble { padding: 7px 12px; }
+:root[data-compact="1"] #log { padding: 18px 0 10px; }
+:root[data-compact="1"] #composer { padding: 6px 24px 12px; }
+:root[data-compact="1"] .irow { padding: 5px; }
+:root[data-compact="1"] .irow .plusbtn, :root[data-compact="1"] .irow #mic, :root[data-compact="1"] .irow .sendbtn, :root[data-compact="1"] .sendbtn { width: 36px; height: 36px; }
+:root[data-compact="1"] #input { min-height: 36px; padding: 7px 4px; }
+:root[data-compact="1"] .phint { top: 7px; }
+:root[data-compact="1"] #top { height: 48px; }
+:root[data-compact="1"] .hstarter { padding: 10px 12px; }
+:root[data-compact="1"] .hrecrow { height: 38px; }
+:root[data-compact="1"] .hcal { padding: 12px 14px 10px; }
+:root[data-compact="1"] .hcalgrid .d { width: 28px; height: 28px; }
+:root[data-compact="1"] .rows .r.prow { min-height: 50px; padding: 7px 14px; }
+:root[data-compact="1"] .fm-row { min-height: 30px; padding: 3px 10px; }
+:root[data-compact="1"] .snav .srow { min-height: 34px; }
+
+/* ---------------- Settings › Appearance › Size card ---------------- */
+.scale-box { display: flex; flex-direction: column; gap: 12px; }
+.scale-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scale-pct { font-variant-numeric: tabular-nums; }
+.scale-slider-row { display: flex; align-items: center; gap: 12px; padding: 2px 4px; }
+.scale-a { font-weight: 600; color: var(--sub); user-select: none; line-height: 1; }
+.scale-a.small { font-size: 11px; }
+.scale-a.big { font-size: 18px; }
+.scale-range {
+  flex: 1; min-width: 120px; height: 6px; border-radius: var(--r-pill); appearance: none; -webkit-appearance: none;
+  background: var(--hair2); cursor: pointer;
+}
+.scale-range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--ink); border: 2px solid var(--on-ink); box-shadow: 0 2px 6px rgba(0,0,0,.25); cursor: pointer;
+}
+.scale-preview {
+  padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hair); background: var(--faint);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.scale-preview .sp-msg { font-size: calc(15px * var(--ts)); line-height: 1.45; color: var(--body); }
+.scale-preview .sp-msg code {
+  font-family: var(--mono); font-size: calc(13px * var(--ts)); padding: 1px 6px;
+  border-radius: 6px; background: var(--faint2); color: var(--ink);
+}
+.scale-preview .sp-sub { font-size: calc(12px * var(--ts)); color: var(--sub); }

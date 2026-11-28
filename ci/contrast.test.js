@@ -10,7 +10,13 @@ const ok = (c, m) => { n++; if (!c) { fails++; console.log("FAIL " + m); } else 
 const css = f => fs.readFileSync(path.join(dist, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const style = css("style.css");
 const block = sel => { const i = style.indexOf(sel + " {"); if (i < 0) return {}; const b = style.slice(style.indexOf("{", i) + 1, style.indexOf("}", i)); const v = {}; for (const m of b.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) v[m[1]] = m[2].trim(); return v; };
-const light = block(":root"), themes = { light, dark: { ...light, ...block(":root[data-theme=dark]") } };
+// Theme variables from style.css, then any later stylesheet's own :root blocks in load order
+// (mobile-look.css adds --me-bubble / --me-ink for your bubble), so the check sees what the cascade ends on.
+const rootVars = (src, sel) => { const v = {}; for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { if (m[1].trim() !== sel) continue; for (const d of m[2].matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) v[d[1]] = d[2].trim(); } return v; };
+const sheets = [...fs.readFileSync(path.join(dist, "index.html"), "utf8").matchAll(/href="([\w-]+\.css)"/g)].map(m => m[1]).filter(f => f !== "style.css");
+let light = block(":root"), dark = block(":root[data-theme=dark]");
+for (const f of sheets) { const src = css(f); light = { ...light, ...rootVars(src, ":root") }; dark = { ...dark, ...rootVars(src, ":root[data-theme=dark]") }; }
+const themes = { light, dark: { ...light, ...dark } };
 
 function parse(c, vars) {
   c = c.trim();

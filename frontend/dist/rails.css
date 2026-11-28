@@ -1,0 +1,642 @@
+/* Concept 04 (Argus Mobile Monochrome Glass Desktop) + Expandable Left Team Rail + Floating Right Overview Card.
+   Uses ONLY Argus Android tokens from style.css (--ground, --ink, --on-ink, --sub, --weak, --gl, --gl2, --glb, --glb2,
+   --chrome, --sheet, --hair, --hair2). Zero seasonal overrides, zero pills-in-pills, zero border-radius: 0. */
+
+/* ---------------- Concept 04 Top Bar: open glass canvas, zero outer capsule, zero pills-in-pills ---------------- */
+body.shell #top {
+  height: 60px;
+  margin: 0;
+  padding: 0 18px;
+  gap: 10px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body.shell #top .brand {
+  height: 36px;
+  padding: 0 8px 0 4px;
+  gap: 9px;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+body.shell #top .brand:hover { background: var(--faint); }
+body.shell #top .brand .bname {
+  font: 600 13px/1 var(--sans);
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* Folder trigger: flat clean typography beside brand, no nested pill */
+body.shell #top #folder.chip {
+  height: 32px;
+  padding: 0 8px;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sub);
+  font: 400 12px/1 var(--mono);
+}
+body.shell #top #folder.chip:hover { background: var(--faint); color: var(--ink); }
+
+/* Center Mode Switcher: Concept 04 single frosted glass strip — pure typography + active dot, ZERO inner pills! */
+body.shell #pill.shpill {
+  height: 40px;
+  padding: 0 14px;
+  gap: 6px;
+  border-radius: var(--r-pill);
+  background: var(--chrome);
+  border: 1px solid var(--glb);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+  backdrop-filter: blur(24px) saturate(1.7);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+}
+body.shell #pill.shpill button {
+  position: relative;
+  min-width: 64px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sub);
+  font: 500 13.5px/1 var(--sans);
+}
+body.shell #pill.shpill button:hover {
+  color: var(--ink);
+  background: transparent;
+}
+body.shell #pill.shpill button.on {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+body.shell #pill.shpill button.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--ink);
+}
+body.shell #pill.shpill.dim button.on {
+  background: transparent;
+  color: var(--sub);
+}
+body.shell #pill.shpill.dim button.on::after { opacity: .45; }
+
+/* Circular 36px monochrome glass icon buttons (left & right chrome) */
+body.shell #top .shicon,
+body.shell #top #privBtn,
+body.shell #top .routerbtn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--spec), var(--gl);
+  border: 1px solid var(--glb);
+  color: var(--sub);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+  transition: border-color .14s, transform .12s;
+}
+:root:not([data-theme=dark]) body.shell #top .shicon,
+:root:not([data-theme=dark]) body.shell #top #privBtn,
+:root:not([data-theme=dark]) body.shell #top .routerbtn,
+:root:not([data-theme=dark]) body.shell #pill.shpill,
+:root:not([data-theme=dark]) .rt-inner,
+:root:not([data-theme=dark]) .rt-compact,
+:root:not([data-theme=dark]) .ov-card {
+  border-color: var(--glb2);
+}
+body.shell #top .shicon:hover,
+body.shell #top #privBtn:hover,
+body.shell #top .routerbtn:hover {
+  border-color: var(--glb2);
+  color: var(--ink);
+  background: var(--spec), var(--gl2);
+}
+body.shell #top .shicon.on {
+  color: var(--ink);
+  border-color: var(--glb2);
+  background: var(--spec), var(--gl2);
+}
+body.shell #top .rail-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success-fill);
+}
+
+/* Usage meter: clean borderless tabular readout (no extra capsule pill) */
+body.shell #top #usageChip.chip {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sub);
+  font: 500 11.5px/1 var(--mono);
+}
+body.shell #top #usageChip.chip:hover { background: var(--faint); color: var(--ink); }
+
+/* ---------------- 3-Zone Workspace Container ---------------- */
+#workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+#workspace > #view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------------- Left Expandable & Closable Team Rail ---------------- */
+.rail-team {
+  flex: none;
+  width: 262px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 14px 14px;
+  transition: width .18s ease;
+}
+.rail-team[hidden] { display: none; }
+.rail-team[data-state="compact"] {
+  width: 68px;
+  padding: 4px 0 14px 12px;
+}
+
+.rt-inner,
+.rt-compact {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-radius: 20px;
+  background: var(--chrome);
+  border: 1px solid var(--glb);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  overflow: hidden;
+}
+
+.rt-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px 10px 16px;
+  flex: none;
+}
+.rt-htitle { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.rt-name {
+  font: 600 14.5px/1.2 var(--display);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-cnt {
+  font: 500 11px/1 var(--mono);
+  color: var(--sub);
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: var(--faint2);
+}
+.rt-hacts { display: flex; align-items: center; gap: 2px; flex: none; }
+
+.rt-ib {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  display: inline-grid;
+  place-items: center;
+  color: var(--sub);
+  transition: background .12s, color .12s;
+}
+.rt-ib:hover { background: var(--faint2); color: var(--ink); }
+
+.rt-tabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px 8px 16px;
+  border-bottom: 1px solid var(--hair);
+  flex: none;
+}
+.rt-tab {
+  position: relative;
+  padding: 4px 0 6px;
+  font: 500 12px/1 var(--sans);
+  color: var(--sub);
+  border-radius: var(--r-xs);
+}
+.rt-tab:hover { color: var(--ink); }
+.rt-tab.on { color: var(--ink); font-weight: 600; }
+.rt-tab.on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+.rt-manage {
+  font: 500 11.5px/1 var(--sans);
+  color: var(--sub);
+  padding: 4px 6px;
+  border-radius: var(--r-xs);
+}
+.rt-manage:hover { color: var(--ink); background: var(--faint); }
+
+.rt-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rt-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  transition: background .12s, border-color .12s;
+}
+.rt-row:hover { background: var(--faint); }
+.rt-row.on {
+  background: var(--gl2);
+  border-color: var(--glb);
+}
+.rt-row.is-mgr.on {
+  background: color-mix(in srgb, var(--brand) 10%, var(--gl));
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--glb));
+}
+.rt-orb { flex: none; display: inline-grid; place-items: center; }
+.rt-orb-fb { display: block; border-radius: 50%; }
+.rt-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rt-rtop { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rt-rname {
+  font: 560 13.5px/1.25 var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-role {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-sub {
+  font: 400 12px/1.3 var(--sans);
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Grouped Team folders in left rail (Teams tab) */
+.rt-group {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  border-radius: 15px;
+  background: var(--faint);
+  border: 1px solid var(--hair);
+  overflow: hidden;
+}
+.rt-ghd {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 14px;
+  text-align: left;
+  color: var(--ink);
+}
+.rt-ghd:hover { background: var(--faint2); }
+.rt-stack {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-right: 4px;
+}
+.rt-sorb {
+  display: inline-grid;
+  place-items: center;
+  margin-left: -8px;
+}
+.rt-sorb:first-child { margin-left: 0; }
+.rt-gmeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rt-gtop { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rt-gname {
+  font: 600 13px/1.2 var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-gcnt {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--sub);
+  padding: 2px 5px;
+  border-radius: var(--r-pill);
+  background: var(--faint2);
+  flex: none;
+}
+.rt-gsub {
+  font: 400 11.5px/1.25 var(--sans);
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-glive { color: var(--success); font-weight: 500; }
+.rt-gchev {
+  flex: none;
+  color: var(--sub);
+  display: inline-grid;
+  place-items: center;
+  transform: rotate(-90deg);
+  transition: transform .14s ease;
+}
+.rt-group.open .rt-gchev { transform: none; }
+.rt-gmem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 6px 6px 10px;
+  border-top: 1px solid var(--hair);
+}
+.rt-row.is-mem {
+  padding: 6px 8px;
+  gap: 9px;
+  border-radius: 11px;
+}
+.rt-row.is-mem .rt-rname { font-size: 13px; }
+.rt-row.is-mem .rt-sub { font-size: 11.5px; }
+
+.rt-seclbl {
+  padding: 12px 10px 4px;
+  font: 650 10.5px/1 var(--sans);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--weak);
+}
+
+.rt-foot {
+  padding: 10px;
+  border-top: 1px solid var(--hair);
+  flex: none;
+}
+.rt-demo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 34px;
+  border-radius: var(--r-sm);
+  background: var(--faint);
+  border: 1px solid var(--hair);
+  color: var(--ink);
+  font: 500 12.5px/1 var(--sans);
+}
+.rt-demo:hover { background: var(--faint2); border-color: var(--hair2); }
+
+/* Compact Left Strip (BotOrb icon dock) */
+.rt-compact {
+  align-items: center;
+  padding: 10px 6px;
+  gap: 8px;
+}
+.rt-cdiv { width: 26px; height: 1px; background: var(--hair); flex: none; }
+.rt-clist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.rt-corb {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  display: inline-grid;
+  place-items: center;
+  transition: background .12s, border-color .12s, transform .12s;
+}
+.rt-corb:hover { background: var(--faint2); transform: scale(1.04); }
+.rt-corb.on { background: var(--gl2); border-color: var(--glb); }
+.rt-cadd { flex: none; }
+
+/* ---------------- Right Floating Frosted Overview Card (matches reference screenshot) ---------------- */
+.rail-overview {
+  flex: none;
+  width: 268px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 14px 14px 0;
+  overflow-y: auto;
+}
+.rail-overview[hidden] { display: none; }
+
+.ov-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: var(--chrome);
+  border: 1px solid var(--glb);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top), var(--shadow);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  overflow: hidden;
+}
+
+.ov-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px 8px 16px;
+}
+.ov-title {
+  font: 500 12.5px/1 var(--sans);
+  color: var(--sub);
+}
+
+.ov-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 8px 10px;
+  gap: 2px;
+}
+.ov-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  color: var(--body);
+  font: 460 13.5px/1.2 var(--sans);
+  text-align: left;
+}
+.ov-row:hover { background: var(--faint2); color: var(--ink); }
+.ov-row.on { background: var(--gl2); color: var(--ink); font-weight: 560; }
+.ov-ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--sub);
+}
+.ov-row:hover .ov-ic, .ov-row.on .ov-ic { color: var(--ink); }
+.ov-lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-right { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--sub); }
+
+.ov-badge,
+.ov-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--faint2);
+  color: var(--sub);
+  font: 500 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.ov-diff-stat {
+  display: inline-flex;
+  gap: 4px;
+  font: 500 11px/1 var(--mono);
+}
+.ov-diff-stat .da { color: var(--success); }
+.ov-diff-stat .dd { color: var(--error); }
+.ov-tag,
+.ov-muted {
+  font: 500 11px/1 var(--sans);
+  color: var(--weak);
+}
+
+.ov-sep { height: 1px; background: var(--hair); margin: 0 12px; }
+
+.ov-sec {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px;
+  gap: 6px;
+}
+.ov-sechd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+.ov-seclbl {
+  font: 500 12.5px/1.2 var(--sans);
+  color: var(--sub);
+}
+
+.ov-tasks { display: flex; flex-direction: column; gap: 2px; }
+.ov-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: var(--body);
+  font: 400 12.5px/1.3 var(--sans);
+  text-align: left;
+}
+.ov-task:hover { background: var(--faint2); color: var(--ink); }
+.ov-tic { flex: none; display: inline-grid; place-items: center; color: var(--sub); }
+.ov-sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--weak); flex: none; }
+.ov-sdot.live { background: var(--success-fill); }
+.ov-tname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-tmeta { font: 500 10.5px/1 var(--mono); color: var(--sub); flex: none; }
+.ov-empty {
+  padding: 4px 8px;
+  font: 400 12px/1.35 var(--sans);
+  color: var(--weak);
+}
+.ov-all {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border-radius: var(--r-xs);
+  font: 500 12px/1 var(--sans);
+  color: var(--sub);
+}
+.ov-all:hover { color: var(--ink); background: var(--faint); }
+
+/* ---------------- Concept 04 Composer Refinement ---------------- */
+body.shell .inbox {
+  border-radius: 26px;
+}
+body.shell .inbox.tall,
+body.shell .inbox.hasatt,
+body.shell .inbox.has-menu,
+body.shell .inbox.has-topic,
+body.shell .inbox.has-quote,
+body.shell .inbox.has-vcard,
+body.shell .inbox:has(> .menu:not([style*="display: none"])),
+body.shell .inbox:has(> .topicrow.show),
+body.shell .inbox:has(> .quoterow.show),
+body.shell .inbox:has(> .vcard),
+body.shell .inbox:has(> .visionwarn:not([style*="display: none"])) {
+  border-radius: 22px;
+}
+
+/* ---------------- Responsive polish ---------------- */
+@media (max-width: 960px) {
+  body.shell #top #folder.chip { display: none; }
+  .rail-overview { width: 240px; }
+}
+@media (max-width: 780px) {
+  .rail-team[data-state="expanded"] { width: 224px; }
+}

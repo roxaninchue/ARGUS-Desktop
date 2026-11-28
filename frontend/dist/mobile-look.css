@@ -1,0 +1,63 @@
+/* v0.23.1 mobile look: the ARGUS-mobile tones on the desktop so the two apps read as one family.
+   Source: argus-mobile ui/ArgusLook.kt (BubbleTones) and docs/BRAND.md.
+   - Your bubble: a calm cobalt, mixed from the mobile app's ARGUS tone #3D7EFF
+     (dark: #26262C + 42% tone = #2F4A84, 7.7:1 with #F2F2F3; light: white + 22% tone = #D4E2FF).
+   - Send button and primary fills: Cobalt #0D28FF -> Electric #3466FF with white text.
+   - Links and accents: Electric text tint #6A8FFF on dark, Cobalt #0D28FF on light.
+   Loaded last (index.html) so it wins over argus.css / shell.css at equal specificity. */
+
+:root {
+  --me-bubble: #D4E2FF; --me-ink: #0A0A0A; --me-meta: rgba(10,10,10,.6);
+  --argus-cobalt: #0D28FF; --argus-electric: #3466FF; --argus-electric-text: #6A8FFF;
+  --primary-fill: linear-gradient(135deg, #0D28FF, #3466FF);
+  --link: #0D28FF;
+}
+:root[data-theme=dark] {
+  --me-bubble: #2F4A84; --me-ink: #F2F2F3; --me-meta: rgba(242,242,243,.65);
+  --link: #6A8FFF;
+}
+
+/* your bubble */
+.msg.user .bubble, body.shell .msg.user .bubble,
+:root[data-theme=dark] body.shell .msg.user .bubble,
+:root[data-theme=dark] .msg.user .bubble {
+  background: var(--me-bubble); color: var(--me-ink); border: 0;
+  box-shadow: 0 6px 18px rgba(13,40,255,.18);
+}
+.msg.user .bubble .label.acc,
+:root[data-theme=dark] body.shell .msg.user .bubble .label.acc { color: var(--me-ink); opacity: .8; }
+.msg.user .bubble a { color: inherit; text-decoration: underline; }
+
+/* send button and primary buttons */
+.irow .sendbtn:not(:disabled), .sendbtn.on,
+:root[data-theme=dark] .irow .sendbtn:not(:disabled), :root[data-theme=dark] .sendbtn.on {
+  background: var(--primary-fill); color: #FFFFFF; border: 0;
+}
+.irow #mic.rec, :root[data-theme=dark] .irow #mic.rec { background: var(--primary-fill); color: #FFFFFF; }
+
+/* links and inline accents in Argus's replies */
+.msg.argus .md a, :root[data-theme=dark] .msg.argus .md a { color: var(--link); }
+
+/* focus ring */
+:focus-visible { outline-color: var(--argus-electric); }
+
+/* lifetime usage chip: a single ∞ instead of 1,000,000,000 left */
+.usagechip.inf { font-size: 17px; line-height: 1; min-width: 34px; justify-content: center; font-family: var(--sans); }
+
+/* v0.23.1 background: the ARGUS-mobile ground (docs/BRAND.md, GlassKit.kt glassBackground + ArgusBrand.kt drawArgusArcs).
+   Dark: vertical gradient Cobalt night #06103D -> Argus Black #0A0A0A, a faint cobalt glow top-left (10%), a whisper of
+   white bottom-right (3.5%) and two thin light arcs (Electric #3466FF at 35%, Cobalt #0D28FF at 28%) as one static SVG.
+   Light: paper #F6F7F9 with #0A0A0A ink, nothing else (the phone draws no light-mode ground either).
+   All static: painted once, no canvas, no animation. Replaces style.css's three radial blobs. */
+:root { --ground: #F6F7F9; --ground-top: #F6F7F9; --argus-black: #0A0A0A; --cobalt-night: #06103D; }
+:root[data-theme=dark] { --ground: #0A0A0A; --ground-top: #06103D; }
+html { background: var(--ground); }
+body { background-color: var(--ground); background-image: none; }
+:root[data-theme=dark] body {
+  background-image:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><defs><linearGradient id='e' gradientUnits='userSpaceOnUse' x1='200' y1='1000' x2='1000' y2='450'><stop offset='0' stop-color='%233466FF' stop-opacity='0'/><stop offset='.5' stop-color='%233466FF' stop-opacity='.35'/><stop offset='1' stop-color='%233466FF' stop-opacity='0'/></linearGradient><linearGradient id='c' gradientUnits='userSpaceOnUse' x1='300' y1='1000' x2='1000' y2='550'><stop offset='0' stop-color='%230D28FF' stop-opacity='0'/><stop offset='.5' stop-color='%230D28FF' stop-opacity='.28'/><stop offset='1' stop-color='%230D28FF' stop-opacity='0'/></linearGradient></defs><g fill='none' stroke-width='1.25' vector-effect='non-scaling-stroke'><path d='M198.2 911.9A800.0 550.0 0 0 1 950.0 550.0' stroke='url(%23e)' vector-effect='non-scaling-stroke'/><path d='M370.3 968.7A750.0 500.0 0 0 1 984.6 681.9' stroke='url(%23c)' vector-effect='non-scaling-stroke'/></g></svg>"),
+    radial-gradient(80vw 80vw at 15% 10%, rgba(13,40,255,.10), transparent 70%),
+    radial-gradient(70vw 70vw at 90% 75%, rgba(255,255,255,.035), transparent 70%),
+    linear-gradient(180deg, var(--cobalt-night) 0%, var(--argus-black) 100%);
+  background-size: 100% 100%; background-repeat: no-repeat; background-attachment: scroll;
+}

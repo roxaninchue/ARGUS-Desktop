@@ -206,6 +206,14 @@
 
   function drawShimmer(s) {
     const cv = s.shim, md = s.turn.mdEl;
+    // The lighten/darken blue shimmer assumes a pure monochrome page ground; over tinted seasonal
+    // backgrounds it bleeds into a huge blue blob and resizes a full-screen canvas every frame.
+    if (document.getElementById("season")) {
+      if (cv.width) { cv.width = 0; cv.height = 0; }
+      cv.style.display = "none";
+      s.glow = 0; s.sweep = -2;
+      return;
+    }
     const g = s.glow, sw = s.sweep;
     const on = g > .01 || (sw >= 0 && sw <= 1);
     if (!on) { if (cv.width) { cv.width = 0; cv.height = 0; } cv.style.display = "none"; return; }

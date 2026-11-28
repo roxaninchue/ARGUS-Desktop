@@ -28,7 +28,7 @@ func selfTestApp(t *testing.T) *App {
 func TestSystemPromptHasAboutYou(t *testing.T) {
 	a := selfTestApp(t)
 	sys := a.system("how do I connect my phone to the desktop app?")
-	for _, want := range []string{"ABOUT YOU", "You are Argus, running here as Argus Desktop", "Argus Android", "Argus CLI", "Phone ↔ PC (Argus Link)",
+	for _, want := range []string{"ABOUT YOU", "You are Argus (Argus Desktop", "Argus Android", "Argus CLI", "Phone ↔ PC (Argus Link)",
 		"ArgusRouter:", "Arch Linux", selfknow.ToolName, "Never ask the user which apps they are building"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("system prompt misses %q", want)

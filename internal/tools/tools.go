@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -36,6 +37,11 @@ type Env struct {
 	// Approve asks the user on screen and is never auto-approved (Autopilot, auto-approve):
 	// for messages sent in the user's name. nil = use Confirm.
 	Approve func(title, detail string) bool
+	// ExecOverride redirects run_shell execution to the user's selected isolated Linux instance.
+	ExecOverride func(ctx context.Context, cmd string, timeout time.Duration) (string, bool)
+	// Workspace is the selected isolated instance's root folder on this computer and its shell's folder
+	// inside it ("" root = this computer). The file tools read and write there (workspace.go).
+	Workspace func() (root, cwd string)
 }
 
 func (e *Env) ctx() context.Context {
@@ -152,7 +158,7 @@ func Run(e *Env, name, rawArgs string) (out string) {
 			out = fmt.Sprintf("Error in %s: %v\nFix: check the arguments and try again, or take a different approach.", name, r)
 		}
 	}()
-	out = d.run(e, a)
+	out = e.wsShow(d.run(e, a))
 	if strings.TrimSpace(out) == "" {
 		out = name + " finished with no output."
 	}
@@ -165,6 +171,9 @@ func Run(e *Env, name, rawArgs string) (out string) {
 // ---------- paths ----------
 
 func expand(e *Env, path string) string {
+	if root, cwd := e.wsRoot(); root != "" {
+		return wsExpand(root, cwd, path)
+	}
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return e.Shell.Cwd()
@@ -222,6 +231,9 @@ func realPath(p string) string {
 // folder exactly as they picked it (~/work/report.md), not under where a symlink leads
 // (/data/work/report.md). Anything else is shown as it is.
 func (e *Env) Shown(path string) string {
+	if e.wsInside(path) {
+		return e.wsShow(path)
+	}
 	if e == nil || strings.TrimSpace(e.Root) == "" {
 		return path
 	}

@@ -114,7 +114,7 @@ const Home = (() => {
     const ta = $(".hinput", f), chip = $(".hfolder", f);
     const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : ("Pick the folder " + BrandName.NAME + " works in (optional)"); };
     paintChip();
-    chip.onclick = async () => { const d = await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } paintChip(); };
+    chip.onclick = async () => { const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose a working folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); if (typeof filesCache !== "undefined") { filesCache = null; filesAt = 0; } } paintChip(); };
     const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px"; };
     ta.addEventListener("input", fit);
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });

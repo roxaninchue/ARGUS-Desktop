@@ -19,22 +19,102 @@
     const s = window.getSelection && window.getSelection();
     if (!s || s.isCollapsed || !s.rangeCount) return null;
     const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
-    if (!node || !node.closest || !node.closest(".msg.argus .md, .msg .bubble")) return null;
+    const holder = node && node.closest && node.closest(".msg.argus .md, .msg .bubble");
+    if (!holder) return null;
     const text = String(s.toString());
-    return text.trim().length > 1 ? { text, source: "reply" } : null;
+    return text.trim().length > 1 ? { text, source: "reply", msgEl: holder.closest(".msg") || holder } : null;
   }
 
   function hideBar() { if (bar) { bar.remove(); bar = null; } }
+
+  const wbIcon = name => (window.Lucide && Lucide.svg ? Lucide.svg(name, "i xs") : "");
+
+  function flashCopy(btn, label) {
+    if (!btn || !btn.isConnected) return;
+    btn.classList.add("copied");
+    btn.innerHTML = `${wbIcon("check")}<span>${label || "Copied"}</span>`;
+    setTimeout(() => hideBar(), 550);
+  }
+
+  function buildBar(source) {
+    const isInput = source === "input";
+    const items = isInput
+      ? `<button type="button" class="wb-cp" title="Copy selected text">${wbIcon("copy")}<span>Copy</span></button>`
+        + `<button type="button" class="wb-cut" title="Cut selected text">${wbIcon("scissors")}<span>Cut</span></button>`
+        + `<button type="button" class="wb-all" title="Select all text in the box">${wbIcon("scan-text")}<span>All</span></button>`
+      : `<button type="button" class="wb-cp" title="Copy selected text">${wbIcon("copy")}<span>Copy</span></button>`
+        + `<button type="button" class="wb-qt" title="Quote this selection in your reply">${wbIcon("quote")}<span>Quote</span></button>`
+        + `<button type="button" class="wb-ex" title="Ask Argus to explain this selection">${wbIcon("sparkles")}<span>Explain</span></button>`;
+    const el = h("div", "wbar", items
+      + `<span class="wb-sep" aria-hidden="true"></span>`
+      + `<button type="button" class="wb-rw" title="Rewrite the selected text">${wbIcon("pencil")}<span>Rewrite</span></button>`
+      + `<button type="button" class="wb-tr" title="Translate the selected text">${wbIcon("globe")}<span>Translate</span></button>`);
+    el.dataset.source = source;
+    el.addEventListener("mousedown", e => e.preventDefault()); // keep the selection
+    el.querySelector(".wb-cp").onclick = async () => {
+      if (!sel) return;
+      const done = await copy(sel.text);
+      if (done) flashCopy(el.querySelector(".wb-cp"), "Copied");
+      else if (typeof toast === "function") toast("Couldn't copy the selection.", "bad");
+    };
+    if (isInput) {
+      el.querySelector(".wb-cut").onclick = async () => {
+        if (!sel) return;
+        const ta = input(); if (!ta) return;
+        await copy(sel.text);
+        const start = ta.selectionStart, end = ta.selectionEnd;
+        ta.value = ta.value.slice(0, start) + ta.value.slice(end);
+        ta.setSelectionRange(start, start);
+        ta.focus();
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        hideBar();
+      };
+      el.querySelector(".wb-all").onclick = () => {
+        const ta = input(); if (!ta) return;
+        ta.focus();
+        ta.setSelectionRange(0, ta.value.length);
+        setTimeout(showBar, 0);
+      };
+    } else {
+      el.querySelector(".wb-qt").onclick = () => {
+        if (!sel) return;
+        const s = sel;
+        hideBar();
+        if (window.Bubbles && Bubbles.quote) {
+          Bubbles.quote(s.text, s.msgEl);
+        } else {
+          const ta = input();
+          if (ta) { ta.value = `> ${s.text.trim().replace(/\n/g, "\n> ")}\n\n` + ta.value; ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+        }
+        try { window.getSelection().removeAllRanges(); } catch (e) {}
+      };
+      el.querySelector(".wb-ex").onclick = () => {
+        if (!sel) return;
+        const s = sel;
+        hideBar();
+        if (window.Bubbles && Bubbles.quote) Bubbles.quote(s.text, s.msgEl);
+        const ta = input();
+        if (ta) {
+          if (!ta.value.trim()) ta.value = "Explain this simply";
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        try { window.getSelection().removeAllRanges(); } catch (e) {}
+      };
+    }
+    el.querySelector(".wb-rw").onclick = () => menu("rewrite", MENU.tones);
+    el.querySelector(".wb-tr").onclick = () => menu("translate", MENU.languages);
+    return el;
+  }
 
   function showBar() {
     const s = current();
     if (!s) { hideBar(); return; }
     sel = s;
-    if (!bar) {
-      bar = h("div", "wbar", `<button class="wb-rw" title="Rewrite the selected text">Rewrite</button><button class="wb-tr" title="Translate the selected text">Translate</button>`);
-      bar.addEventListener("mousedown", e => e.preventDefault()); // keep the selection
-      bar.querySelector(".wb-rw").onclick = () => menu("rewrite", MENU.tones);
-      bar.querySelector(".wb-tr").onclick = () => menu("translate", MENU.languages);
+    if (!bar || bar.dataset.source !== s.source) {
+      hideBar();
+      bar = buildBar(s.source);
       document.body.append(bar);
     }
     let r;
@@ -46,8 +126,12 @@
     }
     if (!r) { hideBar(); return; }
     bar.style.position = "fixed";
-    bar.style.left = Math.max(8, Math.min(innerWidth - 220, (r.left || 0) + 8)) + "px";
-    bar.style.top = Math.max(8, (r.top || 0) - 40) + "px";
+    const bw = bar.offsetWidth || 320;
+    const bh = bar.offsetHeight || 34;
+    const maxLeft = Math.max(8, innerWidth - bw - 8);
+    bar.style.left = Math.max(8, Math.min(maxLeft, (r.left || 0) + 8)) + "px";
+    const above = (r.top || 0) - bh - 10;
+    bar.style.top = (above >= 8 ? above : Math.min(innerHeight - bh - 8, (r.bottom || 0) + 8)) + "px";
   }
 
   function menu(mode, items) {
@@ -67,10 +151,10 @@
     if (!sel) return;
     const s = sel, id = ++req;
     hideBar(); if (card) card.remove();
-    card = h("div", "wcard", `<div class="wc-h"><b>${mode === "translate" ? "Translate to " + esc(arg) : "Rewrite: " + esc(arg)}</b><button class="btn ghost xs wc-x" title="Reject (Esc)">✕</button></div>
+    card = h("div", "wcard", `<div class="wc-h"><b>${mode === "translate" ? "Translate to " + esc(arg) : "Rewrite: " + esc(arg)}</b><button type="button" class="btn ghost icon wc-x" title="Reject (Esc)" aria-label="Close">${Lucide.svg("x", "i sm")}</button></div>
       <div class="wc-cols"><div><div class="label">Original</div><div class="wc-orig"></div></div><div><div class="label">${mode === "translate" ? "Translation" : "New version"}</div><div class="wc-new wc-wait">Working…</div></div></div>
       <div class="wc-note small sub" hidden></div>
-      <div class="wc-acts"><button class="btn primary sm wc-ok" disabled>${s.source === "input" ? "Accept" : "Accept and copy"}</button><button class="btn line sm wc-copy" disabled>Copy</button><button class="btn ghost sm wc-again" disabled>Try again</button><button class="btn ghost sm wc-no">Reject</button></div>`);
+      <div class="wc-acts"><button type="button" class="btn primary sm wc-ok" disabled>${s.source === "input" ? "Accept" : "Accept and copy"}</button><button type="button" class="btn line icon wc-copy" title="Copy" aria-label="Copy" disabled>${Lucide.svg("copy", "i sm")}</button><button type="button" class="btn ghost icon wc-again" title="Try again" aria-label="Try again" disabled>${Lucide.svg("rotate-ccw", "i sm")}</button><button type="button" class="btn ghost icon wc-no" title="Reject" aria-label="Reject">${Lucide.svg("x", "i sm")}</button></div>`);
     card.querySelector(".wc-orig").textContent = s.text;
     card.querySelector(".wc-x").onclick = closeCard;
     card.querySelector(".wc-no").onclick = closeCard;
@@ -85,7 +169,11 @@
     if (res.note) { const n = card.querySelector(".wc-note"); n.textContent = res.note; n.hidden = false; }
     const ok = card.querySelector(".wc-ok"), cp = card.querySelector(".wc-copy");
     ok.disabled = cp.disabled = false;
-    cp.onclick = async () => { await copy(res.text); toast("Copied", "ok"); };
+    cp.onclick = async () => {
+      await copy(res.text);
+      cp.classList.add("copied"); cp.innerHTML = Lucide.svg("check", "i sm"); cp.title = "Copied";
+      setTimeout(() => { if (cp.isConnected) { cp.classList.remove("copied"); cp.innerHTML = Lucide.svg("copy", "i sm"); cp.title = "Copy"; } }, 1200);
+    };
     ok.onclick = () => accept(s, res.text);
   }
 

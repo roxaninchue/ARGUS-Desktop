@@ -52,12 +52,14 @@
         while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
         i++;
         const lang = (fence[1] || "").toLowerCase();
+        const copyIc = typeof Lucide !== "undefined" && Lucide.svg ? Lucide.svg("copy", "i sm") : '<svg class="i sm lc" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+        const codeIc = typeof Lucide !== "undefined" && Lucide.svg ? Lucide.svg("code", "i sm") : '<svg class="i sm lc" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>';
         if (lang === "mermaid" && rich("diagrams") && buf.join("").trim()) {
           // v0.17.1 inline diagram (mobile v0.24.9): drawn by mermaid.ink, the source one click away.
-          out.push(`<div class="code diagram"><div class="bar"><span class="label">diagram</span><button class="copy">Copy</button><button class="dsrc">Source</button></div><div class="dimg"><img loading="lazy" referrerpolicy="no-referrer" alt="Diagram" src="https://mermaid.ink/svg/${b64(buf.join("\n"))}"></div><pre>${esc(buf.join("\n"))}</pre></div>`);
+          out.push(`<div class="code diagram"><div class="bar"><span class="label">diagram</span><button type="button" class="copy" title="Copy diagram source" aria-label="Copy diagram source">${copyIc}</button><button type="button" class="dsrc" title="Show source" aria-label="Show source">${codeIc}</button></div><div class="dimg"><img loading="lazy" referrerpolicy="no-referrer" alt="Diagram" src="https://mermaid.ink/svg/${b64(buf.join("\n"))}"></div><pre>${esc(buf.join("\n"))}</pre></div>`);
           continue;
         }
-        out.push(`<div class="code"><div class="bar"><span class="label">${esc(fence[1] || "code")}</span><button class="copy">Copy</button></div><pre>${esc(buf.join("\n"))}</pre></div>`);
+        out.push(`<div class="code"><div class="bar"><span class="label">${esc(fence[1] || "code")}</span><button type="button" class="copy" title="Copy code" aria-label="Copy code">${copyIc}</button></div><pre>${esc(buf.join("\n"))}</pre></div>`);
         continue;
       }
       if (/^\s*$/.test(l)) { i++; continue; }

@@ -61,16 +61,21 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .step .st::before { width: 8px; height: 8px; border-radius: 50%; }
 .step.bad .st::before { border-radius: 2px; }
 
-/* the meta line that closes a group: time, then Copy · Quote · Retry; the route stays quiet */
-.meta { margin-top: 3px; min-height: 20px; gap: 6px; flex-wrap: wrap; }
+/* the meta line that closes a group: time, then crisp icon buttons (Copy, Quote, Retry) */
+.meta { margin-top: 4px; min-height: 24px; gap: 6px; flex-wrap: wrap; }
 .meta .acts { display: none; }
 .msg.user .meta { justify-content: flex-end; }
 .msg.g-first > .meta, .msg.g-mid > .meta { display: none; }
 .gm { display: inline-flex; align-items: center; gap: 2px; }
-.gm .gt { font: 10.5px var(--mono); color: var(--weak); padding: 0 4px; }
-.gm .ga { font: 500 11.5px var(--sans); color: var(--sub); padding: 3px 6px; border-radius: var(--r-pill); }
+.gm .gt { font: 10.5px var(--mono); color: var(--weak); padding: 0 6px 0 2px; }
+.gm .ga {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  color: var(--sub); border-radius: var(--r-pill); transition: color .12s, background .12s;
+}
+.gm .ga svg.i { width: 13.5px; height: 13.5px; }
 .gm .ga:hover { color: var(--ink); background: var(--faint2); }
-.gm .gd { width: 2px; height: 2px; border-radius: 50%; background: var(--weak); flex: none; }
+.gm .ga.copied { color: var(--success); }
+.gm .gd { display: none; }
 .meta .route { font-size: 10.5px; }
 .meta .route .dot { width: 5px; height: 5px; }
 
@@ -133,7 +138,6 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .irow #plus svg { width: 18px; height: 18px; stroke-width: 1.5; transition: transform .15s; }
 .irow #plus.open { background: var(--ink); color: var(--paper); }
 .irow #plus.open svg { transform: rotate(45deg); }
-.irow .keyshelp { width: 30px; height: 44px; font-size: 12px; color: var(--weak); margin: 0; }
 .irow .modechip { align-self: center; margin: 0 4px; border-radius: var(--r-pill); }
 .irow .recline { align-self: center; border-radius: var(--r-pill); }
 body.shell .inbox #mic { display: none; }
@@ -211,9 +215,14 @@ body.shell .inbox:not(.has-text):not(.busy) #mic.rec ~ #send { display: none; }
 .md .code.diagram .dimg img { max-width: 100%; height: auto; }
 .md .code.diagram pre { display: none; }
 .md .code.diagram.src pre { display: block; }
-.md .code.diagram .dsrc { font: 500 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sub); margin-left: 10px; }
-.md .code.diagram .dsrc:hover { color: var(--accent); }
+.md .code .bar .copy, .md .code.diagram .dsrc {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border-radius: var(--r-xs); color: var(--sub); transition: color .12s, background .12s;
+}
 .md .code .bar .copy { margin-left: auto; }
+.md .code.diagram .dsrc { margin-left: 4px; }
+.md .code .bar .copy:hover, .md .code.diagram .dsrc:hover { color: var(--ink); background: var(--faint2); }
+.md .code .bar .copy.copied { color: var(--success); }
 .msg.argus .md .acard code { background: var(--bubble); }
 /* The orb (quick ask) is one column: the shell's narrow-window rail rule used to give it a 0px chat. */
 body.orb.shell #app, body.orb.shell.mode-chat #app { grid-template-columns: 1fr; }

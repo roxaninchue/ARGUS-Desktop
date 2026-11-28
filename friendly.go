@@ -116,6 +116,38 @@ func friendlyTool(name, rawArgs string) string {
 		s = "Checking a background job"
 	case "job_stop":
 		s = "Stopping a background job"
+	case "terminal_env":
+		switch strings.ToLower(v("action")) {
+		case "install_distro":
+			s = "Installing " + orStr(v("distro"), "Linux environment")
+		case "create_instance":
+			s = "Creating Linux environment"
+		case "delete_instance":
+			s = "Removing Linux environment"
+		case "freeze":
+			s = "Freezing environment"
+		case "idle":
+			s = "Pausing environment"
+		case "wake", "running":
+			s = "Resuming environment"
+		case "run":
+			s = "Running in Linux environment"
+		default:
+			s = "Managing terminal environments"
+		}
+	case "distro_desktop":
+		switch strings.ToLower(v("action")) {
+		case "start":
+			s = "Starting isolated desktop"
+		case "screenshot":
+			s = "Looking at isolated desktop"
+		case "click", "double_click", "right_click":
+			s = "Clicking on isolated desktop"
+		case "type", "key":
+			s = "Typing on isolated desktop"
+		default:
+			s = "Controlling isolated desktop"
+		}
 	case "csv_report":
 		switch g, val := vs(20, "group_by"), vs(20, "value"); {
 		case g != "" && val != "":

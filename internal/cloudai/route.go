@@ -46,6 +46,7 @@ func (r *Router) Choice() Choice {
 	for k, v := range r.choice.Overrides {
 		c.Overrides[k] = v
 	}
+	c.ModelRecent = append([]string(nil), r.choice.ModelRecent...)
 	return c
 }
 
@@ -111,7 +112,13 @@ func customLine(err error, fallbackOn bool) string {
 func (r *Router) Complete(ctx context.Context, cfg *config.Config, msgs []llm.Message, tools []llm.Tool, o llm.Opts) (*llm.Result, error, bool) {
 	ch := r.Choice()
 	if ch.Cloud() {
-		res, err := r.GW.Complete(ctx, msgs, tools, o.OnText, false)
+		cctx := ctx
+		if ch.ModelPick != "" {
+			if pref, eff := ResolveManualPick(ch.ModelPick, ch.ModelEffort, len(tools) > 0, hasNonPrivateImage(msgs)); pref != "" {
+				cctx = WithManualPick(ctx, pref, eff)
+			}
+		}
+		res, err := r.GW.Complete(cctx, msgs, tools, o.OnText, false)
 		return res, err, true
 	}
 	use := cfg

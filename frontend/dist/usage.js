@@ -7,6 +7,8 @@
   const pct = q => q && q.requests_limit > 0 ? q.requests_left / q.requests_limit : 1;
   const when = s => { const d = new Date(s); return isNaN(d) ? (s || "") : d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   const n = v => Number(v || 0).toLocaleString();
+  // v0.23.1: lifetime plans come back with a huge sentinel limit (1,000,000,000); show ∞ instead of the number.
+  const lifetime = q => !!q && ((q.plan || "").toLowerCase() === "lifetime" || q.requests_limit >= 100000000);
 
   function chip() {
     let b = document.getElementById("usageChip");
@@ -19,11 +21,14 @@
       if (at) at.before(b); else { const t = document.getElementById("top"); if (t) t.append(b); }
     }
     const p = pct(q);
-    b.dataset.level = q.requests_left <= 0 ? "out" : p <= 0.2 ? "low" : "ok";
-    b.textContent = q.requests_limit > 0 ? `${n(q.requests_left)} left` : "Unlimited";
+    const inf = lifetime(q);
+    b.dataset.level = inf ? "ok" : q.requests_left <= 0 ? "out" : p <= 0.2 ? "low" : "ok";
+    b.textContent = inf ? "∞" : q.requests_limit > 0 ? `${n(q.requests_left)} left` : "Unlimited";
+    b.classList.toggle("inf", inf);
+    if (inf) b.title = BrandName.NAME + " Cloud: lifetime, no daily limit";
     // A heads-up once a day when it gets low, before it runs out.
     const day = (q.resets_at || "").slice(0, 10);
-    if (p <= 0.1 && q.requests_left > 0 && warned !== day && typeof toast === "function") { warned = day; toast(`${n(q.requests_left)} ${BrandName.NAME} Cloud messages left today`, "warn"); }
+    if (!inf && p <= 0.1 && q.requests_left > 0 && warned !== day && typeof toast === "function") { warned = day; toast(`${n(q.requests_left)} ${BrandName.NAME} Cloud messages left today`, "warn"); }
   }
 
   function bar(used, limit) {
@@ -36,7 +41,7 @@
     const old = document.querySelector(".usagepop"); if (old) { old.remove(); return; }
     const q = U.quota, box = h("div", "pop usagepop");
     box.innerHTML = `<div class="label acc">${BrandName.NAME} Cloud today${q.plan ? ` · ${esc(q.plan[0].toUpperCase() + q.plan.slice(1))}` : ""}</div>
-      <div class="urow"><span>Messages</span><span>${n(q.requests_used)} of ${q.requests_limit > 0 ? n(q.requests_limit) : "unlimited"}</span></div>${bar(q.requests_used, q.requests_limit)}
+      <div class="urow"><span>Messages</span><span>${n(q.requests_used)} of ${lifetime(q) ? "∞" : q.requests_limit > 0 ? n(q.requests_limit) : "unlimited"}</span></div>${bar(q.requests_used, lifetime(q) ? 0 : q.requests_limit)}
       <div class="urow"><span>Tokens</span><span>${q.tokens_limit > 0 ? `${n(q.tokens_used)} of ${n(q.tokens_limit)}` : `${n(q.tokens_used)} · no cap`}</span></div>${bar(q.tokens_used, q.tokens_limit)}
       ${q.last_reply_tokens ? `<div class="urow sub"><span>Last reply</span><span>${n(q.last_reply_tokens)} tokens</span></div>` : ""}
       <div class="urow sub"><span>Resets</span><span>${esc(when(q.resets_at))}</span></div>

@@ -2,6 +2,14 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.24.0 (terminals and desktops, one target picker, faster, the Argus Mobile background)
+- **One place to say where Argus works.** The message box has one target chip ("This Computer · folder" or "Alpine #1 · Running") with Terminal and Desktop buttons beside it. Its menu lists This Computer, every Linux instance with its status, RAM and Stop/Resume, and one-click new instances (Alpine, Ubuntu, Debian, Fedora, Arch). Clicking a terminal tab makes that place Argus's target too.
+- **Argus really works there.** With an instance chosen, commands and now the file tools (read, write, edit, list, search) act inside it: "/etc/os-release" is the instance's, and links inside it never reach your computer. Writing there doesn't ask, since it's Argus's sandbox.
+- **Terminals.** Output arrives in batches with no gaps or doubled lines when a view reattaches, several tabs per instance, a real Stop, and on Windows a real terminal (PowerShell or cmd in a ConPTY) instead of "interactive PTY requires unix".
+- **Less lag.** Streamed replies draw once per frame, the orb is throttled, hidden views stop polling, the desktop preview only streams while it's on screen and slows down while the screen is still, and the heaviest background blur is gone.
+- **The Argus Mobile look.** The phone's background: cobalt night fading to Argus black, a soft glow and two thin light arcs, your messages in a calm cobalt bubble, a cobalt-to-electric send button. The drifting particles on replies are gone. Lifetime plans show ∞ in the usage chip.
+- Build: every new command is hidden on Windows (no console flashes), the contrast check reads mobile-look.css, failing go tests show on the CI run page, and this branch builds on every push.
+
 ## v0.23.0 (more of the Argus Mobile look)
 - **Settings look like the phone's.** Your account sits on top (picture letter, name, e-mail). Below it the settings are grouped in rounded glass cards under small headings (Argus, Apps & skills, You & this computer, System), each row with an icon, its name, a short value where it helps (Argus Cloud, Light, the version) and an arrow. Every setting is still there. On each page, switches sit at the end of their row with thin lines between rows.
 - **New icons.** Argus now uses the same Lucide icons as Argus Mobile, built into the app, so they show up offline too.
