@@ -902,7 +902,7 @@ const ArgusTerminal = (() => {
         <button type="button" data-tm="split" class="${mode === "split" ? "on" : ""}" title="Terminal and desktop side by side">Both</button>
       </div>` : ""}
       ${inst ? `<div class="tm-pwr">
-        <span class="tm-pwrst"><span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>${esc(stWord)}${live && inst.ram_kb > 0 ? ` · <span class="mono">${fmtMB(inst.ram_kb)}</span>` : ""}</span>
+        <span class="tm-pwrst"><span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>${esc(stWord)}${live && inst.ram_kb > 0 ? `<span class="mono"> · ${fmtMB(inst.ram_kb)}</span>` : ""}</span>
         ${live
           ? `<button type="button" class="tm-tool tm-pwract" data-st="frozen" title="Pause: saves the screen and scrollback and frees its memory">${ic("pause", "i xs")}<span>Pause</span></button>
              <button type="button" class="tm-tool tm-pwract" data-st="stopped" title="Stop: closes its terminals and desktop (files stay)">${ic("square-stop", "i xs")}<span>Stop</span></button>`
