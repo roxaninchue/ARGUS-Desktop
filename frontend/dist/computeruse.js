@@ -8,8 +8,17 @@ const ComputerUse = (() => {
   const capi = () => (window.go && window.go.main && window.go.main.App) || {};
   const ic = (name, cls = "i sm") => (window.Lucide && Lucide.svg ? Lucide.svg(name, cls) : "");
 
-  let wsState = { workspace: "host", name: "This Computer", instance: null, instances: [] };
+  // v0.23.1 target picker. One chip says where Argus works ("This Computer" or an instance, with its status);
+  // its menu switches target, starts/stops instances and makes a new one in one click (pick a distro). Next to
+  // it one button opens the Terminal for that target, and for an instance a second one opens its Desktop.
+  // The same menu is reused by the Terminal's "+" (ComputerUse.openTargetMenu).
+  let wsState = { workspace: "host", name: "This Computer", instance: null, instances: [], distros: [], can_isolate: false };
   let wsMenu = null;
+  let creating = null;   // { distro, name, status, percent } while a new instance is being set up
+
+  const STATE_WORD = { running: "Running", idle: "Idle", frozen: "Paused", stopped: "Stopped" };
+  const stateWord = st => STATE_WORD[st] || "Stopped";
+  const shortDistro = n => String(n || "").split(" ")[0];
 
   // Active computer-use watch / floating preview state
   let cuCard = null;
@@ -86,70 +95,142 @@ const ComputerUse = (() => {
     if (wsMenu) { wsMenu.remove(); wsMenu = null; }
   }
 
-  function openWsMenu(anchor) {
+  // "New instance": one click on a distro creates it (downloading the base once), then makes it the target.
+  async function createInstance(distroID, then) {
+    if (creating || typeof capi().TermInstanceCreate !== "function") return;
+    const d = (wsState.distros || []).find(x => x.id === distroID) || { id: distroID, name: distroID };
+    creating = { distro: distroID, name: shortDistro(d.name), status: d.installed ? "Creating…" : "Downloading…", percent: d.installed ? 60 : 3 };
+    paintWorkspaceBar(); if (wsMenu) paintWsMenu();
+    let res = null;
+    try { res = await capi().TermInstanceCreate(distroID, ""); } catch (e) { res = { ok: false, error: String(e) }; }
+    creating = null;
+    if (res && res.ok && res.instance) {
+      await selectWorkspace(res.instance.id);
+      if (typeof toast === "function") toast(`${res.instance.name} is ready`, "ok");
+      if (typeof then === "function") then(res.instance.id);
+    } else {
+      paintWorkspaceBar();
+      if (typeof toast === "function") toast((res && res.error) || "Couldn't create the instance", "bad");
+    }
+    if (wsMenu) paintWsMenu();
+  }
+
+  async function setInstanceState(id, to) {
+    if (typeof capi().TermInstanceSetState !== "function") return;
+    await capi().TermInstanceSetState(id, to);
+    await refreshWorkspace();
+    if (wsMenu) paintWsMenu();
+  }
+
+  let wsMenuOpts = {};
+  function openTargetMenu(anchor, opts = {}) {
     if (wsMenu) { closeWsMenu(); return; }
-    const rect = anchor.getBoundingClientRect();
-    const menu = h("div", "ws-menu");
+    wsMenuOpts = opts;
+    wsMenu = h("div", "ws-menu");
+    wsMenu.addEventListener("click", e => e.stopPropagation());
+    document.body.append(wsMenu);
+    wsMenu.__anchor = anchor;
+    paintWsMenu();
+    refreshWorkspace().then(() => { if (wsMenu) paintWsMenu(); });
+  }
+  const openWsMenu = anchor => openTargetMenu(anchor, {});
+
+  function paintWsMenu() {
+    const menu = wsMenu;
+    if (!menu) return;
     const insts = wsState.instances || [];
     const curWs = wsState.workspace || "host";
+    const forTab = !!wsMenuOpts.forTab;
+    const folder = wsState.folder || ((typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "");
+    const distros = (wsState.distros || []).filter(d => !d.built_in);
+    const canIso = !!wsState.can_isolate && distros.some(d => d.available);
 
     menu.innerHTML = `
-      <div class="ws-mhd">Workspace Environment</div>
-      <button type="button" class="ws-mopt${curWs === "host" ? " on" : ""}" data-ws="host">
-        <span class="ws-mico">${ic("monitor", "i sm")}</span>
-        <span class="ws-mtxt"><b>This Computer</b><span>Runs directly on your machine (no approvals in Terminal)</span></span>
-        <span class="ws-mck">${curWs === "host" ? ic("check", "i xs") : ""}</span>
-      </button>
-      ${insts.length ? `<div class="ws-msep"></div><div class="ws-mhd">Isolated Linux Instances</div>` : ""}
-      ${insts.map(inItem => {
-        const on = curWs === inItem.id;
+      <div class="ws-mhd">${forTab ? "Open a terminal on" : "Where Argus works"}</div>
+      <div class="ws-mrow">
+        <button type="button" class="ws-mopt${curWs === "host" && !forTab ? " on" : ""}" data-ws="host">
+          <span class="ws-mico">${ic("monitor", "i sm")}</span>
+          <span class="ws-mtxt"><b>This Computer</b><span>${folder ? "Your files · " + esc(baseFolder(folder)) : "Your own files and apps"}</span></span>
+          <span class="ws-mck">${curWs === "host" && !forTab ? ic("check", "i xs") : ""}</span>
+        </button>
+        ${!forTab ? `<button type="button" class="ws-mpwr" data-folder title="Change folder">${ic("folder", "i xs")}</button>` : ""}
+      </div>
+      ${insts.length ? `<div class="ws-msep"></div><div class="ws-mhd">Linux instances</div>` : ""}
+      ${insts.map(it => {
+        const on = curWs === it.id && !forTab;
+        const live = it.state === "running" || it.state === "idle";
+        const sub = `${esc(shortDistro(it.distro_name))} · ${stateWord(it.state)}${live && it.ram_kb > 0 ? " · " + fmtMB(it.ram_kb) : ""}`;
         return `<div class="ws-mrow${on ? " on" : ""}">
-          <button type="button" class="ws-mopt" data-ws="${esc(inItem.id)}">
-            <span class="ws-dot ${esc(inItem.state)}" style="--acc:${esc(inItem.accent || "#3ECF8E")}"></span>
-            <span class="ws-mtxt"><b>${esc(inItem.name)}</b><span>${esc(inItem.distro_name)} · ${esc(inItem.state)} · ${fmtMB(inItem.ram_kb)}</span></span>
+          <button type="button" class="ws-mopt${on ? " on" : ""}" data-ws="${esc(it.id)}">
+            <span class="ws-dot ${esc(it.state)}" style="--acc:${esc(it.accent || "#3ECF8E")}"></span>
+            <span class="ws-mtxt"><b>${esc(it.name)}</b><span>${sub}</span></span>
             <span class="ws-mck">${on ? ic("check", "i xs") : ""}</span>
           </button>
-          <button type="button" class="ws-mpwr" data-pwr="${esc(inItem.id)}" data-st="${esc(inItem.state)}" title="${inItem.state === "frozen" ? "Resume instance" : "Freeze instance (0 MB RAM)"}">
-            ${ic(inItem.state === "frozen" ? "play" : "snowflake", "i xs")}
-          </button>
+          ${!forTab ? (live
+            ? `<button type="button" class="ws-mpwr" data-stop="${esc(it.id)}" title="Stop ${esc(it.name)} (closes its terminals and desktop; files stay)">${ic("square-stop", "i xs")}</button>`
+            : it.state === "frozen"
+              ? `<button type="button" class="ws-mpwr" data-resume="${esc(it.id)}" title="Resume ${esc(it.name)}">${ic("play", "i xs")}</button>`
+              : "") : ""}
         </div>`;
       }).join("")}
       <div class="ws-msep"></div>
+      <div class="ws-mhd">New instance</div>
+      ${creating
+        ? `<div class="ws-mnew busy">${ic("loader", "i xs spin")}<span>${esc(creating.name)}: ${esc(creating.status)}</span>${creating.percent ? `<i class="ws-mbar"><b style="width:${Math.max(3, creating.percent)}%"></b></i>` : ""}</div>`
+        : canIso
+          ? `<div class="ws-mdistros">${distros.filter(d => d.available).map(d => `
+              <button type="button" class="ws-mdistro" data-new="${esc(d.id)}" title="${esc(d.name + " " + d.version)}${d.installed ? "" : " · first download ~" + d.size_mb + " MB"}">
+                <b>${esc(shortDistro(d.name))}</b><span>${d.installed ? "ready" : "~" + d.size_mb + " MB"}</span>
+              </button>`).join("")}</div>`
+          : `<div class="ws-mnote">Linux instances need Linux with bubblewrap (<span class="mono">bwrap</span>) installed.</div>`}
+      ${!forTab ? `<div class="ws-msep"></div>
       <div class="ws-mfoot">
-        <button type="button" class="ws-mact" data-act="new">${ic("plus", "i xs")}<span>New Linux instance…</span></button>
-        <button type="button" class="ws-mact" data-act="term">${ic("square-terminal", "i xs")}<span>Open Terminal</span></button>
-      </div>
+        <button type="button" class="ws-mact" data-act="manage">${ic("settings", "i xs")}<span>Manage instances…</span></button>
+      </div>` : ""}
     `;
 
-    document.body.append(menu);
-    const mw = menu.offsetWidth || 310;
-    const mh = menu.offsetHeight || 260;
-    const left = Math.max(12, Math.min(window.innerWidth - mw - 12, rect.left));
-    const top = Math.max(12, rect.top - mh - 8);
-    menu.style.left = left + "px";
-    menu.style.top = top + "px";
-    wsMenu = menu;
+    // Position above the anchor (composer) or below it (Terminal header), kept on screen.
+    const anchor = menu.__anchor;
+    if (anchor && anchor.isConnected) {
+      const rect = anchor.getBoundingClientRect();
+      const mw = menu.offsetWidth || 320, mh = menu.offsetHeight || 260;
+      const left = Math.max(12, Math.min(window.innerWidth - mw - 12, rect.left));
+      const below = rect.top < mh + 20;
+      menu.style.left = left + "px";
+      menu.style.top = (below ? Math.min(window.innerHeight - mh - 12, rect.bottom + 8) : Math.max(12, rect.top - mh - 8)) + "px";
+    }
 
-    $$("[data-ws]", menu).forEach(b => b.onclick = () => selectWorkspace(b.dataset.ws));
-    $$("[data-pwr]", menu).forEach(b => b.onclick = async e => {
-      e.stopPropagation();
-      const id = b.dataset.pwr;
-      const target = b.dataset.st === "frozen" || b.dataset.st === "idle" ? "running" : "frozen";
-      if (typeof capi().TermInstanceSetState === "function") {
-        await capi().TermInstanceSetState(id, target);
-        await refreshWorkspace();
-        closeWsMenu();
-      }
+    $$("[data-ws]", menu).forEach(b => b.onclick = async () => {
+      const id = b.dataset.ws;
+      closeWsMenu();
+      if (forTab) { if (wsMenuOpts.onPick) wsMenuOpts.onPick(id); return; }
+      await selectWorkspace(id);
     });
-    $('[data-act="new"]', menu).onclick = () => {
+    const fb = $("[data-folder]", menu);
+    if (fb) fb.onclick = async () => {
       closeWsMenu();
-      if (typeof show === "function") show("terminal");
-      setTimeout(() => { if (window.ArgusTerminal && ArgusTerminal.openEnvModal) ArgusTerminal.openEnvModal(); }, 180);
+      if (typeof API === "function" && API().PickFolder) {
+        const d = await API().PickFolder();
+        if (d && typeof setFolder === "function") setFolder(d);
+        await selectWorkspace("host");
+      }
     };
-    $('[data-act="term"]', menu).onclick = () => {
+    $$("[data-stop]", menu).forEach(b => b.onclick = () => setInstanceState(b.dataset.stop, "stopped"));
+    $$("[data-resume]", menu).forEach(b => b.onclick = () => setInstanceState(b.dataset.resume, "running"));
+    $$("[data-new]", menu).forEach(b => b.onclick = () => createInstance(b.dataset.new, forTab ? wsMenuOpts.onPick : null));
+    const mg = $('[data-act="manage"]', menu);
+    if (mg) mg.onclick = () => {
       closeWsMenu();
-      if (typeof show === "function") show("terminal");
+      openTerminalFor(wsState.workspace || "host", "terminal").then(() => {
+        if (window.ArgusTerminal && ArgusTerminal.openEnvModal) ArgusTerminal.openEnvModal();
+      });
     };
+  }
+
+  // Opens the Terminal view on the target's tab (creating one if needed) in "terminal" or "desktop" mode.
+  async function openTerminalFor(id, mode) {
+    if (window.ArgusTerminal && ArgusTerminal.openFor) return ArgusTerminal.openFor(id || "host", mode || "terminal");
+    if (typeof show === "function") return show("terminal");
   }
 
   function paintWorkspaceBar() {
@@ -161,40 +242,34 @@ const ComputerUse = (() => {
       cwrap.prepend(bar);
     }
 
-    const isHost = !wsState.workspace || wsState.workspace === "host" || !wsState.instance;
     const inst = wsState.instance;
-    const folderPath = (typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "";
-    const folderLabel = baseFolder(folderPath);
+    const isHost = !wsState.workspace || wsState.workspace === "host" || !inst;
+    const folderPath = wsState.folder || ((typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "");
+    const where = isHost ? (folderPath ? baseFolder(folderPath) : "") : stateWord(inst.state);
+    const inTerminal = typeof view !== "undefined" && view === "terminal";
+    const key = [isHost ? "host" : inst.id, isHost ? "" : inst.state, where, creating ? creating.status + creating.percent : "", inTerminal].join("|");
+    if (bar.__key === key) return;   // v0.23.1: repaint only when something shown changed
+    bar.__key = key;
 
     bar.innerHTML = `
-      <button type="button" class="ws-btn ws-env${isHost ? "" : " iso"}" title="Select where Argus works (This Computer or an isolated Linux instance)">
-        ${isHost
-          ? ic("monitor", "i xs")
-          : `<span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>`}
+      <button type="button" class="ws-btn ws-env${isHost ? "" : " iso"}" aria-haspopup="menu" title="Choose where Argus works: This Computer or a Linux instance">
+        ${isHost ? ic("monitor", "i xs") : `<span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>`}
         <span class="ws-lbl">${esc(isHost ? "This Computer" : inst.name)}</span>
-        ${!isHost ? `<span class="ws-pill">${esc(inst.state)} · ${fmtMB(inst.ram_kb)}</span>` : ""}
+        ${where ? `<span class="ws-sub">${esc(where)}</span>` : ""}
         ${ic("chevron-down", "i xs")}
       </button>
-      ${isHost
-        ? `<button type="button" class="ws-btn ws-dir" title="${esc(folderPath || "Choose project folder")}">
-            ${ic("folder", "i xs")}
-            <span class="ws-lbl">${esc(folderLabel)}</span>
-            ${ic("chevron-down", "i xs")}
-          </button>`
-        : `<button type="button" class="ws-btn ws-desk" title="Open isolated visual desktop for ${esc(inst.name)}">
-            ${ic("square-terminal", "i xs")}
-            <span>Terminal / Desktop</span>
-          </button>`}
+      ${creating ? `<span class="ws-busy">${ic("loader", "i xs spin")}<span>Setting up ${esc(creating.name)}…</span></span>` : ""}
+      <span class="ws-grow"></span>
+      <button type="button" class="ws-btn ws-open" data-mode="terminal" title="Open the terminal on ${esc(isHost ? "This Computer" : inst.name)}">
+        ${ic("square-terminal", "i xs")}<span>Terminal</span>
+      </button>
+      ${isHost ? "" : `<button type="button" class="ws-btn ws-open" data-mode="desktop" title="Open the desktop of ${esc(inst.name)}">
+        ${ic("layout-grid", "i xs")}<span>Desktop</span>
+      </button>`}
     `;
 
     $(".ws-env", bar).onclick = e => { e.stopPropagation(); openWsMenu(e.currentTarget); };
-    const dirBtn = $(".ws-dir", bar);
-    if (dirBtn) dirBtn.onclick = async () => { if (typeof API === "function" && API().PickFolder) { const d = await API().PickFolder(); if (d && typeof setFolder === "function") setFolder(d); paintWorkspaceBar(); } };
-    const deskBtn = $(".ws-desk", bar);
-    if (deskBtn && inst) deskBtn.onclick = () => {
-      if (window.ArgusTerminal && ArgusTerminal.openInstanceDesktop) ArgusTerminal.openInstanceDesktop(inst.id);
-      else if (typeof show === "function") show("terminal");
-    };
+    $$(".ws-open", bar).forEach(b => b.onclick = () => openTerminalFor(isHost ? "host" : inst.id, b.dataset.mode));
   }
 
   // ---------- Live Stream & Fallback Poll Management ----------
@@ -879,7 +954,7 @@ const ComputerUse = (() => {
       new MutationObserver(schedule).observe(v, { childList: true });
     }
     document.addEventListener("click", e => {
-      if (wsMenu && !e.target.closest(".ws-menu") && !e.target.closest(".ws-btn")) closeWsMenu();
+      if (wsMenu && !e.target.closest(".ws-menu") && !e.target.closest(".ws-btn, .tm-tadd")) closeWsMenu();
     });
     window.addEventListener("resize", () => { if (cuFloating) clampFloatGeom(); });
     if (typeof on === "function") {
@@ -893,6 +968,13 @@ const ComputerUse = (() => {
           }
           paintWorkspaceBar();
         }
+      });
+      on("term_dl", d => {
+        if (!d || !creating || d.id !== creating.distro) return;
+        if (d.status) creating.status = d.status;
+        if (d.percent) creating.percent = d.percent;
+        paintWorkspaceBar();
+        if (wsMenu) paintWsMenu();
       });
       on("computer_use", d => {
         if (!d) return;
@@ -916,6 +998,10 @@ const ComputerUse = (() => {
   return {
     refreshWorkspace,
     selectWorkspace,
+    openTargetMenu,
+    openTerminalFor,
+    createInstance,
+    get target() { return wsState.workspace || "host"; },
     paintWorkspaceBar,
     showWatchPreview,
     openFloatingPreview,

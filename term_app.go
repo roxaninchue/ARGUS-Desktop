@@ -132,6 +132,10 @@ type TermWorkspaceResp struct {
 	Name      string         `json:"name"`
 	Instance  *TermInstance  `json:"instance,omitempty"`
 	Instances []TermInstance `json:"instances,omitempty"`
+	// v0.23.1: the composer's target picker offers "New instance" straight from this list.
+	Distros    []TermDistro `json:"distros,omitempty"`
+	CanIsolate bool         `json:"can_isolate"`
+	Folder     string       `json:"folder,omitempty"`
 }
 
 type TermInfoResp struct {
@@ -984,9 +988,14 @@ func (a *App) TermGetWorkspace() TermWorkspaceResp {
 	ws := a.activeWorkspace()
 	insts := a.TermInstances()
 	resp := TermWorkspaceResp{
-		Workspace: ws,
-		Name:      "This Computer",
-		Instances: insts,
+		Workspace:  ws,
+		Name:       "This Computer",
+		Instances:  insts,
+		Distros:    termDistroCatalog(),
+		CanIsolate: termIsolator() != "",
+	}
+	if a != nil {
+		resp.Folder = a.prefs.Folder
 	}
 	if ws != "host" {
 		for i := range insts {

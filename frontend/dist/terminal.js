@@ -93,6 +93,18 @@ const ArgusTerminal = (() => {
   let resizeObs = null;
   let attachedTabId = null;
 
+  // v0.23.1: output plumbing. Go sends one term_pty event per ~12 ms batch tagged with seq (bytes produced so far).
+  // We queue decoded chunks and write them to xterm once per animation frame; while a snapshot is loading we hold
+  // events and afterwards drop the bytes the snapshot already contains (no doubled or missing lines on reattach).
+  let outQ = [];          // Uint8Array chunks waiting for the next frame
+  let outRaf = 0;
+  let seenSeq = 0;        // bytes of the attached tab already written
+  let attaching = false;  // snapshot in flight: hold events in holdQ
+  let holdQ = [];
+  let lastSize = "";      // "cols x rows" last sent to Go
+  let resizeTimer = 0;
+  let deskStreamOK = false;
+
   const shortPath = p => {
     if (!p) return "~";
     const h = (info && info.user) ? `/home/${info.user}` : "";
@@ -169,13 +181,15 @@ const ArgusTerminal = (() => {
     return { cols, rows };
   }
 
-  async function openNewTab(envOrInstID = "host", desiredMode = "terminal") {
+  async function openNewTab(envOrInstID = "host", desiredMode = "terminal", fresh = false) {
     const { cols, rows } = estimateColsRows();
     const cwd = envOrInstID === "host"
       ? ((window.S && S.prefs && S.prefs.folder) || (info && info.default_cwd) || "")
       : "";
     let t;
-    if (typeof tapi().TermOpen === "function") {
+    if (fresh && typeof tapi().TermOpenTab === "function") {
+      t = await tapi().TermOpenTab(envOrInstID, cwd, cols, rows, true);   // v0.23.1: another shell on the same target
+    } else if (typeof tapi().TermOpen === "function") {
       t = await tapi().TermOpen(envOrInstID, cwd, cols, rows);
     } else {
       t = { id: "local-" + Date.now(), env_id: envOrInstID, env_name: envOrInstID === "host" ? "This PC" : envOrInstID, shell: "bash", cwd: cwd || "~", alive: true };
@@ -188,6 +202,7 @@ const ArgusTerminal = (() => {
     }
     activeId = t.id;
     if (t.instance_id && desiredMode) viewModes[t.id] = desiredMode;
+    syncTargetTo(t);
     await refreshInfo();
     renderChrome();
     await applyTabLayout();
@@ -195,11 +210,35 @@ const ArgusTerminal = (() => {
   }
 
   async function openInstanceDesktop(instanceID) {
-    if (typeof show === "function" && (!hostEl || !hostEl.isConnected)) {
-      show("terminal");
-      await new Promise(r => setTimeout(r, 120));
+    return openFor(instanceID, "desktop");
+  }
+
+  // v0.23.1: the one entry point the composer uses. Shows the Terminal view and focuses the target's tab (opening
+  // one if it has none) in the asked mode. "host" = This Computer.
+  async function openFor(target = "host", mode = "terminal") {
+    if (typeof show === "function" && (!hostEl || !hostEl.isConnected || (typeof view !== "undefined" && view !== "terminal"))) {
+      await show("terminal");
+      for (let i = 0; i < 20 && !(hostEl && hostEl.isConnected && tabs.length); i++) await new Promise(r => setTimeout(r, 30));
     }
-    await openNewTab(instanceID, "desktop");
+    const isHost = !target || target === "host";
+    const tab = tabs.find(t => isHost ? !t.instance_id : t.instance_id === target);
+    if (tab) {
+      activeId = tab.id;
+      if (tab.instance_id) viewModes[tab.id] = mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
+      if (!tab.alive && tabMode(tab) !== "desktop") { await openNewTab(tab.instance_id || "host", tabMode(tab)); return; }
+      renderChrome();
+      await applyTabLayout();
+      refreshCheckpoints();
+      return;
+    }
+    await openNewTab(isHost ? "host" : target, isHost ? "terminal" : mode);
+  }
+
+  // Selecting a tab makes it Argus's target too, so the agent works where you are looking.
+  function syncTargetTo(tab) {
+    if (!tab || !window.ComputerUse || !ComputerUse.selectWorkspace) return;
+    const want = tab.instance_id || "host";
+    if (ComputerUse.target !== want) ComputerUse.selectWorkspace(want);
   }
 
   async function closeTab(id) {
@@ -226,20 +265,59 @@ const ArgusTerminal = (() => {
 
   function disposeXterm() {
     if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+    if (outRaf) { cancelAnimationFrame(outRaf); outRaf = 0; }
+    if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0; }
+    outQ = []; holdQ = []; attaching = false; seenSeq = 0; lastSize = "";
     if (xterm) { xterm.dispose(); xterm = null; }
     fitAddon = null;
     attachedTabId = null;
   }
 
+  // v0.23.1: fit locally at once (cheap), tell the PTY only when cols/rows really changed and the drag has
+  // settled for 120 ms (was one TermResize IPC per animation frame while resizing the window).
   function fitAndResize() {
     if (!xterm || !fitAddon || !attachedTabId) return;
     try {
+      const wasBottom = xterm.buffer.active.viewportY >= xterm.buffer.active.baseY;
       fitAddon.fit();
-      xterm.scrollToBottom();
-      if (typeof tapi().TermResize === "function" && xterm.cols > 10 && xterm.rows > 3) {
-        tapi().TermResize(attachedTabId, xterm.cols, xterm.rows);
-      }
-    } catch (e) {}
+      if (wasBottom) xterm.scrollToBottom();
+    } catch (e) { return; }
+    const size = xterm.cols + "x" + xterm.rows;
+    if (size === lastSize || xterm.cols <= 10 || xterm.rows <= 3) return;
+    if (resizeTimer) clearTimeout(resizeTimer);
+    const tabId = attachedTabId;
+    resizeTimer = setTimeout(() => {
+      resizeTimer = 0;
+      if (!xterm || attachedTabId !== tabId) return;
+      lastSize = xterm.cols + "x" + xterm.rows;
+      if (typeof tapi().TermResize === "function") tapi().TermResize(tabId, xterm.cols, xterm.rows);
+    }, lastSize ? 120 : 0);
+  }
+
+  // Queue one term_pty event, trimming what was already written (seq), and paint on the next frame.
+  function takeOutput(d) {
+    let bytes = b64ToBytes(d.data_b64);
+    const seq = typeof d.seq === "number" ? d.seq : 0;
+    if (seq) {
+      const start = seq - bytes.length;
+      if (seq <= seenSeq) return;                                        // fully inside what we have
+      if (start < seenSeq) bytes = bytes.subarray(seenSeq - start);      // overlaps the snapshot's tail
+      seenSeq = seq;
+    }
+    if (!bytes.length) return;
+    outQ.push(bytes);
+    if (!outRaf) outRaf = requestAnimationFrame(flushOutput);
+  }
+
+  function flushOutput() {
+    outRaf = 0;
+    if (!xterm || !outQ.length) { outQ = []; return; }
+    const parts = outQ; outQ = [];
+    if (parts.length === 1) { xterm.write(parts[0]); return; }
+    let n = 0; for (const p of parts) n += p.length;
+    const all = new Uint8Array(n);
+    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    xterm.write(all);   // one parse + one render per frame, however many events arrived
   }
 
   async function attachXterm(tabId) {
@@ -270,7 +348,8 @@ const ArgusTerminal = (() => {
       letterSpacing: 0,
       cursorBlink: true,
       cursorStyle: "bar",
-      scrollback: 6000,
+      scrollback: 4000,           // v0.23.1: ~4k lines is plenty on screen; Go keeps the last 128 KB for reattach
+      smoothScrollDuration: 0,
       allowProposedApi: true,
       theme: currentTheme(),
     });
@@ -314,6 +393,7 @@ const ArgusTerminal = (() => {
     });
 
     if (typeof tapi().TermSnapshot === "function") {
+      attaching = true; holdQ = []; seenSeq = 0;
       try {
         const snap = await tapi().TermSnapshot(tabId);
         if (attachedTabId !== tabId || !xterm) return;
@@ -325,13 +405,17 @@ const ArgusTerminal = (() => {
         if (snap && snap.data_b64) {
           xterm.write(b64ToBytes(snap.data_b64));
         }
+        seenSeq = (snap && snap.seq) || 0;
       } catch (e) {}
+      attaching = false;
+      const held = holdQ; holdQ = [];
+      held.forEach(takeOutput);   // events that raced the snapshot: only their new bytes are written
     }
 
     let raf = 0;
     resizeObs = new ResizeObserver(() => {
-      if (raf) cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => fitAndResize());
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; fitAndResize(); });
     });
     resizeObs.observe(host);
 
@@ -348,12 +432,18 @@ const ArgusTerminal = (() => {
   }
 
   // ---------- Isolated Distro Visual Desktop Pane ----------
+  // v0.23.1: the pane streams only while it is on screen (view mounted, window visible, mode not "terminal").
+  // Go pushes a frame only when the picture changed and slows to 1 s checks when it is still, so there is no
+  // fallback polling while the stream runs (it used to re-fetch a full frame every 2.5 s of a still screen).
   function startDeskStream(instId) {
     if (!instId || streamInstId === instId) return;
     stopDeskStream();
     streamInstId = instId;
+    deskStreamOK = false;
     if (typeof tapi().TermDesktopStream === "function") {
-      tapi().TermDesktopStream(instId, "term-pane", true).catch(() => {});
+      Promise.resolve(tapi().TermDesktopStream(instId, "term-pane", true))
+        .then(r => { deskStreamOK = !!(r && r.ok); })
+        .catch(() => { deskStreamOK = false; });
     }
   }
 
@@ -383,7 +473,7 @@ const ArgusTerminal = (() => {
         ? await tapi().TermDesktopFrame(t.instance_id)
         : null;
       if ((!fr || !fr.ok) && startIfNeeded && typeof tapi().TermDesktopStart === "function") {
-        deskStage.innerHTML = `<div class="tm-dload sub">${ic("loader", "i spin")}<span>Booting isolated Openbox desktop for ${esc(t.env_name)}…</span></div>`;
+        deskStage.innerHTML = `<div class="tm-dload sub">${ic("loader", "i spin")}<span>Starting the desktop of ${esc(t.env_name)}…</span></div>`;
         fr = await tapi().TermDesktopStart(t.instance_id);
       }
       if (!hostEl || !hostEl.isConnected || activeId !== t.id) return;
@@ -399,7 +489,7 @@ const ArgusTerminal = (() => {
       const msg = (fr && fr.error) || "Desktop not started yet.";
       deskStage.innerHTML = `<div class="tm-dload">
         <p class="sub">${esc(msg)}</p>
-        <button type="button" class="btn accent sm tm-dboot">${ic("play", "i xs")}<span>${fr && fr.state === "frozen" ? "Resume & Start Desktop" : "Start Visual Desktop"}</span></button>
+        <button type="button" class="btn accent sm tm-dboot">${ic("play", "i xs")}<span>${fr && fr.state === "frozen" ? "Resume desktop" : "Start desktop"}</span></button>
       </div>`;
       const btn = $(".tm-dboot", deskStage);
       if (btn) btn.onclick = () => paintDesktopFrame(true);
@@ -452,17 +542,16 @@ const ArgusTerminal = (() => {
     if (mode !== "terminal" && t.instance_id) {
       lastStreamAt = 0;
       await paintDesktopFrame(true);
+      // A slow watchdog: stop streaming once the view is gone; poll only if the push stream could not start.
       deskTimer = setInterval(() => {
         const cur = activeTab();
         if (!hostEl || !hostEl.isConnected || tabMode(cur) === "terminal") {
           stopDeskPoll();
           return;
         }
-        // Only fallback-poll if push stream hasn't emitted recently.
-        if (Date.now() - lastStreamAt > 2500) {
-          paintDesktopFrame(false);
-        }
-      }, 2500);
+        if (document.hidden) return;
+        if (!deskStreamOK && Date.now() - lastStreamAt > 4000) paintDesktopFrame(false);
+      }, 4000);
     }
     setTimeout(() => fitAndResize(), 30);
   }
@@ -580,15 +669,15 @@ const ArgusTerminal = (() => {
       <div class="tm-dialog" role="dialog" aria-label="Terminal environments and instances">
         <div class="tm-mhd">
           <div>
-            <h3>Environments &amp; Linux Instances</h3>
-            <p class="sub small">Run directly on This Computer, or spin up isolated Linux instances (with Python, Go, Git &amp; visual desktops).</p>
+            <h3>Linux instances</h3>
+            <p class="sub small">Separate Linux computers inside Argus, each with its own files, Python, Go, Git and a desktop. Nothing in them touches This Computer.</p>
           </div>
           <button type="button" class="btn ghost icon tm-mx" aria-label="Close">${ic("x", "i sm")}</button>
         </div>
         <div class="tm-mlist">
-          ${instances.length ? `<div class="tm-msect">Your Isolated Linux Instances (${instances.length})</div>` : ""}
+          ${instances.length ? `<div class="tm-msect">Your instances (${instances.length})</div>` : ""}
           ${instances.map(inItem => {
-            const stateLbl = inItem.state === "frozen" ? "Frozen · 0 MB" : `${inItem.state} · ${fmtMB(inItem.ram_kb)}`;
+            const stateLbl = ({ running: "Running", idle: "Idle", frozen: "Paused", stopped: "Stopped" }[inItem.state] || "Stopped") + (inItem.state === "running" || inItem.state === "idle" ? " · " + fmtMB(inItem.ram_kb) : "");
             return `<div class="tm-drow on">
               <div class="tm-dic"><span class="ws-dot ${esc(inItem.state)}" style="--acc:${esc(inItem.accent || "#3ECF8E")}"></span></div>
               <div class="tm-dmeta">
@@ -597,21 +686,23 @@ const ArgusTerminal = (() => {
                   <span class="tm-dver">${esc(inItem.distro_name)}</span>
                   <span class="tm-dsize mono">${esc(stateLbl)}</span>
                 </div>
-                <div class="tm-ddesc">Isolated /root · ${inItem.dev_ready ? "Dev tools ready" : "Base ready"}${inItem.desktop_running ? " · Desktop live" : ""}</div>
+                <div class="tm-ddesc">${inItem.dev_ready ? "Python, Go, Git, Node ready" : "Basic tools"}${inItem.desktop_running ? " · desktop open" : ""}</div>
               </div>
               <div class="tm-dacts">
                 <button type="button" class="btn accent sm" data-inst-open="${esc(inItem.id)}">Terminal</button>
                 <button type="button" class="btn line sm" data-inst-desk="${esc(inItem.id)}">Desktop</button>
-                ${inItem.state === "frozen" || inItem.state === "idle"
+                ${inItem.state === "frozen"
                   ? `<button type="button" class="btn ghost icon" data-inst-st="${esc(inItem.id)}" data-to="running" title="Resume">${ic("play", "i xs")}</button>`
-                  : `<button type="button" class="btn ghost icon" data-inst-st="${esc(inItem.id)}" data-to="idle" title="Idle (pause CPU)">${ic("pause", "i xs")}</button>
-                     <button type="button" class="btn ghost icon" data-inst-st="${esc(inItem.id)}" data-to="frozen" title="Freeze (0 MB RAM)">${ic("snowflake", "i xs")}</button>`}
-                <button type="button" class="btn ghost icon" data-inst-del="${esc(inItem.id)}" title="Delete instance">${ic("trash-2", "i sm")}</button>
+                  : inItem.state === "running" || inItem.state === "idle"
+                    ? `<button type="button" class="btn ghost icon" data-inst-st="${esc(inItem.id)}" data-to="frozen" title="Pause (frees its memory, keeps the screen)">${ic("pause", "i xs")}</button>
+                       <button type="button" class="btn ghost icon" data-inst-st="${esc(inItem.id)}" data-to="stopped" title="Stop (closes its terminals and desktop)">${ic("square-stop", "i xs")}</button>`
+                    : ""}
+                <button type="button" class="btn ghost icon" data-inst-del="${esc(inItem.id)}" title="Delete instance and its files">${ic("trash-2", "i sm")}</button>
               </div>
             </div>`;
           }).join("")}
 
-          <div class="tm-msect">Distro Templates &amp; Host</div>
+          <div class="tm-msect">Make a new one</div>
           ${distros.map(d => {
             const prog = dlProgress[d.id];
             const busy = prog && !prog.done;
@@ -657,6 +748,8 @@ const ArgusTerminal = (() => {
       }
     });
     $$("[data-inst-del]", envModal).forEach(b => b.onclick = async () => {
+      const it = instances.find(x => x.id === b.dataset.instDel);
+      if (!confirm(`Delete ${it ? it.name : "this instance"} and all its files?`)) return;   // v0.23.1: was one click, no undo
       if (typeof tapi().TermInstanceDelete === "function") {
         await tapi().TermInstanceDelete(b.dataset.instDel);
         await refreshInfo();
@@ -723,11 +816,12 @@ const ArgusTerminal = (() => {
           ${tabs.length > 1 ? `<button type="button" class="tm-tx" data-close="${esc(tb.id)}" title="Close tab">${ic("x", "i xs")}</button>` : ""}
         </div>`;
       }).join("")}
-      <button type="button" class="tm-tadd" title="New This PC terminal tab" aria-label="New tab">${ic("plus", "i sm")}</button>
+      <button type="button" class="tm-tadd" title="New terminal tab: This Computer or a Linux instance" aria-label="New tab">${ic("plus", "i sm")}</button>
     `;
 
     $$("[data-sel]", tabsEl).forEach(b => b.onclick = async () => {
       activeId = b.dataset.sel;
+      syncTargetTo(activeTab());
       renderChrome();
       await applyTabLayout();
       refreshCheckpoints();
@@ -736,34 +830,45 @@ const ArgusTerminal = (() => {
       e.stopPropagation();
       closeTab(b.dataset.close);
     });
-    $(".tm-tadd", tabsEl).onclick = () => openNewTab("host");
+    $(".tm-tadd", tabsEl).onclick = e => {
+      e.stopPropagation();
+      if (window.ComputerUse && ComputerUse.openTargetMenu) {
+        ComputerUse.openTargetMenu(e.currentTarget, { forTab: true, onPick: id => openNewTab(id, "terminal", true) });
+      } else {
+        openNewTab("host", "terminal", true);
+      }
+    };
 
     const mode = tabMode(t);
     const showModes = !!(t && t.instance_id);
-    const isFrozenOrIdle = inst && (inst.state === "frozen" || inst.state === "idle");
+    const live = inst && (inst.state === "running" || inst.state === "idle");
+    const isHostTab = !!(t && !t.instance_id);
+    const stWord = inst ? ({ running: "Running", idle: "Idle", frozen: "Paused", stopped: "Stopped" }[inst.state] || "Stopped") : "";
 
+    // v0.23.1: plain words, fewer buttons. Instance: Terminal | Desktop | Both, its status, Pause/Resume and Stop.
+    // This Computer: Auto-save + Checkpoints (they snapshot your folder; instances keep their own files).
     toolsEl.innerHTML = `
-      ${showModes ? `<div class="tm-mseg" role="group" aria-label="Instance view mode">
+      ${showModes ? `<div class="tm-mseg" role="group" aria-label="Show">
         <button type="button" data-tm="terminal" class="${mode === "terminal" ? "on" : ""}">Terminal</button>
         <button type="button" data-tm="desktop" class="${mode === "desktop" ? "on" : ""}">Desktop</button>
-        <button type="button" data-tm="split" class="${mode === "split" ? "on" : ""}">Split</button>
+        <button type="button" data-tm="split" class="${mode === "split" ? "on" : ""}" title="Terminal and desktop side by side">Both</button>
       </div>` : ""}
       ${inst ? `<div class="tm-pwr">
-        <span class="tm-pwrst mono">${esc(inst.state)} · ${fmtMB(inst.ram_kb)}</span>
-        ${isFrozenOrIdle
-          ? `<button type="button" class="tm-tool tm-pwract" data-st="running" title="Resume ${esc(inst.name)}">${ic("play", "i xs")}<span>Resume</span></button>`
-          : `<button type="button" class="tm-tool tm-pwract" data-st="idle" title="Pause to low-resource idle">${ic("pause", "i xs")}<span>Idle</span></button>
-             <button type="button" class="tm-tool tm-pwract" data-st="frozen" title="Freeze cleanly (0 MB RAM)">${ic("snowflake", "i xs")}<span>Freeze</span></button>`}
+        <span class="tm-pwrst"><span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>${esc(stWord)}${live && inst.ram_kb > 0 ? ` · <span class="mono">${fmtMB(inst.ram_kb)}</span>` : ""}</span>
+        ${live
+          ? `<button type="button" class="tm-tool tm-pwract" data-st="frozen" title="Pause: saves the screen and scrollback and frees its memory">${ic("pause", "i xs")}<span>Pause</span></button>
+             <button type="button" class="tm-tool tm-pwract" data-st="stopped" title="Stop: closes its terminals and desktop (files stay)">${ic("square-stop", "i xs")}<span>Stop</span></button>`
+          : `<button type="button" class="tm-tool tm-pwract" data-st="running" title="${inst.state === "frozen" ? "Resume" : "Start"} ${esc(inst.name)}">${ic("play", "i xs")}<span>${inst.state === "frozen" ? "Resume" : "Start"}</span></button>`}
       </div>` : ""}
-      <button type="button" class="tm-tool tm-envbtn" title="Choose or create Linux instances">${ic("download", "i xs")}<span>Environments</span></button>
-      <button type="button" class="tm-tool tm-acbtn${autoCp ? " on" : ""}" title="Auto-save workspace checkpoint before mutating commands (no approvals)">
+      <button type="button" class="tm-tool tm-envbtn" title="Create, start, stop or delete Linux instances">${ic("layers", "i xs")}<span>Instances</span></button>
+      ${isHostTab ? `<button type="button" class="tm-tool tm-acbtn${autoCp ? " on" : ""}" title="Save a checkpoint of your folder before commands that change files">
         <span class="tm-acdot"></span><span>Auto-save</span>
       </button>
-      <button type="button" class="tm-tool tm-cpbtn${cpOpen ? " on" : ""}" title="Checkpoints &amp; Rollback">
+      <button type="button" class="tm-tool tm-cpbtn${cpOpen ? " on" : ""}" title="Checkpoints: roll your folder back">
         ${ic("history", "i xs")}<span class="tm-cpcnt">${checkpoints.length}</span>
-      </button>
-      <button type="button" class="tm-fbtn mono" data-fs="-1" title="Decrease font size">A-</button>
-      <button type="button" class="tm-fbtn mono" data-fs="1" title="Increase font size">A+</button>
+      </button>` : ""}
+      <button type="button" class="tm-fbtn mono" data-fs="-1" title="Smaller text">A-</button>
+      <button type="button" class="tm-fbtn mono" data-fs="1" title="Bigger text">A+</button>
     `;
 
     $$("[data-tm]", toolsEl).forEach(b => b.onclick = async () => {
@@ -775,8 +880,9 @@ const ArgusTerminal = (() => {
     $$(".tm-pwract", toolsEl).forEach(b => b.onclick = async () => {
       if (!inst || typeof tapi().TermInstanceSetState !== "function") return;
       const to = b.dataset.st;
-      await tapi().TermInstanceSetState(inst.id, to);
+      if (to !== "running") await tapi().TermInstanceSetState(inst.id, to);
       if (to === "running") {
+        await tapi().TermInstanceSetState(inst.id, to);
         await openNewTab(inst.id, tabMode(t));
       } else {
         await refreshInfo();
@@ -785,13 +891,15 @@ const ArgusTerminal = (() => {
       }
     });
     $(".tm-envbtn", toolsEl).onclick = openEnvModal;
-    $(".tm-acbtn", toolsEl).onclick = () => {
+    const acBtn = $(".tm-acbtn", toolsEl);
+    if (acBtn) acBtn.onclick = () => {
       autoCp = !autoCp;
       try { localStorage.setItem("argus.term.autocp", autoCp ? "1" : "0"); } catch (e) {}
       renderChrome();
       if (xterm) xterm.focus();
     };
-    $(".tm-cpbtn", toolsEl).onclick = () => {
+    const cpBtn = $(".tm-cpbtn", toolsEl);
+    if (cpBtn) cpBtn.onclick = () => {
       cpOpen = !cpOpen;
       paintCheckpoints();
       toggleCpBtn();
@@ -837,8 +945,8 @@ const ArgusTerminal = (() => {
               <div class="tm-dstage" tabindex="0" aria-label="Isolated Linux desktop"></div>
             </div>
             <div class="tm-exitbar" hidden>
-              <span>Shell session ended or frozen.</span>
-              <button type="button" class="btn accent sm tm-restart">Resume shell</button>
+              <span>This terminal has ended.</span>
+              <button type="button" class="btn accent sm tm-restart">Start again</button>
             </div>
           </div>
           <aside class="tm-cppane" ${cpOpen ? "" : "hidden"}></aside>
@@ -864,13 +972,19 @@ const ArgusTerminal = (() => {
     };
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (streamInstId) stopDeskStream(); return; }
+    const t = activeTab();
+    if (hostEl && hostEl.isConnected && t && t.instance_id && tabMode(t) !== "terminal") startDeskStream(t.instance_id);
+  });
+
   // Subscribe to live Wails PTY & instance events
   if (typeof on === "function") {
     on("term_pty", d => {
       if (!d || !d.tab_id || !d.data_b64) return;
-      if (xterm && attachedTabId === d.tab_id) {
-        xterm.write(b64ToBytes(d.data_b64));
-      }
+      if (!xterm || attachedTabId !== d.tab_id) return;
+      if (attaching) { holdQ.push(d); return; }
+      takeOutput(d);
     });
     on("term_exit", d => {
       if (!d || !d.tab_id) return;
@@ -894,7 +1008,8 @@ const ArgusTerminal = (() => {
       if (hostEl && hostEl.isConnected) refreshCheckpoints();
     });
     on("desktop_frame", fr => {
-      if (!fr || !fr.ok || !fr.img_b64 || !hostEl || !hostEl.isConnected) return;
+      if (!fr || !fr.ok || !fr.img_b64) return;
+      if (!hostEl || !hostEl.isConnected) { if (streamInstId) stopDeskPoll(); return; }
       const t = activeTab();
       if (!t || t.instance_id !== fr.instance_id || tabMode(t) === "terminal") return;
       const deskStage = hostEl.querySelector(".tm-dstage");
@@ -919,6 +1034,6 @@ const ArgusTerminal = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.terminal = el => mount(el);
 
-  return { mount, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo };
+  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo };
 })();
 window.ArgusTerminal = ArgusTerminal;
