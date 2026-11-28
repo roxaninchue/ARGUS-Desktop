@@ -40,3 +40,6 @@
 
 /* focus ring */
 :focus-visible { outline-color: var(--argus-electric); }
+
+/* lifetime usage chip: a single ∞ instead of 1,000,000,000 left */
+.usagechip.inf { font-size: 17px; line-height: 1; min-width: 34px; justify-content: center; font-family: var(--sans); }
