@@ -1,0 +1,27 @@
+/* v0.23.1 lean glass (loaded last, after mobile-look.css).
+   backdrop-filter makes the engine re-read and blur everything behind an element whenever that area repaints,
+   and every blurred element is its own compositing layer. WebKitGTK (Linux) is especially slow at it. The ground
+   behind these surfaces is now a static, smooth gradient (mobile-look.css), and blurring a smooth gradient looks
+   the same as not blurring it, so persistent surfaces that sit on the ground drop the blur: the composer, the
+   top pill, the rails, Home's cards, the Terminal chrome and panes, the files/diff panels, cards inside the chat
+   log (repeated per message: approval lines, the computer-use card) and every .glass box. Only transient
+   overlays that float over content keep a blur (menus, popovers, modals, the floating screen), at <= 16 px
+   without saturate(), which roughly halves the blur work per frame (cost grows with the radius). */
+.inbox, body.shell .inbox,
+body.shell #pill.shpill,
+.rt-compact, .ov-card,
+.hask, .hask.hbig, .card.hcard,
+.glass-low, .glass, .glass-high,
+.tm-top, .tm-cppane,
+.fm-shell, .diff-drawer,
+.bot-thd, .bot-tinbox,
+.permask, .permline,
+.cu-card, .obpanel {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* Transient overlays: still frosted, cheaper. */
+.pop, .menu, .modal, .sheet, .toast, .htoast,
+.ws-menu, .cu-float, .jump, .cwpop {
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}

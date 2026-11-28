@@ -65,7 +65,7 @@ async function boot() {
   if (window.OneChat) await OneChat.boot(); // v0.19: one infinite chat + Home tab (onechat.js)
   else { show("work"); if (oneMind() && API().OpenMain) { const c = await API().OpenMain(); convId = "main"; if (c && c.messages && c.messages.length) loadConv(c); } }
   if (window.Onboard && Onboard.shouldOpen(S)) show("setup"); // first run, or still no model
-  setInterval(refreshJobCount, 4000);
+  setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
   // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
@@ -603,6 +603,7 @@ const CARD_MAX = () => document.body.classList.contains("orb") ? 220 : 260;
 const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => fitCard(e.target.closest(".acard")))) : null;
 
 function renderAnswer(turn, final) {
+  if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
   const fu = MD.splitFollowups(turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
@@ -952,12 +953,15 @@ function errorCard(target, e) {
 on("thinking", () => { if (current) thinking(true); });
 // Backend progress lines can carry raw commands ("Running: cat …"): only plain words reach the line.
 on("status", t => { const p = STEPS.plainStatus(window.PRIVACY ? PRIVACY.scrub(t) : t); if (current && p) thinking(true, p); });
+// v0.23.1: tokens arrive faster than the screen refreshes. Each one used to re-run MD.render over the whole reply,
+// replace its innerHTML and read #log's scroll metrics (a forced layout) — per token. Now text is appended at once
+// and the reply is rendered and scrolled at most once per animation frame; a final render cancels a pending one.
 on("delta", d => {
   if (!current) return;
   thinking(false);
   current.text += d;
-  renderAnswer(current, false);
-  scrollDown();
+  const turn = current;
+  if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
 });
 on("tool", t => {
   if (!current) return;
@@ -1120,29 +1124,62 @@ function setOrb(onOff) {
 on("orb", v => setOrb(v));
 
 // A sphere of square particle dots, slowly turning. Stops when its canvas leaves the page.
+// v0.23.1: it ran at full refresh rate with a getComputedStyle() (a style recalc) every frame, also off screen and
+// in a hidden window. Now ~30 fps, colours re-read only when the theme changes, and no frames while the canvas is
+// scrolled away (IntersectionObserver) or the window is hidden.
+let orbColors = null;
+new MutationObserver(() => { orbColors = null; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
 function particleOrb(cv, size) {
   const ctx = cv.getContext("2d"), dpr = cv.width / size, N = size > 60 ? 260 : 60;
+  if (!ctx) return;
   const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
   const t0 = performance.now();
-  const frame = now => {
-    if (!cv.isConnected && now - t0 > 1000) return;
-    const css = getComputedStyle(document.documentElement);
-    const acc = css.getPropertyValue("--accent").trim() || "#E6E6EA", ink = css.getPropertyValue("--ink").trim() || "#111110";
+  let raf = 0, last = 0, onScreen = true, dead = false;
+  const colors = () => {
+    if (!orbColors) {
+      const css = getComputedStyle(document.documentElement);
+      orbColors = { acc: css.getPropertyValue("--accent").trim() || "#E6E6EA", ink: css.getPropertyValue("--ink").trim() || "#111110" };
+    }
+    return orbColors;
+  };
+  const draw = now => {
+    const { acc, ink } = colors();
     const still = window.ArgusMotion && !window.ArgusMotion.enabled, el = still ? 0 : now - t0;   // reduced motion: one still frame
     const a = el / 4000, R = size * .38 * dpr, c = size / 2 * dpr, breathe = 1 + Math.sin(el / 900) * .03;
+    const ca = Math.cos(a), sa = Math.sin(a), c4 = Math.cos(.4), s4 = Math.sin(.4);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    pts.forEach(([x, y, z], i) => {
-      const xr = x * Math.cos(a) - z * Math.sin(a), zr = x * Math.sin(a) + z * Math.cos(a);
-      const yr = y * Math.cos(.4) - zr * Math.sin(.4), zz = y * Math.sin(.4) + zr * Math.cos(.4);
+    for (let i = 0; i < N; i++) {
+      const [x, y, z] = pts[i];
+      const xr = x * ca - z * sa, zr = x * sa + z * ca;
+      const yr = y * c4 - zr * s4, zz = y * s4 + zr * c4;
       const d = (zz + 1) / 2, s = Math.max(1, (size > 60 ? 2.6 : 1.6) * dpr * (.45 + d * .75));
       ctx.globalAlpha = .18 + d * .82;
       ctx.fillStyle = i % 7 === 0 ? ink : acc;
       ctx.fillRect(c + xr * R * breathe - s / 2, c + yr * R * breathe - s / 2, s, s);
-    });
+    }
     ctx.globalAlpha = 1;
-    if (still) setTimeout(() => requestAnimationFrame(frame), 500); else requestAnimationFrame(frame);
+    return still;
   };
-  requestAnimationFrame(frame);
+  const frame = now => {
+    raf = 0;
+    if (!cv.isConnected && now - t0 > 1000) { stop(); return; }
+    if (now - last >= 33) { last = now; if (draw(now)) return; }   // still: drawn once, wait for a motion/theme change
+    kick();
+  };
+  const kick = () => { if (!raf && !dead && onScreen && !document.hidden) raf = requestAnimationFrame(frame); };
+  const io = typeof IntersectionObserver === "function" ? new IntersectionObserver(es => {
+    onScreen = es.some(e => e.isIntersecting);
+    if (!cv.isConnected) setTimeout(() => { if (!cv.isConnected) stop(); }, 1500);   // removed from the page: let go
+    kick();
+  }) : null;
+  const onVis = () => kick();
+  const onMotion = () => { last = 0; kick(); };
+  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); }
+  if (io) io.observe(cv);
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("argusmotion", onMotion);
+  draw(t0);
+  kick();
 }
 
 // Windows runs frameless: our own minimise / maximise / close in the top bar.
