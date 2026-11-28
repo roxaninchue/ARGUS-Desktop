@@ -229,7 +229,17 @@ const ArgusTerminal = (() => {
     if (tab) {
       activeId = tab.id;
       if (tab.instance_id) viewModes[tab.id] = mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
-      if (!tab.alive && tabMode(tab) !== "desktop") { await openNewTab(tab.instance_id || "host", tabMode(tab)); return; }
+      if (!tab.alive && tabMode(tab) !== "desktop") {
+        // v0.24.1: replace the ended tab instead of piling up "Alpine #1" tabs every time it is reopened.
+        const dead = tab.id;
+        await openNewTab(tab.instance_id || "host", tabMode(tab));
+        if (activeId !== dead && tabs.some(t => t.id === dead)) {
+          tabs = tabs.filter(t => t.id !== dead);
+          if (typeof tapi().TermClose === "function") tapi().TermClose(dead).catch(() => {});
+          renderChrome();
+        }
+        return;
+      }
       renderChrome();
       await applyTabLayout();
       refreshCheckpoints();
@@ -364,6 +374,15 @@ const ArgusTerminal = (() => {
     }
 
     xterm.open(host);
+    // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
+    // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
+    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(window.S && S.prefs && S.prefs.low_data)) {
+      try {
+        const gl = new window.WebglAddon.WebglAddon();
+        gl.onContextLoss(() => { try { gl.dispose(); } catch (e) {} });
+        xterm.loadAddon(gl);
+      } catch (e) {}
+    }
 
     xterm.attachCustomKeyEventHandler(ev => {
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
