@@ -2,7 +2,7 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
-## Unreleased (desktops start on their own; approvals fold; works in a narrow window)
+## v0.24.1 (desktops start on their own; approvals fold; works in a narrow window)
 - **Linux desktops start without a click.** A desktop that started while its view was re-opened (or while the preview or Argus started it too) left the pane on "Starting the desktop…" until you opened an app, because its first picture went to a pane that was gone and the stream only sends changes. Now one start runs at a time per instance, the picture always goes to the pane on screen, a new viewer gets the current picture at once, and a pane with no picture fetches one by itself (`term_desktop.go`, `terminal.js`).
 - **A real loading screen.** A desktop-shaped preview with a moving progress bar, the step it's on (Installing the desktop, first time only · Starting the display · Opening the desktop) and a clock. Reduce motion stills it.
 - **The window buttons work.** X, maximize and minimize on desktop windows did nothing: the desktop's window manager config never bound them. They work now, and window borders resize. Desktops already running pick it up the next time they're opened.
