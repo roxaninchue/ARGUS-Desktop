@@ -24,9 +24,9 @@ import (
 const ToolName = "about_argus"
 
 // ToolDesc is the about_argus tool's description.
-const ToolDesc = brand.NAME + "'s full report about itself, read live: what " + brand.NAME + " is and who made it, the " + brand.NAME + " apps (Desktop, CLI, Android) and how they connect, version and build, the " + brand.NAME + " account, " + brand.NAME + " Link phone pairing (steps and status), " + brand.NAME + "Router, views, slash commands, data folders, connectors, MCP servers, skills, memory and this PC. Use it for any question about " + brand.NAME + " itself, its apps or connecting them. Optional section: " + sectionList + "."
+const ToolDesc = brand.NAME + "'s full report about itself, read live: what " + brand.NAME + " is and who made it, the " + brand.NAME + " apps (Desktop, CLI, Android) and how they connect, version and build, the " + brand.NAME + " account, " + brand.NAME + " Link phone pairing (steps and status), " + brand.NAME + "Router, bots and background agents, views, slash commands, data folders, connectors, MCP servers, skills, memory and this PC. Use it for any question about " + brand.NAME + " itself, its apps, bots/agents or connecting them. Optional section: " + sectionList + "."
 
-const sectionList = "identity, apps, version, account, link, router, views, commands, data, connectors, mcp, skills, memory, system"
+const sectionList = "identity, apps, version, account, link, router, bots, terminals, views, commands, data, connectors, mcp, skills, memory, system"
 
 // Sections are the parts Report can return on their own.
 var Sections = strings.Split(strings.ReplaceAll(sectionList, " ", ""), ",")
@@ -119,28 +119,49 @@ type System struct {
 	Host    string   `json:"host,omitempty"`
 }
 
+// BotInfo is one persistent bot in the user's Bots / Team roster.
+type BotInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Label     string `json:"label,omitempty"`
+	Portfolio string `json:"portfolio,omitempty"`
+	Enabled   bool   `json:"enabled"`
+}
+
+// TermEnvInfo describes an isolated Linux terminal instance or host shell environment.
+type TermEnvInfo struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Distro  string `json:"distro"`
+	State   string `json:"state"`
+	Desktop bool   `json:"desktop"`
+}
+
 // Facts is everything the host read live.
 type Facts struct {
-	App         string  `json:"app"` // "Argus Desktop" or "Argus CLI"
-	Version     string  `json:"version"`
-	Build       string  `json:"build,omitempty"` // Go version, commit
-	DataDir     string  `json:"data_dir"`
-	Account     Account `json:"account"`
-	Router      Router  `json:"router"`
-	Link        Link    `json:"link"`
-	Views       []Entry `json:"views,omitempty"`
-	Commands    []Entry `json:"commands,omitempty"`
-	Connectors  []Conn  `json:"connectors,omitempty"`
-	MCP         []MCP   `json:"mcp,omitempty"`
-	MCPFile     string  `json:"mcp_file,omitempty"`
-	Skills      []Entry `json:"skills,omitempty"` // enabled skills
-	SkillsOff   int     `json:"skills_off"`
-	Memories    int     `json:"memories"`
-	MemoryDB    string  `json:"memory_db,omitempty"`
-	Model       string  `json:"model,omitempty"`
-	PhonePrev   bool    `json:"phone_preview"` // Design › Phone preview exists in this app
-	System      System  `json:"system"`
-	MemoryNotes string  `json:"-"`
+	App         string        `json:"app"` // "Argus Desktop" or "Argus CLI"
+	Version     string        `json:"version"`
+	Build       string        `json:"build,omitempty"` // Go version, commit
+	DataDir     string        `json:"data_dir"`
+	Account     Account       `json:"account"`
+	Router      Router        `json:"router"`
+	Link        Link          `json:"link"`
+	Bots        []BotInfo     `json:"bots,omitempty"`
+	Workspace   string        `json:"workspace,omitempty"`
+	Terminals   []TermEnvInfo `json:"terminals,omitempty"`
+	Views       []Entry       `json:"views,omitempty"`
+	Commands    []Entry   `json:"commands,omitempty"`
+	Connectors  []Conn    `json:"connectors,omitempty"`
+	MCP         []MCP     `json:"mcp,omitempty"`
+	MCPFile     string    `json:"mcp_file,omitempty"`
+	Skills      []Entry   `json:"skills,omitempty"` // enabled skills
+	SkillsOff   int       `json:"skills_off"`
+	Memories    int       `json:"memories"`
+	MemoryDB    string    `json:"memory_db,omitempty"`
+	Model       string    `json:"model,omitempty"`
+	PhonePrev   bool      `json:"phone_preview"` // Design › Phone preview exists in this app
+	System      System    `json:"system"`
+	MemoryNotes string    `json:"-"`
 }
 
 // ---------------- reading shared state ----------------
@@ -199,7 +220,7 @@ var known = map[string]string{
 	"skills":          "skills, one folder with a SKILL.md each (shared by Desktop and CLI)",
 	"mcp.json":        "MCP servers in the standard mcpServers shape (shared by Desktop and CLI)",
 	"desktop.json":    brand.NAME + " Desktop preferences",
-	"desktop":         brand.NAME + " Desktop's own files: account, chats, projects, " + brand.NAME + "Router, connectors, Design",
+	"desktop":         brand.NAME + " Desktop's own files: account, chats, bots (bots.json + per-bot SOUL.md & threads), projects, " + brand.NAME + "Router, connectors, Design",
 	"cli":             brand.NAME + " CLI's own files: sessions, checkpoints",
 	"pair":            brand.NAME + " Link: paired phones (devices.json) and this PC's certificate",
 	"logs":            "scheduled job logs",
@@ -245,15 +266,17 @@ func onOff(b bool, on, off string) string {
 func Brief(f Facts) string {
 	var b strings.Builder
 	b.WriteString("\nABOUT YOU\n")
-	fmt.Fprintf(&b, "- You are "+brand.NAME+", running here as %s %s. "+brand.NAME+" is made by Blazeinchue. Three apps: "+brand.NAME+" Desktop (Windows/macOS/Linux), "+brand.NAME+" CLI (terminal) and "+brand.NAME+" Android (phone).\n", f.App, nz(f.Version, "dev"))
-	b.WriteString("- How they connect: sign in to the same " + brand.NAME + " account in each app and your model keys follow you (encrypted sync). Desktop and CLI on one computer share " + nz(f.DataDir, "~/.argus") + " (keys, skills, memory, MCP).\n")
+	fmt.Fprintf(&b, "- You are "+brand.NAME+" (%s %s), by Blazeinchue. Apps: Desktop, CLI, Android.\n", f.App, nz(f.Version, "dev"))
+	b.WriteString("- Same " + brand.NAME + " account syncs encrypted model keys across apps; Desktop & CLI share " + nz(f.DataDir, "~/.argus") + ".\n")
 	b.WriteString("- Phone ↔ PC (" + brand.NAME + " Link): " + linkLine(f) + "\n")
 	if f.Router.Present {
-		fmt.Fprintf(&b, "- "+brand.NAME+"Router: %s, %s (dashboard /dashboard).\n", onOff(f.Router.Running, "on", "off"), nz(f.Router.URL, "http://127.0.0.1:20128"))
+		fmt.Fprintf(&b, "- "+brand.NAME+"Router: %s, %s (/dashboard).\n", onOff(f.Router.Running, "on", "off"), nz(f.Router.URL, "http://127.0.0.1:20128"))
 	}
-	fmt.Fprintf(&b, "- "+brand.NAME+" account: %s.\n", accountLine(f.Account))
-	fmt.Fprintf(&b, "- Running on %s.\n", sysLine(f.System))
-	b.WriteString("- For steps, settings, views, commands, skills or data folders, call " + ToolName + ".\n")
+	fmt.Fprintf(&b, "- Account: %s.\n", accountLine(f.Account))
+	fmt.Fprintf(&b, "- PC: %s.\n", sysLine(f.System))
+	b.WriteString("- Agents & Bots: persistent Bots (/bots) & background agents (dispatch_agent); never say you can't create bots or agents.\n")
+	b.WriteString("- Terminals & Computer Use: host shell + isolated Linux instances (Alpine, Ubuntu, Debian, Fedora, Arch w/ Python, Go, Git, virtual desktop) via terminal_env & distro_desktop (never host PC).\n")
+	b.WriteString("- Call " + ToolName + " for full details.\n")
 	b.WriteString(Rule)
 	return b.String()
 }
@@ -332,6 +355,10 @@ func Report(f Facts, section string) string {
 		return one(f, "link")
 	case "argusrouter", "models", "presets":
 		return one(f, "router")
+	case "bot", "agent", "agents", "team", "teams", "specialists":
+		return one(f, "bots")
+	case "terminal", "distros", "distro", "environments", "instances", "sandbox", "computer_use", "desktop":
+		return one(f, "terminals")
 	case "os", "pc", "hardware":
 		return one(f, "system")
 	case "dirs", "folders", "paths", "files":
@@ -432,6 +459,45 @@ func one(f Facts, s string) string {
 				n = append(n, p.Name)
 			}
 			li("Presets (%d): %s", len(n), strings.Join(n, ", "))
+		}
+	case "bots":
+		h("Bots and Background Agents")
+		li("Bots (Team): persistent custom bots led by %s (Lead), opened from the Bots tab or /bots (/team). Each bot has its own name, role, portfolio, SOUL.md instructions, BotOrb shape & colour, effort level, reporting line (Teams vs Agents view), and dedicated chat thread.", brand.NAME)
+		li("Creating bots: in the Bots tab click + New bot (start Blank, pick a Specialist or Demo team template, or Describe it), or load the 4-bot Demo team in one click. Roster lives in %s.", filepath.Join(nz(f.DataDir, "~/.argus"), "desktop", "bots.json"))
+		li("Background agents & specialists: inside chat, %s can also dispatch background agents (dispatch_agent, message_agent, cancel_agent, list_agents) and parallel specialists (dispatch_specialist, apply_specialist) to work independently while you keep chatting.", brand.NAME)
+		if len(f.Bots) > 0 {
+			for _, bt := range f.Bots {
+				role := bt.Label
+				if bt.Portfolio != "" {
+					if role != "" {
+						role += " — " + bt.Portfolio
+					} else {
+						role = bt.Portfolio
+					}
+				}
+				state := ""
+				if !bt.Enabled {
+					state = " (paused)"
+				}
+				if role != "" {
+					li("Bot: %s (%s)%s", bt.Name, role, state)
+				} else {
+					li("Bot: %s%s", bt.Name, state)
+				}
+			}
+		} else {
+			li("Current roster: %s (Lead) is ready; open the Bots tab (/bots) to add custom bots or load the Demo team.", brand.NAME)
+		}
+	case "terminals":
+		h("Terminal Environments & Computer Use")
+		li("Built-in Terminal (/terminal): interactive host PTY shell on This Computer plus isolated Linux distro instances (Alpine, Ubuntu, Debian, Fedora, Arch), each pre-loaded with Python, Go, Git, Node and its own rootfs.")
+		li("Lifecycle & Checkpoints: unused instances sleep (idle) or freeze to 0 MB RAM and resume cleanly; This Computer supports workspace checkpoints & rollback without approval prompts.")
+		li("Agent control & isolated Computer Use: use terminal_env to install/create/delete/run/freeze/wake/switch workspace, and distro_desktop to visually see and click/type on an isolated Linux virtual desktop (user can watch live in chat or Take over / Stop).")
+		if f.Workspace != "" {
+			li("Active workspace: %s", f.Workspace)
+		}
+		for _, tm := range f.Terminals {
+			li("Instance %s (%s, id=%s): state=%s, desktop_ready=%v", tm.Name, tm.Distro, tm.ID, tm.State, tm.Desktop)
 		}
 	case "views":
 		h("Views")

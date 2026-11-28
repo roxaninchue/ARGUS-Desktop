@@ -36,7 +36,9 @@ var groups = map[string]string{
 	"open_url": "web browser screen", "run_code": "code python node script", "install_tool": "install packages setup",
 	"system_info": "pc hardware system", "schedule": "schedule cron timer later recurring", "job_input": "jobs background",
 	"job_stop": "jobs background kill", "write_skill": "skills", "read_screen": "screen vision", "see_screen": "screen vision image",
-	"csv_report":  "csv tsv spreadsheet excel data table clean chart plot graph bar line report pdf markdown",
+	"terminal_env":   "terminal linux distro alpine ubuntu debian fedora arch instance container workspace freeze idle rollback checkpoint",
+	"distro_desktop": "desktop computer use gui screen click type mouse keyboard xvfb distro sandbox",
+	"csv_report":     "csv tsv spreadsheet excel data table clean chart plot graph bar line report pdf markdown",
 	"csv_summary": "csv report written summary pdf markdown",
 }
 

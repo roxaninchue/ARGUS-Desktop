@@ -89,6 +89,26 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 	}
 	f.Views = selfknow.Views(assets, "frontend/dist")
 	f.Commands = selfknow.Commands(assets, "frontend/dist")
+	for _, bt := range a.BotsList().Bots {
+		f.Bots = append(f.Bots, selfknow.BotInfo{
+			ID:        bt.ID,
+			Name:      bt.Name,
+			Label:     bt.Label,
+			Portfolio: bt.Portfolio,
+			Enabled:   bt.Enabled,
+		})
+	}
+	ws := a.TermGetWorkspace()
+	f.Workspace = ws.Name + " (" + ws.Workspace + ")"
+	for _, in := range ws.Instances {
+		f.Terminals = append(f.Terminals, selfknow.TermEnvInfo{
+			ID:      in.ID,
+			Name:    in.Name,
+			Distro:  in.DistroName,
+			State:   in.State,
+			Desktop: in.DesktopReady,
+		})
+	}
 	if a.conn != nil {
 		v := a.conn.Views()
 		for _, c := range v.Connectors {

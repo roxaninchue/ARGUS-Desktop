@@ -263,6 +263,19 @@ func init() {
 			if cmd == "" {
 				return "Error: empty command."
 			}
+			if e.ExecOverride != nil {
+				e.status("Running in workspace: " + firstLine(cmd))
+				to := a.i("timeout_s", 120)
+				if to < 5 {
+					to = 5
+				}
+				if to > 1800 {
+					to = 1800
+				}
+				if out, handled := e.ExecOverride(e.ctx(), cmd, time.Duration(to)*time.Second); handled {
+					return out
+				}
+			}
 			if why := blocked(cmd); why != "" {
 				return shellRefusal(why)
 			}

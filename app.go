@@ -76,6 +76,7 @@ type Prefs struct {
 	Studio     StudioPrefs   `json:"studio"`                // Design studio: critic, taste, shared comments (studio_app.go)
 	MindReview *bool         `json:"mind_review,omitempty"` // review past turns into memory when idle (mind_app.go; default on)
 	LowData    bool          `json:"low_data,omitempty"`    // Low-data mode: text first, no screenshots, MB per task (student_app.go)
+	Workspace  string        `json:"workspace,omitempty"`   // "host" or isolated Linux instance ID (term_app.go)
 }
 
 type App struct {
@@ -161,6 +162,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startRouter()      // ArgusRouter: local OpenAI-compatible gateway + dashboard (router_app.go)
 	a.startLearning()    // bundled skills + proactive memory (learn_app.go)
 	a.startMind()        // one mind: journal, memories table, idle review (mind_app.go)
+	a.startTermWatchdog()
 	go tools.SyncIndex() // every tool is registered by now (init); index them for find_tools
 }
 
@@ -195,11 +197,12 @@ func (a *App) newEnv() {
 		jobs = &tools.Jobs{}
 	}
 	a.env = &tools.Env{
-		Info:  &a.info,
-		Root:  a.prefs.Folder,
-		Yolo:  false, // the desktop's Approval mode decides (gate in modes.go); auto_approve stays a CLI setting
-		Shell: tools.NewShell(a.info.Shell, a.info.ShellPath, a.prefs.Folder),
-		Jobs:  jobs,
+		Info:         &a.info,
+		Root:         a.prefs.Folder,
+		Yolo:         false, // the desktop's Approval mode decides (gate in modes.go); auto_approve stays a CLI setting
+		Shell:        tools.NewShell(a.info.Shell, a.info.ShellPath, a.prefs.Folder),
+		Jobs:         jobs,
+		ExecOverride: a.workspaceExecOverride,
 	}
 	a.env.Conv = a.convKey
 	a.env.Confirm = a.gate
@@ -667,6 +670,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if s.bg != nil {
 			return // a background shadow turn (runs_app.go): its final is delivered by localBg
 		}
+		a.clearComputerUseActive()
 		a.endSession(s)
 		a.saveConv(s)
 		a.mu.Lock()
@@ -949,17 +953,9 @@ func (a *App) run(ctx context.Context, s *session) {
 			a.temit(s, "stopped", map[string]any{"resumable": true})
 			return
 		}
-		// Handing work off ends the turn at once: the user gets a short line and the
-		// composer is free while the agent works.
+		// Handing work off ends the turn at once: the agent card shows live progress and the
+		// composer is free while the agent works (no automated "On it..." filler bubble).
 		if dispatched && onlyAgentTools {
-			line := strings.TrimSpace(r.Text)
-			if line == "" {
-				line = "On it. I'll report back when it's done."
-				a.temit(s, "delta", line)
-				a.mu.Lock()
-				s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
-				a.mu.Unlock()
-			}
 			a.temit(s, "done", map[string]any{"route": r.Route, "note": r.Note, "keyless": r.Keyless, "seconds": time.Since(started).Seconds(), "handoff": true})
 			return
 		}
@@ -1196,11 +1192,25 @@ DESIGN TAB
 	return b.String()
 }
 
-// systemLive is the part that changes while the user works: the current folder, the memory
-// block (it changes when Argus saves a memory) and the clock. It goes last.
+// systemLive is the part that changes while the user works: the current folder, active workspace,
+// memory block and the clock. It goes last.
 func (a *App) systemLive(query string) string {
 	var b strings.Builder
-	b.WriteString("\nCurrent folder: " + a.env.Shell.Cwd() + "\n")
+	ws := a.TermGetWorkspace()
+	if ws.Workspace != "host" && ws.Instance != nil {
+		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop")
+		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`).\n",
+			ws.Instance.Name, ws.Instance.ID, ws.Instance.DistroName, ws.Instance.State, ws.Instance.SavedCwd)
+	} else {
+		b.WriteString("\nActive workspace: This Computer (host shell)\nCurrent folder: " + a.env.Shell.Cwd() + "\n")
+	}
+	if len(ws.Instances) > 0 {
+		var parts []string
+		for _, in := range ws.Instances {
+			parts = append(parts, fmt.Sprintf("%s [id=%s, %s, %s]", in.Name, in.ID, in.DistroID, in.State))
+		}
+		b.WriteString("Linux instances available: " + strings.Join(parts, "; ") + "\n")
+	}
 	if mb := a.mindBlock(); mb != "" {
 		b.WriteString(mb) // pinned core + memory index; the rest is looked up (mind_app.go)
 	} else {

@@ -1,0 +1,497 @@
+// Concept 04 Desktop Rails (rails.js):
+// 1. Left Side: Expandable & closable Team / Bots panel (expanded 260px | compact 60px BotOrb dock | closed)
+//    with real SVG BotOrbs (Argus Lead + user bots), Teams/Agents switch, + New bot, and direct thread opening.
+// 2. Right Side: Floating frosted-glass Overview card (Browser, Files, Changes/Diffs, Terminal, Connectors,
+//    Subagents, Background Tasks) modeled after the compact right-hand workspace drawer.
+const Rails = (() => {
+  const TEAM_KEY = "argus-team-rail";
+  const OVER_KEY = "argus-overview-rail";
+  const FILTER_KEY = "argus-team-filter";
+
+  let teamState = localStorage.getItem(TEAM_KEY) || (window.innerWidth >= 1080 ? "expanded" : "compact");
+  if (!["expanded", "compact", "closed"].includes(teamState)) teamState = "expanded";
+  let overOpen = localStorage.getItem(OVER_KEY);
+  overOpen = overOpen === null ? window.innerWidth >= 1180 : overOpen === "open";
+  let teamFilter = localStorage.getItem(FILTER_KEY) === "agents" ? "agents" : "teams";
+
+  let botsCache = [];
+  let teamName = "My team";
+  let activeBotId = null;
+  let jobsCache = [];
+  let reqSeq = 0;
+  let collapsedGroups = new Set();
+
+  function groupTeams(bots) {
+    const others = bots.filter(b => b.id !== "manager");
+    const byId = Object.fromEntries(others.map(b => [b.id, b]));
+    const children = {};
+    others.forEach(b => {
+      if (b.reports_to && b.reports_to !== "manager" && byId[b.reports_to]) {
+        (children[b.reports_to] = children[b.reports_to] || []).push(b);
+      }
+    });
+    const teams = [];
+    const inTeam = new Set();
+    others.forEach(b => {
+      const mem = children[b.id];
+      if (mem && mem.length) {
+        teams.push({ id: b.id, lead: b, members: mem });
+        inTeam.add(b.id);
+        mem.forEach(m => inTeam.add(m.id));
+      }
+    });
+    const solo = others.filter(b => !inTeam.has(b.id));
+    return { teams, solo };
+  }
+
+  function teamTitle(t) {
+    const lbl = (t.lead.label || "").trim();
+    if (lbl) return lbl.endsWith("s") ? lbl : lbl + "s";
+    return `${t.lead.name}'s team`;
+  }
+
+  const rApi = () => (window.go && window.go.main && window.go.main.App) || {};
+  const ic = (name, cls = "i sm") => (window.Lucide && Lucide.svg ? Lucide.svg(name, cls) : "");
+
+  // ---------- top bar toggles ----------
+  function mountToggles() {
+    const top = $("#top");
+    if (!top) return;
+
+    if (!$("#teamRailBtn")) {
+      const btn = h("button", "chip shicon rail-toggle", ic("panel-left", "i sm"));
+      btn.id = "teamRailBtn";
+      btn.type = "button";
+      btn.title = "Toggle Team panel";
+      btn.setAttribute("aria-label", "Toggle Team panel");
+      btn.onclick = e => { e.stopPropagation(); toggleTeam(); };
+      top.prepend(btn);
+    }
+
+    if (!$("#overviewRailBtn")) {
+      const btn = h("button", "chip shicon rail-toggle", `${ic("panel-right", "i sm")}<span class="rail-dot" hidden></span>`);
+      btn.id = "overviewRailBtn";
+      btn.type = "button";
+      btn.title = "Toggle Overview panel";
+      btn.setAttribute("aria-label", "Toggle Overview panel");
+      btn.onclick = e => { e.stopPropagation(); toggleOverview(); };
+      const av = $("#avatar");
+      if (av) av.before(btn);
+      else top.append(btn);
+    }
+  }
+
+  function applyState() {
+    const teamEl = $("#teamRail");
+    const overEl = $("#overviewRail");
+    if (teamEl) {
+      teamEl.dataset.state = teamState;
+      teamEl.hidden = teamState === "closed";
+    }
+    if (overEl) {
+      overEl.dataset.open = overOpen ? "1" : "0";
+      overEl.hidden = !overOpen;
+    }
+    const tb = $("#teamRailBtn");
+    if (tb) tb.classList.toggle("on", teamState !== "closed");
+    const ob = $("#overviewRailBtn");
+    if (ob) ob.classList.toggle("on", overOpen);
+    document.body.classList.toggle("has-team-rail", teamState !== "closed");
+    document.body.classList.toggle("has-overview-rail", overOpen);
+  }
+
+  function setTeamState(next) {
+    teamState = next;
+    try { localStorage.setItem(TEAM_KEY, teamState); } catch (e) {}
+    applyState();
+    renderTeam();
+  }
+
+  function toggleTeam() {
+    if (teamState === "closed") setTeamState("expanded");
+    else if (teamState === "compact") setTeamState("expanded");
+    else setTeamState("closed");
+  }
+
+  function setOverview(open) {
+    overOpen = !!open;
+    try { localStorage.setItem(OVER_KEY, overOpen ? "open" : "closed"); } catch (e) {}
+    applyState();
+    if (overOpen) refreshOverview();
+  }
+
+  function toggleOverview() { setOverview(!overOpen); }
+
+  // ---------- Left Team Rail ----------
+  function fallbackBots() {
+    return [{
+      id: "manager", kind: "manager", name: window.BrandName ? BrandName.NAME : "Argus",
+      label: "Lead", color: "#3466FF", face: 0, enabled: true,
+      portfolio: "Runs the team, routes work & keeps track of what you need.",
+    }];
+  }
+
+  async function refreshTeam() {
+    try {
+      if (typeof rApi().BotsList === "function") {
+        const res = await rApi().BotsList();
+        if (res && Array.isArray(res.bots) && res.bots.length) {
+          teamName = res.team_name || "My team";
+          botsCache = res.bots;
+        }
+      }
+    } catch (e) {}
+    if (!botsCache.length) botsCache = fallbackBots();
+    renderTeam();
+  }
+
+  function openManagerChat() {
+    activeBotId = "manager";
+    if (window.Shell) Shell.go("chat");
+    else if (typeof show === "function") show("work");
+    renderTeam();
+  }
+
+  async function openBotThread(id) {
+    if (id === "manager") { openManagerChat(); return; }
+    activeBotId = id;
+    if (typeof show === "function") await show("bots");
+    if (window.Bots && Bots.openBot) setTimeout(() => Bots.openBot(id), 30);
+    renderTeam();
+  }
+
+  function openNewBot() {
+    if (window.Bots && Bots.openNewChooser) {
+      if (typeof view !== "undefined" && view !== "bots" && typeof show === "function") {
+        show("bots").then(() => setTimeout(() => Bots.openNewChooser(), 40));
+      } else {
+        Bots.openNewChooser();
+      }
+    } else if (typeof show === "function") {
+      show("bots");
+    }
+  }
+
+  function orbMarkup(bot, size) {
+    if (window.Bots && Bots.orbSvg) return Bots.orbSvg(bot, size, { manager: bot.id === "manager" });
+    const bg = bot.id === "manager" ? "#3466FF" : (bot.color || "#7C5CFF");
+    return `<span class="rt-orb-fb" style="width:${size}px;height:${size}px;background:${bg}"></span>`;
+  }
+
+  function renderTeam() {
+    const el = $("#teamRail");
+    if (!el || teamState === "closed") return;
+    const bots = botsCache.length ? botsCache : fallbackBots();
+    const curView = typeof view !== "undefined" ? view : "";
+    const inMainChat = curView === "work" && !(window.S && S.project);
+
+    if (teamState === "compact") {
+      el.innerHTML = `
+        <div class="rt-compact">
+          <button type="button" class="rt-ib" data-a="expand" title="Expand Team panel" aria-label="Expand Team panel">${ic("chevron-right", "i sm")}</button>
+          <div class="rt-cdiv"></div>
+          <div class="rt-clist">
+            ${bots.map(b => {
+              const on = b.id === "manager" ? (inMainChat || activeBotId === "manager" && curView === "work") : (curView === "bots" && activeBotId === b.id);
+              return `<button type="button" class="rt-corb${on ? " on" : ""}${b.running ? " live" : ""}" data-id="${esc(b.id)}" title="${esc(b.name)}${b.label ? " · " + esc(b.label) : ""}">${orbMarkup(b, 34)}</button>`;
+            }).join("")}
+          </div>
+          <button type="button" class="rt-ib rt-cadd" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>
+        </div>
+      `;
+      const exp = $('[data-a="expand"]', el);
+      if (exp) exp.onclick = () => setTeamState("expanded");
+      const add = $('[data-a="new"]', el);
+      if (add) add.onclick = openNewBot;
+      $$(".rt-corb", el).forEach(b => b.onclick = () => openBotThread(b.dataset.id));
+      return;
+    }
+
+    const mgr = bots.find(b => b.id === "manager") || bots[0];
+    const others = bots.filter(b => b.id !== mgr.id);
+
+    const rowHtml = (b, extraCls = "") => {
+      const isMgr = b.id === "manager";
+      const on = isMgr ? inMainChat : (curView === "bots" && activeBotId === b.id);
+      const sub = b.last_preview || b.portfolio || b.label || "";
+      const orbSz = extraCls.includes("is-mem") ? 28 : 34;
+      return `<button type="button" class="rt-row${isMgr ? " is-mgr" : ""}${extraCls ? " " + extraCls : ""}${on ? " on" : ""}${b.running ? " live" : ""}" data-id="${esc(b.id)}">
+        <span class="rt-orb">${orbMarkup(b, orbSz)}</span>
+        <span class="rt-meta">
+          <span class="rt-rtop">
+            <span class="rt-rname">${esc(b.name)}</span>
+            ${b.label ? `<span class="rt-role">${esc(b.label)}</span>` : ""}
+          </span>
+          ${sub ? `<span class="rt-sub">${esc(sub)}</span>` : ""}
+        </span>
+      </button>`;
+    };
+
+    let listHtml = rowHtml(mgr);
+    if (teamFilter === "teams") {
+      const { teams, solo } = groupTeams(bots);
+      teams.forEach(t => {
+        const all = [t.lead, ...t.members];
+        const open = !collapsedGroups.has(t.id);
+        const anyLive = all.some(b => b.running);
+        const stack = all.slice(0, 3).map(b => `<span class="rt-sorb">${orbMarkup(b, 24)}</span>`).join("");
+        const roles = [...new Set(all.map(b => (b.label || "").trim()).filter(Boolean))].slice(0, 3).join(" · ");
+        listHtml += `<div class="rt-group${open ? " open" : ""}" data-gid="${esc(t.id)}">
+          <button type="button" class="rt-ghd" data-g="${esc(t.id)}" aria-expanded="${open}">
+            <span class="rt-stack">${stack}</span>
+            <span class="rt-gmeta">
+              <span class="rt-gtop">
+                <span class="rt-gname">${esc(teamTitle(t))}</span>
+                <span class="rt-gcnt">${all.length}</span>
+              </span>
+              <span class="rt-gsub">${anyLive ? `<span class="rt-glive">Active</span> · ` : ""}${esc(roles || `${all.length} agents`)}</span>
+            </span>
+            <span class="rt-gchev">${ic("chevron-down", "i xs")}</span>
+          </button>
+          ${open ? `<div class="rt-gmem">${all.map((b, i) => rowHtml(b, i === 0 ? "is-mem is-lead" : "is-mem")).join("")}</div>` : ""}
+        </div>`;
+      });
+      if (solo.length) {
+        if (teams.length) listHtml += `<div class="rt-seclbl">Solo agents</div>`;
+        listHtml += solo.map(b => rowHtml(b)).join("");
+      }
+    } else {
+      const flat = others.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      listHtml += flat.map(b => rowHtml(b)).join("");
+    }
+
+    el.innerHTML = `
+      <div class="rt-inner">
+        <div class="rt-hd">
+          <div class="rt-htitle">
+            <span class="rt-name">${esc(teamName)}</span>
+            <span class="rt-cnt">${bots.length}</span>
+          </div>
+          <div class="rt-hacts">
+            <button type="button" class="rt-ib" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>
+            <button type="button" class="rt-ib" data-a="compact" title="Collapse to orbs" aria-label="Collapse to orbs">${ic("chevron-left", "i sm")}</button>
+            <button type="button" class="rt-ib" data-a="close" title="Close Team panel" aria-label="Close Team panel">${ic("x", "i sm")}</button>
+          </div>
+        </div>
+        <div class="rt-tabs">
+          <button type="button" class="rt-tab${teamFilter === "teams" ? " on" : ""}" data-f="teams">Teams</button>
+          <button type="button" class="rt-tab${teamFilter === "agents" ? " on" : ""}" data-f="agents">Agents</button>
+          <span class="grow"></span>
+          <button type="button" class="rt-manage" data-a="all" title="Open full Team workspace">Manage</button>
+        </div>
+        <div class="rt-list">${listHtml}</div>
+        ${others.length === 0 ? `<div class="rt-foot">
+          <button type="button" class="rt-demo" data-a="demo">${ic("sparkles", "i sm")}<span>Load Demo team</span></button>
+        </div>` : ""}
+      </div>
+    `;
+
+    $('[data-a="new"]', el).onclick = openNewBot;
+    $('[data-a="compact"]', el).onclick = () => setTeamState("compact");
+    $('[data-a="close"]', el).onclick = () => setTeamState("closed");
+    $('[data-a="all"]', el).onclick = () => { if (typeof show === "function") show("bots"); };
+    $$(".rt-tab", el).forEach(t => t.onclick = () => {
+      teamFilter = t.dataset.f;
+      try { localStorage.setItem(FILTER_KEY, teamFilter); } catch (e) {}
+      renderTeam();
+    });
+    $$(".rt-ghd", el).forEach(g => g.onclick = () => {
+      const id = g.dataset.g;
+      if (collapsedGroups.has(id)) collapsedGroups.delete(id);
+      else collapsedGroups.add(id);
+      renderTeam();
+    });
+    $$(".rt-row", el).forEach(r => r.onclick = () => openBotThread(r.dataset.id));
+    const demoBtn = $('[data-a="demo"]', el);
+    if (demoBtn) {
+      demoBtn.onclick = async () => {
+        if (typeof rApi().BotSeedDemo === "function") {
+          await rApi().BotSeedDemo();
+          if (typeof toast === "function") toast("Demo team loaded", "ok");
+          refreshTeam();
+        }
+      };
+    }
+  }
+
+  // ---------- Right Overview Rail (Browser, Files, Diffs, Terminal, Connectors, Subagents, Tasks) ----------
+  function parseJobs(raw) {
+    if (!raw || typeof raw !== "string") return [];
+    const lines = raw.split("\n").map(s => s.trim()).filter(Boolean);
+    const out = [];
+    for (const l of lines) {
+      if (/^no (background )?jobs/i.test(l)) continue;
+      out.push(l);
+    }
+    return out;
+  }
+
+  async function refreshOverview() {
+    const seq = ++reqSeq;
+    try {
+      if (typeof rApi().Jobs === "function") {
+        const txt = await rApi().Jobs();
+        if (seq === reqSeq) jobsCache = parseJobs(txt);
+      }
+    } catch (e) {}
+    renderOverview();
+  }
+
+  function renderOverview() {
+    const chg = (window.Changes && Changes.state) || { files: [], total_added: 0, total_removed: 0 };
+    const diffCount = (chg.files && chg.files.length) || 0;
+    const subList = (window.Agents && Agents.recs) ? Object.values(Agents.recs) : [];
+    const runningSubs = subList.filter(r => r && r.v && (r.v.status === "running" || r.v.status === "queued"));
+    const jobCount = jobsCache.length;
+
+    const dot = $("#overviewRailBtn .rail-dot");
+    if (dot) dot.hidden = !(diffCount > 0 || runningSubs.length > 0 || jobCount > 0);
+
+    const el = $("#overviewRail");
+    if (!el || !overOpen) return;
+
+    const curView = typeof view !== "undefined" ? view : "";
+    const diffStats = diffCount > 0
+      ? `<span class="ov-diff-stat">${chg.total_added ? `<span class="da">+${chg.total_added}</span>` : ""}${chg.total_removed ? `<span class="dd">-${chg.total_removed}</span>` : ""}</span><span class="ov-badge">${diffCount}</span>`
+      : `<span class="ov-muted">Clean</span>`;
+
+    const subHtml = subList.length
+      ? subList.slice(0, 3).map(r => {
+          const v = r.v || {};
+          return `<button type="button" class="ov-task" data-a="sub" data-h="${esc(v.handle || "")}">
+            <span class="ov-sdot${v.status === "running" ? " live" : ""}"></span>
+            <span class="ov-tname">${esc(v.handle || "agent")}</span>
+            <span class="ov-tmeta">${esc(v.status || "done")}</span>
+          </button>`;
+        }).join("")
+      : `<div class="ov-empty">No active background agents</div>`;
+
+    const jobsHtml = jobCount
+      ? jobsCache.slice(0, 3).map(j => `
+          <button type="button" class="ov-task" data-a="jobs">
+            <span class="ov-tic">${ic("square-terminal", "i xs")}</span>
+            <span class="ov-tname">${esc(j)}</span>
+          </button>`).join("")
+      : `<div class="ov-empty">No running tasks</div>`;
+
+    el.innerHTML = `
+      <div class="ov-card">
+        <div class="ov-hd">
+          <span class="ov-title">Overview</span>
+          <button type="button" class="rt-ib" data-a="close" title="Close Overview" aria-label="Close Overview">${ic("x", "i sm")}</button>
+        </div>
+
+        <div class="ov-nav">
+          <button type="button" class="ov-row${curView === "files" ? " on" : ""}" data-a="files">
+            <span class="ov-ic">${ic("folder", "i sm")}</span>
+            <span class="ov-lbl">Files</span>
+          </button>
+          <button type="button" class="ov-row" data-a="diffs">
+            <span class="ov-ic">${ic("git-branch", "i sm")}</span>
+            <span class="ov-lbl">Changes</span>
+            <span class="ov-right">${diffStats}</span>
+          </button>
+          <button type="button" class="ov-row${curView === "terminal" ? " on" : ""}" data-a="terminal">
+            <span class="ov-ic">${ic("square-terminal", "i sm")}</span>
+            <span class="ov-lbl">Terminal</span>
+          </button>
+          <button type="button" class="ov-row" data-a="browser">
+            <span class="ov-ic">${ic("globe", "i sm")}</span>
+            <span class="ov-lbl">Browser</span>
+            <span class="ov-right"><span class="ov-tag">Soon</span></span>
+          </button>
+          <button type="button" class="ov-row${curView === "accounts" ? " on" : ""}" data-a="connectors">
+            <span class="ov-ic">${ic("plug", "i sm")}</span>
+            <span class="ov-lbl">Connectors</span>
+            <span class="ov-right">${ic("chevron-right", "i xs")}</span>
+          </button>
+        </div>
+
+        <div class="ov-sep"></div>
+
+        <div class="ov-sec">
+          <div class="ov-sechd">
+            <span class="ov-seclbl">Subagents</span>
+            <span class="ov-cnt">${subList.length}</span>
+          </div>
+          <div class="ov-tasks">${subHtml}</div>
+        </div>
+
+        <div class="ov-sep"></div>
+
+        <div class="ov-sec">
+          <div class="ov-sechd">
+            <span class="ov-seclbl">Background Tasks</span>
+            <span class="ov-cnt">${jobCount}</span>
+          </div>
+          <div class="ov-tasks">${jobsHtml}</div>
+          <button type="button" class="ov-all" data-a="jobs">See all</button>
+        </div>
+      </div>
+    `;
+
+    $('[data-a="close"]', el).onclick = () => setOverview(false);
+    $('[data-a="files"]', el).onclick = () => { if (typeof show === "function") show("files"); };
+    $('[data-a="diffs"]', el).onclick = () => {
+      if (typeof view !== "undefined" && view === "work" && window.Changes && Changes.toggleDrawer) {
+        Changes.toggleDrawer();
+      } else if (typeof show === "function") {
+        show("files").then(() => {
+          setTimeout(() => {
+            const btn = document.querySelector(".fm-tab[data-m='changes'], .fm-changes-btn");
+            if (btn) btn.click();
+          }, 80);
+        });
+      }
+    };
+    $('[data-a="terminal"]', el).onclick = () => { if (typeof show === "function") show("terminal"); };
+    $('[data-a="browser"]', el).onclick = () => {
+      if (typeof toast === "function") toast("Inbuilt Browser panel is coming soon.", "");
+    };
+    $('[data-a="connectors"]', el).onclick = () => { if (typeof show === "function") show("accounts"); };
+    $$('[data-a="jobs"]', el).forEach(b => b.onclick = () => { if (typeof show === "function") show("jobs"); });
+    $$('[data-a="sub"]', el).forEach(b => b.onclick = () => {
+      if (typeof show === "function") show("work");
+    });
+  }
+
+  function sync() {
+    applyState();
+    renderTeam();
+    renderOverview();
+  }
+
+  function boot() {
+    mountToggles();
+    applyState();
+    refreshTeam();
+    refreshOverview();
+
+    window.addEventListener("arguschanges", () => renderOverview());
+    if (window.runtime && runtime.EventsOn) {
+      runtime.EventsOn("done", () => { setTimeout(() => { refreshOverview(); refreshTeam(); }, 180); });
+      runtime.EventsOn("agent_update", () => renderOverview());
+    }
+    // Keep rails synced whenever Shell.sync runs
+    if (window.Shell && typeof Shell.sync === "function" && !Shell.sync.__rails) {
+      const orig = Shell.sync;
+      Shell.sync = function (...a) {
+        const r = orig.apply(this, a);
+        sync();
+        return r;
+      };
+      Shell.sync.__rails = true;
+    }
+    // Observe bot modal saves / mutations lightly
+    setInterval(() => {
+      if (document.hidden) return;
+      if (overOpen) refreshOverview();
+    }, 15000);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+
+  return { refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync };
+})();
+window.Rails = Rails;

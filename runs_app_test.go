@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,7 +11,6 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/bgrun"
 	"github.com/lacksonkapapahue/argus-desktop/internal/bgrun/bgruntest"
-	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -175,26 +172,22 @@ func TestDeskCloudAckThenDone(t *testing.T) {
 		return []bgrun.View{bgruntest.Running(), bgruntest.NeedsDevice("c1", "schedule_add", `{"at":"9:00"}`), bgruntest.Done("Reminder set for 9:00 tomorrow.", "Reminder set for 9:00 tomorrow.", "reminder")}
 	}
 	d.warm()
-	limit := ackLimit()
-	start := time.Now()
 	s, ok := d.turn(context.Background(), "remind me to call mum at 9 tomorrow")
 	if !ok {
 		t.Fatal("a Cloud turn wasn't handled as a run")
 	}
-	if took := time.Since(start); took > limit {
-		t.Fatalf("the ack took %v (the turn must end at once)", took)
-	}
-	// The ack is the turn's bubble and the turn is over (composer free) before the final lands.
-	evs, _ := d.tap.snap()
-	if len(evs) < 2 || evs[0] != `delta "`+ackLine+`"` || !strings.HasPrefix(evs[1], `done {"ack":true`) {
-		t.Fatalf("ack not shown at once: %v", evs)
-	}
 	if s.running() {
 		t.Fatal("the composer is still blocked")
 	}
-	msg := d.tap.waitFor(t, "argus_msg")
-	if !strings.Contains(msg, "Done ✓ Reminder set for 9:00 tomorrow.") {
-		t.Fatalf("final: %s", msg)
+	// No automated "On it..." / "Got it..." ack bubble is emitted; only the real final lands.
+	evs, _ := d.tap.snap()
+	for _, ev := range evs {
+		if strings.Contains(ev, `"ack":true`) || strings.Contains(ev, ackLine) || strings.HasPrefix(ev, `delta "On it.`) {
+			t.Fatalf("unexpected automated ack bubble: %v", evs)
+		}
+	}
+	if len(d.tap.find(`delta "Done ✓ Reminder set for 9:00 tomorrow."`)) != 1 {
+		t.Fatalf("final not shown in turn bubble: %v", evs)
 	}
 	created, _, deleted := d.fake.Snapshot()
 	if len(created) != 1 || created[0].TZ != "Africa/Lusaka" || !strings.HasPrefix(created[0].ClientMsgID, bgrun.IDPrefix) {
@@ -204,7 +197,7 @@ func TestDeskCloudAckThenDone(t *testing.T) {
 	if _, _, deleted = d.fake.Snapshot(); len(deleted) != 1 {
 		t.Fatalf("delivered run not deleted: %v", deleted)
 	}
-	// The ack never says done; the chat keeps the ack and then the final.
+	// History holds only the real final (no automated ack message).
 	a := d.a
 	a.mu.Lock()
 	var said []string
@@ -214,7 +207,7 @@ func TestDeskCloudAckThenDone(t *testing.T) {
 		}
 	}
 	a.mu.Unlock()
-	if len(said) != 2 || said[0] != ackLine || bgrun.ClaimsDone(said[0]) || !strings.HasPrefix(said[1], "Done ✓") {
+	if len(said) != 1 || !strings.HasPrefix(said[0], "Done ✓") {
 		t.Fatalf("history: %q", said)
 	}
 	if _, notes := d.tap.snap(); len(notes) != 0 {
@@ -250,7 +243,6 @@ func TestDeskCloudNeedsDeviceAnswered(t *testing.T) {
 			bgruntest.Running(), bgruntest.Done("Reminder set for Fri 9:00.", "Reminder set for Fri 9:00.", "reminder")}
 	}
 	d.turn(context.Background(), "remind me on friday at 9 to pay rent")
-	msg := d.tap.waitFor(t, "argus_msg")
 	bgRuns.Wait()
 	_, res, _ := d.fake.Snapshot()
 	if len(d.tools) != 1 || !strings.HasPrefix(d.tools[0], "schedule_add") || len(res) != 1 {
@@ -261,8 +253,9 @@ func TestDeskCloudNeedsDeviceAnswered(t *testing.T) {
 			t.Fatalf("result: %+v", r)
 		}
 	}
-	if !strings.Contains(msg, "Done ✓ Reminder set for Fri 9:00.") {
-		t.Fatalf("final: %s", msg)
+	if len(d.tap.find(`delta "Done ✓ Reminder set for Fri 9:00."`)) != 1 {
+		evs, _ := d.tap.snap()
+		t.Fatalf("final: %v", evs)
 	}
 }
 
@@ -273,11 +266,11 @@ func TestDeskCloudDeviceFailNeverDone(t *testing.T) {
 		return []bgrun.View{bgruntest.NeedsDevice("c1", "schedule_add", `{"mode":"fail"}`), bgruntest.Done("Reminder set.", "Reminder set.", "reminder")}
 	}
 	d.turn(context.Background(), "remind me at 9")
-	msg := d.tap.waitFor(t, "argus_msg")
 	bgRuns.Wait()
-	_, notes := d.tap.snap()
-	if strings.Contains(msg, "Done ✓") || len(notes) != 1 || strings.HasPrefix(notes[0], "Done") {
-		t.Fatalf("a failed device tool read as done: %s %v", msg, notes)
+	evs, notes := d.tap.snap()
+	joined := strings.Join(evs, "\n")
+	if strings.Contains(joined, "Done ✓") || len(notes) != 1 || strings.HasPrefix(notes[0], "Done") {
+		t.Fatalf("a failed device tool read as done: %v %v", evs, notes)
 	}
 }
 
@@ -288,10 +281,11 @@ func TestDeskCloudFailedPath(t *testing.T) {
 		return []bgrun.View{bgruntest.Running(), bgruntest.Failed("models_busy", "Every free model is busy right now.", "Try again in a minute.")}
 	}
 	d.turn(context.Background(), "remind me at 9")
-	msg := d.tap.waitFor(t, "argus_msg")
-	if !strings.Contains(msg, "Every free model is busy right now.") || !strings.Contains(msg, "Try again in a minute.") ||
-		strings.Contains(msg, "Done") || !strings.Contains(msg, `"kind":"failed"`) {
-		t.Fatalf("failed final: %s", msg)
+	evs, _ := d.tap.snap()
+	joined := strings.Join(evs, "\n")
+	if !strings.Contains(joined, "Every free model is busy right now.") || !strings.Contains(joined, "Try again in a minute.") ||
+		strings.Contains(joined, "Done ✓") || !strings.Contains(joined, `"final":"failed"`) {
+		t.Fatalf("failed final: %v", evs)
 	}
 }
 
@@ -302,7 +296,6 @@ func TestDeskSingleNotificationWhenUnfocused(t *testing.T) {
 		return []bgrun.View{bgruntest.Running(), bgruntest.NeedsDevice("c1", "schedule_add", `{}`), bgruntest.Running(), bgruntest.Done("Reminder set for Fri 9:00.", "Reminder set for Fri 9:00.", "reminder")}
 	}
 	d.turn(context.Background(), "remind me friday 9am")
-	d.tap.waitFor(t, "argus_msg")
 	bgRuns.Wait()
 	// A second resume / duplicate follow must not notify again.
 	bgRuns.Follow(context.Background(), bgrun.Entry{RunID: "run_fake1", Conv: mainConv, Action: true}, 0)
@@ -320,7 +313,6 @@ func TestDeskNoNotificationWhenFocused(t *testing.T) {
 		return []bgrun.View{bgruntest.Done("Reminder set for Fri 9:00.", "Reminder set for Fri 9:00.", "reminder")}
 	}
 	d.turn(context.Background(), "remind me friday 9am")
-	d.tap.waitFor(t, "argus_msg")
 	bgRuns.Wait()
 	if _, notes := d.tap.snap(); len(notes) != 0 {
 		t.Fatalf("focused window got %v", notes)
@@ -408,62 +400,18 @@ func TestDeskCloudOlderGatewayFallsBack(t *testing.T) {
 	}
 }
 
-func TestDeskLocalAckAndBackground(t *testing.T) {
+func TestDeskLocalStreamsDirectlyWithoutAutoAck(t *testing.T) {
 	d := deskSetup(t, false, false)
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "marker.txt"), []byte("x"), 0o600)
-	arg, _ := json.Marshal(map[string]string{"path": dir})
-	var tc llm.ToolCall
-	tc.ID, tc.Type = "c1", "function"
-	tc.Function.Name, tc.Function.Arguments = "file_list", string(arg)
-	sc := &scripted{replies: []*llm.Result{{ToolCalls: []llm.ToolCall{tc}, Finish: "tool_calls"}, {Text: "There is one file, marker.txt.", Finish: "stop"}}}
-	old := completeTurn
-	completeTurn = sc.complete
-	t.Cleanup(func() { completeTurn = old })
-	s, ok := d.turn(context.Background(), "create a listing of the files in "+dir)
-	if !ok {
-		t.Fatal("a local action wasn't acked")
+	// Local / own-key turns stream directly through App.run instead of emitting "On it..." acks.
+	if _, ok := d.turn(context.Background(), "create a listing of the files in /tmp"); ok {
+		t.Fatal("local action should stream directly without emitting an auto-ack")
 	}
-	evs, _ := d.tap.snap()
-	if len(evs) < 2 || !strings.HasPrefix(evs[0], `delta "On it.`) || !strings.HasPrefix(evs[1], `done {"ack":true`) || bgrun.ClaimsDone(evs[0]) {
-		t.Fatalf("local ack: %v", evs)
-	}
-	if s.running() {
-		t.Fatal("composer blocked")
-	}
-	msg := d.tap.waitFor(t, "argus_msg")
-	if !strings.Contains(msg, "Done ✓ There is one file, marker.txt.") {
-		t.Fatalf("local final: %s", msg)
-	}
-	// No "working" lines reached the chat from the background turn.
-	for _, e := range d.tap.find("") {
-		if strings.HasPrefix(e, "status") || strings.HasPrefix(e, "tool ") || strings.HasPrefix(e, "thinking") {
-			t.Fatalf("background turn leaked progress: %s", e)
-		}
-	}
-	// The final reaches the chat (argus_msg) before the Notifier sends its notification, so wait
-	// for it rather than reading it at once: on a slow runner (Windows CI) it lands a moment later.
-	notes := d.tap.waitNotes(1)
-	if len(notes) != 1 {
-		t.Fatalf("unfocused: want one notification, got %v", notes)
-	}
-	// Local greeting: no ack, the classic path answers.
 	if _, ok := d.turn(context.Background(), "hi"); ok {
 		t.Fatal("a local greeting got an ack")
 	}
-}
-
-func TestDeskLocalFailedPath(t *testing.T) {
-	d := deskSetup(t, false, true)
-	old := completeTurn
-	completeTurn = func(context.Context, *config.Config, []llm.Message, []llm.Tool, llm.Opts) (*llm.Result, error) {
-		return nil, &llm.HTTPError{Code: 400, Body: "bad request"}
-	}
-	t.Cleanup(func() { completeTurn = old })
-	d.turn(context.Background(), "create a file notes.txt with hello")
-	msg := d.tap.waitFor(t, "argus_msg")
-	if !strings.Contains(msg, "Couldn't finish that.") || strings.Contains(msg, "Done ✓") || !strings.Contains(msg, `"kind":"failed"`) {
-		t.Fatalf("local failed final: %s", msg)
+	evs, _ := d.tap.snap()
+	if len(evs) != 0 {
+		t.Fatalf("unexpected local auto-ack events: %v", evs)
 	}
 }
 
@@ -572,9 +520,8 @@ func noLocalAck(t *testing.T) {
 	t.Cleanup(func() { cloudLocalAck = true })
 }
 
-// An action the gateway sends no ack line for still gets one at once (the local line), the
-// composer is free, and the final lands as "Done ✓" (live: "Run this command…" sat 9-15 s).
-func TestDeskCloudActionWithoutGatewayAckStillAcks(t *testing.T) {
+// An action the gateway sends no ack line for follows directly without injecting an "On it..." bubble.
+func TestDeskCloudActionWithoutGatewayAckDeliversFinalDirectly(t *testing.T) {
 	d := deskSetup(t, true, true)
 	d.fake.AckFor = nil
 	d.fake.ScriptFor = func(bgrun.CreateReq) []bgrun.View {
@@ -582,24 +529,21 @@ func TestDeskCloudActionWithoutGatewayAckStillAcks(t *testing.T) {
 			bgruntest.Running(), bgruntest.Done("argus-43-ok", "argus-43-ok", "search")} // the receipt calls it a search
 	}
 	d.warm()
-	start := time.Now()
 	s, ok := d.turn(context.Background(), "Run this command and tell me its exact output: echo argus-$((42+1))-ok")
 	if !ok {
 		t.Fatal("not handled as a run")
 	}
-	if took := time.Since(start); took > ackLimit() {
-		t.Fatalf("ack took %v", took)
-	}
 	evs, _ := d.tap.snap()
-	if len(evs) < 2 || !strings.HasPrefix(evs[0], `delta "On it.`) || !strings.HasPrefix(evs[1], `done {"ack":true`) {
-		t.Fatalf("no local ack: %v", evs)
+	for _, ev := range evs {
+		if strings.HasPrefix(ev, `delta "On it.`) || strings.Contains(ev, `"ack":true`) {
+			t.Fatalf("unexpected auto-ack: %v", evs)
+		}
 	}
 	if s.running() {
 		t.Fatal("composer blocked")
 	}
-	msg := d.tap.waitFor(t, "argus_msg")
-	if !strings.Contains(msg, "Done ✓ argus-43-ok") {
-		t.Fatalf("final: %s", msg)
+	if len(d.tap.find(`delta "argus-43-ok"`)) != 1 && len(d.tap.find(`delta "Done ✓ argus-43-ok"`)) != 1 {
+		t.Fatalf("final: %v", evs)
 	}
 }
 

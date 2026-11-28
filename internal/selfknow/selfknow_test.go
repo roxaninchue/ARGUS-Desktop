@@ -24,13 +24,13 @@ func sample() Facts {
 
 func TestBriefHasAboutYouAndRule(t *testing.T) {
 	b := Brief(sample())
-	for _, want := range []string{"ABOUT YOU", "Argus Desktop v0.12.0", "made by Blazeinchue", "changes nothing", "Argus Android", "Argus CLI", "ArgusRouter: on", "127.0.0.1:20128",
-		"signed in as luke@example.com", "Arch Linux", "Hyprland wayland", ToolName, "Never ask the user which apps they are building"} {
+	for _, want := range []string{"ABOUT YOU", "Argus Desktop v0.12.0", "made by Blazeinchue", "changes nothing", "Android", "CLI", "ArgusRouter: on", "127.0.0.1:20128",
+		"signed in as luke@example.com", "Arch Linux", "Hyprland wayland", "Bots", "dispatch_agent", ToolName, "Never ask the user which apps they are building"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("brief misses %q:\n%s", want, b)
 		}
 	}
-	if n := len(strings.Fields(b)); n > 360 {
+	if n := len(strings.Fields(b)); n > 400 {
 		t.Errorf("brief is %d words; keep ABOUT YOU to a few hundred tokens", n)
 	}
 }
@@ -60,7 +60,8 @@ func TestReportSections(t *testing.T) {
 			t.Errorf("full report misses section %s", s)
 		}
 	}
-	for q, want := range map[string]string{"router": "Presets (2): Auto, Best Free", "commands": "/new: Start a new chat", "views": "Memory: What Argus remembers",
+	for q, want := range map[string]string{"router": "Presets (2): Auto, Best Free", "bots": "Bots (Team)", "agents": "dispatch_agent", "team": "SOUL.md",
+		"commands": "/new: Start a new chat", "views": "Memory: What Argus remembers",
 		"skills": "1 on, 2 off", "memory": "17 memories", "system": "Ryzen 7 7840U (16 threads)", "account": "signed in as luke@example.com", "apps": "Design › Phone"} {
 		if r := Report(sample(), q); !strings.Contains(r, want) {
 			t.Errorf("section %s misses %q:\n%s", q, want, r)
@@ -103,7 +104,11 @@ func TestRegistriesFromRealFrontend(t *testing.T) {
 		t.Skip("no frontend here")
 	}
 	vs := Views(fsys, "frontend/dist")
-	if len(vs) < 8 || vs[0].Name != "Memory" {
+	vnames := map[string]bool{}
+	for _, v := range vs {
+		vnames[v.Name] = true
+	}
+	if len(vs) < 8 || !vnames["Memory"] || !vnames["Bots"] {
 		t.Fatalf("views: %+v", vs)
 	}
 	cs := Commands(fsys, "frontend/dist")

@@ -178,6 +178,7 @@ const Bots = (() => {
         if (res && Array.isArray(res.bots)) state = res;
       } catch (e) {}
     }
+    if (window.Rails && Rails.refreshTeam) Rails.refreshTeam();
     if (activeBotId && typeof bapi().BotGet === "function") {
       try {
         const det = await bapi().BotGet(activeBotId);

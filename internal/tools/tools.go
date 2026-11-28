@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -36,6 +37,8 @@ type Env struct {
 	// Approve asks the user on screen and is never auto-approved (Autopilot, auto-approve):
 	// for messages sent in the user's name. nil = use Confirm.
 	Approve func(title, detail string) bool
+	// ExecOverride redirects run_shell execution to the user's selected isolated Linux instance.
+	ExecOverride func(ctx context.Context, cmd string, timeout time.Duration) (string, bool)
 }
 
 func (e *Env) ctx() context.Context {

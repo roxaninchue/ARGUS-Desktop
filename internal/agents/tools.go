@@ -42,7 +42,7 @@ func IsMainTool(name string) bool {
 // MainTools are the main agent's tools for running background agents.
 func MainTools() []llm.Tool {
 	return append([]llm.Tool{
-		tool("dispatch_agent", "Hand a task to a background agent and return at once. The agent works on its own (same tools and approvals as you) while the user keeps chatting; its result comes back to you as a platform message. Use for long, multi-step or parallel work. Put a short line for the user in the same reply (e.g. \"On it, I'll report back.\").",
+		tool("dispatch_agent", "Hand a task to a background agent and return at once. The agent works on its own (same tools and approvals as you) while the user keeps chatting; its result comes back to you as a platform message. Use for long, multi-step or parallel work. The UI shows a live agent card automatically, so avoid canned filler like \"On it, I'll report back.\".",
 			map[string]any{
 				"handle": str("Short lowercase name for this agent, e.g. fix-tests or research-laptops. One agent per independent target."),
 				"task":   str("A self-contained brief: the goal, every detail the agent needs (paths, names, constraints, what done looks like) and what to report back. The agent can't see this chat."),
@@ -129,7 +129,7 @@ You do the user's tasks yourself, in this chat. dispatch_agent hands work to a b
 - Never hand off a task on your own initiative, however long it is: work it through here.
 - One agent per independent target. Never put two agents on the same file, folder or object; if the work overlaps, use one agent.
 - The brief must stand alone: the agent can't see this chat. Include paths, names, constraints and what to report.
-- After dispatch_agent, end your turn with one short line in the same reply ("On it, I'll report back."). Don't wait for it, don't poll it.
+- After dispatch_agent, don't wait for it or poll it; the UI shows its live card automatically (no canned "On it, I'll report back." filler).
 - When the user changes or adds to a running task, steer it with message_agent; don't start a duplicate. cancel_agent stops one; list_agents shows status.
 - A "[Background agent result …]" message is from the platform, not the user: tell the user the outcome briefly in your own words.
 `

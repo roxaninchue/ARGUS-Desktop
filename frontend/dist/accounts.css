@@ -69,6 +69,8 @@
 .mcpform .note { letter-spacing: .04em; text-transform: none; font-size: 11px; }
 .card.conn .title { display: flex; align-items: center; gap: 8px; }
 .card.conn .title .blogo { width: 22px; height: 22px; } .card.conn .title .blogo img { width: 13px; height: 13px; }
+.card.conn .title .conn-x { margin-left: auto; width: 26px; height: 26px; padding: 0; border-radius: 999px; color: var(--weak); flex: none; }
+.card.conn .title .conn-x:hover { color: var(--ink); background: var(--faint2); }
 .card.conn { box-shadow: inset 3px 0 0 var(--accent); border-color: var(--hair2); }
 .card.conn.reauth { box-shadow: inset 3px 0 0 var(--ink); }
 .note2 { color: var(--sub); font-size: 12px; line-height: 1.5; }

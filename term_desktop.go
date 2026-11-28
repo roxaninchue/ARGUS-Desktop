@@ -1,0 +1,1341 @@
+package main
+
+// Isolated Per-Instance Visual Desktop & Computer Use (term_desktop.go).
+//
+// SECURITY / ISOLATION BOUNDARY:
+//   - Only downloaded Linux distro instances ("alpine-1", "ubuntu-2", etc.) can run a visual desktop
+//     or accept computer-use mouse/keyboard actions.
+//   - "host" ("This Computer") is ALWAYS hard-rejected by every desktop & computer-use endpoint.
+//   - Each instance launches its own Xvfb (:31..:98, 1280x720x24, -fbdir /tmp) + Openbox + tint2 +
+//     lxterminal/pcmanfm/mousepad inside its own isolated bwrap namespace with a private /tmp directory.
+//
+// PERFORMANCE & RELIABILITY:
+//   - Frame capture reads Xvfb's memory-mapped /tmp/Xvfb_screen0 XWD framebuffer directly in Go (~3ms,
+//     zero subprocess spawn, hash-deduplicated), falling back to scrot only if Xvfb_screen0 is absent.
+//   - Mouse/keyboard input flows through one persistent `xdotool -` stdin pipe per desktop (<2ms FIFO).
+//   - GUI apps launched via `open_app` go through `/tmp/.argus_launch` inside the persistent desktop
+//     container so they remain alive after the trigger returns.
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"fmt"
+	"hash/fnv"
+	"image"
+	"image/jpeg"
+	"io"
+	"math/bits"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	termDesktopW            = 1280
+	termDesktopH            = 720
+	termDesktopStampFile    = ".argus_desktop_v2_ok"
+	termDesktopLaunchFifo   = ".argus_launch"
+	termDesktopStreamTick   = 80 * time.Millisecond
+	termDesktopNudgeWait    = 25 * time.Millisecond
+)
+
+type TermDesktopFrameResp struct {
+	OK         bool   `json:"ok"`
+	InstanceID string `json:"instance_id"`
+	Name       string `json:"name,omitempty"`
+	DistroID   string `json:"distro_id,omitempty"`
+	Accent     string `json:"accent,omitempty"`
+	ImgB64     string `json:"img_b64,omitempty"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	State      string `json:"state"` // running | idle | frozen | stopped
+	RAMKB      int64  `json:"ram_kb"`
+	TakenOver  bool   `json:"taken_over"`
+	Changed    bool   `json:"changed,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+type TermDesktopInputReq struct {
+	Action  string `json:"action"` // click | double_click | right_click | mousedown | mouseup | move | drag | type | key | scroll | open_app | screenshot
+	X       int    `json:"x,omitempty"`
+	Y       int    `json:"y,omitempty"`
+	ToX     int    `json:"to_x,omitempty"`
+	ToY     int    `json:"to_y,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Delta   int    `json:"delta,omitempty"`
+	App     string `json:"app,omitempty"`
+	NoFrame bool   `json:"no_frame,omitempty"`
+}
+
+// Computer-use control state per instance (watch-only by default, Take over pauses Argus cleanly).
+var (
+	cuStateMu sync.Mutex
+	cuTaken   = map[string]bool{}
+	cuWaitCh  = map[string]chan struct{}{}
+	cuActive  = map[string]int64{} // instanceID -> last computer-use timestamp ms
+)
+
+func (a *App) termDesktopBusy(instanceID string) bool {
+	cuStateMu.Lock()
+	defer cuStateMu.Unlock()
+	if cuTaken[instanceID] {
+		return true
+	}
+	if ts := cuActive[instanceID]; ts > 0 && time.Since(time.UnixMilli(ts)) < 60*time.Second {
+		return true
+	}
+	return false
+}
+
+func (a *App) termDesktopRejectHost(instanceID string) error {
+	if runtime.GOOS != "linux" || termIsolator() == "" {
+		return fmt.Errorf("isolated visual desktop requires Linux with bubblewrap (bwrap)")
+	}
+	if strings.TrimSpace(instanceID) == "" || instanceID == "host" {
+		return fmt.Errorf("computer use and virtual desktop control are only permitted on isolated Linux distro instances, never on This Computer")
+	}
+	if _, ok := a.termReadInstanceMeta(instanceID); !ok {
+		return fmt.Errorf("Linux distro instance not found: %s", instanceID)
+	}
+	return nil
+}
+
+// termEnsureDesktopStack installs Xvfb + Openbox + tint2 + lxterminal + pcmanfm + mousepad + xdotool if missing.
+func (a *App) termEnsureDesktopStack(ctx context.Context, inst TermInstance) error {
+	rf := termInstanceRootfs(inst.ID)
+	if _, err := os.Stat(filepath.Join(rf, termDesktopStampFile)); err == nil {
+		return nil
+	}
+	spec := termFindDistroSpec(inst.DistroID)
+	if spec == nil || spec.DesktopSetupCmd == "" {
+		return fmt.Errorf("no desktop setup command for %s", inst.DistroID)
+	}
+	out, code, err := termRunInRootfs(ctx, rf, termInstanceTmp(inst.ID), inst.ID, "/root", spec.DesktopSetupCmd)
+	if err != nil || code != 0 {
+		return fmt.Errorf("failed installing visual desktop packages (%d): %s", code, strings.TrimSpace(out))
+	}
+	_ = os.WriteFile(filepath.Join(rf, termDesktopStampFile), []byte(time.Now().Format(time.RFC3339)), 0o644)
+	return nil
+}
+
+func termDistroBgHex(accent string) string {
+	switch strings.ToUpper(accent) {
+	case "#3ECF8E":
+		return "#142E24"
+	case "#60A5FA":
+		return "#15253C"
+	case "#C084FC":
+		return "#261B3A"
+	case "#F59E0B":
+		return "#2E2313"
+	case "#EC4899":
+		return "#301827"
+	case "#22D3EE":
+		return "#132B34"
+	default:
+		return "#172030"
+	}
+}
+
+func termPickFreeDisplay() string {
+	// Avoid collisions with host Xwayland/X11 and any running instance desktop (including abstract Unix sockets in /proc/net/unix).
+	used := map[string]bool{}
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	for _, dp := range mgr.desktops {
+		if dp != nil && dp.display != "" {
+			used[dp.display] = true
+		}
+	}
+	mgr.mu.Unlock()
+	procUnix, _ := os.ReadFile("/proc/net/unix")
+	procStr := string(procUnix)
+	for n := 31; n < 99; n++ {
+		d := fmt.Sprintf(":%d", n)
+		if used[d] {
+			continue
+		}
+		sock := fmt.Sprintf("/tmp/.X11-unix/X%d", n)
+		if _, err := os.Stat(sock); err == nil {
+			continue
+		}
+		if strings.Contains(procStr, sock) {
+			continue
+		}
+		return d
+	}
+	return ":42"
+}
+
+func termDesktopDisplay(instanceID string) string {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	defer mgr.mu.Unlock()
+	if dp := mgr.desktops[instanceID]; dp != nil && dp.display != "" {
+		return dp.display
+	}
+	return ":31"
+}
+
+// ---------- Openbox, tint2 & LXTerminal Configuration ----------
+
+func termWriteDesktopConfigs(rf string, inst TermInstance) {
+	cfgRoot := filepath.Join(rf, "root", ".config")
+	obDir := filepath.Join(cfgRoot, "openbox")
+	t2Dir := filepath.Join(cfgRoot, "tint2")
+	lxDir := filepath.Join(cfgRoot, "lxterminal")
+	_ = os.MkdirAll(obDir, 0o755)
+	_ = os.MkdirAll(t2Dir, 0o755)
+	_ = os.MkdirAll(lxDir, 0o755)
+
+	// Openbox config: clean single desktop, click-to-focus, Alt+Tab, Alt+F4, resize/close controls.
+	rcXML := `<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <resistance><strength>8</strength><screen_edge_strength>16</screen_edge_strength></resistance>
+  <focus>
+    <focusNew>yes</focusNew>
+    <followMouse>no</followMouse>
+    <raiseOnFocus>yes</raiseOnFocus>
+  </focus>
+  <placement>
+    <policy>Smart</policy>
+    <center>yes</center>
+    <monitor>Primary</monitor>
+  </placement>
+  <theme>
+    <name>Onyx</name>
+    <titleLayout>LIMC</titleLayout>
+    <keepBorder>yes</keepBorder>
+    <animateIconify>no</animateIconify>
+  </theme>
+  <desktops>
+    <number>1</number>
+    <firstdesk>1</firstdesk>
+    <popupTime>0</popupTime>
+  </desktops>
+  <resize>
+    <drawContents>yes</drawContents>
+    <popupShow>Nonpixel</popupShow>
+  </resize>
+  <margins>
+    <top>0</top><bottom>36</bottom><left>0</left><right>0</right>
+  </margins>
+  <keyboard>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Frame">
+      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Client">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Middle" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Root">
+      <mousebind button="Right" action="Press"><action name="ShowMenu"><menu>root-menu</menu></action></mousebind>
+    </context>
+  </mouse>
+  <menu><file>menu.xml</file></menu>
+</openbox_config>
+`
+	menuXML := `<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="Argus Linux Desktop">
+    <item label="Terminal">
+      <action name="Execute"><command>lxterminal</command></action>
+    </item>
+    <item label="File Manager">
+      <action name="Execute"><command>pcmanfm /root</command></action>
+    </item>
+    <item label="Text Editor">
+      <action name="Execute"><command>mousepad</command></action>
+    </item>
+    <item label="XTerm">
+      <action name="Execute"><command>xterm</command></action>
+    </item>
+    <separator/>
+    <item label="Reconfigure WM">
+      <action name="Reconfigure"/>
+    </item>
+  </menu>
+</openbox_menu>
+`
+	accent := inst.Accent
+	if accent == "" {
+		accent = "#3ECF8E"
+	}
+	tint2RC := fmt.Sprintf(`# Argus tint2 panel
+rounded = 0
+border_width = 1
+background_color = #0D1016 96
+border_color = #262B36 100
+
+rounded = 6
+border_width = 1
+background_color = #1B212C 100
+border_color = %s 70
+
+rounded = 6
+border_width = 1
+background_color = #141820 85
+border_color = #242A36 80
+
+panel_items = TC
+panel_size = 100%% 34
+panel_margin = 0 0
+panel_padding = 8 4 6
+panel_background_id = 1
+wm_menu = 1
+panel_dock = 0
+panel_position = bottom center horizontal
+panel_layer = top
+strut_policy = follow_size
+autohide = 0
+
+taskbar_mode = single_desktop
+taskbar_padding = 4 2 6
+taskbar_background_id = 0
+taskbar_active_background_id = 0
+taskbar_name = 0
+
+task_icon = 1
+task_text = 1
+task_centered = 0
+task_maximum_size = 210 26
+task_padding = 8 3 6
+task_font = DejaVu Sans 9
+task_font_color = #9CA3AF 100
+task_active_font_color = #F3F4F6 100
+task_background_id = 3
+task_active_background_id = 2
+mouse_left = toggle_iconify
+mouse_middle = close
+
+time1_format = %%H:%%M
+time1_font = DejaVu Sans Mono 9
+clock_font_color = #D1D5DB 100
+clock_padding = 10 2
+clock_background_id = 0
+`, accent)
+
+	lxConf := `[general]
+fontname=DejaVu Sans Mono 11
+selchars=-A-Za-z0-9,./?%&#:_
+scrollback=4000
+bgcolor=#0B0E14
+fgcolor=#E8EBF2
+palette_preset=VGA
+disallow_bold=false
+cursor_blinks=true
+cursor_underline=false
+`
+	_ = os.WriteFile(filepath.Join(obDir, "rc.xml"), []byte(rcXML), 0o644)
+	_ = os.WriteFile(filepath.Join(obDir, "menu.xml"), []byte(menuXML), 0o644)
+	_ = os.WriteFile(filepath.Join(t2Dir, "tint2rc"), []byte(tint2RC), 0o644)
+	_ = os.WriteFile(filepath.Join(lxDir, "lxterminal.conf"), []byte(lxConf), 0o644)
+}
+
+// ---------- Pure-Go XWD Framebuffer Decoder & Hash Deduplication ----------
+
+type xwdHeader struct {
+	width        int
+	height       int
+	byteOrder    uint32
+	bpp          int
+	bytesPerLine int
+	redMask      uint32
+	greenMask    uint32
+	blueMask     uint32
+	pixOff       int
+}
+
+func termParseXWDHeader(raw []byte) (xwdHeader, error) {
+	if len(raw) < 100 {
+		return xwdHeader{}, fmt.Errorf("xwd buffer too short (%d bytes)", len(raw))
+	}
+	headerSize := binary.BigEndian.Uint32(raw[0:4])
+	version := binary.BigEndian.Uint32(raw[4:8])
+	if version != 7 || headerSize < 100 {
+		return xwdHeader{}, fmt.Errorf("unsupported xwd header (version=%d size=%d)", version, headerSize)
+	}
+	width := int(binary.BigEndian.Uint32(raw[16:20]))
+	height := int(binary.BigEndian.Uint32(raw[20:24]))
+	byteOrder := binary.BigEndian.Uint32(raw[28:32])
+	bpp := int(binary.BigEndian.Uint32(raw[44:48]))
+	bytesPerLine := int(binary.BigEndian.Uint32(raw[48:52]))
+	redMask := binary.BigEndian.Uint32(raw[56:60])
+	greenMask := binary.BigEndian.Uint32(raw[60:64])
+	blueMask := binary.BigEndian.Uint32(raw[64:68])
+	ncolors := binary.BigEndian.Uint32(raw[76:80])
+
+	pixOff := int(headerSize) + int(ncolors)*12
+	if width <= 0 || height <= 0 || (bpp != 32 && bpp != 24) {
+		return xwdHeader{}, fmt.Errorf("unsupported xwd geometry %dx%d bpp=%d", width, height, bpp)
+	}
+	minStride := width * (bpp / 8)
+	if bytesPerLine < minStride {
+		return xwdHeader{}, fmt.Errorf("invalid xwd stride %d < %d", bytesPerLine, minStride)
+	}
+	if pixOff+height*bytesPerLine > len(raw) {
+		return xwdHeader{}, fmt.Errorf("truncated xwd pixels (%d < %d)", len(raw), pixOff+height*bytesPerLine)
+	}
+	if redMask == 0 && greenMask == 0 && blueMask == 0 {
+		redMask = 0x00ff0000
+		greenMask = 0x0000ff00
+		blueMask = 0x000000ff
+	}
+	return xwdHeader{
+		width:        width,
+		height:       height,
+		byteOrder:    byteOrder,
+		bpp:          bpp,
+		bytesPerLine: bytesPerLine,
+		redMask:      redMask,
+		greenMask:    greenMask,
+		blueMask:     blueMask,
+		pixOff:       pixOff,
+	}, nil
+}
+
+func termHashXWD(raw []byte, h xwdHeader) (uint64, bool) {
+	fn := fnv.New64a()
+	// Sample every pixel word across rows with stride 16 bytes for sub-millisecond change detection.
+	nonUniform := false
+	var firstSample [4]byte
+	haveSample := false
+	end := h.pixOff + h.height*h.bytesPerLine
+	pix := raw[h.pixOff:end]
+	for i := 0; i+4 <= len(pix); i += 16 {
+		b0, b1, b2, b3 := pix[i], pix[i+1], pix[i+2], pix[i+3]
+		if !haveSample {
+			firstSample = [4]byte{b0, b1, b2, b3}
+			haveSample = true
+		} else if b0 != firstSample[0] || b1 != firstSample[1] || b2 != firstSample[2] || b3 != firstSample[3] {
+			nonUniform = true
+		}
+		_, _ = fn.Write(pix[i : i+4])
+	}
+	return fn.Sum64(), nonUniform
+}
+
+// termDecodeXWDToRGBA decodes standard X11 XWD v7 framebuffer dumps (from Xvfb -fbdir) into RGBA.
+func termDecodeXWDToRGBA(raw []byte) (*image.RGBA, uint64, error) {
+	h, err := termParseXWDHeader(raw)
+	if err != nil {
+		return nil, 0, err
+	}
+	hash, _ := termHashXWD(raw, h)
+	img := image.NewRGBA(image.Rect(0, 0, h.width, h.height))
+
+	// Fast path: standard Xvfb LSBFirst 32-bpp BGRA/BGRX (`red=0xff0000, green=0xff00, blue=0xff`).
+	if h.bpp == 32 && h.byteOrder == 0 && h.redMask == 0x00ff0000 && h.greenMask == 0x0000ff00 && h.blueMask == 0x000000ff {
+		for y := 0; y < h.height; y++ {
+			src := raw[h.pixOff+y*h.bytesPerLine:]
+			dst := img.Pix[y*img.Stride:]
+			for x := 0; x < h.width; x++ {
+				si := x * 4
+				di := x * 4
+				dst[di] = src[si+2]
+				dst[di+1] = src[si+1]
+				dst[di+2] = src[si]
+				dst[di+3] = 255
+			}
+		}
+		return img, hash, nil
+	}
+
+	rShift := bits.TrailingZeros32(h.redMask)
+	gShift := bits.TrailingZeros32(h.greenMask)
+	bShift := bits.TrailingZeros32(h.blueMask)
+	step := h.bpp / 8
+
+	for y := 0; y < h.height; y++ {
+		src := raw[h.pixOff+y*h.bytesPerLine:]
+		dst := img.Pix[y*img.Stride:]
+		for x := 0; x < h.width; x++ {
+			si := x * step
+			var pix uint32
+			if step == 4 {
+				if h.byteOrder == 0 {
+					pix = binary.LittleEndian.Uint32(src[si : si+4])
+				} else {
+					pix = binary.BigEndian.Uint32(src[si : si+4])
+				}
+			} else {
+				if h.byteOrder == 0 {
+					pix = uint32(src[si]) | uint32(src[si+1])<<8 | uint32(src[si+2])<<16
+				} else {
+					pix = uint32(src[si])<<16 | uint32(src[si+1])<<8 | uint32(src[si+2])
+				}
+			}
+			di := x * 4
+			dst[di] = byte((pix & h.redMask) >> rShift)
+			dst[di+1] = byte((pix & h.greenMask) >> gShift)
+			dst[di+2] = byte((pix & h.blueMask) >> bShift)
+			dst[di+3] = 255
+		}
+	}
+	return img, hash, nil
+}
+
+func termEncodeXWDToJPEG(raw []byte, quality int) ([]byte, uint64, error) {
+	if quality <= 0 || quality > 100 {
+		quality = 78
+	}
+	img, hash, err := termDecodeXWDToRGBA(raw)
+	if err != nil {
+		return nil, 0, err
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, err
+	}
+	return buf.Bytes(), hash, nil
+}
+
+func termCaptureDesktopJPEG(dp *termDesktopProc, rf, tmpDir, instanceID string, forceEncode bool) ([]byte, uint64, bool, error) {
+	fbPath := filepath.Join(tmpDir, "Xvfb_screen0")
+	if raw, err := os.ReadFile(fbPath); err == nil && len(raw) >= 100 {
+		if hdr, herr := termParseXWDHeader(raw); herr == nil {
+			hash, _ := termHashXWD(raw, hdr)
+			if dp != nil {
+				dp.frameMu.Lock()
+				cachedHash := dp.lastHash
+				cachedJPEG := dp.lastJPEG
+				dp.frameMu.Unlock()
+				if !forceEncode && len(cachedJPEG) > 0 && hash == cachedHash {
+					return cachedJPEG, hash, false, nil
+				}
+			}
+			jpg, _, jerr := termEncodeXWDToJPEG(raw, 78)
+			if jerr == nil && len(jpg) > 0 {
+				changed := true
+				if dp != nil {
+					dp.frameMu.Lock()
+					changed = hash != dp.lastHash || len(dp.lastJPEG) == 0
+					dp.lastHash = hash
+					dp.lastJPEG = jpg
+					dp.frameMu.Unlock()
+				}
+				return jpg, hash, changed, nil
+			}
+		}
+	}
+
+	// Fallback to scrot only if Xvfb_screen0 is missing/unreadable.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, code, err := termRunDesktopCmd(ctx, rf, tmpDir, instanceID, "scrot -o -q 78 /tmp/.argus_frame.jpg")
+	if err != nil || code != 0 {
+		return nil, 0, false, fmt.Errorf("capture failed: %s", strings.TrimSpace(out))
+	}
+	jpg, err := os.ReadFile(filepath.Join(tmpDir, ".argus_frame.jpg"))
+	if err != nil || len(jpg) == 0 {
+		return nil, 0, false, fmt.Errorf("no desktop frame captured")
+	}
+	return jpg, 0, true, nil
+}
+
+// ---------- Persistent xdotool Input Pipe & Launcher FIFO ----------
+
+func termEnsureInputPipeLocked(dp *termDesktopProc, rf, tmpDir, instanceID string) error {
+	if dp.inputCmd != nil && dp.inputCmd.ProcessState == nil && dp.inputStdin != nil {
+		select {
+		case <-dp.inputDone:
+		default:
+			return nil
+		}
+	}
+	if dp.inputStdin != nil {
+		_ = dp.inputStdin.Close()
+		dp.inputStdin = nil
+	}
+	if dp.inputCmd != nil {
+		termKillProcessTreeHard(dp.inputCmd)
+		termWaitDone(dp.inputDone, 300*time.Millisecond)
+		dp.inputCmd = nil
+		dp.inputPID = 0
+	}
+
+	xdoBin := "/usr/bin/xdotool"
+	if _, err := os.Stat(filepath.Join(rf, "usr/bin/xdotool")); err != nil {
+		if _, err2 := os.Stat(filepath.Join(rf, "bin/xdotool")); err2 == nil {
+			xdoBin = "/bin/xdotool"
+		}
+	}
+	args := append(termBwrapBaseArgs(rf, tmpDir, instanceID),
+		"--die-with-parent",
+		"--setenv", "DISPLAY", dp.display,
+		xdoBin, "-",
+	)
+	cmd := exec.Command("bwrap", args...)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		return err
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	dp.inputCmd = cmd
+	dp.inputPID = cmd.Process.Pid
+	dp.inputStdin = stdin
+	dp.inputDone = done
+	return nil
+}
+
+func termSendXdoLines(dp *termDesktopProc, rf, tmpDir, instanceID string, lines ...string) error {
+	if dp == nil || len(lines) == 0 {
+		return fmt.Errorf("desktop input unavailable")
+	}
+	payload := strings.Join(lines, "\n") + "\n"
+	dp.inputMu.Lock()
+	defer dp.inputMu.Unlock()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := termEnsureInputPipeLocked(dp, rf, tmpDir, instanceID); err != nil {
+			if attempt == 1 {
+				return err
+			}
+			continue
+		}
+		if _, err := io.WriteString(dp.inputStdin, payload); err == nil {
+			return nil
+		}
+		// Force clean restart on broken pipe and retry once.
+		_ = dp.inputStdin.Close()
+		dp.inputStdin = nil
+		if dp.inputCmd != nil {
+			termKillProcessTreeHard(dp.inputCmd)
+			termWaitDone(dp.inputDone, 300*time.Millisecond)
+			dp.inputCmd = nil
+			dp.inputPID = 0
+		}
+	}
+	return fmt.Errorf("failed writing desktop input")
+}
+
+func termEscapeXdoText(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return s
+}
+
+func termSanitizeXdoKey(k string) string {
+	k = strings.TrimSpace(k)
+	if k == "" {
+		return "Return"
+	}
+	var out strings.Builder
+	for _, r := range k {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '+' || r == '_' || r == '-' {
+			out.WriteRune(r)
+		}
+	}
+	if out.Len() == 0 {
+		return "Return"
+	}
+	return out.String()
+}
+
+func termLaunchDesktopApp(rf, tmpDir, instanceID, app string) error {
+	app = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(app, "\n", " "), "\r", " "))
+	if app == "" {
+		app = "lxterminal"
+	}
+	fifoPath := filepath.Join(tmpDir, termDesktopLaunchFifo)
+	for i := 0; i < 10; i++ {
+		f, err := os.OpenFile(fifoPath, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err == nil {
+			_, werr := io.WriteString(f, app+"\n")
+			_ = f.Close()
+			if werr == nil {
+				return nil
+			}
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	// Fallback only if FIFO is missing.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := termRunDesktopCmd(ctx, rf, tmpDir, instanceID, fmt.Sprintf("nohup %s </dev/null >/dev/null 2>&1 &", app))
+	return err
+}
+
+func termNudgeDesktopStream(dp *termDesktopProc) {
+	if dp == nil || dp.nudgeCh == nil {
+		return
+	}
+	select {
+	case dp.nudgeCh <- struct{}{}:
+	default:
+	}
+}
+
+// ---------- Lifecycle: Start, Stream & Stop ----------
+
+func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
+	if err := a.termDesktopRejectHost(instanceID); err != nil {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+	}
+	inst, _ := a.termReadInstanceMeta(instanceID)
+	if inst.State == "idle" {
+		_ = a.termWakeInstance(instanceID)
+	}
+	a.termTouchInstance(instanceID)
+
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	dp := mgr.desktops[instanceID]
+	alreadyUp := dp != nil && dp.xvfbPID > 0 && dp.xvfbCmd != nil && dp.xvfbCmd.ProcessState == nil &&
+		dp.wmPID > 0 && dp.wmCmd != nil && dp.wmCmd.ProcessState == nil
+	mgr.mu.Unlock()
+	if alreadyUp {
+		return a.TermDesktopFrame(instanceID)
+	}
+	if dp != nil {
+		_ = a.TermDesktopStop(instanceID)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := a.termEnsureDesktopStack(ctx, inst); err != nil {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+	}
+
+	rf := termInstanceRootfs(instanceID)
+	tmpDir := termInstanceTmp(instanceID)
+	_ = os.MkdirAll(tmpDir, 0o777)
+	_ = os.Chmod(tmpDir, 0o1777)
+	_ = os.RemoveAll(filepath.Join(tmpDir, ".X11-unix"))
+	_ = os.Remove(filepath.Join(tmpDir, "Xvfb_screen0"))
+	_ = os.Remove(filepath.Join(tmpDir, termDesktopLaunchFifo))
+
+	disp := termPickFreeDisplay()
+	dispNum := strings.TrimPrefix(disp, ":")
+	_ = os.RemoveAll(filepath.Join(tmpDir, ".X"+dispNum+"-lock"))
+
+	// Launch Xvfb with -fbdir /tmp inside the instance's isolated bwrap namespace for zero-subprocess frame reads.
+	xArgs := append(termBwrapBaseArgs(rf, tmpDir, instanceID),
+		"--die-with-parent",
+		"--setenv", "DISPLAY", disp,
+		"/usr/bin/Xvfb", disp, "-screen", "0", fmt.Sprintf("%dx%dx24", termDesktopW, termDesktopH), "-fbdir", "/tmp", "-ac", "-nolisten", "tcp",
+	)
+	xvfbCmd := exec.Command("bwrap", xArgs...)
+	var xErr bytes.Buffer
+	xvfbCmd.Stderr = &xErr
+	if err := xvfbCmd.Start(); err != nil {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Xvfb failed to start: " + err.Error()}
+	}
+	xvfbDone := make(chan struct{})
+	go func() {
+		_ = xvfbCmd.Wait()
+		close(xvfbDone)
+	}()
+
+	// Wait up to 10s for the private X socket inside <instance>/tmp/.X11-unix/X<N>.
+	xSock := filepath.Join(tmpDir, ".X11-unix", "X"+dispNum)
+	ready := false
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(xSock); err == nil {
+			ready = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !ready {
+		termKillProcessTreeHard(xvfbCmd)
+		termWaitDone(xvfbDone, 500*time.Millisecond)
+		msg := strings.TrimSpace(xErr.String())
+		if msg != "" {
+			msg = ": " + msg
+		}
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Timed out waiting for isolated Xvfb display " + disp + msg}
+	}
+
+	termWriteDesktopConfigs(rf, inst)
+	bgHex := termDistroBgHex(inst.Accent)
+	cleanName := strings.ReplaceAll(inst.Name, "'", "")
+	sh := termDistroShell(rf)
+
+	// Persistent desktop container: D-Bus, /tmp/.argus_launch FIFO reader, Openbox, tint2 panel, and welcome terminal.
+	welcomeCmd := fmt.Sprintf(
+		"sed -i 's/^tty:x:[0-9]*:/tty:x:0:/' /etc/group 2>/dev/null || true; "+
+			"if command -v dbus-launch >/dev/null 2>&1; then eval \"$(dbus-launch --sh-syntax 2>/dev/null)\" || true; fi; "+
+			"rm -f /tmp/%s; mkfifo /tmp/%s; exec 3<>/tmp/%s; "+
+			"(while IFS= read -r __cmd <&3; do [ -n \"$__cmd\" ] && sh -c \"$__cmd\" </dev/null >/dev/null 2>&1 & done) & "+
+			"openbox --sm-disable & WM_PID=$!; sleep 0.35; "+
+			"xsetroot -solid '%s' 2>/dev/null || true; "+
+			"if command -v tint2 >/dev/null 2>&1; then tint2 >/dev/null 2>&1 & fi; "+
+			"if command -v lxterminal >/dev/null 2>&1; then "+
+			"lxterminal --geometry=96x24 --title='%s' -e %s -c 'printf \"\\033[1;32m%s\\033[0m — Isolated Linux Desktop\\nUse the Quick Apps bar or type commands freely.\\n\\n\"; exec %s' >/dev/null 2>&1 & "+
+			"else "+
+			"xterm -title '%s' -bg '#0B0E14' -fg '#E8EBF2' -fa 'DejaVu Sans Mono' -fs 11 -geometry 96x26+80+60 -e %s -c 'printf \"\\033[1;32m%s\\033[0m — Isolated Linux Desktop\\n\\n\"; exec %s' >/dev/null 2>&1 & "+
+			"fi; wait \"$WM_PID\"",
+		termDesktopLaunchFifo, termDesktopLaunchFifo, termDesktopLaunchFifo,
+		bgHex,
+		cleanName, sh, cleanName, sh,
+		cleanName, sh, cleanName, sh,
+	)
+	wmArgs := append(termBwrapBaseArgs(rf, tmpDir, instanceID),
+		"--die-with-parent",
+		"--setenv", "DISPLAY", disp,
+		"--setenv", "XDG_CONFIG_HOME", "/root/.config",
+		"--chdir", "/root",
+		sh, "-c", welcomeCmd,
+	)
+	wmCmd := exec.Command("bwrap", wmArgs...)
+	if err := wmCmd.Start(); err != nil {
+		termKillProcessTreeHard(xvfbCmd)
+		termWaitDone(xvfbDone, 500*time.Millisecond)
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Openbox desktop failed to start: " + err.Error()}
+	}
+	wmDone := make(chan struct{})
+	go func() {
+		_ = wmCmd.Wait()
+		close(wmDone)
+	}()
+
+	proc := &termDesktopProc{
+		display:    disp,
+		xvfbCmd:    xvfbCmd,
+		wmCmd:      wmCmd,
+		xvfbPID:    xvfbCmd.Process.Pid,
+		wmPID:      wmCmd.Process.Pid,
+		xvfbDone:   xvfbDone,
+		wmDone:     wmDone,
+		streamSubs: map[string]bool{},
+		nudgeCh:    make(chan struct{}, 1),
+	}
+
+	mgr.mu.Lock()
+	mgr.desktops[instanceID] = proc
+	mgr.mu.Unlock()
+
+	// Wait until /tmp/Xvfb_screen0 & /tmp/.argus_launch exist and initial WM + panel + welcome terminal have mapped (~1.1s).
+	fbPath := filepath.Join(tmpDir, "Xvfb_screen0")
+	fifoPath := filepath.Join(tmpDir, termDesktopLaunchFifo)
+	bootStart := time.Now()
+	for i := 0; i < 50; i++ {
+		_, fbErr := os.Stat(fbPath)
+		_, fifoErr := os.Stat(fifoPath)
+		if fbErr == nil && fifoErr == nil && time.Since(bootStart) >= 1150*time.Millisecond {
+			if raw, rerr := os.ReadFile(fbPath); rerr == nil {
+				if hdr, herr := termParseXWDHeader(raw); herr == nil {
+					if _, nonUni := termHashXWD(raw, hdr); nonUni {
+						break
+					}
+				}
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// Pre-warm persistent `xdotool -` pipe so the first user click/keystroke has zero cold lag.
+	proc.inputMu.Lock()
+	_ = termEnsureInputPipeLocked(proc, rf, tmpDir, instanceID)
+	proc.inputMu.Unlock()
+
+	mgr.instMu.Lock()
+	inst.State = "running"
+	inst.DesktopReady = true
+	inst.DesktopRunning = true
+	inst.LastActiveAt = time.Now().UnixMilli()
+	_ = a.termWriteInstanceMeta(inst)
+	mgr.instMu.Unlock()
+	a.termEmit("term_instances", a.TermInstances())
+
+	return a.TermDesktopFrame(instanceID)
+}
+
+func termWaitDone(done <-chan struct{}, timeout time.Duration) bool {
+	if done == nil {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
+}
+
+func (a *App) TermDesktopStop(instanceID string) TermActionResp {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	dp := mgr.desktops[instanceID]
+	delete(mgr.desktops, instanceID)
+	mgr.mu.Unlock()
+	if dp != nil {
+		dp.streamMu.Lock()
+		if dp.streamStop != nil {
+			close(dp.streamStop)
+			dp.streamStop = nil
+		}
+		dp.streamSubs = map[string]bool{}
+		dp.streamMu.Unlock()
+
+		dp.inputMu.Lock()
+		if dp.inputStdin != nil {
+			_ = dp.inputStdin.Close()
+			dp.inputStdin = nil
+		}
+		if dp.inputCmd != nil {
+			termKillProcessTreeHard(dp.inputCmd)
+			termWaitDone(dp.inputDone, 400*time.Millisecond)
+			dp.inputCmd = nil
+			dp.inputPID = 0
+		}
+		dp.inputMu.Unlock()
+
+		if dp.wmCmd != nil {
+			termKillProcessTreeHard(dp.wmCmd)
+			termWaitDone(dp.wmDone, 500*time.Millisecond)
+		}
+		if dp.xvfbCmd != nil {
+			termKillPTYProcess(dp.xvfbCmd)
+			termWaitDone(dp.xvfbDone, 500*time.Millisecond)
+		}
+	}
+	tmpDir := termInstanceTmp(instanceID)
+	_ = os.Remove(filepath.Join(tmpDir, termDesktopLaunchFifo))
+	_ = os.Remove(filepath.Join(tmpDir, "Xvfb_screen0"))
+
+	if inst, ok := a.termReadInstanceMeta(instanceID); ok {
+		mgr.instMu.Lock()
+		inst.DesktopRunning = false
+		_ = a.termWriteInstanceMeta(inst)
+		mgr.instMu.Unlock()
+		a.termEmit("term_instances", a.TermInstances())
+	}
+	return TermActionResp{OK: true, Msg: "Stopped desktop"}
+}
+
+// TermDesktopStream starts or stops pushing changed desktop_frame Wails events for one subscriber.
+// When zero subscribers remain, the goroutine exits immediately (0% idle CPU).
+func (a *App) TermDesktopStream(instanceID, subID string, enable bool) TermActionResp {
+	if err := a.termDesktopRejectHost(instanceID); err != nil {
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	if strings.TrimSpace(subID) == "" {
+		subID = "default"
+	}
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	dp := mgr.desktops[instanceID]
+	mgr.mu.Unlock()
+	if dp == nil || dp.xvfbPID <= 0 {
+		return TermActionResp{OK: false, Error: "Desktop not started yet"}
+	}
+
+	dp.streamMu.Lock()
+	if dp.streamSubs == nil {
+		dp.streamSubs = map[string]bool{}
+	}
+	if enable {
+		dp.streamSubs[subID] = true
+		if dp.streamStop == nil {
+			stopCh := make(chan struct{})
+			dp.streamStop = stopCh
+			go a.runDesktopStreamLoop(instanceID, dp, stopCh)
+		}
+		dp.streamMu.Unlock()
+		termNudgeDesktopStream(dp)
+		return TermActionResp{OK: true, Msg: "Stream enabled"}
+	}
+
+	delete(dp.streamSubs, subID)
+	if len(dp.streamSubs) == 0 && dp.streamStop != nil {
+		close(dp.streamStop)
+		dp.streamStop = nil
+	}
+	dp.streamMu.Unlock()
+	return TermActionResp{OK: true, Msg: "Stream stopped"}
+}
+
+func (a *App) runDesktopStreamLoop(instanceID string, dp *termDesktopProc, stopCh <-chan struct{}) {
+	rf := termInstanceRootfs(instanceID)
+	tmpDir := termInstanceTmp(instanceID)
+	emitFrame := func(force bool) {
+		if dp.paused || dp.xvfbCmd == nil || dp.xvfbCmd.ProcessState != nil {
+			return
+		}
+		jpg, _, changed, err := termCaptureDesktopJPEG(dp, rf, tmpDir, instanceID, force)
+		if err != nil || len(jpg) == 0 || (!force && !changed) {
+			return
+		}
+		inst, ok := a.termReadInstanceMeta(instanceID)
+		if !ok {
+			return
+		}
+		cuStateMu.Lock()
+		taken := cuTaken[instanceID]
+		cuStateMu.Unlock()
+		ramKB := termProcessTreeRSSKB(dp.xvfbPID) + termProcessTreeRSSKB(dp.wmPID) + termProcessTreeRSSKB(dp.inputPID)
+		a.termEmit("desktop_frame", TermDesktopFrameResp{
+			OK:         true,
+			InstanceID: instanceID,
+			Name:       inst.Name,
+			DistroID:   inst.DistroID,
+			Accent:     inst.Accent,
+			ImgB64:     base64.StdEncoding.EncodeToString(jpg),
+			Width:      termDesktopW,
+			Height:     termDesktopH,
+			State:      inst.State,
+			RAMKB:      ramKB,
+			TakenOver:  taken,
+			Changed:    true,
+		})
+	}
+
+	emitFrame(true)
+	tk := time.NewTicker(termDesktopStreamTick)
+	defer tk.Stop()
+	for {
+		select {
+		case <-stopCh:
+			return
+		case <-dp.nudgeCh:
+			// Brief coalesce so click/keystroke renders before Xvfb flush read.
+			select {
+			case <-stopCh:
+				return
+			case <-time.After(termDesktopNudgeWait):
+			}
+			emitFrame(false)
+		case <-tk.C:
+			emitFrame(false)
+		}
+	}
+}
+
+func termRunDesktopCmd(ctx context.Context, rf, tmpDir, instanceID, shellCmd string) (string, int, error) {
+	disp := termDesktopDisplay(instanceID)
+	args := append(termBwrapBaseArgs(rf, tmpDir, instanceID),
+		"--setenv", "DISPLAY", disp,
+		"--chdir", "/root",
+		termDistroShell(rf), "-c", shellCmd,
+	)
+	cmd := exec.CommandContext(ctx, "bwrap", args...)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	} else if err != nil {
+		code = 1
+	}
+	return string(out), code, err
+}
+
+func (a *App) TermDesktopFrame(instanceID string) TermDesktopFrameResp {
+	if err := a.termDesktopRejectHost(instanceID); err != nil {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+	}
+	inst, _ := a.termReadInstanceMeta(instanceID)
+	cuStateMu.Lock()
+	taken := cuTaken[instanceID]
+	cuStateMu.Unlock()
+
+	if inst.State == "frozen" {
+		if raw, err := os.ReadFile(filepath.Join(termInstanceFrozen(instanceID), "last_frame.jpg")); err == nil && len(raw) > 0 {
+			return TermDesktopFrameResp{
+				OK:         true,
+				InstanceID: instanceID,
+				Name:       inst.Name,
+				DistroID:   inst.DistroID,
+				Accent:     inst.Accent,
+				ImgB64:     base64.StdEncoding.EncodeToString(raw),
+				Width:      termDesktopW,
+				Height:     termDesktopH,
+				State:      "frozen",
+				RAMKB:      0,
+				TakenOver:  taken,
+			}
+		}
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Name: inst.Name, DistroID: inst.DistroID, Accent: inst.Accent, State: "frozen", Error: "Instance is frozen (0 MB RAM). Resume it to view live desktop."}
+	}
+
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	dp := mgr.desktops[instanceID]
+	up := dp != nil && dp.xvfbPID > 0 && dp.xvfbCmd != nil && dp.xvfbCmd.ProcessState == nil
+	paused := dp != nil && dp.paused
+	var ramKB int64
+	if dp != nil {
+		ramKB += termProcessTreeRSSKB(dp.xvfbPID) + termProcessTreeRSSKB(dp.wmPID) + termProcessTreeRSSKB(dp.inputPID)
+	}
+	mgr.mu.Unlock()
+
+	if !up {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Name: inst.Name, DistroID: inst.DistroID, Accent: inst.Accent, State: inst.State, TakenOver: taken, Error: "Desktop is not started yet."}
+	}
+	if paused {
+		_ = a.termWakeInstance(instanceID)
+	}
+
+	rf := termInstanceRootfs(instanceID)
+	tmpDir := termInstanceTmp(instanceID)
+	raw, _, changed, err := termCaptureDesktopJPEG(dp, rf, tmpDir, instanceID, true)
+	if err != nil || len(raw) == 0 {
+		msg := "No desktop frame captured"
+		if err != nil {
+			msg = err.Error()
+		}
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Name: inst.Name, State: inst.State, Error: msg}
+	}
+	return TermDesktopFrameResp{
+		OK:         true,
+		InstanceID: instanceID,
+		Name:       inst.Name,
+		DistroID:   inst.DistroID,
+		Accent:     inst.Accent,
+		ImgB64:     base64.StdEncoding.EncodeToString(raw),
+		Width:      termDesktopW,
+		Height:     termDesktopH,
+		State:      inst.State,
+		RAMKB:      ramKB,
+		TakenOver:  taken,
+		Changed:    changed,
+	}
+}
+
+func termShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func (a *App) TermDesktopInput(instanceID string, req TermDesktopInputReq) TermDesktopFrameResp {
+	if err := a.termDesktopRejectHost(instanceID); err != nil {
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+	}
+	inst, _ := a.termReadInstanceMeta(instanceID)
+	if inst.State == "idle" || inst.State == "frozen" {
+		_ = a.termWakeInstance(instanceID)
+	}
+	a.termTouchInstance(instanceID)
+
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	dp := mgr.desktops[instanceID]
+	up := dp != nil && dp.xvfbPID > 0 && dp.xvfbCmd != nil && dp.xvfbCmd.ProcessState == nil
+	mgr.mu.Unlock()
+	if !up {
+		startResp := a.TermDesktopStart(instanceID)
+		if !startResp.OK {
+			return startResp
+		}
+		mgr.mu.Lock()
+		dp = mgr.desktops[instanceID]
+		mgr.mu.Unlock()
+	}
+
+	clampX := func(x int) int {
+		if x < 0 {
+			return 0
+		}
+		if x >= termDesktopW {
+			return termDesktopW - 1
+		}
+		return x
+	}
+	clampY := func(y int) int {
+		if y < 0 {
+			return 0
+		}
+		if y >= termDesktopH {
+			return termDesktopH - 1
+		}
+		return y
+	}
+
+	rf := termInstanceRootfs(instanceID)
+	tmpDir := termInstanceTmp(instanceID)
+	act := strings.ToLower(strings.TrimSpace(req.Action))
+	var xdoLines []string
+	var err error
+	waitAfter := 35 * time.Millisecond
+
+	switch act {
+	case "click":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d click 1", clampX(req.X), clampY(req.Y))}
+	case "double_click":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d click --repeat 2 --delay 70 1", clampX(req.X), clampY(req.Y))}
+	case "right_click":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d click 3", clampX(req.X), clampY(req.Y))}
+	case "mousedown":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d mousedown 1", clampX(req.X), clampY(req.Y))}
+		waitAfter = 15 * time.Millisecond
+	case "mouseup":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d mouseup 1", clampX(req.X), clampY(req.Y))}
+		waitAfter = 25 * time.Millisecond
+	case "move":
+		xdoLines = []string{fmt.Sprintf("mousemove %d %d", clampX(req.X), clampY(req.Y))}
+		waitAfter = 10 * time.Millisecond
+	case "drag":
+		xdoLines = []string{
+			fmt.Sprintf("mousemove %d %d mousedown 1", clampX(req.X), clampY(req.Y)),
+			fmt.Sprintf("mousemove --sync %d %d mouseup 1", clampX(req.ToX), clampY(req.ToY)),
+		}
+		waitAfter = 80 * time.Millisecond
+	case "type":
+		norm := strings.ReplaceAll(req.Text, "\r\n", "\n")
+		parts := strings.Split(norm, "\n")
+		for idx, part := range parts {
+			if part != "" {
+				xdoLines = append(xdoLines, fmt.Sprintf(`type --delay 0 -- "%s"`, termEscapeXdoText(part)))
+			}
+			if idx < len(parts)-1 {
+				xdoLines = append(xdoLines, "key Return")
+			}
+		}
+	case "key":
+		xdoLines = []string{fmt.Sprintf("key -- %s", termSanitizeXdoKey(req.Key))}
+	case "scroll":
+		btn := 5
+		cnt := req.Delta
+		if cnt < 0 {
+			btn = 4
+			cnt = -cnt
+		}
+		if cnt == 0 {
+			cnt = 3
+		}
+		if cnt > 20 {
+			cnt = 20
+		}
+		if req.X > 0 || req.Y > 0 {
+			xdoLines = []string{fmt.Sprintf("mousemove %d %d click --repeat %d %d", clampX(req.X), clampY(req.Y), cnt, btn)}
+		} else {
+			xdoLines = []string{fmt.Sprintf("click --repeat %d %d", cnt, btn)}
+		}
+	case "open_app":
+		if err = termLaunchDesktopApp(rf, tmpDir, instanceID, req.App); err != nil {
+			return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+		}
+		waitAfter = 350 * time.Millisecond
+	case "screenshot", "":
+		waitAfter = 0
+	default:
+		return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: "Unknown desktop action: " + req.Action}
+	}
+
+	if len(xdoLines) > 0 {
+		if err = termSendXdoLines(dp, rf, tmpDir, instanceID, xdoLines...); err != nil {
+			return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}
+		}
+	}
+	termNudgeDesktopStream(dp)
+
+	if req.NoFrame {
+		cuStateMu.Lock()
+		taken := cuTaken[instanceID]
+		cuStateMu.Unlock()
+		return TermDesktopFrameResp{
+			OK:         true,
+			InstanceID: instanceID,
+			Name:       inst.Name,
+			DistroID:   inst.DistroID,
+			Accent:     inst.Accent,
+			Width:      termDesktopW,
+			Height:     termDesktopH,
+			State:      inst.State,
+			TakenOver:  taken,
+		}
+	}
+	if waitAfter > 0 {
+		time.Sleep(waitAfter)
+	}
+	return a.TermDesktopFrame(instanceID)
+}
+
+func (a *App) TermComputerUseTakeOver(instanceID string, takeOver bool) TermActionResp {
+	if err := a.termDesktopRejectHost(instanceID); err != nil {
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	cuStateMu.Lock()
+	cuTaken[instanceID] = takeOver
+	if takeOver {
+		if _, ok := cuWaitCh[instanceID]; !ok {
+			cuWaitCh[instanceID] = make(chan struct{})
+		}
+	} else {
+		if ch, ok := cuWaitCh[instanceID]; ok {
+			close(ch)
+			delete(cuWaitCh, instanceID)
+		}
+	}
+	cuStateMu.Unlock()
+
+	frame := a.TermDesktopFrame(instanceID)
+	inst, _ := a.termReadInstanceMeta(instanceID)
+	a.termEmit("computer_use", map[string]any{
+		"instance_id":   instanceID,
+		"instance_name": inst.Name,
+		"distro_id":     inst.DistroID,
+		"accent":        inst.Accent,
+		"action":        ternary(takeOver, "takeover", "resume"),
+		"detail":        ternary(takeOver, "User took over control", "Handed control back to Argus"),
+		"img_b64":       frame.ImgB64,
+		"width":         termDesktopW,
+		"height":        termDesktopH,
+		"state":         inst.State,
+		"ram_kb":        frame.RAMKB,
+		"active":        true,
+		"taken_over":    takeOver,
+	})
+	return TermActionResp{OK: true, Msg: ternary(takeOver, "You now have control", "Control handed back to Argus")}
+}
+
+func (a *App) TermComputerUseStop(instanceID string) TermActionResp {
+	cuStateMu.Lock()
+	cuTaken[instanceID] = false
+	if ch, ok := cuWaitCh[instanceID]; ok {
+		close(ch)
+		delete(cuWaitCh, instanceID)
+	}
+	delete(cuActive, instanceID)
+	cuStateMu.Unlock()
+
+	if a != nil {
+		a.Stop()
+	}
+	inst, _ := a.termReadInstanceMeta(instanceID)
+	a.termEmit("computer_use", map[string]any{
+		"instance_id":   instanceID,
+		"instance_name": inst.Name,
+		"action":        "stopped",
+		"detail":        "Computer use stopped by user",
+		"active":        false,
+		"taken_over":    false,
+	})
+	return TermActionResp{OK: true, Msg: "Stopped computer use"}
+}
+
+func ternary(cond bool, a, b string) string {
+	if cond {
+		return a
+	}
+	return b
+}

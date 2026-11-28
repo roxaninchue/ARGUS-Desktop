@@ -299,6 +299,14 @@ function toast(text, kind) {
 // ---------- chat cards ----------
 function chatCard(html) {
   const card = h("div", "card conn", html);
+  const close = h("button", "btn ghost icon conn-x", Lucide.svg("x", "i sm"));
+  close.type = "button";
+  close.title = "Dismiss";
+  close.setAttribute("aria-label", "Dismiss");
+  close.onclick = () => card.remove();
+  const title = $(".title", card);
+  if (title) title.append(close);
+  else card.prepend(close);
   (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
   return card;

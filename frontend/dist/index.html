@@ -39,11 +39,14 @@
 <link rel="stylesheet" href="argus.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="kit.css">
-<link rel="stylesheet" href="season.css">
 <link rel="stylesheet" href="files.css">
 <link rel="stylesheet" href="changes.css">
 <link rel="stylesheet" href="bots.css">
 <link rel="stylesheet" href="modelpicker.css">
+<link rel="stylesheet" href="vendor/xterm/xterm.css">
+<link rel="stylesheet" href="terminal.css">
+<link rel="stylesheet" href="computeruse.css">
+<link rel="stylesheet" href="rails.css">
 <link rel="stylesheet" href="scale.css">
 </head>
 <body>
@@ -63,7 +66,11 @@
       <button id="themeBtn" class="themebtn" data-w="1" title="Switch theme" aria-label="Switch theme"></button>
       <button id="route" class="chip" title="Choose the model"><span class="dot" id="routeDot"></span><span id="routeText">No model</span><svg class="i sm caret lc" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     </header>
-    <section id="view"></section>
+    <div id="workspace">
+      <aside id="teamRail" class="rail-team" aria-label="Team"></aside>
+      <section id="view"></section>
+      <aside id="overviewRail" class="rail-overview" aria-label="Overview"></aside>
+    </div>
   </main>
 </div>
 <script src="brandname.js"></script>
@@ -113,13 +120,17 @@
 <script src="views.js"></script>
 <script src="postkit.js"></script>
 <script src="csvkit.js"></script>
-<script src="season.js"></script>
 <script src="files.js"></script>
 <script src="changes.js"></script>
 <script src="bots.js"></script>
+<script src="vendor/xterm/xterm.js"></script>
+<script src="vendor/xterm/addon-fit.js"></script>
+<script src="terminal.js"></script>
+<script src="computeruse.js"></script>
 <script src="home.js"></script>
 <script src="onechat.js"></script>
 <script src="shell.js"></script>
+<script src="rails.js"></script>
 <script src="topics.js"></script>
 <script src="cloudmodels.js"></script>
 <script src="modelpicker.js"></script>

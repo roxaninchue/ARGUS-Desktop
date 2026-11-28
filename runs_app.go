@@ -303,7 +303,8 @@ func (a *App) bgTurn(ctx context.Context, s *session, in agents.Input) bool {
 	if a.runsOn() {
 		return a.cloudRun(ctx, s, last, intent)
 	}
-	return a.localBg(s, last)
+	// Local / own-key turns stream directly instead of emitting an automated ack bubble.
+	return false
 }
 
 // runRequest is the run's messages and tools: the same system prompt and history as a classic
@@ -367,36 +368,22 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 		return false
 	}
 	ack := bgrun.AckLine(cr.Ack)
-	e := bgrun.Entry{RunID: cr.RunID, ClientMsgID: req.ClientMsgID, Conv: s.id, Action: ack != "" || cr.Ack != nil, Created: time.Now(), Ask: clipAsk(stripAttached(last))}
+	e := bgrun.Entry{RunID: cr.RunID, ClientMsgID: req.ClientMsgID, Conv: s.id, Action: ack != "" || cr.Ack != nil || intent != "", Created: time.Now(), Ask: clipAsk(stripAttached(last))}
 	if cr.Ack != nil {
 		e.Intent = cr.Ack.Intent
 	}
-	if ack == "" && intent != "" && cloudLocalAck {
-		if li, line := bgrun.LocalAck(stripAttached(last), true); line != "" {
-			ack, e.Action = line, true
-			if e.Intent == "" {
-				e.Intent, e.LocalIntent = li, true
-			}
-		}
+	if e.Intent == "" && intent != "" {
+		e.Intent, e.LocalIntent = intent, true
 	}
 	// Held from the start, so a resume (start-up, refocus) can't take the run between Track and
 	// its follow (a foreground turn would then never end).
 	m.Hold(e.RunID)
 	m.Track(e)
-	if ack != "" {
+	// No automated "On it..." ack chat bubbles: emit only the quiet receipt status and follow
+	// in the foreground until the real reply lands (a new message detaches the run to background).
+	if ack != "" || cr.Ack != nil {
 		a.emitRun(s.id, runevents.For(cr, e.ClientMsgID).Ack()...)
-		// The promise, at once, as a plain Argus bubble. The turn ends here: the composer is free
-		// while the run works, and the final lands as its own message.
-		a.showAck(s, ack)
-		a.finishTurn(s)
-		m.Unhold(e.RunID)
-		m.Follow(a.bgCtx(), e, 0)
-		return true
 	}
-	// No ack: the typing state until the reply (the composer still takes a new message, which
-	// moves this run to the background).
-	// The run stays held while this turn watches it: the reply lands in this turn's bubble and the
-	// turn always ends.
 	f := a.followerFor(e)
 	fin, ferr := f.Follow(ctx, e.RunID, 0, e.Action)
 	if fin.Intent == "" {
@@ -489,6 +476,7 @@ func (a *App) showFinal(s *session, f bgrun.Final) {
 
 // finishTurn ends a turn that bgTurn handled: the chat is idle and saved.
 func (a *App) finishTurn(s *session) {
+	a.clearComputerUseActive()
 	a.endSession(s)
 	a.saveConv(s)
 	a.mu.Lock()

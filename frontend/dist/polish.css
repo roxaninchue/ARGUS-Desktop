@@ -66,10 +66,13 @@ body { position: relative; z-index: 0; }
 .usagepop .ucap { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .usagepop .ucap input { width: 72px; padding: 4px 8px; margin: 0 4px; }
 
-/* Writing tools (v0.19.10) */
-.wbar { z-index: 70; display: flex; gap: 2px; padding: 3px; background: var(--ink); border-radius: 999px; box-shadow: var(--shadow-lg); }
-.wbar > button { border: 0; background: transparent; color: var(--on-ink); font: 500 12px var(--display); padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+/* Writing tools (v0.19.10+) */
+.wbar { z-index: 70; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--ink); border-radius: 999px; box-shadow: var(--shadow-lg); white-space: nowrap; }
+.wbar > button { border: 0; background: transparent; color: var(--on-ink); font: 500 12px var(--display); padding: 5px 9px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; line-height: 1; transition: background .12s ease; }
+.wbar > button svg { width: 13px; height: 13px; flex: none; opacity: .88; }
 .wbar > button:hover { background: color-mix(in srgb, var(--on-ink) 16%, transparent); }
+.wbar > button.copied { color: var(--on-ink); background: color-mix(in srgb, var(--on-ink) 20%, transparent); }
+.wbar .wb-sep { width: 1px; height: 16px; margin: 0 3px; background: color-mix(in srgb, var(--on-ink) 22%, transparent); border-radius: 1px; flex: none; }
 .wmenu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 71; min-width: 200px; max-height: 320px; overflow: auto; display: grid; padding: 6px; background: var(--ground); color: var(--body); border: 1px solid var(--hair2); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
 .wmenu > button { text-align: left; border: 0; background: transparent; color: var(--ink); padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .wmenu > button:hover { background: var(--faint2); }

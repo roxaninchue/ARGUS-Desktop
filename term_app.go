@@ -1,0 +1,2177 @@
+package main
+
+// Real PTY Terminal, Multi-Instance Isolated Linux Environments & Resource Lifecycle (term_app.go).
+//
+// Features:
+//   - Built-in Host Shell ("host"): spawns a real interactive PTY shell (bash/zsh) directly on the
+//     user's PC with full access and ZERO approval prompts.
+//   - Base Linux Distros (Alpine 3.21, Ubuntu 24.04 LTS, Debian 12 Bookworm, Fedora 41, Arch Linux):
+//     each distro installs basic dev tools (python3, pip, go, git, curl, node, build tools) inside
+//     its rootfs so every cloned instance starts dev-ready.
+//   - Unique Isolated Instances (~/.argus/desktop/instances/<id>/):
+//     each instance has its own rootfs/, private tmp/, unique accent color, isolated visual
+//     Xvfb+Fluxbox desktop (term_desktop.go), and selectable Workspace routing for Argus.
+//   - 3-Tier Resource Lifecycle: running -> idle (SIGSTOP background apps / ~0% CPU, low RAM,
+//     instant wake) -> frozen (snapshot scrollback, cwd & desktop screenshot, stop all processes ->
+//     0 MB RAM / 0% CPU, seamless thaw on resume).
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+)
+
+// ---------- Public Wails DTOs ----------
+
+type TermDistro struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	SizeMB       int      `json:"size_mb"`
+	Desc         string   `json:"desc"`
+	Hint         []string `json:"hint"`
+	BuiltIn      bool     `json:"built_in"`
+	Installed    bool     `json:"installed"`
+	DevReady     bool     `json:"dev_ready"`
+	DesktopReady bool     `json:"desktop_ready"`
+	Available    bool     `json:"available"`
+}
+
+type TermInstance struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	DistroID       string `json:"distro_id"`
+	DistroName     string `json:"distro_name"`
+	State          string `json:"state"` // "running" | "idle" | "frozen" | "stopped"
+	Accent         string `json:"accent"`
+	RAMKB          int64  `json:"ram_kb"`
+	DesktopReady   bool   `json:"desktop_ready"`
+	DesktopRunning bool   `json:"desktop_running"`
+	DevReady       bool   `json:"dev_ready"`
+	CreatedAt      int64  `json:"created_at"`
+	LastActiveAt   int64  `json:"last_active_at"`
+	SavedCwd       string `json:"saved_cwd"`
+	TabID          string `json:"tab_id,omitempty"`
+}
+
+type TermTab struct {
+	ID         string `json:"id"`
+	EnvID      string `json:"env_id"` // "host" or instance ID
+	DistroID   string `json:"distro_id,omitempty"`
+	EnvName    string `json:"env_name"`
+	Shell      string `json:"shell"`
+	Cwd        string `json:"cwd"`
+	Alive      bool   `json:"alive"`
+	InstanceID string `json:"instance_id,omitempty"`
+}
+
+type TermSnapshotResp struct {
+	TabID   string `json:"tab_id"`
+	DataB64 string `json:"data_b64"`
+	Alive   bool   `json:"alive"`
+	Cwd     string `json:"cwd"`
+}
+
+type TermCheckpoint struct {
+	ID        string `json:"id"`
+	Dir       string `json:"dir"`
+	Label     string `json:"label"`
+	Command   string `json:"command,omitempty"`
+	Kind      string `json:"kind"` // "auto" | "manual" | "pre-rollback"
+	CreatedAt int64  `json:"created_at"`
+	FileCount int    `json:"file_count"`
+	SizeBytes int64  `json:"size_bytes"`
+	GitHead   string `json:"git_head,omitempty"`
+}
+
+type TermRollbackResp struct {
+	OK            bool   `json:"ok"`
+	RestoredFiles int    `json:"restored_files"`
+	RemovedFiles  int    `json:"removed_files"`
+	SafetyID      string `json:"safety_id,omitempty"`
+	Error         string `json:"error,omitempty"`
+}
+
+type TermActionResp struct {
+	OK    bool   `json:"ok"`
+	Msg   string `json:"msg,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+type TermInstanceResp struct {
+	OK       bool          `json:"ok"`
+	Instance *TermInstance `json:"instance,omitempty"`
+	Error    string        `json:"error,omitempty"`
+}
+
+type TermWorkspaceResp struct {
+	Workspace  string        `json:"workspace"` // "host" or instance ID
+	Name       string        `json:"name"`
+	Instance   *TermInstance `json:"instance,omitempty"`
+	Instances  []TermInstance `json:"instances,omitempty"`
+}
+
+type TermInfoResp struct {
+	User        string           `json:"user"`
+	Host        string           `json:"host"`
+	Shell       string           `json:"shell"`
+	OS          string           `json:"os"`
+	Arch        string           `json:"arch"`
+	DefaultCwd  string           `json:"default_cwd"`
+	Isolator    string           `json:"isolator"`
+	Workspace   string           `json:"workspace"`
+	Distros     []TermDistro     `json:"distros"`
+	Instances   []TermInstance   `json:"instances"`
+	Tabs        []TermTab        `json:"tabs"`
+	Checkpoints []TermCheckpoint `json:"checkpoints"`
+}
+
+// ---------- Internal State ----------
+
+const (
+	termHistoryMax       = 128 * 1024
+	termIdleThreshold    = 2 * time.Minute
+	termFreezeThreshold  = 8 * time.Minute
+	termWatchdogInterval = 15 * time.Second
+)
+
+var termInstanceAccents = []string{"#3ECF8E", "#60A5FA", "#C084FC", "#F59E0B", "#EC4899", "#22D3EE"}
+
+type termSession struct {
+	mu       sync.Mutex
+	tab      TermTab
+	cmd      *exec.Cmd
+	ptmx     *os.File
+	pid      int
+	history  []byte
+	lineBuf  []rune
+	inEscSeq bool
+}
+
+type termDesktopProc struct {
+	display    string // e.g. ":31"
+	xvfbCmd    *exec.Cmd
+	wmCmd      *exec.Cmd
+	inputCmd   *exec.Cmd
+	xvfbPID    int
+	wmPID      int
+	inputPID   int
+	xvfbDone   chan struct{}
+	wmDone     chan struct{}
+	inputDone  chan struct{}
+	inputStdin io.WriteCloser
+	inputMu    sync.Mutex
+	frameMu    sync.Mutex
+	lastHash   uint64
+	lastJPEG   []byte
+	streamMu   sync.Mutex
+	streamSubs map[string]bool
+	streamStop chan struct{}
+	nudgeCh    chan struct{}
+	paused     bool
+}
+
+type termManager struct {
+	mu         sync.Mutex
+	tabs       map[string]*termSession
+	tabOrder   []string
+	desktops   map[string]*termDesktopProc
+	dlMu       sync.Mutex
+	dlBusy     map[string]bool
+	instMu     sync.Mutex
+	watchdogOn atomic.Bool
+}
+
+var (
+	termMgrOnce sync.Once
+	termMgrInst *termManager
+	termSeq     atomic.Int64
+)
+
+func getTermMgr() *termManager {
+	termMgrOnce.Do(func() {
+		termMgrInst = &termManager{
+			tabs:     map[string]*termSession{},
+			desktops: map[string]*termDesktopProc{},
+			dlBusy:   map[string]bool{},
+		}
+	})
+	return termMgrInst
+}
+
+func termNextID(prefix string) string {
+	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixMilli(), termSeq.Add(1))
+}
+
+func termDesktopRoot() string       { return filepath.Join(config.Dir(), "desktop") }
+func termLinuxRoot() string         { return filepath.Join(termDesktopRoot(), "linux") }
+func termDistroDir(id string) string { return filepath.Join(termLinuxRoot(), id) }
+func termInstancesRoot() string     { return filepath.Join(termDesktopRoot(), "instances") }
+func termInstanceDir(id string) string {
+	return filepath.Join(termInstancesRoot(), id)
+}
+func termInstanceRootfs(id string) string  { return filepath.Join(termInstanceDir(id), "rootfs") }
+func termInstanceTmp(id string) string     { return filepath.Join(termInstanceDir(id), "tmp") }
+func termInstanceFrozen(id string) string  { return filepath.Join(termInstanceDir(id), "frozen") }
+func termCheckpointsRoot() string          { return filepath.Join(termDesktopRoot(), "checkpoints") }
+
+func termIsolator() string {
+	if runtime.GOOS != "linux" {
+		return ""
+	}
+	if _, err := exec.LookPath("bwrap"); err == nil {
+		return "bwrap"
+	}
+	return ""
+}
+
+func termHostShell() string {
+	if runtime.GOOS == "windows" {
+		if p, err := exec.LookPath("pwsh"); err == nil {
+			return p
+		}
+		if p, err := exec.LookPath("powershell"); err == nil {
+			return p
+		}
+		return "cmd.exe"
+	}
+	if sh := os.Getenv("SHELL"); sh != "" {
+		if _, err := os.Stat(sh); err == nil {
+			return sh
+		}
+	}
+	for _, cand := range []string{"/bin/bash", "/usr/bin/bash", "/bin/zsh", "/bin/sh"} {
+		if _, err := os.Stat(cand); err == nil {
+			return cand
+		}
+	}
+	return "/bin/sh"
+}
+
+type termDistroSpec struct {
+	ID              string
+	Name            string
+	Version         string
+	SizeMB          int
+	Desc            string
+	Hint            []string
+	URLAMD64        string
+	URLARM64        string
+	DevSetupCmd     string
+	DesktopSetupCmd string
+}
+
+var termDistroSpecs = []termDistroSpec{
+	{
+		ID:       "alpine",
+		Name:     "Alpine Linux",
+		Version:  "3.21",
+		SizeMB:   4,
+		Desc:     "Tiny, ultra-fast isolated Linux environment with apk, Python, Go, Git, Node & visual desktop.",
+		Hint:     []string{"apk add <pkg>", "python3 · go · git · node"},
+		URLAMD64: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-minirootfs-3.21.3-x86_64.tar.gz",
+		URLARM64: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
+		DevSetupCmd: "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
+		DesktopSetupCmd: "apk update && (apk del dbus dbus-daemon-launch-helper 2>/dev/null || true) && apk add --no-cache xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot font-dejavu && (apk add --no-cache adwaita-icon-theme 2>/dev/null || true)",
+	},
+	{
+		ID:       "ubuntu",
+		Name:     "Ubuntu",
+		Version:  "24.04 LTS",
+		SizeMB:   29,
+		Desc:     "Isolated Ubuntu Noble userland with apt, Python, Go, Git, Node & visual desktop.",
+		Hint:     []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64: "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-amd64.tar.gz",
+		URLARM64: "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
+		DevSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
+		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+	},
+	{
+		ID:       "debian",
+		Name:     "Debian",
+		Version:  "12 Bookworm",
+		SizeMB:   43,
+		Desc:     "Rock-solid isolated Debian stable environment with apt, Python, Go, Git, Node & desktop.",
+		Hint:     []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64: "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-amd64/bookworm/slim/oci/blobs/rootfs.tar.gz",
+		URLARM64: "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
+		DevSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
+		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+	},
+	{
+		ID:       "fedora",
+		Name:     "Fedora",
+		Version:  "41",
+		SizeMB:   34,
+		Desc:     "Modern isolated Fedora Linux userland with dnf, Python, Go, Git, Node & desktop.",
+		Hint:     []string{"dnf install -y <pkg>", "python3 · go · git · node"},
+		URLAMD64: "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/x86_64/images/Fedora-Container-Base-Generic-41-1.4.x86_64.oci.tar.xz",
+		URLARM64: "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
+		DevSetupCmd: "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
+		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
+	},
+	{
+		ID:       "arch",
+		Name:     "Arch Linux",
+		Version:  "Rolling",
+		SizeMB:   150,
+		Desc:     "Isolated rolling-release Arch Linux environment with pacman, Python, Go, Git, Node & desktop.",
+		Hint:     []string{"pacman -Sy <pkg>", "python · go · git · node"},
+		URLAMD64: "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst",
+		URLARM64: "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
+		DevSetupCmd: "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
+		DesktopSetupCmd: "pacman -Sy --noconfirm --disable-sandbox xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu || pacman -Sy --noconfirm xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu",
+	},
+}
+
+func termFindDistroSpec(id string) *termDistroSpec {
+	for i := range termDistroSpecs {
+		if termDistroSpecs[i].ID == id {
+			return &termDistroSpecs[i]
+		}
+	}
+	return nil
+}
+
+func termDistroCatalog() []TermDistro {
+	iso := termIsolator()
+	out := []TermDistro{
+		{
+			ID:           "host",
+			Name:         "This PC (Host Shell)",
+			Version:      filepath.Base(termHostShell()),
+			SizeMB:       0,
+			Desc:         "Full direct shell on this computer — commands affect your PC immediately with zero approval prompts.",
+			Hint:         []string{"Direct OS access", "Real interactive PTY", "Checkpoints & rollback"},
+			BuiltIn:      true,
+			Installed:    true,
+			DevReady:     true,
+			DesktopReady: false,
+			Available:    true,
+		},
+	}
+	for _, s := range termDistroSpecs {
+		dir := termDistroDir(s.ID)
+		_, okErr := os.Stat(filepath.Join(dir, ".argus_ok"))
+		_, devErr := os.Stat(filepath.Join(dir, ".argus_dev_ok"))
+		_, deskErr := os.Stat(filepath.Join(dir, ".argus_desktop_v2_ok"))
+		out = append(out, TermDistro{
+			ID:           s.ID,
+			Name:         s.Name,
+			Version:      s.Version,
+			SizeMB:       s.SizeMB,
+			Desc:         s.Desc,
+			Hint:         s.Hint,
+			BuiltIn:      false,
+			Installed:    okErr == nil,
+			DevReady:     devErr == nil,
+			DesktopReady: deskErr == nil,
+			Available:    iso != "" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64"),
+		})
+	}
+	return out
+}
+
+func (a *App) termDefaultCwd() string {
+	if a != nil && a.prefs.Folder != "" {
+		if st, err := os.Stat(a.prefs.Folder); err == nil && st.IsDir() {
+			return a.prefs.Folder
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		return h
+	}
+	return "."
+}
+
+func (a *App) termEmit(name string, payload any) {
+	if a != nil && a.ctx != nil {
+		wailsrt.EventsEmit(a.ctx, name, payload)
+	}
+}
+
+func termDistroShell(rootfs string) string {
+	for _, cand := range []string{"/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh"} {
+		if _, err := os.Stat(filepath.Join(rootfs, strings.TrimPrefix(cand, "/"))); err == nil {
+			return cand
+		}
+	}
+	return "/bin/sh"
+}
+
+// ---------- Lifecycle Watchdog & Helpers ----------
+
+func (a *App) startTermWatchdog() {
+	mgr := getTermMgr()
+	if !mgr.watchdogOn.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		tk := time.NewTicker(termWatchdogInterval)
+		defer tk.Stop()
+		for {
+			select {
+			case <-tk.C:
+				a.termWatchdogTick()
+			}
+		}
+	}()
+}
+
+func (a *App) termWatchdogTick() {
+	insts := a.TermInstances()
+	now := time.Now()
+	changed := false
+	mgr := getTermMgr()
+
+	for _, inst := range insts {
+		// Never idle or freeze the workspace while computer-use is actively running on it or user took over.
+		if a.termDesktopBusy(inst.ID) {
+			continue
+		}
+		last := time.UnixMilli(inst.LastActiveAt)
+		if inst.LastActiveAt == 0 {
+			last = now
+		}
+		age := now.Sub(last)
+		if inst.State == "running" && age >= termIdleThreshold {
+			// Check if any foreground non-shell child is running inside PTY before idling.
+			busy := false
+			mgr.mu.Lock()
+			if inst.TabID != "" {
+				if ts, ok := mgr.tabs[inst.TabID]; ok && ts != nil {
+					ts.mu.Lock()
+					busy = ts.tab.Alive && termForegroundBusy(ts.ptmx, ts.pid)
+					ts.mu.Unlock()
+				}
+			}
+			mgr.mu.Unlock()
+			if !busy {
+				if a.TermInstanceSetState(inst.ID, "idle").OK {
+					changed = true
+				}
+			}
+		} else if inst.State == "idle" && age >= termFreezeThreshold {
+			if a.TermInstanceSetState(inst.ID, "frozen").OK {
+				changed = true
+			}
+		}
+	}
+	if changed {
+		a.termEmit("term_instances", a.TermInstances())
+	}
+}
+
+func (a *App) termReadInstanceMeta(id string) (TermInstance, bool) {
+	if id == "" || id == "host" || strings.Contains(id, "/") || strings.Contains(id, "..") {
+		return TermInstance{}, false
+	}
+	b, err := os.ReadFile(filepath.Join(termInstanceDir(id), "meta.json"))
+	if err != nil {
+		return TermInstance{}, false
+	}
+	var inst TermInstance
+	if json.Unmarshal(b, &inst) != nil || inst.ID == "" {
+		return TermInstance{}, false
+	}
+	return inst, true
+}
+
+func (a *App) termWriteInstanceMeta(inst TermInstance) error {
+	dir := termInstanceDir(inst.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(inst, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "meta.json"), b, 0o644)
+}
+
+func (a *App) termTouchInstance(id string) {
+	if id == "" || id == "host" {
+		return
+	}
+	mgr := getTermMgr()
+	mgr.instMu.Lock()
+	defer mgr.instMu.Unlock()
+	inst, ok := a.termReadInstanceMeta(id)
+	if !ok {
+		return
+	}
+	inst.LastActiveAt = time.Now().UnixMilli()
+	_ = a.termWriteInstanceMeta(inst)
+}
+
+func (a *App) termEnsureSeedInstance() {
+	root := termInstancesRoot()
+	ents, err := os.ReadDir(root)
+	if err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				if _, ok := a.termReadInstanceMeta(e.Name()); ok {
+					return
+				}
+			}
+		}
+	}
+	// If base Alpine is already installed locally, seed a ready instance automatically.
+	if _, err := os.Stat(filepath.Join(termDistroDir("alpine"), ".argus_ok")); err == nil {
+		_, _ = a.termCreateInstanceLocked("alpine", "Alpine #1")
+	}
+}
+
+// ---------- Instance Management & Workspace Routing ----------
+
+func (a *App) TermInstances() []TermInstance {
+	a.termEnsureSeedInstance()
+	root := termInstancesRoot()
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return []TermInstance{}
+	}
+	mgr := getTermMgr()
+	out := make([]TermInstance, 0, len(ents))
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		inst, ok := a.termReadInstanceMeta(e.Name())
+		if !ok {
+			continue
+		}
+		rf := termInstanceRootfs(inst.ID)
+		_, devErr := os.Stat(filepath.Join(rf, ".argus_dev_ok"))
+		_, deskErr := os.Stat(filepath.Join(rf, ".argus_desktop_v2_ok"))
+		inst.DevReady = devErr == nil
+		inst.DesktopReady = deskErr == nil
+
+		// Compute live state & RAM across PTY tab and Xvfb/Openbox desktop
+		var ramKB int64
+		var aliveTabID string
+		var desktopLive bool
+		mgr.mu.Lock()
+		for _, id := range mgr.tabOrder {
+			if ts, ok := mgr.tabs[id]; ok && ts != nil {
+				ts.mu.Lock()
+				if ts.tab.InstanceID == inst.ID && ts.tab.Alive {
+					aliveTabID = ts.tab.ID
+					ramKB += termProcessTreeRSSKB(ts.pid)
+				}
+				ts.mu.Unlock()
+			}
+		}
+		if dp, ok := mgr.desktops[inst.ID]; ok && dp != nil {
+			if dp.xvfbPID > 0 && dp.xvfbCmd != nil && dp.xvfbCmd.ProcessState == nil {
+				desktopLive = true
+				ramKB += termProcessTreeRSSKB(dp.xvfbPID)
+			}
+			if dp.wmPID > 0 && dp.wmCmd != nil && dp.wmCmd.ProcessState == nil {
+				desktopLive = true
+				ramKB += termProcessTreeRSSKB(dp.wmPID)
+			}
+			if dp.inputPID > 0 && dp.inputCmd != nil && dp.inputCmd.ProcessState == nil {
+				ramKB += termProcessTreeRSSKB(dp.inputPID)
+			}
+		}
+		mgr.mu.Unlock()
+
+		inst.TabID = aliveTabID
+		inst.DesktopRunning = desktopLive
+		inst.RAMKB = ramKB
+		if aliveTabID == "" && !desktopLive {
+			if inst.State != "frozen" {
+				inst.State = "stopped"
+			}
+			inst.RAMKB = 0
+		} else if inst.State != "idle" {
+			inst.State = "running"
+		}
+		out = append(out, inst)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt < out[j].CreatedAt })
+	return out
+}
+
+func (a *App) TermInstanceCreate(distroID, name string) TermInstanceResp {
+	if runtime.GOOS != "linux" || termIsolator() == "" {
+		return TermInstanceResp{OK: false, Error: "Isolated Linux instances require Linux with bubblewrap (bwrap)."}
+	}
+	if distroID == "" || distroID == "host" {
+		distroID = "alpine"
+	}
+	spec := termFindDistroSpec(distroID)
+	if spec == nil {
+		return TermInstanceResp{OK: false, Error: "Unknown distro: " + distroID}
+	}
+
+	// Ensure base distro + dev tools are installed first.
+	baseDir := termDistroDir(distroID)
+	if _, err := os.Stat(filepath.Join(baseDir, ".argus_ok")); err != nil {
+		res := a.TermDistroInstall(distroID)
+		if !res.OK {
+			return TermInstanceResp{OK: false, Error: res.Error}
+		}
+	} else if _, err := os.Stat(filepath.Join(baseDir, ".argus_dev_ok")); err != nil {
+		_ = a.TermDistroEnsureDevTools(distroID)
+	}
+
+	mgr := getTermMgr()
+	mgr.instMu.Lock()
+	inst, err := a.termCreateInstanceLocked(distroID, name)
+	mgr.instMu.Unlock()
+	if err != nil {
+		return TermInstanceResp{OK: false, Error: err.Error()}
+	}
+	a.termEmit("term_instances", a.TermInstances())
+	return TermInstanceResp{OK: true, Instance: &inst}
+}
+
+func (a *App) termCreateInstanceLocked(distroID, name string) (TermInstance, error) {
+	spec := termFindDistroSpec(distroID)
+	if spec == nil {
+		return TermInstance{}, fmt.Errorf("unknown distro: %s", distroID)
+	}
+	baseDir := termDistroDir(distroID)
+	if _, err := os.Stat(filepath.Join(baseDir, ".argus_ok")); err != nil {
+		return TermInstance{}, fmt.Errorf("%s base rootfs not installed", spec.Name)
+	}
+
+	// Count existing instances for friendly default numbering and color selection.
+	existingCount := 0
+	if ents, err := os.ReadDir(termInstancesRoot()); err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				existingCount++
+			}
+		}
+	}
+	if strings.TrimSpace(name) == "" {
+		short := strings.Split(spec.Name, " ")[0]
+		name = fmt.Sprintf("%s #%d", short, existingCount+1)
+	}
+	id := fmt.Sprintf("%s-%d", distroID, termSeq.Add(1))
+	instDir := termInstanceDir(id)
+	rf := termInstanceRootfs(id)
+	if err := os.MkdirAll(termInstanceTmp(id), 0o777); err != nil {
+		return TermInstance{}, err
+	}
+	if err := os.MkdirAll(termInstanceFrozen(id), 0o755); err != nil {
+		return TermInstance{}, err
+	}
+
+	// Clone base rootfs rapidly using reflink if available.
+	cpCmd := exec.Command("cp", "-a", "--reflink=auto", baseDir, rf)
+	if out, err := cpCmd.CombinedOutput(); err != nil {
+		_ = os.RemoveAll(instDir)
+		return TermInstance{}, fmt.Errorf("clone rootfs failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	}
+	_ = os.MkdirAll(filepath.Join(rf, "root"), 0o755)
+	_ = os.MkdirAll(filepath.Join(rf, "tmp"), 0o777)
+
+	_, devErr := os.Stat(filepath.Join(rf, ".argus_dev_ok"))
+	_, deskErr := os.Stat(filepath.Join(rf, ".argus_desktop_v2_ok"))
+	now := time.Now().UnixMilli()
+	inst := TermInstance{
+		ID:           id,
+		Name:         strings.TrimSpace(name),
+		DistroID:     distroID,
+		DistroName:   spec.Name,
+		State:        "stopped",
+		Accent:       termInstanceAccents[existingCount%len(termInstanceAccents)],
+		DevReady:     devErr == nil,
+		DesktopReady: deskErr == nil,
+		CreatedAt:    now,
+		LastActiveAt: now,
+		SavedCwd:     "/root",
+	}
+	if err := a.termWriteInstanceMeta(inst); err != nil {
+		_ = os.RemoveAll(instDir)
+		return TermInstance{}, err
+	}
+	return inst, nil
+}
+
+func (a *App) TermInstanceDelete(instanceID string) TermActionResp {
+	if instanceID == "" || instanceID == "host" {
+		return TermActionResp{OK: false, Error: "Cannot delete This PC host environment."}
+	}
+	// Stop any running PTY tabs for this instance.
+	mgr := getTermMgr()
+	var closeIDs []string
+	mgr.mu.Lock()
+	for _, id := range mgr.tabOrder {
+		if ts, ok := mgr.tabs[id]; ok && ts != nil {
+			ts.mu.Lock()
+			if ts.tab.InstanceID == instanceID {
+				closeIDs = append(closeIDs, id)
+			}
+			ts.mu.Unlock()
+		}
+	}
+	mgr.mu.Unlock()
+	for _, tid := range closeIDs {
+		a.TermClose(tid)
+	}
+	a.TermDesktopStop(instanceID)
+
+	if err := os.RemoveAll(termInstanceDir(instanceID)); err != nil {
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	if a != nil && a.prefs.Workspace == instanceID {
+		a.TermSetWorkspace("host")
+	}
+	a.termEmit("term_instances", a.TermInstances())
+	return TermActionResp{OK: true, Msg: "Deleted instance " + instanceID}
+}
+
+// TermInstanceSetState transitions an instance between "running", "idle" (~0% CPU paused processes),
+// and "frozen" (snapshot state + scrollback + frame to disk, terminate all processes -> 0 MB RAM).
+func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionResp {
+	inst, ok := a.termReadInstanceMeta(instanceID)
+	if !ok {
+		return TermActionResp{OK: false, Error: "Instance not found: " + instanceID}
+	}
+	mgr := getTermMgr()
+	targetState = strings.ToLower(strings.TrimSpace(targetState))
+
+	switch targetState {
+	case "idle":
+		// Pause desktop processes with SIGSTOP -> 0% CPU, keeps memory warm for instant SIGCONT wake.
+		mgr.mu.Lock()
+		dp := mgr.desktops[instanceID]
+		if dp != nil {
+			if dp.wmPID > 0 {
+				termSignalProcessTree(dp.wmPID, syscall.SIGSTOP)
+			}
+			if dp.inputPID > 0 {
+				termSignalProcessTree(dp.inputPID, syscall.SIGSTOP)
+			}
+			if dp.xvfbPID > 0 {
+				termSignalProcessTree(dp.xvfbPID, syscall.SIGSTOP)
+			}
+			dp.paused = true
+		}
+		mgr.mu.Unlock()
+
+		mgr.instMu.Lock()
+		inst.State = "idle"
+		_ = a.termWriteInstanceMeta(inst)
+		mgr.instMu.Unlock()
+		a.termEmit("term_instances", a.TermInstances())
+		return TermActionResp{OK: true, Msg: inst.Name + " is now idle"}
+
+	case "frozen":
+		// Save scrollback from active PTY tab + last desktop screenshot before killing processes -> 0 MB RAM!
+		frozenDir := termInstanceFrozen(instanceID)
+		_ = os.MkdirAll(frozenDir, 0o755)
+		var scrollbackB64 string
+		var tabIDToClose string
+		var hadDesktop bool
+
+		mgr.mu.Lock()
+		for _, id := range mgr.tabOrder {
+			if ts, ok := mgr.tabs[id]; ok && ts != nil {
+				ts.mu.Lock()
+				if ts.tab.InstanceID == instanceID {
+					scrollbackB64 = base64.StdEncoding.EncodeToString(ts.history)
+					tabIDToClose = id
+				}
+				ts.mu.Unlock()
+				if tabIDToClose != "" {
+					break
+				}
+			}
+		}
+		dp := mgr.desktops[instanceID]
+		hadDesktop = dp != nil && dp.xvfbPID > 0
+		mgr.mu.Unlock()
+
+		if hadDesktop {
+			// Wake briefly if paused so capture can read the latest visual state before freezing.
+			if dp.paused {
+				if dp.xvfbPID > 0 {
+					termSignalProcessTree(dp.xvfbPID, syscall.SIGCONT)
+				}
+				if dp.wmPID > 0 {
+					termSignalProcessTree(dp.wmPID, syscall.SIGCONT)
+				}
+				if dp.inputPID > 0 {
+					termSignalProcessTree(dp.inputPID, syscall.SIGCONT)
+				}
+			}
+			frame := a.TermDesktopFrame(instanceID)
+			if frame.OK && frame.ImgB64 != "" {
+				if raw, err := base64.StdEncoding.DecodeString(frame.ImgB64); err == nil {
+					_ = os.WriteFile(filepath.Join(frozenDir, "last_frame.jpg"), raw, 0o644)
+				}
+			}
+			a.TermDesktopStop(instanceID)
+		}
+
+		if scrollbackB64 != "" {
+			_ = os.WriteFile(filepath.Join(frozenDir, "scrollback.b64"), []byte(scrollbackB64), 0o644)
+		}
+		if tabIDToClose != "" {
+			// Close PTY backend process cleanly while leaving frozen scrollback saved.
+			mgr.mu.Lock()
+			ts := mgr.tabs[tabIDToClose]
+			if ts != nil {
+				ts.mu.Lock()
+				cmd := ts.cmd
+				ptmx := ts.ptmx
+				ts.cmd = nil
+				ts.ptmx = nil
+				ts.pid = 0
+				ts.tab.Alive = false
+				ts.mu.Unlock()
+				if ptmx != nil {
+					_ = ptmx.Close()
+				}
+				termKillPTYProcess(cmd)
+			}
+			mgr.mu.Unlock()
+			a.termEmit("term_exit", map[string]any{"tab_id": tabIDToClose, "exit_code": 0, "frozen": true})
+		}
+
+		_ = os.WriteFile(filepath.Join(frozenDir, "state.json"), []byte(fmt.Sprintf(`{"had_desktop":%v,"frozen_at":%d}`, hadDesktop, time.Now().UnixMilli())), 0o644)
+
+		mgr.instMu.Lock()
+		inst.State = "frozen"
+		inst.DesktopRunning = false
+		_ = a.termWriteInstanceMeta(inst)
+		mgr.instMu.Unlock()
+		a.termEmit("term_instances", a.TermInstances())
+		return TermActionResp{OK: true, Msg: inst.Name + " frozen (0 MB RAM)"}
+
+	case "running":
+		return a.termWakeInstance(instanceID)
+
+	default:
+		return TermActionResp{OK: false, Error: "Invalid state: " + targetState}
+	}
+}
+
+func (a *App) termWakeInstance(instanceID string) TermActionResp {
+	inst, ok := a.termReadInstanceMeta(instanceID)
+	if !ok {
+		return TermActionResp{OK: false, Error: "Instance not found: " + instanceID}
+	}
+	mgr := getTermMgr()
+	if inst.State == "idle" {
+		mgr.mu.Lock()
+		if dp := mgr.desktops[instanceID]; dp != nil {
+			if dp.xvfbPID > 0 {
+				termSignalProcessTree(dp.xvfbPID, syscall.SIGCONT)
+			}
+			if dp.wmPID > 0 {
+				termSignalProcessTree(dp.wmPID, syscall.SIGCONT)
+			}
+			if dp.inputPID > 0 {
+				termSignalProcessTree(dp.inputPID, syscall.SIGCONT)
+			}
+			dp.paused = false
+		}
+		mgr.mu.Unlock()
+	}
+
+	// If freezing saved desktop state, optionally restart desktop if it was running.
+	if inst.State == "frozen" {
+		stateFile := filepath.Join(termInstanceFrozen(instanceID), "state.json")
+		if b, err := os.ReadFile(stateFile); err == nil {
+			var fs struct {
+				HadDesktop bool `json:"had_desktop"`
+			}
+			if json.Unmarshal(b, &fs) == nil && fs.HadDesktop {
+				_ = a.TermDesktopStart(instanceID)
+			}
+		}
+	}
+
+	mgr.instMu.Lock()
+	inst.State = "running"
+	inst.LastActiveAt = time.Now().UnixMilli()
+	_ = a.termWriteInstanceMeta(inst)
+	mgr.instMu.Unlock()
+	a.termEmit("term_instances", a.TermInstances())
+	return TermActionResp{OK: true, Msg: inst.Name + " is running"}
+}
+
+func (a *App) activeWorkspace() string {
+	if a != nil && a.prefs.Workspace != "" && a.prefs.Workspace != "host" {
+		if _, ok := a.termReadInstanceMeta(a.prefs.Workspace); ok {
+			return a.prefs.Workspace
+		}
+	}
+	return "host"
+}
+
+func (a *App) TermGetWorkspace() TermWorkspaceResp {
+	ws := a.activeWorkspace()
+	insts := a.TermInstances()
+	resp := TermWorkspaceResp{
+		Workspace: ws,
+		Name:      "This Computer",
+		Instances: insts,
+	}
+	if ws != "host" {
+		for i := range insts {
+			if insts[i].ID == ws {
+				cp := insts[i]
+				resp.Name = cp.Name
+				resp.Instance = &cp
+				break
+			}
+		}
+	}
+	return resp
+}
+
+func (a *App) TermSetWorkspace(workspaceID string) TermWorkspaceResp {
+	if workspaceID == "" || workspaceID == "host" {
+		workspaceID = "host"
+	} else if _, ok := a.termReadInstanceMeta(workspaceID); !ok {
+		workspaceID = "host"
+	}
+	if a != nil {
+		a.prefs.Workspace = workspaceID
+		a.savePrefs()
+	}
+	resp := a.TermGetWorkspace()
+	a.termEmit("workspace_changed", resp)
+	return resp
+}
+
+// ---------- Container Command Runner for Instances & Dev Bootstrap ----------
+
+func termBwrapBaseArgs(rootfs, tmpDir, hostname string) []string {
+	args := []string{
+		"--bind", rootfs, "/",
+		"--bind", tmpDir, "/tmp",
+		"--dev", "/dev",
+		"--proc", "/proc",
+		"--unshare-user",
+		"--uid", "0",
+		"--gid", "0",
+		"--unshare-uts",
+		"--hostname", hostname,
+		"--clearenv",
+		"--setenv", "HOME", "/root",
+		"--setenv", "USER", "root",
+		"--setenv", "LOGNAME", "root",
+		"--setenv", "TERM", "xterm-256color",
+		"--setenv", "COLORTERM", "truecolor",
+		"--setenv", "LANG", "C.UTF-8",
+		"--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+	}
+	if _, err := os.Stat("/etc/resolv.conf"); err == nil {
+		args = append(args, "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf")
+	}
+	return args
+}
+
+func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command string) (string, int, error) {
+	if cwd == "" {
+		cwd = "/root"
+	}
+	_ = os.MkdirAll(tmpDir, 0o777)
+	_ = os.MkdirAll(filepath.Join(rootfs, "root"), 0o755)
+	args := termBwrapBaseArgs(rootfs, tmpDir, hostname)
+	args = append(args, "--chdir", cwd, termDistroShell(rootfs), "-c", command)
+	cmd := exec.CommandContext(ctx, "bwrap", args...)
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	code := 0
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	} else if err != nil {
+		code = 1
+	}
+	return buf.String(), code, err
+}
+
+// termExecInstanceCommand executes a non-interactive shell command inside an isolated instance,
+// waking it if idle/frozen and returning formatted output for run_shell / terminal_env.
+func (a *App) termExecInstanceCommand(ctx context.Context, instanceID, command string, timeout time.Duration) (string, bool) {
+	if instanceID == "" || instanceID == "host" {
+		return "Error: not a Linux distro instance.", false
+	}
+	inst, ok := a.termReadInstanceMeta(instanceID)
+	if !ok {
+		return "Error: instance not found: " + instanceID, false
+	}
+	if inst.State == "idle" || inst.State == "frozen" {
+		_ = a.termWakeInstance(instanceID)
+	}
+	a.termTouchInstance(instanceID)
+
+	if timeout <= 0 {
+		timeout = 120 * time.Second
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// Guarantee basic dev tools are present if running in an older base clone.
+	rf := termInstanceRootfs(instanceID)
+	if _, err := os.Stat(filepath.Join(rf, ".argus_dev_ok")); err != nil {
+		if spec := termFindDistroSpec(inst.DistroID); spec != nil && spec.DevSetupCmd != "" {
+			tmp := termInstanceTmp(instanceID)
+			if _, code, err := termRunInRootfs(cctx, rf, tmp, instanceID, "/root", spec.DevSetupCmd); err == nil && code == 0 {
+				_ = os.WriteFile(filepath.Join(rf, ".argus_dev_ok"), []byte("ok"), 0o644)
+			}
+		}
+	}
+
+	cwd := inst.SavedCwd
+	if cwd == "" {
+		cwd = "/root"
+	}
+	const mark = "__ARGUS_INST_CWD__"
+	wrapped := command + "\n__ec=$?; printf '\\n" + mark + "%s\\n' \"$PWD\"; exit $__ec"
+	out, code, err := termRunInRootfs(cctx, rf, termInstanceTmp(instanceID), instanceID, cwd, wrapped)
+	if idx := strings.LastIndex(out, mark); idx >= 0 {
+		line := out[idx+len(mark):]
+		if nl := strings.IndexAny(line, "\r\n"); nl >= 0 {
+			line = line[:nl]
+		}
+		newCwd := strings.TrimSpace(line)
+		if newCwd != "" {
+			inst.SavedCwd = newCwd
+			_ = a.termWriteInstanceMeta(inst)
+		}
+		out = strings.TrimRight(out[:idx], "\r\n ")
+	}
+
+	// Mirror command + output into any open PTY tab for that instance so the user can watch!
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	for _, tid := range mgr.tabOrder {
+		if ts, ok := mgr.tabs[tid]; ok && ts != nil {
+			ts.mu.Lock()
+			if ts.tab.InstanceID == instanceID {
+				note := fmt.Sprintf("\r\n\x1b[36m[Argus] $ %s\x1b[0m\r\n%s", command, strings.ReplaceAll(out, "\n", "\r\n"))
+				if !strings.HasSuffix(note, "\n") {
+					note += "\r\n"
+				}
+				ts.history = append(ts.history, []byte(note)...)
+				if len(ts.history) > termHistoryMax {
+					ts.history = ts.history[len(ts.history)-termHistoryMax:]
+				}
+				a.termEmit("term_pty", map[string]any{
+					"tab_id":   tid,
+					"data_b64": base64.StdEncoding.EncodeToString([]byte(note)),
+				})
+			}
+			ts.mu.Unlock()
+		}
+	}
+	mgr.mu.Unlock()
+
+	if err != nil && code == 0 {
+		code = 1
+	}
+	return fmt.Sprintf("exit %d · instance %s (%s) · cwd %s\n%s", code, inst.Name, inst.DistroName, inst.SavedCwd, strings.TrimSpace(out)), true
+}
+
+// ---------- Wails Bound Terminal PTY Methods ----------
+
+func (a *App) TermInfo() TermInfoResp {
+	a.startTermWatchdog()
+	uName := "user"
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		uName = u.Username
+	}
+	hName := "pc"
+	if h, err := os.Hostname(); err == nil && h != "" {
+		hName = h
+	}
+	insts := a.TermInstances()
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	tabs := make([]TermTab, 0, len(mgr.tabOrder))
+	for _, id := range mgr.tabOrder {
+		if ts, ok := mgr.tabs[id]; ok {
+			ts.mu.Lock()
+			if ts.tab.EnvID == "host" && ts.tab.Alive {
+				ts.tab.Cwd = termLiveHostCwd(ts.pid, ts.tab.Cwd)
+			}
+			tabs = append(tabs, ts.tab)
+			ts.mu.Unlock()
+		}
+	}
+	mgr.mu.Unlock()
+
+	cwd := a.termDefaultCwd()
+	if len(tabs) > 0 && tabs[0].EnvID == "host" {
+		cwd = tabs[0].Cwd
+	}
+
+	return TermInfoResp{
+		User:        uName,
+		Host:        hName,
+		Shell:       termHostShell(),
+		OS:          runtime.GOOS,
+		Arch:        runtime.GOARCH,
+		DefaultCwd:  cwd,
+		Isolator:    termIsolator(),
+		Workspace:   a.activeWorkspace(),
+		Distros:     termDistroCatalog(),
+		Instances:   insts,
+		Tabs:        tabs,
+		Checkpoints: a.TermCheckpointList(cwd),
+	}
+}
+
+// TermOpen spawns a real PTY interactive shell tab for "host" (This PC) or an isolated Linux instance/distro.
+func (a *App) TermOpen(envOrInstanceID, cwd string, cols, rows int) TermTab {
+	if envOrInstanceID == "" {
+		envOrInstanceID = "host"
+	}
+	if cols < 20 {
+		cols = 100
+	}
+	if rows < 5 {
+		rows = 28
+	}
+
+	// Check if envOrInstanceID refers to an existing instance OR a distro ID.
+	var inst *TermInstance
+	if envOrInstanceID != "host" {
+		if existing, ok := a.termReadInstanceMeta(envOrInstanceID); ok {
+			inst = &existing
+		} else if spec := termFindDistroSpec(envOrInstanceID); spec != nil {
+			// Pick first existing instance for this distro, or create one automatically.
+			for _, candidate := range a.TermInstances() {
+				if candidate.DistroID == envOrInstanceID {
+					cp := candidate
+					inst = &cp
+					break
+				}
+			}
+			if inst == nil {
+				res := a.TermInstanceCreate(envOrInstanceID, "")
+				if res.OK && res.Instance != nil {
+					inst = res.Instance
+				}
+			}
+		}
+	}
+
+	// If reopening an instance that already has an open/frozen tab entry, reuse or clean replace it.
+	mgr := getTermMgr()
+	if inst != nil {
+		if inst.State == "idle" || inst.State == "frozen" {
+			_ = a.termWakeInstance(inst.ID)
+		}
+		mgr.mu.Lock()
+		for _, id := range mgr.tabOrder {
+			if ts, ok := mgr.tabs[id]; ok && ts != nil {
+				ts.mu.Lock()
+				if ts.tab.InstanceID == inst.ID && ts.tab.Alive {
+					tab := ts.tab
+					ts.mu.Unlock()
+					mgr.mu.Unlock()
+					a.termTouchInstance(inst.ID)
+					return tab
+				}
+				ts.mu.Unlock()
+			}
+		}
+		mgr.mu.Unlock()
+	}
+
+	var cmd *exec.Cmd
+	envName := "This PC"
+	distroID := ""
+	instanceID := ""
+	shName := filepath.Base(termHostShell())
+	tabCwd := cwd
+	var preHistory []byte
+
+	if envOrInstanceID == "host" || inst == nil {
+		if envOrInstanceID != "host" && inst == nil {
+			// Fallback to error tab if distro/instance couldn't be created.
+			return TermTab{
+				ID:      termNextID("term"),
+				EnvID:   envOrInstanceID,
+				EnvName: envOrInstanceID,
+				Shell:   "sh",
+				Alive:   false,
+			}
+		}
+		if tabCwd == "" {
+			tabCwd = a.termDefaultCwd()
+		}
+		if st, err := os.Stat(tabCwd); err != nil || !st.IsDir() {
+			tabCwd = a.termDefaultCwd()
+		}
+		shPath := termHostShell()
+		shName = filepath.Base(shPath)
+		if shName == "bash" || shName == "zsh" || shName == "fish" {
+			cmd = exec.Command(shPath, "-i")
+		} else {
+			cmd = exec.Command(shPath)
+		}
+		cmd.Dir = tabCwd
+		cmd.Env = append(os.Environ(),
+			"TERM=xterm-256color",
+			"COLORTERM=truecolor",
+			"CLICOLOR=1",
+		)
+	} else {
+		instanceID = inst.ID
+		distroID = inst.DistroID
+		envName = inst.Name
+		rf := termInstanceRootfs(inst.ID)
+		tmpDir := termInstanceTmp(inst.ID)
+		_ = os.MkdirAll(filepath.Join(rf, "root"), 0o755)
+		_ = os.MkdirAll(tmpDir, 0o777)
+
+		tabCwd = inst.SavedCwd
+		if tabCwd == "" {
+			tabCwd = "/root"
+		}
+
+		// Restore frozen scrollback banner if thawing from frozen state.
+		sbPath := filepath.Join(termInstanceFrozen(inst.ID), "scrollback.b64")
+		if b64, err := os.ReadFile(sbPath); err == nil && len(b64) > 0 {
+			if dec, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b64))); err == nil {
+				preHistory = append(dec, []byte("\r\n\x1b[36m[Argus] Resumed from frozen state\x1b[0m\r\n")...)
+			}
+			_ = os.Remove(sbPath)
+		}
+
+		inShell := termDistroShell(rf)
+		shName = filepath.Base(inShell)
+		ps1 := fmt.Sprintf("\\[\x1b[1;32m\\]root@%s\\[\x1b[0m\\]:\\[\x1b[1;34m\\]\\w\\[\x1b[0m\\]# ", inst.DistroID)
+
+		args := termBwrapBaseArgs(rf, tmpDir, inst.ID)
+		args = append(args,
+			"--setenv", "DISPLAY", termDesktopDisplay(inst.ID),
+			"--setenv", "PS1", ps1,
+			"--chdir", tabCwd,
+		)
+		if shName == "bash" {
+			args = append(args, inShell, "--norc", "-i")
+		} else {
+			args = append(args, inShell, "-i")
+		}
+		cmd = exec.Command("bwrap", args...)
+	}
+
+	tab := TermTab{
+		ID:         termNextID("term"),
+		EnvID:      envOrInstanceID,
+		DistroID:   distroID,
+		EnvName:    envName,
+		Shell:      shName,
+		Cwd:        tabCwd,
+		Alive:      false,
+		InstanceID: instanceID,
+	}
+
+	ts := &termSession{tab: tab, history: preHistory}
+	ptmx, err := termStartPTY(cmd, cols, rows)
+	if err != nil {
+		errMsg := fmt.Sprintf("\r\n\x1b[31mFailed to start %s shell: %v\x1b[0m\r\n", envName, err)
+		ts.history = append(ts.history, []byte(errMsg)...)
+	} else {
+		ts.cmd = cmd
+		ts.ptmx = ptmx
+		ts.pid = cmd.Process.Pid
+		ts.tab.Alive = true
+		go a.termReadLoop(ts)
+	}
+
+	mgr.mu.Lock()
+	mgr.tabs[tab.ID] = ts
+	mgr.tabOrder = append(mgr.tabOrder, tab.ID)
+	mgr.mu.Unlock()
+
+	if instanceID != "" {
+		mgr.instMu.Lock()
+		if m, ok := a.termReadInstanceMeta(instanceID); ok {
+			m.State = "running"
+			m.LastActiveAt = time.Now().UnixMilli()
+			m.TabID = tab.ID
+			_ = a.termWriteInstanceMeta(m)
+		}
+		mgr.instMu.Unlock()
+		a.termEmit("term_instances", a.TermInstances())
+	}
+
+	return ts.tab
+}
+
+func (a *App) termReadLoop(ts *termSession) {
+	buf := make([]byte, 4096)
+	for {
+		ts.mu.Lock()
+		ptmx := ts.ptmx
+		ts.mu.Unlock()
+		if ptmx == nil {
+			break
+		}
+		n, err := ptmx.Read(buf)
+		if n > 0 {
+			chunk := make([]byte, n)
+			copy(chunk, buf[:n])
+
+			ts.mu.Lock()
+			ts.history = append(ts.history, chunk...)
+			if len(ts.history) > termHistoryMax {
+				ts.history = ts.history[len(ts.history)-termHistoryMax:]
+			}
+			tabID := ts.tab.ID
+			instID := ts.tab.InstanceID
+			ts.mu.Unlock()
+
+			if instID != "" {
+				a.termTouchInstance(instID)
+			}
+			a.termEmit("term_pty", map[string]any{
+				"tab_id":   tabID,
+				"data_b64": base64.StdEncoding.EncodeToString(chunk),
+			})
+		}
+		if err != nil {
+			break
+		}
+	}
+
+	exitCode := 0
+	if ts.cmd != nil {
+		if werr := ts.cmd.Wait(); werr != nil {
+			if ee, ok := werr.(*exec.ExitError); ok {
+				exitCode = ee.ExitCode()
+			} else {
+				exitCode = 1
+			}
+		}
+	}
+
+	ts.mu.Lock()
+	if ts.ptmx != nil {
+		_ = ts.ptmx.Close()
+		ts.ptmx = nil
+	}
+	wasFrozen := !ts.tab.Alive && ts.pid == 0
+	ts.tab.Alive = false
+	tabID := ts.tab.ID
+	if !wasFrozen {
+		notice := fmt.Sprintf("\r\n\x1b[90m[Process exited with code %d]\x1b[0m\r\n", exitCode)
+		ts.history = append(ts.history, []byte(notice)...)
+		a.termEmit("term_pty", map[string]any{
+			"tab_id":   tabID,
+			"data_b64": base64.StdEncoding.EncodeToString([]byte(notice)),
+		})
+	}
+	ts.mu.Unlock()
+
+	if !wasFrozen {
+		a.termEmit("term_exit", map[string]any{
+			"tab_id":    tabID,
+			"exit_code": exitCode,
+		})
+	}
+}
+
+func (a *App) TermSnapshot(tabID string) TermSnapshotResp {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	ts, ok := mgr.tabs[tabID]
+	mgr.mu.Unlock()
+	if !ok {
+		return TermSnapshotResp{TabID: tabID}
+	}
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	if ts.tab.EnvID == "host" && ts.tab.Alive {
+		ts.tab.Cwd = termLiveHostCwd(ts.pid, ts.tab.Cwd)
+	}
+	return TermSnapshotResp{
+		TabID:   tabID,
+		DataB64: base64.StdEncoding.EncodeToString(ts.history),
+		Alive:   ts.tab.Alive,
+		Cwd:     ts.tab.Cwd,
+	}
+}
+
+func (a *App) TermInput(tabID, data string, autoCheckpoint bool) bool {
+	if data == "" {
+		return true
+	}
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	ts, ok := mgr.tabs[tabID]
+	mgr.mu.Unlock()
+	if !ok {
+		return false
+	}
+
+	ts.mu.Lock()
+	instID := ts.tab.InstanceID
+	alive := ts.tab.Alive
+	ts.mu.Unlock()
+
+	// Automatically wake an idle or frozen instance when the user types into it.
+	if instID != "" {
+		a.termTouchInstance(instID)
+		if inst, ok := a.termReadInstanceMeta(instID); ok && (inst.State == "idle" || inst.State == "frozen") {
+			_ = a.termWakeInstance(instID)
+		}
+	}
+
+	ts.mu.Lock()
+	ptmx := ts.ptmx
+	alive = ts.tab.Alive
+	pid := ts.pid
+	envID := ts.tab.EnvID
+	cwd := ts.tab.Cwd
+	if envID == "host" && alive {
+		cwd = termLiveHostCwd(pid, cwd)
+		ts.tab.Cwd = cwd
+	}
+	busy := termForegroundBusy(ptmx, pid)
+
+	var triggerCmd string
+	if !busy {
+		for _, r := range data {
+			switch {
+			case r == '\x1b':
+				ts.inEscSeq = true
+			case ts.inEscSeq:
+				if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '~' {
+					ts.inEscSeq = false
+				}
+			case r == '\r' || r == '\n':
+				line := strings.TrimSpace(string(ts.lineBuf))
+				ts.lineBuf = ts.lineBuf[:0]
+				if autoCheckpoint && line != "" && termLooksMutating(line) {
+					if instID != "" {
+						triggerCmd = "" // checkpoints target host workspace folders
+					} else {
+						triggerCmd = line
+					}
+				}
+			case r == '\x7f' || r == '\b':
+				if len(ts.lineBuf) > 0 {
+					ts.lineBuf = ts.lineBuf[:len(ts.lineBuf)-1]
+				}
+			case r == '\x03' || r == '\x15' || r == '\x04':
+				ts.lineBuf = ts.lineBuf[:0]
+			case r >= 32 && r != 127:
+				if len(ts.lineBuf) < 512 {
+					ts.lineBuf = append(ts.lineBuf, r)
+				}
+			}
+		}
+	} else {
+		ts.lineBuf = ts.lineBuf[:0]
+	}
+	ts.mu.Unlock()
+
+	if !alive || ptmx == nil {
+		return false
+	}
+	if triggerCmd != "" {
+		lbl := triggerCmd
+		if len(lbl) > 54 {
+			lbl = lbl[:54] + "…"
+		}
+		_, _ = a.termCreateCheckpoint(cwd, "Before: "+lbl, triggerCmd, "auto")
+	}
+
+	_, err := ptmx.Write([]byte(data))
+	return err == nil
+}
+
+func (a *App) TermResize(tabID string, cols, rows int) bool {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	ts, ok := mgr.tabs[tabID]
+	mgr.mu.Unlock()
+	if !ok {
+		return false
+	}
+	ts.mu.Lock()
+	ptmx := ts.ptmx
+	ts.mu.Unlock()
+	if ptmx == nil {
+		return false
+	}
+	return termResizePTY(ptmx, cols, rows) == nil
+}
+
+func (a *App) TermClose(tabID string) bool {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	ts, ok := mgr.tabs[tabID]
+	if ok {
+		delete(mgr.tabs, tabID)
+		for i, id := range mgr.tabOrder {
+			if id == tabID {
+				mgr.tabOrder = append(mgr.tabOrder[:i], mgr.tabOrder[i+1:]...)
+				break
+			}
+		}
+	}
+	mgr.mu.Unlock()
+	if ok && ts != nil {
+		ts.mu.Lock()
+		cmd := ts.cmd
+		ptmx := ts.ptmx
+		instID := ts.tab.InstanceID
+		ts.tab.Alive = false
+		ts.mu.Unlock()
+		if ptmx != nil {
+			_ = ptmx.Close()
+		}
+		termKillPTYProcess(cmd)
+		if instID != "" {
+			a.termEmit("term_instances", a.TermInstances())
+		}
+	}
+	return ok
+}
+
+func (a *App) TermTabCwd(tabID string) string {
+	mgr := getTermMgr()
+	mgr.mu.Lock()
+	ts, ok := mgr.tabs[tabID]
+	mgr.mu.Unlock()
+	if !ok {
+		return a.termDefaultCwd()
+	}
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	if ts.tab.EnvID == "host" && ts.tab.Alive {
+		ts.tab.Cwd = termLiveHostCwd(ts.pid, ts.tab.Cwd)
+	}
+	return ts.tab.Cwd
+}
+
+// ---------- Downloadable Linux Distro Installer + Base Dev Tools ----------
+
+func (a *App) TermDistroInstall(id string) TermActionResp {
+	if runtime.GOOS != "linux" || termIsolator() == "" {
+		return TermActionResp{OK: false, Error: "Isolated Linux environments require Linux with bubblewrap (bwrap) installed."}
+	}
+	spec := termFindDistroSpec(id)
+	if spec == nil {
+		return TermActionResp{OK: false, Error: "Unknown Linux environment: " + id}
+	}
+
+	url := spec.URLAMD64
+	if runtime.GOARCH == "arm64" {
+		url = spec.URLARM64
+	}
+	if url == "" {
+		return TermActionResp{OK: false, Error: "No rootfs image available for " + runtime.GOARCH}
+	}
+
+	mgr := getTermMgr()
+	mgr.dlMu.Lock()
+	if mgr.dlBusy[id] {
+		mgr.dlMu.Unlock()
+		return TermActionResp{OK: false, Error: spec.Name + " is already downloading."}
+	}
+	mgr.dlBusy[id] = true
+	mgr.dlMu.Unlock()
+	defer func() {
+		mgr.dlMu.Lock()
+		delete(mgr.dlBusy, id)
+		mgr.dlMu.Unlock()
+	}()
+
+	emitProg := func(status string, pct int, done bool, errStr string) {
+		a.termEmit("term_dl", map[string]any{
+			"id":      id,
+			"status":  status,
+			"percent": pct,
+			"done":    done,
+			"error":   errStr,
+		})
+	}
+
+	emitProg("Downloading "+spec.Name+"…", 2, false, "")
+	if err := os.MkdirAll(termLinuxRoot(), 0o755); err != nil {
+		emitProg("", 0, true, err.Error())
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+
+	tmpArchive := filepath.Join(termLinuxRoot(), id+".download")
+	defer os.Remove(tmpArchive)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		emitProg("", 0, true, err.Error())
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	req.Header.Set("User-Agent", "Argus-Desktop/1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		emitProg("", 0, true, err.Error())
+		return TermActionResp{OK: false, Error: "Download failed: " + err.Error()}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg := fmt.Sprintf("Download returned HTTP %d", resp.StatusCode)
+		emitProg("", 0, true, msg)
+		return TermActionResp{OK: false, Error: msg}
+	}
+
+	outF, err := os.Create(tmpArchive)
+	if err != nil {
+		emitProg("", 0, true, err.Error())
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	total := resp.ContentLength
+	var downloaded int64
+	buf := make([]byte, 32*1024)
+	lastTick := time.Now()
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := outF.Write(buf[:n]); werr != nil {
+				outF.Close()
+				emitProg("", 0, true, werr.Error())
+				return TermActionResp{OK: false, Error: werr.Error()}
+			}
+			downloaded += int64(n)
+			if time.Since(lastTick) > 160*time.Millisecond {
+				lastTick = time.Now()
+				pct := 30
+				if total > 0 {
+					pct = int(float64(downloaded) / float64(total) * 58)
+					if pct < 2 {
+						pct = 2
+					}
+					if pct > 58 {
+						pct = 58
+					}
+				}
+				emitProg(fmt.Sprintf("Downloading %s (%.1f MB)…", spec.Name, float64(downloaded)/1048576), pct, false, "")
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			outF.Close()
+			emitProg("", 0, true, rerr.Error())
+			return TermActionResp{OK: false, Error: rerr.Error()}
+		}
+	}
+	outF.Close()
+
+	emitProg("Unpacking "+spec.Name+" rootfs…", 65, false, "")
+	destDir := termDistroDir(id)
+	_ = os.RemoveAll(destDir)
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		emitProg("", 0, true, err.Error())
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+
+	var unpackErr error
+	switch {
+	case strings.HasSuffix(url, ".tar.gz"):
+		unpackErr = termExtractTarGz(tmpArchive, destDir)
+	case strings.HasSuffix(url, ".tar.zst") || strings.HasSuffix(url, ".tar.xz"):
+		unpackErr = termExtractViaTar(tmpArchive, destDir)
+	default:
+		unpackErr = termExtractViaTar(tmpArchive, destDir)
+	}
+	if unpackErr != nil {
+		_ = os.RemoveAll(destDir)
+		emitProg("", 0, true, unpackErr.Error())
+		return TermActionResp{OK: false, Error: "Unpack failed: " + unpackErr.Error()}
+	}
+
+	// Unwrap single top-level directory (e.g. root.x86_64/ in Arch bootstrap).
+	if ents, err := os.ReadDir(destDir); err == nil && len(ents) == 1 && ents[0].IsDir() {
+		sub := filepath.Join(destDir, ents[0].Name())
+		if _, err := os.Stat(filepath.Join(sub, "etc")); err == nil {
+			subEnts, _ := os.ReadDir(sub)
+			for _, se := range subEnts {
+				_ = os.Rename(filepath.Join(sub, se.Name()), filepath.Join(destDir, se.Name()))
+			}
+			_ = os.Remove(sub)
+		}
+	}
+
+	_ = os.MkdirAll(filepath.Join(destDir, "root"), 0o755)
+	_ = os.MkdirAll(filepath.Join(destDir, "tmp"), 0o777)
+	_ = os.WriteFile(filepath.Join(destDir, ".argus_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
+
+	// Auto-install basic dev tools (python3, pip, go, git, node, build tools) inside base image.
+	if spec.DevSetupCmd != "" {
+		emitProg("Installing dev tools (python3, go, git, node)…", 80, false, "")
+		tmpDir := filepath.Join(destDir, ".setup-tmp")
+		defer os.RemoveAll(tmpDir)
+		if out, code, berr := termRunInRootfs(ctx, destDir, tmpDir, id, "/root", spec.DevSetupCmd); berr == nil && code == 0 {
+			_ = os.WriteFile(filepath.Join(destDir, ".argus_dev_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
+		} else {
+			_ = out // keep base usable even if offline; TermDistroEnsureDevTools can retry later
+		}
+	}
+
+	emitProg(spec.Name+" ready", 100, true, "")
+	return TermActionResp{OK: true, Msg: spec.Name + " installed with dev tools."}
+}
+
+func (a *App) TermDistroEnsureDevTools(id string) TermActionResp {
+	spec := termFindDistroSpec(id)
+	if spec == nil {
+		return TermActionResp{OK: false, Error: "Unknown distro: " + id}
+	}
+	dir := termDistroDir(id)
+	if _, err := os.Stat(filepath.Join(dir, ".argus_ok")); err != nil {
+		return TermActionResp{OK: false, Error: spec.Name + " is not installed."}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".argus_dev_ok")); err == nil {
+		return TermActionResp{OK: true, Msg: "Dev tools already installed."}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	tmpDir := filepath.Join(dir, ".setup-tmp")
+	defer os.RemoveAll(tmpDir)
+	out, code, err := termRunInRootfs(ctx, dir, tmpDir, id, "/root", spec.DevSetupCmd)
+	if err != nil || code != 0 {
+		return TermActionResp{OK: false, Error: fmt.Sprintf("Dev tools install failed (%d): %s", code, strings.TrimSpace(out))}
+	}
+	_ = os.WriteFile(filepath.Join(dir, ".argus_dev_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
+	return TermActionResp{OK: true, Msg: "Dev tools installed for " + spec.Name}
+}
+
+func (a *App) TermDistroUninstall(id string) TermActionResp {
+	if id == "" || id == "host" {
+		return TermActionResp{OK: false, Error: "Cannot remove built-in host shell."}
+	}
+	if err := os.RemoveAll(termDistroDir(id)); err != nil {
+		return TermActionResp{OK: false, Error: err.Error()}
+	}
+	return TermActionResp{OK: true, Msg: "Removed " + id}
+}
+
+func termExtractTarGz(archivePath, destDir string) error {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+
+	tr := tar.NewReader(gz)
+	cleanDest := filepath.Clean(destDir)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(filepath.Clean(hdr.Name), "/")
+		if rel == "" || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		target := filepath.Join(cleanDest, rel)
+		if !strings.HasPrefix(target, cleanDest+string(filepath.Separator)) && target != cleanDest {
+			continue
+		}
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			_ = os.MkdirAll(target, 0o755)
+		case tar.TypeReg, tar.TypeRegA:
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			mode := os.FileMode(hdr.Mode) & 0o777
+			if mode == 0 {
+				mode = 0o644
+			}
+			wf, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode|0o600)
+			if err != nil {
+				continue
+			}
+			_, _ = io.Copy(wf, tr)
+			_ = wf.Close()
+			_ = os.Chmod(target, mode)
+		case tar.TypeSymlink:
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			_ = os.Remove(target)
+			_ = os.Symlink(hdr.Linkname, target)
+		case tar.TypeLink:
+			linkTarget := filepath.Join(cleanDest, strings.TrimPrefix(filepath.Clean(hdr.Linkname), "/"))
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			_ = os.Remove(target)
+			_ = os.Link(linkTarget, target)
+		}
+	}
+	return nil
+}
+
+func termExtractViaTar(archivePath, destDir string) error {
+	cmd := exec.Command("tar", "--no-same-owner", "--no-same-permissions", "-xf", archivePath, "-C", destDir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// ---------- Checkpoints & Rollback ----------
+
+func termLooksMutating(cmd string) bool {
+	low := " " + strings.ToLower(strings.TrimSpace(cmd)) + " "
+	if strings.Contains(low, " >") || strings.Contains(low, ">>") || strings.Contains(low, "tee ") {
+		return true
+	}
+	tokens := []string{
+		" rm ", " mv ", " cp ", " mkdir ", " rmdir ", " touch ", " truncate ", " chmod ", " chown ",
+		" ln ", " sed ", " perl ", " patch ", " dd ", " tar ", " unzip ", " zip ",
+		" git checkout", " git reset", " git clean", " git apply", " git revert", " git rm", " git mv",
+		" npm ", " pnpm ", " yarn ", " bun ", " pip ", " uv ", " cargo ", " go generate", " make ",
+		" pacman ", " yay ", " apt ", " apk ", " dnf ",
+	}
+	for _, tk := range tokens {
+		if strings.Contains(low, tk) {
+			return true
+		}
+	}
+	return false
+}
+
+var termSkipDirs = map[string]bool{
+	".git": true, "node_modules": true, ".venv": true, "venv": true, "__pycache__": true,
+	"target": true, "dist": true, "build": true, ".cache": true, ".argus": true, ".cargo": true,
+	".local": true, ".npm": true, ".bun": true,
+}
+
+const (
+	termMaxCheckpointFiles     = 4000
+	termMaxCheckpointTotalSize = 64 * 1024 * 1024
+	termMaxCheckpointsKept     = 40
+)
+
+func (a *App) TermCheckpointCreate(dirOrTab, label string) TermCheckpoint {
+	dir := dirOrTab
+	if strings.HasPrefix(dirOrTab, "term-") {
+		dir = a.TermTabCwd(dirOrTab)
+	}
+	if dir == "" {
+		dir = a.termDefaultCwd()
+	}
+	if label == "" {
+		label = "Manual checkpoint"
+	}
+	cp, err := a.termCreateCheckpoint(dir, label, "", "manual")
+	if err != nil {
+		return TermCheckpoint{Label: "Error: " + err.Error()}
+	}
+	return cp
+}
+
+func (a *App) termCreateCheckpoint(dir, label, command, kind string) (TermCheckpoint, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return TermCheckpoint{}, err
+	}
+	if st, err := os.Stat(absDir); err != nil || !st.IsDir() {
+		return TermCheckpoint{}, fmt.Errorf("directory not found: %s", absDir)
+	}
+
+	id := termNextID("cp")
+	cpDir := filepath.Join(termCheckpointsRoot(), id)
+	snapDir := filepath.Join(cpDir, "files")
+	if err := os.MkdirAll(snapDir, 0o755); err != nil {
+		return TermCheckpoint{}, err
+	}
+
+	var count int
+	var totalBytes int64
+	homeDir, _ := os.UserHomeDir()
+	shallowOnly := absDir == homeDir || absDir == "/"
+
+	walkErr := filepath.WalkDir(absDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || path == absDir {
+			return nil
+		}
+		rel, err := filepath.Rel(absDir, path)
+		if err != nil {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if termSkipDirs[name] || (shallowOnly && strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			if shallowOnly && strings.Contains(rel, string(filepath.Separator)) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 8*1024*1024 {
+			return nil
+		}
+		if count >= termMaxCheckpointFiles || totalBytes+info.Size() > termMaxCheckpointTotalSize {
+			return errors.New("limit")
+		}
+		dst := filepath.Join(snapDir, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return nil
+		}
+		if err := copyFileSimple(path, dst, info.Mode().Perm()); err == nil {
+			count++
+			totalBytes += info.Size()
+		}
+		return nil
+	})
+	if walkErr != nil && walkErr.Error() != "limit" {
+		_ = os.RemoveAll(cpDir)
+		return TermCheckpoint{}, walkErr
+	}
+
+	gitHead := ""
+	if out, err := exec.Command("git", "-C", absDir, "rev-parse", "--short", "HEAD").Output(); err == nil {
+		gitHead = strings.TrimSpace(string(out))
+	}
+
+	cp := TermCheckpoint{
+		ID:        id,
+		Dir:       absDir,
+		Label:     label,
+		Command:   command,
+		Kind:      kind,
+		CreatedAt: time.Now().UnixMilli(),
+		FileCount: count,
+		SizeBytes: totalBytes,
+		GitHead:   gitHead,
+	}
+	metaBytes, _ := json.MarshalIndent(cp, "", "  ")
+	if err := os.WriteFile(filepath.Join(cpDir, "meta.json"), metaBytes, 0o644); err != nil {
+		_ = os.RemoveAll(cpDir)
+		return TermCheckpoint{}, err
+	}
+
+	termPruneCheckpoints()
+	a.termEmit("term_checkpoints", map[string]any{"dir": absDir})
+	return cp, nil
+}
+
+func (a *App) TermCheckpointList(dirOrTab string) []TermCheckpoint {
+	filterDir := ""
+	if strings.HasPrefix(dirOrTab, "term-") {
+		filterDir = a.TermTabCwd(dirOrTab)
+	} else if dirOrTab != "" {
+		if abs, err := filepath.Abs(dirOrTab); err == nil {
+			filterDir = abs
+		}
+	}
+	root := termCheckpointsRoot()
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return []TermCheckpoint{}
+	}
+	out := make([]TermCheckpoint, 0, len(ents))
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, e.Name(), "meta.json"))
+		if err != nil {
+			continue
+		}
+		var cp TermCheckpoint
+		if json.Unmarshal(b, &cp) != nil || cp.ID == "" {
+			continue
+		}
+		if filterDir != "" && cp.Dir != filterDir {
+			continue
+		}
+		out = append(out, cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	return out
+}
+
+func (a *App) TermCheckpointRollback(id string) TermRollbackResp {
+	cpDir := filepath.Join(termCheckpointsRoot(), id)
+	metaBytes, err := os.ReadFile(filepath.Join(cpDir, "meta.json"))
+	if err != nil {
+		return TermRollbackResp{OK: false, Error: "Checkpoint not found: " + id}
+	}
+	var cp TermCheckpoint
+	if err := json.Unmarshal(metaBytes, &cp); err != nil {
+		return TermRollbackResp{OK: false, Error: "Corrupted checkpoint metadata."}
+	}
+
+	var safetyID string
+	if scp, err := a.termCreateCheckpoint(cp.Dir, "Before rollback to: "+cp.Label, "", "pre-rollback"); err == nil {
+		safetyID = scp.ID
+	}
+
+	snapDir := filepath.Join(cpDir, "files")
+	snapFiles := map[string]bool{}
+	var restored, removed int
+
+	_ = filepath.WalkDir(snapDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(snapDir, path)
+		if err != nil {
+			return nil
+		}
+		snapFiles[rel] = true
+		dst := filepath.Join(cp.Dir, rel)
+		_ = os.MkdirAll(filepath.Dir(dst), 0o755)
+		mode := os.FileMode(0o644)
+		if info, err := d.Info(); err == nil {
+			mode = info.Mode().Perm()
+		}
+		if err := copyFileSimple(path, dst, mode); err == nil {
+			restored++
+		}
+		return nil
+	})
+
+	homeDir, _ := os.UserHomeDir()
+	shallowOnly := cp.Dir == homeDir || cp.Dir == "/"
+	var toRemove []string
+	_ = filepath.WalkDir(cp.Dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || path == cp.Dir {
+			return nil
+		}
+		rel, err := filepath.Rel(cp.Dir, path)
+		if err != nil {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if termSkipDirs[name] || (shallowOnly && strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			if shallowOnly && strings.Contains(rel, string(filepath.Separator)) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if !snapFiles[rel] {
+			toRemove = append(toRemove, path)
+		}
+		return nil
+	})
+	for _, p := range toRemove {
+		if os.Remove(p) == nil {
+			removed++
+		}
+	}
+
+	a.termEmit("term_checkpoints", map[string]any{"dir": cp.Dir})
+	return TermRollbackResp{
+		OK:            true,
+		RestoredFiles: restored,
+		RemovedFiles:  removed,
+		SafetyID:      safetyID,
+	}
+}
+
+func (a *App) TermCheckpointDelete(id string) bool {
+	if id == "" || strings.Contains(id, "/") || strings.Contains(id, "..") {
+		return false
+	}
+	return os.RemoveAll(filepath.Join(termCheckpointsRoot(), id)) == nil
+}
+
+func termPruneCheckpoints() {
+	root := termCheckpointsRoot()
+	ents, err := os.ReadDir(root)
+	if err != nil || len(ents) <= termMaxCheckpointsKept {
+		return
+	}
+	type item struct {
+		path string
+		at   int64
+	}
+	var all []item
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		p := filepath.Join(root, e.Name())
+		b, err := os.ReadFile(filepath.Join(p, "meta.json"))
+		if err != nil {
+			continue
+		}
+		var cp TermCheckpoint
+		if json.Unmarshal(b, &cp) == nil {
+			all = append(all, item{path: p, at: cp.CreatedAt})
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].at > all[j].at })
+	for i := termMaxCheckpointsKept; i < len(all); i++ {
+		_ = os.RemoveAll(all[i].path)
+	}
+}
+
+func copyFileSimple(src, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if mode == 0 {
+		mode = 0o644
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode|0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	cerr := out.Close()
+	if err != nil {
+		return err
+	}
+	if cerr != nil {
+		return cerr
+	}
+	_ = os.Chmod(dst, mode)
+	return nil
+}

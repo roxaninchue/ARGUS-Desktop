@@ -11,26 +11,41 @@ const ModelPicker = (() => {
 
   // Distinctive monochrome maker badges (clean vector glyphs with round caps/joins, ci/nosquare safe).
   const MAKER_META = {
-    claude: { title: "Anthropic", short: "A", tint: "#D97757" },
-    gemini: { title: "Google", short: "G", tint: "#4285F4" },
-    gemma: { title: "Google", short: "G", tint: "#4285F4" },
-    openai: { title: "OpenAI", short: "O", tint: "#10A37F" },
-    deepseek: { title: "DeepSeek", short: "D", tint: "#4D6BFE" },
-    qwen: { title: "Qwen", short: "Q", tint: "#615CED" },
-    kimi: { title: "Moonshot", short: "K", tint: "#22C55E" },
-    moonshot: { title: "Moonshot", short: "M", tint: "#22C55E" },
-    zhipu: { title: "Zhipu", short: "Z", tint: "#3B82F6" },
-    nvidia: { title: "NVIDIA", short: "N", tint: "#76B900" },
-    mistral: { title: "Mistral", short: "M", tint: "#FA520F" },
-    meta: { title: "Meta", short: "M", tint: "#0668E1" },
-    grok: { title: "xAI", short: "X", tint: "#8B5CF6" },
-    minimax: { title: "MiniMax", short: "M", tint: "#EC4899" },
-    hunyuan: { title: "Tencent", short: "H", tint: "#006EFF" },
-    stepfun: { title: "StepFun", short: "S", tint: "#06B6D4" },
-    cohere: { title: "Cohere", short: "C", tint: "#39594D" },
-    doubao: { title: "ByteDance", short: "B", tint: "#3370FF" },
-    baidu: { title: "Baidu", short: "E", tint: "#2932E1" },
-    xiaomimimo: { title: "Xiaomi", short: "Mi", tint: "#FF6900" },
+    claude: { title: "Anthropic", short: "A", tint: "#D97757", icon: "icons/claude.svg" },
+    gemini: { title: "Google", short: "G", tint: "#4285F4", icon: "icons/gemini.svg" },
+    gemma: { title: "Google", short: "G", tint: "#4285F4", icon: "icons/gemma.svg" },
+    openai: { title: "OpenAI", short: "O", tint: "#10A37F", icon: "icons/openai.svg", inv: true },
+    deepseek: { title: "DeepSeek", short: "D", tint: "#4D6BFE", icon: "icons/deepseek.svg" },
+    qwen: { title: "Qwen", short: "Q", tint: "#615CED", icon: "icons/qwen.svg" },
+    kimi: { title: "Moonshot", short: "K", tint: "#22C55E", icon: "icons/kimi.svg" },
+    moonshot: { title: "Moonshot", short: "M", tint: "#22C55E", icon: "icons/moonshot.svg", inv: true },
+    zhipu: { title: "Zhipu", short: "Z", tint: "#3B82F6", icon: "icons/zhipu.svg" },
+    nvidia: { title: "NVIDIA", short: "N", tint: "#76B900", icon: "icons/nvidia.svg" },
+    mistral: { title: "Mistral", short: "M", tint: "#FA520F", icon: "icons/mistral.svg" },
+    meta: { title: "Meta", short: "M", tint: "#0668E1", icon: "icons/meta.svg" },
+    grok: { title: "xAI", short: "X", tint: "#8B5CF6", icon: "icons/xai.svg", inv: true },
+    minimax: { title: "MiniMax", short: "M", tint: "#EC4899", icon: "icons/minimax.svg" },
+    hunyuan: { title: "Tencent", short: "H", tint: "#006EFF", icon: "icons/hunyuan.svg" },
+    stepfun: { title: "StepFun", short: "S", tint: "#06B6D4", icon: "icons/stepfun.svg" },
+    cohere: { title: "Cohere", short: "C", tint: "#39594D", icon: "icons/cohere.svg" },
+    doubao: { title: "ByteDance", short: "B", tint: "#3370FF", icon: "icons/doubao.svg" },
+    baidu: { title: "Baidu", short: "E", tint: "#2932E1", icon: "icons/baidu.svg" },
+    xiaomimimo: { title: "Xiaomi", short: "Mi", tint: "#FF6900", icon: "icons/xiaomi.svg", inv: true },
+    amazon: { title: "Amazon", short: "A", tint: "#FF9900", icon: "icons/amazon.svg" },
+    openbmb: { title: "OpenBMB", short: "O", tint: "#3B82F6", icon: "icons/openbmb.svg" },
+    liquid: { title: "Liquid AI", short: "L", tint: "#6366F1", icon: "icons/liquid.svg" },
+    upstage: { title: "Upstage", short: "U", tint: "#7C3AED", icon: "icons/upstage.svg" },
+    meituan: { title: "Meituan", short: "M", tint: "#F59E0B", icon: "icons/meituan.svg" },
+    reflection: { title: "Reflection AI", short: "R", tint: "#0EA5E9", icon: "icons/reflection.svg" },
+    poolside: { title: "Poolside", short: "P", tint: "#14B8A6", icon: "icons/poolside.svg" },
+    recursive: { title: "Recursive", short: "R", tint: "#F97316", icon: "icons/recursive.svg" },
+    particle: { title: "Particle AI", short: "P", tint: "#A855F7", icon: "icons/particle.svg" },
+    sdaia: { title: "SDAIA", short: "S", tint: "#10B981", icon: "icons/sdaia.svg" },
+    kilo: { title: "Kilo", short: "K", tint: "#EAB308", icon: "icons/kilo.svg" },
+    groq: { title: "Groq", short: "G", tint: "#F55036", icon: "icons/groq.svg" },
+    openrouter: { title: "OpenRouter", short: "OR", tint: "#64748B", icon: "icons/openrouter.svg" },
+    cerebras: { title: "Cerebras", short: "C", tint: "#F97316", icon: "icons/cerebras.svg" },
+    ollama: { title: "Ollama", short: "OL", tint: "#9CA3AF", icon: "icons/ollama.svg" },
   };
 
   const bapi = () => (window.go && window.go.main && window.go.main.App) || {};
@@ -41,8 +56,8 @@ const ModelPicker = (() => {
 
   const sameKey = name => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  function brandOf(name, key = "") {
-    const s = (String(name || "") + " " + String(key || "").split("/").pop()).toLowerCase();
+  function brandOf(name, key = "", provider = "") {
+    const s = (String(name || "") + " " + String(key || "")).toLowerCase();
     const w = (...rs) => rs.some(r => new RegExp("(^|[^a-z])" + r).test(s));
     if (w("claude", "opus", "sonnet", "haiku", "fable")) return "claude";
     if (w("gemma")) return "gemma";
@@ -58,16 +73,34 @@ const ModelPicker = (() => {
     if (w("hunyuan", "hy\\d")) return "hunyuan";
     if (w("grok")) return "grok";
     if (w("gpt", "o\\d(-|\\s|$)", "chatgpt", "codex")) return "openai";
-    if (w("llama", "meta")) return "meta";
+    if (w("llama", "meta", "muse")) return "meta";
     if (w("minimax", "abab")) return "minimax";
     if (w("step")) return "stepfun";
     if (w("command", "cohere", "aya", "north")) return "cohere";
     if (w("doubao", "seed")) return "doubao";
     if (w("ernie")) return "baidu";
+    if (w("nova")) return "amazon";
+    if (w("minicpm")) return "openbmb";
+    if (w("liquid", "lfm")) return "liquid";
+    if (w("upstage", "solar")) return "upstage";
+    if (w("longcat", "meituan")) return "meituan";
+    if (w("reflection", "beam")) return "reflection";
+    if (w("poolside", "laguna")) return "poolside";
+    if (w("flint", "recursive")) return "recursive";
+    if (w("particle")) return "particle";
+    if (w("allam", "sdaia")) return "sdaia";
+    if (w("kilo-auto", "kilo/")) return "kilo";
+    const prov = String(provider || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (MAKER_META[prov]) return prov;
+    if (prov) return prov;
     return null;
   }
 
-  function makerTitle(brand) { return (brand && MAKER_META[brand] && MAKER_META[brand].title) || "Other"; }
+  function makerTitle(brand) {
+    if (brand && MAKER_META[brand]) return MAKER_META[brand].title;
+    if (brand) return brand[0].toUpperCase() + brand.slice(1);
+    return "Other";
+  }
 
   function barsOf(ms, success) {
     const lat = ms || 0;
@@ -111,9 +144,13 @@ const ModelPicker = (() => {
         return ma - mb;
       });
       const best = sorted[0];
-      const brand = brandOf(best.name, best.key);
+      const brand = brandOf(best.name, best.key, best.provider);
+      let dispName = best.name || best.model;
+      if (sameKey(dispName) === "free" && String(best.key || "").includes("kilo-auto")) {
+        dispName = "Kilo Auto Free";
+      }
       out.push({
-        name: best.name || best.model,
+        name: dispName,
         best,
         keys: new Set(list.map(x => x.key)),
         bars: barsOf(best.latency_ms || 0, best.success),
@@ -170,8 +207,16 @@ const ModelPicker = (() => {
     return safe.replace(/(^|[\s-])(\d+(?:\.\d+)?[bB])(?![A-Za-z0-9])/g, '$1<span class="mp-sz">$2</span>');
   }
 
+  function makerLogoImg(meta, px) {
+    return `<img class="mp-logo${meta.inv ? " mp-inv" : ""}" src="${meta.icon}" alt="" width="${px}" height="${px}" draggable="false">`;
+  }
+
   function makerDiscHtml(brand, tools, size = 34) {
     const meta = brand && MAKER_META[brand];
+    if (meta && meta.icon) {
+      const imgSz = Math.round(size * 0.58);
+      return `<span class="mp-disc mp-disc-img" style="width:${size}px;height:${size}px;--mt:${meta.tint}" aria-hidden="true">${makerLogoImg(meta, imgSz)}</span>`;
+    }
     if (meta) {
       return `<span class="mp-disc" style="width:${size}px;height:${size}px;--mt:${meta.tint}" aria-hidden="true">${esc(meta.short)}</span>`;
     }
@@ -264,9 +309,11 @@ const ModelPicker = (() => {
       ? Lucide.svg("key", "i sm")
       : info.auto
         ? Lucide.svg("sparkles", "i sm")
-        : mMeta
-          ? `<span class="mp-minidisc" style="--mt:${mMeta.tint}">${esc(mMeta.short)}</span>`
-          : Lucide.svg("cpu", "i sm");
+        : mMeta && mMeta.icon
+          ? `<span class="mp-minidisc mp-mini-img" style="--mt:${mMeta.tint}">${makerLogoImg(mMeta, 14)}</span>`
+          : mMeta
+            ? `<span class="mp-minidisc" style="--mt:${mMeta.tint}">${esc(mMeta.short)}</span>`
+            : Lucide.svg("cpu", "i sm");
     const capEff = s => s ? s[0].toUpperCase() + s.slice(1) : "";
     const showEffort = !info.auto && !info.custom && info.efforts.length > 0 && info.effort;
     const liveCount = buildRows(state.members).length;
@@ -465,7 +512,11 @@ const ModelPicker = (() => {
     }
     return sections.map(sec => {
       const meta = sec.brand && MAKER_META[sec.brand];
-      const hdrBadge = meta ? `<span class="mp-hbadge" style="--mt:${meta.tint}">${esc(meta.short)}</span>` : Lucide.svg("cpu", "i xs");
+      const hdrBadge = meta && meta.icon
+        ? makerLogoImg(meta, 15)
+        : meta
+          ? `<span class="mp-hbadge" style="--mt:${meta.tint}">${esc(meta.short)}</span>`
+          : Lucide.svg("cpu", "i xs");
       const itemsHtml = sec.items.map(it => {
         const r = it.row;
         const on = !!(pickedRow && r.name === pickedRow.name && state.mode !== "custom");
@@ -483,7 +534,7 @@ const ModelPicker = (() => {
         </button>`;
       }).join("");
       return `<div class="mp-sec">
-        <div class="mp-sechd"><span class="mp-seclogo">${hdrBadge}</span><span class="mp-sectitle">${esc(sec.title)}</span></div>
+        <div class="mp-sechd"><span class="mp-seclogo">${hdrBadge}</span><span class="mp-sectitle">${esc(sec.title)}</span><span class="mp-seccnt">${sec.items.length}</span></div>
         <div class="mp-secrows">${itemsHtml}</div>
       </div>`;
     }).join("");

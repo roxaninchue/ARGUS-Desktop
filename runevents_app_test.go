@@ -47,7 +47,6 @@ func TestDeskOfflineRetrySameMessageNoDuplicate(t *testing.T) {
 	if _, ok := d.turn(context.Background(), "remind me to call mum at 9 tomorrow"); !ok {
 		t.Fatal("not handled as a run")
 	}
-	d.tap.waitFor(t, "argus_msg")
 	bgRuns.Wait()
 	if len(api.ids) != 3 || api.ids[0] != api.ids[1] || api.ids[1] != api.ids[2] {
 		t.Fatalf("retries must reuse the client_msg_id: %v", api.ids)
@@ -55,8 +54,9 @@ func TestDeskOfflineRetrySameMessageNoDuplicate(t *testing.T) {
 	if created, _, _ := d.fake.Snapshot(); len(created) != 1 {
 		t.Fatalf("%d runs created, want 1", len(created))
 	}
-	if n := len(d.tap.find("argus_msg")); n != 1 {
-		t.Fatalf("%d finals, want 1", n)
+	if n := len(d.tap.find(`delta "Done ✓ Reminder set."`)); n != 1 {
+		evs, _ := d.tap.snap()
+		t.Fatalf("%d finals, want 1: %v", n, evs)
 	}
 	d.tap.mu.Lock()
 	runs := append([]string(nil), d.tap.runs...)

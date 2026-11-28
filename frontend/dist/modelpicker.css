@@ -30,9 +30,21 @@
 .mp-chip svg.xs { width: 12px; height: 12px; color: var(--weak); flex: none; }
 
 .mp-minidisc {
-  width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
+  width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center;
   background: color-mix(in srgb, var(--mt, var(--brand)) 18%, var(--faint2));
-  color: var(--mt, var(--ink)); font: 700 9.5px/1 var(--sans);
+  color: var(--mt, var(--ink)); font: 700 9.5px/1 var(--sans); flex: none;
+}
+.mp-minidisc.mp-mini-img {
+  background: transparent;
+}
+.mp-logo {
+  display: block; object-fit: contain; flex: none;
+}
+:root[data-theme=dark] .mp-logo.mp-inv { filter: brightness(0) invert(1); }
+:root:not([data-theme=dark]) .mp-logo.mp-inv { filter: brightness(0); }
+.mp-disc.mp-disc-img {
+  background: var(--faint2);
+  border: 1px solid var(--hair);
 }
 .mp-modechip { background: var(--faint2); color: var(--sub); font-size: 11.5px; height: 24px; padding: 0 9px; }
 .mp-livecnt {
@@ -160,6 +172,10 @@
 .mp-sechd {
   display: flex; align-items: center; gap: 12px; padding: 10px 10px 4px;
   font: 600 12px/1.2 var(--sans); color: var(--sub);
+}
+.mp-seccnt {
+  font: 500 10.5px/1 var(--mono); color: var(--weak);
+  padding: 2px 6px; border-radius: var(--r-pill); background: var(--faint2);
 }
 .mp-seclogo { width: 36px; display: inline-grid; place-items: center; flex: none; }
 .mp-hbadge {
