@@ -159,9 +159,9 @@ func (a *App) startup(ctx context.Context) {
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
-	a.startRouter()      // ArgusRouter: local OpenAI-compatible gateway + dashboard (router_app.go)
-	a.startLearning()    // bundled skills + proactive memory (learn_app.go)
-	a.startMind()        // one mind: journal, memories table, idle review (mind_app.go)
+	a.startRouter()   // ArgusRouter: local OpenAI-compatible gateway + dashboard (router_app.go)
+	a.startLearning() // bundled skills + proactive memory (learn_app.go)
+	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
 	go tools.SyncIndex() // every tool is registered by now (init); index them for find_tools
 }
@@ -203,6 +203,7 @@ func (a *App) newEnv() {
 		Shell:        tools.NewShell(a.info.Shell, a.info.ShellPath, a.prefs.Folder),
 		Jobs:         jobs,
 		ExecOverride: a.workspaceExecOverride,
+		Workspace:    a.workspaceFiles,
 	}
 	a.env.Conv = a.convKey
 	a.env.Confirm = a.gate

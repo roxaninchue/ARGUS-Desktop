@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -395,4 +396,23 @@ func (a *App) workspaceExecOverride(ctx context.Context, cmd string, timeout tim
 		return "", false
 	}
 	return a.termExecInstanceCommand(ctx, ws, cmd, timeout)
+}
+
+// workspaceFiles points the file tools at the selected instance (its rootfs on this computer and the
+// folder its shell is in), so file_read / file_write / file_edit / file_list act where run_shell runs.
+// "" when Argus works on this computer.
+func (a *App) workspaceFiles() (string, string) {
+	ws := a.activeWorkspace()
+	if ws == "" || ws == "host" {
+		return "", ""
+	}
+	inst, ok := a.termReadInstanceMeta(ws)
+	if !ok {
+		return "", ""
+	}
+	rf := termInstanceRootfs(ws)
+	if st, err := os.Stat(rf); err != nil || !st.IsDir() {
+		return "", ""
+	}
+	return rf, inst.SavedCwd
 }

@@ -39,7 +39,9 @@ func ArgPath(e *Env, a map[string]any, k string) string {
 
 // Inside says whether path is in the project folder or Argus's data folder, where tools may
 // write without asking.
-func (e *Env) Inside(path string) bool { return inside(e.Root, path) || inside(dataDir(""), path) }
+func (e *Env) Inside(path string) bool {
+	return inside(e.Root, path) || inside(dataDir(""), path) || e.wsInside(path)
+}
 
 // Ask asks the user (always yes on Autopilot) before a step that needs it.
 func (e *Env) Ask(title, detail string) bool {
