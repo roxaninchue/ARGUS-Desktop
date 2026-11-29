@@ -707,6 +707,10 @@ func (a *App) run(ctx context.Context, s *session) {
 	}
 	a.mu.Unlock()
 	note, retries := "", 0
+	// 0.24.3: a screenshot a tool handed over (distro_desktop, when the chat model can see) rides on
+	// the next request only, as a picture after the tool results; it is never saved in the chat.
+	var view []tools.Image
+	defer func() { dropViews(view) }()
 	ap, steps := a.startAutopilot(steps)
 	for step := 0; step < steps; step++ {
 		if why := a.capReached(); why != "" { // v0.19.9: the user's own daily cap
@@ -738,6 +742,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if shrink > 0 {
 			msgs = llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1])
 		}
+		msgs = withViews(msgs, view)
 		// Connector tools join only when connected and enabled, and a group's tools
 		// only after the model loads it, so the list stays small.
 		// Argus's own tools: the core set plus what find_tools turned on in this chat.
@@ -791,6 +796,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			PlainFallback: !design && !intent,
 		})
 		tr.step(step+1, r, err, time.Since(stepStart), ttft, len(sent), len(msgs))
+		if err == nil {
+			dropViews(view) // the model has seen them
+			view = nil
+		}
 		if err != nil && cctx != ctx && ctx.Err() == nil && partial.Len() == 0 {
 			// A route that refuses tool_choice "required": ask again without it, once.
 			forceTool = false
@@ -927,6 +936,10 @@ func (a *App) run(ctx context.Context, s *session) {
 		toolsRan += len(calls)
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
+		var sink *tools.ImageSink
+		if a.chatModelSees() {
+			sink = &tools.ImageSink{} // desk_fast.go: screenshots go to the model itself, no vision call
+		}
 		completed := llm.RunBatch(ctx, len(calls),
 			func(i int) bool {
 				tc := calls[i]
@@ -965,6 +978,9 @@ func (a *App) run(ctx context.Context, s *session) {
 				case a.conn.Handles(tc.Function.Name):
 					return a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
 				default:
+					if sink != nil {
+						ctx = tools.WithImageSink(ctx, sink)
+					}
 					return tools.RunCtx(ctx, a.tenv(s), tc.Function.Name, tc.Function.Arguments)
 				}
 			},
@@ -980,6 +996,11 @@ func (a *App) run(ctx context.Context, s *session) {
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
 				a.mu.Unlock()
 			})
+		if imgs := sink.Take(); len(imgs) > 0 {
+			dropViews(view)
+			view = imgs[len(imgs)-1:] // the newest screen is the one that matters
+			dropViews(imgs[:len(imgs)-1])
+		}
 		if !completed {
 			a.temit(s, "stopped", map[string]any{"resumable": true})
 			return
@@ -1230,7 +1251,7 @@ func (a *App) systemLive(query string) string {
 	ws := a.TermGetWorkspace()
 	if ws.Workspace != "host" && ws.Instance != nil {
 		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop")
-		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`).\n",
+		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`: open_url opens a website in one step; actions runs several clicks/keys in one call).\n",
 			ws.Instance.Name, ws.Instance.ID, ws.Instance.DistroName, ws.Instance.State, ws.Instance.SavedCwd)
 	} else {
 		b.WriteString("\nActive workspace: This Computer (host shell)\nCurrent folder: " + a.env.Shell.Cwd() + "\n")

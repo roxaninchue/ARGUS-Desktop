@@ -311,6 +311,9 @@ type termDistroSpec struct {
 	URLARM64        string
 	DevSetupCmd     string
 	DesktopSetupCmd string
+	// DesktopAppsCmd installs the apps a task usually needs (a web browser) with the desktop, so a task
+	// never installs one in the terminal (0.24.3, desk_fast.go). Its failure never fails the desktop.
+	DesktopAppsCmd string
 }
 
 var termDistroSpecs = []termDistroSpec{
@@ -325,6 +328,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
 		DevSetupCmd:     "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
 		DesktopSetupCmd: "apk update && (apk del dbus dbus-daemon-launch-helper 2>/dev/null || true) && apk add --no-cache xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot font-dejavu && (apk add --no-cache adwaita-icon-theme 2>/dev/null || true)",
+		DesktopAppsCmd:  "apk add --no-cache firefox || apk add --no-cache chromium",
 	},
 	{
 		ID:              "ubuntu",
@@ -337,6 +341,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends epiphany-browser",
 	},
 	{
 		ID:              "debian",
@@ -349,6 +354,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends firefox-esr || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends firefox-esr)",
 	},
 	{
 		ID:              "fedora",
@@ -361,6 +367,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
 		DevSetupCmd:     "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
 		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
+		DesktopAppsCmd:  "dnf install -y firefox",
 	},
 	{
 		ID:              "arch",
@@ -373,6 +380,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
 		DevSetupCmd:     "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
 		DesktopSetupCmd: "pacman -Sy --noconfirm --disable-sandbox xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu || pacman -Sy --noconfirm xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu",
+		DesktopAppsCmd:  "pacman -S --noconfirm --needed --disable-sandbox firefox || pacman -S --noconfirm --needed firefox",
 	},
 }
 
@@ -904,7 +912,11 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 		return TermActionResp{OK: true, Msg: inst.Name + " frozen (0 MB RAM)"}
 
 	case "running":
-		return a.termWakeInstance(instanceID)
+		res := a.termWakeInstance(instanceID)
+		if res.OK {
+			a.deskPrewarm(instanceID) // 0.24.3: started = its desktop starts too (desk_fast.go)
+		}
+		return res
 
 	case "stopped", "stop":
 		// v0.23.1: a real Stop: every shell tab and the desktop of this instance end, files stay. Opening a
@@ -1024,6 +1036,7 @@ func (a *App) TermSetWorkspace(workspaceID string) TermWorkspaceResp {
 	}
 	resp := a.TermGetWorkspace()
 	a.termEmit("workspace_changed", resp)
+	a.deskPrewarm(workspaceID) // 0.24.3: its desktop is up before the first desktop action (desk_fast.go)
 	return resp
 }
 

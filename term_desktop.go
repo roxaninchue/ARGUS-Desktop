@@ -131,6 +131,10 @@ func (a *App) termEnsureDesktopStack(ctx context.Context, inst TermInstance) err
 		return fmt.Errorf("failed installing visual desktop packages (%d): %s", code, strings.TrimSpace(out))
 	}
 	_ = os.WriteFile(filepath.Join(rf, termDesktopStampFile), []byte(time.Now().Format(time.RFC3339)), 0o644)
+	// 0.24.3: the browser comes with the desktop (desk_fast.go), so open_url never waits on an install.
+	// A failed app install never fails the desktop; open_url tries again when it needs the browser.
+	a.termEmitBoot(inst.ID, "packages", 35, "Adding a web browser (first time only)")
+	_ = a.deskEnsureApps(ctx, inst)
 	return nil
 }
 

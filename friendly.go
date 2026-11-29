@@ -145,6 +145,10 @@ func friendlyTool(name, rawArgs string) string {
 			s = "Clicking on isolated desktop"
 		case "type", "key":
 			s = "Typing on isolated desktop"
+		case "open_url":
+			s = with("Opening ", vs(40, "url"), "Opening a page on isolated desktop")
+		case "actions", "":
+			s = "Working on isolated desktop"
 		default:
 			s = "Controlling isolated desktop"
 		}

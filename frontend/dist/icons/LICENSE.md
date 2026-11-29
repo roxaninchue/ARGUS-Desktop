@@ -10,7 +10,7 @@ mean the owner endorses Argus. Follow each brand's guidelines if you reuse them.
 | slack, openai | Simple Icons v13.21.0 (removed from later releases) | CC0 1.0 | Simple Icons brand hex (Slack #4A154B, OpenAI #412991) |
 | google | Google's "Sign in with Google" G mark (developers.google.com/identity/branding-guidelines) | Google brand asset | Google's four colours |
 | groq | groq.com/favicon.svg | Groq brand asset | as published |
-| xai | docs.x.ai favicon (x.ai) | xAI brand asset | as published |
+| xai | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.106.0, xai.svg (the xAI mark, no tile behind it) | MIT | single colour; the picker tints it to the theme |
 | cerebras | the mark from the logo on cerebras.ai | Cerebras brand asset | #F15A29 + ink |
 
 Brand guidelines: GitHub https://github.com/logos · Spotify https://developer.spotify.com/documentation/design ·
