@@ -115,7 +115,11 @@ func register(name, desc string, props []prop, required []string, h handler) {
 	t.Function.Description = desc
 	pm := map[string]any{}
 	for _, pr := range props {
-		pm[pr.name] = map[string]any{"type": pr.typ, "description": pr.desc}
+		sch := map[string]any{"type": pr.typ, "description": pr.desc}
+		if pr.typ == "array<object>" { // a list of steps (distro_desktop actions); providers want the items' type
+			sch["type"], sch["items"] = "array", map[string]any{"type": "object"}
+		}
+		pm[pr.name] = sch
 	}
 	if required == nil {
 		required = []string{}

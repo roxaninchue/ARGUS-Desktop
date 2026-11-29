@@ -156,6 +156,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startCloudModels() // v0.19: Argus Cloud by default, or Custom (cloudmodels_app.go)
 	a.startBgRuns()      // v0.19.14: ack now, work in background, report when done (runs_app.go)
 	a.startComposer()
+	a.botRoutineLoop(ctx) // 0.25.1: bots' routines (bots_life.go)
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
@@ -177,6 +178,7 @@ func (a *App) shutdown(ctx context.Context) {
 		a.conn.Close()
 	}
 	a.stopRouter()
+	hostBrowser.Stop() // the built-in browser (browser_app.go)
 	if a.pair != nil {
 		a.pair.close()
 	}
@@ -581,6 +583,7 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		a.mu.Unlock()
 		a.Stop()
 	}
+	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
 	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
 		return "queued"
 	}
@@ -612,6 +615,9 @@ func stripAttached(s string) string { return attachedRe.ReplaceAllString(s, "") 
 
 // Stop ends the answer in the chat on screen (turns in other chats keep going).
 func (a *App) Stop() {
+	if cuInUse() {
+		cuHaltSet() // Stop while Argus drives a desktop stops the desktop too (custop.go)
+	}
 	a.mu.Lock()
 	if s := a.cur; s != nil && s.cancel != nil {
 		s.cancel()
@@ -656,7 +662,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
 	forceTool, toolsRan, textRetries, proofRetries, contRetries := intent, 0, 0, 0, 0
-	shrink := 0 // 0.24.2: how hard to trim the next request after the model said it was too long
+	searched, lookRetries := false, 0 // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
+	shrink := 0                       // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		if ok, st := a.pv.noteTurn(changed, urls, prompt); ok {
 			a.temit(s, "design", map[string]any{"target": st.Target, "versions": len(st.Versions), "three": a.pv.threeD(st)})
@@ -703,6 +710,10 @@ func (a *App) run(ctx context.Context, s *session) {
 	}
 	a.mu.Unlock()
 	note, retries := "", 0
+	// 0.24.3: a screenshot a tool handed over (distro_desktop, when the chat model can see) rides on
+	// the next request only, as a picture after the tool results; it is never saved in the chat.
+	var view []tools.Image
+	defer func() { dropViews(view) }()
 	ap, steps := a.startAutopilot(steps)
 	for step := 0; step < steps; step++ {
 		if why := a.capReached(); why != "" { // v0.19.9: the user's own daily cap
@@ -718,11 +729,16 @@ func (a *App) run(ctx context.Context, s *session) {
 		a.mu.Unlock()
 		hist, longExtra := a.longContext(ctx, s, full) // brief + rolling summary + recent turns (longchat_app.go)
 		hist = dropAcks(hist)                          // ack bubbles are for the user, never the model (runs_app.go)
+		hist = foldDeskResults(hist)                   // 0.24.3: older page/desktop views shrink to one line (desk_fold.go)
 		conv := "chat:" + s.id
 		q := recentQuery(hist)
 		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
 		private := isPrivate(s.id)
 		sys += weatherLine // v0.19.7: weather only from get_weather
+		if !isPrivate(s.id) {
+			sys += teamLine() // 0.25.0: the user's bot team (bots_team.go)
+		}
+		sys += focusNote(hist) // 0.24.3: an unfinished earlier request is not this turn's task (focus.go)
 		if private {
 			sys += privateLine
 		}
@@ -733,15 +749,16 @@ func (a *App) run(ctx context.Context, s *session) {
 		if shrink > 0 {
 			msgs = llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1])
 		}
+		msgs = withViews(msgs, view)
 		// Connector tools join only when connected and enabled, and a group's tools
 		// only after the model loads it, so the list stays small.
 		// Argus's own tools: the core set plus what find_tools turned on in this chat.
-		all := append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), weatherTool())
+		all := append(append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), weatherTool()), teamTools()...)
 		if private {
 			// No specialists (they keep files) and nothing that saves memories or skills.
 			all = privateTools(append(append(tools.Select(conv), a.conn.Tools()...), weatherTool()))
 		}
-		known := append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather")
+		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather"), teamToolNames...)
 		llm.PrimaryArg = primaryArgs(all)
 		a.temit(s, "thinking", step)
 		var partial strings.Builder // what streamed, kept if the reply breaks off
@@ -786,6 +803,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			PlainFallback: !design && !intent,
 		})
 		tr.step(step+1, r, err, time.Since(stepStart), ttft, len(sent), len(msgs))
+		if err == nil {
+			dropViews(view) // the model has seen them
+			view = nil
+		}
 		if err != nil && cctx != ctx && ctx.Err() == nil && partial.Len() == 0 {
 			// A route that refuses tool_choice "required": ask again without it, once.
 			forceTool = false
@@ -886,6 +907,15 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
+			if !searched && lookRetries < 1 && ctx.Err() == nil && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
+				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
+				lookRetries++
+				a.retractLast(s, r.Text)
+				note = searchFirstNote
+				a.temit(s, "status", "Looking it up")
+				continue
+			}
 			if intent && toolsRan == 0 && claimsDone(r.Text) {
 				// v0.19.13: it says the work is done, but no tool ran this turn.
 				if proofRetries < 1 && ctx.Err() == nil {
@@ -920,8 +950,17 @@ func (a *App) run(ctx context.Context, s *session) {
 		// anything that changes things runs one by one, in the order the model asked.
 		calls := n.Calls
 		toolsRan += len(calls)
+		for _, c := range calls {
+			if c.Function.Name == "web_search" || c.Function.Name == "fetch_page" || c.Function.Name == "browser" {
+				searched = true
+			}
+		}
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
+		var sink *tools.ImageSink
+		if a.chatModelSees() {
+			sink = &tools.ImageSink{} // desk_fast.go: screenshots go to the model itself, no vision call
+		}
 		completed := llm.RunBatch(ctx, len(calls),
 			func(i int) bool {
 				tc := calls[i]
@@ -953,6 +992,15 @@ func (a *App) run(ctx context.Context, s *session) {
 					out := a.agents.HandleLeadTool(tc.Function.Name, tc.Function.Arguments, agents.Lead{Conv: conv, Folder: s.dir(a.prefs.Folder), Mode: a.workMode(), MaxSteps: steps})
 					dispatched = dispatched || out.Dispatched != "" // agent tools never run in parallel
 					return out.Result
+				case isTeamTool(tc.Function.Name) && !private:
+					a.mu.Lock()
+					conv := s.id
+					a.mu.Unlock()
+					out, handed := a.teamExec(tc.Function.Name, tc.Function.Arguments, conv)
+					if handed {
+						dispatched = true
+					}
+					return out
 				case tc.Function.Name == "update_argus":
 					return a.selfUpdate()
 				case tc.Function.Name == "get_weather":
@@ -960,12 +1008,15 @@ func (a *App) run(ctx context.Context, s *session) {
 				case a.conn.Handles(tc.Function.Name):
 					return a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
 				default:
+					if sink != nil {
+						ctx = tools.WithImageSink(ctx, sink)
+					}
 					return tools.RunCtx(ctx, a.tenv(s), tc.Function.Name, tc.Function.Arguments)
 				}
 			},
 			func(i int, res string) {
 				tc := calls[i]
-				if blocked[i] != "" || !agents.IsMainTool(tc.Function.Name) {
+				if blocked[i] != "" || !(agents.IsMainTool(tc.Function.Name) || tc.Function.Name == "ask_bot") {
 					onlyAgentTools = false
 				}
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")
@@ -975,6 +1026,11 @@ func (a *App) run(ctx context.Context, s *session) {
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
 				a.mu.Unlock()
 			})
+		if imgs := sink.Take(); len(imgs) > 0 {
+			dropViews(view)
+			view = imgs[len(imgs)-1:] // the newest screen is the one that matters
+			dropViews(imgs[:len(imgs)-1])
+		}
 		if !completed {
 			a.temit(s, "stopped", map[string]any{"resumable": true})
 			return
@@ -1171,7 +1227,8 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
-- Answers: short, direct, Markdown. Lead with the result.
+- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
+` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())
 	if a.pair != nil {
@@ -1224,11 +1281,14 @@ func (a *App) systemLive(query string) string {
 	var b strings.Builder
 	ws := a.TermGetWorkspace()
 	if ws.Workspace != "host" && ws.Instance != nil {
-		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop")
-		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`).\n",
+		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop", "distro_browser")
+		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`; for websites use `distro_browser`: the page as text with numbered elements, click/type by number, fast). A page that refuses the browser is not proof a site or business doesn't exist: find the official site for the user's country and quote what it says before telling the user something isn't available.\n",
 			ws.Instance.Name, ws.Instance.ID, ws.Instance.DistroName, ws.Instance.State, ws.Instance.SavedCwd)
 	} else {
 		b.WriteString("\nActive workspace: This Computer (host shell)\nCurrent folder: " + a.env.Shell.Cwd() + "\n")
+		// 0.24.4: the built-in browser (Overview › Browser) is how Argus uses websites here.
+		tools.Activate("chat:"+a.convKey(), "browser")
+		b.WriteString("Websites: use `browser` (the built-in browser the user watches in Overview › Browser; page as text, click/type by number). Never drive the user's own browser windows.\n")
 	}
 	if len(ws.Instances) > 0 {
 		var parts []string

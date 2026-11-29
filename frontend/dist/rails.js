@@ -305,7 +305,7 @@ const Rails = (() => {
         </div>
         <div class="rt-list">${listHtml}</div>
         ${others.length === 0 ? `<div class="rt-foot">
-          <button type="button" class="rt-demo" data-a="demo">${ic("sparkles", "i sm")}<span>Load Demo team</span></button>
+          <button type="button" class="rt-demo" data-a="demo">${ic("user-plus", "i sm")}<span>Meet your team</span></button>
         </div>` : ""}
       </div>
     `;
@@ -328,13 +328,8 @@ const Rails = (() => {
     $$(".rt-row", el).forEach(r => r.onclick = () => openBotThread(r.dataset.id));
     const demoBtn = $('[data-a="demo"]', el);
     if (demoBtn) {
-      demoBtn.onclick = async () => {
-        if (typeof rApi().BotSeedDemo === "function") {
-          await rApi().BotSeedDemo();
-          if (typeof toast === "function") toast("Demo team loaded", "ok");
-          refreshTeam();
-        }
-      };
+      // 0.25.0: the old button called a BotSeedDemo that never existed; it now opens the starter picker.
+      demoBtn.onclick = () => { if (typeof show === "function") show("bots"); };
     }
   }
 
@@ -375,6 +370,7 @@ const Rails = (() => {
     if (!el || !overOpen) return;
 
     const curView = typeof view !== "undefined" ? view : "";
+    const onRow = k => curView === k || (window.Dock && Dock.kind === k);
     const diffStats = diffCount > 0
       ? `<span class="ov-diff-stat">${chg.total_added ? `<span class="da">+${chg.total_added}</span>` : ""}${chg.total_removed ? `<span class="dd">-${chg.total_removed}</span>` : ""}</span><span class="ov-badge">${diffCount}</span>`
       : `<span class="ov-muted">Clean</span>`;
@@ -406,23 +402,23 @@ const Rails = (() => {
         </div>
 
         <div class="ov-nav">
-          <button type="button" class="ov-row${curView === "files" ? " on" : ""}" data-a="files">
+          <button type="button" class="ov-row${onRow("files") ? " on" : ""}" data-a="files">
             <span class="ov-ic">${ic("folder", "i sm")}</span>
-            <span class="ov-lbl">Files</span>
+            <span class="ov-lbl">Files</span><span class="ov-full" role="button" tabindex="-1" data-full="files" title="Open full view" aria-label="Open full view">${ic("maximize-2", "i xs")}</span>
           </button>
           <button type="button" class="ov-row" data-a="diffs">
             <span class="ov-ic">${ic("git-branch", "i sm")}</span>
             <span class="ov-lbl">Changes</span>
             <span class="ov-right">${diffStats}</span>
           </button>
-          <button type="button" class="ov-row${curView === "terminal" ? " on" : ""}" data-a="terminal">
+          <button type="button" class="ov-row${onRow("terminal") ? " on" : ""}" data-a="terminal">
             <span class="ov-ic">${ic("square-terminal", "i sm")}</span>
-            <span class="ov-lbl">Terminal</span>
+            <span class="ov-lbl">Terminal</span><span class="ov-full" role="button" tabindex="-1" data-full="terminal" title="Open full view" aria-label="Open full view">${ic("maximize-2", "i xs")}</span>
           </button>
-          <button type="button" class="ov-row" data-a="browser">
+          <button type="button" class="ov-row${onRow("browser") ? " on" : ""}" data-a="browser">
             <span class="ov-ic">${ic("globe", "i sm")}</span>
             <span class="ov-lbl">Browser</span>
-            <span class="ov-right"><span class="ov-tag">Soon</span></span>
+            <span class="ov-right"></span><span class="ov-full" role="button" tabindex="-1" data-full="browser" title="Open full view" aria-label="Open full view">${ic("maximize-2", "i xs")}</span>
           </button>
           <button type="button" class="ov-row${curView === "accounts" ? " on" : ""}" data-a="connectors">
             <span class="ov-ic">${ic("plug", "i sm")}</span>
@@ -455,7 +451,10 @@ const Rails = (() => {
     `;
 
     $('[data-a="close"]', el).onclick = () => { if (window.innerWidth < OV_NARROW) { overNarrowOpen = false; applyState(); } else setOverview(false); };
-    $('[data-a="files"]', el).onclick = () => { if (typeof show === "function") show("files"); };
+    // 0.24.5: Files, Terminal and Browser open in the side pane beside the chat; the ⤢ on a row opens it full.
+    const dockOr = k => { if (window.Dock) Dock.open(k); else if (typeof show === "function") show(k); };
+    $$(".ov-full", el).forEach(f => f.onclick = ev => { ev.stopPropagation(); if (typeof show === "function") show(f.dataset.full); });
+    $('[data-a="files"]', el).onclick = () => dockOr("files");
     $('[data-a="diffs"]', el).onclick = () => {
       if (typeof view !== "undefined" && view === "work" && window.Changes && Changes.toggleDrawer) {
         Changes.toggleDrawer();
@@ -468,10 +467,8 @@ const Rails = (() => {
         });
       }
     };
-    $('[data-a="terminal"]', el).onclick = () => { if (typeof show === "function") show("terminal"); };
-    $('[data-a="browser"]', el).onclick = () => {
-      if (typeof toast === "function") toast("Inbuilt Browser panel is coming soon.", "");
-    };
+    $('[data-a="terminal"]', el).onclick = () => dockOr("terminal");
+    $('[data-a="browser"]', el).onclick = () => dockOr("browser");
     $('[data-a="connectors"]', el).onclick = () => { if (typeof show === "function") show("accounts"); };
     $$('[data-a="jobs"]', el).forEach(b => b.onclick = () => { if (typeof show === "function") show("jobs"); });
     $$('[data-a="sub"]', el).forEach(b => b.onclick = () => {

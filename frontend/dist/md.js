@@ -123,17 +123,26 @@
   function parseCards(src, final) {
     const lines = src.replace(/\r/g, "").split("\n");
     const cards = [], rest = [];
+    // 0.24.4: parts keep the reply's own order: words that lead into a card ("Here's your list:")
+    // stay above it, words after it below.
+    const parts = [];
+    let txt = null;
     let cur = null, fence = false;
     for (const l of lines) {
       if (!cur) {
         const m = !fence && l.match(OPEN);
-        if (m) { cur = { title: cleanTitle(m[1]) || "Details", lines: [], closed: false }; cards.push(cur); continue; }
+        if (m) { cur = { title: cleanTitle(m[1]) || "Details", lines: [], closed: false }; cards.push(cur); parts.push({ card: cur }); txt = null; continue; }
         if (FENCE.test(l)) fence = !fence;
         if (!fence && CLOSE.test(l)) continue; // a stray closer
         rest.push(l);
+        if (!txt) { txt = { lines: [] }; parts.push(txt); }
+        txt.lines.push(l);
       } else {
         if (FENCE.test(l)) fence = !fence;
         if (!fence && CLOSE.test(l)) { cur.closed = true; cur = null; continue; }
+        // "::: The 59 GB cache is the monster": the closer and the next words on one line.
+        const cm = !fence && l.match(/^\s*:::\s+(?!card\b)(\S.*)$/i);
+        if (cm) { cur.closed = true; cur = null; rest.push(cm[1]); txt = { lines: [cm[1]] }; parts.push(txt); continue; }
         cur.lines.push(l);
       }
     }
@@ -141,12 +150,16 @@
       // Hide a marker that is still arriving (":", "::", ":::ca").
       const partial = /^\s*:{1,3}\s*(c(a(r(d)?)?)?)?\s*$/i;
       const tail = cur ? cur.lines : rest;
-      if (tail.length && partial.test(tail[tail.length - 1])) tail.pop();
+      if (tail.length && partial.test(tail[tail.length - 1])) { tail.pop(); if (!cur && txt) txt.lines.pop(); }
     }
-    return {
-      cards: cards.map(c => ({ title: c.title, body: c.lines.join("\n").replace(/^\s*\n|\s+$/g, ""), live: !c.closed && !final })).filter(c => c.body || c.live),
-      rest: rest.join("\n").trim(),
-    };
+    const done = c => ({ title: c.title, body: c.lines.join("\n").replace(/^\s*\n|\s+$/g, ""), live: !c.closed && !final });
+    const out = [];
+    const order = [];
+    for (const p of parts) {
+      if (p.card) { const c = done(p.card); if (c.body || c.live) { order.push({ card: out.length }); out.push(c); } }
+      else { const t = p.lines.join("\n").trim(); if (t) order.push({ text: t }); }
+    }
+    return { cards: out, rest: rest.join("\n").trim(), parts: order };
   }
 
   // Top-level blocks of a reply (paragraph, list, quote, heading, table, code).
@@ -205,9 +218,15 @@
     if (!title) { const hd = moved.find(b => b.type === "heading"); if (hd) title = hd.title; }
     if (!title && moved.length === 1 && moved[0].type === "code") title = moved[0].lang ? "Code · " + moved[0].lang : "Code";
     if (!moved.length) return null;
+    const join = bs => bs.map(b => b.text).join("\n\n");
+    const parts = [];
+    if (lead.length) parts.push({ text: join(lead) });
+    parts.push({ card: 0 });
+    if (tail.length) parts.push({ text: join(tail) });
     return {
-      cards: [{ title: title || "Details", body: moved.map(b => b.text).join("\n\n"), live: false, auto: true }],
-      rest: lead.concat(tail).map(b => b.text).join("\n\n"),
+      cards: [{ title: title || "Details", body: join(moved), live: false, auto: true }],
+      rest: join(lead.concat(tail)),
+      parts,
     };
   }
 

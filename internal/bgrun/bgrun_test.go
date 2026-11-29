@@ -395,3 +395,100 @@ func TestCutDoneIsNotDone(t *testing.T) {
 		t.Fatalf("message = %q", m)
 	}
 }
+
+// 0.24.5: "Couldn't finish that. The run stopped after 12 steps. Break the task into smaller steps and try again."
+// A step-limit stop is carried on in a new run, in the same follow, with what already ran; the user sees the
+// real answer, never the failure.
+func TestStepLimitCarriesOnInNewRun(t *testing.T) {
+	f := &bgruntest.Fake{}
+	f.Seed("r1", "desk-1", bgruntest.NeedsDevice("c1", "run_shell", `{"command":"go build ./..."}`),
+		bgruntest.Failed("failed", "The run stopped after 12 steps.", "Break the task into smaller steps and try again."))
+	f.ScriptFor = func(bgrun.CreateReq) []bgrun.View {
+		return []bgrun.View{bgruntest.NeedsDevice("c2", "run_shell", `{"command":"./argus-desktop --serve"}`), bgruntest.Done("The server is up on :8080.", "", "")}
+	}
+	dev := func(_ context.Context, c bgrun.ToolCall) (string, bool) { return "exit 0 · ok " + c.ID, true }
+	fl := follower(f, dev)
+	var gotDone []bgrun.DoneStep
+	var moved [][2]string
+	fl.Extend = func(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
+		gotDone = done
+		cr, err := f.Create(ctx, bgrun.CreateReq{ClientMsgID: "desk-2", Messages: []byte(`[]`)})
+		if err != nil {
+			return "", err
+		}
+		return cr.RunID, nil
+	}
+	fl.OnExtend = func(from, to string) { moved = append(moved, [2]string{from, to}) }
+	fin, err := fl.Follow(context.Background(), "r1", 0, true)
+	if err != nil || fin.Kind != bgrun.KindDone || !strings.Contains(fin.Message(), "The server is up") {
+		t.Fatalf("step limit should carry on to the real answer: %v %+v %q", err, fin, fin.Message())
+	}
+	if len(gotDone) != 1 || gotDone[0].Name != "run_shell" || !strings.Contains(gotDone[0].Result, "ok c1") {
+		t.Fatalf("the carry-on gets what already ran: %+v", gotDone)
+	}
+	if len(moved) != 1 || moved[0][0] != "r1" || fin.RunID != moved[0][1] {
+		t.Fatalf("moved: %v run %q", moved, fin.RunID)
+	}
+	_, res, _ := f.Snapshot()
+	if len(res[fin.RunID]) != 1 {
+		t.Fatalf("the new run's device call was answered: %v", res)
+	}
+}
+
+func TestStepLimitStopsAfterMaxExtends(t *testing.T) {
+	f := &bgruntest.Fake{}
+	stop := bgruntest.Failed("", "The run stopped after 12 steps.", "Break the task into smaller steps and try again.")
+	f.Seed("r1", "desk-1", stop)
+	f.ScriptFor = func(bgrun.CreateReq) []bgrun.View { return []bgrun.View{stop} }
+	fl := follower(f, nil)
+	n := 0
+	fl.MaxExtends = 3
+	fl.Extend = func(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
+		n++
+		cr, _ := f.Create(ctx, bgrun.CreateReq{ClientMsgID: "x" + strings.Repeat("y", n), Messages: []byte(`[]`)})
+		return cr.RunID, nil
+	}
+	fin, _ := fl.Follow(context.Background(), "r1", 0, true)
+	if n != 3 || fin.Kind != bgrun.KindFailed {
+		t.Fatalf("carried on %d times, final %+v", n, fin)
+	}
+	if strings.Contains(fin.Message(), "smaller steps") || !strings.Contains(fin.Message(), `Say "continue"`) {
+		t.Fatalf("an exhausted step limit offers to continue, not to split the task: %q", fin.Message())
+	}
+}
+
+func TestOtherFailuresAreNotCarriedOn(t *testing.T) {
+	f := &bgruntest.Fake{}
+	f.Seed("r1", "desk-1", bgruntest.Failed("models_busy", "Every free model is busy right now.", "Try again in a minute."))
+	fl := follower(f, nil)
+	fl.Extend = func(context.Context, string, []bgrun.DoneStep) (string, error) {
+		t.Fatal("not a step-limit stop")
+		return "", nil
+	}
+	if fin, _ := fl.Follow(context.Background(), "r1", 0, true); fin.Code != "models_busy" {
+		t.Fatalf("%+v", fin)
+	}
+}
+
+func TestStepLimitWording(t *testing.T) {
+	for _, c := range []struct {
+		code, reason string
+		want         bool
+	}{
+		{"", "The run stopped after 12 steps.", true},
+		{"step_limit", "", true},
+		{"", "Ran out of steps before finishing.", true},
+		{"", "Hit the step limit.", true},
+		{"", "Every free model is busy right now.", false},
+		{"", "This task ran out of time before it finished.", false},
+		{"cancelled", "This task was stopped before it finished.", false},
+	} {
+		if got := bgrun.StepLimit(c.code, c.reason); got != c.want {
+			t.Errorf("StepLimit(%q, %q) = %v", c.code, c.reason, got)
+		}
+	}
+	n := bgrun.ContinueNote([]bgrun.DoneStep{{Name: "run_shell", Args: `{"command":"ls"}`, Result: "a b", OK: true}})
+	if !strings.HasPrefix(n, "[Continue]") || !strings.Contains(n, "run_shell") || !strings.Contains(n, "a b") {
+		t.Fatalf("note: %q", n)
+	}
+}

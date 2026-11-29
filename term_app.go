@@ -75,6 +75,10 @@ type TermInstance struct {
 	LastActiveAt   int64  `json:"last_active_at"`
 	SavedCwd       string `json:"saved_cwd"`
 	TabID          string `json:"tab_id,omitempty"`
+	// 0.25.0: a bot's own computer (bots_run.go): which bot it belongs to.
+	Owner      string `json:"owner,omitempty"`
+	OwnerName  string `json:"owner_name,omitempty"`
+	OwnerColor string `json:"owner_color,omitempty"`
 }
 
 type TermTab struct {
@@ -86,6 +90,10 @@ type TermTab struct {
 	Cwd        string `json:"cwd"`
 	Alive      bool   `json:"alive"`
 	InstanceID string `json:"instance_id,omitempty"`
+	// 0.25.1: a bot's own computer: whose it is, so the tab wears its name and colour.
+	Owner      string `json:"owner,omitempty"`
+	OwnerName  string `json:"owner_name,omitempty"`
+	OwnerColor string `json:"owner_color,omitempty"`
 }
 
 type TermSnapshotResp struct {
@@ -180,6 +188,11 @@ type termSession struct {
 	history  []byte
 	lineBuf  []rune
 	inEscSeq bool
+	// 0.24.4: input is applied one call at a time, in order (a paste waiting on its checkpoint used to
+	// let a later Enter reach the shell first), and a bracketed paste counts as one command line.
+	inMu    sync.Mutex
+	escBuf  []rune
+	inPaste bool
 	// v0.23.1: output is coalesced and sequenced. seq counts every byte the PTY ever produced; pending holds
 	// bytes not yet emitted; one term_pty event per flush (at most every termFlushEvery) instead of one per read.
 	seq        int64
@@ -311,6 +324,9 @@ type termDistroSpec struct {
 	URLARM64        string
 	DevSetupCmd     string
 	DesktopSetupCmd string
+	// DesktopAppsCmd installs the apps a task usually needs (a web browser) with the desktop, so a task
+	// never installs one in the terminal (0.24.3, desk_fast.go). Its failure never fails the desktop.
+	DesktopAppsCmd string
 }
 
 var termDistroSpecs = []termDistroSpec{
@@ -325,6 +341,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
 		DevSetupCmd:     "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
 		DesktopSetupCmd: "apk update && (apk del dbus dbus-daemon-launch-helper 2>/dev/null || true) && apk add --no-cache xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot font-dejavu && (apk add --no-cache adwaita-icon-theme 2>/dev/null || true)",
+		DesktopAppsCmd:  "apk add --no-cache chromium || apk add --no-cache firefox",
 	},
 	{
 		ID:              "ubuntu",
@@ -337,6 +354,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends epiphany-browser",
 	},
 	{
 		ID:              "debian",
@@ -349,6 +367,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
+		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends chromium || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends chromium) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends firefox-esr",
 	},
 	{
 		ID:              "fedora",
@@ -361,6 +380,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
 		DevSetupCmd:     "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
 		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
+		DesktopAppsCmd:  "dnf install -y chromium || dnf install -y firefox",
 	},
 	{
 		ID:              "arch",
@@ -373,6 +393,7 @@ var termDistroSpecs = []termDistroSpec{
 		URLARM64:        "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
 		DevSetupCmd:     "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
 		DesktopSetupCmd: "pacman -Sy --noconfirm --disable-sandbox xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu || pacman -Sy --noconfirm xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu",
+		DesktopAppsCmd:  "pacman -S --noconfirm --needed --disable-sandbox chromium || pacman -S --noconfirm --needed chromium || pacman -S --noconfirm --needed firefox",
 	},
 }
 
@@ -440,6 +461,16 @@ func (a *App) termDefaultCwd() string {
 var termEmitHook func(name string, payload any)
 
 func (a *App) termEmit(name string, payload any) {
+	// 0.25.0: a bot's own computer: its desktop card belongs on the bot's thread, not the main chat.
+	if name == "computer_use" {
+		if m, ok := payload.(map[string]any); ok {
+			if id, _ := m["instance_id"].(string); id != "" {
+				if inst, ok := a.termReadInstanceMeta(id); ok && inst.Owner != "" {
+					m["bot"], m["bot_name"] = inst.Owner, inst.OwnerName
+				}
+			}
+		}
+	}
 	if termEmitHook != nil {
 		termEmitHook(name, payload)
 	}
@@ -904,7 +935,11 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 		return TermActionResp{OK: true, Msg: inst.Name + " frozen (0 MB RAM)"}
 
 	case "running":
-		return a.termWakeInstance(instanceID)
+		res := a.termWakeInstance(instanceID)
+		if res.OK {
+			a.deskPrewarm(instanceID) // 0.24.3: started = its desktop starts too (desk_fast.go)
+		}
+		return res
 
 	case "stopped", "stop":
 		// v0.23.1: a real Stop: every shell tab and the desktop of this instance end, files stay. Opening a
@@ -1024,6 +1059,7 @@ func (a *App) TermSetWorkspace(workspaceID string) TermWorkspaceResp {
 	}
 	resp := a.TermGetWorkspace()
 	a.termEmit("workspace_changed", resp)
+	a.deskPrewarm(workspaceID) // 0.24.3: its desktop is up before the first desktop action (desk_fast.go)
 	return resp
 }
 
@@ -1370,6 +1406,9 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		Alive:      false,
 		InstanceID: instanceID,
 	}
+	if inst != nil && inst.Owner != "" {
+		tab.Owner, tab.OwnerName, tab.OwnerColor = inst.Owner, inst.OwnerName, inst.OwnerColor
+	}
 
 	ts := &termSession{tab: tab, history: preHistory}
 	ptmx, err := termStartPTY(cmd, cols, rows)
@@ -1552,6 +1591,9 @@ func (a *App) TermInput(tabID, data string, autoCheckpoint bool) bool {
 		return false
 	}
 
+	ts.inMu.Lock()
+	defer ts.inMu.Unlock()
+
 	ts.mu.Lock()
 	instID := ts.tab.InstanceID
 	alive := ts.tab.Alive
@@ -1585,35 +1627,9 @@ func (a *App) TermInput(tabID, data string, autoCheckpoint bool) bool {
 
 	var triggerCmd string
 	if !busy {
-		for _, r := range data {
-			switch {
-			case r == '\x1b':
-				ts.inEscSeq = true
-			case ts.inEscSeq:
-				if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '~' {
-					ts.inEscSeq = false
-				}
-			case r == '\r' || r == '\n':
-				line := strings.TrimSpace(string(ts.lineBuf))
-				ts.lineBuf = ts.lineBuf[:0]
-				if autoCheckpoint && line != "" && termLooksMutating(line) {
-					if instID != "" {
-						triggerCmd = "" // checkpoints target host workspace folders
-					} else {
-						triggerCmd = line
-					}
-				}
-			case r == '\x7f' || r == '\b':
-				if len(ts.lineBuf) > 0 {
-					ts.lineBuf = ts.lineBuf[:len(ts.lineBuf)-1]
-				}
-			case r == '\x03' || r == '\x15' || r == '\x04':
-				ts.lineBuf = ts.lineBuf[:0]
-			case r >= 32 && r != 127:
-				if len(ts.lineBuf) < 512 {
-					ts.lineBuf = append(ts.lineBuf, r)
-				}
-			}
+		triggerCmd = termTrackInput(ts, data, autoCheckpoint)
+		if instID != "" {
+			triggerCmd = "" // checkpoints target host workspace folders
 		}
 	} else {
 		ts.lineBuf = ts.lineBuf[:0]
@@ -1974,6 +1990,60 @@ func termExtractViaTar(archivePath, destDir string) error {
 }
 
 // ---------- Checkpoints & Rollback ----------
+
+// termTrackInput follows what the user types well enough to know the command line Enter runs, and
+// returns it when it should get a checkpoint first. Escape sequences (arrows, function keys) are
+// skipped; text between a bracketed paste's ESC[200~ and ESC[201~ is part of the line, newlines
+// included, since the shell only runs it on the Enter after the paste. Call with ts.mu held.
+func termTrackInput(ts *termSession, data string, autoCheckpoint bool) string {
+	trigger := ""
+	for _, r := range data {
+		switch {
+		case r == '\x1b':
+			ts.inEscSeq = true
+			ts.escBuf = ts.escBuf[:0]
+		case ts.inEscSeq:
+			if len(ts.escBuf) < 16 {
+				ts.escBuf = append(ts.escBuf, r)
+			}
+			if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '~' {
+				ts.inEscSeq = false
+				switch string(ts.escBuf) {
+				case "[200~":
+					ts.inPaste = true
+				case "[201~":
+					ts.inPaste = false
+				}
+			}
+		case ts.inPaste && (r == '\r' || r == '\n'):
+			if len(ts.lineBuf) > 0 && len(ts.lineBuf) < 4096 {
+				ts.lineBuf = append(ts.lineBuf, ';', ' ')
+			}
+		case r == '\r' || r == '\n':
+			line := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(string(ts.lineBuf)), ";"))
+			ts.lineBuf = ts.lineBuf[:0]
+			if autoCheckpoint && line != "" && termLooksMutating(line) {
+				trigger = line
+			}
+		case r == '\x7f' || r == '\b':
+			if len(ts.lineBuf) > 0 {
+				ts.lineBuf = ts.lineBuf[:len(ts.lineBuf)-1]
+			}
+		case r == '\x03' || r == '\x15' || r == '\x04':
+			ts.lineBuf = ts.lineBuf[:0]
+			ts.inPaste = false
+		case r == '\t':
+			if len(ts.lineBuf) < 4096 {
+				ts.lineBuf = append(ts.lineBuf, ' ')
+			}
+		case r >= 32 && r != 127:
+			if len(ts.lineBuf) < 4096 {
+				ts.lineBuf = append(ts.lineBuf, r)
+			}
+		}
+	}
+	return trigger
+}
 
 func termLooksMutating(cmd string) bool {
 	low := " " + strings.ToLower(strings.TrimSpace(cmd)) + " "

@@ -69,7 +69,7 @@ html, body { height: 100%; background: var(--ground); background-image: radial-g
 button, input, textarea, select { font: inherit; color: inherit; background: none; border: 0; outline: none; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-::selection { background: var(--brand); color: #FFFFFF; }
+::selection { background: color-mix(in srgb, var(--brand) 42%, transparent); color: inherit; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--hair2); border: 3px solid transparent; background-clip: content-box; border-radius: var(--r-pill); }
@@ -571,6 +571,9 @@ body.orb #log { padding-top: 16px; }
 .tbl table { min-width: 100%; }
 .md.hascards > .acard + .acard { margin-top: 14px; }
 .md.hascards > .short { margin-top: 18px; }
+/* 0.24.4: words that lead into a card sit right above it */
+.md.hascards > .short:first-child { margin-top: 0; }
+.md.hascards > .short + .acard { margin-top: 10px; }
 .md.hascards > .acard.tall:not(.open) + .short, .md.hascards > .acard.tall + .acard { margin-top: 24px; }
 .acard { position: relative; border: 1px solid var(--hair2); background: var(--raised); }
 .acard .ahead { display: flex; align-items: center; gap: 2px; min-height: 42px; padding: 0 6px 0 0; border-bottom: 1px solid var(--hair); }

@@ -15,9 +15,7 @@ import (
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
-	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
-	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
 // Additive Bots / Team backend (Argus Mobile parity: BotRules, TeamStore, BotEditor, BotThreads).
@@ -61,13 +59,33 @@ type Bot struct {
 	LastAt      int64  `json:"last_at,omitempty"`
 	MsgCount    int    `json:"msg_count,omitempty"`
 	Running     bool   `json:"running,omitempty"`
+
+	// 0.25.0: real tools, scoped to the bot's job (bots_kits.go).
+	Kits       []string `json:"kits"`                  // kit ids, e.g. ["web","files","terminal"]
+	Place      string   `json:"place,omitempty"`       // "sandbox" (its own Linux computer) | "computer" (a folder here)
+	Folder     string   `json:"folder,omitempty"`      // workspace folder on this computer ("" = its own under ~/.argus)
+	Distro     string   `json:"distro,omitempty"`      // its Linux computer's distro (default alpine)
+	InstanceID string   `json:"instance_id,omitempty"` // its Linux computer, once made
+	WorkPlace  string   `json:"work_place,omitempty"`  // resolved: sandbox | computer (read-only, for the UI)
+	Tools      []string `json:"tools,omitempty"`       // resolved tool names (read-only, for the UI)
+	Needs      string   `json:"needs,omitempty"`       // a pending approval or question line (read-only)
+	Try        []string `json:"try,omitempty"`         // first tasks to try (starters; read-only)
+
+	// 0.25.1: tasks it does on a schedule (bots_life.go).
+	Routines []BotRoutine `json:"routines,omitempty"`
 }
 
 type BotMsg struct {
-	Role    string `json:"role"` // "user" | "assistant"
-	Content string `json:"content"`
-	At      int64  `json:"at"`
-	Route   string `json:"route,omitempty"`
+	Role     string    `json:"role"` // "user" | "assistant"
+	Content  string    `json:"content"`
+	At       int64     `json:"at"`
+	Route    string    `json:"route,omitempty"`
+	From     string    `json:"from,omitempty"`      // user messages: "user" | "lead" (a task from Argus)
+	Steps    []BotStep `json:"steps,omitempty"`     // assistant messages: the tools it used
+	Seconds  float64   `json:"seconds,omitempty"`   // assistant messages: how long it worked
+	Queued   bool      `json:"queued,omitempty"`    // user messages waiting for the run in progress
+	FromName string    `json:"from_name,omitempty"` // a task from another bot: its name
+	Files    []string  `json:"files,omitempty"`     // 0.25.1: files you handed over with it (names in its inbox)
 }
 
 type BotsStoreFile struct {
@@ -87,18 +105,22 @@ type BotDetail struct {
 }
 
 type BotSaveReq struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Label        string `json:"label"`
-	Email        string `json:"email"`
-	Portfolio    string `json:"portfolio"`
-	Instructions string `json:"instructions"`
-	Face         *int   `json:"face,omitempty"`
-	Color        string `json:"color"`
-	ReportsTo    string `json:"reports_to"`
-	Effort       string `json:"effort"`
-	Mode         string `json:"mode"`
-	Pinned       bool   `json:"pinned"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Label        string   `json:"label"`
+	Email        string   `json:"email"`
+	Portfolio    string   `json:"portfolio"`
+	Instructions string   `json:"instructions"`
+	Face         *int     `json:"face,omitempty"`
+	Color        string   `json:"color"`
+	ReportsTo    string   `json:"reports_to"`
+	Effort       string   `json:"effort"`
+	Mode         string   `json:"mode"`
+	Pinned       bool     `json:"pinned"`
+	Kits         []string `json:"kits"`
+	Place        string   `json:"place"`
+	Folder       string   `json:"folder"`
+	Distro       string   `json:"distro"`
 }
 
 type BotResult struct {
@@ -154,6 +176,11 @@ func loadBotsStore() BotsStoreFile {
 			mgr = &m
 		} else {
 			others = append(others, st.Bots[i])
+		}
+	}
+	for i := range others {
+		if others[i].Kits == nil {
+			others[i].Kits = botDefaultKits(others[i].Label, others[i].Portfolio)
 		}
 	}
 	st.Bots = append([]Bot{managerBot(now, mgr)}, others...)
@@ -306,6 +333,7 @@ func (a *App) BotsList() BotsState {
 		if b.ID == botManagerID {
 			continue
 		}
+		botResolve(b)
 		msgs := loadBotThread(b.ID)
 		b.MsgCount = len(msgs)
 		if len(msgs) > 0 {
@@ -333,6 +361,9 @@ func (a *App) BotGet(id string) BotDetail {
 	for _, b := range st.Bots {
 		if b.ID == id {
 			b.Running = botIsRunning(id)
+			if id != botManagerID {
+				botResolve(&b)
+			}
 			msgs := loadBotThread(id)
 			b.MsgCount = len(msgs)
 			if len(msgs) > 0 {
@@ -397,6 +428,19 @@ func (a *App) BotSave(req BotSaveReq) BotResult {
 	if req.ID != "" && botLoops(req.ID, reportsTo, st.Bots) {
 		return BotResult{OK: false, Error: "That reporting line would create a loop."}
 	}
+	kits := botCleanKits(req.Kits)
+	if req.Kits == nil {
+		kits = botDefaultKits(req.Label, req.Portfolio)
+	}
+	place := strings.ToLower(strings.TrimSpace(req.Place))
+	if place != "computer" && place != "sandbox" {
+		place = ""
+	}
+	distro := strings.ToLower(strings.TrimSpace(req.Distro))
+	if termFindDistroSpec(distro) == nil {
+		distro = ""
+	}
+	folder := strings.TrimSpace(req.Folder)
 	var face *int
 	if req.Face != nil {
 		v := ((*req.Face % 6) + 6) % 6
@@ -440,6 +484,10 @@ func (a *App) BotSave(req BotSaveReq) BotResult {
 			Enabled:   true,
 			CreatedAt: now,
 			UpdatedAt: now,
+			Kits:      kits,
+			Place:     place,
+			Folder:    folder,
+			Distro:    distro,
 		}
 		st.Bots = append(st.Bots, saved)
 	} else {
@@ -457,6 +505,13 @@ func (a *App) BotSave(req BotSaveReq) BotResult {
 				st.Bots[i].Mode = mode
 				st.Bots[i].Pinned = req.Pinned
 				st.Bots[i].UpdatedAt = now
+				st.Bots[i].Kits = kits
+				st.Bots[i].Place = place
+				st.Bots[i].Folder = folder
+				if distro != "" && distro != st.Bots[i].Distro && st.Bots[i].InstanceID != "" {
+					st.Bots[i].InstanceID = "" // a new distro means a new computer next time
+				}
+				st.Bots[i].Distro = distro
 				saved = st.Bots[i]
 				found = true
 				break
@@ -478,6 +533,12 @@ func (a *App) BotSave(req BotSaveReq) BotResult {
 
 // BotDelete removes a bot (refusing Manager) and re-parents any direct reports to Manager.
 func (a *App) BotDelete(id string) BotResult {
+	return a.BotDeleteKeep(id, false)
+}
+
+// BotDeleteKeep removes a bot. Its own Linux computer goes with it, unless keepComputer: then the
+// computer stays as an ordinary instance of yours ("Vega's computer"), with what the bot left in it.
+func (a *App) BotDeleteKeep(id string, keepComputer bool) BotResult {
 	botMu.Lock()
 	if id == botManagerID {
 		botMu.Unlock()
@@ -508,6 +569,15 @@ func (a *App) BotDelete(id string) BotResult {
 	_ = saveBotsStore(st)
 	_ = os.RemoveAll(botDir(id))
 	botMu.Unlock()
+	// 0.25.0: its own Linux computer goes with it.
+	for _, in := range a.termOwnedBy(id) {
+		if keepComputer {
+			a.botReleaseComputer(in)
+			continue
+		}
+		a.botForgetComputer(in)
+		_ = a.TermInstanceDelete(in)
+	}
 	return BotResult{OK: true}
 }
 
@@ -519,26 +589,27 @@ func (a *App) BotAddDemoTeam() BotsState {
 	type spec struct {
 		id, name, label, email, portfolio, color, reports, soul string
 		face                                                    *int
+		kits                                                    []string
 	}
 	demos := []spec{
 		{
 			id: "nova", name: "Nova", label: "Research lead", email: "nova@argus.ai",
-			portfolio: "Market intel, competitor tracking, Q4 strategy deck", color: "#22C55E", reports: botManagerID,
+			portfolio: "Market intel, competitor tracking, Q4 strategy deck", color: "#22C55E", reports: botManagerID, kits: []string{"web", "files", "desktop"},
 			soul: "You are Nova, the team's Research lead. You uncover crisp market intelligence, track competitors, and synthesize findings into executive-ready briefs.",
 		},
 		{
 			id: "atlas", name: "Atlas", label: "Sales ops", email: "atlas@argus.ai",
-			portfolio: "Enterprise pipeline, key accounts, deal follow-ups", color: "#F59E0B", reports: "nova",
+			portfolio: "Enterprise pipeline, key accounts, deal follow-ups", color: "#F59E0B", reports: "nova", kits: []string{"web", "files", "memory"},
 			soul: "You are Atlas, owning Sales ops. You keep the enterprise pipeline clean, prep account briefs, and draft crisp customer follow-ups.",
 		},
 		{
 			id: "echo", name: "Echo", label: "Support", email: "echo@argus.ai",
-			portfolio: "Tier-1 inbox, customer onboarding flows, FAQ drafting", color: "#EF4444", reports: "nova",
+			portfolio: "Tier-1 inbox, customer onboarding flows, FAQ drafting", color: "#EF4444", reports: "nova", kits: []string{"web", "memory"},
 			soul: "You are Echo, the Support bot. You triage customer questions calmly, spot recurring friction, and write clear, empathetic answers.",
 		},
 		{
 			id: "vega", name: "Vega", label: "Engineering", email: "vega@argus.ai",
-			portfolio: "Gateway reliability, model routing, release health", color: "#06B6D4", reports: botManagerID, face: intPtr(1),
+			portfolio: "Gateway reliability, model routing, release health", color: "#06B6D4", reports: botManagerID, face: intPtr(1), kits: []string{"web", "files", "terminal", "desktop"},
 			soul: "You are Vega, the Engineering bot. You diagnose reliability issues, review code and architecture carefully, and prefer minimal, verified fixes.",
 		},
 	}
@@ -561,7 +632,7 @@ func (a *App) BotAddDemoTeam() BotsState {
 			ID: d.id, Kind: "custom", Name: d.name, Label: d.label, Email: d.email,
 			Portfolio: d.portfolio, Face: d.face, Color: d.color, ReportsTo: rep,
 			Effort: "medium", Mode: "teammate", Pinned: i == 0, Enabled: true,
-			CreatedAt: now + int64(i), UpdatedAt: now + int64(i),
+			CreatedAt: now + int64(i), UpdatedAt: now + int64(i), Kits: d.kits,
 		}
 		if d.id == "nova" {
 			novaID = b.ID
@@ -572,163 +643,4 @@ func (a *App) BotAddDemoTeam() BotsState {
 	_ = saveBotsStore(st)
 	botMu.Unlock()
 	return a.BotsList()
-}
-
-// BotFresh clears a bot's conversation thread while preserving its SOUL and settings.
-func (a *App) BotFresh(id string) string {
-	botMu.Lock()
-	if cancel, ok := botRuns[id]; ok {
-		cancel()
-		delete(botRuns, id)
-	}
-	botMu.Unlock()
-	_ = saveBotThread(id, []BotMsg{})
-	return "ok"
-}
-
-// BotStop cancels a bot's active turn if one is running.
-func (a *App) BotStop(id string) {
-	botMu.Lock()
-	if cancel, ok := botRuns[id]; ok {
-		cancel()
-		delete(botRuns, id)
-	}
-	botMu.Unlock()
-}
-
-func buildBotSystemPrompt(b Bot, soul string, team []Bot) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "You are %s", b.Name)
-	if b.Label != "" {
-		fmt.Fprintf(&sb, ", the user's %s bot", b.Label)
-	}
-	sb.WriteString(" inside Argus Desktop.\n")
-	if b.Portfolio != "" {
-		fmt.Fprintf(&sb, "Portfolio & ownership: %s\n", b.Portfolio)
-	}
-	if b.Mode == "teammate" {
-		sb.WriteString("Collaboration mode: Teammate — take work cleanly, coordinate with the rest of the bot team, and give crisp updates.\n")
-	} else {
-		sb.WriteString("Collaboration mode: Personal — focus directly on the user's request with concise, helpful answers.\n")
-	}
-	if b.ReportsTo != "" {
-		for _, other := range team {
-			if other.ID == b.ReportsTo {
-				fmt.Fprintf(&sb, "Reporting line: you report to %s (%s).\n", other.Name, other.Label)
-				break
-			}
-		}
-	}
-	if soul != "" {
-		sb.WriteString("\nInstructions (SOUL):\n")
-		sb.WriteString(soul)
-		sb.WriteString("\n")
-	}
-	switch b.Effort {
-	case "low":
-		sb.WriteString("\nStyle: Keep responses brief and direct.")
-	case "high", "xhigh":
-		sb.WriteString("\nStyle: Think thoroughly, double-check details, and provide structured, complete answers.")
-	}
-	return sb.String()
-}
-
-// BotSend posts a user message into a bot's thread and streams the bot's reply in the background.
-func (a *App) BotSend(id, text string) string {
-	text = strings.TrimSpace(text)
-	if text == "" || id == "" || id == botManagerID {
-		return "invalid"
-	}
-	st := loadBotsStore()
-	var bot *Bot
-	for i := range st.Bots {
-		if st.Bots[i].ID == id {
-			b := st.Bots[i]
-			bot = &b
-			break
-		}
-	}
-	if bot == nil {
-		return "not_found"
-	}
-
-	// Cancel any in-flight turn on this bot before starting a fresh one.
-	a.BotStop(id)
-
-	now := time.Now().UnixMilli()
-	hist := loadBotThread(id)
-	hist = append(hist, BotMsg{Role: "user", Content: text, At: now})
-	_ = saveBotThread(id, hist)
-
-	baseCtx := a.ctx
-	if baseCtx == nil {
-		baseCtx = context.Background()
-	}
-	ctx, cancel := context.WithCancel(cloudai.WithTurn(baseCtx, cloudai.NewTurn()))
-	botMu.Lock()
-	botRuns[id] = cancel
-	botMu.Unlock()
-
-	sys := buildBotSystemPrompt(*bot, loadBotSoul(id), st.Bots)
-	msgs := make([]llm.Message, 0, len(hist)+1)
-	msgs = append(msgs, llm.Message{Role: "system", Content: sys})
-	// Keep the most recent 24 messages so context stays crisp and fast.
-	start := 0
-	if len(hist) > 24 {
-		start = len(hist) - 24
-	}
-	for _, m := range hist[start:] {
-		msgs = append(msgs, llm.Message{Role: m.Role, Content: m.Content})
-	}
-
-	a.botEmit("bot_start", map[string]any{"id": id})
-
-	go func() {
-		defer func() {
-			botMu.Lock()
-			if cur, ok := botRuns[id]; ok {
-				cur()
-				delete(botRuns, id)
-			}
-			botMu.Unlock()
-		}()
-
-		var partial strings.Builder
-		res, err := completeTurn(ctx, a.cfg, msgs, nil, llm.Opts{
-			OnText: func(chunk string) {
-				partial.WriteString(chunk)
-				a.botEmit("bot_delta", map[string]any{"id": id, "chunk": chunk})
-			},
-			PlainFallback: true,
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				kept := strings.TrimSpace(partial.String())
-				if kept != "" {
-					cur := loadBotThread(id)
-					cur = append(cur, BotMsg{Role: "assistant", Content: kept, At: time.Now().UnixMilli()})
-					_ = saveBotThread(id, cur)
-				}
-				a.botEmit("bot_done", map[string]any{"id": id, "stopped": true, "text": kept})
-				return
-			}
-			a.botEmit("bot_error", map[string]any{"id": id, "error": err.Error()})
-			return
-		}
-		reply := strings.TrimSpace(partial.String())
-		if reply == "" && res != nil {
-			reply = strings.TrimSpace(res.Text)
-		}
-		route := ""
-		if res != nil {
-			route = res.Route
-		}
-		if reply != "" {
-			cur := loadBotThread(id)
-			cur = append(cur, BotMsg{Role: "assistant", Content: reply, At: time.Now().UnixMilli(), Route: route})
-			_ = saveBotThread(id, cur)
-		}
-		a.botEmit("bot_done", map[string]any{"id": id, "text": reply, "route": route})
-	}()
-	return "ok"
 }

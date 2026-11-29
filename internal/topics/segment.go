@@ -304,6 +304,13 @@ func (s *State) Decide(text string, judge Judge) Decision {
 	if newCue.MatchString(text) {
 		return Decision{Kind: NewTopic, Why: "cue", Title: Title(text)}
 	}
+	// 0.24.6: a short message that points back ("Search the web for it", "compare them", "do that") is about what
+	// we were just on, even when one of its words happens to match another topic better. Live 29 Nov 2026: the
+	// follow-up chip "Search the web for it" (after a model comparison) went to an older "Research bot" topic on
+	// "search"/"web", and the reply searched for the wrong thing.
+	if active != nil && anaphoric(text) && len(lowerWords(text)) <= 8 {
+		return Decision{Topic: active.ID, Kind: Same, Why: "followup"}
+	}
 	if len(terms) == 0 {
 		// "make it pop", "why?": a follow-up of whatever we were on.
 		if active == nil {

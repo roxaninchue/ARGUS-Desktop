@@ -62,11 +62,23 @@
     return { x: r.right - host.left + GAP, y: r.top - host.top + r.height / 2, card: false,
       line: { right: r.right - host.left, top: r.top - host.top, bottom: r.bottom - host.top } };
   }
+  // The label mark the drop rests in. 0.24.5: null when it isn't on screen (the reply's Argus label is hidden in the
+  // current look): gliding "home" then flew the drop to a made-up spot in the corner, or left it over the text.
   function homeOf(s) {
     const mk = s.turn.el.querySelector(".who .mk");
-    if (!mk) return { x: 7, y: 9 };
+    if (!mk || !mk.getClientRects().length) return null;
     const host = s.turn.el.getBoundingClientRect(), r = mk.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
     return { x: r.left - host.left + r.width / 2, y: r.top - host.top + r.height / 2 };
+  }
+  // 0.24.5: the drop never waits where the text used to be. When the words it rode are frozen above a step, an
+  // approval card or a new part of the reply (inline steps), its old spot is now over other content: it fades out
+  // there and comes back at the end of the next words.
+  function park(s) {
+    if (!s) return;
+    s.pos = null; s.target = null; s.line = null; s.fall = null; s.squash = null;
+    s.vel = { x: 0, y: 0 }; s.stretch = 1; s.splash = 1;
+    kick();
   }
   const whoEmblem = el => el && el.querySelector(".who .mk argus-emblem");
 
@@ -115,10 +127,12 @@
       const em = whoEmblem(s.turn.el);   // the label mark can attach after the first delta
       if (em && (!em.hasAttribute("halo-only") || em.hasAttribute("dim"))) restNewest(s.turn.el, true);
       const a = aim(s);
+      if (!a && (s.pos || s.target)) { s.pos = null; s.target = null; s.line = null; s.fall = null; }
       if (a) {
         if (!s.pos) {
-          const h = homeOf(s);
-          s.pos = mo ? { x: h.x, y: h.y } : { x: a.x, y: a.y };
+          const h = s.fresh ? null : homeOf(s);
+          s.pos = mo && h ? { x: h.x, y: h.y } : { x: a.x, y: a.y };
+          s.fresh = false;
         }
         const prev = s.target;
         s.target = a; s.line = a.line;
@@ -156,7 +170,11 @@
       if (s.splash < 1) s.splash = Math.min(1, s.splash + dt / .56);
     }
     // homing: glide to the halo, then hand over to the resting pair
-    if (s.homing) {
+    if (s.homing && !s.homing.to) {
+      // no label on screen to go home to: fade where it is
+      s.alpha = Math.max(0, 1 - (now - s.homing.t0) / 260);
+      if (s.alpha <= 0) { s.pos = null; restNewest(s.turn.el, false); }
+    } else if (s.homing) {
       const p = mo ? Math.min(1, (now - s.homing.t0) / s.homing.ms) : 1;
       const e = easeStd(p);
       if (s.pos && mo) s.pos = { x: s.homing.from.x + (s.homing.to.x - s.homing.from.x) * e, y: s.homing.from.y + (s.homing.to.y - s.homing.from.y) * e };
@@ -280,9 +298,14 @@
   on("delta", () => {
     if (typeof current === "undefined" || !current || !current.el) return;
     const s = start(current);
+    if (s.homing || !s.live) s.fresh = true;
     s.live = true; s.homing = null; s.alpha = 1;
     kick();
   });
+  // A step, an approval or a frozen part of the reply: the words the drop rode move, so it parks and comes back
+  // at the end of the next words (instead of hanging over a step or the middle of a line).
+  const parkLive = () => { if (S && S.live) { park(S); S.fresh = true; } };
+  on("tool", parkLive); on("confirm", parkLive); on("tool_done", parkLive);
   function end() {
     const s = S; if (!s || !s.live) return;
     s.live = false;
@@ -290,11 +313,11 @@
     const to = homeOf(s);
     s.fall = null; s.squash = null;
     s.homing = { from: s.pos ? { ...s.pos } : to, to, t0: performance.now(), ms: 700 };
+    if (!s.pos) s.homing = null;
     if (!s.pos) restNewest(s.turn.el, false);
     kick();
   }
   on("done", end); on("error", end); on("stopped", end);
-  // A tool call mid-reply: the text pauses, the drop stays where it is (the work card shows progress).
   window.addEventListener("resize", kick);
   window.addEventListener("argusmotion", kick);
   document.addEventListener("visibilitychange", kick);

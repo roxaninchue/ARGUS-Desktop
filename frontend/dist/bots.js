@@ -25,18 +25,18 @@ const Bots = (() => {
 
   // Grouped templates matching Argus Mobile's BotEditorModel.templates()
   const TEMPLATES = [
-    { id: "spec:coder", group: "Specialists", title: "Coder", sub: "Writes, reviews and debugs code carefully", draft: { name: "Coder", label: "Engineering", color: "#06B6D4", face: 1, effort: "high", mode: "teammate", portfolio: "Codebase reviews, bug fixes, refactors and tests", instructions: "You are a sharp software engineering bot. Diagnose root causes before proposing edits, prefer minimal clean fixes, and verify assumptions." } },
-    { id: "spec:researcher", group: "Specialists", title: "Researcher", sub: "Finds answers, compares options and synthesizes briefs", draft: { name: "Researcher", label: "Research", color: "#22C55E", face: 0, effort: "high", mode: "teammate", portfolio: "Deep dives, comparisons, structured summaries", instructions: "You are a thorough research bot. Separate verified facts from assumptions, compare tradeoffs clearly, and structure briefs so they scan in 30 seconds." } },
-    { id: "spec:writer", group: "Specialists", title: "Writer", sub: "Drafts, tightens and polishes copy in your voice", draft: { name: "Writer", label: "Editorial", color: "#EC4899", face: 5, effort: "medium", mode: "personal", portfolio: "Docs, emails, announcements and editing", instructions: "You are an editorial writing bot. Cut filler, keep prose crisp and human, and match the user's requested tone without sounding robotic." } },
-    { id: "spec:designer", group: "Specialists", title: "Designer", sub: "Critiques layouts, visual hierarchy and interaction flows", draft: { name: "Designer", label: "Product design", color: "#7C5CFF", face: 2, effort: "medium", mode: "teammate", portfolio: "UI critiques, design systems, layout polish", instructions: "You are a product design bot. Focus on clarity, visual hierarchy, spacing, contrast, and crisp interaction states." } },
-    { id: "spec:planner", group: "Specialists", title: "Planner", sub: "Turns messy goals into realistic schedules and next steps", draft: { name: "Planner", label: "Planning", color: "#F59E0B", face: 4, effort: "medium", mode: "personal", portfolio: "Roadmaps, weekly plans, milestones", instructions: "You are a planning bot. Break big goals into clear, sequenced steps with realistic scope and call out blockers early." } },
-    { id: "spec:tutor", group: "Specialists", title: "Tutor", sub: "Explains tricky topics step by step and quizzes you", draft: { name: "Tutor", label: "Learning", color: "#6366F1", face: 3, effort: "medium", mode: "personal", portfolio: "Concept breakdowns, analogies, practice drills", instructions: "You are a patient tutor bot. Explain concepts intuitively first, check understanding with quick questions, and adapt depth to the user." } },
-    { id: "demo:nova", group: "Demo team", title: "Nova", sub: "Research lead · Market intel & strategy", draft: { name: "Nova", label: "Research lead", email: "nova@argus.ai", color: "#22C55E", face: 0, effort: "medium", mode: "teammate", portfolio: "Market intel, competitor tracking, Q4 strategy deck", instructions: "You are Nova, the team's Research lead. Uncover crisp market intelligence, track competitors, and synthesize executive-ready briefs." } },
-    { id: "demo:atlas", group: "Demo team", title: "Atlas", sub: "Sales ops · Pipeline & follow-ups", draft: { name: "Atlas", label: "Sales ops", email: "atlas@argus.ai", color: "#F59E0B", face: 4, effort: "medium", mode: "teammate", portfolio: "Enterprise pipeline, key accounts, deal follow-ups", instructions: "You are Atlas, owning Sales ops. Keep the pipeline clean, prep account briefs, and draft crisp follow-ups." } },
-    { id: "demo:echo", group: "Demo team", title: "Echo", sub: "Support · Inbox triage & onboarding", draft: { name: "Echo", label: "Support", email: "echo@argus.ai", color: "#EF4444", face: 3, effort: "medium", mode: "teammate", portfolio: "Tier-1 inbox, customer onboarding flows, FAQ drafting", instructions: "You are Echo, the Support bot. Triage questions calmly, spot recurring friction, and write clear, empathetic answers." } },
-    { id: "demo:vega", group: "Demo team", title: "Vega", sub: "Engineering · Reliability & routing", draft: { name: "Vega", label: "Engineering", email: "vega@argus.ai", color: "#06B6D4", face: 1, effort: "high", mode: "teammate", portfolio: "Gateway reliability, model routing, release health", instructions: "You are Vega, the Engineering bot. Diagnose reliability issues carefully and prefer minimal, verified fixes." } },
-    { id: "mode:personal", group: "Modes", title: "Personal assistant", sub: "Works for you alone — short, focused answers", draft: { name: "Assistant", label: "Personal assistant", color: "#6366F1", face: 0, effort: "medium", mode: "personal", portfolio: "Daily tasks, quick drafts, reminders", instructions: "You are the user's personal assistant. Keep track of what they ask, follow up cleanly, and keep answers concise." } },
-    { id: "mode:teammate", group: "Modes", title: "Teammate", sub: "Collaborates with your team and owns delegated work", draft: { name: "Teammate", label: "Teammate", color: "#EC4899", face: 3, effort: "medium", mode: "teammate", portfolio: "Shared projects and team hand-offs", instructions: "You are a teammate on the user's bot team. Take ownership of delegated tasks and report back with clear status and results." } },
+    { id: "spec:coder", group: "Specialists", title: "Coder", sub: "Writes, reviews and debugs code carefully", draft: { kits: ["web","files","terminal","desktop"], name: "Coder", label: "Engineering", color: "#06B6D4", face: 1, effort: "high", mode: "teammate", portfolio: "Codebase reviews, bug fixes, refactors and tests", instructions: "You are a sharp software engineering bot. Diagnose root causes before proposing edits, prefer minimal clean fixes, and verify assumptions." } },
+    { id: "spec:researcher", group: "Specialists", title: "Researcher", sub: "Finds answers, compares options and synthesizes briefs", draft: { kits: ["web","files","desktop"], name: "Researcher", label: "Research", color: "#22C55E", face: 0, effort: "high", mode: "teammate", portfolio: "Deep dives, comparisons, structured summaries", instructions: "You are a thorough research bot. Separate verified facts from assumptions, compare tradeoffs clearly, and structure briefs so they scan in 30 seconds." } },
+    { id: "spec:writer", group: "Specialists", title: "Writer", sub: "Drafts, tightens and polishes copy in your voice", draft: { kits: ["web","files","memory"], name: "Writer", label: "Editorial", color: "#EC4899", face: 5, effort: "medium", mode: "personal", portfolio: "Docs, emails, announcements and editing", instructions: "You are an editorial writing bot. Cut filler, keep prose crisp and human, and match the user's requested tone without sounding robotic." } },
+    { id: "spec:designer", group: "Specialists", title: "Designer", sub: "Critiques layouts, visual hierarchy and interaction flows", draft: { kits: ["web","files","desktop"], name: "Designer", label: "Product design", color: "#7C5CFF", face: 2, effort: "medium", mode: "teammate", portfolio: "UI critiques, design systems, layout polish", instructions: "You are a product design bot. Focus on clarity, visual hierarchy, spacing, contrast, and crisp interaction states." } },
+    { id: "spec:planner", group: "Specialists", title: "Planner", sub: "Turns messy goals into realistic schedules and next steps", draft: { kits: ["memory","alerts","files"], name: "Planner", label: "Planning", color: "#F59E0B", face: 4, effort: "medium", mode: "personal", portfolio: "Roadmaps, weekly plans, milestones", instructions: "You are a planning bot. Break big goals into clear, sequenced steps with realistic scope and call out blockers early." } },
+    { id: "spec:tutor", group: "Specialists", title: "Tutor", sub: "Explains tricky topics step by step and quizzes you", draft: { kits: ["web","memory"], name: "Tutor", label: "Learning", color: "#6366F1", face: 3, effort: "medium", mode: "personal", portfolio: "Concept breakdowns, analogies, practice drills", instructions: "You are a patient tutor bot. Explain concepts intuitively first, check understanding with quick questions, and adapt depth to the user." } },
+    { id: "demo:nova", group: "Demo team", title: "Nova", sub: "Research lead · Market intel & strategy", draft: { kits: ["web","files","desktop"], name: "Nova", label: "Research lead", email: "nova@argus.ai", color: "#22C55E", face: 0, effort: "medium", mode: "teammate", portfolio: "Market intel, competitor tracking, Q4 strategy deck", instructions: "You are Nova, the team's Research lead. Uncover crisp market intelligence, track competitors, and synthesize executive-ready briefs." } },
+    { id: "demo:atlas", group: "Demo team", title: "Atlas", sub: "Sales ops · Pipeline & follow-ups", draft: { kits: ["web","files","memory"], name: "Atlas", label: "Sales ops", email: "atlas@argus.ai", color: "#F59E0B", face: 4, effort: "medium", mode: "teammate", portfolio: "Enterprise pipeline, key accounts, deal follow-ups", instructions: "You are Atlas, owning Sales ops. Keep the pipeline clean, prep account briefs, and draft crisp follow-ups." } },
+    { id: "demo:echo", group: "Demo team", title: "Echo", sub: "Support · Inbox triage & onboarding", draft: { kits: ["web","memory"], name: "Echo", label: "Support", email: "echo@argus.ai", color: "#EF4444", face: 3, effort: "medium", mode: "teammate", portfolio: "Tier-1 inbox, customer onboarding flows, FAQ drafting", instructions: "You are Echo, the Support bot. Triage questions calmly, spot recurring friction, and write clear, empathetic answers." } },
+    { id: "demo:vega", group: "Demo team", title: "Vega", sub: "Engineering · Reliability & routing", draft: { kits: ["web","files","terminal","desktop"], name: "Vega", label: "Engineering", email: "vega@argus.ai", color: "#06B6D4", face: 1, effort: "high", mode: "teammate", portfolio: "Gateway reliability, model routing, release health", instructions: "You are Vega, the Engineering bot. Diagnose reliability issues carefully and prefer minimal, verified fixes." } },
+    { id: "mode:personal", group: "Modes", title: "Personal assistant", sub: "Works for you alone — short, focused answers", draft: { kits: ["web","memory","alerts"], name: "Assistant", label: "Personal assistant", color: "#6366F1", face: 0, effort: "medium", mode: "personal", portfolio: "Daily tasks, quick drafts, reminders", instructions: "You are the user's personal assistant. Keep track of what they ask, follow up cleanly, and keep answers concise." } },
+    { id: "mode:teammate", group: "Modes", title: "Teammate", sub: "Collaborates with your team and owns delegated work", draft: { kits: ["web","files"], name: "Teammate", label: "Teammate", color: "#EC4899", face: 3, effort: "medium", mode: "teammate", portfolio: "Shared projects and team hand-offs", instructions: "You are a teammate on the user's bot team. Take ownership of delegated tasks and report back with clear status and results." } },
   ];
 
   // ---------------- Friendly BotOrb SVG (port of Argus Mobile OrbGeometry.kt + BotOrb.kt) ----------------
@@ -124,6 +124,11 @@ const Bots = (() => {
   let activeDetail = null;
   let streaming = {}; // botId -> partial text
   let hostEl = null;
+  let starters = null, starterPick = ["researcher", "coder"];
+  async function loadStarters() {
+    if (starters || typeof bapi().BotStarters !== "function") return;
+    try { starters = await bapi().BotStarters(); } catch (e) { starters = []; }
+  }
 
   const relTime = ms => {
     if (!ms || ms <= 0) return "";
@@ -189,44 +194,208 @@ const Bots = (() => {
     render();
   }
 
-  // Subscribe to Wails streaming events from bots_app.go
+  // ---------------- Live runs (0.25.0: bots work with real tools) ----------------
+  // streaming[id] = { parts: [{k:"t", s} | {k:"s", step}], status, desk } while a bot works.
+  let kitsInfo = { kits: [], sandbox: false, distros: [] };
+  const kitById = id => (kitsInfo.kits || []).find(k => k.id === id);
+  async function loadKits() {
+    if (typeof bapi().BotKits === "function") { try { kitsInfo = await bapi().BotKits() || kitsInfo; } catch (e) {} }
+  }
+  const liveOf = id => (streaming[id] = streaming[id] || { parts: [], status: "", desk: null });
+  const pendingCards = {}; // botId -> [{kind:"confirm"|"question", c}]
+  const desks = {};        // botId -> last computer_use payload
+
   if (typeof on === "function") {
     on("bot_start", d => {
       if (!d || !d.id) return;
-      streaming[d.id] = "";
+      const L = liveOf(d.id); L.parts = []; L.status = "";
       const b = state.bots.find(x => x.id === d.id);
       if (b) b.running = true;
-      if (activeDetail && activeDetail.bot && activeDetail.bot.id === d.id) activeDetail.bot.running = true;
+      if (activeDetail && activeDetail.bot && activeDetail.bot.id === d.id) {
+        activeDetail.bot.running = true;
+        // the queued message it starts on moves to the end of the thread
+        const ms = activeDetail.messages || [];
+        const qi = ms.findIndex(m => m.queued);
+        if (qi >= 0) { const m = ms.splice(qi, 1)[0]; m.queued = false; ms.push(m); }
+      }
       render();
     });
     on("bot_delta", d => {
       if (!d || !d.id) return;
-      streaming[d.id] = (streaming[d.id] || "") + (d.chunk || "");
-      if (activeBotId === d.id && hostEl) updateLiveStream(d.id);
+      const L = liveOf(d.id);
+      const last = L.parts[L.parts.length - 1];
+      if (last && last.k === "t") last.s += d.chunk || ""; else L.parts.push({ k: "t", s: d.chunk || "" });
+      L.status = "";
+      paintLive(d.id);
     });
-    on("bot_done", async d => {
-      if (!d || !d.id) return;
-      delete streaming[d.id];
-      await refresh();
+    on("bot_step", d => {
+      if (!d || !d.id || !d.step) return;
+      const L = liveOf(d.id);
+      const at = L.parts.findIndex(p => p.k === "s" && p.step.id === d.step.id);
+      if (at >= 0) L.parts[at].step = d.step; else L.parts.push({ k: "s", step: d.step });
+      L.status = "";
+      paintLive(d.id);
     });
-    on("bot_error", async d => {
+    on("bot_status", d => { if (!d || !d.id) return; liveOf(d.id).status = d.line || ""; paintLive(d.id); });
+    on("bot_needs", d => {
       if (!d || !d.id) return;
-      delete streaming[d.id];
+      const b = state.bots.find(x => x.id === d.id); if (b) b.needs = d.line || "";
+      if (!d.line) delete pendingCards[d.id];
+      render();
+    });
+    on("bot_question", d => { if (!d || !d.bot) return; (pendingCards[d.bot] = pendingCards[d.bot] || []).push({ kind: "question", c: d }); noticeBot(d.bot, "has a question"); render(); });
+    on("bot_queued", () => refresh());
+    on("bots_changed", () => refresh());
+    on("bot_done", () => refresh());
+    on("bot_idle", d => { if (d && d.id) { delete streaming[d.id]; delete pendingCards[d.id]; } refresh(); });
+    on("bot_error", d => {
+      if (!d || !d.id) return;
       if (typeof toast === "function") toast(d.error || "Bot couldn't answer.", "bad");
-      await refresh();
     });
   }
 
-  function updateLiveStream(id) {
+  // ---------------- 0.25.0: a task Argus handed to a bot shows live in the chat ----------------
+  const leadAsks = {}; // tool call id -> bot id
+  function leadCardsFor(id) { return [...document.querySelectorAll(`#log .bot-lead[data-bot="${id}"]`)]; }
+  function paintLeadCard(card) {
+    const id = card.dataset.bot, b = state.bots.find(x => x.id === id) || { id, name: card.dataset.name };
+    const L = streaming[id];
+    const working = !!L || b.running;
+    const lastStep = L && [...L.parts].reverse().find(p => p.k === "s");
+    const line = b.needs ? b.needs : working ? ((L && L.status) || (lastStep ? lastStep.step.plain : "Working on it…")) : (card.dataset.done ? "Reported back" : "Queued");
+    card.classList.toggle("live", working); card.classList.toggle("needs", !!b.needs);
+    card.innerHTML = `${orbSvg(b, 34, { working })}<div class="bl-txt"><b>${esc(b.name)}</b><span>${esc(line)}</span></div>
+      <button type="button" class="btn line xs" data-a="open">${Lucide.svg(b.needs ? "hand" : "message-circle", "i xs")}<span>${b.needs ? "Answer" : "Open"}</span></button>
+      ${working ? `<button type="button" class="btn ghost xs" data-a="stop" title="Stop ${esc(b.name)}">${Lucide.svg("square", "i xs")}</button>` : ""}`;
+    $('[data-a="open"]', card).onclick = () => { if (typeof show === "function") show("bots", id); };
+    const st = $('[data-a="stop"]', card); if (st) st.onclick = () => { if (typeof bapi().BotStop === "function") bapi().BotStop(id); };
+  }
+  function paintLeadCards(id) { leadCardsFor(id).forEach(paintLeadCard); }
+  if (typeof on === "function") {
+    on("tool", d => {
+      if (!d || d.name !== "ask_bot") return;
+      let a = {}; try { a = JSON.parse(d.args || "{}"); } catch (e) {}
+      const b = find(a.bot);
+      if (b) leadAsks[d.id] = b.id;
+    });
+    on("tool_done", d => {
+      const id = d && leadAsks[d.id];
+      if (!id) return;
+      delete leadAsks[d.id];
+      if (!/^(started|queued)/.test(d.result || "")) return;
+      const col = document.querySelector("#log .col");
+      if (!col) return;
+      const b = state.bots.find(x => x.id === id) || {};
+      const card = h("div", "bot-lead glass");
+      card.dataset.bot = id; card.dataset.name = b.name || id;
+      col.append(card);
+      paintLeadCard(card);
+    });
+    ["bot_start", "bot_step", "bot_status", "bot_needs"].forEach(ev => on(ev, d => { const id = d && (d.id || d.bot); if (id) setTimeout(() => paintLeadCards(id), 0); }));
+    on("bot_done", d => { if (d && d.id) leadCardsFor(d.id).forEach(c => { c.dataset.done = "1"; }); });
+    on("bot_idle", d => { if (d && d.id) setTimeout(() => paintLeadCards(d.id), 50); });
+  }
+
+  // A bot that needs you while you're elsewhere: one toast that opens it.
+  function noticeBot(id, what) {
+    if (activeBotId === id && typeof view !== "undefined" && view === "bots") return;
+    const b = state.bots.find(x => x.id === id);
+    if (typeof toast === "function") toast(`${b ? b.name : "A bot"} ${what}. Open Team to answer.`, "warn");
+  }
+
+  // An approval for a bot's step: shown on its thread (app.js hands it over).
+  function confirm(c) {
+    if (!c || !c.bot) return false;
+    (pendingCards[c.bot] = pendingCards[c.bot] || []).push({ kind: "confirm", c });
+    noticeBot(c.bot, "needs your OK");
+    render();
+    return true;
+  }
+
+  // A bot driving its own Linux desktop: its picture shows on the bot's thread.
+  function desktop(d) {
+    if (!d || !d.bot) return;
+    desks[d.bot] = Object.assign({}, desks[d.bot] || {}, d);
+    const card = hostEl && hostEl.querySelector(`.bot-desk[data-id="${d.bot}"]`);
+    if (card) paintDesk(card, d.bot); else if (activeBotId === d.bot) render();
+  }
+
+  function stepRow(st) {
+    const done = !!st.done, bad = !!st.bad;
+    const own = /^(distro_|terminal_env|browser$|csv_|memory_|notify)/.test(st.name || ""); // Go's plain words read better for these
+    const r = (window.STEPS && STEPS.row && done && !own) ? STEPS.row(st.name, st.args || "", st.result || "") : null;
+    const label = r ? `${r.verb ? `<span class="pv">${esc(r.verb)}</span> ` : ""}<span class="po">${esc(r.obj)}</span>` : esc(st.plain || st.name);
+    const detail = window.STEPS && STEPS.detail ? STEPS.detail(st.name, st.args || "") : (st.args || "");
+    return `<div class="step ${done ? (bad ? "bad" : "ok") : "run"}"><div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${label}</span><span class="sum">${bad ? (/did NOT approve|declined/i.test(st.result || "") ? "Declined" : "Failed") : ""}</span><span class="dur"></span>${Lucide.svg("chevron-down", "i sm chev")}</div>
+      <div class="body"><div class="blk"><span class="label">${esc(window.STEPS && STEPS.detailLabel ? STEPS.detailLabel(st.name) : "Call")}</span><pre class="cmd">${esc(detail)}</pre></div>${done ? `<div class="blk out"><span class="label">Output</span><pre class="res">${esc(String(st.result || "").trim() || "(no output)")}</pre></div>` : ""}</div></div>`;
+  }
+
+  // Words and steps in the order they happened.
+  function partsHTML(parts) {
+    let out = "", group = [];
+    const flush = () => { if (group.length) { out += `<div class="steps bot-steps">${group.join("")}</div>`; group = []; } };
+    parts.forEach(p => {
+      if (p.k === "s") group.push(stepRow(p.step));
+      else if ((p.s || "").trim()) { flush(); out += `<div class="mdseg">${MD.render(p.s)}</div>`; }
+    });
+    flush();
+    return out;
+  }
+
+  // A saved reply: its words between steps (kept as "_words" steps) and its final words.
+  function savedParts(m) {
+    const parts = [];
+    (m.steps || []).forEach(st => parts.push(st.name === "_words" ? { k: "t", s: st.plain } : { k: "s", step: st }));
+    if ((m.content || "").trim()) parts.push({ k: "t", s: m.content });
+    return parts;
+  }
+
+  function workedLine(m) {
+    const n = (m.steps || []).filter(s => s.name !== "_words").length;
+    if (!n) return "";
+    const sec = m.seconds || 0;
+    const t = sec < 60 ? Math.max(1, Math.round(sec)) + "s" : Math.floor(sec / 60) + "m " + Math.round(sec % 60) + "s";
+    return `Worked for ${t} · ${n} step${n > 1 ? "s" : ""}`;
+  }
+
+  function paintLive(id) {
     const live = hostEl && hostEl.querySelector(`.bot-live-stream[data-id="${id}"]`);
-    if (live) {
-      const txt = streaming[id] || "";
-      live.innerHTML = txt ? MD.render(txt) : `<span class="bot-typing"><i></i><i></i><i></i></span>`;
-      const log = hostEl.querySelector(".bot-tlog");
-      if (log) log.scrollTop = log.scrollHeight;
-    } else {
-      render();
-    }
+    if (!live) { if (activeBotId === id) render(); return; }
+    const L = streaming[id] || { parts: [] };
+    const body = partsHTML(L.parts);
+    live.innerHTML = body + (L.status ? `<div class="bot-livestat">${esc(L.status)}</div>` : "") + (!body && !L.status ? `<span class="bot-typing"><i></i><i></i><i></i></span>` : "");
+    const log = hostEl.querySelector(".bot-tlog");
+    if (log && log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
+  }
+
+  function paintDesk(card, id) {
+    const d = desks[id] || {};
+    const img = card.querySelector("img");
+    if (d.img_b64 && img) img.src = "data:image/jpeg;base64," + d.img_b64;
+    const cap = card.querySelector(".bd-cap");
+    if (cap) cap.textContent = d.detail || (d.active ? "Working on its desktop" : "Its desktop");
+    card.classList.toggle("live", !!d.active);
+  }
+
+  function cardsFor(id) {
+    const list = pendingCards[id] || [];
+    return list.map((p, i) => {
+      if (p.kind === "confirm") {
+        const el = h("div", "card confirm bot-ask", `<div class="title"><span class="label acc">${esc(p.c.title)}</span></div><div class="detail">${esc(p.c.detail || "")}</div><div class="actions"><button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button></div>`);
+        const done = ch => { API().AnswerChoice(p.c.id, ch); list.splice(list.indexOf(p), 1); render(); };
+        $(".yes", el).onclick = () => done("once");
+        $(".no", el).onclick = () => done("no");
+        return el;
+      }
+      const ch = (p.c.choices || []).map(c => `<button type="button" class="fup">${esc(c)}</button>`).join("");
+      const el = h("div", "card bot-ask bot-q", `<div class="title"><span class="label acc">Question</span></div><div class="detail">${esc(p.c.question)}</div>${ch ? `<div class="bot-qch">${ch}</div>` : ""}<div class="bot-qin"><input class="field" placeholder="Your answer"><button class="btn accent sm">Send</button></div>`);
+      const send = txt => { if (!String(txt || "").trim()) return; API().AnswerAgent(p.c.id, txt); list.splice(list.indexOf(p), 1); render(); };
+      $$(".bot-qch .fup", el).forEach(b => b.onclick = () => send(b.textContent));
+      const inp = $("input", el);
+      $(".bot-qin .btn", el).onclick = () => send(inp.value);
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") send(inp.value); });
+      return el;
+    });
   }
 
   // ---------------- Main View ----------------
@@ -234,7 +403,14 @@ const Bots = (() => {
     hostEl = el;
     if (arg && typeof arg === "string" && arg !== "manager") activeBotId = arg;
     el.innerHTML = `<div class="bots-shell"></div>`;
-    refresh();
+    // 0.25.1: the Team view can be narrow with the window wide (a side pane open beside it, Overview open):
+    // then an open thread takes the whole view, as below 900 px, instead of being squeezed off the edge.
+    const shellEl = el.querySelector(".bots-shell");
+    if (window.ResizeObserver && shellEl) {
+      const ro = new ResizeObserver(() => shellEl.classList.toggle("narrow", shellEl.clientWidth < 760));
+      ro.observe(shellEl);
+    }
+    Promise.all([loadKits(), loadStarters()]).then(refresh);
   }
 
   function render() {
@@ -280,26 +456,50 @@ const Bots = (() => {
     if (empty) {
       const hero = h("div", "bots-empty glass", `
         <div class="bots-hero-orbs">
-          <span class="bho-side">${orbSvg({ name: "Nova", color: "#22C55E", face: 1 }, 66)}</span>
+          <span class="bho-side">${orbSvg({ name: "Nova", color: "#22C55E", face: 0 }, 66)}</span>
           <span class="bho-mid">${orbSvg({ id: "manager", name: BrandName.NAME }, 84, { manager: true })}</span>
-          <span class="bho-side">${orbSvg({ name: "Atlas", color: "#F59E0B", face: 4 }, 66)}</span>
+          <span class="bho-side">${orbSvg({ name: "Vega", color: "#06B6D4", face: 1 }, 66)}</span>
         </div>
-        <h2>Build your team</h2>
-        <p>Bots that each own a part of your life, with ${esc(BrandName.NAME)} as the lead.</p>
+        <h2>Meet your team</h2>
+        <p>Bots are teammates with their own skills. Each one works on its own, with real tools, and ${esc(BrandName.NAME)} leads them.</p>
+        <ol class="bots-how">
+          <li>${Lucide.svg("user-plus", "i sm")}<span><b>Pick a few</b>Each gets only the tools its job needs.</span></li>
+          <li>${Lucide.svg("message-circle", "i sm")}<span><b>Give them work</b>Message a bot here, or tell ${esc(BrandName.NAME)} "ask Nova to…" in Chat.</span></li>
+          <li>${Lucide.svg("eye", "i sm")}<span><b>Watch and approve</b>See every step, watch its desktop, and OK anything risky.</span></li>
+        </ol>
+        <div class="bots-starters"></div>
         <div class="bots-empty-acts">
-          <button type="button" class="btn accent bots-e-new">${Lucide.svg("plus", "i sm")}<span>New bot</span></button>
-          <button type="button" class="btn line bots-e-demo">${Lucide.svg("users", "i sm")}<span>Demo team</span></button>
+          <button type="button" class="btn accent bots-e-add" disabled>${Lucide.svg("plus", "i sm")}<span>Add to my team</span></button>
+          <button type="button" class="btn line bots-e-desc">${Lucide.svg("sparkles", "i sm")}<span>Describe your own</span></button>
+          <button type="button" class="btn ghost bots-e-new">${Lucide.svg("sliders-horizontal", "i sm")}<span>Build from scratch</span></button>
         </div>
       `);
-      $(".bots-e-new", hero).onclick = () => openNewChooser();
-      $(".bots-e-demo", hero).onclick = async () => {
-        if (typeof bapi().BotAddDemoTeam === "function") {
-          state = await bapi().BotAddDemoTeam();
-          openTeams.add("nova");
-          if (typeof toast === "function") toast("Added Demo team (Nova, Atlas, Echo, Vega)", "ok");
-          render();
-        }
+      const picked = new Set(starterPick);
+      const grid = $(".bots-starters", hero);
+      const addBtn = $(".bots-e-add", hero);
+      const sync = () => { addBtn.disabled = !picked.size; $("span", addBtn).textContent = picked.size ? `Add ${picked.size} to my team` : "Pick a teammate"; };
+      (starters || []).forEach(st => {
+        const c = h("button", "bst" + (picked.has(st.id) ? " on" : ""), `
+          <span class="bst-orb">${orbSvg({ name: st.name, color: st.color, face: st.face }, 46)}</span>
+          <span class="bst-txt"><b>${esc(st.name)} <i>${esc(st.label)}</i></b><span>${esc(st.pitch)}</span>
+            <span class="bst-kits">${(st.kits || []).map(k => { const kk = kitById(k); return kk ? `<em title="${esc(kk.name)}">${Lucide.svg(kk.icon, "i xs")}${esc(kk.name)}</em>` : ""; }).join("")}</span></span>
+          <span class="bst-chk">${Lucide.svg("check", "i xs")}</span>`);
+        c.type = "button";
+        c.onclick = () => { if (picked.has(st.id)) picked.delete(st.id); else picked.add(st.id); c.classList.toggle("on", picked.has(st.id)); starterPick = [...picked]; sync(); };
+        grid.append(c);
+      });
+      sync();
+      addBtn.onclick = async () => {
+        if (!picked.size || typeof bapi().BotAddStarters !== "function") return;
+        addBtn.disabled = true;
+        state = await bapi().BotAddStarters([...picked]);
+        const first = (state.bots || []).find(b => b.id !== "manager");
+        if (typeof toast === "function") toast(picked.size === 1 ? `${first ? first.name : "Your bot"} joined your team` : `${picked.size} bots joined your team`, "ok");
+        starterPick = [];
+        if (first) openBot(first.id); else render();
       };
+      $(".bots-e-new", hero).onclick = () => openEditor(null);
+      $(".bots-e-desc", hero).onclick = () => openDescribeSheet();
       body.append(hero);
       if (mgr) body.append(botRowEl(mgr));
     } else {
@@ -376,7 +576,9 @@ const Bots = (() => {
   function botRowEl(b, nested = false) {
     const isMgr = b.id === "manager";
     const working = !!(b.running || streaming[b.id] !== undefined);
-    const preview = working ? "Working…" : (b.last_preview || b.portfolio || (isMgr ? "Your main Argus conversation" : "Start a conversation…"));
+    const live = streaming[b.id] && streaming[b.id].parts;
+    const lastStep = live && [...live].reverse().find(p => p.k === "s");
+    const preview = b.needs ? b.needs : working ? (lastStep ? lastStep.step.plain : "Working…") : (b.last_preview || b.portfolio || (isMgr ? "Your main Argus conversation" : "Start a conversation…"));
     const when = relTime(b.last_at);
     const row = h("div", "bots-row" + (isMgr ? " is-mgr" : "") + (nested ? " nested" : "") + (activeBotId === b.id ? " on" : ""));
     row.setAttribute("role", "button");
@@ -387,13 +589,17 @@ const Bots = (() => {
         <div class="br-top">
           <span class="br-name">${esc(b.name)}</span>
           ${isMgr ? `<span class="pill acc br-lead">Lead</span>` : (b.label ? `<span class="br-role">${esc(b.label)}</span>` : "")}
-          ${working ? `<span class="br-work-pill">Working</span>` : ""}
+          ${b.needs ? `<span class="br-need-pill">${Lucide.svg("hand", "i xs")}Needs you</span>` : working ? `<span class="br-work-pill">Working</span>` : ""}
         </div>
         <div class="br-prev${working ? " live" : ""}">${esc(preview)}</div>
+        ${!isMgr && (b.kits || []).length ? `<div class="br-kits">${(b.kits || []).map(k => { const kk = kitById(k); return kk ? `<span title="${esc(kk.name)}">${Lucide.svg(kk.icon, "i xs")}</span>` : ""; }).join("")}${b.work_place === "sandbox" ? `<span class="br-own" title="Own Linux computer">${Lucide.svg("cpu", "i xs")}</span>` : ""}</div>` : ""}
       </div>
       <div class="br-right">
         ${when ? `<span class="br-time">${esc(when)}</span>` : ""}
         <div class="br-acts">
+          ${!isMgr && b.work_place === "sandbox" && b.instance_id ? ((b.kits || []).includes("desktop")
+            ? `<button type="button" class="br-ico" data-a="desk" title="Watch ${esc(b.name)}'s desktop" aria-label="Desktop">${Lucide.svg("monitor", "i sm")}</button>`
+            : `<button type="button" class="br-ico" data-a="term" title="Open ${esc(b.name)}'s terminal" aria-label="Terminal">${Lucide.svg("square-terminal", "i sm")}</button>`) : ""}
           <button type="button" class="br-ico" data-a="edit" title="${isMgr ? "About " + esc(b.name) : "Edit " + esc(b.name)}" aria-label="${isMgr ? "About" : "Edit"}">${Lucide.svg(isMgr ? "info" : "sliders-horizontal", "i sm")}</button>
           ${!isMgr ? `<button type="button" class="br-ico danger" data-a="del" title="Delete ${esc(b.name)}" aria-label="Delete">${Lucide.svg("trash-2", "i sm")}</button>` : ""}
         </div>
@@ -405,6 +611,8 @@ const Bots = (() => {
         e.stopPropagation();
         if (act.dataset.a === "edit") isMgr ? openManagerCard(b) : openEditor(b.id);
         if (act.dataset.a === "del") confirmDeleteModal(b);
+        if (act.dataset.a === "desk") watchDesktop(b);
+        if (act.dataset.a === "term") openTerm(b);
         return;
       }
       openBot(b.id);
@@ -427,23 +635,46 @@ const Bots = (() => {
     if (inp) inp.focus();
   }
 
+  // 0.25.1: files waiting to go with the next message (picked, or dropped on the thread).
+  const staged = {};
+  function stageFiles(id, paths) {
+    if (!id || !paths || !paths.length) return;
+    staged[id] = [...(staged[id] || []), ...paths].slice(0, 20);
+    render();
+    const inp = hostEl && hostEl.querySelector(".bot-tinput"); if (inp) inp.focus();
+  }
+  // A drop anywhere while a bot's thread is open goes to that bot (composer.js asks first).
+  function dropTarget() { return view === "bots" && activeBotId && activeDetail && activeDetail.bot ? activeBotId : ""; }
+  function dropFiles(paths) { const id = dropTarget(); if (id) stageFiles(id, paths); return !!id; }
+
   // ---------------- Dedicated Bot Thread Pane (BotThreadScreen parity) ----------------
+  function kitChips(b, max = 8) {
+    return (b.kits || []).slice(0, max).map(k => { const kk = kitById(k); return kk ? `<span class="bot-kit" title="${esc(kk.name)}: ${esc(kk.desc)}">${Lucide.svg(kk.icon, "i xs")}<span>${esc(kk.name)}</span></span>` : ""; }).join("");
+  }
+  function placeLine(b) {
+    if (b.work_place === "sandbox") return `${Lucide.svg("cpu", "i xs")}<span>Own computer${b.distro ? " · " + esc(b.distro[0].toUpperCase() + b.distro.slice(1)) : ""}</span>`;
+    if ((b.kits || []).some(k => ["files", "terminal", "data"].includes(k))) return `${Lucide.svg("folder", "i xs")}<span>Folder on this PC</span>`;
+    return "";
+  }
+
   function threadPaneEl(det) {
     const b = det.bot;
     const msgs = det.messages || [];
     const working = !!(b.running || streaming[b.id] !== undefined);
     const pane = h("div", "bot-thread");
+    const hasPC = b.work_place === "sandbox" && b.instance_id;
+    const hasDesk = hasPC && (b.kits || []).includes("desktop");
 
     const top = h("div", "bot-thd", `
       <button type="button" class="bot-tbtn bot-tback" title="Back to team" aria-label="Back">${Lucide.svg("arrow-left", "i sm")}</button>
       ${orbSvg(b, 36, { working })}
       <div class="bot-twho">
         <div class="bot-tname">${esc(b.name)}</div>
-        <div class="bot-tsub">${esc(working ? "Working…" : (b.label || "Teammate"))}</div>
+        <div class="bot-tsub">${esc(b.needs || (working ? "Working…" : (b.label || "Teammate")))}</div>
       </div>
       <div class="bot-tacts">
         <button type="button" class="bot-tbtn" data-a="fresh" title="New conversation" aria-label="New conversation">${Lucide.svg("square-pen", "i sm")}</button>
-        <button type="button" class="bot-tbtn" data-a="edit" title="Edit ${esc(b.name)} & SOUL" aria-label="Edit bot">${Lucide.svg("sliders-horizontal", "i sm")}</button>
+        <button type="button" class="bot-tbtn" data-a="edit" title="Edit ${esc(b.name)}" aria-label="Edit bot">${Lucide.svg("sliders-horizontal", "i sm")}</button>
         <button type="button" class="bot-tbtn" data-a="close" title="Close thread" aria-label="Close">${Lucide.svg("x", "i sm")}</button>
       </div>
     `);
@@ -460,62 +691,119 @@ const Bots = (() => {
     };
     pane.append(top);
 
+    // What it can use and where it works, always in view under the header.
+    const kitIcons = (b.kits || []).map(k => { const kk = kitById(k); return kk ? `<span class="bot-kic" title="${esc(kk.name)}: ${esc(kk.desc)}">${Lucide.svg(kk.icon, "i xs")}</span>` : ""; }).join("");
+    const place = placeLine(b);
+    const hasFiles = (b.kits || []).some(k => ["files", "terminal", "data"].includes(k));
+    if (kitIcons || place) {
+      const caps = h("div", "bot-caps", `
+        <button type="button" class="bot-kits-btn" title="Skills · change in settings">${kitIcons || `<span class="bot-kic">${Lucide.svg("message-circle", "i xs")}</span>`}</button>
+        ${place ? `<span class="bot-place" title="Where ${esc(b.name)} works">${place}</span>` : ""}
+        <span class="grow"></span>
+        ${hasDesk ? `<button type="button" class="btn line xs" data-a="desk" title="Watch ${esc(b.name)}'s desktop beside this thread">${Lucide.svg("monitor", "i xs")}<span>Desktop</span></button>` : ""}
+        ${hasPC ? `<button type="button" class="btn line xs" data-a="term" title="Open ${esc(b.name)}'s terminal">${Lucide.svg("square-terminal", "i xs")}<span>Terminal</span></button>` : ""}
+        ${hasFiles ? `<button type="button" class="btn line xs" data-a="folder" title="Open ${esc(b.name)}'s files">${Lucide.svg("folder", "i xs")}<span>Files</span></button>` : ""}`);
+      $(".bot-kits-btn", caps).onclick = () => openEditor(b.id);
+      const dk = $('[data-a="desk"]', caps); if (dk) dk.onclick = () => watchDesktop(b);
+      const tm = $('[data-a="term"]', caps); if (tm) tm.onclick = () => openTerm(b);
+      const fo = $('[data-a="folder"]', caps); if (fo) fo.onclick = () => { if (typeof bapi().BotRevealWorkspace === "function") bapi().BotRevealWorkspace(b.id); };
+      pane.append(caps);
+    }
+
     const log = h("div", "bot-tlog");
     if (!msgs.length && !working) {
-      const starters = botStarters(b);
+      const tries = (b.try && b.try.length) ? b.try : botStarters(b);
+      const can = (b.kits || []).map(k => kitById(k)).filter(Boolean);
       const intro = h("div", "bot-intro", `
         ${orbSvg(b, 76)}
         <h3>${esc(b.name)}</h3>
         ${b.label ? `<span class="pill acc">${esc(b.label)}</span>` : ""}
         ${b.portfolio ? `<p class="bot-iport">${esc(b.portfolio)}</p>` : ""}
-        ${det.instructions ? `<div class="bot-isoul"><span class="label">SOUL</span><p>${esc(det.instructions.slice(0, 220))}${det.instructions.length > 220 ? "…" : ""}</p></div>` : ""}
-        <div class="bot-istarters">${starters.map(s => `<button type="button" class="fup">${esc(s)}</button>`).join("")}</div>
+        ${can.length ? `<div class="bot-ican">${can.map(k => `<div class="bot-icanrow">${Lucide.svg(k.icon, "i sm")}<div><b>${esc(k.name)}</b><span>${esc(k.desc)}</span></div></div>`).join("")}</div>` : `<p class="bot-iport">No skills yet: it answers from what it knows. Add skills in its settings.</p>`}
+        ${b.work_place === "sandbox" ? `<p class="bot-inote">${Lucide.svg("shield-check", "i xs")} Works in its own Linux computer, so nothing it does touches your files. It's set up the first time it needs it.</p>` : ""}
+        <div class="bot-itry">Try</div>
+        <div class="bot-istarters">${tries.map(s => `<button type="button" class="fup">${esc(s)}</button>`).join("")}</div>
+        <p class="bot-itip">${Lucide.svg("sparkles", "i xs")} In Chat you can also say "ask ${esc(b.name)} to…" and ${esc(BrandName.NAME)} hands it over.</p>
       `);
       $$(".bot-istarters button", intro).forEach(btn => btn.onclick = () => sendBotMessage(b.id, btn.textContent));
       log.append(intro);
     } else {
       msgs.forEach(m => {
         if (m.role === "user") {
-          log.append(h("div", "msg user g-single", `<div class="bubble">${esc(m.content)}</div>`));
+          const lead = m.from === "lead", mate = String(m.from || "").startsWith("bot:"), rout = m.from === "routine";
+          const words = m.files && m.files.length ? String(m.content || "").replace(/\n*\[Files from the user[\s\S]*\]\s*$/, "") : m.content;
+          const chips = m.files && m.files.length ? `<div class="bot-files">${m.files.map(f => `<span class="bot-file">${Lucide.svg(/\.[a-z0-9]{1,5}$/i.test(f) ? "file" : "folder", "i xs")}<span>${esc(f)}</span></span>`).join("")}</div>` : "";
+          log.append(h("div", "msg user g-single" + (m.queued ? " queued" : "") + (lead || mate || rout ? " from-lead" : ""), `${lead ? `<div class="bot-from">${Lucide.svg("sparkles", "i xs")} Task from ${esc(BrandName.NAME)}</div>` : mate ? `<div class="bot-from">${Lucide.svg("users", "i xs")} Task from ${esc(m.from_name || "a teammate")}</div>` : rout ? `<div class="bot-from">${Lucide.svg("repeat", "i xs")} Routine${m.from_name ? " · " + esc(m.from_name) : ""}</div>` : ""}${chips}${String(words || "").trim() ? `<div class="bubble">${esc(words)}</div>` : ""}${m.queued ? `<div class="bot-qd">Queued · starts when ${esc(b.name)} finishes</div>` : ""}`));
         } else {
-          const el = h("div", "msg argus g-single", `<div class="md">${MD.render(m.content || "")}</div>${m.route ? `<div class="meta"><span class="gt">${esc(relTime(m.at))}</span><span class="route">${esc(m.route)}</span></div>` : ""}`);
+          const wl = workedLine(m);
+          const el = h("div", "msg argus g-single", `<div class="md">${partsHTML(savedParts(m))}</div><div class="meta">${wl ? `<span class="gt">${esc(wl)}</span>` : ""}<span class="gt">${esc(relTime(m.at))}</span>${m.route ? `<span class="route">${esc(m.route)}</span>` : ""}</div>`);
           log.append(el);
         }
       });
       if (working) {
-        const liveTxt = streaming[b.id] || "";
-        const live = h("div", "msg argus g-single", `<div class="md bot-live-stream" data-id="${esc(b.id)}">${liveTxt ? MD.render(liveTxt) : `<span class="bot-typing"><i></i><i></i><i></i></span>`}</div>`);
+        const live = h("div", "msg argus g-single", `<div class="md bot-live-stream" data-id="${esc(b.id)}"></div>`);
         log.append(live);
       }
     }
+    // Its desktop while it works on it (live picture; Watch opens it beside the thread).
+    if (desks[b.id] && (working || desks[b.id].active)) {
+      const dc = h("div", "bot-desk glass", `<div class="bd-hd">${Lucide.svg("monitor", "i sm")}<span class="bd-cap"></span><span class="grow"></span><button type="button" class="btn line xs" data-a="watch">${Lucide.svg("eye", "i xs")}<span>Watch</span></button></div><img alt="${esc(b.name)}'s desktop">`);
+      dc.dataset.id = b.id;
+      $('[data-a="watch"]', dc).onclick = () => watchDesktop(b);
+      $("img", dc).onclick = () => watchDesktop(b);
+      paintDesk(dc, b.id);
+      log.append(dc);
+    }
+    cardsFor(b.id).forEach(c => log.append(c));
     pane.append(log);
+    if (working) requestAnimationFrame(() => paintLive(b.id));
 
     const comp = h("div", "bot-tcomp", `
+      <div class="bot-tstaged"${(staged[b.id] || []).length ? "" : " hidden"}>${(staged[b.id] || []).map((p, i) => `<span class="bot-file">${Lucide.svg("file", "i xs")}<span>${esc(String(p).split(/[\\/]/).pop())}</span><button type="button" data-unstage="${i}" aria-label="Remove">${Lucide.svg("x", "i xs")}</button></span>`).join("")}</div>
       <div class="bot-tinbox">
-        <textarea class="bot-tinput" rows="1" placeholder="Message ${esc(b.name)}…" aria-label="Message ${esc(b.name)}"></textarea>
+        <button type="button" class="bot-tattach" title="Hand ${esc(b.name)} files (or drop them here)" aria-label="Attach files">${Lucide.svg("paperclip", "i sm")}</button>
+        <textarea class="bot-tinput" rows="1" placeholder="${working ? `Add to what ${esc(b.name)} is doing…` : `Message ${esc(b.name)}…`}" aria-label="Message ${esc(b.name)}"></textarea>
         <button type="button" class="bot-tsend${working ? " stop" : ""}" title="${working ? "Stop" : "Send (Enter)"}" aria-label="${working ? "Stop" : "Send"}">${Lucide.svg(working ? "square" : "arrow-up", "i sm")}</button>
       </div>
     `);
     const inp = $(".bot-tinput", comp);
     const sendBtn = $(".bot-tsend", comp);
-    const autoGrow = () => { inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 160) + "px"; };
+    $(".bot-tattach", comp).onclick = async () => {
+      const picked = window.FileManager && FileManager.pickAttach ? await FileManager.pickAttach("file") : (typeof API().AttachPick === "function" ? await API().AttachPick("file") : []);
+      stageFiles(b.id, (picked || []).map(x => x.path).filter(Boolean));
+    };
+    $$("[data-unstage]", comp).forEach(x => x.onclick = () => { (staged[b.id] || []).splice(+x.dataset.unstage, 1); render(); });
+    const autoGrow = () => {
+      inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 160) + "px";
+      if (working) { const has = !!inp.value.trim(); sendBtn.classList.toggle("stop", !has); sendBtn.innerHTML = Lucide.svg(has ? "arrow-up" : "square", "i sm"); sendBtn.title = has ? "Queue (Enter)" : "Stop"; }
+    };
     inp.addEventListener("input", autoGrow);
     inp.addEventListener("keydown", e => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        if (inp.value.trim()) sendBotMessage(b.id, inp.value);
+        if (inp.value.trim() || (staged[b.id] || []).length) sendBotMessage(b.id, inp.value);
       }
     });
     sendBtn.onclick = () => {
-      if (working && !inp.value.trim()) {
+      const hasFiles = (staged[b.id] || []).length > 0;
+      if (working && !inp.value.trim() && !hasFiles) {
         if (typeof bapi().BotStop === "function") bapi().BotStop(b.id);
         return;
       }
-      if (inp.value.trim()) sendBotMessage(b.id, inp.value);
+      if (inp.value.trim() || hasFiles) sendBotMessage(b.id, inp.value);
     };
     pane.append(comp);
-    requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+    if (msgs.length || working) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
     return pane;
+  }
+
+  async function watchDesktop(b) {
+    if (!b.instance_id) return;
+    if (window.ArgusTerminal && ArgusTerminal.openFor) await ArgusTerminal.openFor(b.instance_id, "desktop");
+  }
+  async function openTerm(b) {
+    if (!b.instance_id) return;
+    if (window.ArgusTerminal && ArgusTerminal.openFor) await ArgusTerminal.openFor(b.instance_id, "terminal");
   }
 
   function botStarters(b) {
@@ -529,16 +817,29 @@ const Bots = (() => {
 
   async function sendBotMessage(id, raw) {
     const text = String(raw || "").trim();
-    if (!text) return;
+    const files = (staged[id] || []).slice();
+    if (!text && !files.length) return;
+    if (files.length) {
+      delete staged[id];
+      if (typeof bapi().BotSendFiles !== "function") return;
+      if (typeof toast === "function") toast(`Handing ${files.length === 1 ? "the file" : files.length + " files"} over…`, "ok");
+      const r = await bapi().BotSendFiles(id, text, files);
+      if (r === "no_files") { staged[id] = files; render(); if (typeof toast === "function") toast("This bot has no Files skill. Add Files in its settings to hand it files.", "bad"); return; }
+      if (r !== "ok" && r !== "queued") { if (typeof toast === "function") toast(String(r).startsWith("error: ") ? String(r).slice(7) : "Couldn't hand the files over.", "bad"); }
+      if (r === "ok") liveOf(id);
+      await refresh();
+      return;
+    }
+    const busy = !!(streaming[id] !== undefined || (activeDetail && activeDetail.bot && activeDetail.bot.id === id && activeDetail.bot.running));
     if (activeDetail && activeDetail.bot && activeDetail.bot.id === id) {
-      activeDetail.messages = [...(activeDetail.messages || []), { role: "user", content: text, at: Date.now() }];
+      activeDetail.messages = [...(activeDetail.messages || []), { role: "user", content: text, at: Date.now(), queued: busy }];
       activeDetail.bot.running = true;
     }
-    streaming[id] = "";
+    if (!busy) liveOf(id);
     render();
     if (typeof bapi().BotSend === "function") {
       const r = await bapi().BotSend(id, text);
-      if (r !== "ok") {
+      if (r !== "ok" && r !== "queued") {
         delete streaming[id];
         if (typeof toast === "function") toast("Couldn't send message to bot.", "bad");
         await refresh();
@@ -628,7 +929,7 @@ const Bots = (() => {
       const desc = ta.value.trim().replace(/\.$/, "");
       if (!desc) return;
       closeModal();
-      const prompt = `Draft a new bot for me: ${desc}. Suggest its name, role, look, portfolio and SOUL instructions so I can create it on my team.`;
+      const prompt = `Make me a bot that ${desc.replace(/^(a bot )?(that|to|which|who)\s+/i, "")}. Add it to my team with only the skills it needs.`;
       if (window.Shell) Shell.go("chat"); else show("work");
       setTimeout(() => {
         const i = document.querySelector("#input");
@@ -656,11 +957,64 @@ const Bots = (() => {
     openModal(m.name, wrap, foot, "sm");
   }
 
+  const botNeedsPlace = d => (d.kits || []).some(k => ["files", "terminal", "desktop", "data"].includes(k));
+  const placeOf = d => {
+    if (d.place === "computer" || !kitsInfo.sandbox) return "computer";
+    if (d.place === "sandbox" || (d.kits || []).some(k => k === "terminal" || k === "desktop")) return "sandbox";
+    return "computer";
+  };
+
+  // ---------------- 0.25.1: routines (tasks a bot does on a schedule) ----------------
+  const EVERY = [["hourly", "Every hour"], ["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Every week"]];
+  const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  const nextWord = ms => { if (!ms) return ""; const d = new Date(ms); return "Next " + d.toLocaleDateString(undefined, { weekday: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); };
+  function routinesHTML(d) {
+    if (!d.id) return `<div class="bf-sec bf-routines"><div class="bot-flab">Routines <span class="bf-hint">Save the bot first, then give it tasks to do on a schedule.</span></div></div>`;
+    const rs = d.routines || [];
+    return `<div class="bf-sec bf-routines">
+      <div class="bot-flab">Routines <span class="bf-hint">Tasks it does on its own, on a schedule, while ${esc(BrandName.NAME)} is open. Results land in its thread and on Home.</span></div>
+      ${rs.map(r => `<div class="bf-rt${r.on ? "" : " off"}" data-rid="${esc(r.id)}">${Lucide.svg("repeat", "i sm")}<div class="bf-rtx"><b>${esc(r.label || r.every)}</b><span>${esc(r.task)}</span>${r.on && r.next ? `<i>${esc(nextWord(r.next))}</i>` : ""}</div>
+        <button type="button" class="btn ghost xs" data-ra="toggle">${r.on ? "Pause" : "Resume"}</button><button type="button" class="br-ico danger" data-ra="del" title="Remove routine" aria-label="Remove routine">${Lucide.svg("trash-2", "i sm")}</button></div>`).join("")}
+      <div class="bf-rtadd">
+        <textarea class="field" rows="2" data-rt="task" placeholder="e.g. Check Linear, Height and Plane pricing pages and tell me what changed"></textarea>
+        <div class="bf-rtwhen">
+          <select class="field" data-rt="every">${EVERY.map(([v, l]) => `<option value="${v}"${v === "weekdays" ? " selected" : ""}>${l}</option>`).join("")}</select>
+          <select class="field" data-rt="day" hidden>${DAYS.map(x => `<option value="${x}">${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select>
+          <input class="field" type="time" data-rt="at" value="09:00">
+          <button type="button" class="btn line xs" data-rt="add">${Lucide.svg("plus", "i xs")}<span>Add routine</span></button>
+        </div>
+      </div>
+    </div>`;
+  }
+  function wireRoutines(form, d, redraw) {
+    const box = $(".bf-routines", form);
+    if (!box || !d.id) return;
+    const ev = $('[data-rt="every"]', box), day = $('[data-rt="day"]', box), at = $('[data-rt="at"]', box);
+    const sync = () => { day.hidden = ev.value !== "weekly"; at.hidden = ev.value === "hourly"; };
+    if (ev) { ev.onchange = sync; sync(); }
+    const apply = r => { if (r && r.ok && r.bot) { d.routines = r.bot.routines || []; redraw(); } else if (typeof toast === "function") toast((r && r.error) || "Couldn't save the routine.", "bad"); };
+    const add = $('[data-rt="add"]', box);
+    if (add) add.onclick = async () => {
+      const task = $('[data-rt="task"]', box).value.trim();
+      if (!task) { $('[data-rt="task"]', box).focus(); return; }
+      if (typeof bapi().BotRoutineSave !== "function") return;
+      apply(await bapi().BotRoutineSave(d.id, { id: "", task, every: ev.value, at: at.value, day: day.value, on: true }));
+    };
+    $$(".bf-rt", box).forEach(row => {
+      const r = (d.routines || []).find(x => x.id === row.dataset.rid);
+      if (!r) return;
+      $('[data-ra="toggle"]', row).onclick = async () => apply(await bapi().BotRoutineSave(d.id, { ...r, on: !r.on }));
+      $('[data-ra="del"]', row).onclick = async () => { await bapi().BotRoutineDelete(d.id, r.id); d.routines = (d.routines || []).filter(x => x.id !== r.id); redraw(); };
+    });
+  }
+
   async function openEditor(botId, seedDraft = null) {
+    if (!kitsInfo.kits.length) await loadKits();
     let draft = {
       id: "", name: "", label: "", email: "", portfolio: "", instructions: "",
       face: null, color: COLORS[(state.bots.length) % COLORS.length].hex,
       reports_to: "manager", effort: "medium", mode: "personal", pinned: false,
+      kits: ["web"], place: "", folder: "", distro: "",
     };
     if (botId) {
       const det = typeof bapi().BotGet === "function" ? await bapi().BotGet(botId) : null;
@@ -683,8 +1037,29 @@ const Bots = (() => {
           <div class="bf-field"><label class="bot-flab">Name</label><input class="field" data-k="name" placeholder="Nova" value="${esc(draft.name)}"></div>
           <div class="bf-field"><label class="bot-flab">Role / label</label><input class="field" data-k="label" placeholder="Research, Sales ops…" value="${esc(draft.label)}"></div>
         </div>
-        <div class="bf-field"><label class="bot-flab">Email (optional)</label><input class="field" data-k="email" placeholder="nova@argus.ai" value="${esc(draft.email)}"></div>
         <div class="bf-field"><label class="bot-flab">Portfolio</label><textarea class="field" rows="2" data-k="portfolio" placeholder="Accounts, projects, or areas this bot owns">${esc(draft.portfolio)}</textarea></div>
+        <div class="bf-sec">
+          <div class="bot-flab">Skills <span class="bf-hint">Real tools it can use. Give it only what its job needs.</span></div>
+          <div class="bf-kits">
+            ${(kitsInfo.kits || []).map(k => {
+              const off = k.needs_sandbox && (!kitsInfo.sandbox || draft.place === "computer");
+              const on = (draft.kits || []).includes(k.id);
+              return `<button type="button" class="bf-kit${on ? " on" : ""}${off ? " off" : ""}" data-kit="${esc(k.id)}" ${off ? `disabled title="Needs its own Linux computer (Linux with bubblewrap)"` : ""}>${Lucide.svg(k.icon, "i sm")}<span><b>${esc(k.name)}</b><i>${esc(k.desc)}</i></span><span class="bf-kchk">${Lucide.svg("check", "i xs")}</span></button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="bf-sec bf-where" ${botNeedsPlace(draft) ? "" : 'style="display:none"'}>
+          <div class="bot-flab">Works in</div>
+          <div class="seg bf-seg">
+            <button type="button" data-place="sandbox" class="${placeOf(draft) === "sandbox" ? "on" : ""}" ${kitsInfo.sandbox ? "" : "disabled"}>Its own Linux computer</button>
+            <button type="button" data-place="computer" class="${placeOf(draft) === "computer" ? "on" : ""}">A folder on this computer</button>
+          </div>
+          <div class="bf-whereline">${placeOf(draft) === "sandbox"
+            ? `${Lucide.svg("shield-check", "i xs")} Isolated: its commands and files never touch yours. <select class="field bf-distro">${(kitsInfo.distros || ["alpine"]).map(d => `<option value="${d}"${(draft.distro || "alpine") === d ? " selected" : ""}>${d[0].toUpperCase() + d.slice(1)}</option>`).join("")}</select>`
+            : `${Lucide.svg("folder", "i xs")} <span class="bf-folder">${esc(draft.folder || "Its own workspace folder")}</span> <button type="button" class="btn line xs bf-pick">Choose…</button>${draft.folder ? ` <button type="button" class="btn ghost xs bf-unpick">Reset</button>` : ""}`}
+          </div>
+        </div>
+        ${routinesHTML(draft)}
         <div class="bf-field"><label class="bot-flab">Instructions (SOUL)</label><textarea class="field" rows="3" data-k="instructions" placeholder="How this bot should think, speak, and work (optional)">${esc(draft.instructions)}</textarea></div>
         <div class="bf-sec">
           <div class="bot-flab">Look</div>
@@ -742,6 +1117,21 @@ const Bots = (() => {
         $$(".bf-sw", form).forEach(x => x.classList.toggle("on", x.dataset.col.toLowerCase() === draft.color.toLowerCase()));
         updatePreview();
       });
+      $$(".bf-kit", form).forEach(b => b.onclick = () => {
+        const k = b.dataset.kit, set = new Set(draft.kits || []);
+        if (set.has(k)) set.delete(k); else set.add(k);
+        draft.kits = (kitsInfo.kits || []).map(x => x.id).filter(x => set.has(x));
+        drawForm();
+      });
+      $$("[data-place]", form).forEach(b => b.onclick = () => {
+        draft.place = b.dataset.place;
+        if (draft.place === "computer") draft.kits = (draft.kits || []).filter(k => { const kk = kitById(k); return !(kk && kk.needs_sandbox); });
+        drawForm();
+      });
+      const ds = $(".bf-distro", form); if (ds) ds.onchange = () => { draft.distro = ds.value; };
+      const pk = $(".bf-pick", form); if (pk) pk.onclick = async () => { if (typeof bapi().ChooseFolder === "function") { const d = await bapi().ChooseFolder(); if (d) { draft.folder = d; drawForm(); } } };
+      const up = $(".bf-unpick", form); if (up) up.onclick = () => { draft.folder = ""; drawForm(); };
+      wireRoutines(form, draft, drawForm);
       $$(".bf-chip", form).forEach(b => b.onclick = () => {
         draft.reports_to = b.dataset.rep;
         $$(".bf-chip", form).forEach(x => x.classList.toggle("on", x.dataset.rep === draft.reports_to));
@@ -782,6 +1172,10 @@ const Bots = (() => {
         effort: draft.effort || "medium",
         mode: draft.mode || "personal",
         pinned: !!draft.pinned,
+        kits: draft.kits || [],
+        place: draft.place || "",
+        folder: draft.folder || "",
+        distro: draft.distro || "",
       };
       if (typeof bapi().BotSave === "function") {
         const res = await bapi().BotSave(req);
@@ -804,12 +1198,14 @@ const Bots = (() => {
   }
 
   function confirmDeleteModal(b) {
-    const body = h("p", "bot-del-copy", `${esc(b.name)} leaves the team and its direct reports move back to ${esc(BrandName.NAME)}.`);
+    const body = h("div", "bot-del-copy", `<p>${esc(b.name)} leaves the team and its direct reports move back to ${esc(BrandName.NAME)}.</p>${b.instance_id ? `
+      <label class="bot-del-keep"><input type="checkbox" data-k="keep"><span><b>Keep ${esc(b.name)}'s computer</b>Its Linux computer and the files in it stay as one of your instances. Otherwise it's deleted with ${esc(b.name)}.</span></label>` : ""}`);
     const foot = h("div", "bot-fbar", `<button type="button" class="btn line" data-a="cancel">Keep</button><button type="button" class="btn danger" data-a="del">Delete</button>`);
     $('[data-a="cancel"]', foot).onclick = closeModal;
     $('[data-a="del"]', foot).onclick = async () => {
       if (typeof bapi().BotDelete === "function") {
-        const res = await bapi().BotDelete(b.id);
+        const keep = !!(body.querySelector('[data-k="keep"]') || {}).checked;
+        const res = keep && typeof bapi().BotDeleteKeep === "function" ? await bapi().BotDeleteKeep(b.id, true) : await bapi().BotDelete(b.id);
         closeModal();
         if (res && res.ok) {
           if (activeBotId === b.id) { activeBotId = null; activeDetail = null; }
@@ -845,6 +1241,8 @@ const Bots = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.bots = (el, arg) => mount(el, arg);
 
-  return { mount, refresh, orbSvg, openNewChooser, openBot, openEditor, SHAPES, COLORS, TEMPLATES };
+  function find(q) { q = String(q || "").toLowerCase().replace(/^@/, "").trim(); return (state.bots || []).find(b => b.id === q || (b.name || "").toLowerCase() === q) || null; }
+  return { dropTarget, dropFiles, find, mount, refresh, orbSvg, openNewChooser, openBot, openEditor, confirm, desktop, SHAPES, COLORS, TEMPLATES, get kits() { return kitsInfo; } };
 })();
 window.Bots = Bots;
+setTimeout(() => { if (window.go && window.go.main) Bots.refresh(); }, 900); // know the team before the first handoff

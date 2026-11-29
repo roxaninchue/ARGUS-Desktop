@@ -121,11 +121,13 @@ type System struct {
 
 // BotInfo is one persistent bot in the user's Bots / Team roster.
 type BotInfo struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Label     string `json:"label,omitempty"`
-	Portfolio string `json:"portfolio,omitempty"`
-	Enabled   bool   `json:"enabled"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Label     string   `json:"label,omitempty"`
+	Portfolio string   `json:"portfolio,omitempty"`
+	Enabled   bool     `json:"enabled"`
+	Kits      []string `json:"kits,omitempty"`  // 0.25.0: its skills (tool bundles)
+	Place     string   `json:"place,omitempty"` // sandbox (own Linux computer) | computer (a folder here)
 }
 
 // TermEnvInfo describes an isolated Linux terminal instance or host shell environment.
@@ -462,8 +464,11 @@ func one(f Facts, s string) string {
 		}
 	case "bots":
 		h("Bots and Background Agents")
-		li("Bots (Team): persistent custom bots led by %s (Lead), opened from the Bots tab or /bots (/team). Each bot has its own name, role, portfolio, SOUL.md instructions, BotOrb shape & colour, effort level, reporting line (Teams vs Agents view), and dedicated chat thread.", brand.NAME)
-		li("Creating bots: in the Bots tab click + New bot (start Blank, pick a Specialist or Demo team template, or Describe it), or load the 4-bot Demo team in one click. Roster lives in %s.", filepath.Join(nz(f.DataDir, "~/.argus"), "desktop", "bots.json"))
+		li("Bots (Team): persistent teammates led by %s (Lead), opened from the Team view (/bots, /team). Each bot has a name, role, portfolio, SOUL.md instructions, look, effort, reporting line and its own thread.", brand.NAME)
+		li("Bots do real work (0.25.0): each has skills, and gets only those tools: Web research (web_search, fetch_page, http_request), Files (its workspace), Terminal (commands), Linux desktop (its own virtual desktop and browser the user can watch and take over), Memory, Data & reports (CSV), Alerts (notifications). No other tools, no agent control.")
+		li("Where a bot works: a bot with Terminal or Linux desktop gets its own isolated Linux computer (a terminal instance named after it, made the first time it needs it), so nothing it does touches the user's files; otherwise it works in its own workspace folder on this computer, with the usual approvals. Approvals and questions show on the bot's thread.")
+		li("Working with bots: message a bot in its thread (messages sent while it works are queued), or in Chat ask %s to hand a task to a bot by name (\"ask Nova to…\"; %s uses ask_bot and the bot's report comes back to the chat). %s can add bots with create_bot when the user describes one. Bots that lead others can pass pieces to their reports (ask_teammate).", brand.NAME, brand.NAME, brand.NAME)
+		li("Creating bots: an empty Team view offers starter teammates (Researcher, Engineer, Web errands, Writer, Planner, Data) to add in one click; or + New bot (Blank, a template, or Describe it). Roster lives in %s.", filepath.Join(nz(f.DataDir, "~/.argus"), "desktop", "bots.json"))
 		li("Background agents & specialists: inside chat, %s can also dispatch background agents (dispatch_agent, message_agent, cancel_agent, list_agents) and parallel specialists (dispatch_specialist, apply_specialist) to work independently while you keep chatting.", brand.NAME)
 		if len(f.Bots) > 0 {
 			for _, bt := range f.Bots {
@@ -479,6 +484,12 @@ func one(f Facts, s string) string {
 				if !bt.Enabled {
 					state = " (paused)"
 				}
+				if len(bt.Kits) > 0 {
+					state += " · skills: " + strings.Join(bt.Kits, ", ")
+				}
+				if bt.Place == "sandbox" {
+					state += " · own Linux computer"
+				}
 				if role != "" {
 					li("Bot: %s (%s)%s", bt.Name, role, state)
 				} else {
@@ -486,7 +497,7 @@ func one(f Facts, s string) string {
 				}
 			}
 		} else {
-			li("Current roster: %s (Lead) is ready; open the Bots tab (/bots) to add custom bots or load the Demo team.", brand.NAME)
+			li("Current roster: %s (Lead) is ready; open the Team view (/bots) to pick starter teammates or make your own.", brand.NAME)
 		}
 	case "terminals":
 		h("Terminal Environments & Computer Use")

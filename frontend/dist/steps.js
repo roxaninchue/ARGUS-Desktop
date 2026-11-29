@@ -315,6 +315,10 @@
       case "file_delete": return "Deleting " + file();
       case "file_list": return "Looking through " + place(v("path"), "folder");
       case "file_search": { const t = v("pattern") || v("query"); return t ? clip(`Searching the files for "${clip(t, 30)}"`) : "Searching the files"; }
+      case "ask_bot": return v("bot") ? `Handing it to ${clip(v("bot"), 24)}` : "Handing it to a bot";
+      case "create_bot": return v("name") ? `Adding ${clip(v("name"), 24)} to your team` : "Adding a bot to your team";
+      case "team_list": return "Checking your team";
+      case "ask_user": return "Asking you a question";
       case "web_search": return v("query") ? clip(`Searching the web for "${clip(v("query"), 36)}"`) : "Searching the web";
       case "fetch_page": return "Reading " + (host(v("url")) || "a web page");
       case "http_request": return "Calling " + (host(v("url")) || "a web service");

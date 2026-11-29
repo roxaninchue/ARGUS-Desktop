@@ -26,6 +26,10 @@ jobs:
         run: NODE_PATH=/tmp/jd/node_modules node ci/handles.test.js
       - name: No square UI (every stylesheet rounded, like Android's NoSquareTest)
         run: node ci/nosquare.test.js
+      - name: Maker logos are bare marks (no tile the ink filter turns into a square)
+        run: node ci/makericons.test.js
+      - name: App, not a web page (no highlight on double click, no Reload/Print/zoom, no browser menu)
+        run: NODE_PATH=/tmp/jd/node_modules node ci/native.test.js
       - name: Test the mobile design in jsdom (bubbles, composer, rich replies)
         run: NODE_PATH=/tmp/jd/node_modules node ci/design.test.js
       - name: Screenshot the UI

@@ -197,10 +197,16 @@ async function newChat() {
   hero(); show(tab === "design" ? "design" : "work"); refreshSide();
 }
 
-// Links open in the system browser; code copy; step toggles.
+// Links open in Argus's browser beside the chat (0.24.5); Ctrl/Cmd/Shift-click opens your own browser. Code copy;
+// step toggles.
 document.addEventListener("click", e => {
   const a = e.target.closest("a[data-href]");
-  if (a) { e.preventDefault(); API().OpenURL(a.dataset.href); }
+  if (a) {
+    e.preventDefault();
+    const u = a.dataset.href;
+    const own = e.ctrlKey || e.metaKey || e.shiftKey || !/^https?:\/\//i.test(u || "") || !window.ArgusBrowser || !(window.go && window.go.main && window.go.main.App && window.go.main.App.BrowserOpen);
+    if (own) API().OpenURL(u); else ArgusBrowser.open(u);
+  }
   const c = e.target.closest(".copy");
   if (c) {
     navigator.clipboard.writeText(c.closest(".code").querySelector("pre").textContent);
@@ -512,6 +518,8 @@ function loadConvInner(conv) {
     else if (m.role === "user") { col.append(userMsg(m.content, m.attach)); turn = null; }
     else if (m.role === "assistant") {
       if (!turn) { turn = argusMsg(); turns.push(turn); col.append(turn.el); }
+      // A message's words come before its tool calls, so inline steps land after the words that announced them.
+      if (m.content && m.content !== "…") turnText(turn, (turn.text ? "\n\n" : "") + m.content.replace(/\n\n\(cut off here\)$/, ""));
       (m.tool_calls || []).forEach(tc => {
         if (Agents.isMainTool(tc.function.name)) {
           const hm = /agent "([^"]+)"/.exec(results[tc.id] || "");
@@ -520,8 +528,7 @@ function loadConvInner(conv) {
         }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments); finishStep(turn, s, results[tc.id] || "");
       });
-      // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined.
-      if (m.content && m.content !== "…") turn.text += (turn.text ? "\n\n" : "") + m.content.replace(/\n\n\(cut off here\)$/, "");
+      // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined (above).
     }
   });
   turns.forEach(t => renderAnswer(t, true));
@@ -535,8 +542,16 @@ function loadConvInner(conv) {
 }
 
 // Where a background agent's result came back into the chat (a platform message, not the user).
-const isAgentResult = c => String(c || "").startsWith("[Background agent result");
+const isAgentResult = c => /^\[(Background agent result|Team result)/.test(String(c || ""));
 function agentNote(content) {
+  const tm = /^\[Team result · ([^·\]]+) · (\w+)/.exec(content);
+  if (tm) {
+    const w = { done: "reported back", failed: "couldn't finish", stopped: "stopped" }[tm[2]] || "reported back";
+    const n = h("div", "agnote team", `<span class="label">Bot · <b>${esc(tm[1].trim())}</b> ${esc(w)}</span>`);
+    n.style.cursor = "pointer"; n.title = "Open " + tm[1].trim() + "'s thread";
+    n.onclick = () => { const b = window.Bots && (Bots.find ? Bots.find(tm[1].trim()) : null); if (b) show("bots", b.id); else show("bots"); };
+    return n;
+  }
   const m = /^\[Background agent result · ([^·\]]+) · (\w+)/.exec(content) || [];
   const word = { done: "finished", failed: "couldn't finish" }[(m[2] || "").trim()] || "reported back";
   const who = typeof Specs !== "undefined" && Specs.has((m[1] || "").trim()) ? "Specialist" : "Agent";
@@ -583,10 +598,12 @@ function argusMsg() {
   const stepsEl = h("div", "steps"); stepsEl.style.display = "none";
   const mdEl = h("div", "md");
   el.append(workEl, stepsEl, mdEl);
-  const turn = { el, workEl, stepsEl, mdEl, text: "", steps: {}, order: [], started: Date.now(), open: false };
+  const turn = { el, workEl, stepsEl, mdEl, text: "", seg: "", inline: inlineSteps(), steps: {}, order: [], started: Date.now(), open: false };
   el.__turn = turn;
+  if (turn.inline) { turn.open = true; workEl.classList.add("open"); }
   workEl.onclick = () => {
     turn.open = !turn.open;
+    if (turn.inline) { el.classList.toggle("hidesteps", !turn.open); workEl.classList.toggle("open", turn.open); workEl.setAttribute("aria-expanded", turn.open); return; }
     workEl.classList.toggle("open", turn.open);
     stepsEl.style.display = turn.open && turn.order.length ? "" : "none";
     workEl.setAttribute("aria-expanded", turn.open);
@@ -595,6 +612,36 @@ function argusMsg() {
 }
 
 const showSteps = () => !!(S && S.prefs && S.prefs.show_steps);
+// 0.24.3: steps sit between the words, in the order they happened ("Opening the browser:" then the
+// step, then what came next), instead of all in one list above the reply. Off: inline_steps=false.
+const inlineSteps = () => !(S && S.prefs && S.prefs.inline_steps === false);
+// Words for the reply: the whole text (copy, cards) and, inline, the part after the last step.
+function turnText(turn, t) {
+  turn.text += t;
+  if (turn.inline) turn.seg += t;
+}
+// The step group a new step goes in: the words so far are frozen above it, and the next words
+// start below it. Steps in a row share one group.
+function inlineGroup(turn) {
+  freezeSeg(turn);
+  if (!turn.group) { turn.group = h("div", "steps inline"); turn.mdEl.before(turn.group); }
+  return turn.group;
+}
+// freezeSeg fixes the words written so far in place above the live answer, so whatever comes next
+// (a step, an approval card) lands below them.
+function freezeSeg(turn) {
+  if (turn.seg.trim()) {
+    if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
+    // 0.24.4: "mdseg", not "seg": .seg is the pill switch, and its inline-flex laid the words,
+    // tables and code side by side. A frozen part gets cards like the live answer does.
+    const seg = h("div", "md mdseg");
+    turn.mdEl.before(seg);
+    paintAnswer(seg, turn.segStore || (turn.segStore = []), MD.splitFollowups(turn.seg, true).text, true);
+    turn.mdEl.innerHTML = ""; turn.mdEl.classList.remove("hascards");
+    turn.group = null;
+  }
+  turn.seg = "";
+}
 
 // ---------- v0.4.1 answer cards ----------
 // Long detail folds into a card above the short answer (Settings › Behaviour › Fold long answers).
@@ -605,31 +652,40 @@ const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => e
 function renderAnswer(turn, final) {
   if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
-  const fu = MD.splitFollowups(turn.text, final);
+  const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
-  const a = MD.answer(fu.text, { fold: foldCards(), final });
-  $$(".acard .abody", turn.mdEl).forEach(b => cardRO && cardRO.unobserve(b));
-  turn.cards = a.cards;
-  if (!a.cards.length) { turn.mdEl.classList.remove("hascards"); turn.mdEl.innerHTML = MD.render(a.rest); return; }
-  const open = turn.cardOpen || (turn.cardOpen = {});
-  turn.mdEl.classList.add("hascards");
-  turn.mdEl.innerHTML = a.cards.map((c, i) => `<div class="acard${open[i] ? " open" : ""}${c.live ? " live" : ""}" data-i="${i}">
+  paintAnswer(turn.mdEl, turn, fu.text, final);
+}
+
+// paintAnswer draws one reply (or one inline part of it) into el. st keeps its cards and which are
+// open (the turn itself for the live answer; a small object per frozen part). 0.24.4: the words and
+// the cards keep the order the reply wrote them in, so "Here's your list:" sits above the list.
+function paintAnswer(el, st, text, final) {
+  if (Array.isArray(st)) { const o = {}; st.push(o); st = o; }
+  const a = MD.answer(text, { fold: foldCards(), final });
+  $$(".acard .abody", el).forEach(b => cardRO && cardRO.unobserve(b));
+  st.cards = a.cards;
+  if (!a.cards.length) { el.classList.remove("hascards"); el.innerHTML = MD.render(a.rest); return; }
+  const open = st.cardOpen || (st.cardOpen = {});
+  el.classList.add("hascards");
+  const card = (c, i) => `<div class="acard${open[i] ? " open" : ""}${c.live ? " live" : ""}" data-i="${i}">
     <div class="ahead"><button class="atitle" aria-expanded="${!!open[i]}"><span class="amk"></span><span class="att">${MD.esc(c.title)}</span></button>
       <button class="aico acopy" title="Copy" aria-label="Copy this card">${icon("copy", "i sm")}</button>
       <button class="aico atog" title="${open[i] ? "Collapse" : "Expand"}" aria-label="${open[i] ? "Collapse" : "Expand"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon(open[i] ? "shrink" : "grow", "i sm")}</button></div>
     <div class="awrap"><div class="abody md">${MD.render(c.body)}</div><div class="afade"></div></div>
-    <button class="amore" aria-label="${open[i] ? "Collapse" : "Show all of"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon("down", "i sm")}</button></div>`).join("")
-    + (a.rest ? `<div class="short md">${MD.render(a.rest)}</div>` : "");
-  $$(".acard", turn.mdEl).forEach(el => {
-    const i = +el.dataset.i;
-    el.style.setProperty("--amax", CARD_MAX() + "px");
-    fitCard(el);
-    if (cardRO) cardRO.observe($(".abody", el));
-    const tog = () => toggleCard(el, turn, i);
-    $(".atitle", el).onclick = tog; $(".atog", el).onclick = tog; $(".amore", el).onclick = tog;
-    $(".acopy", el).onclick = () => {
-      navigator.clipboard.writeText((turn.cards[i] || {}).body || "");
-      const b = $(".acopy", el); b.innerHTML = icon("check", "i sm"); setTimeout(() => b.innerHTML = icon("copy", "i sm"), 1200);
+    <button class="amore" aria-label="${open[i] ? "Collapse" : "Show all of"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon("down", "i sm")}</button></div>`;
+  const parts = a.parts || a.cards.map((_, i) => ({ card: i })).concat(a.rest ? [{ text: a.rest }] : []);
+  el.innerHTML = parts.map(p => p.text != null ? `<div class="short md">${MD.render(p.text)}</div>` : card(a.cards[p.card], p.card)).join("");
+  $$(".acard", el).forEach(cel => {
+    const i = +cel.dataset.i;
+    cel.style.setProperty("--amax", CARD_MAX() + "px");
+    fitCard(cel);
+    if (cardRO) cardRO.observe($(".abody", cel));
+    const tog = () => toggleCard(cel, st, i);
+    $(".atitle", cel).onclick = tog; $(".atog", cel).onclick = tog; $(".amore", cel).onclick = tog;
+    $(".acopy", cel).onclick = () => {
+      navigator.clipboard.writeText((st.cards[i] || {}).body || "");
+      const b = $(".acopy", cel); b.innerHTML = icon("check", "i sm"); setTimeout(() => b.innerHTML = icon("copy", "i sm"), 1200);
     };
   });
 }
@@ -816,7 +872,9 @@ on("turn", t => {
   if (t.kind === "agent") {
     if (current && current.pendingUser) { current.el.remove(); current = null; const q = $$(".msg.user", col).pop(); if (q) q.classList.add("queued"); }
     if (current) return;
-    col.append(agentNote(`[Background agent result · ${t.handle} · ${(Agents.recs[t.handle] || { v: {} }).v.status || "done"}`));
+    col.append(String(t.handle || "").startsWith("bot:")
+      ? agentNote(`[Team result · ${t.handle.slice(4)} · done`)
+      : agentNote(`[Background agent result · ${t.handle} · ${(Agents.recs[t.handle] || { v: {} }).v.status || "done"}`));
   } else if (current && current.pendingUser) { current.pendingUser = false; return; }
   else if (current) return;
   else { const q = $(".msg.user.queued", col); if (q) q.classList.remove("queued"); }
@@ -828,13 +886,14 @@ on("turn", t => {
 // output only inside the expanded row (mono).
 const MAX_STEPS_SHOWN = 6;
 function addStep(turn, id, name, args) {
-  if (showSteps() || turn.open) turn.stepsEl.style.display = "";
+  const box = turn.inline ? inlineGroup(turn) : turn.stepsEl;
+  if (!turn.inline && (showSteps() || turn.open)) turn.stepsEl.style.display = "";
   const s = h("div", "step run", `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   $(".cmd", s).textContent = STEPS.detail(name, args);
   s.dataset.tool = name; s._args = args;
-  turn.stepsEl.append(s); turn.steps[id] = s; turn.order.push(s);
-  foldSteps(turn);
+  box.append(s); turn.steps[id] = s; turn.order.push(s);
+  if (!turn.inline) foldSteps(turn);
   return s;
 }
 
@@ -959,9 +1018,20 @@ on("status", t => { const p = STEPS.plainStatus(window.PRIVACY ? PRIVACY.scrub(t
 on("delta", d => {
   if (!current) return;
   thinking(false);
-  current.text += d;
+  turnText(current, d);
   const turn = current;
   if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
+});
+// 0.24.5: Go took back the words the model just streamed (it gave up on a name it didn't know and is searching
+// instead): they leave the live answer and the turn's text.
+on("retract", d => {
+  if (!current || !d) return;
+  const t = String(d.text || "");
+  const cut = (x) => { const i = x.lastIndexOf(t); return t && i >= 0 && x.slice(i).trim() === t.trim() ? x.slice(0, i).replace(/\s+$/, "") : x; };
+  if (current._draw) { cancelAnimationFrame(current._draw); current._draw = 0; }
+  current.text = cut(current.text);
+  if (current.inline) current.seg = cut(current.seg);
+  renderAnswer(current, false);
 });
 on("tool", t => {
   if (!current) return;
@@ -998,6 +1068,7 @@ on("tokens", t => {
 on("model", m => { if (m) setModel(m.label, m.selection); });
 on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
+  if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
   thinking(false);
   const btns = c.always
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
@@ -1015,7 +1086,14 @@ on("confirm", c => {
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
   // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
-  if (current && current.mdEl && current.mdEl.parentNode === current.el) current.el.insertBefore(card, current.mdEl);
+  // 0.24.5: and it stays where it appeared, right after the step that asked. The words so far are frozen above
+  // it and the step group is closed, so later steps and words start below the card instead of piling up above
+  // it (which pushed every approval to the bottom of the turn).
+  if (current && current.mdEl && current.mdEl.parentNode === current.el) {
+    if (current.inline) { freezeSeg(current); current.group = null; }
+    current.el.insertBefore(card, current.mdEl);
+    card.classList.add("placed");
+  }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
 });

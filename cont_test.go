@@ -117,3 +117,28 @@ func TestRunTooLargeShrinksAndRetries(t *testing.T) {
 		t.Fatalf("the retry must be smaller: %v", sizes)
 	}
 }
+
+// 0.24.5: a reply that gives up on a name it doesn't know (or offers to search) is sent back to search.
+func TestGaveUpUnknown(t *testing.T) {
+	yes := []string{
+		`I don't know either of those, and I'd rather not guess. "Muse Spark 1.3" and "Muse Wonder" aren't models I can place — could be new. Want me to search the web for both?`,
+		`I can't tell what "Claude Fable" refers to — there's no model by that name I know of, and I don't want to guess.`,
+		"I'm not familiar with that library. Should I look it up?",
+		"That release is after my training data, so I don't have details on it.",
+	}
+	no := []string{
+		"Muse Wonder is Meta's newer frontier model; Spark 1.3 is the cheaper tier below it.",
+		"All 42 tests pass now.",
+		"Yes, homeglow-db (postgres:16) is up 3 days on port 5432.",
+	}
+	for _, s := range yes {
+		if !gaveUpUnknown(s) {
+			t.Errorf("should search: %q", s)
+		}
+	}
+	for _, s := range no {
+		if gaveUpUnknown(s) {
+			t.Errorf("a real answer: %q", s)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -34,6 +35,37 @@ type Follower struct {
 	// NetTries is how many failed polls in a row end the follow (the run stays on the gateway
 	// and the next resume picks it up).
 	NetTries int
+	// Extend (0.24.5): a run the gateway stopped at its step limit ("The run stopped after 12 steps") carries on
+	// in a new run instead of ending in "Couldn't finish". Extend gets the stopped run's id and what this computer
+	// ran for it so far, starts the next run and returns its id. Optional: without it the run ends as before.
+	Extend func(ctx context.Context, from string, done []DoneStep) (string, error)
+	// MaxExtends caps how many times one request is carried on (default DefaultMaxExtends).
+	MaxExtends int
+	// OnExtend is told the run that now carries the request (the app keeps it for resumes). Optional.
+	OnExtend func(from, to string)
+}
+
+// DefaultMaxExtends: with the gateway's 12 steps a run, one request gets about 100 steps before it stops.
+const DefaultMaxExtends = 8
+
+// DoneStep is one tool call this computer ran for a run, and what came back.
+type DoneStep struct {
+	Name   string
+	Args   string
+	Result string
+	OK     bool
+}
+
+// stepLimitRe is a failed run that ran out of steps (not a real failure: the work just needs more of them).
+var stepLimitRe = regexp.MustCompile(`(?i)\b(stopped|ended|halted|ran out|out of|used up|hit|reached)\b[^.]{0,40}\b(steps?|step limit|step budget|turns?)\b|\bstep[ _-]?(limit|budget|cap)\b|\bmax(imum)?[ _-]?(steps|turns)\b|\btoo many (steps|turns|tool calls)\b`)
+
+// StepLimit reports a failed run that stopped only because it ran out of steps.
+func StepLimit(code, reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "steps", "step_limit", "max_steps", "too_many_steps", "steps_exhausted", "max_turns", "turn_limit":
+		return true
+	}
+	return stepLimitRe.MatchString(reason)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -73,6 +105,11 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 	var done, failed *Event
 	answered := map[string]bool{} // tool calls already answered (a slow status never re-runs a tool)
 	wait, fails := poll, 0
+	var log []DoneStep // what this computer ran for the request, across every run that carried it
+	extends, maxExt := 0, f.MaxExtends
+	if maxExt == 0 {
+		maxExt = DefaultMaxExtends
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return fin, err
@@ -137,8 +174,31 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 			}
 			return fin, nil
 		case v.Status == StFailed || v.Status == StCancelled || v.Status == StExpired:
+			code, reason, try := failReason(v, failed)
+			if v.Status == StFailed && StepLimit(code, reason) {
+				if f.Extend != nil && extends < maxExt {
+					nid, err := f.Extend(ctx, id, log)
+					if ctx.Err() != nil {
+						return fin, ctx.Err()
+					}
+					if err == nil && nid != "" {
+						// The same request goes on in the new run: same follow, same chat bubble, no failure shown.
+						if f.OnExtend != nil {
+							f.OnExtend(id, nid)
+						}
+						extends++
+						id, fin.RunID, after = nid, nid, 0
+						done, failed = nil, nil
+						answered = map[string]bool{}
+						wait = poll
+						continue
+					}
+				}
+				// Out of carry-ons (or none could start): say so plainly, and how to go on.
+				try = "Say \"continue\" and " + brand.NAME + " picks up from where it stopped."
+			}
 			fin.Kind = KindFailed
-			fin.Code, fin.Reason, fin.Try = failReason(v, failed)
+			fin.Code, fin.Reason, fin.Try = code, reason, try
 			return fin, nil
 		case v.Status == StNeedsDevice && len(v.Pending) > 0:
 			var res []ToolResult
@@ -156,6 +216,7 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 				fin.DeviceRan = true
 				fin.DeviceOK = fin.DeviceOK && ok
 				res = append(res, ToolResult{ToolCallID: c.ID, Content: out})
+				log = append(log, DoneStep{Name: c.Function.Name, Args: c.Function.Arguments, Result: out, OK: ok})
 			}
 			if ctx.Err() != nil {
 				return fin, ctx.Err()
@@ -265,4 +326,64 @@ func failReason(v *View, e *Event) (code, reason, try string) {
 		}
 	}
 	return code, reason, try
+}
+
+// ContinueNote is the message that starts a carry-on run: the model was cut off by the step limit (not by the
+// user), so it goes on from where it stopped without redoing what already ran. The newest steps are listed with
+// their results (clipped), so it knows where it is; older ones are only counted.
+func ContinueNote(done []DoneStep) string {
+	const keep, clipAt, budget = 24, 700, 14000
+	var b strings.Builder
+	b.WriteString("[Continue] The last run stopped at its step limit, not because anything failed. Carry on with the same request from exactly where it stopped: don't start over, don't repeat steps that already worked, and don't ask whether to continue. When the request is done, give the final answer.")
+	if len(done) == 0 {
+		return b.String()
+	}
+	start := 0
+	if len(done) > keep {
+		start = len(done) - keep
+	}
+	b.WriteString("\n\nWhat already ran on this computer")
+	if start > 0 {
+		b.WriteString(" (" + itoa(start) + " earlier steps not shown)")
+	}
+	b.WriteString(":")
+	var lines []string
+	size := 0
+	for i := len(done) - 1; i >= start; i-- {
+		d := done[i]
+		res := strings.TrimSpace(d.Result)
+		if r := []rune(res); len(r) > clipAt {
+			res = string(r[:clipAt]) + " …"
+		}
+		args := strings.TrimSpace(d.Args)
+		if r := []rune(args); len(r) > 300 {
+			args = string(r[:300]) + " …"
+		}
+		mark := "ok"
+		if !d.OK {
+			mark = "failed"
+		}
+		line := "\n- " + d.Name + " " + args + " → " + mark + ": " + res
+		if size+len(line) > budget {
+			break
+		}
+		size += len(line)
+		lines = append(lines, line)
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		b.WriteString(lines[i])
+	}
+	return b.String()
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var d []byte
+	for n > 0 {
+		d = append([]byte{byte('0' + n%10)}, d...)
+		n /= 10
+	}
+	return string(d)
 }

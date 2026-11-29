@@ -1,0 +1,30 @@
+/* Argus is an app, not a web page (0.24.3, native.js).
+   Nothing gets highlighted when you click or double click around the window: only what you'd copy
+   (replies, your messages, code, terminal output) and what you type in can be selected.
+   Pictures and links don't drag, the cursor is an arrow except over text you can select or type,
+   clicks show no focus ring (the keyboard still does), and the page never bounces or rubber-bands. */
+html, body {
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  cursor: default;
+}
+img, svg, video, canvas, a, a * { -webkit-user-drag: none; }
+a, button, [role=button], summary, label { cursor: pointer; }
+
+/* What stays selectable: text you'd copy and fields you type in. */
+input, textarea, select, [contenteditable]:not([contenteditable=false]),
+.md, .md2, .bubble, .utext, .uqtext, .msgtext, .qtext, .sbtext,
+pre, code, kbd, samp, .cmd, .xterm, .selectable, [data-selectable] {
+  -webkit-user-select: text; user-select: text;
+}
+input, textarea, [contenteditable]:not([contenteditable=false]) { cursor: text; }
+input[type=checkbox], input[type=radio], input[type=range], input[type=color], input[type=button], input[type=submit], input[type=file] { cursor: pointer; -webkit-user-select: none; user-select: none; }
+.md, .md2, .bubble, .utext, .uqtext, .msgtext, .qtext, .sbtext, pre, code, .cmd { cursor: text; }
+.md a, .md2 a, .bubble a { cursor: pointer; }
+/* Buttons and chips inside a reply never select along with it. */
+button, [role=button], .chip, .btn, svg { -webkit-user-select: none; user-select: none; }
+
+/* A click focuses quietly; Tab still shows where you are. */
+:focus:not(:focus-visible) { outline: none; }

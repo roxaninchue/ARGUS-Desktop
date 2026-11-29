@@ -84,9 +84,9 @@
 
 /* ---------------- toasts ---------------- */
 #toasts { position: fixed; right: 16px; top: 58px; z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 9px; max-width: 420px; padding: 9px 13px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-lg); font-size: 13px; pointer-events: auto; animation: tin .18s ease-out; transition: opacity .25s, transform .25s; border-radius: var(--r-md); }
-.toast.ok svg { color: var(--on-ink); }
-:root[data-theme=dark] .toast.ok svg { color: var(--on-ink); }
+.toast { display: flex; align-items: center; gap: 9px; max-width: 420px; padding: 9px 13px; background: var(--sheet); color: var(--ink); border: 1px solid var(--glb); box-shadow: var(--shadow-lg); font-size: 13px; pointer-events: auto; animation: tin .18s ease-out; transition: opacity .25s, transform .25s; border-radius: var(--r-md); }
+.toast.ok svg { color: var(--success-fill); }
+:root[data-theme=dark] .toast.ok svg { color: var(--success-fill); }
 .toast.error { background: var(--raised); color: var(--ink); border: 1px solid var(--ink); }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
@@ -222,7 +222,7 @@ body.onboarding #app { visibility: hidden; }
 .signform .fg[hidden] { display: none; }
 .spage .ucard:not(.compact), .ucard:not(.compact) { margin-bottom: 24px; }
 .callout.soonnote { margin-bottom: 22px; }
-.toast .sq { background: var(--on-ink); }
+.toast .sq { background: var(--ink); }
 
 /* v0.19.14 onboarding: two steps in one glass panel (orb, title, one control, next). */
 #onboard { display: grid; grid-template-columns: none; place-items: center; padding: 24px; overflow: auto; --wails-draggable: drag; }

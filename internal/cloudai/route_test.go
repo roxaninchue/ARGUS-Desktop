@@ -27,6 +27,7 @@ type fakeGateway struct {
 	mu     sync.Mutex
 	bodies []map[string]any
 	auth   []string
+	prefer []string // X-Blaze-Prefer of each chat request
 	reply  func(n int, w http.ResponseWriter, body map[string]any)
 }
 
@@ -46,6 +47,7 @@ func (f *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n := len(f.bodies)
 		f.bodies = append(f.bodies, body)
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		f.prefer = append(f.prefer, r.Header.Get(PreferHeader))
 		f.mu.Unlock()
 		f.reply(n, w, body)
 	default:
@@ -372,5 +374,45 @@ func TestCustomFailureNoSilentSwitch(t *testing.T) {
 	r, err, _ := rt.Complete(context.Background(), cfg, user("hello"), nil, llm.Opts{OnStatus: func(s string) { status = append(status, s) }})
 	if err != nil || r.Text != "from cloud" || r.Note != "Your custom model couldn't answer, so Argus Cloud did." || len(status) != 1 {
 		t.Fatalf("fallback: %v %v %v", r, err, status)
+	}
+}
+
+func TestCompleteVisionCloudAndCustom(t *testing.T) {
+	gwf := &fakeGateway{reply: func(n int, w http.ResponseWriter, b map[string]any) {
+		sse(w, "google", "gemini-3.8-flash", "from cloud")
+	}}
+	gw, stop := newGW(t, gwf, goodToken)
+	defer stop()
+	ch := LoadChoice(t.TempDir(), false)
+	ch.Mode = ModeCloud
+	ch.ModelPick = "google/gemini-3.8-flash"
+	rt := NewRouter(ch, gw)
+
+	// Cloud mode handles vision directly through the gateway (even without local keys).
+	res, err, handled := rt.CompleteVision(context.Background(), &config.Config{}, user("describe"))
+	if !handled || err != nil || res == nil || res.Text != "from cloud" {
+		t.Fatalf("cloud vision: handled=%v err=%v res=%+v", handled, err, res)
+	}
+	if len(gwf.bodies) != 1 {
+		t.Fatalf("expected 1 gateway call, got %d", len(gwf.bodies))
+	}
+
+	// Custom mode without a vision override returns handled=false so VisionTargets runs.
+	_ = rt.Update(func(c *Choice) { c.Mode = ModeCustom })
+	_, err, handled = rt.CompleteVision(context.Background(), &config.Config{}, user("describe"))
+	if handled || err != nil {
+		t.Fatalf("custom without vision override: handled=%v err=%v", handled, err)
+	}
+
+	// Custom mode with a vision override uses that pinned model.
+	var seen []string
+	rt.Direct = func(_ context.Context, cfg *config.Config, _ []llm.Message, _ []llm.Tool, _ llm.Opts) (*llm.Result, error) {
+		seen = append(seen, cfg.Default.Provider+"/"+cfg.Default.Model)
+		return &llm.Result{Text: "pinned vision"}, nil
+	}
+	_ = rt.Update(func(c *Choice) { c.SetOverride("vision", "gemini", "gemini-2.5-flash") })
+	res, err, handled = rt.CompleteVision(context.Background(), &config.Config{}, user("describe"))
+	if !handled || err != nil || res.Text != "pinned vision" || len(seen) != 1 || seen[0] != "gemini/gemini-2.5-flash" {
+		t.Fatalf("custom with vision override: handled=%v err=%v res=%+v seen=%v", handled, err, res, seen)
 	}
 }
