@@ -28,12 +28,14 @@
 .glass-high { background: var(--spec), var(--gl2); }
 .glass-low::before, .glass::before, .glass-high::before, .glass-low::after, .glass::after, .glass-high::after { background: none; }
 .pop, .menu, .modal, .sheet, .toast, .htoast {
-  background: var(--sheet); border: 1px solid var(--glb); box-shadow: var(--shadow-lg);
+  background: var(--sheet); color: var(--ink); border: 1px solid var(--glb); box-shadow: var(--shadow-lg);
   backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6);
 }
 .modal, .sheet { border-radius: var(--r-sheet); }
 .pop, .menu { border-radius: var(--r-banner); }
-.toast, .htoast { border-radius: var(--r-btn); }
+.toast, .htoast { border-radius: var(--r-btn); color: var(--ink); }
+.toast.ok svg, :root[data-theme=dark] .toast.ok svg { color: var(--success-fill); }
+.toast .sq { background: var(--ink); }
 
 /* ---------------- type ---------------- */
 body { font-size: 14px; color: var(--body); }

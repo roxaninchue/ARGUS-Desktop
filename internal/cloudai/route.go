@@ -192,3 +192,37 @@ func (r *Router) quickFallback(ctx context.Context, ch Choice, msgs []llm.Messag
 	}
 	return res.Text, nil, true
 }
+
+// CompleteVision implements llm.VisionBackend for screen.Describe:
+//   - Argus Cloud mode routes through the gateway (honoring any vision-capable manual pick).
+//   - Custom mode with a pinned "vision" override uses that model (falling back to Cloud if enabled).
+//   - Custom mode without a "vision" override returns handled=false so screen.Describe uses VisionTargets(cfg).
+func (r *Router) CompleteVision(ctx context.Context, cfg *config.Config, msgs []llm.Message) (*llm.Result, error, bool) {
+	ch := r.Choice()
+	if ch.Cloud() {
+		cctx := ctx
+		if ch.ModelPick != "" {
+			if pref, eff := ResolveManualPick(ch.ModelPick, ch.ModelEffort, false, true); pref != "" {
+				cctx = WithManualPick(ctx, pref, eff)
+			}
+		}
+		res, err := r.GW.Complete(cctx, msgs, nil, nil, false)
+		return res, err, true
+	}
+	p, ok := ch.OverrideFor("vision")
+	if !ok {
+		return nil, nil, false
+	}
+	res, err := r.Direct(ctx, Pinned(cfg, p), msgs, nil, llm.Opts{})
+	if err == nil || ctx.Err() != nil {
+		return res, err, true
+	}
+	if !ch.FallbackToCloud {
+		return nil, &CustomFailed{Line: customLine(err, ch.FallbackToCloud), Err: err}, true
+	}
+	cres, cerr := r.GW.Complete(ctx, msgs, nil, nil, false)
+	if cerr != nil {
+		return nil, &CustomFailed{Line: customLine(err, true), Err: err}, true
+	}
+	return cres, nil, true
+}

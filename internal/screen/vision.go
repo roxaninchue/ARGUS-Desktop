@@ -73,13 +73,39 @@ func Describe(ctx context.Context, cfg *config.Config, jpeg []byte, question str
 		}
 		return "Private vision is on, so the screenshot was read on this computer and not sent anywhere. It gives text and colours only; for layout or pictures, the window's text from read_screen helps most.\n" + ocr.Describe(ctx, name), "this computer (Private vision)", nil
 	}
+	prompt := "You are looking at a screenshot of the user's screen (downscaled). " + question +
+		"\nDescribe only what is relevant: exact visible text that matters (errors, values, labels), where things are, and what state the UI is in. Be concise. Never repeat anything that looks like a password, key or card number."
+	if f, err := os.CreateTemp("", "argus-look-*.jpg"); err == nil {
+		tmpName := f.Name()
+		_, werr := f.Write(jpeg)
+		f.Close()
+		defer os.Remove(tmpName)
+		if werr == nil {
+			msgs := []llm.Message{{
+				Role:    "user",
+				Content: prompt,
+				Attach:  []llm.Attach{{Kind: "image", Send: tmpName, Mime: "image/jpeg"}},
+			}}
+			if res, err, handled := llm.CompleteVision(ctx, cfg, msgs); handled {
+				if err != nil {
+					return "", "", err
+				}
+				if res != nil && strings.TrimSpace(res.Text) != "" {
+					model := res.Route
+					if model == "" {
+						model = config.Name(res.Provider) + " · " + res.Model
+					}
+					return strings.TrimSpace(res.Text), model, nil
+				}
+				return "", "", errors.New("vision model returned an empty answer")
+			}
+		}
+	}
 	targets := VisionTargets(cfg)
 	if len(targets) == 0 {
 		return "", "", errors.New("none of your models can look at images. Add a free Google Gemini key in Settings › Providers (Gemini models can see)")
 	}
 	url := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpeg)
-	prompt := "You are looking at a screenshot of the user's screen (downscaled). " + question +
-		"\nDescribe only what is relevant: exact visible text that matters (errors, values, labels), where things are, and what state the UI is in. Be concise. Never repeat anything that looks like a password, key or card number."
 	var errs []string
 	for _, t := range targets {
 		p, ok := config.ProviderByID(t.provider)

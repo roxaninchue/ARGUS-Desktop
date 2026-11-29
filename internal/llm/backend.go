@@ -24,6 +24,13 @@ type Backend interface {
 	Quick(ctx context.Context, cfg *config.Config, msgs []Message, timeout time.Duration) (text string, err error, handled bool)
 }
 
+// VisionBackend is optionally implemented by a Backend that can answer a single
+// vision prompt (e.g. screen.Describe). Returning handled=false falls through to
+// the caller's VisionTargets list in cfg.
+type VisionBackend interface {
+	CompleteVision(ctx context.Context, cfg *config.Config, msgs []Message) (r *Result, err error, handled bool)
+}
+
 var (
 	backendMu sync.RWMutex
 	backend   Backend
@@ -40,6 +47,15 @@ func currentBackend() Backend {
 	backendMu.RLock()
 	defer backendMu.RUnlock()
 	return backend
+}
+
+// CompleteVision asks the active Backend (if it implements VisionBackend) to answer a
+// vision-only prompt. handled=false means the caller should use VisionTargets instead.
+func CompleteVision(ctx context.Context, cfg *config.Config, msgs []Message) (*Result, error, bool) {
+	if b, ok := currentBackend().(VisionBackend); ok && b != nil {
+		return b.CompleteVision(ctx, cfg, msgs)
+	}
+	return nil, nil, false
 }
 
 // CompleteDirect is the classic provider router, never the backend. The backend uses it
