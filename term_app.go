@@ -75,6 +75,10 @@ type TermInstance struct {
 	LastActiveAt   int64  `json:"last_active_at"`
 	SavedCwd       string `json:"saved_cwd"`
 	TabID          string `json:"tab_id,omitempty"`
+	// 0.25.0: a bot's own computer (bots_run.go): which bot it belongs to.
+	Owner      string `json:"owner,omitempty"`
+	OwnerName  string `json:"owner_name,omitempty"`
+	OwnerColor string `json:"owner_color,omitempty"`
 }
 
 type TermTab struct {
@@ -86,6 +90,10 @@ type TermTab struct {
 	Cwd        string `json:"cwd"`
 	Alive      bool   `json:"alive"`
 	InstanceID string `json:"instance_id,omitempty"`
+	// 0.25.1: a bot's own computer: whose it is, so the tab wears its name and colour.
+	Owner      string `json:"owner,omitempty"`
+	OwnerName  string `json:"owner_name,omitempty"`
+	OwnerColor string `json:"owner_color,omitempty"`
 }
 
 type TermSnapshotResp struct {
@@ -453,6 +461,16 @@ func (a *App) termDefaultCwd() string {
 var termEmitHook func(name string, payload any)
 
 func (a *App) termEmit(name string, payload any) {
+	// 0.25.0: a bot's own computer: its desktop card belongs on the bot's thread, not the main chat.
+	if name == "computer_use" {
+		if m, ok := payload.(map[string]any); ok {
+			if id, _ := m["instance_id"].(string); id != "" {
+				if inst, ok := a.termReadInstanceMeta(id); ok && inst.Owner != "" {
+					m["bot"], m["bot_name"] = inst.Owner, inst.OwnerName
+				}
+			}
+		}
+	}
 	if termEmitHook != nil {
 		termEmitHook(name, payload)
 	}
@@ -1387,6 +1405,9 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		Cwd:        tabCwd,
 		Alive:      false,
 		InstanceID: instanceID,
+	}
+	if inst != nil && inst.Owner != "" {
+		tab.Owner, tab.OwnerName, tab.OwnerColor = inst.Owner, inst.OwnerName, inst.OwnerColor
 	}
 
 	ts := &termSession{tab: tab, history: preHistory}

@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"image"
 	"image/jpeg"
@@ -1482,7 +1483,7 @@ func (a *App) TermComputerUseTakeOver(instanceID string, takeOver bool) TermActi
 		"distro_id":     inst.DistroID,
 		"accent":        inst.Accent,
 		"action":        ternary(takeOver, "takeover", "resume"),
-		"detail":        ternary(takeOver, "User took over control", "Handed control back to Argus"),
+		"detail":        ternary(takeOver, "User took over control", "Handed control back to "+cuDriverName(inst)),
 		"img_b64":       frame.ImgB64,
 		"width":         termDesktopW,
 		"height":        termDesktopH,
@@ -1491,11 +1492,18 @@ func (a *App) TermComputerUseTakeOver(instanceID string, takeOver bool) TermActi
 		"active":        true,
 		"taken_over":    takeOver,
 	})
-	return TermActionResp{OK: true, Msg: ternary(takeOver, "You now have control", "Control handed back to Argus")}
+	return TermActionResp{OK: true, Msg: ternary(takeOver, "You now have control", "Control handed back to "+cuDriverName(inst))}
 }
 
 func (a *App) TermComputerUseStop(instanceID string) TermActionResp {
-	cuHaltSet() // custop.go: no run (foreground, background or resumed) acts on the desktop until the next message
+	// 0.25.1: Stop on a bot's computer stops that bot (its run and queue) and halts only that computer
+	// until it gets a new message; Argus's chat and other bots carry on.
+	inst0, _ := a.termReadInstanceMeta(instanceID)
+	if inst0.Owner != "" {
+		cuHaltInstance(instanceID)
+	} else {
+		cuHaltSet() // custop.go: no run (foreground, background or resumed) acts on the desktop until the next message
+	}
 	cuStateMu.Lock()
 	cuTaken[instanceID] = false
 	if ch, ok := cuWaitCh[instanceID]; ok {
@@ -1505,7 +1513,9 @@ func (a *App) TermComputerUseStop(instanceID string) TermActionResp {
 	delete(cuActive, instanceID)
 	cuStateMu.Unlock()
 
-	if a != nil {
+	if inst0.Owner != "" {
+		a.BotStop(inst0.Owner)
+	} else if a != nil {
 		a.Stop()
 	}
 	inst, _ := a.termReadInstanceMeta(instanceID)
@@ -1525,4 +1535,12 @@ func ternary(cond bool, a, b string) string {
 		return a
 	}
 	return b
+}
+
+// cuDriverName: who drives this computer when you hand it back (a bot's own computer: the bot).
+func cuDriverName(inst TermInstance) string {
+	if inst.OwnerName != "" {
+		return inst.OwnerName
+	}
+	return brand.NAME
 }

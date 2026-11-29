@@ -542,8 +542,16 @@ function loadConvInner(conv) {
 }
 
 // Where a background agent's result came back into the chat (a platform message, not the user).
-const isAgentResult = c => String(c || "").startsWith("[Background agent result");
+const isAgentResult = c => /^\[(Background agent result|Team result)/.test(String(c || ""));
 function agentNote(content) {
+  const tm = /^\[Team result · ([^·\]]+) · (\w+)/.exec(content);
+  if (tm) {
+    const w = { done: "reported back", failed: "couldn't finish", stopped: "stopped" }[tm[2]] || "reported back";
+    const n = h("div", "agnote team", `<span class="label">Bot · <b>${esc(tm[1].trim())}</b> ${esc(w)}</span>`);
+    n.style.cursor = "pointer"; n.title = "Open " + tm[1].trim() + "'s thread";
+    n.onclick = () => { const b = window.Bots && (Bots.find ? Bots.find(tm[1].trim()) : null); if (b) show("bots", b.id); else show("bots"); };
+    return n;
+  }
   const m = /^\[Background agent result · ([^·\]]+) · (\w+)/.exec(content) || [];
   const word = { done: "finished", failed: "couldn't finish" }[(m[2] || "").trim()] || "reported back";
   const who = typeof Specs !== "undefined" && Specs.has((m[1] || "").trim()) ? "Specialist" : "Agent";
@@ -864,7 +872,9 @@ on("turn", t => {
   if (t.kind === "agent") {
     if (current && current.pendingUser) { current.el.remove(); current = null; const q = $$(".msg.user", col).pop(); if (q) q.classList.add("queued"); }
     if (current) return;
-    col.append(agentNote(`[Background agent result · ${t.handle} · ${(Agents.recs[t.handle] || { v: {} }).v.status || "done"}`));
+    col.append(String(t.handle || "").startsWith("bot:")
+      ? agentNote(`[Team result · ${t.handle.slice(4)} · done`)
+      : agentNote(`[Background agent result · ${t.handle} · ${(Agents.recs[t.handle] || { v: {} }).v.status || "done"}`));
   } else if (current && current.pendingUser) { current.pendingUser = false; return; }
   else if (current) return;
   else { const q = $(".msg.user.queued", col); if (q) q.classList.remove("queued"); }
@@ -1058,6 +1068,7 @@ on("tokens", t => {
 on("model", m => { if (m) setModel(m.label, m.selection); });
 on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
+  if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
   thinking(false);
   const btns = c.always
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`

@@ -305,7 +305,7 @@ const Rails = (() => {
         </div>
         <div class="rt-list">${listHtml}</div>
         ${others.length === 0 ? `<div class="rt-foot">
-          <button type="button" class="rt-demo" data-a="demo">${ic("sparkles", "i sm")}<span>Load Demo team</span></button>
+          <button type="button" class="rt-demo" data-a="demo">${ic("user-plus", "i sm")}<span>Meet your team</span></button>
         </div>` : ""}
       </div>
     `;
@@ -328,13 +328,8 @@ const Rails = (() => {
     $$(".rt-row", el).forEach(r => r.onclick = () => openBotThread(r.dataset.id));
     const demoBtn = $('[data-a="demo"]', el);
     if (demoBtn) {
-      demoBtn.onclick = async () => {
-        if (typeof rApi().BotSeedDemo === "function") {
-          await rApi().BotSeedDemo();
-          if (typeof toast === "function") toast("Demo team loaded", "ok");
-          refreshTeam();
-        }
-      };
+      // 0.25.0: the old button called a BotSeedDemo that never existed; it now opens the starter picker.
+      demoBtn.onclick = () => { if (typeof show === "function") show("bots"); };
     }
   }
 

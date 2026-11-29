@@ -119,7 +119,7 @@ func (a *App) homeRecents() []home.Recent {
 	var out []home.Recent
 	h := a.mainHist()
 	for i := len(h) - 1; i >= 0; i-- {
-		if h[i].Role == "user" && !strings.HasPrefix(h[i].Content, "[Background agent result") {
+		if h[i].Role == "user" && !strings.HasPrefix(h[i].Content, "[Background agent result") && !strings.HasPrefix(h[i].Content, TeamResultPrefix) {
 			out = append(out, home.Recent{Title: promptTitle(h[i : i+1]), Sub: "Your last message", Kind: "chat", Target: mainConv})
 			break
 		}

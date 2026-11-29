@@ -81,7 +81,7 @@ func deskTool(e *tools.Env, args map[string]any) string {
 		return "Error: Argus Desktop is not ready."
 	}
 	instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
-	if cuHalted() {
+	if cuHaltedFor(instID) {
 		return cuHaltedMsg
 	}
 	if err := deskOps.Check(instID); err != nil {
@@ -304,7 +304,7 @@ func deskStepPause(act string) time.Duration {
 func deskRunSteps(ctx context.Context, id string, steps []deskStep) (int, []string) {
 	var notes []string
 	for i, st := range steps {
-		if ctx.Err() != nil || cuHalted() {
+		if ctx.Err() != nil || cuHaltedFor(id) {
 			notes = append(notes, fmt.Sprintf("Stopped before step %d.", i+1))
 			return i, notes
 		}
@@ -638,7 +638,7 @@ type deskBrowser struct {
 var deskBrowsers = []deskBrowser{
 	{"Firefox", []string{"usr/bin/firefox", "usr/lib/firefox/firefox", "usr/local/bin/firefox"}, "firefox --new-tab %s", "Firefox"},
 	{"Firefox ESR", []string{"usr/bin/firefox-esr"}, "firefox-esr --new-tab %s", "Firefox"},
-	{"Chromium", []string{"usr/bin/chromium", "usr/bin/chromium-browser", "usr/lib/chromium/chromium"}, "$(command -v chromium || command -v chromium-browser) --no-sandbox --test-type --hide-crash-restore-bubble --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chromium"},
+	{"Chromium", []string{"usr/bin/chromium", "usr/bin/chromium-browser", "usr/lib/chromium/chromium"}, "$(command -v chromium || command -v chromium-browser) --no-sandbox --disable-gpu --test-type --hide-crash-restore-bubble --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chromium"},
 	{"Chrome", []string{"usr/bin/google-chrome", "usr/bin/google-chrome-stable"}, "$(command -v google-chrome || command -v google-chrome-stable) --no-sandbox --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chrome"},
 	{"Falkon", []string{"usr/bin/falkon"}, "QTWEBENGINE_DISABLE_SANDBOX=1 QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox falkon %s", "Falkon"},
 	{"Epiphany", []string{"usr/bin/epiphany", "usr/bin/epiphany-browser"}, "$(command -v epiphany || command -v epiphany-browser) %s", ""},

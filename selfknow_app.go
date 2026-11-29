@@ -96,6 +96,8 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 			Label:     bt.Label,
 			Portfolio: bt.Portfolio,
 			Enabled:   bt.Enabled,
+			Kits:      bt.Kits,
+			Place:     bt.WorkPlace,
 		})
 	}
 	ws := a.TermGetWorkspace()

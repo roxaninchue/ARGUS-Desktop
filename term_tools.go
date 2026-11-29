@@ -45,7 +45,7 @@ func init() {
 			instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
 			name := strings.TrimSpace(tools.ArgS(args, "name"))
 			cmd := strings.TrimSpace(tools.ArgS(args, "command"))
-			if cuHaltBlocks(act) {
+			if cuHaltBlocksFor(act, instID) {
 				return cuHaltedMsg
 			}
 
@@ -56,8 +56,12 @@ func init() {
 				var b strings.Builder
 				fmt.Fprintf(&b, "Active workspace: %s (%s)\n\nInstances (%d):\n", ws.Name, ws.Workspace, len(ws.Instances))
 				for _, in := range ws.Instances {
-					fmt.Fprintf(&b, "- %s (%s) id=%s state=%s ram=%dKB desktop_ready=%v desktop_running=%v cwd=%s\n",
-						in.Name, in.DistroName, in.ID, in.State, in.RAMKB, in.DesktopReady, in.DesktopRunning, in.SavedCwd)
+					owner := ""
+					if in.Owner != "" { // 0.25.0: a bot's own computer; leave it to the bot
+						owner = " owner=bot:" + in.OwnerName + " (the bot's own computer; don't use it for your own work)"
+					}
+					fmt.Fprintf(&b, "- %s (%s) id=%s state=%s ram=%dKB desktop_ready=%v desktop_running=%v cwd=%s%s\n",
+						in.Name, in.DistroName, in.ID, in.State, in.RAMKB, in.DesktopReady, in.DesktopRunning, in.SavedCwd, owner)
 				}
 				if len(ws.Instances) == 0 {
 					b.WriteString("- None created yet.\n")
@@ -253,15 +257,40 @@ func (a *App) waitWhileTakenOver(ctx context.Context, instanceID string) error {
 	}
 }
 
+// clearComputerUseActive: Argus's turn ended, so the desktops it was driving are done. A bot's own
+// computer is left alone (0.25.1): its run ends on its own clock (clearBotComputerActive).
 func (a *App) clearComputerUseActive() {
+	a.clearComputerUseWhere(func(id string) bool { return !cuBotOwned(id) })
+}
+
+// clearBotComputerActive: the bot's run ended; its computer's live picture shows it's done.
+func (a *App) clearBotComputerActive(botID string) {
+	own := map[string]bool{}
+	for _, in := range a.termOwnedBy(botID) {
+		own[in] = true
+	}
+	a.clearComputerUseWhere(func(id string) bool { return own[id] })
+}
+
+func (a *App) clearComputerUseWhere(match func(string) bool) {
 	cuStateMu.Lock()
-	var activeIDs []string
+	var cand []string
 	for id, ts := range cuActive {
 		if ts > 0 {
+			cand = append(cand, id)
+		}
+	}
+	cuStateMu.Unlock()
+	var activeIDs []string
+	for _, id := range cand {
+		if match(id) {
 			activeIDs = append(activeIDs, id)
 		}
 	}
-	cuActive = map[string]int64{}
+	cuStateMu.Lock()
+	for _, id := range activeIDs {
+		delete(cuActive, id)
+	}
 	cuStateMu.Unlock()
 	for _, id := range activeIDs {
 		inst, _ := a.termReadInstanceMeta(id)

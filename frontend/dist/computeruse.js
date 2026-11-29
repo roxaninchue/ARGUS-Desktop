@@ -157,15 +157,16 @@ const ComputerUse = (() => {
         </button>
         ${!forTab ? `<button type="button" class="ws-mpwr" data-folder title="Change folder">${ic("folder", "i xs")}</button>` : ""}
       </div>
-      ${insts.length ? `<div class="ws-msep"></div><div class="ws-mhd">Linux instances</div>` : ""}
-      ${insts.map(it => {
+      ${(() => {
+        // 0.25.0: a bot's own computer is listed apart, with its orb: it's where that bot works.
+        const row = it => {
         const on = curWs === it.id && !forTab;
         const live = it.state === "running" || it.state === "idle";
         const sub = `${esc(shortDistro(it.distro_name))} · ${stateWord(it.state)}${live && it.ram_kb > 0 ? " · " + fmtMB(it.ram_kb) : ""}`;
         return `<div class="ws-mrow${on ? " on" : ""}">
           <button type="button" class="ws-mopt${on ? " on" : ""}" data-ws="${esc(it.id)}">
-            <span class="ws-dot ${esc(it.state)}" style="--acc:${esc(it.accent || "#3ECF8E")}"></span>
-            <span class="ws-mtxt"><b>${esc(it.name)}</b><span>${sub}</span></span>
+            ${it.owner && window.Bots ? `<span class="ws-borb">${Bots.orbSvg({ id: it.owner, name: it.owner_name, color: it.owner_color }, 22)}</span>` : `<span class="ws-dot ${esc(it.state)}" style="--acc:${esc(it.accent || "#3ECF8E")}"></span>`}
+            <span class="ws-mtxt"><b>${esc(it.name)}</b><span>${it.owner ? esc(it.owner_name || "A bot") + " works here · " : ""}${sub}</span></span>
             <span class="ws-mck">${on ? ic("check", "i xs") : ""}</span>
           </button>
           ${!forTab ? (live
@@ -174,7 +175,11 @@ const ComputerUse = (() => {
               ? `<button type="button" class="ws-mpwr" data-resume="${esc(it.id)}" title="Resume ${esc(it.name)}">${ic("play", "i xs")}</button>`
               : "") : ""}
         </div>`;
-      }).join("")}
+      };
+        const mine = insts.filter(it => !it.owner), bots = insts.filter(it => it.owner);
+        return (mine.length ? `<div class="ws-msep"></div><div class="ws-mhd">Linux instances</div>${mine.map(row).join("")}` : "")
+          + (bots.length ? `<div class="ws-msep"></div><div class="ws-mhd">Your bots' computers</div>${bots.map(row).join("")}` : "");
+      })()}
       <div class="ws-msep"></div>
       <div class="ws-mhd">New instance</div>
       ${creating
@@ -837,6 +842,7 @@ const ComputerUse = (() => {
     let typeTimer = 0;
 
     const enqueueSend = req => {
+      if (typeof opts.locked === "function" && opts.locked()) return Promise.resolve(); // 0.25.1: a bot is driving; Take over first
       const id = getInstID();
       if (!id || typeof capi().TermDesktopInput !== "function") return Promise.resolve();
       const payload = useNoFrame() ? Object.assign({}, req, { no_frame: true }) : req;
@@ -1005,6 +1011,11 @@ const ComputerUse = (() => {
       });
       on("computer_use", d => {
         if (!d) return;
+        if (d.bot) { // 0.25.0: a bot's own desktop shows on its thread (0.25.1: and the Terminal's owner line updates)
+          if (window.Bots && Bots.desktop) Bots.desktop(d);
+          if (window.ArgusTerminal && ArgusTerminal.ownerChanged) ArgusTerminal.ownerChanged(d.instance_id);
+          return;
+        }
         showWatchPreview(d);
       });
       on("desktop_frame", fr => {

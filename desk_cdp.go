@@ -35,6 +35,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -126,6 +127,10 @@ func (c *cdpConn) read() {
 	}
 }
 
+// cdpCallTimeout: one DevTools call never waits longer than this. A browser that stops answering
+// (a hung renderer) gives an error the model can act on instead of holding the run until it times out.
+var cdpCallTimeout = 45 * time.Second
+
 func (c *cdpConn) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	if c.closed.Load() {
 		return nil, errors.New("browser connection closed")
@@ -145,6 +150,8 @@ func (c *cdpConn) Call(ctx context.Context, method string, params any) (json.Raw
 	if err != nil {
 		return nil, err
 	}
+	tm := time.NewTimer(cdpCallTimeout)
+	defer tm.Stop()
 	select {
 	case r := <-ch:
 		if r.Error != nil {
@@ -153,6 +160,11 @@ func (c *cdpConn) Call(ctx context.Context, method string, params any) (json.Raw
 		return r.Result, nil
 	case <-c.done:
 		return nil, errors.New("browser connection closed")
+	case <-tm.C:
+		c.pmu.Lock()
+		delete(c.pend, id)
+		c.pmu.Unlock()
+		return nil, fmt.Errorf("the browser didn't answer %s in %s (it may be stuck): try again, or reload the page", method, cdpCallTimeout)
 	case <-ctx.Done():
 		c.pmu.Lock()
 		delete(c.pend, id)
@@ -239,7 +251,10 @@ func webAlive(base string) bool {
 // webChromium finds a DevTools-capable browser in the instance's rootfs and the command that starts
 // it with its port open (Chromium or Chrome; Falkon through QtWebEngine's own switch).
 func webChromium(rf string, port int) (name, cmd string) {
-	flags := fmt.Sprintf("--no-sandbox --test-type --no-first-run --no-default-browser-check --disable-dev-shm-usage --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs --disable-features=Translate --password-store=basic --remote-debugging-address=127.0.0.1 --remote-debugging-port=%d --user-data-dir=%s --window-position=0,0 --window-size=1280,690 about:blank", port, webProfileDir)
+	// 0.25.1: --disable-gpu. An instance's desktop is Xvfb with no GPU; without it Chromium 136 (Alpine,
+	// arm64 and x86) fails GPU init and its renderer spins at 100% CPU, so DevTools never answers Page.enable
+	// and a bot's distro_browser hung until its run timed out (live in TestBotSandboxDesktopBrowser).
+	flags := fmt.Sprintf("--no-sandbox --disable-gpu --test-type --no-first-run --no-default-browser-check --disable-dev-shm-usage --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs --disable-features=Translate --password-store=basic --remote-debugging-address=127.0.0.1 --remote-debugging-port=%d --user-data-dir=%s --window-position=0,0 --window-size=1280,690 about:blank", port, webProfileDir)
 	for _, c := range []struct{ name, bin string }{
 		{"Chromium", "usr/bin/chromium"}, {"Chromium", "usr/bin/chromium-browser"}, {"Chromium", "usr/lib/chromium/chromium"},
 		{"Chrome", "usr/bin/google-chrome"}, {"Chrome", "usr/bin/google-chrome-stable"},
@@ -273,9 +288,12 @@ func appWebEnsure(ctx context.Context, id string) (string, error) {
 	if cmd == "" {
 		inst, _ := a.termReadInstanceMeta(id)
 		ictx, cancel := context.WithTimeout(ctx, 6*time.Minute)
-		_ = a.deskEnsureApps(ictx, inst)
+		ierr := a.deskEnsureApps(ictx, inst)
 		cancel()
 		if name, cmd = webChromium(rf, webPort(id)); cmd == "" {
+			if ierr != nil { // 0.25.1: say why (a failed install read as "Ubuntu ships it as a snap")
+				return "", fmt.Errorf("couldn't install Chromium in this instance (%v): use distro_desktop with open_url and actions instead", ierr)
+			}
 			return "", errors.New("no Chromium in this instance (Ubuntu ships it as a snap): use distro_desktop with open_url and actions instead")
 		}
 	}
@@ -364,7 +382,61 @@ func webSession(ctx context.Context, id string) (*webSess, error) {
 	} else if t, err = webNewTarget(base); err != nil {
 		return nil, err
 	}
-	return s, s.attach(ctx, t)
+	err = s.attach(ctx, t)
+	if err != nil && strings.Contains(err.Error(), "didn't answer") && webKill != nil && webKill(id) {
+		// 0.25.1: a browser started before --disable-gpu (or otherwise wedged) never answers: end it and
+		// start a fresh one, once.
+		if base, err = webEnsure(ctx, id); err != nil {
+			return nil, err
+		}
+		s.base = base
+		if pages, err = webTargets(base); err != nil {
+			return nil, err
+		}
+		if len(pages) == 0 {
+			if t, err = webNewTarget(base); err != nil {
+				return nil, err
+			}
+		} else {
+			t = pages[0]
+		}
+		err = s.attach(ctx, t)
+	}
+	return s, err
+}
+
+// webKill ends an instance's DevTools browser (found by its port in /proc) so the next webEnsure starts a
+// fresh one. Says whether it ended anything.
+var webKill = func(id string) bool {
+	if id == hostWebID {
+		return false
+	}
+	return killByCmdline(fmt.Sprintf("--remote-debugging-port=%d", webPort(id)))
+}
+
+func killByCmdline(mark string) bool {
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return false
+	}
+	n := 0
+	for _, e := range ents {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		if err != nil || !strings.Contains(string(b), mark) {
+			continue
+		}
+		if p, err := os.FindProcess(pid); err == nil && p.Kill() == nil {
+			n++
+		}
+	}
+	if n > 0 {
+		time.Sleep(500 * time.Millisecond)
+	}
+	return n > 0
 }
 
 func (s *webSess) attach(ctx context.Context, t webTarget) error {
@@ -376,7 +448,9 @@ func (s *webSess) attach(ctx context.Context, t webTarget) error {
 		s.conn.Close()
 	}
 	s.conn, s.target = c, t.ID
-	_, _ = c.Call(ctx, "Page.enable", nil)
+	if _, err := c.Call(ctx, "Page.enable", nil); err != nil && ctx.Err() == nil && !strings.Contains(err.Error(), "Page.enable:") {
+		return err // no answer at all: say so now rather than on every later call
+	}
 	_, _ = c.Call(ctx, "Page.bringToFront", nil)
 	return nil
 }
@@ -707,7 +781,7 @@ func webTool(e *tools.Env, args map[string]any) string {
 		return "Error: Argus Desktop is not ready."
 	}
 	instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
-	if cuHalted() {
+	if cuHaltedFor(instID) {
 		return cuHaltedMsg
 	}
 	if err := deskOps.Check(instID); err != nil {

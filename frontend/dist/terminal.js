@@ -90,6 +90,7 @@ const ArgusTerminal = (() => {
   // Per-tab view mode for Linux distro instances ("terminal" | "desktop" | "split")
   let viewModes = {};
   let deskTimer = 0;
+  let owners = {};          // 0.25.1: instance id -> TermOwnerState (a bot's own computer: whose, who has control)
   let deskBusy = null;      // v0.24.1: the paint in flight (a Promise), shared by callers instead of dropping them
   let deskAgain = false;    // a paint was asked for while one ran: paint once more when it ends
   let deskBoot = {};        // instance id -> { step, pct, msg, at } from desktop_boot events (the loading screen)
@@ -309,6 +310,8 @@ const ArgusTerminal = (() => {
   // Selecting a tab makes it Argus's target too, so the agent works where you are looking.
   function syncTargetTo(tab) {
     if (!tab || !window.ComputerUse || !ComputerUse.selectWorkspace) return;
+    // 0.25.1: watching a bot's computer doesn't make it Argus's target: it's the bot's.
+    if (tab.owner || (tab.instance_id && instOwner(tab.instance_id))) return;
     const want = tab.instance_id || "host";
     if (ComputerUse.target !== want) ComputerUse.selectWorkspace(want);
   }
@@ -641,11 +644,77 @@ const ArgusTerminal = (() => {
             const im = deskStage.querySelector("img.tm-dimg");
             if (im) im.src = "data:image/jpeg;base64," + nextFr.img_b64;
           }
-        }, { streaming: () => !!streamInstId });
+        }, { streaming: () => !!streamInstId, locked: () => { const cur = activeTab(); return !!(cur && deskLocked(cur.instance_id)); } });
       }
     } else {
       img.src = "data:image/jpeg;base64," + fr.img_b64;
     }
+  }
+
+  // ---------- 0.25.1: a bot's own computer ----------
+  // Its tab wears the bot's orb and colour; above its desktop one line says whose it is and who has control:
+  // "Vega is working here · Take over" (your input is held so it can't fight the bot's), "You have control ·
+  // Hand back to Vega", or "Vega isn't using it now". Stop stops that bot only.
+  function instOwner(id) {
+    const ti = instances.find(x => x.id === id);
+    if (ti && ti.owner) return { id: ti.owner, name: ti.owner_name || "A bot", color: ti.owner_color };
+    const o = owners[id];
+    return o && o.owner ? { id: o.owner, name: o.owner_name || "A bot", color: o.owner_color } : null;
+  }
+  function ownerOfTab(tb, ti) {
+    if (tb && tb.owner) return { id: tb.owner, name: tb.owner_name || "A bot", color: tb.owner_color };
+    if (ti && ti.owner) return { id: ti.owner, name: ti.owner_name || "A bot", color: ti.owner_color };
+    return tb && tb.instance_id ? instOwner(tb.instance_id) : null;
+  }
+  function deskLocked(id) {
+    const o = owners[id];
+    return !!(o && o.owner && o.busy && !o.taken_over);
+  }
+  async function refreshOwner(id) {
+    if (!id || typeof tapi().TermOwnerState !== "function") return;
+    try { owners[id] = await tapi().TermOwnerState(id); } catch (e) { return; }
+    paintOwnerBar();
+  }
+  function paintOwnerBar() {
+    if (!hostEl) return;
+    const bar = hostEl.querySelector(".tm-downer");
+    const stage = hostEl.querySelector(".tm-dstage");
+    const t = activeTab();
+    if (!bar) return;
+    const o = t && t.instance_id ? owners[t.instance_id] : null;
+    if (!o || !o.owner) { bar.hidden = true; bar.innerHTML = ""; if (stage) stage.classList.remove("bot-locked"); return; }
+    const name = o.owner_name || "This bot";
+    const locked = deskLocked(t.instance_id);
+    let msg, acts = "";
+    if (o.taken_over) {
+      msg = `<b>You have control.</b> ${esc(name)} waits until you hand it back.`;
+      acts = `<button type="button" class="btn accent xs" data-o="back">${ic("play", "i xs")}<span>Hand back to ${esc(name)}</span></button>`;
+    } else if (o.busy) {
+      msg = `<b>${esc(name)} is working here.</b> Watch-only, so your clicks don't get in its way.`;
+      acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
+    } else if (o.stopped) {
+      msg = `<b>Stopped.</b> ${esc(name)} won't touch it until you message it again.`;
+    } else {
+      msg = `${esc(name)}'s own computer. It isn't using it right now, so you can.`;
+    }
+    acts += `<button type="button" class="btn ghost xs" data-o="thread" title="Open ${esc(name)}'s thread">${ic("message-circle", "i xs")}<span>Thread</span></button>`;
+    const key = [o.owner, o.owner_name, o.owner_color, o.busy, o.taken_over, o.stopped].join("|");
+    bar.hidden = false;
+    bar.style.setProperty("--own", o.owner_color || "#3466FF");
+    if (stage) stage.classList.toggle("bot-locked", locked);
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.innerHTML = `<span class="tm-dorb">${window.Bots && Bots.orbSvg ? Bots.orbSvg({ id: o.owner, name: o.owner_name, color: o.owner_color }, 22, { working: o.busy && !o.taken_over }) : ""}</span><span class="tm-dotext">${msg}</span><span class="tm-doacts">${acts}</span>`;
+    const id = t.instance_id;
+    const act = (sel, fn) => { const b = bar.querySelector(`[data-o="${sel}"]`); if (b) b.onclick = fn; };
+    act("take", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(id, true); await refreshOwner(id); const st = hostEl.querySelector(".tm-dstage"); if (st) st.focus(); });
+    act("back", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(id, false); await refreshOwner(id); });
+    act("stop", async () => { if (typeof tapi().TermComputerUseStop === "function") await tapi().TermComputerUseStop(id); await refreshOwner(id); });
+    act("thread", () => { if (typeof show === "function") show("bots", o.owner); });
+  }
+  function ownerChanged(id) {
+    const t = activeTab();
+    if (t && t.instance_id === id) refreshOwner(id);
   }
 
   async function applyTabLayout() {
@@ -671,6 +740,7 @@ const ArgusTerminal = (() => {
 
     if (mode !== "terminal" && t.instance_id) {
       lastStreamAt = 0;
+      refreshOwner(t.instance_id);
       await paintDesktopFrame(true);
       // A slow watchdog: stop streaming once the view is gone; poll only if the push stream could not start.
       deskTimer = setInterval(() => {
@@ -680,6 +750,7 @@ const ArgusTerminal = (() => {
           return;
         }
         if (document.hidden) return;
+        if (cur && cur.instance_id && (cur.owner || instOwner(cur.instance_id))) refreshOwner(cur.instance_id);
         // No picture on screen (a lost first frame) or no push stream: fetch one. Cheap: Go re-encodes only on change.
         const st = hostEl.querySelector(".tm-dstage");
         const noPic = st && !st.querySelector("img.tm-dimg") && !st.querySelector(".tm-dboot");
@@ -940,9 +1011,10 @@ const ArgusTerminal = (() => {
         const ti = tb.instance_id ? instances.find(x => x.id === tb.instance_id) : null;
         const dotCls = ti ? `ws-dot ${ti.state}` : `tm-tdot${tb.alive ? "" : " dead"}`;
         const dotStyle = ti ? `style="--acc:${esc(ti.accent || "#3ECF8E")}"` : "";
-        return `<div class="tm-tab${tb.id === (t && t.id) ? " on" : ""}" data-tid="${esc(tb.id)}">
+        const own = ownerOfTab(tb, ti);
+        return `<div class="tm-tab${tb.id === (t && t.id) ? " on" : ""}${own ? " bot" : ""}" data-tid="${esc(tb.id)}"${own ? ` style="--own:${esc(own.color || "#3466FF")}" title="${esc(own.name)}'s own computer"` : ""}>
           <button type="button" class="tm-tbtn" data-sel="${esc(tb.id)}">
-            <span class="${dotCls}" ${dotStyle}></span>
+            ${own && window.Bots && Bots.orbSvg ? `<span class="tm-torb">${Bots.orbSvg({ id: own.id, name: own.name, color: own.color }, 16)}</span>` : `<span class="${dotCls}" ${dotStyle}></span>`}
             <span>${esc(tb.env_name)}</span>
             <span class="tm-tsh mono">${esc(ti ? fmtMB(ti.ram_kb) : tb.shell)}</span>
           </button>
@@ -1145,6 +1217,7 @@ const ArgusTerminal = (() => {
                   <button type="button" class="tm-dapp tm-dfloat" title="Expand into floating screen">${ic("maximize-2", "i xs")}<span>Float</span></button>
                 </div>
               </div>
+              <div class="tm-downer" hidden></div>
               <div class="tm-dstage" tabindex="0" aria-label="Isolated Linux desktop"></div>
             </div>
             <div class="tm-exitbar" hidden>
@@ -1254,6 +1327,6 @@ const ArgusTerminal = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.terminal = el => mount(el);
 
-  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo };
+  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged };
 })();
 window.ArgusTerminal = ArgusTerminal;

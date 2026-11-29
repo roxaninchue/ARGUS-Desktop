@@ -156,6 +156,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startCloudModels() // v0.19: Argus Cloud by default, or Custom (cloudmodels_app.go)
 	a.startBgRuns()      // v0.19.14: ack now, work in background, report when done (runs_app.go)
 	a.startComposer()
+	a.botRoutineLoop(ctx) // 0.25.1: bots' routines (bots_life.go)
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
@@ -733,7 +734,10 @@ func (a *App) run(ctx context.Context, s *session) {
 		q := recentQuery(hist)
 		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
 		private := isPrivate(s.id)
-		sys += weatherLine     // v0.19.7: weather only from get_weather
+		sys += weatherLine // v0.19.7: weather only from get_weather
+		if !isPrivate(s.id) {
+			sys += teamLine() // 0.25.0: the user's bot team (bots_team.go)
+		}
 		sys += focusNote(hist) // 0.24.3: an unfinished earlier request is not this turn's task (focus.go)
 		if private {
 			sys += privateLine
@@ -749,12 +753,12 @@ func (a *App) run(ctx context.Context, s *session) {
 		// Connector tools join only when connected and enabled, and a group's tools
 		// only after the model loads it, so the list stays small.
 		// Argus's own tools: the core set plus what find_tools turned on in this chat.
-		all := append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), weatherTool())
+		all := append(append(append(append(tools.Select(conv), a.conn.Tools()...), agents.MainTools()...), weatherTool()), teamTools()...)
 		if private {
 			// No specialists (they keep files) and nothing that saves memories or skills.
 			all = privateTools(append(append(tools.Select(conv), a.conn.Tools()...), weatherTool()))
 		}
-		known := append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather")
+		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather"), teamToolNames...)
 		llm.PrimaryArg = primaryArgs(all)
 		a.temit(s, "thinking", step)
 		var partial strings.Builder // what streamed, kept if the reply breaks off
@@ -988,6 +992,15 @@ func (a *App) run(ctx context.Context, s *session) {
 					out := a.agents.HandleLeadTool(tc.Function.Name, tc.Function.Arguments, agents.Lead{Conv: conv, Folder: s.dir(a.prefs.Folder), Mode: a.workMode(), MaxSteps: steps})
 					dispatched = dispatched || out.Dispatched != "" // agent tools never run in parallel
 					return out.Result
+				case isTeamTool(tc.Function.Name) && !private:
+					a.mu.Lock()
+					conv := s.id
+					a.mu.Unlock()
+					out, handed := a.teamExec(tc.Function.Name, tc.Function.Arguments, conv)
+					if handed {
+						dispatched = true
+					}
+					return out
 				case tc.Function.Name == "update_argus":
 					return a.selfUpdate()
 				case tc.Function.Name == "get_weather":
@@ -1003,7 +1016,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			},
 			func(i int, res string) {
 				tc := calls[i]
-				if blocked[i] != "" || !agents.IsMainTool(tc.Function.Name) {
+				if blocked[i] != "" || !(agents.IsMainTool(tc.Function.Name) || tc.Function.Name == "ask_bot") {
 					onlyAgentTools = false
 				}
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")

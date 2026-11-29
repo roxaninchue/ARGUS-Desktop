@@ -53,6 +53,12 @@ func friendlyTool(name, rawArgs string) string {
 	}
 	var s string
 	switch name {
+	case "ask_bot":
+		s = with("Handing it to ", vs(24, "bot"), "Handing it to a bot")
+	case "create_bot":
+		s = with("Adding ", vs(24, "name"), "Adding a bot") + " to your team"
+	case "team_list":
+		s = "Checking your team"
 	case "read_screen":
 		s = "Reading your screen"
 	case "see_screen":

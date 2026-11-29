@@ -386,7 +386,7 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	hist = dropAcks(hist)
 	conv := "chat:" + id
 	q := recentQuery(hist)
-	sys := promptOrder(a.systemStable(q), longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, "") + weatherLine + focusNote(hist)
+	sys := promptOrder(a.systemStable(q), longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, "") + weatherLine + teamLine() + focusNote(hist)
 	msgs := append([]llm.Message{{Role: "system", Content: persona.System()}, {Role: "system", Content: sys + a.firstNameLine()}}, hist...)
 	var all []llm.Tool
 	all = append(all, tools.Select(conv)...)
@@ -394,6 +394,7 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 		all = append(all, a.conn.Tools()...)
 	}
 	all = append(all, weatherTool())
+	all = append(all, teamTools()...) // 0.25.0: the lead's bot team (bots_team.go)
 	return msgs, a.modeTools(all)
 }
 
@@ -660,6 +661,8 @@ func (a *App) deviceFor(conv string) bgrun.Device {
 			out = a.modeBlock(name, args)
 		case agents.IsMainTool(name):
 			out = "Error: background agents aren't available in Cloud runs."
+		case isTeamTool(name):
+			out, _ = a.teamExec(name, args, conv)
 		case name == "update_argus":
 			out = a.selfUpdate()
 		case name == "get_weather":
