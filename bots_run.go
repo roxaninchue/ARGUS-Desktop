@@ -183,8 +183,12 @@ func (a *App) botLoop(ctx context.Context, id string, gen int, job botJob) {
 	}
 }
 
-// BotStop ends a bot's run and drops anything queued for it.
+// BotStop ends a bot's run and drops anything queued for it. 0.25.2: and the work it left running
+// (its servers and other background jobs), so Stop means stop.
 func (a *App) BotStop(id string) {
+	if n := a.botJobs().StopOwned("bot:" + id); n > 0 {
+		defer a.botEmitJobs(id)
+	}
 	botMu.Lock()
 	if cancel, ok := botRuns[id]; ok {
 		cancel()
@@ -194,6 +198,38 @@ func (a *App) BotStop(id string) {
 	delete(botNeeds, id)
 	botMu.Unlock()
 	botDropQueued(id)
+}
+
+// botJobs is where bots' background jobs live: Argus's own list when the app is up (so they show
+// with its background tasks), else a list of their own (tests).
+func (a *App) botJobs() *tools.Jobs {
+	if a.env != nil && a.env.Jobs != nil {
+		return a.env.Jobs
+	}
+	return botJobsShared
+}
+
+// BotJobs lists what a bot left running (servers, watchers), newest first, with the address each serves.
+func (a *App) BotJobs(id string) []tools.JobInfo {
+	js := a.botJobs().Owned("bot:" + id)
+	out := make([]tools.JobInfo, 0, len(js))
+	for i := len(js) - 1; i >= 0; i-- {
+		if js[i].Running || time.Since(time.UnixMilli(js[i].Started)) < 10*time.Minute {
+			out = append(out, js[i])
+		}
+	}
+	return out
+}
+
+// BotJobStop ends one of a bot's jobs from its thread.
+func (a *App) BotJobStop(id string, job int) bool {
+	ok := a.botJobs().Stop(job, "bot:"+id)
+	a.botEmitJobs(id)
+	return ok
+}
+
+func (a *App) botEmitJobs(id string) {
+	a.botEmit("bot_jobs", map[string]any{"id": id, "jobs": a.BotJobs(id)})
 }
 
 // botDropQueued: Stop drops what was waiting; its messages leave the thread too.
@@ -625,6 +661,8 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 	e.Confirm = func(title, detail string) bool { return a.botGate(ctx, id, title, detail) }
 	e.Approve = func(title, detail string) bool { return a.botAsk(ctx, id, title, detail) }
 	e.Status = func(s string) { a.botEmit("bot_status", map[string]any{"id": id, "line": s}) }
+	e.JobOwner = "bot:" + id
+	e.OnJob = func(jid int, cmd string) { a.botEmitJobs(id) }
 	if botPlace(b) == "sandbox" {
 		e.ExecOverride = func(ctx context.Context, cmd string, to time.Duration) (string, bool) {
 			inst, err := x.instance(ctx)
@@ -632,6 +670,13 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 				return "Error: your Linux computer isn't available: " + err.Error(), true
 			}
 			return a.termExecInstanceCommand(ctx, inst, cmd, to)
+		}
+		e.JobWrap = func(cmd string) (string, error) { // 0.25.2: its servers run in its own computer too
+			inst, err := x.instance(ctx)
+			if err != nil {
+				return "", fmt.Errorf("your Linux computer isn't available: %v", err)
+			}
+			return a.termInstanceJobCmd(inst, cmd)
 		}
 		e.Workspace = func() (string, string) {
 			inst, err := x.instance(ctx)

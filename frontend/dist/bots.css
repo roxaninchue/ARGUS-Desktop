@@ -419,3 +419,14 @@
 .bf-rtwhen { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .bf-rtwhen .field { width: auto; min-width: 0; }
 .bf-rtwhen [hidden] { display: none; }
+
+/* 0.25.2: what a bot left running (a server), over its composer: where it serves, Open, Stop. */
+.bot-jobs { display: flex; flex-direction: column; gap: 6px; padding: 0 4px 8px; }
+.bot-jobs[hidden] { display: none; }
+.bot-job { display: flex; align-items: center; gap: 9px; padding: 7px 8px 7px 11px; border-radius: 12px; border: 1px solid rgba(62,207,142,.35); background: rgba(62,207,142,.08); color: var(--ink); font-size: 12.5px; }
+.bot-job > .i { color: #3ECF8E; flex: none; }
+.bot-jobt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-jobt b { font-weight: 600; }
+.bot-job .grow { flex: 1; }
+.bot-job.stopping { opacity: .55; pointer-events: none; }
+.bot-tsend.stopping { opacity: .5; }

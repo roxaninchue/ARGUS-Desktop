@@ -177,6 +177,27 @@
 @media (prefers-reduced-motion: reduce) { .tm-boot *, .tm-boot *::after { animation: none !important; } }
 html.reduce-motion .tm-boot *, html.reduce-motion .tm-boot *::after { animation: none !important; }
 
+/* 0.25.2: an off (or paused) desktop is a black screen that says so; the bar loses what can't work. */
+.tm-doff { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: default; }
+.tm-doffscr {
+  width: min(100%, calc((100vh - 260px) * 16 / 9), 900px); aspect-ratio: 16 / 9; border-radius: 10px;
+  background: #000; border: 1px solid rgba(255,255,255,.10); box-shadow: inset 0 0 80px rgba(255,255,255,.02), 0 8px 28px rgba(0,0,0,.45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; color: #9CA3AF;
+}
+.tm-doffscr > .i { width: 30px; height: 30px; color: #4B5563; }
+.tm-doffscr b { font: 600 20px/1.2 var(--sans); color: #E5E7EB; letter-spacing: .01em; }
+.tm-doffscr span { font-size: 12.5px; max-width: 340px; }
+.tm-doffscr em { font-style: normal; font-size: 11.5px; color: #F87171; max-width: 420px; }
+.tm-doffscr .btn { margin-top: 8px; }
+.tm-doff[data-state=frozen] .tm-doffscr > .i { color: #60A5FA; }
+.tm-desk:not([data-power=on]) .tm-dapps,
+.tm-desk:not([data-power=on]) .tm-dref,
+.tm-desk:not([data-power=on]) .tm-dfloat { display: none; }
+.tm-desk:not([data-power]) .tm-dpower { display: none; }
+.tm-dpower.go, :root:not([data-theme=dark]) .tm-dpower.go { background: var(--primary); border-color: transparent; color: var(--on-primary); }
+.tm-dpower.go:hover, :root:not([data-theme=dark]) .tm-dpower.go:hover { filter: brightness(1.08); background: var(--primary); color: var(--on-primary); }
+.tm-dpower:not(.go):hover { color: #F87171; border-color: rgba(248,113,113,.4); }
+
 .tm-dload {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   color: var(--sub); text-align: center; padding: 24px; font-size: 13px;
@@ -356,3 +377,6 @@ html.reduce-motion .tm-boot *, html.reduce-motion .tm-boot *::after { animation:
 .tm-doacts { display: flex; gap: 6px; flex: none; margin-left: auto; flex-wrap: wrap; }
 .tm-dstage.bot-locked { cursor: not-allowed; }
 .tm-dstage.bot-locked img { filter: saturate(.92); }
+
+/* 0.25.2: narrow panes keep the desktop's state and its Start in words; there's room once the app buttons go. */
+.tm-desk:not([data-power=on]) .tm-dright .tm-dpower > span, .tm-desk:not([data-power=on]) .tm-dst { display: inline !important; }
