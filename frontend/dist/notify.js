@@ -47,7 +47,11 @@ function toastNote(text) {
 }
 
 // ---------- clicks on notifications ----------
-on("open_chat", id => { if (id) openChat(id); });
+on("open_chat", id => {
+  if (!id) return;
+  if (String(id).startsWith("bot:")) { show("bots", String(id).slice(4)); return; } // 0.25.1: a bot's notification opens its thread
+  openChat(id);
+});
 // A suggestion the user clicked: show it as a card with "Help me" / "Not now".
 on("suggest", e => {
   if (!e) return;

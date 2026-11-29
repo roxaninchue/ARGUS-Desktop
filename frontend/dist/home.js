@@ -68,6 +68,7 @@ const Home = (() => {
     col.append(h("div", "hpermslot"));
     col.append(startersEl());
     const recent = h("div", "hrecent"); col.append(recent);
+    const team = h("div", "hrecent hteam"); col.append(team);
     const cards = h("div", "hcards"); col.append(cards);
     cards.append(h("div", "hcardshead", `<span class="label">Your cards</span><span class="hstamp sub"></span><span class="grow"></span>
       <button class="btn ghost xs hrefresh" title="Refresh every card">${icon("retry", "i sm")}<span>Refresh</span></button><button class="btn line xs hadd" data-pop="1">${icon("plus", "i sm")}<span>Add a card</span></button>`));
@@ -79,6 +80,7 @@ const Home = (() => {
     const mine = el;
     setTimeout(() => { const i = $(".hinput", col); if (i && el === mine) i.focus(); }, 0);
     recents(recent);
+    teamOnHome(team);
     await load();
     if (el !== mine || !el.isConnected) return;
     $(".hdate", col).textContent = H.date;
@@ -160,6 +162,35 @@ const Home = (() => {
     });
     box.append(ul);
   }
+
+  // 0.25.1: your team on Home, on purpose: who needs you, who's working, and the newest reports (two days).
+  // Reports a bot sent back to Argus's chat stay out of "Recent": that's Argus's thread, not yours.
+  const since = t => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d"; };
+  async function teamOnHome(box) {
+    let st = null;
+    try { st = API().BotsList ? await API().BotsList() : null; } catch (e) {}
+    const bots = ((st && st.bots) || []).filter(b => b.id !== "manager");
+    if (!box.isConnected) return;
+    box.innerHTML = "";
+    if (!bots.length) return;
+    const fresh = Date.now() - 48 * 3600e3;
+    const rank = b => b.needs ? 0 : b.running ? 1 : 2;
+    const rows = bots.filter(b => b.needs || b.running || (b.last_at && b.last_at > fresh && b.last_preview))
+      .sort((x, y) => rank(x) - rank(y) || (y.last_at || 0) - (x.last_at || 0)).slice(0, 3);
+    if (!rows.length) return;
+    box.append(h("div", "hrhead", `<span class="label">Your team</span><span class="grow"></span><button class="btn ghost xs hall">${icon("chev", "i sm")}<span>Team</span></button>`));
+    $(".hall", box).onclick = () => show("bots");
+    const ul = h("div", "hrecrows");
+    rows.forEach(b => {
+      const line = b.needs ? b.needs : b.running ? "Working…" : b.last_preview;
+      const pill = b.needs ? `<span class="br-need-pill">Needs you</span>` : b.running ? `<span class="br-work-pill">Working</span>` : "";
+      const row = h("button", "hrecrow hteamrow", `<span class="hric">${window.Bots && Bots.orbSvg ? Bots.orbSvg(b, 22, { working: !!b.running }) : ""}</span><span class="tn">${esc(b.name)}</span>${pill}<span class="t">${esc(line || "")}</span><span class="grow"></span><span class="w">${b.last_at && !b.running && !b.needs ? esc(since(b.last_at)) : ""}</span>`);
+      row.onclick = () => show("bots", b.id);
+      ul.append(row);
+    });
+    box.append(ul);
+  }
+  ["bot_done", "bot_idle", "bot_needs", "bot_start"].forEach(ev => on(ev, () => { if (view === "home" && el && el.isConnected) { const t = $(".hteam", el); if (t) teamOnHome(t); } }));
 
   function stamp() {
     const s = el && $(".hstamp", el); if (!s) return;

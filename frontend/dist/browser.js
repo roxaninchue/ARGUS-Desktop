@@ -1,0 +1,409 @@
+// The built-in browser (0.24.4): Overview › Browser, /browser. A real Chrome-family browser runs
+// headless in its own profile (browser_app.go); this view shows its page live (DevTools
+// screencast frames) and sends the user's mouse, wheel and keys back to it. Argus uses the same
+// browser with its `browser` tool: while it works, the page is Argus's and the bar says what it is
+// doing; Take over gives the page to the user (Argus waits), Hand back returns it.
+const ArgusBrowser = (() => {
+  const api = () => (window.go && window.go.main && window.go.main.App) || {};
+  const ic = (name, cls = "i sm") => (window.Lucide && Lucide.svg ? Lucide.svg(name, cls) : "");
+  const q = (s, el) => (el || document).querySelector(s);
+  const qq = (s, el) => [...(el || document).querySelectorAll(s)];
+
+  let hostEl = null;     // the mounted view
+  // #view is reused by every view, so "on screen" is whether our own shell is still in it.
+  const isLive = () => !!(hostEl && hostEl.firstElementChild && hostEl.firstElementChild.classList.contains("ab-shell") && hostEl.isConnected);
+  let st = { tabs: [], url: "", title: "", driving: false, taken: false };
+  let frame = { w: 0, h: 0 };
+  let viewing = false;
+  let resizeObs = null, resizeTimer = 0, lastSize = "";
+  let pending = [], sending = false, moveRaf = 0, lastMove = null;
+  let editingUrl = false;
+  let lastAct = 0;
+  let winUp = null;
+
+  const isBlank = u => !u || u === "about:blank" || /^chrome:\/\/newtab/.test(u);
+  const hostOf = u => { try { const p = new URL(u); return p.host.replace(/^www\./, ""); } catch (e) { return ""; } };
+  const tabName = t => (t.title && t.title !== "about:blank" ? t.title : isBlank(t.url) ? "New tab" : hostOf(t.url) || t.url);
+  // 0.24.5: a tab shows the site's real icon (the browser's own faviconUrl), never a made-up letter. A new tab
+  // shows the Argus mark; a page with no icon (or one that fails to load) a plain globe.
+  const safeIcon = u => (/^(https?:\/\/|data:image\/)/i.test(u || "") && String(u).length < 4096 ? u : "");
+  const globe = () => `<span class="ab-fav ab-fav-ic">${ic("globe", "i xs")}</span>`;
+  function favHTML(t, loading) {
+    if (loading) return `<span class="ab-fav ab-fav-spin" aria-hidden="true"></span>`;
+    if (isBlank(t.url)) return `<span class="ab-fav ab-fav-argus"><argus-emblem size="16" aria-hidden="true"></argus-emblem></span>`;
+    const f = safeIcon(t.favicon);
+    return f ? `<img class="ab-fav" src="${esc(f)}" alt="" draggable="false" referrerpolicy="no-referrer">` : globe();
+  }
+  const fallbackIcons = root => qq("img.ab-fav", root).forEach(i => { i.onerror = () => { const t = document.createElement("template"); t.innerHTML = globe(); i.replaceWith(t.content.firstChild); }; });
+  // The start page's shortcuts, drawn offline (no request goes out until you open one).
+  const QUICK = [
+    ["google.com", "Google", `<img src="icons/google.svg" alt="" draggable="false">`],
+    ["github.com", "GitHub", `<img src="icons/github.svg" alt="" draggable="false">`],
+    ["youtube.com", "YouTube", `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="4.2" fill="#FF0033"/><path d="M10 9v6l5.2-3z" fill="#fff"/></svg>`],
+    ["wikipedia.org", "Wikipedia", `<span class="ab-wk">W</span>`],
+  ];
+
+  // ---------- Mount ----------
+  function mount(el) {
+    hostEl = el;
+    el.innerHTML = `
+      <div class="ab-shell">
+       <div class="ab-win">
+        <div class="ab-top">
+          <div class="ab-tabs" role="tablist" aria-label="Browser tabs"></div>
+          <div class="ab-bar">
+            <div class="ab-navs">
+              <button type="button" class="ab-ib" data-nav="back" title="Back" aria-label="Back">${ic("arrow-left")}</button>
+              <button type="button" class="ab-ib" data-nav="forward" title="Forward" aria-label="Forward">${ic("arrow-right")}</button>
+              <button type="button" class="ab-ib ab-reload" data-nav="reload" title="Reload" aria-label="Reload">${ic("refresh-cw")}</button>
+            </div>
+            <form class="ab-url" autocomplete="off">
+              <span class="ab-lock" aria-hidden="true"></span>
+              <input class="ab-addr" spellcheck="false" placeholder="Search or type a web address" aria-label="Address">
+            </form>
+            <div class="ab-who"></div>
+            <button type="button" class="ab-ib ab-ext" title="Open this page in your own browser" aria-label="Open in your own browser">${ic("external-link")}</button>
+          </div>
+        </div>
+        <div class="ab-col">
+          <div class="ab-stage" aria-label="Web page">
+            <img class="ab-img" alt="" draggable="false" hidden>
+            <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+            <div class="ab-over"></div>
+          </div>
+        </div>
+       </div>
+      </div>`;
+    wire(el);
+    paintChrome();
+    paintOverlay("starting");
+    start();
+  }
+
+  async function start() {
+    if (typeof api().BrowserOpen !== "function") { paintOverlay("unavailable"); return; }
+    const { w, h } = stageSize();
+    viewing = true;
+    let v;
+    try { v = await api().BrowserOpen(w, h, dpr()); } catch (e) { v = { ok: false, error: String(e && e.message || e) }; }
+    if (!isLive()) return;
+    if (!v || !v.ok) { paintOverlay(v && v.missing ? "missing" : "error", v && v.error); return; }
+    lastSize = w + "x" + h;
+    take(v);
+    if (isBlank(v.url)) paintOverlay("blank"); else paintOverlay(""); // the start page focuses its own search box
+  }
+
+  const dpr = () => Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  function stageSize() {
+    const s = hostEl && q(".ab-stage", hostEl);
+    const r = s ? s.getBoundingClientRect() : { width: 1280, height: 800 };
+    return { w: Math.max(320, Math.round(r.width)), h: Math.max(240, Math.round(r.height)) };
+  }
+
+  function wire(el) {
+    const stage = q(".ab-stage", el), img = q(".ab-img", el), sink = q(".ab-sink", el);
+    const form = q(".ab-url", el), addr = q(".ab-addr", el);
+    qq("[data-nav]", el).forEach(b => b.onclick = () => {
+      const n = b.dataset.nav === "reload" && st.loading ? "stop" : b.dataset.nav;
+      if (api().BrowserNav) api().BrowserNav(n);
+    });
+    q(".ab-ext", el).onclick = () => { if (!isBlank(st.url) && api().OpenURL) api().OpenURL(st.url); };
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const v = addr.value.trim();
+      if (!v) return;
+      editingUrl = false; addr.blur();
+      paintOverlay("");
+      take(await api().BrowserNavigate(v));
+      sink.focus();
+    };
+    addr.onfocus = () => { editingUrl = true; setTimeout(() => addr.select(), 0); };
+    addr.onblur = () => { editingUrl = false; setTimeout(paintChrome, 0); };
+    addr.onkeydown = ev => { if (ev.key === "Escape") { addr.value = isBlank(st.url) ? "" : st.url; addr.blur(); sink.focus(); } };
+
+    // Mouse → page (the frame is the page at the stage's size, so the mapping is near 1:1).
+    const pt = ev => {
+      const r = img.getBoundingClientRect();
+      const fw = frame.w || r.width, fh = frame.h || r.height;
+      return { x: Math.max(0, (ev.clientX - r.left) * fw / r.width), y: Math.max(0, (ev.clientY - r.top) * fh / r.height) };
+    };
+    const BTN = ["left", "middle", "right"];
+    stage.addEventListener("mousedown", ev => {
+      if (ev.target.closest(".ab-over .ab-card, .ab-pill")) return;
+      if (!canUse()) return;
+      ev.preventDefault();
+      sink.focus({ preventScroll: true });
+      stage.dataset.down = "1";
+      const p = pt(ev);
+      push({ kind: "mousedown", x: p.x, y: p.y, button: BTN[ev.button] || "left", buttons: ev.buttons, clicks: ev.detail || 1, modifiers: mods(ev) });
+    });
+    // A release outside the page still ends the click or drag that started on it.
+    if (winUp) window.removeEventListener("mouseup", winUp);
+    winUp = ev => {
+      if (!isLive() || !stage.dataset.down) return;
+      delete stage.dataset.down;
+      if (!canUse()) return;
+      const p = pt(ev);
+      push({ kind: "mouseup", x: p.x, y: p.y, button: BTN[ev.button] || "left", buttons: ev.buttons, clicks: ev.detail || 1, modifiers: mods(ev) });
+    };
+    window.addEventListener("mouseup", winUp);
+    stage.addEventListener("mousemove", ev => {
+      if (!canUse()) return;
+      const p = pt(ev);
+      lastMove = { kind: "mousemove", x: p.x, y: p.y, buttons: ev.buttons, modifiers: mods(ev) };
+      if (!moveRaf) moveRaf = requestAnimationFrame(() => { moveRaf = 0; if (lastMove) { push(lastMove); lastMove = null; } });
+    });
+    stage.addEventListener("wheel", ev => {
+      if (!canUse()) return;
+      ev.preventDefault();
+      const p = pt(ev), k = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? stage.clientHeight : 1;
+      push({ kind: "wheel", x: p.x, y: p.y, dx: ev.deltaX * k, dy: ev.deltaY * k, modifiers: mods(ev) });
+    }, { passive: false });
+    stage.addEventListener("contextmenu", ev => ev.preventDefault());
+
+    // Keys → page, through a hidden text box that holds the focus (so paste works too).
+    sink.addEventListener("keydown", async ev => {
+      if (!canUse()) return;
+      const ctl = ev.ctrlKey || ev.metaKey;
+      const k = ev.key.toLowerCase();
+      if (ctl && k === "l") { ev.preventDefault(); focusAddr(); return; }
+      if (ctl && k === "c" && !ev.shiftKey) {
+        ev.preventDefault();
+        const t = api().BrowserCopy ? await api().BrowserCopy() : "";
+        if (t && navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
+        return;
+      }
+      if (ctl && k === "v") return;            // the paste event below sends the text
+      if (ctl && (k === "r" || ev.key === "F5")) { ev.preventDefault(); api().BrowserNav && api().BrowserNav("reload"); return; }
+      if (ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); api().BrowserNav && api().BrowserNav(ev.key === "ArrowLeft" ? "back" : "forward"); return; }
+      if (ev.isComposing) return;
+      ev.preventDefault();
+      const text = ev.key.length === 1 && !ctl ? ev.key : "";
+      push({ kind: "keydown", key: ev.key, code: ev.code, key_code: ev.keyCode || 0, text, modifiers: mods(ev) });
+    });
+    sink.addEventListener("keyup", ev => {
+      if (!canUse() || ev.isComposing) return;
+      ev.preventDefault();
+      push({ kind: "keyup", key: ev.key, code: ev.code, key_code: ev.keyCode || 0, modifiers: mods(ev) });
+    });
+    sink.addEventListener("compositionend", ev => { if (canUse() && ev.data) push({ kind: "text", text: ev.data }); sink.value = ""; });
+    sink.addEventListener("input", () => { if (!sink.matches(":focus") || sink.value.length > 200) sink.value = ""; });
+    sink.addEventListener("paste", ev => {
+      ev.preventDefault();
+      if (!canUse()) return;
+      const t = ev.clipboardData && ev.clipboardData.getData("text/plain");
+      if (t) push({ kind: "text", text: t.replace(/\r\n?/g, "\n") });
+    });
+
+    // The page is laid out at the stage's size.
+    resizeObs = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!isLive()) return;
+        const { w, h } = stageSize(), key = w + "x" + h;
+        if (key !== lastSize && api().BrowserResize) { lastSize = key; api().BrowserResize(w, h, dpr()); }
+      }, 120);
+    });
+    resizeObs.observe(stage);
+  }
+
+  const mods = ev => (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.metaKey ? 4 : 0) | (ev.shiftKey ? 8 : 0);
+  // While Argus works, the page is Argus's unless the user took over.
+  const canUse = () => !(st.driving && !st.taken);
+
+  function push(e) {
+    pending.push(e);
+    if (sending) return;
+    sending = true;
+    (async () => {
+      while (pending.length) {
+        const batch = pending; pending = [];
+        try { if (api().BrowserSend) await api().BrowserSend(batch); } catch (e) {}
+      }
+      sending = false;
+    })();
+  }
+
+  function focusAddr() { const a = hostEl && q(".ab-addr", hostEl); if (a) { a.focus(); a.select(); } }
+
+  // ---------- Painting ----------
+  function take(v) {
+    if (!v) return;
+    if (v.error && !v.ok && !(v.tabs && v.tabs.length)) { if (hostEl) paintOverlay(v.missing ? "missing" : "error", v.error); return; }
+    st = Object.assign({}, st, v);
+    paintChrome();
+    paintWho();
+    paintPill();
+  }
+
+  function paintChrome() {
+    if (!isLive()) return;
+    const tabsEl = q(".ab-tabs", hostEl);
+    const tabs = st.tabs || [];
+    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}" title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}">
+        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>
+        <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
+      + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
+    fallbackIcons(tabsEl);
+    qq(".ab-tab", tabsEl).forEach(el => {
+      el.onclick = async ev => {
+        if (ev.target.closest(".ab-tx")) { take(await api().BrowserCloseTab(el.dataset.id)); afterNav(); return; }
+        if (el.dataset.id === st.current) return;
+        take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();
+      };
+    });
+    q(".ab-tadd", tabsEl).onclick = async () => { take(await api().BrowserNewTab("")); paintOverlay("blank"); };
+    const addr = q(".ab-addr", hostEl);
+    if (!editingUrl) addr.value = isBlank(st.url) ? "" : st.url;
+    const secure = /^https:/.test(st.url || "");
+    const lock = q(".ab-lock", hostEl);
+    lock.innerHTML = isBlank(st.url) ? ic("search", "i xs") : secure ? ic("lock", "i xs") : ic("globe", "i xs");
+    lock.classList.toggle("secure", secure);
+    const rl = q(".ab-reload", hostEl);
+    rl.innerHTML = st.loading ? ic("x") : ic("refresh-cw");
+    rl.title = st.loading ? "Stop" : "Reload";
+    q(".ab-ext", hostEl).disabled = isBlank(st.url);
+    hostEl.querySelector(".ab-shell").classList.toggle("loading", !!st.loading);
+  }
+  function afterNav() { if (isBlank(st.url)) paintOverlay("blank"); else paintOverlay(""); }
+
+  function paintWho() {
+    if (!isLive()) return;
+    const who = q(".ab-who", hostEl);
+    if (st.taken) {
+      who.innerHTML = `<button type="button" class="ab-chip you" title="Argus waits until you hand it back">${ic("hand", "i xs")}<span>You have it</span></button>`;
+    } else if (st.driving) {
+      who.innerHTML = `<span class="ab-chip argus"><span class="ab-live"></span><span>Argus</span></span>`;
+    } else who.innerHTML = "";
+  }
+
+  // The bar at the bottom of the page while Argus works or the user has taken over.
+  function paintPill() {
+    if (!isLive()) return;
+    const stage = q(".ab-stage", hostEl);
+    let pill = q(".ab-pill", stage);
+    const want = st.driving || st.taken;
+    stage.classList.toggle("locked", !!(st.driving && !st.taken));
+    if (!want) { if (pill) { pill.classList.add("out"); setTimeout(() => pill.remove(), 220); } return; }
+    if (!pill || pill.classList.contains("out")) { if (pill) pill.remove(); pill = document.createElement("div"); pill.className = "ab-pill"; stage.append(pill); }
+    if (st.taken) {
+      pill.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have the browser. Argus waits for you.</span>
+        <button type="button" class="btn accent sm ab-hand">Hand back to Argus</button>`;
+      q(".ab-hand", pill).onclick = async () => take(await api().BrowserTakeOver(false));
+    } else {
+      pill.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is using the browser")}…</span>
+        <button type="button" class="btn line sm ab-take">${ic("hand", "i sm")}Take over</button>`;
+      q(".ab-take", pill).onclick = async () => { take(await api().BrowserTakeOver(true)); const s = q(".ab-sink", hostEl); if (s) s.focus(); };
+    }
+  }
+
+  function paintOverlay(kind, msg) {
+    if (!isLive()) return;
+    const over = q(".ab-over", hostEl), img = q(".ab-img", hostEl);
+    over.className = "ab-over" + (kind ? " on " + kind : "");
+    if (!kind) { over.innerHTML = ""; return; }
+    if (kind === "starting") over.innerHTML = `<div class="ab-card"><span class="ab-spin"></span><p class="sub">Starting the browser…</p></div>`;
+    else if (kind === "blank") {
+      over.innerHTML = `<div class="ab-card ab-home">
+        <argus-emblem class="ab-emb" size="44" aria-hidden="true"></argus-emblem>
+        <form class="ab-hq"><span class="ab-hqi">${ic("search", "i sm")}</span><input placeholder="Search or type a web address" aria-label="Search or type a web address"><kbd class="ab-kbd">Enter</kbd></form>
+        <div class="ab-quick">${QUICK.map(([u, n, art]) => `<button type="button" class="ab-qk" data-u="${u}" title="${u}"><span class="ab-qi">${art}</span><span class="ab-qn">${n}</span></button>`).join("")}</div>
+        <p class="ab-note">${ic("sparkles", "i xs")}<span>Ask ${BrandName.NAME} in chat to use a site and you can watch it here. Sign-ins stay in this browser's own profile.</span></p>
+      </div>`;
+      const go = async v => { if (!v) return; paintOverlay(""); take(await api().BrowserNavigate(v)); const s = q(".ab-sink", hostEl); if (s) s.focus(); };
+      const inp = q(".ab-hq input", over);
+      q(".ab-hq", over).onsubmit = ev => { ev.preventDefault(); go(inp.value.trim()); };
+      qq(".ab-qk", over).forEach(b => b.onclick = () => go(b.dataset.u));
+      setTimeout(() => { if (!editingUrl) inp.focus(); }, 0);
+    } else if (kind === "missing") {
+      img.hidden = true;
+      over.innerHTML = `<div class="ab-card"><div class="ab-mark">${ic("globe", "i")}</div><div class="ab-ct">Argus needs a Chrome-family browser</div>
+        <p class="sub">Install Google Chrome, Chromium, Microsoft Edge, Brave or Vivaldi, then open Browser again. Argus runs it in its own profile, separate from yours.</p>
+        <button type="button" class="btn accent sm ab-get">${ic("external-link", "i sm")}Get Chromium</button></div>`;
+      q(".ab-get", over).onclick = () => api().OpenURL && api().OpenURL("https://www.chromium.org/getting-involved/download-chromium/");
+    } else if (kind === "unavailable") {
+      over.innerHTML = `<div class="ab-card"><div class="ab-ct">The browser runs in Argus Desktop</div><p class="sub">Open this view in the desktop app.</p></div>`;
+    } else {
+      over.innerHTML = `<div class="ab-card"><div class="ab-ct">The browser didn't start</div><p class="sub">${esc(msg || "Something went wrong.")}</p>
+        <button type="button" class="btn accent sm ab-retry">${ic("refresh-cw", "i sm")}Try again</button></div>`;
+      q(".ab-retry", over).onclick = () => { paintOverlay("starting"); start(); };
+    }
+  }
+
+  // ---------- Events from Go ----------
+  function alive() {
+    if (isLive()) return true;
+    if (viewing) { viewing = false; if (api().BrowserClose) api().BrowserClose(); }
+    return false;
+  }
+  if (typeof on === "function") {
+    on("browser_frame", d => {
+      if (!d || !d.img_b64 || !alive()) return;
+      if (d.target && st.current && d.target !== st.current) return;
+      const img = q(".ab-img", hostEl);
+      frame = { w: d.w || 0, h: d.h || 0 };
+      img.src = "data:image/jpeg;base64," + d.img_b64;
+      if (img.hidden) img.hidden = false;
+      const over = q(".ab-over", hostEl);
+      if (over.classList.contains("starting")) paintOverlay(isBlank(st.url) ? "blank" : "");
+    });
+    on("browser_state", v => {
+      if (v && (v.driving || v.taken)) lastAct = Date.now();
+      paintOverview(v);
+      paintPeek(v);
+      if (!v || !alive()) return;
+      const wasBlank = isBlank(st.url);
+      take(v);
+      if (wasBlank && !isBlank(v.url)) paintOverlay("");
+      else if (!wasBlank && isBlank(v.url) && !q(".ab-over.on", hostEl)) paintOverlay("blank");
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!isLive()) return;
+    if (document.hidden) { viewing = false; if (api().BrowserClose) api().BrowserClose(); }
+    else start();
+  });
+
+  // Overview › Browser says when Argus is using it.
+  function paintOverview(v) {
+    const row = document.querySelector('.ov-row[data-a="browser"] .ov-right');
+    if (!row) return;
+    row.innerHTML = v && v.taken ? `<span class="ov-tag ab-ovtag">You</span>` : v && v.driving ? `<span class="ov-tag ab-ovtag live"><span class="ab-live"></span>Live</span>` : "";
+  }
+
+  // While Argus browses and the Browser view isn't open, a small "Watch" chip in the corner.
+  let peekTimer = 0;
+  function paintPeek(v) {
+    let pk = document.getElementById("brPeek");
+    const want = v && v.driving && !isLive();
+    clearTimeout(peekTimer);
+    if (!want) { if (pk) peekTimer = setTimeout(() => { const p = document.getElementById("brPeek"); if (p) p.remove(); }, 2500); return; }
+    if (!pk) {
+      pk = document.createElement("button"); pk.type = "button"; pk.id = "brPeek"; pk.className = "ab-peek";
+      pk.onclick = () => { pk.remove(); if (window.Dock && Dock.roomy()) Dock.open("browser"); else if (typeof window.show === "function") window.show("browser"); };
+      document.body.append(pk);
+    }
+    const where = hostOf(v.url) || "a page";
+    pk.innerHTML = `<span class="ab-live"></span><span class="ab-pkt"><b>Argus is browsing</b><span>${esc(v.action || where)}</span></span><span class="ab-pkw">Watch</span>`;
+  }
+
+  // Open the browser, optionally at an address: beside the chat in the side pane (full in a narrow window, or
+  // where it already is). 0.24.5: links in the chat come here. An empty new tab is reused; otherwise the address
+  // gets a tab of its own, so the page you were on stays.
+  async function open(url) {
+    if (!isLive()) {
+      if (window.Dock && Dock.roomy()) await Dock.open("browser");
+      else if (typeof window.show === "function") await window.show("browser");
+    }
+    if (!url) return;
+    for (let i = 0; i < 100 && !(isLive() && st.ok); i++) await new Promise(r => setTimeout(r, 50)); // the browser starting
+    if (!isLive()) return;
+    const v = isBlank(st.url) ? await api().BrowserNavigate(url) : await api().BrowserNewTab(url);
+    take(v); paintOverlay("");
+  }
+
+  window.VIEWS = window.VIEWS || {};
+  window.VIEWS.browser = el => mount(el);
+  return { mount, open, get state() { return st; } };
+})();
+window.ArgusBrowser = ArgusBrowser;

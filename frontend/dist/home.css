@@ -134,3 +134,10 @@ body.mode-home #folder { display: none; }
   .hkeys, .hrecrow .d, .haddfirst .weak { display: none; }
   .hhero .hgreet { font-size: 25px; }
 }
+
+/* 0.25.1: your team on Home (who needs you, who's working, the newest reports). */
+.hteam { margin-top: 14px; }
+.hteamrow .hric { display: inline-flex; }
+.hteamrow .tn { flex: none; color: var(--ink); font-weight: 600; font-size: 13.5px; }
+.hteamrow .t { color: var(--body); }
+.hteamrow .br-need-pill, .hteamrow .br-work-pill { flex: none; }

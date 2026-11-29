@@ -53,6 +53,12 @@ func friendlyTool(name, rawArgs string) string {
 	}
 	var s string
 	switch name {
+	case "ask_bot":
+		s = with("Handing it to ", vs(24, "bot"), "Handing it to a bot")
+	case "create_bot":
+		s = with("Adding ", vs(24, "name"), "Adding a bot") + " to your team"
+	case "team_list":
+		s = "Checking your team"
 	case "read_screen":
 		s = "Reading your screen"
 	case "see_screen":
@@ -145,8 +151,40 @@ func friendlyTool(name, rawArgs string) string {
 			s = "Clicking on isolated desktop"
 		case "type", "key":
 			s = "Typing on isolated desktop"
+		case "open_url":
+			s = with("Opening ", vs(40, "url"), "Opening a page on isolated desktop")
+		case "actions", "":
+			s = "Working on isolated desktop"
 		default:
 			s = "Controlling isolated desktop"
+		}
+	case "browser":
+		switch strings.ToLower(v("action")) {
+		case "open", "":
+			s = with("Opening ", vs(40, "url"), "Reading the page")
+		case "click":
+			s = "Clicking on the page"
+		case "type":
+			s = with("Typing ", vs(30, "text"), "Typing on the page")
+		case "screenshot":
+			s = "Looking at the page"
+		case "scroll":
+			s = "Scrolling the page"
+		default:
+			s = "Using the browser"
+		}
+	case "distro_browser":
+		switch strings.ToLower(v("action")) {
+		case "open", "":
+			s = with("Opening ", vs(40, "url"), "Reading the page")
+		case "click":
+			s = "Clicking on the page"
+		case "type":
+			s = with("Typing ", vs(30, "text"), "Typing on the page")
+		case "screenshot":
+			s = "Looking at the page"
+		default:
+			s = "Browsing in the isolated desktop"
 		}
 	case "csv_report":
 		switch g, val := vs(20, "group_by"), vs(20, "value"); {

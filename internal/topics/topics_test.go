@@ -356,3 +356,20 @@ func TestFoldIsIncremental(t *testing.T) {
 		t.Errorf("second fold should extend the note (upto %d→%d, %d chars)", upto, up2, len([]rune(n2)))
 	}
 }
+
+// 0.24.6: "Search the web for it" stays on the topic it points back to, even when "search"/"web" match an older one.
+func TestShortPointerStaysOnActiveTopic(t *testing.T) {
+	h := []llm.Message{
+		u("find me a research bot on github that searches the web"), a("Here are three research bots that search the web."),
+		u("which is the stronger model: muse spark 1.3 or muse wonder"), a("Muse Wonder is Meta's frontier model; Spark 1.3 is the tier below."),
+		u("how does wonder do against claude fable"), a("I can't place Claude Fable."),
+		u("Search the web for it"),
+	}
+	s := &State{}
+	s.Segment(h, SegOpts{})
+	last := s.TurnTopic[len(h)-1]
+	prev := s.TurnTopic[4]
+	if last != prev {
+		t.Fatalf("pointer went to topic %d, want the model comparison's %d (%+v)", last, prev, s.Topics)
+	}
+}

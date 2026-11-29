@@ -58,7 +58,14 @@ const ArgusTerminal = (() => {
   };
 
   const isDark = () => document.documentElement.getAttribute("data-theme") === "dark";
-  const currentTheme = () => (isDark() ? DARK_THEME : LIGHT_THEME);
+  // 0.24.4: the user's terminal theme (TermThemes, palette button in the bar); Argus's own by default.
+  const currentTheme = () => (window.TermThemes ? TermThemes.xterm() : (isDark() ? DARK_THEME : LIGHT_THEME));
+  function paintThemeBg() {
+    const t = window.TermThemes ? TermThemes.current() : null;
+    const col = hostEl && hostEl.querySelector(".tm-col");
+    if (!col) return;
+    if (t) { col.style.setProperty("--tm-bg", t.background); col.style.setProperty("--tm-fg", t.foreground); col.classList.toggle("tm-lightbg", !t.dark); }
+  }
 
   function b64ToBytes(b64) {
     if (!b64) return new Uint8Array(0);
@@ -83,6 +90,7 @@ const ArgusTerminal = (() => {
   // Per-tab view mode for Linux distro instances ("terminal" | "desktop" | "split")
   let viewModes = {};
   let deskTimer = 0;
+  let owners = {};          // 0.25.1: instance id -> TermOwnerState (a bot's own computer: whose, who has control)
   let deskBusy = null;      // v0.24.1: the paint in flight (a Promise), shared by callers instead of dropping them
   let deskAgain = false;    // a paint was asked for while one ran: paint once more when it ends
   let deskBoot = {};        // instance id -> { step, pct, msg, at } from desktop_boot events (the loading screen)
@@ -134,9 +142,57 @@ const ArgusTerminal = (() => {
     return viewModes[tab.id] || "terminal";
   }
 
-  new MutationObserver(() => {
+  if (window.TermThemes) TermThemes.onChange(() => { if (xterm) xterm.options.theme = currentTheme(); paintThemeBg(); });
+  else new MutationObserver(() => {
     if (xterm) xterm.options.theme = currentTheme();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // ---------- Input: in order, and pastes made safe ----------
+  // 0.24.4: every Wails call runs on its own goroutine, so two quick TermInput calls could reach the
+  // shell out of order (a paste waiting on its auto-checkpoint, then the Enter typed after it, arrived
+  // Enter first: the shell ran half a paste and echoed the rest, "^[[201~" and all). One call is in
+  // flight at a time; what's typed meanwhile goes in the next call, in order.
+  const inQ = {};   // tab id -> { busy, buf, cp }
+  function sendInput(tabId, data) {
+    if (!data || typeof tapi().TermInput !== "function") return;
+    const q = inQ[tabId] || (inQ[tabId] = { busy: false, buf: "" });
+    q.buf += data;
+    if (q.busy) return;
+    const pump = async () => {
+      q.busy = true;
+      while (q.buf) {
+        const chunk = q.buf; q.buf = "";
+        try { await tapi().TermInput(tabId, chunk, autoCp); } catch (e) {}
+      }
+      q.busy = false;
+    };
+    pump();
+  }
+  // Clipboard text as the terminal should get it: one kind of line break, no control characters
+  // (a copied ESC[201~ would end the paste early and run the rest), no trailing newline (so a
+  // multi-line paste waits for your Enter in shells that support bracketed paste).
+  function cleanPaste(txt) {
+    return String(txt || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "")   // CSI sequences, e.g. ESC[201~
+      .replace(/\x1b[\]P^_][\s\S]*?(\x07|\x1b\\)/g, "") // OSC/DCS strings
+      .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")
+      .replace(/\n+$/, "");
+  }
+  function pasteInto(txt) {
+    const clean = cleanPaste(txt);
+    if (!clean || !xterm) return;
+    // xterm wraps it in ESC[200~ … ESC[201~ when the shell asked for bracketed paste, turns line
+    // breaks into Enter, and hands it to onData as one piece.
+    xterm.paste(clean);
+  }
+  async function pasteFromClipboard() {
+    let txt = "";
+    try { if (navigator.clipboard && navigator.clipboard.readText) txt = await navigator.clipboard.readText(); } catch (e) {}
+    if (!txt && typeof tapi().ClipboardGetText === "function") { try { txt = await tapi().ClipboardGetText(); } catch (e) {} }
+    if (!txt && window.runtime && typeof window.runtime.ClipboardGetText === "function") { try { txt = await window.runtime.ClipboardGetText(); } catch (e) {} }
+    pasteInto(txt);
+  }
 
   async function refreshInfo() {
     if (typeof tapi().TermInfo === "function") {
@@ -220,8 +276,11 @@ const ArgusTerminal = (() => {
   // v0.23.1: the one entry point the composer uses. Shows the Terminal view and focuses the target's tab (opening
   // one if it has none) in the asked mode. "host" = This Computer.
   async function openFor(target = "host", mode = "terminal") {
-    if (typeof show === "function" && (!hostEl || !hostEl.isConnected || (typeof view !== "undefined" && view !== "terminal"))) {
-      await show("terminal");
+    // 0.24.5: a terminal already on screen (full, or in the side pane) is used where it is; otherwise it opens in
+    // the side pane beside the chat (full in a narrow window).
+    const onScreen = hostEl && hostEl.isConnected && ((typeof view !== "undefined" && view === "terminal") || (window.Dock && Dock.kind === "terminal"));
+    if (typeof show === "function" && !onScreen) {
+      if (window.Dock && Dock.roomy()) await Dock.open("terminal"); else await show("terminal");
       for (let i = 0; i < 20 && !(hostEl && hostEl.isConnected && tabs.length); i++) await new Promise(r => setTimeout(r, 30));
     }
     const isHost = !target || target === "host";
@@ -251,6 +310,8 @@ const ArgusTerminal = (() => {
   // Selecting a tab makes it Argus's target too, so the agent works where you are looking.
   function syncTargetTo(tab) {
     if (!tab || !window.ComputerUse || !ComputerUse.selectWorkspace) return;
+    // 0.25.1: watching a bot's computer doesn't make it Argus's target: it's the bot's.
+    if (tab.owner || (tab.instance_id && instOwner(tab.instance_id))) return;
     const want = tab.instance_id || "host";
     if (ComputerUse.target !== want) ComputerUse.selectWorkspace(want);
   }
@@ -334,6 +395,7 @@ const ArgusTerminal = (() => {
     xterm.write(all);   // one parse + one render per frame, however many events arrived
   }
 
+  let attachGen = 0;
   async function attachXterm(tabId) {
     if (!hostEl) return;
     const stage = hostEl.querySelector(".tm-stage");
@@ -351,9 +413,16 @@ const ArgusTerminal = (() => {
       return;
     }
 
+    // 0.24.4: two attaches can overlap (the font load is awaited); only the newest one builds its
+    // terminal, so an empty second xterm never sits on top of the live one.
+    const gen = ++attachGen;
     if (document.fonts && document.fonts.load) {
       try { await document.fonts.load(`${fontSize}px ArgusNerdMono`); } catch (e) {}
     }
+    if (gen !== attachGen) return;
+    disposeXterm();
+    host.innerHTML = "";
+    attachedTabId = tabId;
 
     xterm = new TermCtor({
       fontFamily: "'ArgusNerdMono', 'JetBrainsMono Nerd Font', 'Symbols Nerd Font Mono', 'Noto Sans Mono', monospace",
@@ -374,6 +443,7 @@ const ArgusTerminal = (() => {
     }
 
     xterm.open(host);
+    paintThemeBg();
     // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
     // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
     if (window.WebglAddon && window.WebglAddon.WebglAddon && !(window.S && S.prefs && S.prefs.low_data)) {
@@ -390,14 +460,9 @@ const ArgusTerminal = (() => {
         if (sel && navigator.clipboard) navigator.clipboard.writeText(sel).catch(() => {});
         return false;
       }
-      if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "V" || ev.key === "v")) {
-        if (navigator.clipboard) {
-          navigator.clipboard.readText().then(txt => {
-            if (txt && attachedTabId && typeof tapi().TermInput === "function") {
-              tapi().TermInput(attachedTabId, txt, autoCp);
-            }
-          }).catch(() => {});
-        }
+      if (ev.type === "keydown" && ((ev.ctrlKey && ev.shiftKey && (ev.key === "V" || ev.key === "v")) || (ev.shiftKey && ev.key === "Insert"))) {
+        ev.preventDefault();
+        pasteFromClipboard();
         return false;
       }
       return true;
@@ -410,10 +475,14 @@ const ArgusTerminal = (() => {
         restartActiveTab();
         return;
       }
-      if (typeof tapi().TermInput === "function") {
-        tapi().TermInput(tabId, data, autoCp);
-      }
+      sendInput(tabId, data);
     });
+    // A paste from the menu or Ctrl+V: cleaned first, then the same path as Ctrl+Shift+V.
+    host.addEventListener("paste", ev => {
+      const txt = ev.clipboardData && ev.clipboardData.getData("text/plain");
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      pasteInto(txt);
+    }, true);
 
     if (typeof tapi().TermSnapshot === "function") {
       attaching = true; holdQ = []; seenSeq = 0;
@@ -575,11 +644,77 @@ const ArgusTerminal = (() => {
             const im = deskStage.querySelector("img.tm-dimg");
             if (im) im.src = "data:image/jpeg;base64," + nextFr.img_b64;
           }
-        }, { streaming: () => !!streamInstId });
+        }, { streaming: () => !!streamInstId, locked: () => { const cur = activeTab(); return !!(cur && deskLocked(cur.instance_id)); } });
       }
     } else {
       img.src = "data:image/jpeg;base64," + fr.img_b64;
     }
+  }
+
+  // ---------- 0.25.1: a bot's own computer ----------
+  // Its tab wears the bot's orb and colour; above its desktop one line says whose it is and who has control:
+  // "Vega is working here · Take over" (your input is held so it can't fight the bot's), "You have control ·
+  // Hand back to Vega", or "Vega isn't using it now". Stop stops that bot only.
+  function instOwner(id) {
+    const ti = instances.find(x => x.id === id);
+    if (ti && ti.owner) return { id: ti.owner, name: ti.owner_name || "A bot", color: ti.owner_color };
+    const o = owners[id];
+    return o && o.owner ? { id: o.owner, name: o.owner_name || "A bot", color: o.owner_color } : null;
+  }
+  function ownerOfTab(tb, ti) {
+    if (tb && tb.owner) return { id: tb.owner, name: tb.owner_name || "A bot", color: tb.owner_color };
+    if (ti && ti.owner) return { id: ti.owner, name: ti.owner_name || "A bot", color: ti.owner_color };
+    return tb && tb.instance_id ? instOwner(tb.instance_id) : null;
+  }
+  function deskLocked(id) {
+    const o = owners[id];
+    return !!(o && o.owner && o.busy && !o.taken_over);
+  }
+  async function refreshOwner(id) {
+    if (!id || typeof tapi().TermOwnerState !== "function") return;
+    try { owners[id] = await tapi().TermOwnerState(id); } catch (e) { return; }
+    paintOwnerBar();
+  }
+  function paintOwnerBar() {
+    if (!hostEl) return;
+    const bar = hostEl.querySelector(".tm-downer");
+    const stage = hostEl.querySelector(".tm-dstage");
+    const t = activeTab();
+    if (!bar) return;
+    const o = t && t.instance_id ? owners[t.instance_id] : null;
+    if (!o || !o.owner) { bar.hidden = true; bar.innerHTML = ""; if (stage) stage.classList.remove("bot-locked"); return; }
+    const name = o.owner_name || "This bot";
+    const locked = deskLocked(t.instance_id);
+    let msg, acts = "";
+    if (o.taken_over) {
+      msg = `<b>You have control.</b> ${esc(name)} waits until you hand it back.`;
+      acts = `<button type="button" class="btn accent xs" data-o="back">${ic("play", "i xs")}<span>Hand back to ${esc(name)}</span></button>`;
+    } else if (o.busy) {
+      msg = `<b>${esc(name)} is working here.</b> Watch-only, so your clicks don't get in its way.`;
+      acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
+    } else if (o.stopped) {
+      msg = `<b>Stopped.</b> ${esc(name)} won't touch it until you message it again.`;
+    } else {
+      msg = `${esc(name)}'s own computer. It isn't using it right now, so you can.`;
+    }
+    acts += `<button type="button" class="btn ghost xs" data-o="thread" title="Open ${esc(name)}'s thread">${ic("message-circle", "i xs")}<span>Thread</span></button>`;
+    const key = [o.owner, o.owner_name, o.owner_color, o.busy, o.taken_over, o.stopped].join("|");
+    bar.hidden = false;
+    bar.style.setProperty("--own", o.owner_color || "#3466FF");
+    if (stage) stage.classList.toggle("bot-locked", locked);
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.innerHTML = `<span class="tm-dorb">${window.Bots && Bots.orbSvg ? Bots.orbSvg({ id: o.owner, name: o.owner_name, color: o.owner_color }, 22, { working: o.busy && !o.taken_over }) : ""}</span><span class="tm-dotext">${msg}</span><span class="tm-doacts">${acts}</span>`;
+    const id = t.instance_id;
+    const act = (sel, fn) => { const b = bar.querySelector(`[data-o="${sel}"]`); if (b) b.onclick = fn; };
+    act("take", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(id, true); await refreshOwner(id); const st = hostEl.querySelector(".tm-dstage"); if (st) st.focus(); });
+    act("back", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(id, false); await refreshOwner(id); });
+    act("stop", async () => { if (typeof tapi().TermComputerUseStop === "function") await tapi().TermComputerUseStop(id); await refreshOwner(id); });
+    act("thread", () => { if (typeof show === "function") show("bots", o.owner); });
+  }
+  function ownerChanged(id) {
+    const t = activeTab();
+    if (t && t.instance_id === id) refreshOwner(id);
   }
 
   async function applyTabLayout() {
@@ -605,6 +740,7 @@ const ArgusTerminal = (() => {
 
     if (mode !== "terminal" && t.instance_id) {
       lastStreamAt = 0;
+      refreshOwner(t.instance_id);
       await paintDesktopFrame(true);
       // A slow watchdog: stop streaming once the view is gone; poll only if the push stream could not start.
       deskTimer = setInterval(() => {
@@ -614,6 +750,7 @@ const ArgusTerminal = (() => {
           return;
         }
         if (document.hidden) return;
+        if (cur && cur.instance_id && (cur.owner || instOwner(cur.instance_id))) refreshOwner(cur.instance_id);
         // No picture on screen (a lost first frame) or no push stream: fetch one. Cheap: Go re-encodes only on change.
         const st = hostEl.querySelector(".tm-dstage");
         const noPic = st && !st.querySelector("img.tm-dimg") && !st.querySelector(".tm-dboot");
@@ -874,9 +1011,10 @@ const ArgusTerminal = (() => {
         const ti = tb.instance_id ? instances.find(x => x.id === tb.instance_id) : null;
         const dotCls = ti ? `ws-dot ${ti.state}` : `tm-tdot${tb.alive ? "" : " dead"}`;
         const dotStyle = ti ? `style="--acc:${esc(ti.accent || "#3ECF8E")}"` : "";
-        return `<div class="tm-tab${tb.id === (t && t.id) ? " on" : ""}" data-tid="${esc(tb.id)}">
+        const own = ownerOfTab(tb, ti);
+        return `<div class="tm-tab${tb.id === (t && t.id) ? " on" : ""}${own ? " bot" : ""}" data-tid="${esc(tb.id)}"${own ? ` style="--own:${esc(own.color || "#3466FF")}" title="${esc(own.name)}'s own computer"` : ""}>
           <button type="button" class="tm-tbtn" data-sel="${esc(tb.id)}">
-            <span class="${dotCls}" ${dotStyle}></span>
+            ${own && window.Bots && Bots.orbSvg ? `<span class="tm-torb">${Bots.orbSvg({ id: own.id, name: own.name, color: own.color }, 16)}</span>` : `<span class="${dotCls}" ${dotStyle}></span>`}
             <span>${esc(tb.env_name)}</span>
             <span class="tm-tsh mono">${esc(ti ? fmtMB(ti.ram_kb) : tb.shell)}</span>
           </button>
@@ -934,6 +1072,7 @@ const ArgusTerminal = (() => {
       <button type="button" class="tm-tool tm-cpbtn${cpOpen ? " on" : ""}" title="Checkpoints: roll your folder back">
         ${ic("history", "i xs")}<span class="tm-cpcnt">${checkpoints.length}</span>
       </button>` : ""}
+      <button type="button" class="tm-tool tm-thbtn" title="Terminal colours" aria-haspopup="dialog">${ic("palette", "i xs")}<span>Theme</span></button>
       <button type="button" class="tm-fbtn mono" data-fs="-1" title="Smaller text">A-</button>
       <button type="button" class="tm-fbtn mono" data-fs="1" title="Bigger text">A+</button>
     `;
@@ -972,6 +1111,8 @@ const ArgusTerminal = (() => {
       toggleCpBtn();
       if (cpOpen) refreshCheckpoints();
     };
+    const thBtn = $(".tm-thbtn", toolsEl);
+    if (thBtn) thBtn.onclick = ev => { ev.stopPropagation(); openThemePop(thBtn); };
     $$(".tm-fbtn", toolsEl).forEach(b => b.onclick = () => {
       const delta = parseInt(b.dataset.fs, 10) || 0;
       fontSize = Math.max(11, Math.min(20, fontSize + delta));
@@ -983,6 +1124,73 @@ const ArgusTerminal = (() => {
       }
     });
     updateExitBanner();
+  }
+
+  // ---------- Theme picker (0.24.4) ----------
+  let themePop = null;
+  function closeThemePop() {
+    if (!themePop) return;
+    themePop.remove(); themePop = null;
+    document.removeEventListener("pointerdown", themeOutside, true);
+    document.removeEventListener("keydown", themeEsc, true);
+    if (xterm) xterm.focus();
+  }
+  function themeOutside(ev) { if (themePop && !themePop.contains(ev.target) && !ev.target.closest(".tm-thbtn")) closeThemePop(); }
+  function themeEsc(ev) { if (ev.key === "Escape") { ev.stopPropagation(); closeThemePop(); } }
+  const swatch = t => `<span class="tm-sw" style="background:${esc(t.background)};color:${esc(t.foreground)}"><span class="tm-swaa">Aa</span>${["red", "green", "yellow", "blue", "magenta", "cyan"].map(k => `<i style="background:${esc(t[k])}"></i>`).join("")}</span>`;
+  function openThemePop(anchor) {
+    if (themePop) { closeThemePop(); return; }
+    if (!window.TermThemes) return;
+    themePop = document.createElement("div");
+    themePop.className = "tm-thpop";
+    themePop.setAttribute("role", "dialog"); themePop.setAttribute("aria-label", "Terminal colours");
+    document.body.append(themePop);
+    paintThemePop(false);
+    const r = anchor.getBoundingClientRect();
+    const w = themePop.offsetWidth;
+    themePop.style.top = Math.round(r.bottom + 8) + "px";
+    themePop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left))) + "px";
+    document.addEventListener("pointerdown", themeOutside, true);
+    document.addEventListener("keydown", themeEsc, true);
+  }
+  function paintThemePop(editing) {
+    if (!themePop) return;
+    const TT = TermThemes, cur = TT.id;
+    if (!editing) {
+      themePop.classList.remove("editing");
+      themePop.innerHTML = `<div class="tm-thhead"><span class="label">Terminal colours</span></div>
+        <div class="tm-thlist" role="listbox">${TT.list().map(x => `<button type="button" role="option" class="tm-throw${x.id === cur ? " on" : ""}" data-th="${esc(x.id)}" aria-selected="${x.id === cur}">
+          ${swatch(x.t)}<span class="tm-thname">${esc(x.name)}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ""}</span>
+          <span class="tm-thck">${x.id === cur ? ic("check", "i xs") : ""}</span></button>`).join("")}</div>
+        <button type="button" class="btn line sm tm-thedit">${ic("palette", "i sm")}Customize colours…</button>`;
+      $$(".tm-throw", themePop).forEach(b => b.onclick = () => { TT.set(b.dataset.th); paintThemePop(false); });
+      $(".tm-thedit", themePop).onclick = () => {
+        if (TT.id !== "custom") { const base = TT.id === "argus" ? (isDark() ? "argus-dark" : "argus-light") : TT.id; TT.resetCustom(base); TT.set("custom"); }
+        paintThemePop(true);
+      };
+      return;
+    }
+    themePop.classList.add("editing");
+    const t = TT.customTheme();
+    const keys = ["background", "foreground", "cursor", "selectionBackground"].concat(TT.ANSI);
+    const base = (TT.custom && TT.custom.base) || "";
+    themePop.innerHTML = `<div class="tm-thhead"><button type="button" class="tm-thback" title="Back" aria-label="Back to themes">${ic("chevron-left", "i xs")}</button><span class="label">Custom colours</span></div>
+      <label class="tm-thbase"><span class="sub">Start from</span><select class="field sm">${Object.keys(TT.presets).map(k => `<option value="${k}" ${k === base ? "selected" : ""}>${esc(TT.presets[k].name)}</option>`).join("")}</select></label>
+      <div class="tm-thprev" style="background:${esc(t.background)};color:${esc(t.foreground)}"><span style="color:${esc(t.green)}">luke@pc</span> <span style="color:${esc(t.blue)}">~/Projects</span> <span style="color:${esc(t.magenta)}">❯</span> ls<br><span style="color:${esc(t.cyan)}">src</span>  <span style="color:${esc(t.yellow)}">notes.md</span>  <span style="color:${esc(t.red)}">build.log</span><span class="tm-thcur" style="background:${esc(t.cursor)}"></span></div>
+      <div class="tm-thgrid">${keys.map(k => `<label class="tm-thc" title="${esc(TT.LABELS[k] || k)}"><input type="color" data-k="${k}" value="${esc(TT.toHex(t[k]))}"><span>${esc(TT.LABELS[k] || k)}</span></label>`).join("")}</div>
+      <div class="tm-thfoot"><button type="button" class="btn ghost sm tm-threset">Reset</button><button type="button" class="btn accent sm tm-thdone">Done</button></div>`;
+    $(".tm-thback", themePop).onclick = () => paintThemePop(false);
+    $(".tm-thdone", themePop).onclick = closeThemePop;
+    $(".tm-threset", themePop).onclick = () => { TT.resetCustom(base); TT.set("custom"); paintThemePop(true); };
+    $(".tm-thbase select", themePop).onchange = e => { TT.resetCustom(e.target.value); TT.set("custom"); paintThemePop(true); };
+    $$(".tm-thc input", themePop).forEach(inp => inp.oninput = () => {
+      const k = inp.dataset.k;
+      let v = inp.value;
+      if (k === "selectionBackground") v = v + "66"; // a see-through selection, like the presets
+      TT.setCustom({ [k]: v });
+      const nt = TT.customTheme(), pv = $(".tm-thprev", themePop);
+      if (pv) { pv.style.background = nt.background; pv.style.color = nt.foreground; }
+    });
   }
 
   function buildScaffold() {
@@ -1009,6 +1217,7 @@ const ArgusTerminal = (() => {
                   <button type="button" class="tm-dapp tm-dfloat" title="Expand into floating screen">${ic("maximize-2", "i xs")}<span>Float</span></button>
                 </div>
               </div>
+              <div class="tm-downer" hidden></div>
               <div class="tm-dstage" tabindex="0" aria-label="Isolated Linux desktop"></div>
             </div>
             <div class="tm-exitbar" hidden>
@@ -1118,6 +1327,6 @@ const ArgusTerminal = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.terminal = el => mount(el);
 
-  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo };
+  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged };
 })();
 window.ArgusTerminal = ArgusTerminal;

@@ -1,0 +1,979 @@
+package main
+
+// The built-in browser (0.24.4): Overview › Browser. A real Chrome-family browser (Chrome,
+// Chromium, Edge, Brave or Vivaldi already on This Computer) runs headless with its own profile in
+// ~/.argus/browser, and Argus Desktop shows it live in its own view: the page streams in as
+// pictures (DevTools screencast), and the user's mouse, wheel and keys go back to the page. Argus
+// drives the same browser with the `browser` tool, which reads pages as text with numbered
+// elements (desk_cdp.go's webDo, the same engine as distro_browser), so it never guesses pixels.
+//
+// The user can watch Argus work, press Take over to use the page themselves (Argus waits), and
+// Hand back. Sign-ins made here stay in the browser's own profile, never in the user's main
+// browser.
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+)
+
+// hostWebID is the built-in browser's key in webSessM (instance browsers use their instance id).
+const hostWebID = "argus-browser"
+
+type hostBrowserT struct {
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	base string
+	bin  string
+	name string
+	ua   string
+
+	// The live view.
+	cast       *cdpConn
+	castTarget string
+	castW      int
+	castH      int
+	castDPR    float64
+	viewing    bool // the Browser view is on screen (frames are only made while it is)
+	frameMeta  hostFrameMeta
+	lastURL    string
+	lastTitle  string
+	loading    bool
+
+	// Who has it.
+	driving  bool   // a browser tool call is running
+	action   string // what it is doing, in words
+	lastAct  time.Time
+	taken    bool          // the user pressed Take over
+	handBack chan struct{} // closed on Hand back
+}
+
+type hostFrameMeta struct {
+	W, H  float64 // the page's CSS size the frame shows
+	Scale float64
+}
+
+var hostBrowser = &hostBrowserT{castW: 1280, castH: 800, castDPR: 1}
+
+// BrowserView is what the Browser view draws besides the picture.
+type BrowserView struct {
+	OK      bool         `json:"ok"`
+	Error   string       `json:"error,omitempty"`
+	Missing bool         `json:"missing,omitempty"` // no Chrome-family browser on this computer
+	Name    string       `json:"name,omitempty"`    // which browser runs it (Chrome, Edge…)
+	URL     string       `json:"url"`
+	Title   string       `json:"title"`
+	Loading bool         `json:"loading"`
+	Tabs    []BrowserTab `json:"tabs"`
+	Current string       `json:"current"`
+	Driving bool         `json:"driving"`
+	Action  string       `json:"action,omitempty"`
+	Taken   bool         `json:"taken"`
+}
+
+type BrowserTab struct {
+	ID    string `json:"id"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	// Favicon (0.24.5): the site's own icon, so a tab shows it instead of a made-up letter. Only http(s) and
+	// data:image addresses are passed on.
+	Favicon string `json:"favicon,omitempty"`
+}
+
+// tabFavicon keeps only an icon address the view can show safely.
+func tabFavicon(u string) string {
+	u = strings.TrimSpace(u)
+	if len(u) > 4096 {
+		return ""
+	}
+	l := strings.ToLower(u)
+	if strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "data:image/") {
+		return u
+	}
+	return ""
+}
+
+// ---------- Finding and starting the browser ----------
+
+// hostBrowserCandidates lists the Chrome-family browsers to try on this OS, best first.
+func hostBrowserCandidates() []struct{ name, path string } {
+	type c = struct{ name, path string }
+	var out []c
+	if p := strings.TrimSpace(os.Getenv("ARGUS_BROWSER_BIN")); p != "" {
+		out = append(out, c{"Chromium", p})
+	}
+	switch runtime.GOOS {
+	case "windows":
+		pf, pf86, la := os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")
+		for _, root := range []string{pf, pf86, la} {
+			if root == "" {
+				continue
+			}
+			out = append(out,
+				c{"Chrome", filepath.Join(root, `Google\Chrome\Application\chrome.exe`)},
+				c{"Edge", filepath.Join(root, `Microsoft\Edge\Application\msedge.exe`)},
+				c{"Brave", filepath.Join(root, `BraveSoftware\Brave-Browser\Application\brave.exe`)},
+				c{"Chromium", filepath.Join(root, `Chromium\Application\chrome.exe`)},
+				c{"Vivaldi", filepath.Join(root, `Vivaldi\Application\vivaldi.exe`)})
+		}
+	case "darwin":
+		home, _ := os.UserHomeDir()
+		for _, root := range []string{"/Applications", filepath.Join(home, "Applications")} {
+			out = append(out,
+				c{"Chrome", filepath.Join(root, "Google Chrome.app/Contents/MacOS/Google Chrome")},
+				c{"Chromium", filepath.Join(root, "Chromium.app/Contents/MacOS/Chromium")},
+				c{"Edge", filepath.Join(root, "Microsoft Edge.app/Contents/MacOS/Microsoft Edge")},
+				c{"Brave", filepath.Join(root, "Brave Browser.app/Contents/MacOS/Brave Browser")},
+				c{"Vivaldi", filepath.Join(root, "Vivaldi.app/Contents/MacOS/Vivaldi")})
+		}
+	}
+	for _, n := range []struct{ name, bin string }{
+		{"Chrome", "google-chrome-stable"}, {"Chrome", "google-chrome"}, {"Chromium", "chromium"}, {"Chromium", "chromium-browser"},
+		{"Brave", "brave-browser"}, {"Brave", "brave"}, {"Edge", "microsoft-edge-stable"}, {"Edge", "microsoft-edge"},
+		{"Vivaldi", "vivaldi-stable"}, {"Vivaldi", "vivaldi"}, {"Chromium", "chrome"}, {"Chromium", "chrome-headless-shell"},
+	} {
+		if p, err := exec.LookPath(n.bin); err == nil {
+			out = append(out, c{n.name, p})
+		}
+	}
+	return out
+}
+
+func hostBrowserFind() (name, path string) {
+	for _, c := range hostBrowserCandidates() {
+		if st, err := os.Stat(c.path); err == nil && !st.IsDir() {
+			return c.name, c.path
+		}
+	}
+	return "", ""
+}
+
+var errNoHostBrowser = errors.New("no Chrome, Chromium, Edge, Brave or Vivaldi on this computer: install one (Chromium is free) and open Browser again")
+
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+func hostBrowserProfile() string { return filepath.Join(config.Dir(), "browser") }
+
+// ensure starts the browser if it isn't running and returns its DevTools address.
+func (b *hostBrowserT) ensure(ctx context.Context) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.base != "" && webAlive(b.base) {
+		return b.base, nil
+	}
+	b.stopLocked()
+	name, bin := hostBrowserFind()
+	if bin == "" {
+		return "", errNoHostBrowser
+	}
+	port, err := freePort()
+	if err != nil {
+		return "", err
+	}
+	prof := hostBrowserProfile()
+	_ = os.MkdirAll(prof, 0o700)
+	// A crash or kill leaves a lock that makes the next start open a window of the user's own
+	// browser instead; it is ours (its own folder), so clear it.
+	for _, f := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
+		_ = os.Remove(filepath.Join(prof, f))
+	}
+	args := []string{
+		"--headless=new", "--remote-debugging-address=127.0.0.1", fmt.Sprintf("--remote-debugging-port=%d", port),
+		"--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,MediaRouter",
+		"--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--noerrdialogs", "--password-store=basic",
+		"--window-size=1280,800", "--force-color-profile=srgb", "about:blank",
+	}
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		args = append(args, "--no-sandbox")
+	}
+	cmd := hidecmd.Hide(exec.Command(bin, args...))
+	cmd.Stdout, cmd.Stderr = nil, nil
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("%s didn't start: %v", name, err)
+	}
+	go func() { _ = cmd.Wait() }()
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	deadline := time.Now().Add(20 * time.Second)
+	for !webAlive(base) {
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			_ = cmd.Process.Kill()
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			return "", fmt.Errorf("%s started but its DevTools port didn't open", name)
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
+	b.cmd, b.base, b.bin, b.name = cmd, base, bin, name
+	b.ua = hostBrowserUA(base)
+	return base, nil
+}
+
+// hostBrowserUA is the browser's own user agent without "Headless", so sites see a normal browser.
+func hostBrowserUA(base string) string {
+	resp, err := webHTTP.Get(base + "/json/version")
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	var v struct {
+		UA string `json:"User-Agent"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&v)
+	return strings.Replace(v.UA, "HeadlessChrome", "Chrome", 1)
+}
+
+func (b *hostBrowserT) stopLocked() {
+	if b.cast != nil {
+		b.cast.Close()
+		b.cast = nil
+	}
+	b.castTarget = ""
+	if b.cmd != nil && b.cmd.Process != nil {
+		_ = b.cmd.Process.Kill()
+	}
+	b.cmd, b.base = nil, ""
+}
+
+// Stop closes the browser (the app is quitting).
+func (b *hostBrowserT) Stop() {
+	webForget(hostWebID)
+	b.mu.Lock()
+	b.stopLocked()
+	b.mu.Unlock()
+}
+
+// prepTarget makes a tab look like a normal desktop browser to the page (user agent without
+// "Headless"), and the size of the Browser view when it is open.
+func (b *hostBrowserT) prepTarget(ctx context.Context, c *cdpConn) {
+	if b.ua != "" {
+		_, _ = c.Call(ctx, "Network.setUserAgentOverride", map[string]any{"userAgent": b.ua})
+	}
+	_, _ = c.Call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": b.castW, "height": b.castH, "deviceScaleFactor": b.castDPR, "mobile": false,
+	})
+}
+
+// ---------- The live view ----------
+
+func (b *hostBrowserT) currentTargetLocked() (webTarget, error) {
+	pages, err := webTargets(b.base)
+	if err != nil {
+		return webTarget{}, err
+	}
+	want := b.castTarget
+	if s := webSessM[hostWebID]; s != nil && s.target != "" {
+		want = s.target // the tab Argus works in is the one on screen
+	}
+	for _, p := range pages {
+		if p.ID == want {
+			return p, nil
+		}
+	}
+	if len(pages) > 0 {
+		return pages[0], nil
+	}
+	return webNewTarget(b.base)
+}
+
+// syncCast points the screencast at the current tab and starts it if the view is on screen.
+func (b *hostBrowserT) syncCast(ctx context.Context) error {
+	if _, err := b.ensure(ctx); err != nil {
+		return err
+	}
+	webMu.Lock()
+	b.mu.Lock()
+	t, err := b.currentTargetLocked()
+	webMu.Unlock()
+	if err != nil {
+		b.mu.Unlock()
+		return err
+	}
+	if b.cast != nil && !b.cast.closed.Load() && b.castTarget == t.ID {
+		viewing := b.viewing
+		c := b.cast
+		b.mu.Unlock()
+		if viewing {
+			_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+		}
+		return nil
+	}
+	if b.cast != nil {
+		b.cast.Close()
+	}
+	b.castTarget, b.lastURL, b.lastTitle = t.ID, t.URL, t.Title
+	b.mu.Unlock()
+	c, err := cdpDialEv(ctx, t.WS, b.onCastEvent(t.ID))
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	if b.castTarget != t.ID { // superseded while dialing
+		b.mu.Unlock()
+		c.Close()
+		return nil
+	}
+	b.cast = c
+	viewing := b.viewing
+	b.mu.Unlock()
+	_, _ = c.Call(ctx, "Page.enable", nil)
+	b.prepTarget(ctx, c)
+	if viewing {
+		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+	}
+	b.emitState()
+	return nil
+}
+
+func (b *hostBrowserT) castParams() map[string]any {
+	return map[string]any{"format": "jpeg", "quality": 78, "maxWidth": int(float64(b.castW) * b.castDPR), "maxHeight": int(float64(b.castH) * b.castDPR), "everyNthFrame": 1}
+}
+
+func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) {
+	return func(method string, params json.RawMessage) {
+		switch method {
+		case "Page.screencastFrame":
+			var f struct {
+				Data      string `json:"data"`
+				SessionID int    `json:"sessionId"`
+				Metadata  struct {
+					DeviceWidth     float64 `json:"deviceWidth"`
+					DeviceHeight    float64 `json:"deviceHeight"`
+					PageScaleFactor float64 `json:"pageScaleFactor"`
+				} `json:"metadata"`
+			}
+			if json.Unmarshal(params, &f) != nil {
+				return
+			}
+			b.mu.Lock()
+			c := b.cast
+			cur := b.castTarget == target
+			b.frameMeta = hostFrameMeta{W: f.Metadata.DeviceWidth, H: f.Metadata.DeviceHeight, Scale: f.Metadata.PageScaleFactor}
+			b.mu.Unlock()
+			if c != nil {
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer cancel()
+					_, _ = c.Call(ctx, "Page.screencastFrameAck", map[string]any{"sessionId": f.SessionID})
+				}()
+			}
+			if cur && theApp != nil {
+				theApp.termEmit("browser_frame", map[string]any{"target": target, "img_b64": f.Data, "w": f.Metadata.DeviceWidth, "h": f.Metadata.DeviceHeight})
+			}
+		case "Page.frameNavigated":
+			var f struct {
+				Frame struct {
+					ParentID string `json:"parentId"`
+					URL      string `json:"url"`
+				} `json:"frame"`
+			}
+			if json.Unmarshal(params, &f) == nil && f.Frame.ParentID == "" {
+				b.mu.Lock()
+				b.lastURL, b.lastTitle, b.loading = f.Frame.URL, "", true
+				b.mu.Unlock()
+				b.emitState()
+			}
+		case "Page.navigatedWithinDocument":
+			var f struct {
+				URL string `json:"url"`
+			}
+			if json.Unmarshal(params, &f) == nil {
+				b.mu.Lock()
+				b.lastURL = f.URL
+				b.mu.Unlock()
+				b.emitState()
+			}
+		case "Page.loadEventFired", "Page.domContentEventFired":
+			go b.refreshTitle(method == "Page.loadEventFired")
+		case "Page.frameStartedLoading":
+			b.mu.Lock()
+			b.loading = true
+			b.mu.Unlock()
+			b.emitState()
+		case "Page.frameStoppedLoading":
+			go b.refreshTitle(true)
+		}
+	}
+}
+
+func (b *hostBrowserT) refreshTitle(done bool) {
+	b.mu.Lock()
+	c := b.cast
+	b.mu.Unlock()
+	if c == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var r struct {
+		T string `json:"t"`
+		U string `json:"u"`
+	}
+	if c.eval(ctx, "({t: document.title, u: location.href})", &r) == nil {
+		b.mu.Lock()
+		b.lastTitle, b.lastURL = r.T, r.U
+		if done {
+			b.loading = false
+		}
+		b.mu.Unlock()
+	}
+	b.emitState()
+}
+
+func (b *hostBrowserT) view() BrowserView {
+	b.mu.Lock()
+	v := BrowserView{OK: b.base != "", Name: b.name, URL: b.lastURL, Title: b.lastTitle, Loading: b.loading, Current: b.castTarget,
+		Driving: b.driving || time.Since(b.lastAct) < 2500*time.Millisecond, Action: b.action, Taken: b.taken}
+	base := b.base
+	b.mu.Unlock()
+	if base != "" {
+		if pages, err := webTargets(base); err == nil {
+			for _, p := range pages {
+				v.Tabs = append(v.Tabs, BrowserTab{ID: p.ID, URL: p.URL, Title: p.Title, Favicon: tabFavicon(p.Favicon)})
+			}
+		}
+	}
+	if v.Tabs == nil {
+		v.Tabs = []BrowserTab{}
+	}
+	return v
+}
+
+func (b *hostBrowserT) emitState() {
+	if theApp != nil {
+		theApp.termEmit("browser_state", b.view())
+	}
+}
+
+func (b *hostBrowserT) castConn() *cdpConn {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cast == nil || b.cast.closed.Load() {
+		return nil
+	}
+	return b.cast
+}
+
+// ---------- What the Browser view calls ----------
+
+// BrowserOpen starts the browser (if needed) and the live picture of its current tab.
+func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
+	b := hostBrowser
+	b.mu.Lock()
+	b.viewing = true
+	b.setSizeLocked(w, h, dpr)
+	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := b.syncCast(ctx); err != nil {
+		v := b.view()
+		v.OK, v.Error, v.Missing = false, err.Error(), errors.Is(err, errNoHostBrowser)
+		return v
+	}
+	if c := b.castConn(); c != nil {
+		b.prepTarget(ctx, c)
+		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+	}
+	go b.refreshTitle(false)
+	return b.view()
+}
+
+// BrowserClose stops the picture (the view left the screen); the browser keeps running.
+func (a *App) BrowserClose() bool {
+	b := hostBrowser
+	b.mu.Lock()
+	b.viewing = false
+	c := b.cast
+	b.mu.Unlock()
+	if c != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, _ = c.Call(ctx, "Page.stopScreencast", nil)
+	}
+	return true
+}
+
+func (b *hostBrowserT) setSizeLocked(w, h int, dpr float64) {
+	if w >= 200 && h >= 150 {
+		b.castW, b.castH = min(w, 3840), min(h, 2400)
+	}
+	if dpr >= 1 && dpr <= 3 {
+		b.castDPR = dpr
+	}
+}
+
+// BrowserResize lays the page out at the view's size.
+func (a *App) BrowserResize(w, h int, dpr float64) bool {
+	b := hostBrowser
+	b.mu.Lock()
+	b.setSizeLocked(w, h, dpr)
+	c := b.cast
+	viewing := b.viewing
+	b.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	b.prepTarget(ctx, c)
+	if viewing {
+		_, _ = c.Call(ctx, "Page.stopScreencast", nil)
+		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+	}
+	return true
+}
+
+// browserNormalize turns what was typed in the address bar into an address: a web address as it
+// is, anything else a web search.
+func browserNormalize(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "about:blank"
+	}
+	low := strings.ToLower(s)
+	if strings.HasPrefix(low, "about:") || strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") || strings.HasPrefix(low, "file://") {
+		return s
+	}
+	if !strings.ContainsAny(s, " \t") && (strings.Contains(s, ".") || strings.HasPrefix(low, "localhost")) {
+		if u, err := deskNormalizeURL(s); err == nil {
+			if strings.HasPrefix(low, "localhost") || strings.HasPrefix(low, "127.0.0.1") {
+				u = "http://" + s
+			}
+			return u
+		}
+	}
+	return "https://duckduckgo.com/?q=" + url.QueryEscape(s)
+}
+
+// BrowserNavigate opens what the user typed in the current tab.
+func (a *App) BrowserNavigate(raw string) BrowserView {
+	b := hostBrowser
+	c := b.castConn()
+	if c == nil {
+		if v := a.BrowserOpen(b.castW, b.castH, b.castDPR); !v.OK {
+			return v
+		}
+		if c = b.castConn(); c == nil {
+			return BrowserView{Error: "the browser isn't running"}
+		}
+	}
+	u := browserNormalize(raw)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b.mu.Lock()
+	b.lastURL, b.loading = u, true
+	b.mu.Unlock()
+	if _, err := c.Call(ctx, "Page.navigate", map[string]any{"url": u}); err != nil {
+		v := b.view()
+		v.Error = err.Error()
+		return v
+	}
+	return b.view()
+}
+
+// BrowserNav: back, forward, reload or stop.
+func (a *App) BrowserNav(action string) bool {
+	c := hostBrowser.castConn()
+	if c == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	switch action {
+	case "back":
+		return c.eval(ctx, "history.back()", nil) == nil
+	case "forward":
+		return c.eval(ctx, "history.forward()", nil) == nil
+	case "reload":
+		_, err := c.Call(ctx, "Page.reload", nil)
+		return err == nil
+	case "stop":
+		_, err := c.Call(ctx, "Page.stopLoading", nil)
+		return err == nil
+	}
+	return false
+}
+
+// BrowserInput is one mouse, wheel or key event from the view, in the page's CSS pixels.
+type BrowserInput struct {
+	Kind      string  `json:"kind"` // mousedown | mouseup | mousemove | wheel | keydown | keyup | char | text
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	Button    string  `json:"button"` // left | middle | right
+	Buttons   int     `json:"buttons"`
+	Clicks    int     `json:"clicks"`
+	DX        float64 `json:"dx"`
+	DY        float64 `json:"dy"`
+	Key       string  `json:"key"`
+	Code      string  `json:"code"`
+	KeyCode   int     `json:"key_code"`
+	Text      string  `json:"text"`
+	Modifiers int     `json:"modifiers"` // Alt=1, Ctrl=2, Meta=4, Shift=8 (DevTools' bits)
+}
+
+// BrowserSend forwards a batch of the user's input to the page. Ignored while Argus is driving
+// and the user hasn't taken over, so the two never fight over the page.
+func (a *App) BrowserSend(evs []BrowserInput) bool {
+	b := hostBrowser
+	b.mu.Lock()
+	blocked := b.driving && !b.taken
+	b.mu.Unlock()
+	if blocked {
+		return false
+	}
+	c := b.castConn()
+	if c == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, e := range evs {
+		if err := browserDispatch(ctx, c, e); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func browserDispatch(ctx context.Context, c *cdpConn, e BrowserInput) error {
+	btn := e.Button
+	if btn == "" {
+		btn = "left"
+	}
+	switch e.Kind {
+	case "mousedown", "mouseup", "mousemove":
+		t := map[string]string{"mousedown": "mousePressed", "mouseup": "mouseReleased", "mousemove": "mouseMoved"}[e.Kind]
+		ev := map[string]any{"type": t, "x": e.X, "y": e.Y, "modifiers": e.Modifiers, "buttons": e.Buttons}
+		if e.Kind == "mousemove" {
+			ev["button"] = "none"
+			if e.Buttons&1 != 0 {
+				ev["button"] = "left"
+			}
+		} else {
+			ev["button"], ev["clickCount"] = btn, max(1, e.Clicks)
+		}
+		_, err := c.Call(ctx, "Input.dispatchMouseEvent", ev)
+		return err
+	case "wheel":
+		_, err := c.Call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": e.X, "y": e.Y, "deltaX": e.DX, "deltaY": e.DY, "modifiers": e.Modifiers})
+		return err
+	case "keydown", "keyup":
+		ev := map[string]any{"type": "rawKeyDown", "key": e.Key, "code": e.Code, "windowsVirtualKeyCode": e.KeyCode, "nativeVirtualKeyCode": e.KeyCode, "modifiers": e.Modifiers}
+		if e.Kind == "keyup" {
+			ev["type"] = "keyUp"
+		} else if e.Text != "" {
+			ev["type"], ev["text"], ev["unmodifiedText"] = "keyDown", e.Text, e.Text
+		}
+		if e.Key == "Enter" && e.Kind == "keydown" {
+			ev["type"], ev["text"] = "keyDown", "\r"
+		}
+		_, err := c.Call(ctx, "Input.dispatchKeyEvent", ev)
+		return err
+	case "text":
+		_, err := c.Call(ctx, "Input.insertText", map[string]any{"text": e.Text})
+		return err
+	}
+	return nil
+}
+
+// BrowserCopy returns the text selected on the page (the page's own clipboard is the headless
+// browser's, not the computer's, so the view copies it for the user).
+func (a *App) BrowserCopy() string {
+	c := hostBrowser.castConn()
+	if c == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var s string
+	_ = c.eval(ctx, `(() => { const a = document.activeElement; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.selectionStart != null && a.type !== "password") return a.value.slice(a.selectionStart, a.selectionEnd); return String(getSelection() || ""); })()`, &s)
+	return s
+}
+
+// BrowserTabs lists the open tabs.
+func (a *App) BrowserTabs() BrowserView { return hostBrowser.view() }
+
+// BrowserNewTab opens a tab (optionally at an address) and shows it.
+func (a *App) BrowserNewTab(raw string) BrowserView {
+	b := hostBrowser
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	base, err := b.ensure(ctx)
+	if err != nil {
+		return BrowserView{Error: err.Error(), Missing: errors.Is(err, errNoHostBrowser)}
+	}
+	t, err := webNewTarget(base)
+	if err != nil {
+		return BrowserView{Error: err.Error()}
+	}
+	b.focusTab(ctx, t.ID)
+	if strings.TrimSpace(raw) != "" {
+		return a.BrowserNavigate(raw)
+	}
+	return b.view()
+}
+
+// BrowserSwitchTab shows another tab; Argus's next step works in it too.
+func (a *App) BrowserSwitchTab(id string) BrowserView {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	hostBrowser.focusTab(ctx, id)
+	return hostBrowser.view()
+}
+
+func (b *hostBrowserT) focusTab(ctx context.Context, id string) {
+	webMu.Lock()
+	s := webSessM[hostWebID]
+	if s == nil {
+		s = &webSess{}
+		webSessM[hostWebID] = s
+	}
+	webMu.Unlock()
+	s.mu.Lock()
+	s.target = id
+	if s.conn != nil {
+		s.conn.Close() // reattaches to s.target on Argus's next step
+		s.conn = nil
+	}
+	s.mu.Unlock()
+	b.mu.Lock()
+	b.castTarget = id
+	if b.cast != nil {
+		b.cast.Close()
+		b.cast = nil
+	}
+	b.mu.Unlock()
+	_ = b.syncCast(ctx)
+}
+
+// BrowserCloseTab closes a tab (the last one is replaced by a blank tab).
+func (a *App) BrowserCloseTab(id string) BrowserView {
+	b := hostBrowser
+	b.mu.Lock()
+	base := b.base
+	b.mu.Unlock()
+	if base == "" {
+		return b.view()
+	}
+	resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(id))
+	if err == nil {
+		resp.Body.Close()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	time.Sleep(150 * time.Millisecond)
+	pages, _ := webTargets(base)
+	next := ""
+	if len(pages) > 0 {
+		next = pages[0].ID
+	} else if t, err := webNewTarget(base); err == nil {
+		next = t.ID
+	}
+	if next != "" {
+		b.focusTab(ctx, next)
+	}
+	return b.view()
+}
+
+// BrowserTakeOver: on, Argus waits before its next step and the user has the page; off hands it
+// back.
+func (a *App) BrowserTakeOver(on bool) BrowserView {
+	b := hostBrowser
+	b.mu.Lock()
+	if on && !b.taken {
+		b.taken = true
+		b.handBack = make(chan struct{})
+	} else if !on && b.taken {
+		b.taken = false
+		if b.handBack != nil {
+			close(b.handBack)
+			b.handBack = nil
+		}
+	}
+	b.mu.Unlock()
+	b.emitState()
+	return b.view()
+}
+
+// waitTurn blocks a browser step while the user has the page.
+func (b *hostBrowserT) waitTurn(ctx context.Context) error {
+	for {
+		b.mu.Lock()
+		taken, ch := b.taken, b.handBack
+		b.mu.Unlock()
+		if !taken || ch == nil {
+			return nil
+		}
+		b.emitState()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// ---------- The tool ----------
+
+func init() {
+	tools.Register(
+		"browser",
+		"Argus's built-in web browser on This Computer (the Browser view in Overview): a real Chrome-family browser with its own profile, so sign-ins made in it stay in it. "+
+			"The page comes back as text with numbered elements; click or type by number (no screenshots, no pixel guessing). The user watches it live and can take over; when they do, your next step waits until they hand it back. "+
+			"Use it when the user asks you to use a website, sign in somewhere, fill a form, compare pages, or check something that needs a real browser (a page web_search or fetch_page can't read). "+
+			"Actions: open (url), read (full=true for the whole page), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
+			"Never type passwords or card numbers you were not given in this chat; for a sign-in, open the page and ask the user to take over and sign in. If a page says BLOCKED, the site refused this browser: it is not proof the site doesn't exist.",
+		[][3]string{
+			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
+			{"url", "string", "Web address for action=open (e.g. github.com)"},
+			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},
+			{"text", "string", "Text for action=type (replaces what's in the field), or the option to pick in a dropdown"},
+			{"submit", "boolean", "With action=type: press Enter afterwards"},
+			{"double", "boolean", "With action=click: double click"},
+			{"key", "string", "Key for action=key: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, PageUp/Down, Home, End, Space"},
+			{"direction", "string", "For action=scroll: down (default), up, top, bottom"},
+			{"full", "boolean", "Return the whole page (more elements and text) instead of what's around the screen"},
+			{"question", "string", "Also take a picture and answer this about it (only when the text can't)"},
+		},
+		[]string{"action"},
+		browserTool,
+	)
+}
+
+func browserTool(e *tools.Env, args map[string]any) string {
+	a := theApp
+	if a == nil {
+		return "Error: Argus Desktop is not ready."
+	}
+	act := strings.ToLower(strings.TrimSpace(tools.ArgS(args, "action")))
+	if act == "" {
+		if tools.ArgS(args, "url") != "" {
+			act = "open"
+		} else {
+			act = "read"
+		}
+	}
+	if !webActions[act] {
+		return "Error: unknown action " + act + " (open, read, click, type, key, scroll, back, forward, reload, screenshot, tabs)."
+	}
+	ctx := e.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	b := hostBrowser
+	if err := b.waitTurn(ctx); err != nil {
+		return "Stopped: " + err.Error()
+	}
+	b.mu.Lock()
+	b.driving, b.action = true, browserActWords(act, args)
+	b.mu.Unlock()
+	b.emitState()
+	defer func() {
+		b.mu.Lock()
+		b.driving, b.lastAct = false, time.Now()
+		b.mu.Unlock()
+		b.emitState()
+		go func() { time.Sleep(2600 * time.Millisecond); b.emitState() }()
+	}()
+
+	started := time.Now()
+	s, err := webSession(ctx, hostWebID)
+	if err != nil {
+		if errors.Is(err, errNoHostBrowser) {
+			return "Error: " + err.Error() + ". Tell the user, in one line, which browser to install; don't try another way to browse."
+		}
+		return "Error: the browser didn't start: " + err.Error()
+	}
+	s.mu.Lock()
+	b.prepTarget(ctx, s.conn)
+	s.mu.Unlock()
+	_ = b.syncCast(ctx)
+	out, _, err := webDo(ctx, s, act, args)
+	if err != nil && strings.Contains(err.Error(), "connection closed") {
+		webForget(hostWebID)
+		if s, err = webSession(ctx, hostWebID); err == nil {
+			out, _, err = webDo(ctx, s, act, args)
+		}
+	}
+	_ = b.syncCast(ctx) // a click that opened a new tab: the view follows it
+	if err != nil {
+		return "Error: " + err.Error()
+	}
+	if act == "screenshot" {
+		return out + webLookImage(ctx, a, s, strings.TrimSpace(tools.ArgS(args, "question")))
+	}
+	if q := strings.TrimSpace(tools.ArgS(args, "question")); q != "" {
+		out += webLookImage(ctx, a, s, q)
+	}
+	return fmt.Sprintf("OK (%.1fs) · %s", time.Since(started).Seconds(), out)
+}
+
+func browserActWords(act string, args map[string]any) string {
+	switch act {
+	case "open":
+		u := firstNonEmpty(tools.ArgS(args, "url"), tools.ArgS(args, "text"))
+		if p, err := url.Parse(browserNormalize(u)); err == nil && p.Host != "" {
+			return "Opening " + strings.TrimPrefix(p.Host, "www.")
+		}
+		return "Opening a page"
+	case "click":
+		return "Clicking"
+	case "type":
+		return "Typing"
+	case "scroll":
+		return "Scrolling"
+	case "screenshot":
+		return "Looking at the page"
+	case "back", "forward":
+		return "Going " + act
+	case "reload":
+		return "Reloading"
+	case "tabs":
+		return "Switching tabs"
+	}
+	return "Reading the page"
+}
+
+// browserFrameB64 is the current picture of the page, for tests.
+func browserFrameB64(ctx context.Context) (string, error) {
+	c := hostBrowser.castConn()
+	if c == nil {
+		return "", errors.New("no live view")
+	}
+	raw, err := c.Call(ctx, "Page.captureScreenshot", map[string]any{"format": "png"})
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return "", err
+	}
+	if _, err := base64.StdEncoding.DecodeString(r.Data); err != nil {
+		return "", err
+	}
+	return r.Data, nil
+}

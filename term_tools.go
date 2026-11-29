@@ -6,19 +6,19 @@ package main
 // or discovered via find_tools):
 //   - terminal_env: list, install_distro, create_instance, delete_instance, run, start, idle,
 //                   freeze, wake, select_workspace, checkpoint, rollback.
-//   - distro_desktop: start, screenshot, click, double_click, right_click, move, drag, type, key,
-//                     scroll, open_app, stop — ONLY on isolated Linux distro instances (never "host").
+//   - distro_desktop: start, screenshot, open_url, actions, click, double_click, right_click, move, drag,
+//                     type, key, scroll, open_app, stop — ONLY on isolated Linux distro instances (never
+//                     "host"). How it stays fast (cheap window text, vision only when needed): desk_fast.go.
+//   - distro_browser: the web as text with numbered elements over Chromium's DevTools (desk_cdp.go).
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/screen"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -45,6 +45,9 @@ func init() {
 			instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
 			name := strings.TrimSpace(tools.ArgS(args, "name"))
 			cmd := strings.TrimSpace(tools.ArgS(args, "command"))
+			if cuHaltBlocksFor(act, instID) {
+				return cuHaltedMsg
+			}
 
 			switch act {
 			case "list", "":
@@ -53,8 +56,12 @@ func init() {
 				var b strings.Builder
 				fmt.Fprintf(&b, "Active workspace: %s (%s)\n\nInstances (%d):\n", ws.Name, ws.Workspace, len(ws.Instances))
 				for _, in := range ws.Instances {
-					fmt.Fprintf(&b, "- %s (%s) id=%s state=%s ram=%dKB desktop_ready=%v desktop_running=%v cwd=%s\n",
-						in.Name, in.DistroName, in.ID, in.State, in.RAMKB, in.DesktopReady, in.DesktopRunning, in.SavedCwd)
+					owner := ""
+					if in.Owner != "" { // 0.25.0: a bot's own computer; leave it to the bot
+						owner = " owner=bot:" + in.OwnerName + " (the bot's own computer; don't use it for your own work)"
+					}
+					fmt.Fprintf(&b, "- %s (%s) id=%s state=%s ram=%dKB desktop_ready=%v desktop_running=%v cwd=%s%s\n",
+						in.Name, in.DistroName, in.ID, in.State, in.RAMKB, in.DesktopReady, in.DesktopRunning, in.SavedCwd, owner)
 				}
 				if len(ws.Instances) == 0 {
 					b.WriteString("- None created yet.\n")
@@ -168,10 +175,14 @@ func init() {
 
 	tools.Register(
 		"distro_desktop",
-		"Visually see and manually control the isolated virtual desktop (Xvfb + Openbox) of a Linux distro instance — NEVER This Computer. Actions: start, screenshot, click, double_click, right_click, move, drag, type, key, scroll, open_app, stop.",
+		"See and control the isolated virtual desktop (Xvfb + Openbox, 1280x720) of a Linux distro instance — NEVER This Computer. Actions: start, screenshot, open_url, actions, click, double_click, right_click, move, drag, type, key, scroll, open_app, stop. "+
+			"Every result lists the open windows (title, x,y, size, which has focus); the screen is only looked at on screenshot, when you pass question, or when it changed a lot. "+
+			"To open a web page use open_url (one step, it opens the browser). To do several steps in one call (click a field, type, press Return) pass actions: one screenshot at the end.",
 		[][3]string{
 			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'alpine-1'); 'host' is forbidden"},
-			{"action", "string", "start | screenshot | click | double_click | right_click | move | drag | type | key | scroll | open_app | stop"},
+			{"action", "string", "start | screenshot | open_url | actions | click | double_click | right_click | move | drag | type | key | scroll | open_app | stop"},
+			{"url", "string", "Web address for action=open_url (e.g. github.com)"},
+			{"actions", "array<object>", "Steps run in order with one screenshot at the end, each {action, x, y, to_x, to_y, text, key, delta, app, url, ms}: e.g. [{\"action\":\"click\",\"x\":640,\"y\":60},{\"action\":\"type\",\"text\":\"argus\"},{\"action\":\"key\",\"key\":\"Return\"}]. Also open_url and wait (ms). At most 20."},
 			{"x", "integer", "X coordinate (0-1279)"},
 			{"y", "integer", "Y coordinate (0-719)"},
 			{"to_x", "integer", "Drag destination X (0-1279)"},
@@ -180,136 +191,31 @@ func init() {
 			{"key", "string", "Key name for action=key (e.g. Return, BackSpace, ctrl+c, alt+F4, Tab)"},
 			{"delta", "integer", "Scroll clicks for action=scroll (positive=down, negative=up)"},
 			{"app", "string", "Program command to launch for action=open_app (e.g. xterm, python3 ...)"},
-			{"question", "string", "What to inspect visually on the resulting desktop screenshot"},
+			{"question", "string", "What to look for on the screen after the action (makes a model look at it)"},
 		},
-		[]string{"instance_id", "action"},
-		func(e *tools.Env, args map[string]any) string {
-			a := theApp
-			if a == nil {
-				return "Error: Argus Desktop is not ready."
-			}
-			instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
-			if err := a.termDesktopRejectHost(instID); err != nil {
-				return "Error: " + err.Error()
-			}
-			act := strings.ToLower(strings.TrimSpace(tools.ArgS(args, "action")))
-
-			// Wait if the user clicked "Take over" in the live chat watch card.
-			if waitErr := a.waitWhileTakenOver(e.Ctx, instID); waitErr != nil {
-				return "Stopped: " + waitErr.Error()
-			}
-
-			cuStateMu.Lock()
-			cuActive[instID] = time.Now().UnixMilli()
-			cuStateMu.Unlock()
-
-			if act == "stop" {
-				res := a.TermDesktopStop(instID)
-				cuStateMu.Lock()
-				delete(cuActive, instID)
-				cuStateMu.Unlock()
-				inst, _ := a.termReadInstanceMeta(instID)
-				a.termEmit("computer_use", map[string]any{
-					"instance_id":   instID,
-					"instance_name": inst.Name,
-					"distro_id":     inst.DistroID,
-					"action":        "stop",
-					"detail":        "Desktop session closed",
-					"active":        false,
-				})
-				if !res.OK {
-					return "Error: " + res.Error
-				}
-				return "Stopped isolated desktop for " + instID
-			}
-
-			var frame TermDesktopFrameResp
-			x := tools.ArgI(args, "x", 0)
-			y := tools.ArgI(args, "y", 0)
-			detail := act
-			switch act {
-			case "start":
-				frame = a.TermDesktopStart(instID)
-				detail = "Started isolated desktop (1280×720)"
-			case "screenshot":
-				frame = a.TermDesktopFrame(instID)
-				if !frame.OK {
-					frame = a.TermDesktopStart(instID)
-				}
-				detail = "Captured screenshot"
-			default:
-				req := TermDesktopInputReq{
-					Action: act,
-					X:      x,
-					Y:      y,
-					ToX:    tools.ArgI(args, "to_x", 0),
-					ToY:    tools.ArgI(args, "to_y", 0),
-					Text:   tools.ArgS(args, "text"),
-					Key:    tools.ArgS(args, "key"),
-					Delta:  tools.ArgI(args, "delta", 3),
-					App:    tools.ArgS(args, "app"),
-				}
-				frame = a.TermDesktopInput(instID, req)
-				switch act {
-				case "click", "double_click", "right_click", "move":
-					detail = fmt.Sprintf("%s (%d, %d)", act, x, y)
-				case "drag":
-					detail = fmt.Sprintf("drag (%d,%d) → (%d,%d)", x, y, req.ToX, req.ToY)
-				case "type":
-					detail = fmt.Sprintf("typing %q", clipShortCU(req.Text, 32))
-				case "key":
-					detail = "key " + req.Key
-				case "open_app":
-					detail = "launching " + req.App
-				}
-			}
-
-			if !frame.OK {
-				return "Error: " + frame.Error
-			}
-
-			cuStateMu.Lock()
-			cuActive[instID] = time.Now().UnixMilli()
-			cuStateMu.Unlock()
-
-			// Stream live watch frame to Chat card (watch-only unless user clicks Take over).
-			a.termEmit("computer_use", map[string]any{
-				"instance_id":   instID,
-				"instance_name": frame.Name,
-				"distro_id":     frame.DistroID,
-				"accent":        frame.Accent,
-				"action":        act,
-				"detail":        detail,
-				"x":             x,
-				"y":             y,
-				"img_b64":       frame.ImgB64,
-				"width":         frame.Width,
-				"height":        frame.Height,
-				"state":         frame.State,
-				"ram_kb":        frame.RAMKB,
-				"active":        true,
-				"taken_over":    false,
-			})
-
-			// Describe the screen using vision model so Argus knows what's visible even on text models!
-			q := strings.TrimSpace(tools.ArgS(args, "question"))
-			if q == "" {
-				q = fmt.Sprintf("After %s on this 1280x720 Linux desktop (%s), describe visible windows, focused text, buttons, and approximate x,y coordinates of interactive targets.", detail, frame.Name)
-			}
-			desc := ""
-			if a.cfg != nil && !a.prefs.Vision.Off && !a.prefs.Vision.NoPixels && frame.ImgB64 != "" {
-				if raw, err := base64.StdEncoding.DecodeString(frame.ImgB64); err == nil {
-					vctx, cancel := context.WithTimeout(e.Ctx, 45*time.Second)
-					if ans, model, verr := screen.Describe(vctx, a.cfg, raw, q); verr == nil {
-						desc = fmt.Sprintf("\n[Screen view (%s)]:\n%s", model, ans)
-					} else {
-						desc = fmt.Sprintf("\n[Note: visual description unavailable: %v — inspect with terminal_env or xdotool/xwininfo if needed]", verr)
-					}
-					cancel()
-				}
-			}
-			return fmt.Sprintf("OK · %s (%s) · %dx%d · state=%s%s", frame.Name, detail, frame.Width, frame.Height, frame.State, desc)
+		[]string{"instance_id"},
+		deskTool, // desk_fast.go
+	)
+	tools.Register(
+		"distro_browser",
+		"Use the web inside an isolated Linux instance, fast: the page comes back as text with numbered elements, and you click or type by number (no screenshots, no guessing pixels). Prefer it to distro_desktop for any website. The user watches it live on the desktop card. "+
+			"Actions: open (url), read (the page again; full=true for all of it), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
+			"If a page says BLOCKED, the site refused this browser: that is not proof it doesn't exist; find the official site for the user's country before saying anything isn't available.",
+		[][3]string{
+			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'alpine-1'); 'host' is forbidden"},
+			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
+			{"url", "string", "Web address for action=open (e.g. github.com)"},
+			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},
+			{"text", "string", "Text for action=type (replaces what's in the field), or the option to pick in a dropdown"},
+			{"submit", "boolean", "With action=type: press Enter afterwards"},
+			{"double", "boolean", "With action=click: double click"},
+			{"key", "string", "Key for action=key: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, PageUp/Down, Home, End, Space"},
+			{"direction", "string", "For action=scroll: down (default), up, top, bottom"},
+			{"full", "boolean", "Return the whole page (more elements and text) instead of what's around the screen"},
+			{"question", "string", "Also take a picture and answer this about it (only when the text can't)"},
 		},
+		[]string{"instance_id"},
+		webTool, // desk_cdp.go
 	)
 }
 
@@ -351,15 +257,40 @@ func (a *App) waitWhileTakenOver(ctx context.Context, instanceID string) error {
 	}
 }
 
+// clearComputerUseActive: Argus's turn ended, so the desktops it was driving are done. A bot's own
+// computer is left alone (0.25.1): its run ends on its own clock (clearBotComputerActive).
 func (a *App) clearComputerUseActive() {
+	a.clearComputerUseWhere(func(id string) bool { return !cuBotOwned(id) })
+}
+
+// clearBotComputerActive: the bot's run ended; its computer's live picture shows it's done.
+func (a *App) clearBotComputerActive(botID string) {
+	own := map[string]bool{}
+	for _, in := range a.termOwnedBy(botID) {
+		own[in] = true
+	}
+	a.clearComputerUseWhere(func(id string) bool { return own[id] })
+}
+
+func (a *App) clearComputerUseWhere(match func(string) bool) {
 	cuStateMu.Lock()
-	var activeIDs []string
+	var cand []string
 	for id, ts := range cuActive {
 		if ts > 0 {
+			cand = append(cand, id)
+		}
+	}
+	cuStateMu.Unlock()
+	var activeIDs []string
+	for _, id := range cand {
+		if match(id) {
 			activeIDs = append(activeIDs, id)
 		}
 	}
-	cuActive = map[string]int64{}
+	cuStateMu.Lock()
+	for _, id := range activeIDs {
+		delete(cuActive, id)
+	}
 	cuStateMu.Unlock()
 	for _, id := range activeIDs {
 		inst, _ := a.termReadInstanceMeta(id)

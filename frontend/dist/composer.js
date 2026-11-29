@@ -118,7 +118,8 @@ function initComposer(p) {
   input.addEventListener("keydown", prewarmCloud);
   // Files dropped anywhere on the window attach to the message (Wails resolves real paths).
   if (window.runtime && typeof window.runtime.OnFileDrop === "function") {
-    try { window.runtime.OnFileDrop((x, y, paths) => attachPaths(paths), false); } catch (e) {}
+    // 0.25.1: with a bot's thread open, a drop hands the files to that bot instead of the chat.
+    try { window.runtime.OnFileDrop((x, y, paths) => { if (window.Bots && Bots.dropFiles && Bots.dropFiles(paths)) return; attachPaths(paths); }, false); } catch (e) {}
   }
   let depth = 0;
   const isFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");

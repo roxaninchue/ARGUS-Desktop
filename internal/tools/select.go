@@ -38,6 +38,8 @@ var groups = map[string]string{
 	"job_stop": "jobs background kill", "write_skill": "skills", "read_screen": "screen vision", "see_screen": "screen vision image",
 	"terminal_env":   "terminal linux distro alpine ubuntu debian fedora arch instance container workspace freeze idle rollback checkpoint",
 	"distro_desktop": "desktop computer use gui screen click type mouse keyboard xvfb distro sandbox",
+	"distro_browser": "browser web website page open url click link form search order buy sign in chromium internet",
+	"browser":        "browser built-in web website page open url click link form search order buy sign in log in chrome internet tab",
 	"csv_report":     "csv tsv spreadsheet excel data table clean chart plot graph bar line report pdf markdown",
 	"csv_summary":    "csv report written summary pdf markdown",
 }

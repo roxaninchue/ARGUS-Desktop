@@ -37,6 +37,17 @@ type Entry struct {
 	// its event carries no detail.
 	Ask     string    `json:"ask,omitempty"`
 	Created time.Time `json:"created"`
+	// Cur (0.24.5) is the run that carries the request now, when a step-limit stop moved it on to a new run
+	// (Follower.Extend). Empty: RunID itself. RunID stays the entry's key.
+	Cur string `json:"cur,omitempty"`
+}
+
+// Live is the run to follow for e: the newest one carrying its request.
+func (e Entry) Live() string {
+	if e.Cur != "" {
+		return e.Cur
+	}
+	return e.RunID
 }
 
 // Store keeps the unfinished runs on disk, so a final that lands while Argus is closed is
@@ -239,6 +250,9 @@ func (m *Manager) land(e Entry, f Final, deliver bool) {
 		// The final is in the chat: the gateway can forget the run now.
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_ = m.API.Delete(ctx, e.RunID)
+		if f.RunID != "" && f.RunID != e.RunID {
+			_ = m.API.Delete(ctx, f.RunID) // the run that carried it last (Follower.Extend)
+		}
 		cancel()
 	}
 }
@@ -252,7 +266,7 @@ func (m *Manager) Follow(ctx context.Context, e Entry, after int) bool {
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
-		f, err := m.Follower(e).Follow(ctx, e.RunID, after, e.Action)
+		f, err := m.Follower(e).Follow(ctx, e.Live(), after, e.Action)
 		if f.Intent == "" || e.LocalIntent {
 			f.Intent = e.Intent
 		}
@@ -295,7 +309,7 @@ func (m *Manager) Resume(ctx context.Context) (int, error) {
 	}
 	n := 0
 	for _, e := range local {
-		r, ok := byID[e.RunID]
+		r, ok := byID[e.Live()]
 		if !ok || (r.ClientMsgID != "" && !strings.HasPrefix(r.ClientMsgID, IDPrefix)) {
 			if time.Since(e.Created) > 7*time.Hour {
 				m.Store.Remove(e.RunID)
