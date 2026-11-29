@@ -1,6 +1,6 @@
 # 0.25.0 screenshots of the Team view: bots with real tools (skills, own Linux computer, steps, approvals,
 # desktop picture, a task from the lead). Fake backend: ci/mock.js plus the bot calls below.
-# Targets: roster thread live lead editor intro routines files home botpc botpc-taken empty
+# Targets: roster thread live lead editor intro routines files server home botpc botpc-taken deskoff empty
 # Run: CHROME=/usr/bin/chromium SHOTS_THEMES=dark python3 ci/bots_shots.py [names...]
 import os, pathlib, sys
 from playwright.sync_api import sync_playwright
@@ -56,6 +56,8 @@ BOTS = r"""
       { id: "planner", name: "Juno", label: "Planning", color: "#6366F1", face: 3, kits: ["memory", "files", "alerts"], pitch: "Turns goals into realistic plans and checklists, and remembers what matters to you." },
       { id: "analyst", name: "Sol", label: "Data", color: "#7C5CFF", face: 2, kits: ["files", "data"], pitch: "Cleans your CSVs, charts them and writes a PDF report with the numbers that matter." },
     ],
+    BotJobs: async () => window.__jobs || [],
+    BotJobStop: async () => { window.__jobStopped = true; return true; },
     BotKits: async () => ({ kits, sandbox: true, distros: ["alpine", "debian", "ubuntu", "fedora", "arch"] }),
     BotsList: async () => ({ team_name: "My team", bots }),
     BotGet: async id => { const b = bots.find(x => x.id === id); return b ? { bot: b, instructions: "You are " + b.name + ".", messages: threads[id] || [] } : {}; },
@@ -146,6 +148,16 @@ with sync_playwright() as p:
             if staged != 2: errs.append(f"{theme} files: {staged} staged chips, want 2")
             pg.evaluate("(() => { const l = document.querySelector('.bot-files'); if (l) l.scrollIntoView({block:'center'}); })()"); pg.wait_for_timeout(200)
             pg.screenshot(path=str(out / f"bots-files-{theme}.png")); pg.close()
+        if want("server"):
+            # 0.25.2: a server a bot left running sits over its composer with where it serves, Open and Stop.
+            pg = page("window.__jobs=[{id:3, cmd:'cd /root/hello_server && go run .', running:true, url:'http://localhost:8080', started:Date.now(), owner:'bot:vega'}];")
+            pg.evaluate("show('bots','vega')"); pg.wait_for_timeout(700)
+            t = pg.evaluate("(() => { const j = document.querySelector('.bot-jobs:not([hidden]) .bot-job'); return j ? j.textContent.replace(/\\s+/g, ' ').trim() : ''; })()")
+            if "Serving at localhost:8080" not in t or "Open" not in t or "Stop" not in t: errs.append(f"{theme} server: strip says {t!r}")
+            pg.screenshot(path=str(out / f"bots-server-{theme}.png"))
+            pg.click('.bot-job [data-j="stop"]'); pg.wait_for_timeout(200)
+            if not pg.evaluate("!!window.__jobStopped"): errs.append(f"{theme} server: Stop didn't reach BotJobStop")
+            pg.close()
         if want("home"):
             # 0.25.1: Your team on Home: who needs you first, then who's working, then fresh reports.
             pg = page("window.__novaNeeds='Needs your OK';")
@@ -154,12 +166,13 @@ with sync_playwright() as p:
             if names_[:2] != ["Nova", "Atlas"]: errs.append(f"{theme} home: team rows {names_}")
             pg.evaluate("(() => { const t = document.querySelector('.hteam'); if (t) t.scrollIntoView({block:'center'}); })()"); pg.wait_for_timeout(200)
             pg.screenshot(path=str(out / f"bots-home-{theme}.png")); pg.close()
-        if want("botpc") or want("botpc-taken"):
+        if want("botpc") or want("botpc-taken") or want("deskoff"):
             # 0.25.1: a bot's own computer beside its thread: the tab wears the bot's orb, one line says who's in control.
-            for variant in (["botpc", "botpc-taken"] if not names else [n for n in ("botpc", "botpc-taken") if n in names]):
+            for variant in (["botpc", "botpc-taken", "deskoff"] if not names else [n for n in ("botpc", "botpc-taken", "deskoff") if n in names]):
                 taken = variant == "botpc-taken"
-                pg = page("window.__novaRunning=true;")
-                pg.evaluate("""(taken) => {
+                off = variant == "deskoff"
+                pg = page("" if off else "window.__novaRunning=true;")
+                pg.evaluate("""([taken, off]) => {
                   const jpg = () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d');
                     x.fillStyle = '#1d2436'; x.fillRect(0, 0, 1280, 720); x.fillStyle = '#E8EBF2'; x.fillRect(120, 80, 1040, 560);
                     x.fillStyle = '#3466FF'; x.fillRect(160, 200, 260, 60); x.fillStyle = '#9aa3b5'; x.fillRect(160, 300, 800, 24); x.fillRect(160, 340, 600, 24);
@@ -172,23 +185,28 @@ with sync_playwright() as p:
                     TermOpen: async () => tab, TermOpenTab: async () => tab, TermClose: async () => ({ ok: true }),
                     TermSnapshot: async () => ({ data_b64: '', seq: 0, alive: true }), TermInput: async () => ({ ok: true }), TermResize: async () => ({ ok: true }),
                     TermTabCwd: async () => '', TermCheckpointList: async () => [],
-                    TermDesktopFrame: async () => ({ ok: true, instance_id: 'alpine-3', img_b64: jpg(), state: 'running', ram_kb: 410000 }),
-                    TermDesktopStart: async () => ({ ok: true, instance_id: 'alpine-3', img_b64: jpg(), state: 'running', ram_kb: 410000 }),
+                    TermDesktopFrame: async () => off ? ({ ok: false, instance_id: 'alpine-3', state: 'stopped', error: 'Desktop not started yet.' }) : ({ ok: true, instance_id: 'alpine-3', img_b64: jpg(), state: 'running', ram_kb: 410000 }),
+                    TermDesktopStart: async () => off ? ({ ok: false, instance_id: 'alpine-3', state: 'stopped', error: 'Desktop not started yet.' }) : ({ ok: true, instance_id: 'alpine-3', img_b64: jpg(), state: 'running', ram_kb: 410000 }),
+                    TermDesktopStop: async () => ({ ok: true }),
                     TermDesktopStream: async () => ({ ok: true }), TermDesktopInput: async () => { window.__deskInputs = (window.__deskInputs || 0) + 1; return { ok: true }; },
                     TermGetWorkspace: async () => ({ target: 'host' }), TermSetWorkspace: async () => { window.__targetSet = true; return { ok: true }; },
-                    TermOwnerState: async () => ({ instance_id: 'alpine-3', owner: 'nova', owner_name: 'Nova', owner_color: '#22C55E', busy: true, driving: true, taken_over: taken }),
+                    TermOwnerState: async () => ({ instance_id: 'alpine-3', owner: 'nova', owner_name: 'Nova', owner_color: '#22C55E', busy: !off, driving: !off, taken_over: taken }),
                   });
-                }""", taken)
+                }""", [taken, off])
                 pg.evaluate("show('bots','nova')"); pg.wait_for_timeout(500)
                 pg.click('.bot-caps [data-a="desk"]'); pg.wait_for_timeout(900)
                 bar = pg.evaluate("(() => { const b = document.querySelector('.tm-downer'); return b && !b.hidden ? b.textContent.trim() : ''; })()")
-                want_txt = "You have control" if taken else "Nova is working here"
+                want_txt = "You have control" if taken else "isn't working right now" if off else "Nova is working here"
                 if want_txt not in bar: errs.append(f"{theme} {variant}: owner line says {bar!r}")
                 if pg.evaluate("!!window.__targetSet"): errs.append(f"{theme} {variant}: watching Nova's computer made it Argus's target")
                 if not pg.evaluate("!!document.querySelector('.tm-tab.bot .tm-torb')"): errs.append(f"{theme} {variant}: tab has no bot orb")
+                if off:
+                    st = pg.evaluate("(() => { const d = document.querySelector('.tm-desk'); const o = document.querySelector('.tm-doff'); const ap = document.querySelector('.tm-dapps'); const pw = document.querySelector('.tm-dpower'); return { power: d && d.dataset.power, off: o ? o.textContent.replace(/\\s+/g, ' ').trim() : '', apps: ap ? getComputedStyle(ap).display : '', pw: pw ? pw.textContent.trim() : '', bg: document.querySelector('.tm-doffscr') ? getComputedStyle(document.querySelector('.tm-doffscr')).backgroundColor : '' }; })()")
+                    if st["power"] != "off" or "Off" not in st["off"] or st["apps"] != "none" or st["pw"] != "Start" or st["bg"] != "rgb(0, 0, 0)":
+                        errs.append(f"{theme} deskoff: {st}")
                 pg.mouse.click(900, 400); pg.wait_for_timeout(200)
                 got = pg.evaluate("window.__deskInputs || 0")
-                if not taken and got: errs.append(f"{theme} {variant}: clicks reached the desktop while Nova drives ({got})")
+                if not taken and not off and got: errs.append(f"{theme} {variant}: clicks reached the desktop while Nova drives ({got})")
                 pg.screenshot(path=str(out / f"bots-{variant}-{theme}.png")); pg.close()
         if want("empty"):
             pg = page("window.__botsEmpty=true;")

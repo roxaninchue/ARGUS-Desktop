@@ -635,6 +635,38 @@ const Bots = (() => {
     if (inp) inp.focus();
   }
 
+  // 0.25.2: what a bot left running (a server, a watcher) sits over its composer: where it serves, Open, Stop.
+  // A server it starts keeps running after its reply, so you can open it; Stop on the thread ends it too.
+  const botJobsOf = {};
+  async function loadJobs(id) {
+    if (typeof bapi().BotJobs !== "function") return;
+    try { botJobsOf[id] = (await bapi().BotJobs(id)) || []; } catch (e) { return; }
+    paintJobs(id);
+  }
+  function paintJobs(id, root) {
+    const box = (root || document).querySelector(`.bot-jobs[data-id="${CSS.escape(id)}"]`);
+    if (!box) return;
+    const run = (botJobsOf[id] || []).filter(j => j.running);
+    box.hidden = !run.length;
+    box.innerHTML = run.map(j => {
+      const where = j.url ? j.url.replace(/^https?:\/\//, "") : "";
+      const what = where ? `Serving at <b class="mono">${esc(where)}</b>` : `Running <span class="mono">${esc(j.cmd.length > 60 ? j.cmd.slice(0, 60) + "…" : j.cmd)}</span>`;
+      return `<div class="bot-job" data-job="${j.id}">${Lucide.svg(j.url ? "server" : "terminal", "i sm")}<span class="bot-jobt" title="${esc(j.cmd)}">${what}</span><span class="grow"></span>
+        ${j.url ? `<button type="button" class="btn line xs" data-j="open">${Lucide.svg("external-link", "i xs")}<span>Open</span></button>` : ""}
+        <button type="button" class="btn ghost xs" data-j="stop" title="Stop it">${Lucide.svg("square", "i xs")}<span>Stop</span></button></div>`;
+    }).join("");
+    box.querySelectorAll(".bot-job").forEach(row => {
+      const j = run.find(x => String(x.id) === row.dataset.job);
+      const o = row.querySelector('[data-j="open"]');
+      if (o) o.onclick = () => { if (window.ArgusBrowser && ArgusBrowser.open) ArgusBrowser.open(j.url); else if (typeof API().OpenURL === "function") API().OpenURL(j.url); };
+      row.querySelector('[data-j="stop"]').onclick = async () => { row.classList.add("stopping"); await bapi().BotJobStop(id, j.id); loadJobs(id); };
+    });
+  }
+  if (typeof on === "function") {
+    on("bot_jobs", d => { if (d && d.id) { botJobsOf[d.id] = d.jobs || []; paintJobs(d.id); } });
+    on("bot_idle", d => { if (d && d.id) setTimeout(() => loadJobs(d.id), 120); });
+  }
+
   // 0.25.1: files waiting to go with the next message (picked, or dropped on the thread).
   const staged = {};
   function stageFiles(id, paths) {
@@ -759,6 +791,7 @@ const Bots = (() => {
     if (working) requestAnimationFrame(() => paintLive(b.id));
 
     const comp = h("div", "bot-tcomp", `
+      <div class="bot-jobs" data-id="${esc(b.id)}" hidden></div>
       <div class="bot-tstaged"${(staged[b.id] || []).length ? "" : " hidden"}>${(staged[b.id] || []).map((p, i) => `<span class="bot-file">${Lucide.svg("file", "i xs")}<span>${esc(String(p).split(/[\\/]/).pop())}</span><button type="button" data-unstage="${i}" aria-label="Remove">${Lucide.svg("x", "i xs")}</button></span>`).join("")}</div>
       <div class="bot-tinbox">
         <button type="button" class="bot-tattach" title="Hand ${esc(b.name)} files (or drop them here)" aria-label="Attach files">${Lucide.svg("paperclip", "i sm")}</button>
@@ -768,6 +801,8 @@ const Bots = (() => {
     `);
     const inp = $(".bot-tinput", comp);
     const sendBtn = $(".bot-tsend", comp);
+    paintJobs(b.id, comp);
+    loadJobs(b.id);
     $(".bot-tattach", comp).onclick = async () => {
       const picked = window.FileManager && FileManager.pickAttach ? await FileManager.pickAttach("file") : (typeof API().AttachPick === "function" ? await API().AttachPick("file") : []);
       stageFiles(b.id, (picked || []).map(x => x.path).filter(Boolean));
@@ -787,7 +822,12 @@ const Bots = (() => {
     sendBtn.onclick = () => {
       const hasFiles = (staged[b.id] || []).length > 0;
       if (working && !inp.value.trim() && !hasFiles) {
-        if (typeof bapi().BotStop === "function") bapi().BotStop(b.id);
+        if (typeof bapi().BotStop === "function") {
+          // 0.25.2: say it's stopping at once; the run ends when its command is killed (a second or two).
+          sendBtn.disabled = true; sendBtn.title = "Stopping…"; sendBtn.classList.add("stopping");
+          liveOf(b.id).status = "Stopping…"; paintLive(b.id);
+          bapi().BotStop(b.id);
+        }
         return;
       }
       if (inp.value.trim() || hasFiles) sendBotMessage(b.id, inp.value);

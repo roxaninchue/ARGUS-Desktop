@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,9 @@ type Shell struct {
 
 func NewShell(kind, path, cwd string) *Shell {
 	// Agent commands use a POSIX shell or PowerShell; fish/cmd syntax differs too much.
+	if path == "" && runtime.GOOS != "windows" { // 0.25.2: no shell detected (tests, odd setups)
+		kind, path = "sh", "/bin/sh"
+	}
 	switch kind {
 	case "fish", "tcsh", "csh", "nu", "xonsh":
 		kind, path = "sh", "/bin/sh"
@@ -157,6 +161,7 @@ var danger = regexp.MustCompile(`(?i)(\brm\s+-[a-z]*r[a-z]*f?\s+(/|~|\*|\$HOME|\
 type job struct {
 	ID      int
 	Cmd     string
+	Owner   string
 	Started time.Time
 	proc    *exec.Cmd
 	stdin   io.WriteCloser
@@ -187,13 +192,16 @@ type Jobs struct {
 	all  []*job
 }
 
-func (js *Jobs) Start(sh *Shell, cmd string) (*job, error) {
+func (js *Jobs) Start(sh *Shell, cmd string) (*job, error) { return js.StartAs(sh, cmd, cmd, "") }
+
+// StartAs runs run as a background job shown as cmd and tagged with owner ("" = Argus's own).
+func (js *Jobs) StartAs(sh *Shell, run, cmd, owner string) (*job, error) {
 	js.mu.Lock()
 	js.next++
-	j := &job{ID: js.next, Cmd: cmd, Started: time.Now()}
+	j := &job{ID: js.next, Cmd: cmd, Owner: owner, Started: time.Now()}
 	js.all = append(js.all, j)
 	js.mu.Unlock()
-	c := sh.command(context.Background(), cmd, false)
+	c := sh.command(context.Background(), run, false)
 	c.Env = append(os.Environ(), brand.UPPER+"=1", "PYTHONUNBUFFERED=1", "GIT_TERMINAL_PROMPT=0")
 	c.Stdout = j
 	c.Stderr = j
@@ -238,10 +246,111 @@ func (js *Jobs) List() []*job {
 
 func (js *Jobs) StopAll() {
 	for _, j := range js.List() {
-		if !j.done && j.proc != nil && j.proc.Process != nil {
-			_ = j.proc.Process.Kill()
+		j.stop()
+	}
+}
+
+// stop ends a running job with everything it started: a server under "sh -c" or "go run" is a
+// grandchild, and killing only the shell left it running and holding its port (0.25.2).
+func (j *job) stop() bool {
+	j.mu.Lock()
+	done := j.done
+	j.mu.Unlock()
+	if done || j.proc == nil || j.proc.Process == nil {
+		return false
+	}
+	if j.proc.Cancel != nil {
+		_ = j.proc.Cancel()
+	} else {
+		_ = j.proc.Process.Kill()
+	}
+	return true
+}
+
+// JobInfo is one background job as the app shows it.
+type JobInfo struct {
+	ID      int    `json:"id"`
+	Cmd     string `json:"cmd"`
+	Owner   string `json:"owner,omitempty"`
+	Running bool   `json:"running"`
+	Code    int    `json:"code"`
+	URL     string `json:"url,omitempty"` // the local address it serves, read from its output
+	Started int64  `json:"started"`
+	Last    string `json:"last,omitempty"`
+}
+
+func (j *job) info() JobInfo {
+	t := j.text()
+	j.mu.Lock()
+	in := JobInfo{ID: j.ID, Cmd: j.Cmd, Owner: j.Owner, Running: !j.done, Code: j.code, Started: j.Started.UnixMilli()}
+	j.mu.Unlock()
+	in.URL = ServerURL(t)
+	lines := strings.Split(strings.TrimRight(t, "\n"), "\n")
+	in.Last = strings.TrimSpace(lines[len(lines)-1])
+	if len(in.Last) > 200 {
+		in.Last = in.Last[:200]
+	}
+	return in
+}
+
+// Owned lists the jobs of one owner ("" = every job), oldest first.
+func (js *Jobs) Owned(owner string) []JobInfo {
+	var out []JobInfo
+	for _, j := range js.List() {
+		if owner == "" || j.Owner == owner {
+			out = append(out, j.info())
 		}
 	}
+	return out
+}
+
+// Stop ends job id if owner may (owner "" may stop any). It reports whether a running job was stopped.
+func (js *Jobs) Stop(id int, owner string) bool {
+	j := js.Get(id)
+	if j == nil || (owner != "" && j.Owner != owner) {
+		return false
+	}
+	return j.stop()
+}
+
+// StopOwned ends every running job of owner and returns how many.
+func (js *Jobs) StopOwned(owner string) int {
+	n := 0
+	for _, j := range js.List() {
+		if owner != "" && j.Owner == owner && j.stop() {
+			n++
+		}
+	}
+	return n
+}
+
+// ServerURL is the local address a server's output says it listens on ("" if none):
+// "localhost:8080", "0.0.0.0:3000", "[::]:5173", or a bare ":8080" after "listening"/"serving".
+func ServerURL(out string) string {
+	if m := portRe.FindStringSubmatch(out); m != nil {
+		return "http://localhost:" + m[1]
+	}
+	if m := listenRe.FindStringSubmatch(out); m != nil {
+		return "http://localhost:" + m[1]
+	}
+	return ""
+}
+
+var listenRe = regexp.MustCompile(`(?i)(?:listen\w*|serv\w*|running|started)\b[^\n]{0,40}?(?:port\s+|\s:)(\d{2,5})\b`)
+
+// serverCmd: a command that starts something that keeps running (a dev server, a web server, a
+// watcher). Run in the foreground it would hold the turn until its timeout, so it goes to a job.
+var serverCmd = regexp.MustCompile(`(?i)(?:^|[;&|(]\s*|\bthen\s+|&&\s*)(?:go run\b|(?:npm|pnpm|yarn|bun) (?:run )?(?:dev|start|serve|preview)\b|npx (?:vite|serve|http-server|next (?:dev|start))\b|python3? (?:-\w+ )*-m http\.server\b|python3? (?:-\w+ )*[\w./-]*(?:app|server|main|manage)\.py\b(?: runserver)?|flask run\b|uvicorn\b|gunicorn\b|php -S\b|rails s(?:erver)?\b|node [\w./-]*(?:server|app|index)\.m?js\b|deno run\b|cargo run\b|hugo server\b|jekyll serve\b|http-server\b|live-server\b)`)
+
+// LooksLikeServer: cmd starts a long-running process and isn't already backgrounded or a test/build.
+var notServerCmd = regexp.MustCompile(`(?i)\b(?:go (?:test|build|vet)|npm (?:run )?(?:test|build))\b|(?:^|\s)--?(?:version|help|h)\b`)
+
+func LooksLikeServer(cmd string) bool {
+	c := strings.TrimSpace(cmd)
+	if strings.HasSuffix(c, "&") || strings.Contains(c, "nohup ") || notServerCmd.MatchString(c) {
+		return false
+	}
+	return serverCmd.MatchString(c)
 }
 
 func (j *job) state() string {
@@ -263,7 +372,9 @@ func init() {
 			if cmd == "" {
 				return "Error: empty command."
 			}
-			if e.ExecOverride != nil {
+			bg := a.b("background")
+			auto := !bg && LooksLikeServer(cmd) // 0.25.2: a server run in the foreground held the turn (and Stop)
+			if e.ExecOverride != nil && !((bg || auto) && e.JobWrap != nil) {
 				e.status("Running in workspace: " + firstLine(cmd))
 				to := a.i("timeout_s", 120)
 				if to < 5 {
@@ -282,17 +393,53 @@ func init() {
 			if risky(cmd) && !e.ask("Run a risky command?", cmd) {
 				return "The user did NOT approve this command. Don't run it; suggest a safer way or ask them."
 			}
-			if a.b("background") {
-				j, err := e.Jobs.Start(e.Shell, cmd)
+			if bg || auto {
+				run := cmd
+				if e.JobWrap != nil {
+					w, err := e.JobWrap(cmd)
+					if err != nil {
+						return "Error: couldn't start the job: " + err.Error()
+					}
+					run = w
+				}
+				j, err := e.Jobs.StartAs(e.Shell, run, cmd, e.JobOwner)
 				if err != nil {
 					return "Error: couldn't start the job: " + err.Error()
 				}
-				e.status(fmt.Sprintf("Job %d started: %s", j.ID, cmd))
-				time.Sleep(2 * time.Second)
+				if e.OnJob != nil {
+					e.OnJob(j.ID, cmd)
+				}
+				e.status(fmt.Sprintf("Job %d started: %s", j.ID, firstLine(cmd)))
+				// Wait for it to say where it serves (or to finish: "go run ." of a CLI is over in seconds).
+				wait := 2 * time.Second
+				if auto {
+					wait = 15 * time.Second
+				}
 				t := j.text()
+				for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+					t = j.text()
+					j.mu.Lock()
+					done := j.done
+					j.mu.Unlock()
+					if done || ServerURL(t) != "" || e.ctx().Err() != nil {
+						break
+					}
+				}
+				t = j.text()
+				j.mu.Lock()
+				done, code := j.done, j.code
+				j.mu.Unlock()
+				if auto && done {
+					return fmt.Sprintf("exit %d\n%s", code, tail(strings.TrimSpace(t), 6000))
+				}
 				res := fmt.Sprintf("Started job %d (%s). First output:\n%s", j.ID, j.state(), tail(t, 1500))
-				if m := portRe.FindStringSubmatch(t); m != nil {
-					res += "\n[server on http://localhost:" + m[1] + " — open_url can show it to the user]"
+				if auto {
+					res = fmt.Sprintf("This keeps running, so it runs as background job %d (%s). Output so far:\n%s", j.ID, j.state(), tail(t, 1500))
+				}
+				if u := ServerURL(t); u != "" {
+					res += "\n[server on " + u + " — open_url can show it to the user]"
+				} else if !done {
+					res += "\n[still starting: check job_log " + fmt.Sprint(j.ID) + " for the address it serves on; job_stop " + fmt.Sprint(j.ID) + " ends it]"
 				}
 				return res
 			}
@@ -312,7 +459,12 @@ func init() {
 		func(e *Env, a args) string {
 			id := a.i("id", 0)
 			if id == 0 {
-				js := e.Jobs.List()
+				var js []*job
+				for _, j := range e.Jobs.List() {
+					if e.JobOwner == "" || j.Owner == e.JobOwner {
+						js = append(js, j)
+					}
+				}
 				if len(js) == 0 {
 					return "No background jobs."
 				}
@@ -325,7 +477,7 @@ func init() {
 				return b.String()
 			}
 			j := e.Jobs.Get(id)
-			if j == nil {
+			if j == nil || (e.JobOwner != "" && j.Owner != e.JobOwner) {
 				return fmt.Sprintf("No job %d. Call job_log with no id to list them.", id)
 			}
 			lines := strings.Split(j.text(), "\n")
@@ -340,7 +492,7 @@ func init() {
 		[]prop{p("id", "integer", "Job number"), p("text", "string", "What to type (a newline is added)")}, []string{"id", "text"},
 		func(e *Env, a args) string {
 			j := e.Jobs.Get(a.i("id", 0))
-			if j == nil || j.done {
+			if j == nil || j.done || (e.JobOwner != "" && j.Owner != e.JobOwner) {
 				return "That job isn't running."
 			}
 			if _, err := io.WriteString(j.stdin, a.s("text")+"\n"); err != nil {
@@ -353,15 +505,13 @@ func init() {
 	register("job_stop", "Stop a background job.", []prop{p("id", "integer", "Job number")}, []string{"id"},
 		func(e *Env, a args) string {
 			j := e.Jobs.Get(a.i("id", 0))
-			if j == nil {
+			if j == nil || (e.JobOwner != "" && j.Owner != e.JobOwner) {
 				return "No such job."
 			}
 			if j.done {
 				return fmt.Sprintf("Job %d had already %s.", j.ID, j.state())
 			}
-			if j.proc.Process != nil {
-				_ = j.proc.Process.Kill()
-			}
+			j.stop()
 			return fmt.Sprintf("Stopped job %d.", j.ID)
 		})
 }

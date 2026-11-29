@@ -614,20 +614,46 @@ const ArgusTerminal = (() => {
     renderDesktopFrameResult(st, cur, fr);
   }
 
+  // 0.25.2: the bar over the desktop follows its state. Off or paused: no app buttons, Refresh or Float
+  // (nothing to show), the state in words and one Start/Resume. On: the apps and a Turn off.
+  function setDeskPower(state) {
+    const desk = hostEl && hostEl.querySelector(".tm-desk");
+    if (!desk) return;
+    desk.dataset.power = state;
+    const st = desk.querySelector(".tm-dst");
+    if (st && state !== "on") st.textContent = state === "frozen" ? "Paused" : "Off";
+    const pw = desk.querySelector(".tm-dpower");
+    if (pw) {
+      const on = state === "on";
+      pw.innerHTML = on ? `${ic("power", "i xs")}<span>Turn off</span>` : `${ic("play", "i xs")}<span>${state === "frozen" ? "Resume" : "Start"}</span>`;
+      pw.classList.toggle("go", !on);
+      pw.title = on ? "Turn this desktop off (its files stay)" : "Start this desktop";
+    }
+  }
+
   function renderDesktopFrameResult(deskStage, tab, fr) {
     if (!fr || !fr.ok || !fr.img_b64) {
       // A start is still running (another view or the agent began it): keep the loading screen.
       const b = deskBoot[tab.instance_id];
       if (b && b.step !== "ready" && b.step !== "failed" && Date.now() - b.at < 300000) { deskLoading(deskStage, tab); return; }
-      const msg = (fr && fr.error) || "Desktop not started yet.";
-      deskStage.innerHTML = `<div class="tm-dload">
-        <p class="sub">${esc(msg)}</p>
-        <button type="button" class="btn accent sm tm-dboot">${ic("play", "i xs")}<span>${fr && fr.state === "frozen" ? "Resume desktop" : "Start desktop"}</span></button>
+      // 0.25.2: an off desktop looks off: a black screen that says so, with Start (or Resume) on it and in the bar.
+      const frozen = fr && fr.state === "frozen";
+      const err = fr && fr.error && !/not (started|running)|no desktop|frozen/i.test(fr.error) ? fr.error : "";
+      const own = instOwner(tab.instance_id);
+      const head = frozen ? "Paused" : "Off";
+      const line = frozen ? "Its memory is saved to disk. Resume to pick up where it was."
+        : own ? `${own.name} turns it on when it needs it, or you can now.` : "Start it to use apps and a browser in this computer.";
+      deskStage.innerHTML = `<div class="tm-doff" data-state="${frozen ? "frozen" : "off"}">
+        <div class="tm-doffscr">${ic("power", "i")}<b>${head}</b><span>${esc(line)}</span>${err ? `<em>${esc(err)}</em>` : ""}
+          <button type="button" class="btn accent sm tm-dboot">${ic("play", "i xs")}<span>${frozen ? "Resume desktop" : "Start desktop"}</span></button>
+        </div>
       </div>`;
       const btn = $(".tm-dboot", deskStage);
       if (btn) btn.onclick = () => paintDesktopFrame(true);
+      setDeskPower(frozen ? "frozen" : "off");
       return;
     }
+    setDeskPower(fr.state === "frozen" ? "frozen" : "on");
 
     const stEl = hostEl && hostEl.querySelector(".tm-dst");
     if (stEl) stEl.textContent = `1280×720 · ${fr.state || "running"} · ${fmtMB(fr.ram_kb)}`;
@@ -689,16 +715,19 @@ const ArgusTerminal = (() => {
     if (o.taken_over) {
       msg = `<b>You have control.</b> ${esc(name)} waits until you hand it back.`;
       acts = `<button type="button" class="btn accent xs" data-o="back">${ic("play", "i xs")}<span>Hand back to ${esc(name)}</span></button>`;
-    } else if (o.busy) {
+    } else if (o.busy && o.driving) {
       msg = `<b>${esc(name)} is working here.</b> Watch-only, so your clicks don't get in its way.`;
+      acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
+    } else if (o.busy) { // 0.25.2: working, but in its terminal or files, not on this screen
+      msg = `<b>${esc(name)} is working</b>, not on its desktop right now. Take over to use it without ${esc(name)} getting in the way.`;
       acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
     } else if (o.stopped) {
       msg = `<b>Stopped.</b> ${esc(name)} won't touch it until you message it again.`;
     } else {
-      msg = `${esc(name)}'s own computer. It isn't using it right now, so you can.`;
+      msg = `${esc(name)}'s own computer. ${esc(name)} isn't working right now, so it's yours to use.`;
     }
     acts += `<button type="button" class="btn ghost xs" data-o="thread" title="Open ${esc(name)}'s thread">${ic("message-circle", "i xs")}<span>Thread</span></button>`;
-    const key = [o.owner, o.owner_name, o.owner_color, o.busy, o.taken_over, o.stopped].join("|");
+    const key = [o.owner, o.owner_name, o.owner_color, o.busy, o.driving, o.taken_over, o.stopped].join("|");
     bar.hidden = false;
     bar.style.setProperty("--own", o.owner_color || "#3466FF");
     if (stage) stage.classList.toggle("bot-locked", locked);
@@ -1215,6 +1244,7 @@ const ArgusTerminal = (() => {
                   <span class="tm-dst mono">1280×720</span>
                   <button type="button" class="tm-dapp tm-dref" title="Refresh screen">${ic("refresh-cw", "i xs")}<span>Refresh</span></button>
                   <button type="button" class="tm-dapp tm-dfloat" title="Expand into floating screen">${ic("maximize-2", "i xs")}<span>Float</span></button>
+                  <button type="button" class="tm-dapp tm-dpower" title="Turn this desktop off">${ic("power", "i xs")}<span>Turn off</span></button>
                 </div>
               </div>
               <div class="tm-downer" hidden></div>
@@ -1239,6 +1269,20 @@ const ArgusTerminal = (() => {
     });
     const refBtn = $(".tm-dref", hostEl);
     if (refBtn) refBtn.onclick = () => paintDesktopFrame(true);
+    const pwBtn = $(".tm-dpower", hostEl);
+    if (pwBtn) pwBtn.onclick = async () => {
+      const t = activeTab(), desk = hostEl.querySelector(".tm-desk");
+      if (!t || !t.instance_id) return;
+      if (desk && desk.dataset.power === "on") {
+        if (typeof tapi().TermDesktopStop !== "function") return;
+        stopDeskStream();
+        await tapi().TermDesktopStop(t.instance_id);
+        const st = hostEl.querySelector(".tm-dstage");
+        if (st) renderDesktopFrameResult(st, t, { ok: false, state: "stopped" });
+        return;
+      }
+      paintDesktopFrame(true);
+    };
     const fltBtn = $(".tm-dfloat", hostEl);
     if (fltBtn) fltBtn.onclick = () => {
       const t = activeTab();
