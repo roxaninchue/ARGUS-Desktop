@@ -259,17 +259,21 @@ func TestDeskCacheByFrameHash(t *testing.T) {
 	}
 }
 
-// Vision gets a 960x540 picture, not the 1280x720 screen.
-func TestDeskVisionPictureIsSmaller(t *testing.T) {
+// Vision gets the 1280x720 screen itself at quality 60: x,y in the picture are x,y on the screen
+// (a 960 px picture made models scale by 4/3 themselves, and they missed).
+func TestDeskVisionPictureIsScreenSize(t *testing.T) {
 	a, fd, dc := deskTest(t)
 	deskCall(t, a, `{"instance_id":"alpine-1","action":"screenshot"}`)
-	if len(dc.sizes) != 1 || dc.sizes[0] != (image.Point{deskVisionW, 540}) {
+	if len(dc.sizes) != 1 || dc.sizes[0] != (image.Point{termDesktopW, termDesktopH}) {
 		t.Fatalf("vision picture %v", dc.sizes)
 	}
 	full, _ := base64.StdEncoding.DecodeString(fd.Frame("alpine-1").ImgB64)
 	im, _ := jpeg.Decode(bytes.NewReader(full))
 	if small := deskVisionJPEG(im); len(small) >= len(full) {
-		t.Fatalf("smaller picture %d bytes, full %d", len(small), len(full))
+		t.Fatalf("q60 picture %d bytes, q%d frame %d", len(small), termDesktopShotQ, len(full))
+	}
+	if strings.Contains(deskScaleNote, "4/3") {
+		t.Fatal("no scaling for the model to do")
 	}
 }
 

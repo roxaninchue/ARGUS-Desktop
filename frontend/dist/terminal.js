@@ -58,7 +58,14 @@ const ArgusTerminal = (() => {
   };
 
   const isDark = () => document.documentElement.getAttribute("data-theme") === "dark";
-  const currentTheme = () => (isDark() ? DARK_THEME : LIGHT_THEME);
+  // 0.24.4: the user's terminal theme (TermThemes, palette button in the bar); Argus's own by default.
+  const currentTheme = () => (window.TermThemes ? TermThemes.xterm() : (isDark() ? DARK_THEME : LIGHT_THEME));
+  function paintThemeBg() {
+    const t = window.TermThemes ? TermThemes.current() : null;
+    const col = hostEl && hostEl.querySelector(".tm-col");
+    if (!col) return;
+    if (t) { col.style.setProperty("--tm-bg", t.background); col.style.setProperty("--tm-fg", t.foreground); col.classList.toggle("tm-lightbg", !t.dark); }
+  }
 
   function b64ToBytes(b64) {
     if (!b64) return new Uint8Array(0);
@@ -134,9 +141,57 @@ const ArgusTerminal = (() => {
     return viewModes[tab.id] || "terminal";
   }
 
-  new MutationObserver(() => {
+  if (window.TermThemes) TermThemes.onChange(() => { if (xterm) xterm.options.theme = currentTheme(); paintThemeBg(); });
+  else new MutationObserver(() => {
     if (xterm) xterm.options.theme = currentTheme();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // ---------- Input: in order, and pastes made safe ----------
+  // 0.24.4: every Wails call runs on its own goroutine, so two quick TermInput calls could reach the
+  // shell out of order (a paste waiting on its auto-checkpoint, then the Enter typed after it, arrived
+  // Enter first: the shell ran half a paste and echoed the rest, "^[[201~" and all). One call is in
+  // flight at a time; what's typed meanwhile goes in the next call, in order.
+  const inQ = {};   // tab id -> { busy, buf, cp }
+  function sendInput(tabId, data) {
+    if (!data || typeof tapi().TermInput !== "function") return;
+    const q = inQ[tabId] || (inQ[tabId] = { busy: false, buf: "" });
+    q.buf += data;
+    if (q.busy) return;
+    const pump = async () => {
+      q.busy = true;
+      while (q.buf) {
+        const chunk = q.buf; q.buf = "";
+        try { await tapi().TermInput(tabId, chunk, autoCp); } catch (e) {}
+      }
+      q.busy = false;
+    };
+    pump();
+  }
+  // Clipboard text as the terminal should get it: one kind of line break, no control characters
+  // (a copied ESC[201~ would end the paste early and run the rest), no trailing newline (so a
+  // multi-line paste waits for your Enter in shells that support bracketed paste).
+  function cleanPaste(txt) {
+    return String(txt || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "")   // CSI sequences, e.g. ESC[201~
+      .replace(/\x1b[\]P^_][\s\S]*?(\x07|\x1b\\)/g, "") // OSC/DCS strings
+      .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")
+      .replace(/\n+$/, "");
+  }
+  function pasteInto(txt) {
+    const clean = cleanPaste(txt);
+    if (!clean || !xterm) return;
+    // xterm wraps it in ESC[200~ … ESC[201~ when the shell asked for bracketed paste, turns line
+    // breaks into Enter, and hands it to onData as one piece.
+    xterm.paste(clean);
+  }
+  async function pasteFromClipboard() {
+    let txt = "";
+    try { if (navigator.clipboard && navigator.clipboard.readText) txt = await navigator.clipboard.readText(); } catch (e) {}
+    if (!txt && typeof tapi().ClipboardGetText === "function") { try { txt = await tapi().ClipboardGetText(); } catch (e) {} }
+    if (!txt && window.runtime && typeof window.runtime.ClipboardGetText === "function") { try { txt = await window.runtime.ClipboardGetText(); } catch (e) {} }
+    pasteInto(txt);
+  }
 
   async function refreshInfo() {
     if (typeof tapi().TermInfo === "function") {
@@ -334,6 +389,7 @@ const ArgusTerminal = (() => {
     xterm.write(all);   // one parse + one render per frame, however many events arrived
   }
 
+  let attachGen = 0;
   async function attachXterm(tabId) {
     if (!hostEl) return;
     const stage = hostEl.querySelector(".tm-stage");
@@ -351,9 +407,16 @@ const ArgusTerminal = (() => {
       return;
     }
 
+    // 0.24.4: two attaches can overlap (the font load is awaited); only the newest one builds its
+    // terminal, so an empty second xterm never sits on top of the live one.
+    const gen = ++attachGen;
     if (document.fonts && document.fonts.load) {
       try { await document.fonts.load(`${fontSize}px ArgusNerdMono`); } catch (e) {}
     }
+    if (gen !== attachGen) return;
+    disposeXterm();
+    host.innerHTML = "";
+    attachedTabId = tabId;
 
     xterm = new TermCtor({
       fontFamily: "'ArgusNerdMono', 'JetBrainsMono Nerd Font', 'Symbols Nerd Font Mono', 'Noto Sans Mono', monospace",
@@ -374,6 +437,7 @@ const ArgusTerminal = (() => {
     }
 
     xterm.open(host);
+    paintThemeBg();
     // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
     // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
     if (window.WebglAddon && window.WebglAddon.WebglAddon && !(window.S && S.prefs && S.prefs.low_data)) {
@@ -390,14 +454,9 @@ const ArgusTerminal = (() => {
         if (sel && navigator.clipboard) navigator.clipboard.writeText(sel).catch(() => {});
         return false;
       }
-      if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "V" || ev.key === "v")) {
-        if (navigator.clipboard) {
-          navigator.clipboard.readText().then(txt => {
-            if (txt && attachedTabId && typeof tapi().TermInput === "function") {
-              tapi().TermInput(attachedTabId, txt, autoCp);
-            }
-          }).catch(() => {});
-        }
+      if (ev.type === "keydown" && ((ev.ctrlKey && ev.shiftKey && (ev.key === "V" || ev.key === "v")) || (ev.shiftKey && ev.key === "Insert"))) {
+        ev.preventDefault();
+        pasteFromClipboard();
         return false;
       }
       return true;
@@ -410,10 +469,14 @@ const ArgusTerminal = (() => {
         restartActiveTab();
         return;
       }
-      if (typeof tapi().TermInput === "function") {
-        tapi().TermInput(tabId, data, autoCp);
-      }
+      sendInput(tabId, data);
     });
+    // A paste from the menu or Ctrl+V: cleaned first, then the same path as Ctrl+Shift+V.
+    host.addEventListener("paste", ev => {
+      const txt = ev.clipboardData && ev.clipboardData.getData("text/plain");
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      pasteInto(txt);
+    }, true);
 
     if (typeof tapi().TermSnapshot === "function") {
       attaching = true; holdQ = []; seenSeq = 0;
@@ -934,6 +997,7 @@ const ArgusTerminal = (() => {
       <button type="button" class="tm-tool tm-cpbtn${cpOpen ? " on" : ""}" title="Checkpoints: roll your folder back">
         ${ic("history", "i xs")}<span class="tm-cpcnt">${checkpoints.length}</span>
       </button>` : ""}
+      <button type="button" class="tm-tool tm-thbtn" title="Terminal colours" aria-haspopup="dialog">${ic("palette", "i xs")}<span>Theme</span></button>
       <button type="button" class="tm-fbtn mono" data-fs="-1" title="Smaller text">A-</button>
       <button type="button" class="tm-fbtn mono" data-fs="1" title="Bigger text">A+</button>
     `;
@@ -972,6 +1036,8 @@ const ArgusTerminal = (() => {
       toggleCpBtn();
       if (cpOpen) refreshCheckpoints();
     };
+    const thBtn = $(".tm-thbtn", toolsEl);
+    if (thBtn) thBtn.onclick = ev => { ev.stopPropagation(); openThemePop(thBtn); };
     $$(".tm-fbtn", toolsEl).forEach(b => b.onclick = () => {
       const delta = parseInt(b.dataset.fs, 10) || 0;
       fontSize = Math.max(11, Math.min(20, fontSize + delta));
@@ -983,6 +1049,73 @@ const ArgusTerminal = (() => {
       }
     });
     updateExitBanner();
+  }
+
+  // ---------- Theme picker (0.24.4) ----------
+  let themePop = null;
+  function closeThemePop() {
+    if (!themePop) return;
+    themePop.remove(); themePop = null;
+    document.removeEventListener("pointerdown", themeOutside, true);
+    document.removeEventListener("keydown", themeEsc, true);
+    if (xterm) xterm.focus();
+  }
+  function themeOutside(ev) { if (themePop && !themePop.contains(ev.target) && !ev.target.closest(".tm-thbtn")) closeThemePop(); }
+  function themeEsc(ev) { if (ev.key === "Escape") { ev.stopPropagation(); closeThemePop(); } }
+  const swatch = t => `<span class="tm-sw" style="background:${esc(t.background)};color:${esc(t.foreground)}"><span class="tm-swaa">Aa</span>${["red", "green", "yellow", "blue", "magenta", "cyan"].map(k => `<i style="background:${esc(t[k])}"></i>`).join("")}</span>`;
+  function openThemePop(anchor) {
+    if (themePop) { closeThemePop(); return; }
+    if (!window.TermThemes) return;
+    themePop = document.createElement("div");
+    themePop.className = "tm-thpop";
+    themePop.setAttribute("role", "dialog"); themePop.setAttribute("aria-label", "Terminal colours");
+    document.body.append(themePop);
+    paintThemePop(false);
+    const r = anchor.getBoundingClientRect();
+    const w = themePop.offsetWidth;
+    themePop.style.top = Math.round(r.bottom + 8) + "px";
+    themePop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left))) + "px";
+    document.addEventListener("pointerdown", themeOutside, true);
+    document.addEventListener("keydown", themeEsc, true);
+  }
+  function paintThemePop(editing) {
+    if (!themePop) return;
+    const TT = TermThemes, cur = TT.id;
+    if (!editing) {
+      themePop.classList.remove("editing");
+      themePop.innerHTML = `<div class="tm-thhead"><span class="label">Terminal colours</span></div>
+        <div class="tm-thlist" role="listbox">${TT.list().map(x => `<button type="button" role="option" class="tm-throw${x.id === cur ? " on" : ""}" data-th="${esc(x.id)}" aria-selected="${x.id === cur}">
+          ${swatch(x.t)}<span class="tm-thname">${esc(x.name)}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ""}</span>
+          <span class="tm-thck">${x.id === cur ? ic("check", "i xs") : ""}</span></button>`).join("")}</div>
+        <button type="button" class="btn line sm tm-thedit">${ic("palette", "i sm")}Customize colours…</button>`;
+      $$(".tm-throw", themePop).forEach(b => b.onclick = () => { TT.set(b.dataset.th); paintThemePop(false); });
+      $(".tm-thedit", themePop).onclick = () => {
+        if (TT.id !== "custom") { const base = TT.id === "argus" ? (isDark() ? "argus-dark" : "argus-light") : TT.id; TT.resetCustom(base); TT.set("custom"); }
+        paintThemePop(true);
+      };
+      return;
+    }
+    themePop.classList.add("editing");
+    const t = TT.customTheme();
+    const keys = ["background", "foreground", "cursor", "selectionBackground"].concat(TT.ANSI);
+    const base = (TT.custom && TT.custom.base) || "";
+    themePop.innerHTML = `<div class="tm-thhead"><button type="button" class="tm-thback" title="Back" aria-label="Back to themes">${ic("chevron-left", "i xs")}</button><span class="label">Custom colours</span></div>
+      <label class="tm-thbase"><span class="sub">Start from</span><select class="field sm">${Object.keys(TT.presets).map(k => `<option value="${k}" ${k === base ? "selected" : ""}>${esc(TT.presets[k].name)}</option>`).join("")}</select></label>
+      <div class="tm-thprev" style="background:${esc(t.background)};color:${esc(t.foreground)}"><span style="color:${esc(t.green)}">luke@pc</span> <span style="color:${esc(t.blue)}">~/Projects</span> <span style="color:${esc(t.magenta)}">❯</span> ls<br><span style="color:${esc(t.cyan)}">src</span>  <span style="color:${esc(t.yellow)}">notes.md</span>  <span style="color:${esc(t.red)}">build.log</span><span class="tm-thcur" style="background:${esc(t.cursor)}"></span></div>
+      <div class="tm-thgrid">${keys.map(k => `<label class="tm-thc" title="${esc(TT.LABELS[k] || k)}"><input type="color" data-k="${k}" value="${esc(TT.toHex(t[k]))}"><span>${esc(TT.LABELS[k] || k)}</span></label>`).join("")}</div>
+      <div class="tm-thfoot"><button type="button" class="btn ghost sm tm-threset">Reset</button><button type="button" class="btn accent sm tm-thdone">Done</button></div>`;
+    $(".tm-thback", themePop).onclick = () => paintThemePop(false);
+    $(".tm-thdone", themePop).onclick = closeThemePop;
+    $(".tm-threset", themePop).onclick = () => { TT.resetCustom(base); TT.set("custom"); paintThemePop(true); };
+    $(".tm-thbase select", themePop).onchange = e => { TT.resetCustom(e.target.value); TT.set("custom"); paintThemePop(true); };
+    $$(".tm-thc input", themePop).forEach(inp => inp.oninput = () => {
+      const k = inp.dataset.k;
+      let v = inp.value;
+      if (k === "selectionBackground") v = v + "66"; // a see-through selection, like the presets
+      TT.setCustom({ [k]: v });
+      const nt = TT.customTheme(), pv = $(".tm-thprev", themePop);
+      if (pv) { pv.style.background = nt.background; pv.style.color = nt.foreground; }
+    });
   }
 
   function buildScaffold() {

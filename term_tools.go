@@ -9,6 +9,7 @@ package main
 //   - distro_desktop: start, screenshot, open_url, actions, click, double_click, right_click, move, drag,
 //                     type, key, scroll, open_app, stop — ONLY on isolated Linux distro instances (never
 //                     "host"). How it stays fast (cheap window text, vision only when needed): desk_fast.go.
+//   - distro_browser: the web as text with numbered elements over Chromium's DevTools (desk_cdp.go).
 
 import (
 	"context"
@@ -190,6 +191,27 @@ func init() {
 		},
 		[]string{"instance_id"},
 		deskTool, // desk_fast.go
+	)
+	tools.Register(
+		"distro_browser",
+		"Use the web inside an isolated Linux instance, fast: the page comes back as text with numbered elements, and you click or type by number (no screenshots, no guessing pixels). Prefer it to distro_desktop for any website. The user watches it live on the desktop card. "+
+			"Actions: open (url), read (the page again; full=true for all of it), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
+			"If a page says BLOCKED, the site refused this browser: that is not proof it doesn't exist; find the official site for the user's country before saying anything isn't available.",
+		[][3]string{
+			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'alpine-1'); 'host' is forbidden"},
+			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
+			{"url", "string", "Web address for action=open (e.g. github.com)"},
+			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},
+			{"text", "string", "Text for action=type (replaces what's in the field), or the option to pick in a dropdown"},
+			{"submit", "boolean", "With action=type: press Enter afterwards"},
+			{"double", "boolean", "With action=click: double click"},
+			{"key", "string", "Key for action=key: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, PageUp/Down, Home, End, Space"},
+			{"direction", "string", "For action=scroll: down (default), up, top, bottom"},
+			{"full", "boolean", "Return the whole page (more elements and text) instead of what's around the screen"},
+			{"question", "string", "Also take a picture and answer this about it (only when the text can't)"},
+		},
+		[]string{"instance_id"},
+		webTool, // desk_cdp.go
 	)
 }
 

@@ -12,7 +12,8 @@ package main
 //   - open_url opens a page in the instance's browser in one step (installing one if none is there).
 //   - When the chat model can see, the screenshot goes to it with the tool result (tools.ImageSink)
 //     and no separate vision call is made.
-//   - The picture for vision is 960 px wide at JPEG quality 60 (the screen itself stays 1280x720).
+//   - The picture for vision is the 1280x720 screen at JPEG quality 60. (A 960 px picture made models
+//     scale x,y by 4/3 themselves, and they missed; live 29 Nov 2026.)
 //   - Picking or starting an instance whose desktop is installed starts Xvfb + Openbox in the
 //     background, and a browser is installed with the desktop, so the first action doesn't wait.
 
@@ -41,12 +42,12 @@ import (
 )
 
 const (
-	deskVisionW       = 960 // the picture a vision model gets (screen is 1280x720)
+	deskVisionW       = 1280 // the picture a model gets is the screen itself: x,y in it are the x,y to click
 	deskVisionQ       = 60
 	deskBigChange     = 0.12 // share of a 32x18 thumbnail's cells that must change for "changed a lot"
 	deskMaxSteps      = 20   // steps in one actions list
 	deskDefaultLook   = "Describe the visible windows, the focused window and its text, buttons and fields, and the approximate x,y of interactive targets."
-	deskAppsStampFile = ".argus_desktop_apps_v1"
+	deskAppsStampFile = ".argus_desktop_apps_v2" // v2: Chromium first (distro_browser drives it over DevTools)
 )
 
 // deskWin is one window on an instance's desktop.
@@ -349,7 +350,7 @@ func deskSeenFor(id string) *deskSeen {
 	return v.(*deskSeen)
 }
 
-func deskForget(id string) { deskSeenBy.Delete(id) }
+func deskForget(id string) { deskSeenBy.Delete(id); webForget(id) }
 
 func (s *deskSeen) get(key string) (string, bool) {
 	s.mu.Lock()
@@ -431,7 +432,7 @@ func deskVisionJPEG(img image.Image) []byte {
 	return b
 }
 
-const deskScaleNote = "The picture is scaled to 960x540 from the 1280x720 screen: give and use x,y in screen pixels (picture x,y times 4/3)."
+const deskScaleNote = "The picture is the 1280x720 screen itself: x,y in the picture are the x,y to click."
 
 // deskLook decides whether a model looks at this frame and returns what goes into the tool result.
 func deskLook(ctx context.Context, a *App, id, act, question string, frame TermDesktopFrameResp) string {
@@ -637,7 +638,7 @@ type deskBrowser struct {
 var deskBrowsers = []deskBrowser{
 	{"Firefox", []string{"usr/bin/firefox", "usr/lib/firefox/firefox", "usr/local/bin/firefox"}, "firefox --new-tab %s", "Firefox"},
 	{"Firefox ESR", []string{"usr/bin/firefox-esr"}, "firefox-esr --new-tab %s", "Firefox"},
-	{"Chromium", []string{"usr/bin/chromium", "usr/bin/chromium-browser", "usr/lib/chromium/chromium"}, "$(command -v chromium || command -v chromium-browser) --no-sandbox --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chromium"},
+	{"Chromium", []string{"usr/bin/chromium", "usr/bin/chromium-browser", "usr/lib/chromium/chromium"}, "$(command -v chromium || command -v chromium-browser) --no-sandbox --test-type --hide-crash-restore-bubble --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chromium"},
 	{"Chrome", []string{"usr/bin/google-chrome", "usr/bin/google-chrome-stable"}, "$(command -v google-chrome || command -v google-chrome-stable) --no-sandbox --no-first-run --no-default-browser-check --disable-dev-shm-usage %s", "Chrome"},
 	{"Falkon", []string{"usr/bin/falkon"}, "QTWEBENGINE_DISABLE_SANDBOX=1 QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox falkon %s", "Falkon"},
 	{"Epiphany", []string{"usr/bin/epiphany", "usr/bin/epiphany-browser"}, "$(command -v epiphany || command -v epiphany-browser) %s", ""},
@@ -666,6 +667,13 @@ func (appDesk) OpenURL(ctx context.Context, id, rawURL string) (string, error) {
 		}
 	}
 	rf, tmp := termInstanceRootfs(id), termInstanceTmp(id)
+	if name, _ := webChromium(rf, webPort(id)); name != "" { // the same browser distro_browser drives
+		if s, err := webSession(ctx, id); err == nil {
+			if _, _, err := webDo(ctx, s, "open", map[string]any{"url": u}); err == nil {
+				return name, nil
+			}
+		}
+	}
 	b := deskFindBrowser(rf)
 	if b == nil {
 		inst, _ := a.termReadInstanceMeta(id)

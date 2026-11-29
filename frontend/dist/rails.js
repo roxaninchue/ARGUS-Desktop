@@ -419,10 +419,10 @@ const Rails = (() => {
             <span class="ov-ic">${ic("square-terminal", "i sm")}</span>
             <span class="ov-lbl">Terminal</span>
           </button>
-          <button type="button" class="ov-row" data-a="browser">
+          <button type="button" class="ov-row${curView === "browser" ? " on" : ""}" data-a="browser">
             <span class="ov-ic">${ic("globe", "i sm")}</span>
             <span class="ov-lbl">Browser</span>
-            <span class="ov-right"><span class="ov-tag">Soon</span></span>
+            <span class="ov-right"></span>
           </button>
           <button type="button" class="ov-row${curView === "accounts" ? " on" : ""}" data-a="connectors">
             <span class="ov-ic">${ic("plug", "i sm")}</span>
@@ -469,9 +469,7 @@ const Rails = (() => {
       }
     };
     $('[data-a="terminal"]', el).onclick = () => { if (typeof show === "function") show("terminal"); };
-    $('[data-a="browser"]', el).onclick = () => {
-      if (typeof toast === "function") toast("Inbuilt Browser panel is coming soon.", "");
-    };
+    $('[data-a="browser"]', el).onclick = () => { if (typeof show === "function") show("browser"); };
     $('[data-a="connectors"]', el).onclick = () => { if (typeof show === "function") show("accounts"); };
     $$('[data-a="jobs"]', el).forEach(b => b.onclick = () => { if (typeof show === "function") show("jobs"); });
     $$('[data-a="sub"]', el).forEach(b => b.onclick = () => {

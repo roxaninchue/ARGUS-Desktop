@@ -407,3 +407,6 @@ body { font-size: 14px; color: var(--body); }
 /* shell.css paints the dark user bubble as a white-glass gradient; the kit's is plain ink. */
 :root[data-theme=dark] body.shell .msg.user .bubble { background: var(--ink); color: var(--on-ink); border: 0; }
 :root[data-theme=dark] body.shell .msg.user.cont .bubble { background: var(--gl2); color: var(--sub); }
+
+/* 0.24.4: the words around an answer card sit on the page like the rest of the reply (no faint box). */
+.msg.argus .md.hascards > .short, .msg.argus .md .abody.md { background: transparent; }

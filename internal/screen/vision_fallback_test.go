@@ -11,15 +11,8 @@ import (
 	"testing"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
-	"github.com/lacksonkapapahue/argus-desktop/internal/keystore"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
-
-type emptyKeychain struct{}
-
-func (emptyKeychain) Get(string) (string, error) { return "", errors.New("not found") }
-func (emptyKeychain) Set(string, string) error   { return nil }
-func (emptyKeychain) Delete(string) error        { return nil }
 
 // 0.24.3: seeing never depends on the chat model. Live 29 Nov 2026: desktop control with a model
 // that couldn't see ended in "vision models are down".
@@ -28,9 +21,6 @@ func (emptyKeychain) Delete(string) error        { return nil }
 func cleanKeys(t *testing.T, keys map[string]string) {
 	t.Helper()
 	t.Setenv("ARGUS_HOME", t.TempDir())
-	prevKC := keystore.Keychain
-	keystore.Keychain = emptyKeychain{}
-	t.Cleanup(func() { keystore.Keychain = prevKC })
 	for _, p := range config.All() {
 		if p.Env != "" {
 			t.Setenv(p.Env, "")

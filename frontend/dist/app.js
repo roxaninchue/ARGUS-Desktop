@@ -611,9 +611,11 @@ function turnText(turn, t) {
 function inlineGroup(turn) {
   if (turn.seg.trim()) {
     if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
-    const seg = h("div", "md seg");
-    seg.innerHTML = MD.render(MD.splitFollowups(turn.seg, true).text);
+    // 0.24.4: "mdseg", not "seg": .seg is the pill switch, and its inline-flex laid the words,
+    // tables and code side by side. A frozen part gets cards like the live answer does.
+    const seg = h("div", "md mdseg");
     turn.mdEl.before(seg);
+    paintAnswer(seg, turn.segStore || (turn.segStore = []), MD.splitFollowups(turn.seg, true).text, true);
     turn.mdEl.innerHTML = ""; turn.mdEl.classList.remove("hascards");
     turn.group = null;
   }
@@ -633,29 +635,38 @@ function renderAnswer(turn, final) {
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
   const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
-  const a = MD.answer(fu.text, { fold: foldCards(), final });
-  $$(".acard .abody", turn.mdEl).forEach(b => cardRO && cardRO.unobserve(b));
-  turn.cards = a.cards;
-  if (!a.cards.length) { turn.mdEl.classList.remove("hascards"); turn.mdEl.innerHTML = MD.render(a.rest); return; }
-  const open = turn.cardOpen || (turn.cardOpen = {});
-  turn.mdEl.classList.add("hascards");
-  turn.mdEl.innerHTML = a.cards.map((c, i) => `<div class="acard${open[i] ? " open" : ""}${c.live ? " live" : ""}" data-i="${i}">
+  paintAnswer(turn.mdEl, turn, fu.text, final);
+}
+
+// paintAnswer draws one reply (or one inline part of it) into el. st keeps its cards and which are
+// open (the turn itself for the live answer; a small object per frozen part). 0.24.4: the words and
+// the cards keep the order the reply wrote them in, so "Here's your list:" sits above the list.
+function paintAnswer(el, st, text, final) {
+  if (Array.isArray(st)) { const o = {}; st.push(o); st = o; }
+  const a = MD.answer(text, { fold: foldCards(), final });
+  $$(".acard .abody", el).forEach(b => cardRO && cardRO.unobserve(b));
+  st.cards = a.cards;
+  if (!a.cards.length) { el.classList.remove("hascards"); el.innerHTML = MD.render(a.rest); return; }
+  const open = st.cardOpen || (st.cardOpen = {});
+  el.classList.add("hascards");
+  const card = (c, i) => `<div class="acard${open[i] ? " open" : ""}${c.live ? " live" : ""}" data-i="${i}">
     <div class="ahead"><button class="atitle" aria-expanded="${!!open[i]}"><span class="amk"></span><span class="att">${MD.esc(c.title)}</span></button>
       <button class="aico acopy" title="Copy" aria-label="Copy this card">${icon("copy", "i sm")}</button>
       <button class="aico atog" title="${open[i] ? "Collapse" : "Expand"}" aria-label="${open[i] ? "Collapse" : "Expand"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon(open[i] ? "shrink" : "grow", "i sm")}</button></div>
     <div class="awrap"><div class="abody md">${MD.render(c.body)}</div><div class="afade"></div></div>
-    <button class="amore" aria-label="${open[i] ? "Collapse" : "Show all of"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon("down", "i sm")}</button></div>`).join("")
-    + (a.rest ? `<div class="short md">${MD.render(a.rest)}</div>` : "");
-  $$(".acard", turn.mdEl).forEach(el => {
-    const i = +el.dataset.i;
-    el.style.setProperty("--amax", CARD_MAX() + "px");
-    fitCard(el);
-    if (cardRO) cardRO.observe($(".abody", el));
-    const tog = () => toggleCard(el, turn, i);
-    $(".atitle", el).onclick = tog; $(".atog", el).onclick = tog; $(".amore", el).onclick = tog;
-    $(".acopy", el).onclick = () => {
-      navigator.clipboard.writeText((turn.cards[i] || {}).body || "");
-      const b = $(".acopy", el); b.innerHTML = icon("check", "i sm"); setTimeout(() => b.innerHTML = icon("copy", "i sm"), 1200);
+    <button class="amore" aria-label="${open[i] ? "Collapse" : "Show all of"} ${MD.esc(c.title)}" aria-expanded="${!!open[i]}">${icon("down", "i sm")}</button></div>`;
+  const parts = a.parts || a.cards.map((_, i) => ({ card: i })).concat(a.rest ? [{ text: a.rest }] : []);
+  el.innerHTML = parts.map(p => p.text != null ? `<div class="short md">${MD.render(p.text)}</div>` : card(a.cards[p.card], p.card)).join("");
+  $$(".acard", el).forEach(cel => {
+    const i = +cel.dataset.i;
+    cel.style.setProperty("--amax", CARD_MAX() + "px");
+    fitCard(cel);
+    if (cardRO) cardRO.observe($(".abody", cel));
+    const tog = () => toggleCard(cel, st, i);
+    $(".atitle", cel).onclick = tog; $(".atog", cel).onclick = tog; $(".amore", cel).onclick = tog;
+    $(".acopy", cel).onclick = () => {
+      navigator.clipboard.writeText((st.cards[i] || {}).body || "");
+      const b = $(".acopy", cel); b.innerHTML = icon("check", "i sm"); setTimeout(() => b.innerHTML = icon("copy", "i sm"), 1200);
     };
   });
 }

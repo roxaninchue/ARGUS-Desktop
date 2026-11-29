@@ -152,6 +152,34 @@ func friendlyTool(name, rawArgs string) string {
 		default:
 			s = "Controlling isolated desktop"
 		}
+	case "browser":
+		switch strings.ToLower(v("action")) {
+		case "open", "":
+			s = with("Opening ", vs(40, "url"), "Reading the page")
+		case "click":
+			s = "Clicking on the page"
+		case "type":
+			s = with("Typing ", vs(30, "text"), "Typing on the page")
+		case "screenshot":
+			s = "Looking at the page"
+		case "scroll":
+			s = "Scrolling the page"
+		default:
+			s = "Using the browser"
+		}
+	case "distro_browser":
+		switch strings.ToLower(v("action")) {
+		case "open", "":
+			s = with("Opening ", vs(40, "url"), "Reading the page")
+		case "click":
+			s = "Clicking on the page"
+		case "type":
+			s = with("Typing ", vs(30, "text"), "Typing on the page")
+		case "screenshot":
+			s = "Looking at the page"
+		default:
+			s = "Browsing in the isolated desktop"
+		}
 	case "csv_report":
 		switch g, val := vs(20, "group_by"), vs(20, "value"); {
 		case g != "" && val != "":

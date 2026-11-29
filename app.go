@@ -177,6 +177,7 @@ func (a *App) shutdown(ctx context.Context) {
 		a.conn.Close()
 	}
 	a.stopRouter()
+	hostBrowser.Stop() // the built-in browser (browser_app.go)
 	if a.pair != nil {
 		a.pair.close()
 	}
@@ -726,6 +727,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		a.mu.Unlock()
 		hist, longExtra := a.longContext(ctx, s, full) // brief + rolling summary + recent turns (longchat_app.go)
 		hist = dropAcks(hist)                          // ack bubbles are for the user, never the model (runs_app.go)
+		hist = foldDeskResults(hist)                   // 0.24.3: older page/desktop views shrink to one line (desk_fold.go)
 		conv := "chat:" + s.id
 		q := recentQuery(hist)
 		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
@@ -1250,11 +1252,14 @@ func (a *App) systemLive(query string) string {
 	var b strings.Builder
 	ws := a.TermGetWorkspace()
 	if ws.Workspace != "host" && ws.Instance != nil {
-		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop")
-		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`: open_url opens a website in one step; actions runs several clicks/keys in one call).\n",
+		tools.Activate("chat:"+a.convKey(), "terminal_env", "distro_desktop", "distro_browser")
+		fmt.Fprintf(&b, "\nACTIVE WORKSPACE: Isolated Linux instance %q (id=%s, distro=%s, state=%s, cwd=%s). Shell commands (`run_shell`) run inside this isolated Linux environment cleanly with python3, go, git, node and isolated virtual desktop (`distro_desktop`; for websites use `distro_browser`: the page as text with numbered elements, click/type by number, fast). A page that refuses the browser is not proof a site or business doesn't exist: find the official site for the user's country and quote what it says before telling the user something isn't available.\n",
 			ws.Instance.Name, ws.Instance.ID, ws.Instance.DistroName, ws.Instance.State, ws.Instance.SavedCwd)
 	} else {
 		b.WriteString("\nActive workspace: This Computer (host shell)\nCurrent folder: " + a.env.Shell.Cwd() + "\n")
+		// 0.24.4: the built-in browser (Overview › Browser) is how Argus uses websites here.
+		tools.Activate("chat:"+a.convKey(), "browser")
+		b.WriteString("Websites: use `browser` (the built-in browser the user watches in Overview › Browser; page as text, click/type by number). Never drive the user's own browser windows.\n")
 	}
 	if len(ws.Instances) > 0 {
 		var parts []string
