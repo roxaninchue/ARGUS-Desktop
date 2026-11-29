@@ -1491,6 +1491,7 @@ func (a *App) TermComputerUseTakeOver(instanceID string, takeOver bool) TermActi
 }
 
 func (a *App) TermComputerUseStop(instanceID string) TermActionResp {
+	cuHaltSet() // custop.go: no run (foreground, background or resumed) acts on the desktop until the next message
 	cuStateMu.Lock()
 	cuTaken[instanceID] = false
 	if ch, ok := cuWaitCh[instanceID]; ok {

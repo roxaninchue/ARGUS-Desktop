@@ -411,6 +411,14 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 			// A new message came in: this run keeps going and lands as its own message.
 			m.Follow(a.bgCtx(), e, 0)
 		} else {
+			// 0.24.3: the user pressed Stop. The run is forgotten here and ended on the gateway, so no
+			// resume (start-up, refocus) picks it up and carries on clicking (custop.go).
+			m.Store.Remove(e.RunID)
+			go func(id string) {
+				dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer dcancel()
+				_ = api.Delete(dctx, id)
+			}(e.RunID)
 			a.temit(s, "stopped", map[string]any{"resumable": false})
 		}
 	default:

@@ -581,6 +581,7 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		a.mu.Unlock()
 		a.Stop()
 	}
+	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
 	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
 		return "queued"
 	}
@@ -612,6 +613,9 @@ func stripAttached(s string) string { return attachedRe.ReplaceAllString(s, "") 
 
 // Stop ends the answer in the chat on screen (turns in other chats keep going).
 func (a *App) Stop() {
+	if cuInUse() {
+		cuHaltSet() // Stop while Argus drives a desktop stops the desktop too (custop.go)
+	}
 	a.mu.Lock()
 	if s := a.cur; s != nil && s.cancel != nil {
 		s.cancel()

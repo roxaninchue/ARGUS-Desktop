@@ -45,6 +45,9 @@ func init() {
 			instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
 			name := strings.TrimSpace(tools.ArgS(args, "name"))
 			cmd := strings.TrimSpace(tools.ArgS(args, "command"))
+			if cuHaltBlocks(act) {
+				return cuHaltedMsg
+			}
 
 			switch act {
 			case "list", "":
@@ -189,6 +192,9 @@ func init() {
 				return "Error: Argus Desktop is not ready."
 			}
 			instID := strings.TrimSpace(tools.ArgS(args, "instance_id"))
+			if cuHalted() {
+				return cuHaltedMsg
+			}
 			if err := a.termDesktopRejectHost(instID); err != nil {
 				return "Error: " + err.Error()
 			}
