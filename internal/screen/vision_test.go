@@ -50,6 +50,7 @@ func TestDescribeUsesVisionBackend(t *testing.T) {
 }
 
 func TestDescribeFallsBackToVisionTargetsWhenNotHandled(t *testing.T) {
+	cleanKeys(t, nil)
 	stub := &stubVisionBackend{handled: false}
 	llm.SetBackend(stub)
 	defer llm.SetBackend(nil)

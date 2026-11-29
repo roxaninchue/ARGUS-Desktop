@@ -722,7 +722,8 @@ func (a *App) run(ctx context.Context, s *session) {
 		q := recentQuery(hist)
 		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
 		private := isPrivate(s.id)
-		sys += weatherLine // v0.19.7: weather only from get_weather
+		sys += weatherLine     // v0.19.7: weather only from get_weather
+		sys += focusNote(hist) // 0.24.3: an unfinished earlier request is not this turn's task (focus.go)
 		if private {
 			sys += privateLine
 		}
@@ -1171,7 +1172,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
-- Answers: short, direct, Markdown. Lead with the result.
+` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())
 	if a.pair != nil {

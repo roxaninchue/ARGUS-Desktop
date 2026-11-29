@@ -58,6 +58,20 @@ func CompleteVision(ctx context.Context, cfg *config.Config, msgs []Message) (*R
 	return nil, nil, false
 }
 
+// CloudVisionBackend is optionally implemented by a Backend that can send a vision prompt to
+// Argus Cloud as a backup (tried: Cloud already answered this request through CompleteVision).
+type CloudVisionBackend interface {
+	CloudVision(ctx context.Context, msgs []Message, tried bool) (r *Result, err error, handled bool)
+}
+
+// CloudVision is the Cloud backup for a vision prompt; handled=false when there is none.
+func CloudVision(ctx context.Context, msgs []Message, tried bool) (*Result, error, bool) {
+	if b, ok := currentBackend().(CloudVisionBackend); ok && b != nil {
+		return b.CloudVision(ctx, msgs, tried)
+	}
+	return nil, nil, false
+}
+
 // CompleteDirect is the classic provider router, never the backend. The backend uses it
 // for Custom models; nothing else should need it.
 func CompleteDirect(ctx context.Context, cfg *config.Config, msgs []Message, tools []Tool, o Opts) (*Result, error) {

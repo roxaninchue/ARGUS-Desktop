@@ -200,13 +200,7 @@ func (r *Router) quickFallback(ctx context.Context, ch Choice, msgs []llm.Messag
 func (r *Router) CompleteVision(ctx context.Context, cfg *config.Config, msgs []llm.Message) (*llm.Result, error, bool) {
 	ch := r.Choice()
 	if ch.Cloud() {
-		cctx := ctx
-		if ch.ModelPick != "" {
-			if pref, eff := ResolveManualPick(ch.ModelPick, ch.ModelEffort, false, true); pref != "" {
-				cctx = WithManualPick(ctx, pref, eff)
-			}
-		}
-		res, err := r.GW.Complete(cctx, msgs, nil, nil, false)
+		res, err := r.GW.Complete(visionPickCtx(ctx, ch), msgs, nil, nil, false)
 		return res, err, true
 	}
 	p, ok := ch.OverrideFor("vision")
@@ -225,4 +219,35 @@ func (r *Router) CompleteVision(ctx context.Context, cfg *config.Config, msgs []
 		return nil, &CustomFailed{Line: customLine(err, true), Err: err}, true
 	}
 	return cres, nil, true
+}
+
+// visionPickCtx keeps the user's Cloud model pick for a vision request only when the live list
+// says that model can see. Any other pick (a text-only model, or no live list yet) is left out,
+// so the gateway's vision route answers: seeing must never depend on the chat model (0.24.3).
+func visionPickCtx(ctx context.Context, ch Choice) context.Context {
+	if ch.ModelPick == "" {
+		return ctx
+	}
+	if list, _ := CachedLiveModels(); len(list) == 0 {
+		return ctx
+	}
+	if pref, eff := ResolveManualPick(ch.ModelPick, ch.ModelEffort, false, true); pref != "" {
+		return WithManualPick(ctx, pref, eff)
+	}
+	return ctx
+}
+
+// CloudVision implements llm.CloudVisionBackend: Argus Cloud as the last way to look at an image
+// when Custom models couldn't. Not handled when Cloud already answered this request (tried),
+// when the user switched Cloud off as a backup, or when nobody is signed in.
+func (r *Router) CloudVision(ctx context.Context, msgs []llm.Message, tried bool) (*llm.Result, error, bool) {
+	ch := r.Choice()
+	if tried || ch.Cloud() || !ch.FallbackToCloud || r.GW == nil {
+		return nil, nil, false
+	}
+	if r.GW.Token == nil || strings.TrimSpace(r.GW.Token()) == "" {
+		return nil, nil, false
+	}
+	res, err := r.GW.Complete(ctx, msgs, nil, nil, false)
+	return res, err, true
 }

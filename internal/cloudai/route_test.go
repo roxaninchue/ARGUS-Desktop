@@ -27,6 +27,7 @@ type fakeGateway struct {
 	mu     sync.Mutex
 	bodies []map[string]any
 	auth   []string
+	prefer []string // X-Blaze-Prefer of each chat request
 	reply  func(n int, w http.ResponseWriter, body map[string]any)
 }
 
@@ -46,6 +47,7 @@ func (f *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n := len(f.bodies)
 		f.bodies = append(f.bodies, body)
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		f.prefer = append(f.prefer, r.Header.Get(PreferHeader))
 		f.mu.Unlock()
 		f.reply(n, w, body)
 	default:
@@ -376,7 +378,9 @@ func TestCustomFailureNoSilentSwitch(t *testing.T) {
 }
 
 func TestCompleteVisionCloudAndCustom(t *testing.T) {
-	gwf := &fakeGateway{reply: func(n int, w http.ResponseWriter, b map[string]any) { sse(w, "google", "gemini-3.8-flash", "from cloud") }}
+	gwf := &fakeGateway{reply: func(n int, w http.ResponseWriter, b map[string]any) {
+		sse(w, "google", "gemini-3.8-flash", "from cloud")
+	}}
 	gw, stop := newGW(t, gwf, goodToken)
 	defer stop()
 	ch := LoadChoice(t.TempDir(), false)

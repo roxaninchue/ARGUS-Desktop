@@ -324,7 +324,7 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	hist = dropAcks(hist)
 	conv := "chat:" + id
 	q := recentQuery(hist)
-	sys := promptOrder(a.systemStable(q), longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, "") + weatherLine
+	sys := promptOrder(a.systemStable(q), longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, "") + weatherLine + focusNote(hist)
 	msgs := append([]llm.Message{{Role: "system", Content: persona.System()}, {Role: "system", Content: sys + a.firstNameLine()}}, hist...)
 	var all []llm.Tool
 	all = append(all, tools.Select(conv)...)

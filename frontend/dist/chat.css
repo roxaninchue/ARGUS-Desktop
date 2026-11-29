@@ -286,3 +286,8 @@ html.reduce-motion .msg.user > .dstat .dd i { animation: none; }
 .card.confirm.done .cf-sum .chev { flex: none; transition: transform .15s; }
 .card.confirm.done:not(.folded) .cf-sum .chev { transform: rotate(180deg); }
 .card.confirm.folded + .card.confirm.folded { margin-top: -4px; }
+
+/* 0.24.3: steps between the words. Each group sits where it ran; the "Worked for" line hides them all. */
+.msg.argus .steps.inline { margin: 6px 0 10px; }
+.msg.argus .md.seg { margin-bottom: 2px; }
+.msg.argus.hidesteps .steps.inline { display: none; }

@@ -512,6 +512,8 @@ function loadConvInner(conv) {
     else if (m.role === "user") { col.append(userMsg(m.content, m.attach)); turn = null; }
     else if (m.role === "assistant") {
       if (!turn) { turn = argusMsg(); turns.push(turn); col.append(turn.el); }
+      // A message's words come before its tool calls, so inline steps land after the words that announced them.
+      if (m.content && m.content !== "…") turnText(turn, (turn.text ? "\n\n" : "") + m.content.replace(/\n\n\(cut off here\)$/, ""));
       (m.tool_calls || []).forEach(tc => {
         if (Agents.isMainTool(tc.function.name)) {
           const hm = /agent "([^"]+)"/.exec(results[tc.id] || "");
@@ -520,8 +522,7 @@ function loadConvInner(conv) {
         }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments); finishStep(turn, s, results[tc.id] || "");
       });
-      // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined.
-      if (m.content && m.content !== "…") turn.text += (turn.text ? "\n\n" : "") + m.content.replace(/\n\n\(cut off here\)$/, "");
+      // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined (above).
     }
   });
   turns.forEach(t => renderAnswer(t, true));
@@ -583,10 +584,12 @@ function argusMsg() {
   const stepsEl = h("div", "steps"); stepsEl.style.display = "none";
   const mdEl = h("div", "md");
   el.append(workEl, stepsEl, mdEl);
-  const turn = { el, workEl, stepsEl, mdEl, text: "", steps: {}, order: [], started: Date.now(), open: false };
+  const turn = { el, workEl, stepsEl, mdEl, text: "", seg: "", inline: inlineSteps(), steps: {}, order: [], started: Date.now(), open: false };
   el.__turn = turn;
+  if (turn.inline) { turn.open = true; workEl.classList.add("open"); }
   workEl.onclick = () => {
     turn.open = !turn.open;
+    if (turn.inline) { el.classList.toggle("hidesteps", !turn.open); workEl.classList.toggle("open", turn.open); workEl.setAttribute("aria-expanded", turn.open); return; }
     workEl.classList.toggle("open", turn.open);
     stepsEl.style.display = turn.open && turn.order.length ? "" : "none";
     workEl.setAttribute("aria-expanded", turn.open);
@@ -595,6 +598,29 @@ function argusMsg() {
 }
 
 const showSteps = () => !!(S && S.prefs && S.prefs.show_steps);
+// 0.24.3: steps sit between the words, in the order they happened ("Opening the browser:" then the
+// step, then what came next), instead of all in one list above the reply. Off: inline_steps=false.
+const inlineSteps = () => !(S && S.prefs && S.prefs.inline_steps === false);
+// Words for the reply: the whole text (copy, cards) and, inline, the part after the last step.
+function turnText(turn, t) {
+  turn.text += t;
+  if (turn.inline) turn.seg += t;
+}
+// The step group a new step goes in: the words so far are frozen above it, and the next words
+// start below it. Steps in a row share one group.
+function inlineGroup(turn) {
+  if (turn.seg.trim()) {
+    if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
+    const seg = h("div", "md seg");
+    seg.innerHTML = MD.render(MD.splitFollowups(turn.seg, true).text);
+    turn.mdEl.before(seg);
+    turn.mdEl.innerHTML = ""; turn.mdEl.classList.remove("hascards");
+    turn.group = null;
+  }
+  turn.seg = "";
+  if (!turn.group) { turn.group = h("div", "steps inline"); turn.mdEl.before(turn.group); }
+  return turn.group;
+}
 
 // ---------- v0.4.1 answer cards ----------
 // Long detail folds into a card above the short answer (Settings › Behaviour › Fold long answers).
@@ -605,7 +631,7 @@ const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => e
 function renderAnswer(turn, final) {
   if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
-  const fu = MD.splitFollowups(turn.text, final);
+  const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
   const a = MD.answer(fu.text, { fold: foldCards(), final });
   $$(".acard .abody", turn.mdEl).forEach(b => cardRO && cardRO.unobserve(b));
@@ -828,13 +854,14 @@ on("turn", t => {
 // output only inside the expanded row (mono).
 const MAX_STEPS_SHOWN = 6;
 function addStep(turn, id, name, args) {
-  if (showSteps() || turn.open) turn.stepsEl.style.display = "";
+  const box = turn.inline ? inlineGroup(turn) : turn.stepsEl;
+  if (!turn.inline && (showSteps() || turn.open)) turn.stepsEl.style.display = "";
   const s = h("div", "step run", `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   $(".cmd", s).textContent = STEPS.detail(name, args);
   s.dataset.tool = name; s._args = args;
-  turn.stepsEl.append(s); turn.steps[id] = s; turn.order.push(s);
-  foldSteps(turn);
+  box.append(s); turn.steps[id] = s; turn.order.push(s);
+  if (!turn.inline) foldSteps(turn);
   return s;
 }
 
@@ -959,7 +986,7 @@ on("status", t => { const p = STEPS.plainStatus(window.PRIVACY ? PRIVACY.scrub(t
 on("delta", d => {
   if (!current) return;
   thinking(false);
-  current.text += d;
+  turnText(current, d);
   const turn = current;
   if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
 });
