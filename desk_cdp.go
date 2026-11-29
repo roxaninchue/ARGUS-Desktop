@@ -200,6 +200,8 @@ type webTarget struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`
 	WS    string `json:"webSocketDebuggerUrl"`
+	// Favicon is the page's icon as the browser found it (DevTools /json/list "faviconUrl"; empty until it has one).
+	Favicon string `json:"faviconUrl,omitempty"`
 }
 
 type webSess struct {

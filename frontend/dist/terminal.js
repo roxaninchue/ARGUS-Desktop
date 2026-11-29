@@ -275,8 +275,11 @@ const ArgusTerminal = (() => {
   // v0.23.1: the one entry point the composer uses. Shows the Terminal view and focuses the target's tab (opening
   // one if it has none) in the asked mode. "host" = This Computer.
   async function openFor(target = "host", mode = "terminal") {
-    if (typeof show === "function" && (!hostEl || !hostEl.isConnected || (typeof view !== "undefined" && view !== "terminal"))) {
-      await show("terminal");
+    // 0.24.5: a terminal already on screen (full, or in the side pane) is used where it is; otherwise it opens in
+    // the side pane beside the chat (full in a narrow window).
+    const onScreen = hostEl && hostEl.isConnected && ((typeof view !== "undefined" && view === "terminal") || (window.Dock && Dock.kind === "terminal"));
+    if (typeof show === "function" && !onScreen) {
+      if (window.Dock && Dock.roomy()) await Dock.open("terminal"); else await show("terminal");
       for (let i = 0; i < 20 && !(hostEl && hostEl.isConnected && tabs.length); i++) await new Promise(r => setTimeout(r, 30));
     }
     const isHost = !target || target === "host";

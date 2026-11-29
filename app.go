@@ -661,7 +661,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
 	forceTool, toolsRan, textRetries, proofRetries, contRetries := intent, 0, 0, 0, 0
-	shrink := 0 // 0.24.2: how hard to trim the next request after the model said it was too long
+	searched, lookRetries := false, 0 // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
+	shrink := 0                       // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		if ok, st := a.pv.noteTurn(changed, urls, prompt); ok {
 			a.temit(s, "design", map[string]any{"target": st.Target, "versions": len(st.Versions), "three": a.pv.threeD(st)})
@@ -902,6 +903,15 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
+			if !searched && lookRetries < 1 && ctx.Err() == nil && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
+				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
+				lookRetries++
+				a.retractLast(s, r.Text)
+				note = searchFirstNote
+				a.temit(s, "status", "Looking it up")
+				continue
+			}
 			if intent && toolsRan == 0 && claimsDone(r.Text) {
 				// v0.19.13: it says the work is done, but no tool ran this turn.
 				if proofRetries < 1 && ctx.Err() == nil {
@@ -936,6 +946,11 @@ func (a *App) run(ctx context.Context, s *session) {
 		// anything that changes things runs one by one, in the order the model asked.
 		calls := n.Calls
 		toolsRan += len(calls)
+		for _, c := range calls {
+			if c.Function.Name == "web_search" || c.Function.Name == "fetch_page" || c.Function.Name == "browser" {
+				searched = true
+			}
+		}
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
 		var sink *tools.ImageSink
@@ -1199,6 +1214,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
+- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())

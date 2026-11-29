@@ -17,6 +17,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/runevents"
 	"os"
@@ -216,7 +218,67 @@ func (a *App) followerFor(e bgrun.Entry) *bgrun.Follower {
 		mu.Unlock()
 		a.emitRun(e.Conv, out...)
 	}
+	// 0.24.5: a run that stops at the gateway's step limit carries on by itself (no "Couldn't finish that. The
+	// run stopped after 12 steps. Break the task into smaller steps").
+	f.Extend = func(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
+		return a.extendRun(ctx, from, done)
+	}
+	f.OnExtend = func(from, to string) {
+		m := a.ensureBgRuns()
+		if m.Store == nil {
+			return
+		}
+		for _, x := range m.Store.All() {
+			if x.RunID == e.RunID || x.Live() == from {
+				x.Cur = to
+				m.Store.Add(x)
+			}
+		}
+	}
 	return f
+}
+
+// runReqs keeps each Cloud run's request while it runs (this session only), so a run stopped by the step limit
+// can carry on in a new run with the same messages and tools.
+var runReqs sync.Map // run id -> bgrun.CreateReq
+
+// extendRun starts the run that carries on a request whose run `from` stopped at the step limit: the same
+// messages and tools, plus one [Continue] message saying what already ran. It returns the new run's id.
+func (a *App) extendRun(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
+	v, ok := runReqs.Load(from)
+	if !ok {
+		return "", errors.New("no request kept for run " + from)
+	}
+	api := a.runsAPI()
+	if api == nil {
+		return "", errors.New("no runs API")
+	}
+	req := v.(bgrun.CreateReq)
+	var msgs []json.RawMessage
+	if err := json.Unmarshal(req.Messages, &msgs); err != nil {
+		return "", err
+	}
+	note, _ := json.Marshal(map[string]string{"role": "user", "content": bgrun.ContinueNote(done)})
+	msgs = append(msgs, note)
+	raw, err := json.Marshal(msgs)
+	if err != nil {
+		return "", err
+	}
+	next := req
+	next.ClientMsgID = bgrun.NewClientMsgID()
+	next.Messages = raw
+	cr, err := runevents.Create(ctx, api, next, nil, runsCreateSleep)
+	if err != nil {
+		return "", err
+	}
+	runReqs.Store(cr.RunID, req) // a further carry-on starts from the original request again, with the full log
+	runReqs.Delete(from)
+	go func(id string) { // the stopped run is finished with: the gateway can forget it
+		dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer dcancel()
+		_ = api.Delete(dctx, id)
+	}(from)
+	return cr.RunID, nil
 }
 
 // clipAsk keeps the first line of a request, short, for Entry.Ask.
@@ -373,6 +435,7 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 		}
 		return false
 	}
+	runReqs.Store(cr.RunID, req)
 	ack := bgrun.AckLine(cr.Ack)
 	e := bgrun.Entry{RunID: cr.RunID, ClientMsgID: req.ClientMsgID, Conv: s.id, Action: ack != "" || cr.Ack != nil || intent != "", Created: time.Now(), Ask: clipAsk(stripAttached(last))}
 	if cr.Ack != nil {
@@ -396,6 +459,8 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 		fin.Intent = e.Intent
 	}
 	if ferr == nil {
+		runReqs.Delete(fin.RunID)
+		runReqs.Delete(e.RunID)
 		m.FinishHeld(e, fin)
 		a.showFinal(s, fin)
 	} else {
@@ -409,16 +474,25 @@ func (a *App) cloudRun(ctx context.Context, s *session, last, intent string) boo
 		a.mu.Unlock()
 		if detach {
 			// A new message came in: this run keeps going and lands as its own message.
+			if fin.RunID != "" && fin.RunID != e.RunID {
+				e.Cur = fin.RunID // it was carried on past a step-limit stop: follow the run doing the work now
+			}
 			m.Follow(a.bgCtx(), e, 0)
 		} else {
 			// 0.24.3: the user pressed Stop. The run is forgotten here and ended on the gateway, so no
 			// resume (start-up, refocus) picks it up and carries on clicking (custop.go).
 			m.Store.Remove(e.RunID)
-			go func(id string) {
+			runReqs.Delete(e.RunID)
+			runReqs.Delete(fin.RunID)
+			go func(ids ...string) {
 				dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer dcancel()
-				_ = api.Delete(dctx, id)
-			}(e.RunID)
+				for _, id := range ids {
+					if id != "" {
+						_ = api.Delete(dctx, id)
+					}
+				}
+			}(e.RunID, map[bool]string{true: fin.RunID}[fin.RunID != e.RunID])
 			a.temit(s, "stopped", map[string]any{"resumable": false})
 		}
 	default:
@@ -504,6 +578,8 @@ func (a *App) finishTurn(s *session) {
 // deliverFinal puts a background final in its chat: the open session (on screen or working) or
 // the saved chat, and tells the chat view.
 func (a *App) deliverFinal(e bgrun.Entry, f bgrun.Final) {
+	runReqs.Delete(f.RunID)
+	runReqs.Delete(e.RunID)
 	msg := llm.Message{Role: "assistant", Content: privacy.OwnerReply(e.Ask, f.Message())} // v0.19.16 owner guard
 	a.mu.Lock()
 	s := a.live[e.Conv]

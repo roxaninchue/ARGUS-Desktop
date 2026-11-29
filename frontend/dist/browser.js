@@ -24,12 +24,31 @@ const ArgusBrowser = (() => {
   const isBlank = u => !u || u === "about:blank" || /^chrome:\/\/newtab/.test(u);
   const hostOf = u => { try { const p = new URL(u); return p.host.replace(/^www\./, ""); } catch (e) { return ""; } };
   const tabName = t => (t.title && t.title !== "about:blank" ? t.title : isBlank(t.url) ? "New tab" : hostOf(t.url) || t.url);
+  // 0.24.5: a tab shows the site's real icon (the browser's own faviconUrl), never a made-up letter. A new tab
+  // shows the Argus mark; a page with no icon (or one that fails to load) a plain globe.
+  const safeIcon = u => (/^(https?:\/\/|data:image\/)/i.test(u || "") && String(u).length < 4096 ? u : "");
+  const globe = () => `<span class="ab-fav ab-fav-ic">${ic("globe", "i xs")}</span>`;
+  function favHTML(t, loading) {
+    if (loading) return `<span class="ab-fav ab-fav-spin" aria-hidden="true"></span>`;
+    if (isBlank(t.url)) return `<span class="ab-fav ab-fav-argus"><argus-emblem size="16" aria-hidden="true"></argus-emblem></span>`;
+    const f = safeIcon(t.favicon);
+    return f ? `<img class="ab-fav" src="${esc(f)}" alt="" draggable="false" referrerpolicy="no-referrer">` : globe();
+  }
+  const fallbackIcons = root => qq("img.ab-fav", root).forEach(i => { i.onerror = () => { const t = document.createElement("template"); t.innerHTML = globe(); i.replaceWith(t.content.firstChild); }; });
+  // The start page's shortcuts, drawn offline (no request goes out until you open one).
+  const QUICK = [
+    ["google.com", "Google", `<img src="icons/google.svg" alt="" draggable="false">`],
+    ["github.com", "GitHub", `<img src="icons/github.svg" alt="" draggable="false">`],
+    ["youtube.com", "YouTube", `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="4.2" fill="#FF0033"/><path d="M10 9v6l5.2-3z" fill="#fff"/></svg>`],
+    ["wikipedia.org", "Wikipedia", `<span class="ab-wk">W</span>`],
+  ];
 
   // ---------- Mount ----------
   function mount(el) {
     hostEl = el;
     el.innerHTML = `
       <div class="ab-shell">
+       <div class="ab-win">
         <div class="ab-top">
           <div class="ab-tabs" role="tablist" aria-label="Browser tabs"></div>
           <div class="ab-bar">
@@ -53,6 +72,7 @@ const ArgusBrowser = (() => {
             <div class="ab-over"></div>
           </div>
         </div>
+       </div>
       </div>`;
     wire(el);
     paintChrome();
@@ -70,7 +90,7 @@ const ArgusBrowser = (() => {
     if (!v || !v.ok) { paintOverlay(v && v.missing ? "missing" : "error", v && v.error); return; }
     lastSize = w + "x" + h;
     take(v);
-    if (isBlank(v.url)) { paintOverlay("blank"); focusAddr(); } else paintOverlay("");
+    if (isBlank(v.url)) paintOverlay("blank"); else paintOverlay(""); // the start page focuses its own search box
   }
 
   const dpr = () => Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -220,10 +240,11 @@ const ArgusBrowser = (() => {
     if (!isLive()) return;
     const tabsEl = q(".ab-tabs", hostEl);
     const tabs = st.tabs || [];
-    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}" title="${esc(t.url || "")}">
-        <span class="ab-fav">${esc((tabName(t)[0] || "•").toUpperCase())}</span><span class="ab-tt">${esc(tabName(t))}</span>
+    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}" title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}">
+        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>
         <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
       + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
+    fallbackIcons(tabsEl);
     qq(".ab-tab", tabsEl).forEach(el => {
       el.onclick = async ev => {
         if (ev.target.closest(".ab-tx")) { take(await api().BrowserCloseTab(el.dataset.id)); afterNav(); return; }
@@ -231,7 +252,7 @@ const ArgusBrowser = (() => {
         take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();
       };
     });
-    q(".ab-tadd", tabsEl).onclick = async () => { take(await api().BrowserNewTab("")); paintOverlay("blank"); focusAddr(); };
+    q(".ab-tadd", tabsEl).onclick = async () => { take(await api().BrowserNewTab("")); paintOverlay("blank"); };
     const addr = q(".ab-addr", hostEl);
     if (!editingUrl) addr.value = isBlank(st.url) ? "" : st.url;
     const secure = /^https:/.test(st.url || "");
@@ -281,14 +302,13 @@ const ArgusBrowser = (() => {
     const over = q(".ab-over", hostEl), img = q(".ab-img", hostEl);
     over.className = "ab-over" + (kind ? " on " + kind : "");
     if (!kind) { over.innerHTML = ""; return; }
-    if (kind === "starting") over.innerHTML = `<div class="ab-card"><span class="ab-spin"></span><div class="ab-ct">Starting the browser…</div></div>`;
+    if (kind === "starting") over.innerHTML = `<div class="ab-card"><span class="ab-spin"></span><p class="sub">Starting the browser…</p></div>`;
     else if (kind === "blank") {
       over.innerHTML = `<div class="ab-card ab-home">
-        <div class="ab-mark">${ic("globe", "i")}</div>
-        <div class="ab-ct">Argus's browser</div>
-        <p class="sub">A real browser with its own sign-ins. Ask Argus to use a site and watch it here, or browse yourself.</p>
-        <form class="ab-hq"><span>${ic("search", "i sm")}</span><input placeholder="Search or type a web address" aria-label="Search or type a web address"></form>
-        <div class="ab-quick">${[["google.com", "Google"], ["github.com", "GitHub"], ["youtube.com", "YouTube"], ["wikipedia.org", "Wikipedia"]].map(([u, n]) => `<button type="button" class="ab-qk" data-u="${u}"><span class="ab-fav">${n[0]}</span>${n}</button>`).join("")}</div>
+        <argus-emblem class="ab-emb" size="44" aria-hidden="true"></argus-emblem>
+        <form class="ab-hq"><span class="ab-hqi">${ic("search", "i sm")}</span><input placeholder="Search or type a web address" aria-label="Search or type a web address"><kbd class="ab-kbd">Enter</kbd></form>
+        <div class="ab-quick">${QUICK.map(([u, n, art]) => `<button type="button" class="ab-qk" data-u="${u}" title="${u}"><span class="ab-qi">${art}</span><span class="ab-qn">${n}</span></button>`).join("")}</div>
+        <p class="ab-note">${ic("sparkles", "i xs")}<span>Ask ${BrandName.NAME} in chat to use a site and you can watch it here. Sign-ins stay in this browser's own profile.</span></p>
       </div>`;
       const go = async v => { if (!v) return; paintOverlay(""); take(await api().BrowserNavigate(v)); const s = q(".ab-sink", hostEl); if (s) s.focus(); };
       const inp = q(".ab-hq input", over);
@@ -360,17 +380,26 @@ const ArgusBrowser = (() => {
     if (!want) { if (pk) peekTimer = setTimeout(() => { const p = document.getElementById("brPeek"); if (p) p.remove(); }, 2500); return; }
     if (!pk) {
       pk = document.createElement("button"); pk.type = "button"; pk.id = "brPeek"; pk.className = "ab-peek";
-      pk.onclick = () => { pk.remove(); if (typeof window.show === "function") window.show("browser"); };
+      pk.onclick = () => { pk.remove(); if (window.Dock && Dock.roomy()) Dock.open("browser"); else if (typeof window.show === "function") window.show("browser"); };
       document.body.append(pk);
     }
     const where = hostOf(v.url) || "a page";
     pk.innerHTML = `<span class="ab-live"></span><span class="ab-pkt"><b>Argus is browsing</b><span>${esc(v.action || where)}</span></span><span class="ab-pkw">Watch</span>`;
   }
 
-  // Open the browser view, optionally at an address.
+  // Open the browser, optionally at an address: beside the chat in the side pane (full in a narrow window, or
+  // where it already is). 0.24.5: links in the chat come here. An empty new tab is reused; otherwise the address
+  // gets a tab of its own, so the page you were on stays.
   async function open(url) {
-    if (typeof window.show === "function") window.show("browser");
-    if (url) { await new Promise(r => setTimeout(r, 300)); take(await api().BrowserNavigate(url)); paintOverlay(""); }
+    if (!isLive()) {
+      if (window.Dock && Dock.roomy()) await Dock.open("browser");
+      else if (typeof window.show === "function") await window.show("browser");
+    }
+    if (!url) return;
+    for (let i = 0; i < 100 && !(isLive() && st.ok); i++) await new Promise(r => setTimeout(r, 50)); // the browser starting
+    if (!isLive()) return;
+    const v = isBlank(st.url) ? await api().BrowserNavigate(url) : await api().BrowserNewTab(url);
+    take(v); paintOverlay("");
   }
 
   window.VIEWS = window.VIEWS || {};

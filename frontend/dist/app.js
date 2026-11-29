@@ -197,10 +197,16 @@ async function newChat() {
   hero(); show(tab === "design" ? "design" : "work"); refreshSide();
 }
 
-// Links open in the system browser; code copy; step toggles.
+// Links open in Argus's browser beside the chat (0.24.5); Ctrl/Cmd/Shift-click opens your own browser. Code copy;
+// step toggles.
 document.addEventListener("click", e => {
   const a = e.target.closest("a[data-href]");
-  if (a) { e.preventDefault(); API().OpenURL(a.dataset.href); }
+  if (a) {
+    e.preventDefault();
+    const u = a.dataset.href;
+    const own = e.ctrlKey || e.metaKey || e.shiftKey || !/^https?:\/\//i.test(u || "") || !window.ArgusBrowser || !(window.go && window.go.main && window.go.main.App && window.go.main.App.BrowserOpen);
+    if (own) API().OpenURL(u); else ArgusBrowser.open(u);
+  }
   const c = e.target.closest(".copy");
   if (c) {
     navigator.clipboard.writeText(c.closest(".code").querySelector("pre").textContent);
@@ -609,6 +615,13 @@ function turnText(turn, t) {
 // The step group a new step goes in: the words so far are frozen above it, and the next words
 // start below it. Steps in a row share one group.
 function inlineGroup(turn) {
+  freezeSeg(turn);
+  if (!turn.group) { turn.group = h("div", "steps inline"); turn.mdEl.before(turn.group); }
+  return turn.group;
+}
+// freezeSeg fixes the words written so far in place above the live answer, so whatever comes next
+// (a step, an approval card) lands below them.
+function freezeSeg(turn) {
   if (turn.seg.trim()) {
     if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
     // 0.24.4: "mdseg", not "seg": .seg is the pill switch, and its inline-flex laid the words,
@@ -620,8 +633,6 @@ function inlineGroup(turn) {
     turn.group = null;
   }
   turn.seg = "";
-  if (!turn.group) { turn.group = h("div", "steps inline"); turn.mdEl.before(turn.group); }
-  return turn.group;
 }
 
 // ---------- v0.4.1 answer cards ----------
@@ -1001,6 +1012,17 @@ on("delta", d => {
   const turn = current;
   if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
 });
+// 0.24.5: Go took back the words the model just streamed (it gave up on a name it didn't know and is searching
+// instead): they leave the live answer and the turn's text.
+on("retract", d => {
+  if (!current || !d) return;
+  const t = String(d.text || "");
+  const cut = (x) => { const i = x.lastIndexOf(t); return t && i >= 0 && x.slice(i).trim() === t.trim() ? x.slice(0, i).replace(/\s+$/, "") : x; };
+  if (current._draw) { cancelAnimationFrame(current._draw); current._draw = 0; }
+  current.text = cut(current.text);
+  if (current.inline) current.seg = cut(current.seg);
+  renderAnswer(current, false);
+});
 on("tool", t => {
   if (!current) return;
   if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
@@ -1053,7 +1075,14 @@ on("confirm", c => {
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
   // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
-  if (current && current.mdEl && current.mdEl.parentNode === current.el) current.el.insertBefore(card, current.mdEl);
+  // 0.24.5: and it stays where it appeared, right after the step that asked. The words so far are frozen above
+  // it and the step group is closed, so later steps and words start below the card instead of piling up above
+  // it (which pushed every approval to the bottom of the turn).
+  if (current && current.mdEl && current.mdEl.parentNode === current.el) {
+    if (current.inline) { freezeSeg(current); current.group = null; }
+    current.el.insertBefore(card, current.mdEl);
+    card.classList.add("placed");
+  }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
 });

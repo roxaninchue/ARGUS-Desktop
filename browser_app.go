@@ -90,6 +90,22 @@ type BrowserTab struct {
 	ID    string `json:"id"`
 	URL   string `json:"url"`
 	Title string `json:"title"`
+	// Favicon (0.24.5): the site's own icon, so a tab shows it instead of a made-up letter. Only http(s) and
+	// data:image addresses are passed on.
+	Favicon string `json:"favicon,omitempty"`
+}
+
+// tabFavicon keeps only an icon address the view can show safely.
+func tabFavicon(u string) string {
+	u = strings.TrimSpace(u)
+	if len(u) > 4096 {
+		return ""
+	}
+	l := strings.ToLower(u)
+	if strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "data:image/") {
+		return u
+	}
+	return ""
 }
 
 // ---------- Finding and starting the browser ----------
@@ -435,7 +451,7 @@ func (b *hostBrowserT) view() BrowserView {
 	if base != "" {
 		if pages, err := webTargets(base); err == nil {
 			for _, p := range pages {
-				v.Tabs = append(v.Tabs, BrowserTab{ID: p.ID, URL: p.URL, Title: p.Title})
+				v.Tabs = append(v.Tabs, BrowserTab{ID: p.ID, URL: p.URL, Title: p.Title, Favicon: tabFavicon(p.Favicon)})
 			}
 		}
 	}
