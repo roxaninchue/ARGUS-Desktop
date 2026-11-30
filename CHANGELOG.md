@@ -2,6 +2,20 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.27.0 (Parallel tool calls that don't wait on the slowest)
+Mark (2026-11-30): "Some commands take longer to get a terminal reply and we don't want Argus stuck waiting until each command runs." Argus decides what to do with the results that are in; when a slow one lands with news, it reviews what it did meanwhile; and it can choose to wait for everything.
+
+- **Async batch** (`internal/llm/async.go` `RunAsync`, replaces `RunBatch` in the chat loop):
+  - Every call of one reply that can run beside the others starts at once: reads, plus `run_shell`, `run_code` and GET `http_request` that don't ask the user first (`tools.Concurrent`). Writes, approvals, git, installs and agent tools run in order.
+  - Order where it matters: a write waits for the reads before it; a command waits for the writes before it (write a script, run it); a long command before a write doesn't hold the write up.
+  - After `llm.Settle` (8 s), the results that are in go back to the model. A call still running gets a "still running" tool result and keeps going.
+- **Late results** (`async_app.go`): when a held call finishes, the next step brings it to the model as a LATE RESULT note, with every change this turn made since that call started, and asks it to check whether the result changes or cancels any of them. Its tool message gets the real result.
+- **The model can wait**: `wait_for_calls` (sent only while a call of the turn is still running) waits for all or some of them and returns their results with the same review.
+- **A turn doesn't end on unseen results**: a final reply while a call still runs waits for it, and the model sees it before the turn ends. Stop ends running commands (`run_shell` now runs with the turn's context).
+- **Prompt**: the lean core's parallel line says calls start together, a slow one keeps running, and a call that needs another's result goes in the next step.
+- **Tests**: `internal/llm/async_test.go` (slow call held, lone slow call waited for, dependent order, Stop) and `async_app_test.go` (late result with review, wait_for_calls) on the production loop.
+- Background agents and bots still use `RunBatch`.
+
 ## v0.26.7 (Fewer, more targeted steps)
 Mark (2026-11-30): "we've made an overthinker." A 4-finger-swipe fix in a Hyprland config took 10m 29s: it found the line, then read both config files, searched the web, and went to "confirm the exact options from the wiki before editing". No guards or routes were added; only what the model reads changed (`docs/MODEL-FIRST.md`), following Argus Android's lean prompt.
 

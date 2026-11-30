@@ -67,6 +67,11 @@ start one.
 | Nothing told the model when it had enough; the verify rule asked for tests "until it passes", from a new shell in another folder, and a try of every looked-up fact | A "take the direct route" line in the lean core; the verify rule asks for one check that shows it. Prompt and tool descriptions only, no new guard or route |
 | `web_search` said "then fetch_page the best links" on every search | Answer from snippets when they're enough, else one or two links |
 
+## What 0.27.0 changed
+| Before | Now |
+|---|---|
+| Reads ran together; every command waited for the one before it, and the model waited for the slowest call | Calls of one reply start together; after 8 s the results that are in go back. The model decides to go on or `wait_for_calls`; a late result comes with what it did meanwhile. Structure only: no rule tells it which to pick |
+
 ## Still open
 - `actionIntent` still gates the proof check (a "Done" with no tool behind it) and the keyless plain fallback. This
   is a check on output with structure behind it, so it is kept for now.
