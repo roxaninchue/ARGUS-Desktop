@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,11 +51,16 @@ func (a *App) NewDesign(formatID, name string) DesignView {
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), studio.Template(f, name, brand), 0o644); err != nil {
 		return a.Design()
 	}
-	a.SetFolder(dir)
+	// 0.26: a new design is its own entry in Designs, with its own chat (design_library.go).
+	e := DesignEntry{ID: newID(), Name: strings.TrimSpace(name), Folder: dir, Path: "index.html", Files: []string{"index.html"}, Named: true, Created: time.Now(), Updated: time.Now()}
+	e.Brief = "A new " + f.Name + " (" + fmt.Sprintf("%d×%d", f.W, f.H) + ") called " + strconv.Quote(e.Name) + ", started from the New design menu."
+	libPut(e)
+	a.OpenDesign(e.ID)
 	// A new folder starts with no brand; carry the one the user had.
 	if brand.Name != "" || len(brand.Accents) > 0 || len(brand.Fonts) > 0 {
 		a.SetBrand(brand)
 	}
+	a.emitDesigns()
 	return a.SetDesignTarget("file", "index.html")
 }
 
@@ -62,11 +68,12 @@ func (a *App) NewDesign(formatID, name string) DesignView {
 func (a *App) artboard() (studio.Format, bool) {
 	a.pv.mu.Lock()
 	t := a.pv.state.Target
+	folder := a.pv.folder
 	a.pv.mu.Unlock()
-	if t.Kind != "file" || a.prefs.Folder == "" || !strings.HasSuffix(strings.ToLower(t.Path), ".html") {
+	if t.Kind != "file" || folder == "" || !strings.HasSuffix(strings.ToLower(t.Path), ".html") {
 		return studio.Format{}, false
 	}
-	b, err := os.ReadFile(filepath.Join(a.prefs.Folder, filepath.FromSlash(t.Path)))
+	b, err := os.ReadFile(filepath.Join(folder, filepath.FromSlash(t.Path)))
 	if err != nil {
 		return studio.Format{}, false
 	}
@@ -89,17 +96,17 @@ func (a *App) ExportDesign(kind string) ExportResult {
 		return ExportResult{Error: "Export works on designs with an artboard (New design). For web pages, use Ship."}
 	}
 	a.pv.mu.Lock()
-	t, head := a.pv.state.Target, a.pv.state.Head
+	t, head, folder := a.pv.state.Target, a.pv.state.Head, a.pv.folder
 	a.pv.mu.Unlock()
 	name := strings.TrimSuffix(filepath.Base(t.Path), filepath.Ext(t.Path))
 	if name == "index" {
-		name = filepath.Base(a.prefs.Folder)
+		name = filepath.Base(folder)
 	}
 	stamp := time.Now().Format("150405")
 	if head > 0 {
 		stamp = fmt.Sprintf("v%02d", head)
 	}
-	out := filepath.Join(a.prefs.Folder, "exports", fmt.Sprintf("%s-%s.%s", name, stamp, kind))
+	out := filepath.Join(folder, "exports", fmt.Sprintf("%s-%s.%s", name, stamp, kind))
 	parts := strings.Split(filepath.ToSlash(t.Path), "/")
 	url := a.pv.base() + "/" + strings.Join(parts, "/")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)

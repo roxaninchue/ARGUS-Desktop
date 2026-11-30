@@ -241,7 +241,7 @@ func init() {
 			return strings.Join(hits, "\n")
 		})
 
-	register("file_delete", "Delete a file or folder. Always asks the user first.",
+	register("file_delete", "Remove a file or folder: always asks the user first, then sends it to the Trash (restorable, and file_undo puts it back).",
 		[]prop{p("path", "string", "Path")}, []string{"path"}, func(e *Env, a args) string {
 			path := expand(e, a.s("path"))
 			if _, err := os.Stat(path); err != nil {
@@ -254,10 +254,8 @@ func init() {
 			if !e.Confirm("Delete?", e.Shown(path)) {
 				return "The user did NOT approve deleting it."
 			}
-			if err := os.RemoveAll(path); err != nil {
-				return "Error: " + err.Error()
-			}
-			return "Deleted " + path
+			// 0.26.1: to the Trash, never gone for good.
+			return TrashFiles([]string{path}, "").Report()
 		})
 }
 

@@ -560,6 +560,23 @@
       ]
     },
     {
+      "name": "tidy-folder",
+      "description": "Tidy, sort or clean up a messy folder (Downloads, Desktop, Documents, a photo dump) without losing anything - one inventory of every file (real type, broken or half-downloaded, SHA-256, copies, age), a plan the user approves, moves that never overwrite, removal only to the Trash, and an exact report with an undo. Use for \"tidy my Downloads\", \"sort these files\", \"clean up duplicates\", \"organise my Desktop\".",
+      "tags": [
+        "files",
+        "tidy",
+        "organize",
+        "downloads",
+        "duplicates",
+        "cleanup"
+      ],
+      "version": 1,
+      "sha256": "5eaaa82335e69ab559f6f9645a64da11db5e428b5f0f2b47c53340de5c589a5e",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "tutor",
       "description": "Teach a topic the way a good tutor does - explain simply, check understanding with questions, then turn notes, a PDF or slides into flashcards that the Learn view reviews with spaced repetition. Use for \"explain this\", \"quiz me\", \"help me understand\", \"make flashcards from lecture 4\" or exam revision.",
       "tags": [

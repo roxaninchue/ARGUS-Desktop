@@ -32,7 +32,9 @@ var hidden = map[string]bool{"use_skill": true}
 
 // groups make find_tools match on what a tool is for, not only its wording.
 var groups = map[string]string{
-	"file_delete": "files", "http_request": "web api network", "download_file": "web files download",
+	"file_delete": "files", "file_inventory": "files folder tidy organize sort clean up downloads duplicates junk inventory hash",
+	"file_move": "files folder tidy organize sort move rename downloads", "file_trash": "files delete remove trash recycle junk duplicates clean up",
+	"file_undo": "files undo restore put back moved trashed", "http_request": "web api network", "download_file": "web files download",
 	"open_url": "web browser screen", "run_code": "code python node script", "install_tool": "install packages setup",
 	"system_info": "pc hardware system", "schedule": "schedule cron timer later recurring", "job_input": "jobs background",
 	"job_stop": "jobs background kill", "write_skill": "skills", "read_screen": "screen vision", "see_screen": "screen vision image",

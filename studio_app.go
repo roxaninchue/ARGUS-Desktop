@@ -243,7 +243,13 @@ func (a *App) editCandidates(file string) []string {
 	for _, f := range tracked {
 		add(f)
 	}
-	for _, f := range walkFiles(a.prefs.Folder, 3000) {
+	a.pv.mu.Lock()
+	folder := a.pv.folder // the design on screen, wherever it lives
+	a.pv.mu.Unlock()
+	if folder == homeDir() {
+		return out // a loose page in the home folder: never walk the whole home folder
+	}
+	for _, f := range walkFiles(folder, 3000) {
 		l := strings.ToLower(f.rel)
 		if strings.HasSuffix(l, ".min.js") || strings.Contains(l, "/dist/") || strings.HasPrefix(l, "dist/") || strings.HasPrefix(l, "build/") {
 			continue
@@ -266,7 +272,9 @@ func (a *App) ApplyEdit(req EditReq) EditResult {
 	} else {
 		req.Edit = e
 	}
-	folder := a.prefs.Folder
+	a.pv.mu.Lock()
+	folder := a.pv.folder
+	a.pv.mu.Unlock()
 	cands := a.editCandidates(req.File)
 	type hit struct {
 		rel, old, nw string

@@ -39,6 +39,7 @@ type cloudState struct {
 	online  bool
 	lock    *biolock.Guard // 0.20.0: the session behind Windows Hello / Touch ID (nil in tests)
 	vault   biolock.Vault
+	code    *CodeSignIn // 0.26.1: a code sign-in waiting for approval
 }
 
 func accountFile() string { return filepath.Join(config.Dir(), "desktop", "account.json") }
@@ -164,9 +165,10 @@ type AccountView struct {
 	User     *cloud.User     `json:"user"`
 	Login    map[string]bool `json:"login"` // email, google, github: switched on at the service
 	Online   bool            `json:"online"`
-	Pending  string          `json:"pending"` // provider while its browser sign-in runs
-	Service  string          `json:"service"` // the Worker's base URL
-	Locked   bool            `json:"locked"`  // 0.20.0: show the lock screen (Windows Hello / Touch ID)
+	Pending  string          `json:"pending"`        // provider while its browser sign-in runs ("code" for a code sign-in)
+	Code     *CodeSignIn     `json:"code,omitempty"` // 0.26.1: the code waiting for approval
+	Service  string          `json:"service"`        // the Worker's base URL
+	Locked   bool            `json:"locked"`         // 0.20.0: show the lock screen (Windows Hello / Touch ID)
 	Bio      *BioView        `json:"bio,omitempty"`
 }
 
@@ -180,7 +182,7 @@ func (a *App) AccountState() AccountView {
 	bio := a.bioView()
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	v := AccountView{Bio: bio, Locked: bio != nil && bio.Locked, User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Service: cs.client.Base,
+	v := AccountView{Bio: bio, Locked: bio != nil && bio.Locked, User: cs.user, SignedIn: cs.user != nil, Online: cs.online, Pending: cs.pending, Code: cs.code, Service: cs.client.Base,
 		Login: map[string]bool{"email": cs.online}}
 	if cs.prov != nil {
 		for k, on := range cs.prov.Login {
@@ -448,6 +450,75 @@ func (a *App) AccountSignIn(provider string) string {
 	return ""
 }
 
+// CodeSignIn is a code sign-in waiting for approval (Settings and the sign-in screen show it).
+type CodeSignIn struct {
+	Code    string `json:"code"`    // ABCD-EFGH
+	URL     string `json:"url"`     // the approval page
+	Full    string `json:"full"`    // the page with the code filled in
+	Expires int64  `json:"expires"` // unix seconds
+	Error   string `json:"error,omitempty"`
+}
+
+// AccountSignInCode starts "Sign in with a code" (0.26.1): approve the code on any device or
+// browser where you're signed in to Argus. No browser redirect to this computer, no keychain
+// needed for the round trip. The result arrives as an "account" event, like the browser sign-in.
+func (a *App) AccountSignInCode() CodeSignIn {
+	cs := a.cloud
+	cs.mu.Lock()
+	if cs.cancel != nil {
+		cs.cancel()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+	cs.cancel, cs.pending = cancel, "code"
+	cs.code = nil
+	cs.mu.Unlock()
+	client := brand.NAME + " Desktop"
+	if h, err := os.Hostname(); err == nil && h != "" {
+		client += " on " + h
+	}
+	sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
+	d, err := cs.client.DeviceStart(sctx, client)
+	scancel()
+	if err != nil {
+		cancel()
+		cs.mu.Lock()
+		cs.pending, cs.cancel = "", nil
+		cs.mu.Unlock()
+		a.emitAccount()
+		return CodeSignIn{Error: cloud.Message(err)}
+	}
+	view := &CodeSignIn{Code: d.UserCode, URL: d.VerificationURI, Full: d.VerificationURIComplete, Expires: time.Now().Add(time.Duration(d.ExpiresIn) * time.Second).Unix()}
+	cs.mu.Lock()
+	cs.code = view
+	cs.mu.Unlock()
+	a.emitAccount()
+	go func() {
+		defer cancel()
+		s, err := cs.client.DeviceWait(ctx, d, client)
+		cs.mu.Lock()
+		superseded := cs.pending != "code" || cs.code != view || ctx.Err() == context.Canceled
+		if !superseded {
+			cs.pending, cs.cancel, cs.code = "", nil, nil
+		}
+		cs.mu.Unlock()
+		if superseded {
+			return
+		}
+		if err == nil {
+			err = a.setSession(s)
+		}
+		if err != nil {
+			a.emitAccount()
+			wr.EventsEmit(a.ctx, "toast", map[string]string{"text": "Code sign-in: " + cloud.Message(err), "kind": "error"})
+			return
+		}
+		wr.EventsEmit(a.ctx, "toast", map[string]string{"text": "Signed in as " + s.User.Email, "kind": "ok"})
+		wr.WindowUnminimise(a.ctx)
+		wr.WindowShow(a.ctx)
+	}()
+	return *view
+}
+
 // AccountCancel stops a browser sign-in in progress.
 func (a *App) AccountCancel() {
 	cs := a.cloud
@@ -455,7 +526,7 @@ func (a *App) AccountCancel() {
 	if cs.cancel != nil {
 		cs.cancel()
 	}
-	cs.cancel, cs.pending = nil, ""
+	cs.cancel, cs.pending, cs.code = nil, "", nil
 	cs.mu.Unlock()
 	a.emitAccount()
 }

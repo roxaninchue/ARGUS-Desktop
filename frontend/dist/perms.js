@@ -8,6 +8,7 @@ const Perms = (() => {
   IC.bell = IC.bell || '<path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3zM6.5 14h3"/>';
   const asked = new Set();   // kinds asked this session (an ask never repeats in one session)
   let pending = null, skip = false;
+  let open = null; // the ask card on screen: {el, kind, resolve}
 
   // The ask card: icon, one-line reason, yes / not now. Resolves true when allowed.
   function card(slot, p) {
@@ -24,8 +25,9 @@ const Perms = (() => {
         line(c, (r && r.line) || (allow ? "" : p.fallback), ok);
         resolve(ok);
       };
-      $(".yes", c).onclick = () => answer(true);
-      $(".no", c).onclick = () => answer(false);
+      $(".yes", c).onclick = () => { open = null; answer(true); };
+      $(".no", c).onclick = () => { open = null; answer(false); };
+      open = { el: c, kind: p.kind, resolve };
       (slot || document.body).append(c);
       if (typeof scrollDown === "function" && slot && slot.closest && slot.closest("#log")) scrollDown(true);
       $(".yes", c).focus({ preventScroll: true });
@@ -52,6 +54,17 @@ const Perms = (() => {
     try { return await pending; } finally { pending = null; }
   }
 
+  // 0.26.1 (Finn, 2026-11-30): "This may take a while… Notify me" stayed up after the job had
+  // finished, and while it was up the composer wouldn't send. A notify ask that's still
+  // unanswered when the work ends goes away on its own (it can ask again next time).
+  function dismissNotify() {
+    if (!open || open.kind !== "notify") return;
+    const o = open; open = null;
+    asked.delete("notify");
+    o.el.classList.add("out"); setTimeout(() => o.el.remove(), 300);
+    o.resolve(false);
+  }
+
   const logSlot = () => (typeof pane !== "undefined" && pane && $("#log .col", pane)) || null;
 
   // Chat: a message that needs a folder asks for one first (once), then sends as typed.
@@ -72,14 +85,16 @@ const Perms = (() => {
   // never a desktop notification and never a status line.
   let since = 0, ackAt = 0;
   if (window.runtime) {
-    on("done", d => { if (d && d.ack && !ackAt) ackAt = Date.now(); });
-    on("argus_msg", () => { ackAt = 0; });
+    on("done", d => { if (d && d.ack && !ackAt) ackAt = Date.now(); else if (!(d && d.ack)) dismissNotify(); });
+    on("error", () => dismissNotify());
+    on("argus_msg", () => { ackAt = 0; dismissNotify(); });
   }
   setInterval(() => {
     const now = Date.now(), b = typeof busy !== "undefined" && busy;
     since = b ? (since || now) : 0;
     const long = (since && now - since > 20000) || (ackAt && now - ackAt > 20000);
     if (long && !asked.has("notify") && !pending) gate("notify", "", logSlot());
+    else if (open && open.kind === "notify" && !b && !ackAt && !since) dismissNotify(); // the work ended
   }, 2000);
 
   if (window.runtime) on("confirm", c => {
@@ -95,6 +110,6 @@ const Perms = (() => {
     }, 0);
   });
 
-  return { gate, skipNext: () => { skip = true; }, get asked() { return [...asked]; } };
+  return { gate, dismissNotify, skipNext: () => { skip = true; }, get asked() { return [...asked]; } };
 })();
 window.Perms = Perms;

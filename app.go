@@ -148,6 +148,13 @@ func (a *App) startup(ctx context.Context) {
 	a.pv = &preview{}
 	a.pv.start()
 	a.pv.load(a.prefs.Folder)
+	// 0.26 Designs library (design_library.go): list what existed before it on first run, and
+	// serve every design's page for its thumbnail.
+	libMigrate = a.migrateDesigns
+	a.pv.libDir = func(id string) (string, string, bool) {
+		e, ok := libGet(id)
+		return e.Folder, e.Path, ok && e.Folder != ""
+	}
 	a.startStudio()
 	a.pair = newPairHub(a) // Argus Link: starts its server only when a phone is paired
 	a.newEnv()
@@ -334,21 +341,33 @@ func (a *App) PickFolder() string {
 	return d
 }
 
-func (a *App) SetFolder(d string) {
+func (a *App) SetFolder(d string) { a.useFolder(d, true) }
+
+// useFolder makes d the folder the chat works in. remember adds it to Recent (a design's
+// own folder isn't a project, so opening a design leaves Recent alone).
+func (a *App) useFolder(d string, remember bool) {
 	if st, err := os.Stat(d); err != nil || !st.IsDir() {
 		return
 	}
 	a.prefs.Folder = d
-	rec := []string{d}
-	for _, r := range a.prefs.Recent {
-		if r != d && len(rec) < 8 {
-			rec = append(rec, r)
+	if remember {
+		rec := []string{d}
+		for _, r := range a.prefs.Recent {
+			if r != d && len(rec) < 8 {
+				rec = append(rec, r)
+			}
 		}
+		a.prefs.Recent = rec
 	}
-	a.prefs.Recent = rec
 	a.savePrefs()
 	a.newEnv()
-	a.pv.load(d)
+	// A design on screen stays there while its folder is the chat's folder.
+	a.pv.mu.Lock()
+	keep := a.pv.design != "" && a.pv.folder == d
+	a.pv.mu.Unlock()
+	if !keep {
+		a.pv.load(d)
+	}
 }
 
 // ---------------- conversations ----------------
@@ -411,6 +430,13 @@ func (a *App) allConvs() []Conv {
 }
 
 func (a *App) OpenConversation(id string) Conv {
+	// A design's chat opens with its design (design_library.go): its folder and preview, and
+	// never moves the user out of their project.
+	if d := designOf(id); d != "" {
+		if _, ok := libGet(d); ok {
+			return a.OpenDesign(d).Conv
+		}
+	}
 	var c Conv
 	b, err := os.ReadFile(filepath.Join(convDir(), id+".json"))
 	if err == nil {
@@ -485,7 +511,7 @@ func (a *App) ClearContext() int {
 func (a *App) ArchivedConversations() []ConvItem {
 	out := []ConvItem{}
 	for _, c := range a.allConvs() {
-		if c.Project == "" && c.ID != mainConv {
+		if c.Project == "" && c.ID != mainConv && !isDesignConv(c.ID) { // a design's chat lives with its design
 			out = append(out, ConvItem{ID: c.ID, Title: c.Title, Updated: c.Updated.Format("2 Jan 2006"), Source: c.TitleSource})
 		}
 	}
@@ -666,9 +692,9 @@ func (a *App) run(ctx context.Context, s *session) {
 	searched, lookRetries := false, 0         // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
 	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
-		if ok, st := a.pv.noteTurn(changed, urls, prompt); ok {
-			a.temit(s, "design", map[string]any{"target": st.Target, "versions": len(st.Versions), "three": a.pv.threeD(st)})
-		}
+		// 0.26: what the turn wrote is filed under its design (design_library.go), wherever it is,
+		// and the chat on screen is told which design to open.
+		a.recordDesignTurn(s, changed, urls, prompt)
 	}()
 	defer func() {
 		if r := recover(); r != nil {
@@ -739,6 +765,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if !isPrivate(s.id) {
 			sys += teamLine() // 0.25.0: the user's bot team (bots_team.go)
 		}
+		sys += a.designLine(s) // 0.26: a design's own chat knows its design's folder and page (design_library.go)
 		sys += focusNote(hist) // 0.24.3: an unfinished earlier request is not this turn's task (focus.go)
 		if private {
 			sys += privateLine
@@ -908,7 +935,9 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
-			if !searched && lookRetries < 1 && ctx.Err() == nil && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+			if !searched && lookRetries < 1 && ctx.Err() == nil && !intent && !proof.Changed() && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+				// 0.26.1: only for a question it gave up on. After work on the user's request ("Done. Want me to
+				// look at the broken files?") it used to start a whole new round on its own.
 				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
 				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
 				lookRetries++
@@ -1046,7 +1075,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				if blocked[i] == "" {
 					proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 				}
-				changed, urls = a.designTouch(tc.Function.Name, tc.Function.Arguments, res, changed, urls)
+				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
 				a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
@@ -1253,6 +1282,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
+- The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: show the folders, the moves and what you'd remove, and end your turn on that question. Moves go through file_move (never overwrites, undoable); removal only through file_trash after the user's yes (to the Trash, undoable), never rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
 ` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
@@ -1280,6 +1310,7 @@ DESIGN TAB
 - A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
 - A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
 - 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it). Design lists every design and opens the one you are working on, each with its own chat.
 - When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
 `)
 	b.WriteString(openViewLine)
@@ -1455,20 +1486,34 @@ func contains(s []string, v string) bool {
 	return false
 }
 
-// designTouch notes design files written and local servers seen during a turn.
-func (a *App) designTouch(name, rawArgs, res string, changed, urls []string) ([]string, []string) {
+// designTouch notes design files written and local servers seen during a turn. changed
+// holds absolute paths: a design can live anywhere, not only in the project folder.
+func (a *App) designTouch(s *session, name, rawArgs, res string, since time.Time, changed, urls []string) ([]string, []string) {
 	var args map[string]any
 	_ = json.Unmarshal([]byte(rawArgs), &args)
+	env := a.tenv(s)
+	add := func(full string) {
+		if full != "" && !containsStr(changed, full) {
+			changed = append(changed, full)
+		}
+	}
 	if name == "file_write" || name == "file_edit" {
 		if p, _ := args["path"].(string); p != "" && designExt.MatchString(p) && !strings.HasPrefix(res, "Error") {
-			full := p
-			if !filepath.IsAbs(full) {
-				full = filepath.Join(a.env.Shell.Cwd(), p)
+			if full, ok := env.LocalPath(p); ok {
+				add(full)
 			}
-			if rel, err := filepath.Rel(a.prefs.Folder, full); err == nil && !strings.HasPrefix(rel, "..") {
-				rel = filepath.ToSlash(rel)
-				if !containsStr(changed, rel) {
-					changed = append(changed, rel)
+		}
+	}
+	if name == "run_shell" && !strings.HasPrefix(res, "Error") {
+		// Pages saved by a command (cat > poster.html <<EOF, a script that writes files).
+		if cmd, _ := args["command"].(string); cmd != "" && designExt.MatchString(cmd) {
+			if _, ok := env.LocalPath("."); ok {
+				cwd := shellCwd(res)
+				if cwd == "" && env.Shell != nil {
+					cwd = env.Shell.Cwd()
+				}
+				for _, f := range shellWrites(cmd, cwd, since) {
+					add(f)
 				}
 			}
 		}
@@ -1483,10 +1528,18 @@ func (a *App) designTouch(name, rawArgs, res string, changed, urls []string) ([]
 			if src == "" {
 				src, _ = args["url"].(string)
 			}
+			// Opening a local page file counts as working on it.
+			if src != "" && designExt.MatchString(src) && !strings.HasPrefix(src, "http") {
+				if full, ok := env.LocalPath(strings.TrimPrefix(src, "file://")); ok {
+					if st, err := os.Stat(full); err == nil && !st.IsDir() {
+						add(full)
+					}
+				}
+			}
 		}
 		for _, m := range localURL.FindAllString(src, -1) {
 			m = strings.Replace(m, "0.0.0.0", "localhost", 1)
-			if m != a.pv.base() && !containsStr(urls, m) {
+			if !strings.HasPrefix(m, a.pv.base()) && !containsStr(urls, m) {
 				urls = append(urls, m)
 			}
 		}

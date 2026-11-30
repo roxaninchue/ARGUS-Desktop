@@ -527,3 +527,69 @@ func writePage(w http.ResponseWriter, ok bool, title, msg string) {
 	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Argus</title><body style="font:15px/1.5 system-ui,sans-serif;background:#F6F7F9;color:#0A0A0A;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(166,171,179,.6);border-radius:16px;background:#fff;box-shadow:inset 3px 0 0 %s"><div style="font:500 11px monospace;letter-spacing:.35em;text-transform:uppercase;color:%s">ARGUS</div><h2 style="margin:8px 0 6px;font-weight:600">%s</h2><p style="margin:0;color:rgba(10,10,10,.66)">%s</p></div></body>`,
 		mark, mark, esc(title), esc(msg))
 }
+
+// ---------------- sign in with a code (device flow) ----------------
+
+// DeviceCode is a started code sign-in: the user approves UserCode at VerificationURI on any
+// device where they're signed in, while this app polls. 0.26.1: the desktop app had only
+// Google, GitHub and a password, though the service (and the CLI) support codes.
+type DeviceCode struct {
+	DeviceCode              string `json:"device_code"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	Interval                int    `json:"interval"`
+	ExpiresIn               int    `json:"expires_in"`
+	LongPoll                int    `json:"long_poll,omitempty"`
+}
+
+// DeviceStart asks the service for a code. client names this app on the approval page.
+func (c *Client) DeviceStart(ctx context.Context, client string) (*DeviceCode, error) {
+	var d DeviceCode
+	if err := c.do(ctx, "POST", "/v1/auth/device/start", "", map[string]string{"client": client}, &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// DeviceWait polls until the code is approved, denied, expired or ctx ends.
+func (c *Client) DeviceWait(ctx context.Context, d *DeviceCode, client string) (*Session, error) {
+	interval := time.Duration(max(d.Interval, 1)) * time.Second
+	wait := min(d.LongPoll, 20) // the service holds the poll open up to this many seconds
+	for {
+		pctx, cancel := context.WithTimeout(ctx, time.Duration(wait+15)*time.Second)
+		var s Session
+		hc := c.HC
+		if wait > 0 {
+			hc = &http.Client{Timeout: time.Duration(wait+15) * time.Second, Transport: c.HC.Transport}
+		}
+		cc := *c
+		cc.HC = hc
+		err := cc.do(pctx, "POST", "/v1/auth/device/poll", "", map[string]any{"device_code": d.DeviceCode, "client": client, "wait": wait}, &s)
+		cancel()
+		if err == nil {
+			return &s, nil
+		}
+		var ae *APIError
+		if errors.As(err, &ae) {
+			switch ae.Code {
+			case "authorization_pending":
+			case "slow_down":
+				interval += time.Second
+			case "access_denied":
+				return nil, errors.New("the code was denied")
+			case "expired_token":
+				return nil, errors.New("the code expired: start again")
+			default:
+				return nil, err
+			}
+		} else if ctx.Err() != nil {
+			return nil, ErrCancelled
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ErrCancelled
+		case <-time.After(interval):
+		}
+	}
+}

@@ -2,6 +2,37 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.1 (Tidying files safely, sign-in fixes)
+From Finn's test on 2026-11-30: "My Downloads folder is a mess. Can you tidy it up?" on Linux, Auto approvals, model Auto. Argus sorted 34 files sensibly. But it ran `rm -f` on 4 files right after saying it would lay things out "before touching anything". It called one file junk and three others with the same `file` result "corrupt, keep". It found duplicates by size alone and checked only the three smallest files. It moved with a plain `mv`. Its report contradicted itself, and it started another round after "Done".
+
+- **Deleting the user's files asks first** (`internal/tools/guard.go`): any `rm`, `del`, `erase`, `Remove-Item`, `unlink`, `shred`, `find -delete`, `xargs rm` or script `os.remove`/`unlink` now asks in Auto, not only recursive or out-of-folder deletes. Build output and temp (node_modules, dist, build, caches, `*.o`, `*.pyc`, `/tmp`…) still don't ask.
+- **New file tools** (`internal/tools/organize.go`):
+  - `file_inventory` checks every file the same way: size, date and age ("over 90 days"), what the content really is next to what the name says (empty, unfinished download, broken, unreadable, a web page saved as a PDF), and a SHA-256. It also lists copies by name, duplicates by identical content, and "named like copies but different".
+  - `file_move` never overwrites. A clash gets " (2)", and an identical copy is skipped and reported. Every batch is logged.
+  - `file_trash` lists everything once, asks, and sends it to the Trash: freedesktop Trash, macOS Trash or Recycle Bin, with `~/.argus/trash` as the fallback.
+  - `file_undo` puts any batch back.
+  - `file_delete` now goes to the Trash too. Reports come from what actually happened, with exact counts and the undo id.
+- **Rules and a skill**: a new RULES line and the bundled `tidy-folder` skill. Inventory first, one rule for every file, duplicates by hash only, plan then ask and end the turn, moves through `file_move`, removal only through `file_trash`, and counts checked before and after.
+- **No new round after "Done"** (`app.go`, `cont.go`): the "it gave up, go search" retry only fires for a question that changed nothing. "Want me to look at…" no longer counts as giving up, only "look it up".
+- **Linux sign-in without a keychain** (`internal/connect/store.go`, `biolock_app.go`): with no Secret Service running, the account session and sync keys fall back to `~/.argus/desktop/account-keys.json` (0600), like model keys already do. They move back into the keychain once it works.
+- **Sign in with a code** (`internal/cloud`, `account.go`, `account.js`): the desktop app now offers the service's device-code sign-in. Approve the code on any phone or browser where you're signed in.
+- **The orb on Linux** (`app.js`): WebKitGTK could show the orb canvas as a dark square of about 130 px over setup and the Home greeting. On Linux the orb is drawn as SVG instead.
+- **"This may take a while… Notify me"** (`perms.js`): an unanswered ask now goes away when the work ends, and no longer blocks sending.
+- Tests: `internal/tools/organize_test.go` (deletes ask, inventory verdicts, duplicates by hash, no-clobber moves, Trash and undo), `internal/connect/kcfile_test.go`, `internal/cloud/device_test.go`, `ci/fixes0261.test.js` (8 checks).
+
+## v0.26.0 (Designs: every design easy to find, each with its own chat)
+Request (Finn, 2026-11-30): "Sometimes the thing I asked to be made is not opened in design view… it just doesn't show up as an option and some older design is shown. Can we have every design easily selectable and each design as its own chat and context. Just make it easier to find the designs and automatically open the correct file Argus is working on."
+
+Why it broke: Design only previewed the chat's current folder, which defaults to the whole home folder. A page Argus wrote anywhere else (`~/.argus/designs`, the Desktop, another folder) was dropped by `designTouch`, so nothing opened and the old target stayed on screen. The Preview picker walked at most 5,000 files and skipped hidden folders, so in the home folder the new page often wasn't listed. Pages written by a shell command (`cat > page.html`) were never noticed.
+
+- **Designs library** (`design_library.go`, `~/.argus/desktop/design/library.json`): one entry per design (folder + page, or a dev server), named from its `<title>`, with the request that started it. Pages are filed wherever they are written: a folder under Designs is one design, a project folder can hold several, a loose page is its own. Scratch designs and recent folders with versions are listed on first run, keeping their versions.
+- **Each design is its own chat** (`design-<id>`), with its own versions (state keyed per design, not per folder) and a CURRENT DESIGN line in the prompt naming its folder and page, so changes land in that file. A design made from another chat starts with that request and reply in its chat. Design chats stay out of the sidebar and Archived; they open with their design, and never move you out of your project.
+- **Opens the right file by itself**: after a turn, the `design` event names the design that turn wrote. In Design it switches to it; in the chat the card says which design and opens it (Ask / Always / Never still apply). Files written with `file_write`, `file_edit`, a shell command, or opened with `open_url` all count.
+- **Designs panel** (`designs.js`, `designs.css`): beside the canvas, every design newest first with a live thumbnail, format, folder, last change and a dot while Argus works on it. Search (Ctrl/Cmd+Shift+D), rename (double-click), remove from the list (files stay on disk). The rail's Designs button folds it. With no design open, the canvas is a gallery with New design, "Preview a page in this folder" and Local server.
+- Leaving Design goes back to the chat you came from. The Preview picker names the design and lists its pages, including the one on screen even past the walk limit; a loose page in the home folder never walks the home folder.
+- New design (the format menu) makes a library entry and opens its chat.
+- Tests: `design_library_test.go` (filing, seeding, design chat stays on its design, multi-page site, shell writes, page pick); `ci/designs.test.js` (21 jsdom checks: list, search, gallery, open with its chat, event opens the right design, back to the previous chat, rename, design chat from elsewhere).
+
 ## v0.25.3 (Argus tests its work before it says it's done)
 
 Finn, 2026-11-30: asked for "a script I can run like free -p (prompt) from anywhere", Argus wrote `~/.local/bin/free`, fixed two typos, made it executable and said it was in place without ever running it. It also said it wouldn't work without a key, though the API answers without one. It worked only after it ran the command and fixed each error.
