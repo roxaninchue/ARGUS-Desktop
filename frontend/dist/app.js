@@ -1176,6 +1176,8 @@ on("stopped", d => {
   window.__lastReply = current && current.el; current = null; setBusy(false); refreshSide();
 });
 on("design", d => {
+  // 0.26: the event names the design the turn worked on; designs.js opens that design and its chat.
+  if (window.DESIGNS && window.DESIGNS.onEvent(d)) return;
   if (view === "design") { drawDesign(); return; }
   const mode = S.prefs.design_mode || "ask";
   // A 3D mockup is made to be picked and edited, so it opens Design unless the user chose Never.
@@ -1231,7 +1233,12 @@ on("orb", v => setOrb(v));
 // scrolled away (IntersectionObserver) or the window is hidden.
 let orbColors = null;
 new MutationObserver(() => { orbColors = null; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
+// 0.26.1 (Finn, 2026-11-30): on Linux the WebKitGTK webview can composite a 2D canvas as an
+// unscaled dark square (the orb showed as a ~130 px black block over setup and the Home
+// greeting). There the orb is drawn as SVG instead: same dots, same motion, no canvas.
+const orbAsSVG = /Linux/.test(navigator.userAgent) && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android|jsdom/.test(navigator.userAgent);
 function particleOrb(cv, size) {
+  if (orbAsSVG && cv && cv.tagName === "CANVAS") { orbToSVG(cv, size); return; }
   const ctx = cv.getContext("2d"), dpr = cv.width / size, N = size > 60 ? 260 : 60;
   if (!ctx) return;
   const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
@@ -1282,6 +1289,60 @@ function particleOrb(cv, size) {
   window.addEventListener("argusmotion", onMotion);
   draw(t0);
   kick();
+}
+
+// Swap a not-yet-drawn orb canvas for an SVG once it is on the page, and animate that.
+function orbToSVG(cv, size) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", cv.getAttribute("class") || "");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.cssText = cv.style.cssText;
+  if (!cv.style.width) { svg.setAttribute("width", size); svg.setAttribute("height", size); }
+  svg.style.overflow = "visible";
+  let tries = 0;
+  const swap = () => {
+    if (cv.isConnected) { cv.replaceWith(svg); particleOrbSVG(svg, size); return; }
+    if (++tries < 240) requestAnimationFrame(swap);
+  };
+  swap();
+}
+function particleOrbSVG(svg, size) {
+  const NS = "http://www.w3.org/2000/svg", N = size > 60 ? 260 : 60;
+  const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
+  const dots = pts.map(() => { const r = document.createElementNS(NS, "rect"); svg.append(r); return r; });
+  const t0 = performance.now();
+  let raf = 0, last = 0, dead = false;
+  const draw = now => {
+    if (!orbColors) { const css = getComputedStyle(document.documentElement); orbColors = { acc: css.getPropertyValue("--accent").trim() || "#E6E6EA", ink: css.getPropertyValue("--ink").trim() || "#111110" }; }
+    const { acc, ink } = orbColors;
+    const still = window.ArgusMotion && !window.ArgusMotion.enabled, el = still ? 0 : now - t0;
+    const a = el / 4000, R = size * .38, c = size / 2, breathe = 1 + Math.sin(el / 900) * .03;
+    const ca = Math.cos(a), sa = Math.sin(a), c4 = Math.cos(.4), s4 = Math.sin(.4);
+    for (let i = 0; i < N; i++) {
+      const [x, y, z] = pts[i];
+      const xr = x * ca - z * sa, zr = x * sa + z * ca;
+      const yr = y * c4 - zr * s4, zz = y * s4 + zr * c4;
+      const d = (zz + 1) / 2, s = Math.max(.5, (size > 60 ? 2.6 : 1.6) * (.45 + d * .75));
+      const r = dots[i];
+      r.setAttribute("x", (c + xr * R * breathe - s / 2).toFixed(2)); r.setAttribute("y", (c + yr * R * breathe - s / 2).toFixed(2));
+      r.setAttribute("width", s.toFixed(2)); r.setAttribute("height", s.toFixed(2));
+      r.setAttribute("fill", i % 7 === 0 ? ink : acc); r.setAttribute("opacity", (.18 + d * .82).toFixed(3));
+    }
+    return still;
+  };
+  const frame = now => {
+    raf = 0;
+    if (dead) return;
+    if (!svg.isConnected && now - t0 > 1000) { dead = true; return; }
+    if (now - last >= 33) { last = now; if (draw(now)) return; }
+    if (!document.hidden) raf = requestAnimationFrame(frame);
+  };
+  document.addEventListener("visibilitychange", () => { if (!raf && !dead && !document.hidden) raf = requestAnimationFrame(frame); });
+  window.addEventListener("argusmotion", () => { last = 0; if (!raf && !dead) raf = requestAnimationFrame(frame); });
+  draw(t0);
+  raf = requestAnimationFrame(frame);
 }
 
 // Windows runs frameless: our own minimise / maximise / close in the top bar.

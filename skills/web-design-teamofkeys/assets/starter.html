@@ -89,6 +89,7 @@
   addEventListener('scroll', () => root.classList.toggle('is-scrolled', scrollY > 20), { passive: true });
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .2 });
   document.querySelectorAll('.reveal, .fade').forEach(el => io.observe(el));
+  setTimeout(() => document.querySelectorAll('.reveal:not(.in), .fade:not(.in)').forEach(el => el.classList.add('in')), 1500); // never leave content hidden
   // nav colour follows the section under it
   const navIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) root.dataset.nav = e.target.classList.contains('section--paper') ? 'light' : ''; }), { rootMargin: '0px 0px -95% 0px' });
   document.querySelectorAll('section').forEach(s => navIO.observe(s));

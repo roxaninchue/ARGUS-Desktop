@@ -362,3 +362,88 @@ func (s *Store) SetMCPToken(id, v string) error {
 	}
 	return s.sec.Set(mcpKey(id), v)
 }
+
+// KeychainOrFile is the OS keychain, falling back to a 0600 file at path when the keychain
+// can't be used: a Linux desktop with no Secret Service running (no GNOME Keyring or
+// KWallet), where sign-in could never stick. 0.26.1 (Finn, 2026-11-30). Only for the Argus
+// account (its session and sync keys), the same trade-off the model keys already make
+// (keystore's keys.json). A value moves back into the keychain once it works again.
+func KeychainOrFile(path string) Secrets { return &kcFile{path: path} }
+
+type kcFile struct {
+	mu   sync.Mutex
+	path string
+}
+
+func (k *kcFile) read() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(k.path); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func (k *kcFile) write(m map[string]string) error {
+	if len(m) == 0 {
+		if err := os.Remove(k.path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(k.path), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(m, "", "  ")
+	tmp := k.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, k.path)
+}
+
+func (k *kcFile) Get(key string) (string, error) {
+	if v, err := keyring.Get(service, key); err == nil && v != "" {
+		return v, nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if v := k.read()[key]; v != "" {
+		return v, nil
+	}
+	return "", keyring.ErrNotFound
+}
+
+func (k *kcFile) Set(key, value string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	m := k.read()
+	if err := keyring.Set(service, key, value); err == nil {
+		if _, ok := m[key]; ok {
+			delete(m, key)
+			_ = k.write(m)
+		}
+		return nil
+	}
+	m[key] = value
+	if err := k.write(m); err != nil {
+		return errors.New("couldn't save the sign-in: no system keychain and " + err.Error())
+	}
+	return nil
+}
+
+func (k *kcFile) Delete(key string) error {
+	err := keyring.Delete(service, key)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	m := k.read()
+	if _, ok := m[key]; ok {
+		delete(m, key)
+		return k.write(m)
+	}
+	if err != nil && err != keyring.ErrNotFound {
+		if _, gerr := keyring.Get(service, key); gerr == nil {
+			return err // still in a working keychain: a real failure
+		}
+	}
+	return nil
+}

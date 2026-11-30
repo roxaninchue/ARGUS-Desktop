@@ -36,7 +36,8 @@ func saveBioPrefs(p biolock.Prefs) {
 
 // newSessionStore is the keychain with the session behind the lock.
 func newSessionStore() (*biolock.Guard, biolock.Vault) {
-	inner := connect.Keychain()
+	// 0.26.1: with no Secret Service on Linux, the sign-in falls back to a 0600 file instead of never sticking.
+	inner := connect.KeychainOrFile(filepath.Join(config.Dir(), "desktop", "account-keys.json"))
 	// Tripwire: if a Windows Hello / Touch ID call ever crashes Argus, the next start turns the lock off.
 	v := biolock.Tripwire(biolock.New(inner), filepath.Join(filepath.Dir(biolockFile()), "biolock.calling"))
 	return biolock.NewGuard(inner, v, sessionKey, loadBioPrefs(), saveBioPrefs), v

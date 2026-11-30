@@ -2,7 +2,7 @@
 name: landing-page-builder
 description: Build a single-file landing page (one index.html with inline CSS/JS) that is responsive, accessible and fast - for a product, event, portfolio, waitlist or offer. Use whenever the user wants "a page", "a site", "a landing page" or "a one-pager" and no framework is required.
 tags: [web, html, css, landing-page, accessibility, performance]
-version: 1
+version: 2
 ---
 
 # Landing page builder
@@ -19,6 +19,9 @@ Answer these from the request and memory; ask the user only what you can't infer
 - **Brand**: existing colours/fonts/logo? If none and the page is Argus's, load `web-design-argus-classic`; if the user named a style (e.g. Team of Keys), load that skill.
 - **Content** they already have: product name, one-line promise, 3 benefits, proof (numbers, logos, quotes), price, FAQ, contact.
 Never invent testimonials, client logos, prices or statistics. Use clearly marked placeholders (`[Quote from a customer]`) and list them in your reply.
+**Use only the facts you were given.** Don't add claims, promises or policies someone would have to stand behind: who made or sells it ("baked by our pupils"), where the money goes ("100% of proceeds"), how to pay ("cash is easiest", "card accepted"), what to get in touch about ("orders, donations, volunteering"), opening hours, guarantees. If the page needs one, write it as a visible placeholder to confirm (`[100% to the library? Confirm]`) and list it in your reply. Plain connecting words ("Come along", "See you there") are fine.
+**Keep the user's facts in the user's form.** Times, dates, prices and names as people write them on a flyer: "9am to 1pm", "Sat 12 Dec", "K45". Never spell them out ("9:00 in the morning").
+**Save where the user can find it.** Use the folder the user named; otherwise the designs folder from your instructions. Say the full path in your reply.
 
 ## 2. Page structure (pick, don't pad)
 
@@ -40,7 +43,8 @@ Never invent testimonials, client logos, prices or statistics. Use clearly marke
 - Mobile first; breakpoints only where the layout breaks (usually 48rem and 64rem).
 - Images: modern formats, explicit `width`/`height`, `loading="lazy"` and `decoding="async"` below the fold, `alt` that says what matters (empty `alt=""` for decoration). Hero image eager, with `fetchpriority="high"`.
 - Fonts: at most 2 families, `display=swap`, preconnect; or a system stack (`system-ui`) when speed matters most.
-- JS: optional, < 3 KB, `defer` or at the end; the page must work without it. Use IntersectionObserver for reveals; no scroll listeners doing layout.
+- JS: optional, < 3 KB, `defer` or at the end; the page must work without it. Use IntersectionObserver for reveals; no scroll listeners doing layout. Hide reveal content only behind a `.js` class, and keep the starter's fallback that shows everything after 1.5 s: content that waits on an observer stays invisible in previews, thumbnails, print and some in-app browsers.
+- One attribute of each name per tag: two `class="…"` on one element means the browser drops the second (and its animation never runs). Merge them.
 - Forms: real `<label>`s, `type="email"`, `autocomplete`, `required`, a visible success/error message with `role="status"`. With no backend, use a `mailto:` link or a Formspree/Netlify-forms action and say so.
 - Meta: `<title>` ≤ 60 chars, description ≤ 155, `lang`, viewport, Open Graph title/description/image, favicon (inline SVG is fine).
 - Colour contrast ≥ 4.5:1 for text, ≥ 3:1 for large text and UI; visible `:focus-visible`; tap targets ≥ 44px.
@@ -54,7 +58,8 @@ Cut every sentence that would fit any company.
 
 ## 5. Check before you say it's done
 
-- [ ] Open it (open_url or the Design tab) and look at it at ~375px and ~1280px; screenshot if you can.
+- [ ] Open it in Design with `open_view` (view=design, path=the page) and read the result: say it's on screen only when the result says the preview drew the page. Look at it at ~375px and ~1280px; screenshot if you can.
+- [ ] Every fact on the page is one the user gave, or a visible `[… confirm]` placeholder you list in your reply.
 - [ ] No horizontal scroll at 320px; no text overflowing buttons; images don't stretch.
 - [ ] Tab through the page: focus visible, order logical, skip link works.
 - [ ] All links and anchors work; CTA goes somewhere real or is flagged as a placeholder.

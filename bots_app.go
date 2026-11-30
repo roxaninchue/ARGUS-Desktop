@@ -548,6 +548,7 @@ func (a *App) BotDeleteKeep(id string, keepComputer bool) BotResult {
 		cancel()
 		delete(botRuns, id)
 	}
+	a.botJobs().StopOwned("bot:" + id) // 0.25.2: its servers go with it
 	st := loadBotsStore()
 	keep := make([]Bot, 0, len(st.Bots))
 	removed := false

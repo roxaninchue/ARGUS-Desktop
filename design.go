@@ -27,6 +27,9 @@ import (
 //go:embed picker.js
 var pickerJS []byte
 
+//go:embed reveal.js
+var revealJS []byte
+
 // Design state for the current project folder: what to preview and the saved versions.
 type DesignTarget struct {
 	Kind string `json:"kind"` // "file" or "url"
@@ -84,38 +87,54 @@ type preview struct {
 	mu     sync.Mutex
 	port   int
 	folder string
+	key    string // where the state lives (designDir); "" = the folder (pre-0.26 previews)
+	design string // the library design on screen (design_library.go); "" = a plain folder preview
 	state  DesignState
 
 	live    map[chan string]bool // hot-reload listeners (/__argus/live)
 	lan     net.Listener         // the phone preview server, when on
 	lanPort int
-	token   string                     // the phone preview's secret
-	dirPath func(handle string) string // a Directions branch's folder (studio_app.go)
-	onNote  func(c Comment)            // a new comment arrived
+	token   string                                         // the phone preview's secret
+	dirPath func(handle string) string                     // a Directions branch's folder (studio_app.go)
+	onNote  func(c Comment)                                // a new comment arrived
+	libDir  func(id string) (folder, page string, ok bool) // a library design's files, for its thumbnail
 }
 
 var designExt = regexp.MustCompile(`(?i)\.(html?|css|scss|svg|jsx|tsx|vue|svelte)$`)
 var localURL = regexp.MustCompile(`https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})[^\s"'\]]*`)
 
-func designDir(folder string) string {
-	h := sha1.Sum([]byte(folder))
+// designDir is where one design's state lives. key is a folder (a plain folder preview,
+// and every design made before 0.26) or "design:<id>" for a library design.
+func designDir(key string) string {
+	h := sha1.Sum([]byte(key))
 	d := filepath.Join(config.Dir(), "desktop", "design", hex.EncodeToString(h[:6]))
 	_ = os.MkdirAll(d, 0o700)
 	return d
 }
 
-func (p *preview) load(folder string) {
+// load previews a folder on its own (no library design).
+func (p *preview) load(folder string) { p.loadKey(folder, folder, "") }
+
+// loadKey previews folder with the state saved under key, for library design id ("" = none).
+func (p *preview) loadKey(folder, key, id string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.folder = folder
+	p.folder, p.key, p.design = folder, key, id
 	p.state = DesignState{}
-	b, _ := os.ReadFile(filepath.Join(designDir(folder), "state.json"))
+	b, _ := os.ReadFile(filepath.Join(designDir(p.stateKey()), "state.json"))
 	_ = json.Unmarshal(b, &p.state)
+}
+
+func (p *preview) stateKey() string {
+	if p.key != "" {
+		return p.key
+	}
+	return p.folder
 }
 
 func (p *preview) saveLocked() {
 	b, _ := json.Marshal(p.state)
-	_ = os.WriteFile(filepath.Join(designDir(p.folder), "state.json"), b, 0o600)
+	_ = os.WriteFile(filepath.Join(designDir(p.stateKey()), "state.json"), b, 0o600)
 }
 
 // start runs the preview server on a free local port.
@@ -148,6 +167,15 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/__argus/picker.js" {
 		w.Header().Set("Content-Type", "text/javascript")
 		w.Write(pickerJS)
+		return
+	}
+	if r.URL.Path == "/__argus/reveal.js" {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write(revealJS)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/__design/") {
+		p.serveThumb(w, r)
 		return
 	}
 	if p.special(w, r) {
@@ -224,8 +252,58 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+// serveThumb serves any library design's live files at /__design/<id>/<path>, read-only and
+// without the picker, so the Designs list can show every design as a small live page.
+func (p *preview) serveThumb(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/__design/")
+	id, sub, _ := strings.Cut(rest, "/")
+	if p.libDir == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	folder, page, ok := p.libDir(id)
+	if !ok {
+		http.Error(w, "that design is gone", 404)
+		return
+	}
+	rel := strings.TrimPrefix(filepath.Clean("/"+sub), "/")
+	if rel == "" || rel == "." {
+		rel = page
+	}
+	full := filepath.Join(folder, filepath.FromSlash(rel))
+	if full != folder && !strings.HasPrefix(full, folder+string(filepath.Separator)) {
+		http.Error(w, "outside the design", 403)
+		return
+	}
+	if st, err := os.Stat(full); err == nil && st.IsDir() {
+		full = filepath.Join(full, "index.html")
+	}
+	b, err := os.ReadFile(full)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	ct := mime.TypeByExtension(filepath.Ext(full))
+	if ct == "" {
+		ct = http.DetectContentType(b)
+	}
+	w.Header().Set("Content-Type", ct)
+	if strings.HasPrefix(ct, "text/html") {
+		b = injectTag(b, revealTag) // content hidden until scrolled into view still shows in the thumbnail
+	}
+	w.Write(b)
+}
+
+const revealTag = `<script src="/__argus/reveal.js"></script>`
+
+// inject adds Argus's preview scripts to a page: the reveal safety net (reveal.js) and the
+// picker.
 func inject(html []byte) []byte {
-	tag := []byte(`<script src="/__argus/picker.js"></script>`)
+	return injectTag(html, revealTag+`<script src="/__argus/picker.js"></script>`)
+}
+
+func injectTag(html []byte, t string) []byte {
+	tag := []byte(t)
 	if i := bytes.LastIndex(bytes.ToLower(html), []byte("</body>")); i >= 0 {
 		return append(append(append([]byte{}, html[:i]...), tag...), html[i:]...)
 	}
@@ -384,28 +462,53 @@ type DesignView struct {
 	Base     string         `json:"base"`
 	Target   DesignTarget   `json:"target"`
 	Versions []Version      `json:"versions"`           // without file bodies
-	Files    []string       `json:"files"`              // previewable files in the project
-	Tracked  []string       `json:"tracked"`            // files this project's chats changed (the Current tab)
+	Files    []string       `json:"files"`              // previewable files in the design's folder
+	Tracked  []string       `json:"tracked"`            // files this design's chats changed (the Current tab)
 	Head     int            `json:"head"`               // the version the live files are
 	Artboard *studio.Format `json:"artboard,omitempty"` // the previewed file's fixed frame (v0.9)
 	Scratch  bool           `json:"scratch,omitempty"`  // the folder is a scratch design
 	Mode     string         `json:"mode"`               // the studio mode (design_studio.go)
+	Current  *DesignItem    `json:"current,omitempty"`  // the library design on screen (0.26, design_library.go)
+	Folder   string         `json:"folder,omitempty"`   // the folder being previewed
 }
 
 func (a *App) Design() DesignView {
 	a.pv.mu.Lock()
 	st := a.pv.state
+	folder, id := a.pv.folder, a.pv.design
 	a.pv.mu.Unlock()
-	v := DesignView{Base: a.pv.base(), Target: st.Target, Tracked: st.Tracked, Head: st.Head, Mode: normStudioMode(st.Mode)}
+	v := DesignView{Base: a.pv.base(), Target: st.Target, Tracked: st.Tracked, Head: st.Head, Mode: normStudioMode(st.Mode), Folder: folder}
 	for _, x := range st.Versions {
 		x.Files = nil
 		v.Versions = append(v.Versions, x)
 	}
-	for _, f := range walkFiles(a.prefs.Folder, 5000) {
-		l := strings.ToLower(f.rel)
-		if strings.HasSuffix(l, ".html") || strings.HasSuffix(l, ".htm") || strings.HasSuffix(l, ".svg") {
-			v.Files = append(v.Files, f.rel)
+	var e DesignEntry
+	var inLib bool
+	if id != "" {
+		e, inLib = libGet(id)
+	}
+	if inLib && folder == homeDir() {
+		// A loose file in the home folder: list the design's own pages, not the whole home folder.
+		for _, f := range append(append([]string(nil), e.Files...), st.Tracked...) {
+			if isPage(f) && !containsStr(v.Files, f) {
+				v.Files = append(v.Files, f)
+			}
 		}
+	} else {
+		for _, f := range walkFiles(folder, 5000) {
+			if isPage(f.rel) {
+				v.Files = append(v.Files, f.rel)
+			}
+		}
+		// The page on screen and the ones this design changed always count, even past the walk's limit.
+		for _, f := range st.Tracked {
+			if isPage(f) && !containsStr(v.Files, f) {
+				v.Files = append(v.Files, f)
+			}
+		}
+	}
+	if st.Target.Kind == "file" && st.Target.Path != "" && !containsStr(v.Files, st.Target.Path) {
+		v.Files = append([]string{st.Target.Path}, v.Files...)
 	}
 	// Never leave the picker blank: with no target yet, preview index.html (or the first page).
 	if v.Target.Kind == "" && len(v.Files) > 0 {
@@ -427,10 +530,19 @@ func (a *App) Design() DesignView {
 	if f, ok := a.artboard(); ok {
 		v.Artboard = &f
 	}
-	if rel, err := filepath.Rel(designsDir(), a.prefs.Folder); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
+	if _, ok := designRootOf(folder); ok {
 		v.Scratch = true
 	}
+	if inLib {
+		it := a.designItem(e)
+		v.Current = &it
+	}
 	return v
+}
+
+func isPage(rel string) bool {
+	l := strings.ToLower(rel)
+	return strings.HasSuffix(l, ".html") || strings.HasSuffix(l, ".htm") || strings.HasSuffix(l, ".svg")
 }
 
 // SetDesignTarget picks what to preview: a project file or a local URL.
@@ -445,7 +557,11 @@ func (a *App) SetDesignTarget(kind, value string) DesignView {
 		a.pv.state.Target = DesignTarget{Kind: "file", Path: value}
 	}
 	a.pv.saveLocked()
+	id, t := a.pv.design, a.pv.state.Target
 	a.pv.mu.Unlock()
+	if id != "" {
+		libUpdate(id, func(e *DesignEntry) { e.setTarget(t) })
+	}
 	return a.Design()
 }
 
@@ -468,6 +584,10 @@ func (a *App) RestoreVersion(n int) string {
 			a.pv.state.Target = v.Target
 			a.pv.state.Head = n
 			a.pv.saveLocked()
+			if id := a.pv.design; id != "" {
+				t := v.Target
+				go libUpdate(id, func(e *DesignEntry) { e.setTarget(t) })
+			}
 			go a.pv.broadcast("reload")
 			return "ok"
 		}

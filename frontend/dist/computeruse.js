@@ -395,6 +395,14 @@ const ComputerUse = (() => {
     `;
   }
 
+  // 0.25.2: whose turn it is on this computer: the bot that owns it ("Hand back to Vega"), else Argus.
+  function cuWho() {
+    if (cuData.bot_name) return cuData.bot_name;
+    const ins = cuInstances.find(x => x.id === cuData.instance_id);
+    if (ins && ins.owner) return ins.owner_name || "the bot";
+    return (window.BrandName && BrandName.NAME) || "Argus";
+  }
+
   function buildSurfaceHTML(isFloat) {
     const active = !!cuData.active;
     const taken = !!cuData.taken_over;
@@ -424,7 +432,7 @@ const ComputerUse = (() => {
         ${cuData.img_b64
           ? `<img class="cu-img" src="data:image/jpeg;base64,${cuData.img_b64}" alt="${esc(cuData.instance_name)} desktop" draggable="false">`
           : `<div class="cu-empty sub">${esc(cuData.detail || "Starting isolated virtual desktop…")}</div>`}
-        ${locked ? `<div class="cu-lock" title="Watch-only while Argus is working — click Take over to interact">${ic("lock", "i xs")}<span>Watch-only · Click Take over</span></div>` : ""}
+        ${locked ? `<div class="cu-lock" title="Watch-only while ${esc(cuWho())} is working — click Take over to interact">${ic("lock", "i xs")}<span>Watch-only · Click Take over</span></div>` : ""}
         <span class="cu-cursor" style="left:${(cuData.x / 12.8).toFixed(2)}%;top:${(cuData.y / 7.2).toFixed(2)}%;display:${(cuData.x > 0 || cuData.y > 0) && active && !taken ? "block" : "none"}"></span>
       </div>
 
@@ -433,7 +441,7 @@ const ComputerUse = (() => {
         <div class="cu-acts">
           <button type="button" class="btn sm ${taken ? "accent" : "line"} cu-take">
             ${ic(taken ? "play" : "hand", "i xs")}
-            <span>${taken ? "Hand back to Argus" : "Take over"}</span>
+            <span>${taken ? "Hand back to " + esc(cuWho()) : "Take over"}</span>
           </button>
           <button type="button" class="btn sm ${active ? "danger" : "ghost"} cu-stop">
             ${ic("square-stop", "i xs")}

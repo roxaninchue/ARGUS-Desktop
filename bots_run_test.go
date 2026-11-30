@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,11 +106,15 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 			return &llm.Result{Text: "Writing it.", ToolCalls: []llm.ToolCall{
 				call("c1", "file_write", `{"path":"draft.md","content":"# Hello\n"}`),
 				call("c2", "run_shell", `{"command":"rm -rf /"}`),
+				call("c3", "file_read", `{"path":"draft.md"}`), // 0.25.3: checks what it wrote
 			}}, nil
 		}
 		last := msgs[len(msgs)-1]
-		if last.Role != "tool" || !strings.HasPrefix(last.Content, "Refused") {
-			t.Errorf("run_shell should be refused, got %q", last.Content)
+		if prev := msgs[len(msgs)-2]; prev.Role != "tool" || !strings.HasPrefix(prev.Content, "Refused") {
+			t.Errorf("run_shell should be refused, got %q", prev.Content)
+		}
+		if last.Role != "tool" || !strings.Contains(last.Content, "# Hello") {
+			t.Errorf("file_read should read it back, got %q", last.Content)
 		}
 		o.OnText("Saved draft.md in my workspace.")
 		return &llm.Result{Text: "Saved draft.md in my workspace.", Route: "Test"}, nil
@@ -124,7 +129,7 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	if last.Content != "Saved draft.md in my workspace." {
 		t.Fatalf("reply = %q", last.Content)
 	}
-	if len(last.Steps) != 3 || last.Steps[0].Name != "_words" || last.Steps[1].Name != "file_write" || last.Steps[1].Bad || !last.Steps[2].Bad {
+	if len(last.Steps) != 4 || last.Steps[0].Name != "_words" || last.Steps[1].Name != "file_write" || last.Steps[1].Bad || !last.Steps[2].Bad || last.Steps[3].Name != "file_read" {
 		t.Fatalf("steps = %+v", last.Steps)
 	}
 	b, err := os.ReadFile(filepath.Join(botDir("wren"), "workspace", "draft.md"))
@@ -133,6 +138,46 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(sawTools, ","), "run_shell") {
 		t.Fatalf("run_shell was offered: %v", sawTools)
+	}
+}
+
+// 0.25.3: a bot that changed something and reports done without checking it is sent back to check.
+func TestBotChecksBeforeDone(t *testing.T) {
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	a := &App{cfg: &config.Config{}}
+	if r := a.BotSave(BotSaveReq{Name: "Wren", Label: "Writer", Kits: []string{"files"}, Place: "computer", Color: "#EC4899"}); !r.OK {
+		t.Fatalf("save: %+v", r)
+	}
+	var mu sync.Mutex
+	var nudge string
+	n := 0
+	old := completeTurn
+	completeTurn = func(_ context.Context, _ *config.Config, msgs []llm.Message, _ []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		switch n {
+		case 1:
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("c1", "file_write", `{"path":"draft.md","content":"# Hello\n"}`)}}, nil
+		case 2:
+			return &llm.Result{Text: "Saved draft.md."}, nil
+		case 3:
+			nudge = msgs[len(msgs)-1].Content
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("c2", "file_read", `{"path":"draft.md"}`)}}, nil
+		}
+		return &llm.Result{Text: "Saved draft.md and read it back: it starts with # Hello."}, nil
+	}
+	t.Cleanup(func() { completeTurn = old })
+	if st := a.BotSend("wren", "Draft a hello note"); st != "ok" {
+		t.Fatalf("send = %q", st)
+	}
+	det := waitBotIdle(t, "wren", 2)
+	last := det.Messages[len(det.Messages)-1]
+	if n != 4 || !strings.Contains(nudge, "haven't checked the result") {
+		t.Fatalf("calls %d nudge %q", n, nudge)
+	}
+	if strings.Contains(last.Content, "Not tested") || !strings.Contains(last.Content, "read it back") {
+		t.Fatalf("reply = %q", last.Content)
 	}
 }
 
@@ -386,4 +431,95 @@ func TestBotAsksTeammate(t *testing.T) {
 	if at.Messages[0].From != "bot:nova" || at.Messages[0].FromName != "Nova" {
 		t.Fatalf("atlas thread: %+v", at.Messages[0])
 	}
+}
+
+// 0.25.2: a bot's server runs as a job in its own computer and says where it serves; a foreground
+// command that never ends gives up at its timeout instead of holding the run; Stop ends a stuck
+// command and the servers the bot left running.
+func TestBotSandboxServerAndStop(t *testing.T) {
+	if !botSandboxSupported() || os.Getenv("BOT_SANDBOX_TEST") == "" {
+		t.Skip("set BOT_SANDBOX_TEST=1 on Linux with bwrap and network")
+	}
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	a := &App{cfg: &config.Config{}}
+	a.BotSave(BotSaveReq{Name: "Vega", Label: "Engineering", Kits: []string{"terminal", "files"}, Color: "#06B6D4"})
+	var mu sync.Mutex
+	n := 0
+	var results []string
+	old := completeTurn
+	completeTurn = func(_ context.Context, _ *config.Config, msgs []llm.Message, _ []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		if n > 1 {
+			results = append(results, msgs[len(msgs)-1].Content)
+		}
+		switch n {
+		case 1:
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("a", "run_shell", `{"command":"mkdir -p /root/www && echo hello > /root/www/index.html && (command -v httpd >/dev/null || apk add -q busybox-extras >/dev/null) && echo serving on localhost:18431 && httpd -f -p 18431 -h /root/www","background":true}`)}}, nil
+		case 2:
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("b", "run_shell", `{"command":"sleep 600","timeout_s":5}`)}}, nil
+		case 3:
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("c", "run_shell", `{"command":"sleep 600","timeout_s":600}`)}}, nil
+		}
+		return &llm.Result{Text: "done"}, nil
+	}
+	t.Cleanup(func() { completeTurn = old })
+	a.BotSend("vega", "start a server")
+	wait := func(cond func() bool, d time.Duration) bool {
+		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+			if cond() {
+				return true
+			}
+		}
+		return false
+	}
+	got := func(k int) string {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(results) > k {
+			return results[k]
+		}
+		return ""
+	}
+	if !wait(func() bool { return got(0) != "" }, 4*time.Minute) {
+		t.Fatal("the server never started")
+	}
+	if !strings.Contains(got(0), "[server on http://localhost:18431") {
+		t.Fatalf("no address: %q", got(0))
+	}
+	js := a.BotJobs("vega")
+	if len(js) != 1 || !js[0].Running || js[0].URL != "http://localhost:18431" || strings.Contains(js[0].Cmd, "bwrap") {
+		t.Fatalf("jobs: %+v", js)
+	}
+	resp, err := http.Get("http://localhost:18431/")
+	if err != nil {
+		t.Fatalf("server not reachable from this computer: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(body), "hello") {
+		t.Fatalf("body %q", body)
+	}
+	t0 := time.Now()
+	if !wait(func() bool { return got(1) != "" }, 30*time.Second) {
+		t.Fatalf("a 5 s foreground timeout held the run for %s", time.Since(t0))
+	}
+	if !strings.Contains(got(1), "exit") {
+		t.Fatalf("timeout result: %q", got(1))
+	}
+	// Third call: sleep 600. Stop must end it, and the server.
+	time.Sleep(3 * time.Second)
+	t1 := time.Now()
+	a.BotStop("vega")
+	if !wait(func() bool { return !botIsRunning("vega") }, 15*time.Second) {
+		t.Fatalf("Stop didn't end the run (%s)", time.Since(t1))
+	}
+	if !wait(func() bool { _, err := http.Get("http://localhost:18431/"); return err != nil }, 10*time.Second) {
+		t.Fatal("the server outlived Stop")
+	}
+	if !wait(func() bool { js := a.BotJobs("vega"); return len(js) == 1 && !js[0].Running }, 5*time.Second) {
+		t.Fatalf("jobs after stop: %+v", a.BotJobs("vega"))
+	}
+	a.BotDelete("vega")
 }

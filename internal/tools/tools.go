@@ -42,6 +42,14 @@ type Env struct {
 	// Workspace is the selected isolated instance's root folder on this computer and its shell's folder
 	// inside it ("" root = this computer). The file tools read and write there (workspace.go).
 	Workspace func() (root, cwd string)
+	// JobWrap turns a command into one that runs it where ExecOverride runs commands (a bot's own Linux
+	// computer), so background jobs (servers) live there too. nil = jobs run in Shell. 0.25.2.
+	JobWrap func(cmd string) (string, error)
+	// JobOwner tags the background jobs this Env starts, and job_log / job_stop only see that owner's
+	// jobs ("" = all, Argus's own). A bot's jobs are "bot:<id>". 0.25.2.
+	JobOwner string
+	// OnJob is told about each background job this Env starts (id, the command as written). 0.25.2.
+	OnJob func(id int, cmd string)
 }
 
 func (e *Env) ctx() context.Context {
@@ -287,4 +295,13 @@ func Names() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// LocalPath resolves a tool's path argument the way file tools do (~, relative to the
+// shell's folder, a workspace instance's folder on this computer).
+func (e *Env) LocalPath(path string) (string, bool) {
+	if e == nil || e.Shell == nil {
+		return "", false
+	}
+	return expand(e, path), true
 }

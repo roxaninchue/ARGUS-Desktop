@@ -1098,8 +1098,9 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 	_ = os.MkdirAll(tmpDir, 0o777)
 	_ = os.MkdirAll(filepath.Join(rootfs, "root"), 0o755)
 	args := termBwrapBaseArgs(rootfs, tmpDir, hostname)
-	args = append(args, "--chdir", cwd, termDistroShell(rootfs), "-c", command)
+	args = append(args, "--die-with-parent", "--chdir", cwd, termDistroShell(rootfs), "-c", command)
 	cmd := hidecmd.Hide(exec.CommandContext(ctx, "bwrap", args...))
+	termKillTree(cmd)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -1111,6 +1112,35 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 		code = 1
 	}
 	return buf.String(), code, err
+}
+
+// termInstanceJobCmd (0.25.2) is a command line for this computer's shell that runs command inside the
+// instance, in its saved folder, for a background job: a bot's server runs in its own computer, and
+// job_log / job_stop and the Team view see it like any job. The instance shares this computer's network,
+// so a server it starts on port 8080 is at http://localhost:8080 here.
+func (a *App) termInstanceJobCmd(instanceID, command string) (string, error) {
+	inst, ok := a.termReadInstanceMeta(instanceID)
+	if !ok {
+		return "", fmt.Errorf("instance not found: %s", instanceID)
+	}
+	if inst.State == "idle" || inst.State == "frozen" {
+		_ = a.termWakeInstance(instanceID)
+	}
+	a.termTouchInstance(instanceID)
+	rf := termInstanceRootfs(instanceID)
+	tmp := termInstanceTmp(instanceID)
+	_ = os.MkdirAll(tmp, 0o777)
+	cwd := inst.SavedCwd
+	if cwd == "" {
+		cwd = "/root"
+	}
+	args := append([]string{"bwrap"}, termBwrapBaseArgs(rf, tmp, instanceID)...)
+	args = append(args, "--die-with-parent", "--chdir", cwd, termDistroShell(rf), "-c", command)
+	q := make([]string, len(args))
+	for i, x := range args {
+		q[i] = "'" + strings.ReplaceAll(x, "'", `'"'"'`) + "'"
+	}
+	return "exec " + strings.Join(q, " "), nil
 }
 
 // termExecInstanceCommand executes a non-interactive shell command inside an isolated instance,
