@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -330,6 +331,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 	if a.MaxSteps > 0 {
 		max = a.MaxSteps
 	}
+	proof, verifies := &tools.Proof{}, 0 // 0.25.3: never report untested changes as done
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
 			status = Cancelled
@@ -378,7 +380,17 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				}
 				continue
 			}
+			if a.Mode != "plan" && proof.Untested() && verifies < 2 && step < max-2 {
+				verifies++
+				m.mu.Lock()
+				a.History = append(a.History, llm.Message{Role: "user", Content: "[" + brand.NAME + "] " + proof.VerifyNote()})
+				m.mu.Unlock()
+				continue
+			}
 			status, result = Done, strings.TrimSpace(r.Text)
+			if proof.Untested() && result != "" {
+				result += tools.UntestedLine
+			}
 			if result == "" {
 				result = "(The agent finished without a written report.)"
 			}
@@ -415,6 +427,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 			func(i int, res string) {
 				s, tc := steps[i], calls[i]
 				s.Result, s.Done, s.Bad = res, true, isBad(res)
+				proof.Note(s.Name, s.Args, res)
 				m.mu.Lock()
 				if idxs[i] < len(a.Steps) {
 					a.Steps[idxs[i]] = s

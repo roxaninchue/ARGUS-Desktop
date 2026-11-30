@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"os"
 	"path/filepath"
 	"strings"
@@ -411,8 +412,8 @@ The lead agent split a bigger task and briefed you for one piece of it (the firs
 - Stay inside your brief; other specialists handle the other pieces. Approvals still apply.
 - A message starting "[Update from the main agent]" is the lead steering you; follow it.
 - Use ask_user only when you truly can't continue.
-- Finish with a short report: what you changed (files), how you verified it, and anything the lead must decide.
-`, a.Handle, where, mode)
+- Finish with a short report: what you changed (files), how you verified it (the command you ran and what it printed), and anything the lead must decide.
+`+tools.VerifyRule, a.Handle, where, mode)
 }
 
 // AgentSystem is the right add-on prompt for an agent.

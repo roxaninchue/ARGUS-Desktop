@@ -223,6 +223,12 @@ func (a *App) followerFor(e bgrun.Entry) *bgrun.Follower {
 	f.Extend = func(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
 		return a.extendRun(ctx, from, done)
 	}
+	// 0.25.3 (Finn): a run that changed things and never tested them isn't done. It goes on in a run that
+	// tests and fixes the work, the same way a step-limited run carries on.
+	f.Untested = runUntested
+	f.Verify = func(ctx context.Context, from string, done []bgrun.DoneStep, reply, note string) (string, error) {
+		return a.nextRun(ctx, from, bgrun.VerifyNote(done, reply, note))
+	}
 	f.OnExtend = func(from, to string) {
 		m := a.ensureBgRuns()
 		if m.Store == nil {
@@ -245,6 +251,24 @@ var runReqs sync.Map // run id -> bgrun.CreateReq
 // extendRun starts the run that carries on a request whose run `from` stopped at the step limit: the same
 // messages and tools, plus one [Continue] message saying what already ran. It returns the new run's id.
 func (a *App) extendRun(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
+	return a.nextRun(ctx, from, bgrun.ContinueNote(done))
+}
+
+// runUntested is why a Cloud run's work isn't proven yet ("" when it is), from what this computer ran.
+func runUntested(done []bgrun.DoneStep) string {
+	p := &tools.Proof{}
+	for _, d := range done {
+		p.Note(d.Name, d.Args, d.Result)
+	}
+	if !p.Untested() {
+		return ""
+	}
+	return p.VerifyNote()
+}
+
+// nextRun starts the run that carries on run `from`'s request: the same messages and tools plus one
+// user message (a [Continue] after the step limit, a [Check] for untested work). It returns its id.
+func (a *App) nextRun(ctx context.Context, from, add string) (string, error) {
 	v, ok := runReqs.Load(from)
 	if !ok {
 		return "", errors.New("no request kept for run " + from)
@@ -258,7 +282,7 @@ func (a *App) extendRun(ctx context.Context, from string, done []bgrun.DoneStep)
 	if err := json.Unmarshal(req.Messages, &msgs); err != nil {
 		return "", err
 	}
-	note, _ := json.Marshal(map[string]string{"role": "user", "content": bgrun.ContinueNote(done)})
+	note, _ := json.Marshal(map[string]string{"role": "user", "content": add})
 	msgs = append(msgs, note)
 	raw, err := json.Marshal(msgs)
 	if err != nil {
@@ -697,6 +721,7 @@ type bgSink struct {
 	kind     string // done | error | stopped
 	errLine  string
 	noProof  bool
+	untested bool
 	tools    int
 	lastBad  bool
 	anyTools bool
@@ -713,6 +738,9 @@ func (b *bgSink) event(ev string, d any) {
 		if m, ok := d.(map[string]any); ok {
 			if u, _ := m["unverified"].(bool); u {
 				b.noProof = true
+			}
+			if u, _ := m["untested"].(bool); u {
+				b.untested = true
 			}
 		}
 	case "error":
@@ -756,6 +784,11 @@ func (b *bgSink) final(s *session, base int, id, intent string) bgrun.Final {
 		f.DeviceRan = b.anyTools
 		f.DeviceOK = !b.lastBad
 		f.NoProof = b.noProof
+		if b.untested {
+			// the reply already ends with the line (app.go); only the "Done ✓" goes
+			f.Untested = true
+			f.Reply = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(f.Reply), strings.TrimSpace(tools.UntestedLine)))
+		}
 	case "stopped":
 		f.Kind, f.Reason, f.Try = bgrun.KindFailed, "It was stopped before it finished.", "Ask again when you're ready."
 	default:

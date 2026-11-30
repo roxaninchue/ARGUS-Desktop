@@ -27,7 +27,10 @@ type Final struct {
 	DeviceOK  bool
 	// NoProof: a local action whose reply claims work no tool backed (the reply already says so).
 	NoProof bool
-	Intent  string // the ack's (or local check's) intent, when the receipt has none
+	// Untested (0.25.3): it changed things on this computer and nothing tested them afterwards (or
+	// the last test failed), even after being sent back to test. Never "Done ✓"; the reply says so.
+	Untested bool
+	Intent   string // the ack's (or local check's) intent, when the receipt has none
 	// LocalIntent: Intent is the app's own read of an action the gateway sent no ack for; it
 	// outranks the receipt's intent (live: a "read, find, and create" run's receipt said search).
 	LocalIntent bool
@@ -64,7 +67,7 @@ func InfoIntent(intent string) bool {
 // can't) is never confirmed, even with a receipt: live smoke 2026-10-23 had a reminder run end in
 // "done" with the model asking for the date and no tool run.
 func (f Final) Confirmed() bool {
-	return f.Kind == KindDone && f.Action && !f.NoProof && f.Cut == "" && !InfoIntent(f.intent()) && f.DeviceRan && f.DeviceOK &&
+	return f.Kind == KindDone && f.Action && !f.NoProof && !f.Untested && f.Cut == "" && !InfoIntent(f.intent()) && f.DeviceRan && f.DeviceOK &&
 		!replyFails.MatchString(StripFollowups(f.Reply))
 }
 
@@ -111,6 +114,9 @@ const NoToolLine = "_" + brand.NAME + " didn't run any tool for this, so nothing
 // replyClaim is a reply saying the work happened (the app's claim check, intent.go claimCue).
 var replyClaim = regexp.MustCompile(`(?i)(^\s*(done|all set|posted|sent|saved|created|finished|completed|fixed|published|deployed|uploaded|scheduled|deleted)\b|\b(i'?ve|i have|i just|successfully)\s+(now\s+)?(run|ran|created|written|wrote|saved|edited|updated|deleted|removed|moved|renamed|installed|posted|sent|emailed|scheduled|set|added|committed|pushed|downloaded|fixed|executed|remembered|noted|stored)\b|\b(has|have) been (successfully )?(created|saved|written|updated|deleted|removed|posted|sent|scheduled|set|added|committed|pushed|installed|fixed|published|deployed|uploaded|run|executed|noted|stored)\b|\bis (now )?saved\b|\bsaved\b.*\b(memory|for later|for next time)\b|\breminder (is )?set\b)`)
 
+// UntestedLine ends a reply whose last change on this computer nothing tested.
+const UntestedLine = "_Not tested: the last change wasn't checked after it was made._"
+
 // DeviceFailedLine ends a done reply whose tool on this computer didn't work.
 const DeviceFailedLine = "_A step on this computer didn't work, so this may not be finished._"
 
@@ -131,6 +137,14 @@ func (f Final) Message() string {
 	if f.Cut != "" {
 		// 0.24.2: a reply that stopped before it finished never wears "Done ✓" or reads as the whole answer.
 		return strings.TrimSpace(strings.TrimPrefix(reply, "Done ✓")) + "\n\n" + CutLine
+	}
+	if f.Untested {
+		body, fu := SplitFollowups(strings.TrimSpace(strings.TrimPrefix(reply, "Done ✓")))
+		reply = body + "\n\n" + UntestedLine
+		if fu != "" {
+			reply += "\n\n" + fu
+		}
+		return reply
 	}
 	if !f.Action {
 		return reply

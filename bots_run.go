@@ -386,7 +386,7 @@ func (a *App) botSystemPrompt(b Bot, soul string, team []Bot) string {
 			}
 		}
 	}
-	sb.WriteString("\nWORKING STYLE\n- Do the task with your tools; never pretend you ran something you didn't.\n- Several independent reads can go in one reply.\n- If you truly can't continue without the user, use ask_user (one clear question).\n- End with a short report: what you did, the result (paths, links, numbers), anything for the user to decide.\n")
+	sb.WriteString("\nWORKING STYLE\n- Do the task with your tools; never pretend you ran something you didn't.\n" + tools.VerifyRule + "- Several independent reads can go in one reply.\n- If you truly can't continue without the user, use ask_user (one clear question).\n- End with a short report: what you did, the result (paths, links, numbers), anything for the user to decide.\n")
 	switch b.Effort {
 	case "low":
 		sb.WriteString("- Keep it brief and quick.\n")
@@ -538,6 +538,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 		tsArg = ts
 	}
 	box := &botBox{a: a, bot: b}
+	proof, verifies := &tools.Proof{}, 0 // 0.25.3: a bot never reports untested changes as done
 	var steps []BotStep
 	route := ""
 	max := botMaxSteps(b.Effort)
@@ -575,6 +576,18 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: brand.NAME + " couldn't run " + strings.Join(n.Dropped, "; ") + ". Call the tool again with its exact name and a complete JSON object."})
 				continue
 			}
+			if proof.Untested() && verifies < 2 && step < max-2 && ctx.Err() == nil {
+				verifies++
+				if words != "" {
+					steps = append(steps, BotStep{ID: fmt.Sprintf("w%d", step), Name: "_words", Plain: words, Done: true, At: time.Now().UnixMilli()})
+				}
+				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: "[" + brand.NAME + "] " + proof.VerifyNote()})
+				a.botEmit("bot_status", map[string]any{"id": b.ID, "line": "Testing it before saying it's done"})
+				continue
+			}
+			if proof.Untested() && words != "" {
+				words += tools.UntestedLine
+			}
 			return botJoinWords(steps, words), steps, route, nil
 		}
 		if words != "" {
@@ -589,6 +602,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
 			res := a.botExec(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
 			s.Result, s.Done, s.Bad = clipStr(res, 1500), true, toolFailed(res)
+			proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
 			steps = append(steps, s)
 			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: res})

@@ -256,8 +256,13 @@ func TestSpecialistLifecycle(t *testing.T) {
 	f.mu.Lock()
 	seen := f.seen["brief one"]
 	f.mu.Unlock()
-	last := seen[len(seen)-1]
-	if !strings.Contains(last[len(last)-1].Content, "also add a test") {
+	steered := false // 0.25.3: an untested-change check may follow the steer, so look through the history
+	for _, h := range seen {
+		for _, msg := range h {
+			steered = steered || strings.Contains(msg.Content, "also add a test")
+		}
+	}
+	if !steered {
 		t.Fatal("steer message not delivered")
 	}
 	// Review: the diff, then apply.

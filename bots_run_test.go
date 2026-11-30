@@ -106,11 +106,15 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 			return &llm.Result{Text: "Writing it.", ToolCalls: []llm.ToolCall{
 				call("c1", "file_write", `{"path":"draft.md","content":"# Hello\n"}`),
 				call("c2", "run_shell", `{"command":"rm -rf /"}`),
+				call("c3", "file_read", `{"path":"draft.md"}`), // 0.25.3: checks what it wrote
 			}}, nil
 		}
 		last := msgs[len(msgs)-1]
-		if last.Role != "tool" || !strings.HasPrefix(last.Content, "Refused") {
-			t.Errorf("run_shell should be refused, got %q", last.Content)
+		if prev := msgs[len(msgs)-2]; prev.Role != "tool" || !strings.HasPrefix(prev.Content, "Refused") {
+			t.Errorf("run_shell should be refused, got %q", prev.Content)
+		}
+		if last.Role != "tool" || !strings.Contains(last.Content, "# Hello") {
+			t.Errorf("file_read should read it back, got %q", last.Content)
 		}
 		o.OnText("Saved draft.md in my workspace.")
 		return &llm.Result{Text: "Saved draft.md in my workspace.", Route: "Test"}, nil
@@ -125,7 +129,7 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	if last.Content != "Saved draft.md in my workspace." {
 		t.Fatalf("reply = %q", last.Content)
 	}
-	if len(last.Steps) != 3 || last.Steps[0].Name != "_words" || last.Steps[1].Name != "file_write" || last.Steps[1].Bad || !last.Steps[2].Bad {
+	if len(last.Steps) != 4 || last.Steps[0].Name != "_words" || last.Steps[1].Name != "file_write" || last.Steps[1].Bad || !last.Steps[2].Bad || last.Steps[3].Name != "file_read" {
 		t.Fatalf("steps = %+v", last.Steps)
 	}
 	b, err := os.ReadFile(filepath.Join(botDir("wren"), "workspace", "draft.md"))
@@ -134,6 +138,46 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(sawTools, ","), "run_shell") {
 		t.Fatalf("run_shell was offered: %v", sawTools)
+	}
+}
+
+// 0.25.3: a bot that changed something and reports done without checking it is sent back to check.
+func TestBotChecksBeforeDone(t *testing.T) {
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	a := &App{cfg: &config.Config{}}
+	if r := a.BotSave(BotSaveReq{Name: "Wren", Label: "Writer", Kits: []string{"files"}, Place: "computer", Color: "#EC4899"}); !r.OK {
+		t.Fatalf("save: %+v", r)
+	}
+	var mu sync.Mutex
+	var nudge string
+	n := 0
+	old := completeTurn
+	completeTurn = func(_ context.Context, _ *config.Config, msgs []llm.Message, _ []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		switch n {
+		case 1:
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("c1", "file_write", `{"path":"draft.md","content":"# Hello\n"}`)}}, nil
+		case 2:
+			return &llm.Result{Text: "Saved draft.md."}, nil
+		case 3:
+			nudge = msgs[len(msgs)-1].Content
+			return &llm.Result{ToolCalls: []llm.ToolCall{call("c2", "file_read", `{"path":"draft.md"}`)}}, nil
+		}
+		return &llm.Result{Text: "Saved draft.md and read it back: it starts with # Hello."}, nil
+	}
+	t.Cleanup(func() { completeTurn = old })
+	if st := a.BotSend("wren", "Draft a hello note"); st != "ok" {
+		t.Fatalf("send = %q", st)
+	}
+	det := waitBotIdle(t, "wren", 2)
+	last := det.Messages[len(det.Messages)-1]
+	if n != 4 || !strings.Contains(nudge, "haven't checked the result") {
+		t.Fatalf("calls %d nudge %q", n, nudge)
+	}
+	if strings.Contains(last.Content, "Not tested") || !strings.Contains(last.Content, "read it back") {
+		t.Fatalf("reply = %q", last.Content)
 	}
 }
 
