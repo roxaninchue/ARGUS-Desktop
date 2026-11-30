@@ -241,7 +241,7 @@ func init() {
 			return strings.Join(hits, "\n")
 		})
 
-	register("file_delete", "Remove a file or folder: always asks the user first, then sends it to the Trash (restorable, and file_undo puts it back).",
+	register("file_delete", "Remove ONE file or folder: asks the user first, then sends it to the Trash (restorable, and file_undo puts it back). For two or more files, use file_trash once with the whole list, so the user is asked once.",
 		[]prop{p("path", "string", "Path")}, []string{"path"}, func(e *Env, a args) string {
 			path := expand(e, a.s("path"))
 			if _, err := os.Stat(path); err != nil {
@@ -251,9 +251,15 @@ func init() {
 			if path == h || path == "/" || filepath.Dir(path) == path {
 				return "Refused: that would delete a whole drive or home folder."
 			}
-			if !e.Confirm("Delete?", e.Shown(path)) {
+			// 0.26.3 (Finn): four junk files became four cards. A second removal in a row is sent
+			// back to be batched, so whatever is left goes in one file_trash ask.
+			if recentlyAskedTrash(e) {
+				return "Not done, and the user wasn't asked: you're removing files one at a time. Put this file and every other file still to remove in ONE file_trash call (paths: [...]), so the user gets one question for the whole list."
+			}
+			if !e.Confirm(trashTitle(1), e.Shown(path)) {
 				return "The user did NOT approve deleting it."
 			}
+			noteTrashAsked(e)
 			// 0.26.1: to the Trash, never gone for good.
 			return TrashFiles([]string{path}, "").Report()
 		})

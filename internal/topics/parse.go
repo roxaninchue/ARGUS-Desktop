@@ -3,6 +3,7 @@ package topics
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"strconv"
 	"strings"
 )
@@ -56,7 +57,7 @@ func ParseCarry(s string, topic, turn int) []Carry {
 	if i < 0 || j <= i {
 		return nil
 	}
-	var raw []struct{ Kind, Text string }
+	var raw []struct{ Kind, Text, Who string }
 	if json.Unmarshal([]byte(s[i:j+1]), &raw) != nil {
 		return nil
 	}
@@ -72,7 +73,29 @@ func ParseCarry(s string, topic, turn int) []Carry {
 		default:
 			k = "important"
 		}
-		out = append(out, Carry{Topic: topic, Turn: turn, Kind: k, Text: clip(t, 220)})
+		out = append(out, Carry{Topic: topic, Turn: turn, Kind: k, Text: clip(t, 220), Who: NormWho(r.Who)})
 	}
 	return out
+}
+
+// NormWho maps the carry pass's "who" onto user | argus ("" when it didn't say).
+func NormWho(w string) string {
+	switch strings.ToLower(strings.TrimSpace(w)) {
+	case "user", "you", "the user":
+		return "user"
+	case "assistant", "argus", "ai", "agent", "model":
+		return "argus"
+	}
+	return ""
+}
+
+// Said is how a carried line names its speaker in the prompt.
+func (c Carry) Said() string {
+	switch c.Who {
+	case "user":
+		return "the user said"
+	case "argus":
+		return "you (" + brand.NAME + ") said; not the user's words"
+	}
+	return "speaker not recorded"
 }

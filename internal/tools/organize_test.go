@@ -92,7 +92,7 @@ func TestInventoryOneRuleForEveryFile(t *testing.T) {
 		t.Errorf("verdicts: %+v", v)
 	}
 	r := inv.Report()
-	for _, want := range []string{"DUPLICATES (identical content", "IMG_1 (1).jpg", "cv (1).pdf differs from cv.pdf", "NEEDS A LOOK", "invoice.pdf: unreadable", "birthday.jpg: unreadable"} {
+	for _, want := range []string{"DUPLICATES (identical content", "IMG_1 (1).jpg", "cv (1).pdf differs from cv.pdf", "NEEDS A LOOK", "no recognisable content (3): birthday.jpg, invoice.pdf, untitled"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("report misses %q:\n%s", want, r)
 		}

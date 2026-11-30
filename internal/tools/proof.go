@@ -188,7 +188,7 @@ func (p *Proof) Note(name, args, result string) {
 		if !strings.Contains(result, "FAILED") && !strings.HasPrefix(result, "Error") && !strings.Contains(result, "did NOT") {
 			check(false)
 		}
-	case "file_inventory":
+	case "file_inventory", "file_plan":
 		check(false)
 	case "install_tool", "write_skill":
 		change(name == "install_tool")

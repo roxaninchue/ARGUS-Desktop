@@ -62,8 +62,11 @@ func init() {
 			for i := range moves {
 				moves[i].From, moves[i].To = expand(e, moves[i].From), toPath(e, moves[i].To)
 			}
+			// 0.26.3: sorting a folder into its own subfolders (Downloads → Downloads/Images) is not
+			// "outside this project", whatever folder the chat was left in.
+			within := withinOneFolder(moves)
 			for _, m := range moves {
-				if (!inside(e.Root, m.From) || !inside(e.Root, m.To)) && !e.wsInside(m.From) {
+				if !within && (!inside(e.Root, m.From) || !inside(e.Root, m.To)) && !e.wsInside(m.From) {
 					if !e.ask("Move files outside this project?", fmt.Sprintf("%d file(s), e.g. %s → %s", len(moves), e.Shown(m.From), e.Shown(m.To))) {
 						return "The user did NOT approve moving files there."
 					}
@@ -75,7 +78,7 @@ func init() {
 		})
 
 	register("file_trash", "Remove files the safe way: shows the user the whole list once and asks, then sends them to the Trash (Recycle Bin) where they can be restored; logged for file_undo. Use this, never rm/del/Remove-Item, for anything the user might want back: downloads, documents, photos, duplicates, junk.",
-		[]prop{p("paths", "array", "Files or folders to remove"), p("why", "string", "One line per batch: why these go (e.g. \"exact duplicates and half-finished downloads\")")},
+		[]prop{p("paths", "array", "Every file or folder to remove, all in this one call (the user is asked once for the whole list)"), p("why", "string", "One line per batch: why these go (e.g. \"exact duplicates and half-finished downloads\")"), p("differs", "string", "Only when keeping some files the inventory gave the same check: how the ones going differ (e.g. \"the user said to keep the bills\")")},
 		[]string{"paths"}, func(e *Env, a args) string {
 			var paths []string
 			if l, ok := a["paths"].([]any); ok {
@@ -102,15 +105,23 @@ func init() {
 				}
 				lines = append(lines, "• "+e.Shown(p)+size)
 			}
+			// 0.26.3: one rule for every file. A file going while others with the same check stay
+			// is sent back to be decided as a group, unless the call says how they differ.
+			if strings.TrimSpace(a.s("differs")) == "" {
+				if odd := sameCheckLeft(paths); odd != "" {
+					return odd
+				}
+			}
 			detail := strings.Join(lines, "\n")
 			if w := strings.TrimSpace(a.s("why")); w != "" {
 				detail = w + "\n" + detail
 			}
 			// Asks in Auto (Autopilot, which the user chose to run unattended, approves it; it's still reversible).
-			if !e.Confirm(fmt.Sprintf("Move %d item(s) to the Trash?", len(paths)), detail) {
+			if !e.Confirm(trashTitle(len(paths)), detail) {
 				return "The user did NOT approve removing these. Leave them where they are."
 			}
 			e.status(fmt.Sprintf("Moving %d item(s) to the Trash", len(paths)))
+			noteTrashAsked(e)
 			return TrashFiles(paths, a.s("why")).Report()
 		})
 
@@ -235,6 +246,9 @@ func sniff(b []byte) string {
 		}
 		return "text"
 	}
+	if looksRandom(b) {
+		return "random" // 0.26.3: no format at all; `file` may still call it an "OpenPGP key"
+	}
 	return "unknown"
 }
 
@@ -262,6 +276,9 @@ func verdict(name string, size int64, kind string) string {
 	want, known := expectKind[ext]
 	switch {
 	case !known && ext == "":
+		if kind == "random" {
+			return "unidentified (no extension; random-looking bytes with no file format)"
+		}
 		if kind == "unknown" {
 			return "unidentified (no extension, content not recognized)"
 		}
@@ -274,6 +291,8 @@ func verdict(name string, size int64, kind string) string {
 		return "mismatch (named " + ext + " but it is a web page: often a failed download)"
 	case kind == "unknown":
 		return "unreadable (named " + ext + " but the content isn't a " + want + " file)"
+	case kind == "random":
+		return "unreadable (named " + ext + " but the content is random-looking bytes with no file format)"
 	}
 	return "mismatch (named " + ext + " but the content is " + kind + ")"
 }
@@ -359,6 +378,7 @@ func Inventory(dir string, recursive bool, max int) (*Inv, error) {
 		}
 	}
 	sort.Slice(inv.Dups, func(a, b int) bool { return inv.Files[inv.Dups[a][0]].Rel < inv.Files[inv.Dups[b][0]].Rel })
+	rememberInventory(inv)
 	return inv, nil
 }
 
@@ -425,14 +445,13 @@ func (inv *Inv) Report() string {
 	if len(diff) > 0 {
 		b.WriteString("NAMED LIKE COPIES BUT DIFFERENT CONTENT (keep both unless the user says): " + strings.Join(diff, "; ") + "\n")
 	}
-	var bad []string
-	for _, f := range inv.Files {
-		if !strings.HasPrefix(f.Verdict, "ok") {
-			bad = append(bad, f.Rel+": "+f.Verdict)
+	// 0.26.3: grouped by check, so "untitled" can't be junk while three files just like it are kept.
+	if groups := inv.suspectGroups(); len(groups) > 0 {
+		b.WriteString("NEEDS A LOOK, grouped by check (one decision per group: every file in a group is removed, or every one is kept):\n")
+		for _, g := range groups {
+			fmt.Fprintf(&b, "• %s (%d): %s\n", g.check, len(g.files), strings.Join(g.files, ", "))
 		}
-	}
-	if len(bad) > 0 {
-		b.WriteString("NEEDS A LOOK (same check applied to every file): " + strings.Join(bad, "; ") + "\n")
+		b.WriteString("Call a file only what its content column says. Never name a type the inventory didn't (a `file` guess such as \"OpenPGP key\" or \"data\" on random-looking bytes is not a fact).\n")
 	}
 	b.WriteString("\nRules: duplicates are only the files listed above with identical SHA-256. Treat every file flagged the same way the same way. Nothing is removed without the user's yes: show the plan, then file_move (never overwrites) and file_trash (asks, goes to the Trash).")
 	return b.String()
@@ -461,6 +480,7 @@ type batch struct {
 	When  time.Time `json:"when"`
 	Done  []Move    `json:"done"`           // what really happened (trash: To is where it went)
 	Info  []string  `json:"info,omitempty"` // trash: the .trashinfo files written (Linux)
+	Made  []string  `json:"made,omitempty"` // move: folders this batch created, outermost first (0.26.3)
 	Undo  bool      `json:"undone,omitempty"`
 	extra batchResult
 }
@@ -626,10 +646,12 @@ func MoveFiles(moves []Move, note string) *batch {
 			b.extra.renamed = append(b.extra.renamed, filepath.Base(to)+" → "+filepath.Base(nto)+" (a different file already had that name)")
 			to = nto
 		}
+		made := missingDirs(filepath.Dir(to))
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			b.extra.failed = append(b.extra.failed, m.From+": "+err.Error())
 			continue
 		}
+		b.Made = append(b.Made, made...)
 		if err := moveNoClobber(m.From, to); err != nil {
 			b.extra.failed = append(b.extra.failed, m.From+": "+err.Error())
 			continue
@@ -833,11 +855,10 @@ func UndoBatch(id string) string {
 	}
 	b.Undo = true
 	b.save()
-	// Folders the batch made and left empty go too.
-	for _, m := range b.Done {
-		if b.Kind == "move" {
-			_ = os.Remove(filepath.Dir(m.To))
-		}
+	// Folders the batch made and left empty go too, parents included (0.26.3: undo left an
+	// empty Documents/ behind when it removed only Documents/Finance).
+	if b.Kind == "move" {
+		removeEmptyMade(&b)
 	}
 	out := fmt.Sprintf("Put back %d item(s) from batch %s.", len(back), id)
 	if len(failed) > 0 {

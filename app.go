@@ -155,6 +155,11 @@ func (a *App) startup(ctx context.Context) {
 		e, ok := libGet(id)
 		return e.Folder, e.Path, ok && e.Folder != ""
 	}
+	// 0.26.3: the app never starts in a design's folder (a design's chat opens it again).
+	if a.designOnlyFolder(a.prefs.Folder) {
+		a.prefs.Folder = a.folderAfterDesign()
+		a.pv.load(a.prefs.Folder)
+	}
 	a.startStudio()
 	a.pair = newPairHub(a) // Argus Link: starts its server only when a phone is paired
 	a.newEnv()
@@ -461,10 +466,55 @@ func (a *App) OpenConversation(id string) Conv {
 		a.prefs.Project = c.Project
 		a.savePrefs()
 	}
-	if c.Folder != "" && c.Folder != a.prefs.Folder {
+	switch {
+	case !strings.HasPrefix(c.ID, designConvPrefix) && a.designOnlyFolder(firstNonEmpty(c.Folder, a.prefs.Folder)):
+		// 0.26.3 (Finn): after the bake sale design, the main chat kept its folder, so moves in
+		// Downloads asked "outside this project?" and the hints offered to run its tests. A
+		// design's folder belongs to its design chat; any other chat goes back to a real one.
+		if f := a.folderAfterDesign(); f != a.prefs.Folder {
+			a.useFolder(f, false)
+		}
+	case c.Folder != "" && c.Folder != a.prefs.Folder:
 		a.SetFolder(c.Folder)
 	}
 	return c
+}
+
+// designOnlyFolder: d is a design's own folder (under the designs folder, or one opened only
+// as a design and never picked as a project), not a folder the user works in.
+func (a *App) designOnlyFolder(d string) bool {
+	if d == "" {
+		return false
+	}
+	if _, ok := designRootOf(d); ok {
+		return true
+	}
+	for _, r := range a.prefs.Recent {
+		if r == d {
+			return false
+		}
+	}
+	for _, e := range libAll() {
+		if e.Folder == d && e.URL == "" {
+			return d != a.info.Home
+		}
+	}
+	return false
+}
+
+// folderAfterDesign is the folder a chat goes back to when it was left in a design's folder:
+// the newest recent folder that isn't one, else the home folder.
+func (a *App) folderAfterDesign() string {
+	for _, r := range a.prefs.Recent {
+		if st, err := os.Stat(r); err == nil && st.IsDir() && !a.designOnlyFolder(r) {
+			return r
+		}
+	}
+	if a.info.Home != "" {
+		return a.info.Home
+	}
+	h, _ := os.UserHomeDir()
+	return h
 }
 
 // NewConversation starts a new chat in a project. In Chat mode there is one continuous
@@ -1017,6 +1067,21 @@ func (a *App) run(ctx context.Context, s *session) {
 		}
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
+		// 0.26.3 (Finn): four file_delete calls in one reply were four cards. They become one
+		// file_trash call (one question for the whole list); the others get a note.
+		callName, callArgs := make([]string, len(calls)), make([]string, len(calls))
+		for i, c := range calls {
+			callName[i], callArgs[i] = c.Function.Name, c.Function.Arguments
+		}
+		merged := make([]bool, len(calls))
+		if at, args := tools.MergeDeletes(callName, callArgs); at >= 0 {
+			for i := range calls {
+				if callName[i] == "file_delete" {
+					merged[i] = i != at
+				}
+			}
+			callName[at], callArgs[at] = "file_trash", args
+		}
 		var sink *tools.ImageSink
 		if a.chatModelSees() {
 			sink = &tools.ImageSink{} // desk_fast.go: screenshots go to the model itself, no vision call
@@ -1032,14 +1097,19 @@ func (a *App) run(ctx context.Context, s *session) {
 				}
 				tc := calls[i]
 				t0[i] = time.Now()
-				a.temit(s, "tool", map[string]string{"id": tc.ID, "name": tc.Function.Name, "args": tc.Function.Arguments})
-				setTrayStatus("Working · " + friendlyTool(tc.Function.Name, tc.Function.Arguments))
+				if merged[i] {
+					return true // folded into another call's Trash question: no step of its own
+				}
+				a.temit(s, "tool", map[string]string{"id": tc.ID, "name": callName[i], "args": callArgs[i]})
+				setTrayStatus("Working · " + friendlyTool(callName[i], callArgs[i]))
 				blocked[i] = a.modeBlock(tc.Function.Name, tc.Function.Arguments) // Plan mode refuses what can change things
 				return true
 			},
 			func(ctx context.Context, i int) string { // ctx: the turn's, with a per-call deadline for reads
 				tc := calls[i]
 				switch {
+				case merged[i]:
+					return tools.MergedNote
 				case blocked[i] != "":
 					return blocked[i]
 				case private && (privateBlocked[tc.Function.Name] || agents.IsMainTool(tc.Function.Name)):
@@ -1067,6 +1137,8 @@ func (a *App) run(ctx context.Context, s *session) {
 					return a.runWeather(ctx, tc.Function.Arguments)
 				case a.conn.Handles(tc.Function.Name):
 					return a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
+				case callName[i] != tc.Function.Name: // merged file_delete calls
+					return tools.RunCtx(ctx, a.tenv(s), callName[i], callArgs[i])
 				default:
 					if sink != nil {
 						ctx = tools.WithImageSink(ctx, sink)
@@ -1080,14 +1152,16 @@ func (a *App) run(ctx context.Context, s *session) {
 					onlyAgentTools = false
 				}
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")
-				if blocked[i] == "" {
-					proof.Note(tc.Function.Name, tc.Function.Arguments, res)
+				if blocked[i] == "" && !merged[i] {
+					proof.Note(callName[i], callArgs[i], res)
 				}
 				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
 				if s.bg == nil {
 					markProgress(s.id, tc.Function.Name, changed)
 				}
-				a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
+				if !merged[i] {
+					a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
+				}
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
 				a.mu.Unlock()
@@ -1293,7 +1367,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
-- The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: show the folders, the moves and what you'd remove, and end your turn on that question. Moves go through file_move (never overwrites, undoable); removal only through file_trash after the user's yes (to the Trash, undoable), never rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
+- The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: run file_plan with the moves and the Trash list and quote its counts (they add up; never count by hand), show the folders, the moves and what you'd remove in a short message, and end your turn on that one question. Call a file only what the inventory's content column says (never a guess like "OpenPGP key"). Moves go through file_move (never overwrites, undoable); removal only through ONE file_trash call with every file after the user's yes (to the Trash, undoable; say "moved to the Trash", not "deleted"), never file_delete per file or rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
 ` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
@@ -1366,7 +1440,7 @@ func (a *App) systemLive(query string) string {
 		}
 		b.WriteString("Linux instances available: " + strings.Join(parts, "; ") + "\n")
 	}
-	if mb := a.mindBlock(); mb != "" {
+	if mb := a.mindBlock(query); mb != "" {
 		b.WriteString(mb) // pinned core + memory index; the rest is looked up (mind_app.go)
 	} else {
 		b.WriteString(tools.MemoryFor(query))

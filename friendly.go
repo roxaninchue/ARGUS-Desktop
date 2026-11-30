@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -71,8 +72,21 @@ func friendlyTool(name, rawArgs string) string {
 		s = "Editing " + file()
 	case "file_write":
 		s = "Writing " + file()
-	case "file_delete":
-		s = "Deleting " + file()
+	case "file_delete": // 0.26.3: it goes to the Trash, so it never says "Deleted"
+		s = "Moving " + file() + " to the Trash"
+	case "file_trash":
+		s = "Moving " + countOf(a["paths"], "file") + " to the Trash"
+	case "file_move":
+		s = "Moving " + countOf(a["moves"], "file")
+	case "file_undo":
+		s = "Putting files back"
+	case "file_inventory":
+		s = "Checking every file in the folder"
+		if p := v("path"); p != "" {
+			s = "Checking every file in " + filepath.Base(filepath.FromSlash(p))
+		}
+	case "file_plan":
+		s = "Checking the plan's numbers"
 	case "file_list":
 		s = "Looking through your files"
 	case "file_search":
@@ -271,4 +285,15 @@ func hostOf(s string) string {
 		return strings.TrimPrefix(u.Host, "www.")
 	}
 	return s
+}
+
+// countOf says how many things a list argument holds ("4 files", "a file").
+func countOf(v any, noun string) string {
+	if l, ok := v.([]any); ok {
+		if len(l) == 1 {
+			return "a " + noun
+		}
+		return strconv.Itoa(len(l)) + " " + noun + "s"
+	}
+	return noun + "s"
 }

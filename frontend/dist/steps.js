@@ -202,7 +202,8 @@
     if ((c === "sed" && a.some(x => /^-i/.test(x))) || (c === "perl" && a.some(x => /^-p?i/.test(x)))) return R(5, "Editing " + (place(pos[pos.length - 1]) || "a file"), "edit");
     if (c === "mkdir" || c === "md" || c === "new-item") return R(5, "Creating " + (place(pos[0]) || "a folder"), "edit");
     if (c === "touch") return R(5, "Creating " + (place(pos[0]) || "a file"), "edit");
-    if (/^(rm|del|erase|rmdir|rd|remove-item|unlink|trash)$/.test(c)) return R(5, "Deleting " + (pos.length > 1 ? pos.length + " files" : place(pos[0]) || "files"), "edit");
+    if (/^(trash|trash-put|gio)$/.test(c) && (c !== "gio" || pos[0] === "trash")) { const f = c === "gio" ? pos.slice(1) : pos; return R(5, "Moving " + (f.length > 1 ? f.length + " files" : place(f[0]) || "files") + " to the Trash", "edit"); }
+    if (/^(rm|del|erase|rmdir|rd|remove-item|unlink)$/.test(c)) return R(5, "Deleting " + (pos.length > 1 ? pos.length + " files" : place(pos[0]) || "files"), "edit");
     if (c === "mv" || c === "move" || c === "ren" || c === "rename" || c === "move-item") return R(5, (pos.length === 2 && place(pos[1]) !== "the project folder" && !/[\\/]$/.test(pos[1]) && place(pos[0]) !== place(pos[1]) && !pos[1].includes("/") ? "Renaming " : "Moving ") + (place(pos[0]) || "files"), "edit");
     if (c === "cp" || c === "copy" || c === "xcopy" || c === "robocopy" || c === "rsync" || c === "copy-item") return R(5, "Copying " + (place(pos[0]) || "files"), "edit");
     if (c === "ln") return R(4, "Linking " + (place(pos[0]) || "a file"), "edit");
@@ -312,7 +313,12 @@
       case "file_read": return "Reading " + file();
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
-      case "file_delete": return "Deleting " + file();
+      case "file_delete": return "Moving " + file() + " to the Trash"; // 0.26.3: to the Trash, never "Deleted"
+      case "file_trash": { const n = Array.isArray(a.paths) ? a.paths.length : 0; return "Moving " + (n === 1 ? place(a.paths[0]) || "a file" : n ? n + " files" : "files") + " to the Trash"; }
+      case "file_move": { const n = Array.isArray(a.moves) ? a.moves.length : 0; return "Moving " + (n === 1 ? "a file" : n ? n + " files" : "files"); }
+      case "file_undo": return "Putting files back";
+      case "file_inventory": return "Checking every file in " + place(v("path"), "folder");
+      case "file_plan": return "Checking the plan's numbers";
       case "file_list": return "Looking through " + place(v("path"), "folder");
       case "file_search": { const t = v("pattern") || v("query"); return t ? clip(`Searching the files for "${clip(t, 30)}"`) : "Searching the files"; }
       case "ask_bot": return v("bot") ? `Handing it to ${clip(v("bot"), 24)}` : "Handing it to a bot";
