@@ -82,6 +82,9 @@ footer { padding-block: 2rem 3rem; color: var(--muted); font-size: .9rem; displa
 document.getElementById('y').textContent = new Date().getFullYear();
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
 document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+// Never leave content hidden: if the observer can't run or never fires (previews, old browsers, print), show everything.
+if (!('IntersectionObserver' in window)) document.querySelectorAll('.reveal').forEach(el => el.classList.add('in'));
+setTimeout(() => document.querySelectorAll('.reveal:not(.in)').forEach(el => el.classList.add('in')), 1500);
 </script>
 </body>
 </html>

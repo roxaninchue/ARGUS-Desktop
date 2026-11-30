@@ -109,6 +109,7 @@
     side.append(tabs, panes);
     tabs.querySelectorAll("button").forEach(b => b.onclick = () => setTab(b.dataset.p));
 
+    $$("#ddev button", wrap).forEach(b => b.addEventListener("click", () => { DS.pickedDevice = true; }));
     setTab(DS.tab, true);
     syncRail(); syncBar();
     call("Design").then(d => { if (d && d.mode && d.mode !== DS.mode) setMode(d.mode, true); });
@@ -171,7 +172,10 @@
       $$(":scope > .fbox", frames).forEach(b => inner.append(b));
       sizer.append(inner); frames.append(sizer);
     }
-    const boxes = $$(".fbox", inner), n = boxes.length, gap = 40, w = DEVW[device] || DEVW.desktop;
+    // 0.26.2: a canvas too narrow for a desktop page (it opened at 12% in the bake sale test)
+    // shows the phone width until the user picks a width themselves.
+    const narrow = !DS.pickedDevice && (device || "desktop") === "desktop" && frames.clientWidth > 0 && frames.clientWidth < 640;
+    const boxes = $$(".fbox", inner), n = boxes.length, gap = 40, w = narrow ? DEVW.phone : (DEVW[device] || DEVW.desktop);
     const tw = n * w + (n - 1) * gap;
     // Clear of the floating toolbar at the top (it wraps on narrow windows), and of the zoom
     // and the score at the bottom.

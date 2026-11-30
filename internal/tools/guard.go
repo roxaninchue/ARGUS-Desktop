@@ -246,6 +246,9 @@ func risky(cmd string) bool {
 	if riskyNet(cmd) || danger.MatchString(cmd) || riskyMore.MatchString(cmd) || catastrophic.MatchString(normalize(cmd)) || codeDelete.MatchString(cmd) {
 		return true
 	}
+	if removesUserFiles(cmd) { // 0.26.1: any delete of the user's files asks first
+		return true
+	}
 	ts, none := destructive(cmd)
 	if none {
 		return true
@@ -299,3 +302,91 @@ func catastrophicPath(p string) bool {
 	}
 	return false
 }
+
+// 0.26.1 (Finn, 2026-11-30): a tidy-up deleted four of the user's files with a plain
+// `rm -f` under Auto approvals, since only recursive or out-of-folder deletes asked.
+// Now any delete of a file asks first in Auto, unless every target is build output or
+// temp (node_modules, dist, build, caches, *.o, *.pyc, /tmp…). The reply on a refusal
+// points at file_trash, which asks once and sends files to the Trash.
+
+// fileRemovers are commands that remove files, recursive or not.
+var fileRemovers = map[string]bool{"rm": true, "del": true, "erase": true, "remove-item": true, "ri": true, "unlink": true, "shred": true, "srm": true}
+
+// codeRemove is script code that removes a single file.
+var codeRemove = regexp.MustCompile(`(?i)\b(os\.(remove|unlink)|\.unlink\(\s*(missing_ok\s*=\s*\w+)?\s*\)|fs\.(unlink|unlinkSync)|fsPromises\.unlink|File\.Delete|System\.IO\.File\]::Delete)\b|\.unlink\(`)
+
+var throwawayDirs = map[string]bool{"node_modules": true, "dist": true, "build": true, "out": true, "target": true, ".cache": true, "__pycache__": true, ".pytest_cache": true, ".next": true, ".nuxt": true, ".parcel-cache": true, "coverage": true, ".gradle": true, ".turbo": true, "tmp": true, ".tmp": true, "temp": true, "bin": true, "obj": true, ".venv": true, "venv": true}
+var throwawayExt = map[string]bool{".o": true, ".obj": true, ".pyc": true, ".pyo": true, ".class": true, ".log": true, ".tmp": true, ".swp": true, ".lock": true, ".pid": true, ".a": true, ".so": true, ".dll": true, ".exe": false}
+
+// throwaway is a delete target that is build output or temp, never the user's own file.
+func throwaway(p string) bool {
+	p = strings.TrimSpace(p)
+	if p == "" || strings.HasPrefix(p, "-") {
+		return true // a flag, not a target
+	}
+	l := strings.ToLower(filepath.ToSlash(p))
+	if strings.HasPrefix(l, "/tmp/") || strings.HasPrefix(l, "/var/tmp/") || strings.HasPrefix(l, "$tmpdir") || strings.HasPrefix(l, "%temp%") || strings.HasPrefix(l, "$env:temp") {
+		return true
+	}
+	parts := strings.Split(strings.Trim(l, "/"), "/")
+	for _, part := range parts[:len(parts)-1] {
+		if throwawayDirs[part] {
+			return true
+		}
+	}
+	last := parts[len(parts)-1]
+	if throwawayDirs[last] {
+		return true
+	}
+	return throwawayExt[filepath.Ext(last)]
+}
+
+// removesUserFiles is true when cmd deletes a file that may be the user's.
+func removesUserFiles(cmd string) bool {
+	if codeRemove.MatchString(cmd) {
+		return true
+	}
+	for _, seg := range segSplit.Split(normalize(stripHeredocBodies(cmd)), -1) {
+		f := fields(seg)
+		for i, w := range f {
+			name := cmdName(w)
+			if name == "sudo" || name == "command" || name == "xargs" {
+				if name == "xargs" && i+1 < len(f) && fileRemovers[cmdName(f[i+1])] {
+					return true // targets come from a pipe: can't tell what they are
+				}
+				continue
+			}
+			if !fileRemovers[name] {
+				if name == "find" {
+					for _, a := range f[i+1:] {
+						if a == "-delete" {
+							return true
+						}
+					}
+				}
+				break
+			}
+			n := 0
+			for _, a := range f[i+1:] {
+				if strings.HasPrefix(a, "-") || (len(a) == 2 && a[0] == '/') {
+					continue
+				}
+				if a == ">" || a == "2>" || strings.HasPrefix(a, ">") {
+					break
+				}
+				n++
+				if !throwaway(a) {
+					return true
+				}
+			}
+			if n == 0 {
+				return true
+			}
+			break
+		}
+	}
+	return false
+}
+
+// stripHeredocBodies keeps a heredoc's text from reading as commands.
+func stripHeredocBodies(cmd string) string { return stripHeredocs(cmd) }

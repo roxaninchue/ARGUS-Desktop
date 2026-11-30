@@ -80,7 +80,7 @@ func init() {
 				return "Error: " + err.Error()
 			}
 			e.status("Wrote " + rel(e, path))
-			return fmt.Sprintf("Wrote %s (%d lines, %d bytes).", path, strings.Count(c, "\n")+1, len(c))
+			return fmt.Sprintf("Wrote %s (%d lines, %d bytes).", path, strings.Count(c, "\n")+1, len(c)) + htmlLint(path, c)
 		})
 
 	register("file_edit", "Replace an exact piece of text in a file. old_text must appear exactly once (include surrounding lines to make it unique) unless all=true.",
@@ -121,7 +121,7 @@ func init() {
 				return "Error: " + err.Error()
 			}
 			e.status("Edited " + rel(e, path))
-			return fmt.Sprintf("Edited %s (%d replacement%s).", path, map[bool]int{true: n, false: 1}[a.b("all")], plural(n, a.b("all")))
+			return fmt.Sprintf("Edited %s (%d replacement%s).", path, map[bool]int{true: n, false: 1}[a.b("all")], plural(n, a.b("all"))) + htmlLint(path, s)
 		})
 
 	register("file_list", "List a folder as a tree (skips .git, node_modules, venvs, build output).",
@@ -241,7 +241,7 @@ func init() {
 			return strings.Join(hits, "\n")
 		})
 
-	register("file_delete", "Delete a file or folder. Always asks the user first.",
+	register("file_delete", "Remove a file or folder: always asks the user first, then sends it to the Trash (restorable, and file_undo puts it back).",
 		[]prop{p("path", "string", "Path")}, []string{"path"}, func(e *Env, a args) string {
 			path := expand(e, a.s("path"))
 			if _, err := os.Stat(path); err != nil {
@@ -254,10 +254,8 @@ func init() {
 			if !e.Confirm("Delete?", e.Shown(path)) {
 				return "The user did NOT approve deleting it."
 			}
-			if err := os.RemoveAll(path); err != nil {
-				return "Error: " + err.Error()
-			}
-			return "Deleted " + path
+			// 0.26.1: to the Trash, never gone for good.
+			return TrashFiles([]string{path}, "").Report()
 		})
 }
 

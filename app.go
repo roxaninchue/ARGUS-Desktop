@@ -171,7 +171,8 @@ func (a *App) startup(ctx context.Context) {
 	a.startLearning() // bundled skills + proactive memory (learn_app.go)
 	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
-	go tools.SyncIndex() // every tool is registered by now (init); index them for find_tools
+	a.recoverInterrupted() // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
+	go tools.SyncIndex()   // every tool is registered by now (init); index them for find_tools
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -681,6 +682,12 @@ func (a *App) run(ctx context.Context, s *session) {
 		}
 	}
 	a.mu.Unlock()
+	if s.bg == nil {
+		a.mu.Lock()
+		rid, rfolder := s.id, s.folder
+		a.mu.Unlock()
+		markRunning(rid, prompt, rfolder) // 0.26.2: a turn cut off by the app closing is picked up at the next start (interrupted.go)
+	}
 	// v0.19.13: an action request must be done with tools (intent.go).
 	intent := actionIntent(lastUser)
 	// v0.19.16: an owner question's reply is held until it is complete, so the owner guard
@@ -706,6 +713,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if s.bg != nil {
 			return // a background shadow turn (runs_app.go): its final is delivered by localBg
 		}
+		clearRunning(s.id)
 		a.clearComputerUseActive()
 		a.endSession(s)
 		a.saveConv(s)
@@ -935,7 +943,9 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
-			if !searched && lookRetries < 1 && ctx.Err() == nil && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+			if !searched && lookRetries < 1 && ctx.Err() == nil && !intent && !proof.Changed() && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
+				// 0.26.1: only for a question it gave up on. After work on the user's request ("Done. Want me to
+				// look at the broken files?") it used to start a whole new round on its own.
 				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
 				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
 				lookRetries++
@@ -1074,6 +1084,9 @@ func (a *App) run(ctx context.Context, s *session) {
 					proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 				}
 				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
+				if s.bg == nil {
+					markProgress(s.id, tc.Function.Name, changed)
+				}
 				a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
@@ -1280,6 +1293,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
+- The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: show the folders, the moves and what you'd remove, and end your turn on that question. Moves go through file_move (never overwrites, undoable); removal only through file_trash after the user's yes (to the Trash, undoable), never rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
 ` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
@@ -1307,7 +1321,8 @@ DESIGN TAB
 - A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
 - A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
 - 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
-- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it). Design lists every design and opens the one you are working on, each with its own chat.
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
+- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep times, dates and prices in the user's own form ("9am to 1pm", "K45").
 - When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
 `)
 	b.WriteString(openViewLine)

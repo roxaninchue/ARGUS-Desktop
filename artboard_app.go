@@ -14,12 +14,54 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/studio"
 )
 
 // designsDir holds scratch designs, one folder each.
-func designsDir() string { return filepath.Join(config.Dir(), "designs") }
+// designsDir is where a new standalone design gets its folder when the user named none.
+//
+// 0.26.2 (bake sale test): it was the hidden ~/.argus/designs, so a page the user asked
+// for landed somewhere they couldn't find in their file manager, without being asked. It is
+// now a visible folder, ~/Documents/Argus-Designs (or ~/Argus-Designs with no Documents),
+// set with ARGUS_DESIGNS. A portable install (ARGUS_HOME set) keeps it inside its home. The
+// old folder is still read: designs there stay listed and keep their versions.
+func designsDir() string {
+	if d := os.Getenv(brand.UPPER + "_DESIGNS"); d != "" {
+		return filepath.Clean(d)
+	}
+	if os.Getenv(brand.UPPER+"_HOME") != "" {
+		return legacyDesignsDir()
+	}
+	h, _ := os.UserHomeDir()
+	if st, err := os.Stat(filepath.Join(h, "Documents")); err == nil && st.IsDir() {
+		return filepath.Join(h, "Documents", brand.NAME+"-Designs")
+	}
+	return filepath.Join(h, brand.NAME+"-Designs")
+}
+
+// legacyDesignsDir is where designs lived before 0.26.2.
+func legacyDesignsDir() string { return filepath.Join(config.Dir(), "designs") }
+
+// designRoots are the folders whose subfolders are each one standalone design.
+func designRoots() []string {
+	r := []string{designsDir()}
+	if l := legacyDesignsDir(); l != r[0] {
+		r = append(r, l)
+	}
+	return r
+}
+
+// designRootOf returns the designs root p sits under, if any.
+func designRootOf(p string) (string, bool) {
+	for _, root := range designRoots() {
+		if rel, err := filepath.Rel(root, p); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return root, true
+		}
+	}
+	return "", false
+}
 
 // DesignFormats lists the artboards New design offers.
 func (a *App) DesignFormats() []studio.Format { return studio.Formats }

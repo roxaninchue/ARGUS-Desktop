@@ -166,6 +166,20 @@ function signinForm(onDone) {
   const st = ACCT || { login: {} };
   const box = h("div", "signbox");
   const pend = st.pending;
+  if (pend === "code" && st.code) {
+    // 0.26.1: sign in with a code. Approve it on any device or browser where you're signed in.
+    const c = st.code;
+    box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>Sign in with a code</h2>
+      <p class="sub small">Open the page below on any phone or computer where you're signed in to ${BrandName.NAME} and approve this code. Nothing to type here.</p>
+      <div class="devcode mono" aria-label="Your code">${esc(c.code)}</div>
+      <div class="keyrow" style="margin-top:12px"><button class="btn accent sm open">Open the approval page</button><button class="btn line sm copy">Copy code</button><button class="btn ghost sm cancel">Cancel</button></div>
+      <div class="small sub" style="margin-top:10px"><span class="mono">${esc(c.url)}</span></div>
+      <div class="waitline" style="margin-top:12px"><span class="sq"></span><span>Waiting for approval…</span></div>`;
+    $(".open", box).onclick = () => API().OpenURL(c.full || c.url);
+    $(".copy", box).onclick = async () => { try { await navigator.clipboard.writeText(c.code); toast("Code copied", "ok"); } catch (e) { toast(c.code); } };
+    $(".cancel", box).onclick = async () => { await API().AccountCancel(); await loadAccount(); box.replaceWith(signinForm(onDone)); };
+    return box;
+  }
   if (pend) {
     box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>Finish in your browser</h2>
       <div class="waitline"><span class="sq"></span><span>Waiting for ${esc(pend === "github" ? "GitHub" : "Google")} to send you back to ${BrandName.NAME}…</span></div>
@@ -200,6 +214,17 @@ function signinForm(onDone) {
     };
     ob.append(b);
   });
+  // 0.26.1: a code works without a browser redirect to this computer (headless, remote, locked-down machines).
+  const cb = h("button", "btn line obtn", `${icon("key", "i sm")}<span>Sign in with a code</span>`);
+  cb.type = "button"; cb.disabled = !st.online; cb.title = "Approve a code from your phone or another browser";
+  cb.onclick = async () => {
+    cb.disabled = true;
+    const r = await API().AccountSignInCode();
+    cb.disabled = false;
+    if (!r || r.error) { toast((r && r.error) || "Couldn't start a code sign-in.", "error"); return; }
+    await loadAccount(); box.replaceWith(signinForm(onDone));
+  };
+  ob.append(cb);
   if (!st.online) $(".ordiv", box).insertAdjacentHTML("afterend", `<div class="callout small">${icon("x")}<div>${BrandName.NAME} can't reach its sign-in service right now. Check your connection.</div></div>`);
   $(".sw", box).onclick = () => { signMode = up ? "signin" : "signup"; box.replaceWith(signinForm(onDone)); };
   const form = $("form", box);

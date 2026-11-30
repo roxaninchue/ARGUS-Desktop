@@ -181,6 +181,15 @@ func (p *Proof) Note(name, args, result string) {
 	case "file_write", "file_edit", "file_delete":
 		path := argStr(args, "path")
 		change(name != "file_delete" && runnablePath(path))
+	case "file_move", "file_trash", "file_undo":
+		// 0.26.1: these report exactly what happened (moved, renamed, skipped, failed), so the
+		// result is its own check unless something failed.
+		change(false)
+		if !strings.Contains(result, "FAILED") && !strings.HasPrefix(result, "Error") && !strings.Contains(result, "did NOT") {
+			check(false)
+		}
+	case "file_inventory":
+		check(false)
 	case "install_tool", "write_skill":
 		change(name == "install_tool")
 	case "git":
