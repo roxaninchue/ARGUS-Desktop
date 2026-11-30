@@ -209,7 +209,7 @@ func (a *App) newEnv() {
 	}
 	a.env.Conv = a.convKey
 	a.env.Confirm = a.gate
-	a.env.Status = func(s string) { wr.EventsEmit(a.ctx, "status", privacy.Event("status", s)) }
+	a.env.Status = func(s string) { a.emit("status", s) } // a.emit skips it before startup (tests)
 	if a.pair != nil {
 		a.env.Phone = a.pair.askPhone
 	}
@@ -662,8 +662,9 @@ func (a *App) run(ctx context.Context, s *session) {
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
 	forceTool, toolsRan, textRetries, proofRetries, contRetries := intent, 0, 0, 0, 0
-	searched, lookRetries := false, 0 // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
-	shrink := 0                       // 0.24.2: how hard to trim the next request after the model said it was too long
+	proof, verifyRetries := &tools.Proof{}, 0 // 0.25.3: changes made this turn and whether anything tested them since
+	searched, lookRetries := false, 0         // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
+	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		if ok, st := a.pv.noteTurn(changed, urls, prompt); ok {
 			a.temit(s, "design", map[string]any{"target": st.Target, "versions": len(st.Versions), "three": a.pv.threeD(st)})
@@ -932,6 +933,25 @@ func (a *App) run(ctx context.Context, s *session) {
 				}
 				a.mu.Unlock()
 			}
+			untested := false
+			if !design && proof.Untested() && ctx.Err() == nil {
+				// 0.25.3 (Finn): never "done" on work nothing tested. It changed something and nothing since
+				// has run it, used it or read it back (or the last check failed): back it goes, to test,
+				// fix and test again. Twice at most; after that the reply says what wasn't tested.
+				if verifyRetries < 2 && step < steps-2 {
+					verifyRetries++
+					note = proof.VerifyNote()
+					a.temit(s, "status", "Testing it before saying it's done")
+					continue
+				}
+				untested = true
+				a.temit(s, "delta", tools.UntestedLine)
+				a.mu.Lock()
+				if k := len(s.hist) - 1; k >= 0 && s.hist[k].Role == "assistant" {
+					s.hist[k].Content += tools.UntestedLine
+				}
+				a.mu.Unlock()
+			}
 			if a.autoReply(s, &ap, r.Text) {
 				continue // Autopilot: the user is away, so the agent decides and keeps going
 			}
@@ -941,6 +961,9 @@ func (a *App) run(ctx context.Context, s *session) {
 			}
 			if unverified {
 				done["unverified"] = true
+			}
+			if untested {
+				done["untested"] = true
 			}
 			a.temit(s, "done", done)
 			return
@@ -1020,6 +1043,9 @@ func (a *App) run(ctx context.Context, s *session) {
 					onlyAgentTools = false
 				}
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")
+				if blocked[i] == "" {
+					proof.Note(tc.Function.Name, tc.Function.Arguments, res)
+				}
 				changed, urls = a.designTouch(tc.Function.Name, tc.Function.Arguments, res, changed, urls)
 				a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
 				a.mu.Lock()
@@ -1227,7 +1253,7 @@ RULES
 - Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
-- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
+` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())

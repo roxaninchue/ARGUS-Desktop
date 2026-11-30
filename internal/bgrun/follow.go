@@ -43,10 +43,20 @@ type Follower struct {
 	MaxExtends int
 	// OnExtend is told the run that now carries the request (the app keeps it for resumes). Optional.
 	OnExtend func(from, to string)
+	// Untested (0.25.3) reads what this computer ran for the request and returns why the work isn't
+	// proven ("" when it is): something changed and nothing tested it since, or the last test failed.
+	// Verify starts a run that tests and fixes it (like Extend), at most MaxVerifies times; after that
+	// the final carries Untested. Both optional.
+	Untested    func(done []DoneStep) string
+	Verify      func(ctx context.Context, from string, done []DoneStep, reply, note string) (string, error)
+	MaxVerifies int
 }
 
 // DefaultMaxExtends: with the gateway's 12 steps a run, one request gets about 100 steps before it stops.
 const DefaultMaxExtends = 8
+
+// DefaultMaxVerifies caps the runs started to test one request's untested work (0.25.3).
+const DefaultMaxVerifies = 2
 
 // DoneStep is one tool call this computer ran for a run, and what came back.
 type DoneStep struct {
@@ -106,6 +116,7 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 	answered := map[string]bool{} // tool calls already answered (a slow status never re-runs a tool)
 	wait, fails := poll, 0
 	var log []DoneStep // what this computer ran for the request, across every run that carried it
+	verifies := 0      // 0.25.3: runs started to test untested work
 	extends, maxExt := 0, f.MaxExtends
 	if maxExt == 0 {
 		maxExt = DefaultMaxExtends
@@ -171,6 +182,37 @@ func (f *Follower) Follow(ctx context.Context, id string, after int, action bool
 			}
 			if strings.TrimSpace(fin.Reply) == "" {
 				fin.Reply = v.Reply
+			}
+			if f.Untested != nil && fin.Cut == "" {
+				if why := f.Untested(log); why != "" {
+					maxV := f.MaxVerifies
+					if maxV == 0 {
+						maxV = DefaultMaxVerifies
+					}
+					if f.Verify != nil && verifies < maxV {
+						nid, err := f.Verify(ctx, id, log, fin.Reply, why)
+						if ctx.Err() != nil {
+							return fin, ctx.Err()
+						}
+						if err == nil && nid != "" {
+							// The same request goes on in a run that tests the work; same follow, same bubble.
+							if f.OnDelta != nil {
+								f.OnDelta("", true)
+							}
+							if f.OnExtend != nil {
+								f.OnExtend(id, nid)
+							}
+							verifies++
+							id, fin.RunID, after = nid, nid, 0
+							fin.Kind, fin.Reply, fin.Receipt = "", "", nil
+							done, failed = nil, nil
+							answered = map[string]bool{}
+							wait = poll
+							continue
+						}
+					}
+					fin.Untested = true
+				}
 			}
 			return fin, nil
 		case v.Status == StFailed || v.Status == StCancelled || v.Status == StExpired:
@@ -335,8 +377,23 @@ func ContinueNote(done []DoneStep) string {
 	const keep, clipAt, budget = 24, 700, 14000
 	var b strings.Builder
 	b.WriteString("[Continue] The last run stopped at its step limit, not because anything failed. Carry on with the same request from exactly where it stopped: don't start over, don't repeat steps that already worked, and don't ask whether to continue. When the request is done, give the final answer.")
+	writeRan(&b, done, keep, clipAt, budget)
+	return b.String()
+}
+
+// VerifyNote (0.25.3) is the message that starts the run checking a request's untested work: the reply
+// the last run ended on, why it isn't finished (note: it changed things and never tested them), and
+// what already ran on this computer.
+func VerifyNote(done []DoneStep, reply, note string) string {
+	var b strings.Builder
+	b.WriteString("[Check] Your last reply was:\n\n" + clipRunes(strings.TrimSpace(StripFollowups(reply)), 1500) + "\n\n" + note + " Don't start over and don't redo steps that worked; test, fix what fails, then give the final answer (it replaces the last reply, so make it complete).")
+	writeRan(&b, done, 24, 700, 14000)
+	return b.String()
+}
+
+func writeRan(b *strings.Builder, done []DoneStep, keep, clipAt, budget int) {
 	if len(done) == 0 {
-		return b.String()
+		return
 	}
 	start := 0
 	if len(done) > keep {
@@ -373,7 +430,6 @@ func ContinueNote(done []DoneStep) string {
 	for i := len(lines) - 1; i >= 0; i-- {
 		b.WriteString(lines[i])
 	}
-	return b.String()
 }
 
 func itoa(n int) string {
