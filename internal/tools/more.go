@@ -78,6 +78,10 @@ func init() {
 		[]prop{p("url", "string", "Page URL"), p("max_chars", "integer", "Default 12000")}, []string{"url"},
 		func(e *Env, a args) string {
 			u := a.s("url")
+			// 0.26.2: a local file is read from disk, never turned into "https:///home/…".
+			if lp, ok := localPageTarget(e, u); ok {
+				return readLocalPage(e, lp, a.i("max_chars", 12000))
+			}
 			if !strings.HasPrefix(u, "http") {
 				u = "https://" + u
 			}

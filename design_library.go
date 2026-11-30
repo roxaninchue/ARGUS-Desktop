@@ -214,12 +214,20 @@ func libRemove(id string) {
 func (a *App) migrateDesigns() []DesignEntry {
 	var out []DesignEntry
 	seen := map[string]bool{}
-	ents, _ := os.ReadDir(designsDir())
-	for _, d := range ents {
-		if !d.IsDir() {
+	var dirs []string
+	for _, root := range designRoots() {
+		ents, _ := os.ReadDir(root)
+		for _, d := range ents {
+			if d.IsDir() {
+				dirs = append(dirs, filepath.Join(root, d.Name()))
+			}
+		}
+	}
+	for _, dir := range dirs {
+		d, err := os.Stat(dir)
+		if err != nil {
 			continue
 		}
-		dir := filepath.Join(designsDir(), d.Name())
 		if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
 			continue
 		}
@@ -230,10 +238,7 @@ func (a *App) migrateDesigns() []DesignEntry {
 		}
 		e.addFiles([]string{e.Path})
 		e.Name = designName(dir, e.Path)
-		info, _ := d.Info()
-		if info != nil {
-			e.Created, e.Updated = info.ModTime(), info.ModTime()
-		}
+		e.Created, e.Updated = d.ModTime(), d.ModTime()
 		seen[dir] = true
 		out = append(out, e)
 	}
@@ -336,9 +341,12 @@ func (a *App) designItem(e DesignEntry) DesignItem {
 	it := DesignItem{ID: e.ID, Name: e.Name, Folder: e.Folder, Path: e.Path, URL: e.URL, Brief: e.Brief, At: e.Updated.Unix()}
 	it.Where = shortPath(e.Folder)
 	it.Updated = friendlyWhen(e.Updated)
-	if rel, err := filepath.Rel(designsDir(), e.Folder); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
+	if root, ok := designRootOf(e.Folder); ok {
 		it.Scratch = true
 		it.Where = "Designs"
+		if root != designsDir() {
+			it.Where = "Designs (" + shortPath(root) + ")"
+		}
 	}
 	if _, err := os.Stat(e.Folder); err != nil {
 		it.Missing = true
@@ -447,6 +455,20 @@ func (a *App) OpenDesign(id string) DesignOpen {
 	if s != nil {
 		c.Messages, c.Running = append([]llm.Message(nil), s.hist...), s.running()
 	} else {
+		if len(c.Messages) == 0 {
+			// 0.26.2: a design made in another chat brings that request and reply with it, even
+			// when the turn that made it never finished (the app closed) or it was opened before
+			// its turn ended (bake sale test: the design's chat started empty).
+			c.Messages = seedFromChat(e)
+			if len(c.Messages) > 0 {
+				c.ID, c.Title, c.Folder, c.Updated = cid, e.Name, e.Folder, time.Now()
+				convWriteMu.Lock()
+				if b, err := json.Marshal(c); err == nil {
+					_ = os.WriteFile(filepath.Join(convDir(), cid+".json"), b, 0o600)
+				}
+				convWriteMu.Unlock()
+			}
+		}
 		s = &session{id: cid, hist: c.Messages, folder: e.Folder, started: true, ctxFrom: c.ContextFrom}
 	}
 	a.cur, a.convID = s, cid
@@ -597,9 +619,10 @@ func designFolderFor(p, chatFolder string, cur *DesignEntry, lib []DesignEntry) 
 	if cur != nil && pathWithin(cur.Folder, p) && cur.Folder != home {
 		return cur.Folder
 	}
-	if rel, err := filepath.Rel(designsDir(), p); err == nil && !strings.HasPrefix(rel, "..") {
+	if root, ok := designRootOf(p); ok {
+		rel, _ := filepath.Rel(root, p)
 		if first, _, ok := strings.Cut(filepath.ToSlash(rel), "/"); ok {
-			return filepath.Join(designsDir(), first)
+			return filepath.Join(root, first)
 		}
 		return filepath.Dir(p)
 	}
@@ -709,7 +732,7 @@ func (a *App) recordDesignTurn(s *session, changed, urls []string, prompt string
 		if cur != nil && cur.Folder == g.folder {
 			e = cur
 		}
-		scratch := pathWithin(designsDir(), g.folder) // a folder under Designs is one design
+		_, scratch := designRootOf(g.folder) // a folder under Designs is one design
 		if e == nil {
 			for i := range lib {
 				x := &lib[i]
@@ -847,6 +870,49 @@ func (a *App) seedDesignChat(e DesignEntry, s *session) {
 	defer convWriteMu.Unlock()
 	b, _ := json.Marshal(c)
 	_ = os.WriteFile(path, b, 0o600)
+}
+
+// seedFromChat is the start of a design's chat: the request in the chat it was made in and
+// the reply to it. It finds the request by the design's brief.
+func seedFromChat(e DesignEntry) []llm.Message {
+	brief := strings.TrimSuffix(strings.TrimSpace(e.Brief), "…")
+	if e.From == "" || isPrivate(e.From) || isDesignConv(e.From) {
+		return nil
+	}
+	var src Conv
+	if b, err := os.ReadFile(filepath.Join(convDir(), e.From+".json")); err == nil {
+		_ = json.Unmarshal(b, &src)
+	}
+	h := src.Messages
+	at := -1
+	for i := len(h) - 1; i >= 0; i-- {
+		m := h[i]
+		if m.Role != "user" || isAgentResult(m) || strings.HasPrefix(m.Content, continueTag) {
+			continue
+		}
+		ask := strings.TrimSpace(stripAttached(m.Content))
+		if brief == "" || strings.HasPrefix(ask, brief) || strings.HasPrefix(brief, ask) {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		if brief == "" {
+			return nil
+		}
+		return []llm.Message{{Role: "user", Content: brief}, {Role: "assistant", Content: "I started this design from that request in another chat. Tell me what to change and I'll edit it here."}}
+	}
+	out := []llm.Message{{Role: "user", Content: stripAttached(h[at].Content)}}
+	for j := at + 1; j < len(h); j++ {
+		m := h[j]
+		if m.Role == "user" && !isAgentResult(m) && !strings.HasPrefix(m.Content, continueTag) {
+			break // the next request
+		}
+		if m.Role == "assistant" && strings.TrimSpace(m.Content) != "" && strings.TrimSpace(m.Content) != "…" {
+			out = append(out[:1], llm.Message{Role: "assistant", Content: m.Content}) // the last reply to it
+		}
+	}
+	return out
 }
 
 // ---------------- what a turn wrote ----------------

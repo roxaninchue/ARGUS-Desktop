@@ -80,7 +80,7 @@ func init() {
 				return "Error: " + err.Error()
 			}
 			e.status("Wrote " + rel(e, path))
-			return fmt.Sprintf("Wrote %s (%d lines, %d bytes).", path, strings.Count(c, "\n")+1, len(c))
+			return fmt.Sprintf("Wrote %s (%d lines, %d bytes).", path, strings.Count(c, "\n")+1, len(c)) + htmlLint(path, c)
 		})
 
 	register("file_edit", "Replace an exact piece of text in a file. old_text must appear exactly once (include surrounding lines to make it unique) unless all=true.",
@@ -121,7 +121,7 @@ func init() {
 				return "Error: " + err.Error()
 			}
 			e.status("Edited " + rel(e, path))
-			return fmt.Sprintf("Edited %s (%d replacement%s).", path, map[bool]int{true: n, false: 1}[a.b("all")], plural(n, a.b("all")))
+			return fmt.Sprintf("Edited %s (%d replacement%s).", path, map[bool]int{true: n, false: 1}[a.b("all")], plural(n, a.b("all"))) + htmlLint(path, s)
 		})
 
 	register("file_list", "List a folder as a tree (skips .git, node_modules, venvs, build output).",

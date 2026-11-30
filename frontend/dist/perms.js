@@ -65,6 +65,21 @@ const Perms = (() => {
     o.resolve(false);
   }
 
+  // The ask card left the screen (another chat or a design opened): settle it as "not now"
+  // without recording an answer, so it can ask again next time and nothing waits on it.
+  function dropOpen() {
+    const o = open; open = null;
+    if (o) { asked.delete(o.kind); try { o.el.remove(); } catch (e) {} o.resolve(false); }
+    pending = null;
+  }
+  // Send was pressed while an ask is on screen: show it rather than doing nothing.
+  function nudge() {
+    if (!open) return;
+    try { open.el.scrollIntoView({ block: "nearest" }); } catch (e) {}
+    open.el.classList.remove("nudge"); void open.el.offsetWidth; open.el.classList.add("nudge");
+    if (typeof toast === "function") toast("Answer the question in the chat first, then send.");
+  }
+
   const logSlot = () => (typeof pane !== "undefined" && pane && $("#log .col", pane)) || null;
 
   // Chat: a message that needs a folder asks for one first (once), then sends as typed.
@@ -73,7 +88,13 @@ const Perms = (() => {
     submit = async function (...args) {
       const i = $("#input"), t = i ? i.value.trim() : "";
       if (skip) { skip = false; return _submit.apply(this, args); }
-      if (pending) return;  // an ask is on screen: answer it first
+      if (pending) {
+        // 0.26.2 (bake sale test): opening a design swaps the chat log, which took the ask card
+        // off the screen while its promise stayed open, so every later Send did nothing. An ask
+        // that's no longer on screen is dropped; one that is gets pointed at, never a silent no-op.
+        if (!open || !open.el.isConnected) dropOpen();
+        else { nudge(); return; }
+      }
       if (t && !t.startsWith("/") && !(typeof busy !== "undefined" && busy)) await gate("folder", t, logSlot());
       return _submit.apply(this, args);
     };
@@ -110,6 +131,6 @@ const Perms = (() => {
     }, 0);
   });
 
-  return { gate, dismissNotify, skipNext: () => { skip = true; }, get asked() { return [...asked]; } };
+  return { gate, dismissNotify, dropOpen, skipNext: () => { skip = true; }, get asked() { return [...asked]; } };
 })();
 window.Perms = Perms;

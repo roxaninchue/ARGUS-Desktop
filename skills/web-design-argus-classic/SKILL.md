@@ -2,7 +2,7 @@
 name: web-design-argus-classic
 description: Design or build pages, apps or components in the classic Argus look from blazeinchue.netlify.app - paper #fcfcfc, ink #111110, one blue accent #1f4bd8, square edges, Inter + Inter Tight, mono uppercase labels, hairline-ruled grids and particle-dot hovers. Use for anything Argus-branded or when the user asks for "the Argus style".
 tags: [design, web, css, brand, argus]
-version: 1
+version: 2
 ---
 
 # Web design: classic Argus

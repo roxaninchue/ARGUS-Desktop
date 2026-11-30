@@ -23,7 +23,7 @@
   const isDesignConv = id => typeof id === "string" && id.startsWith("design-");
   const DL = {
     items: [],
-    open: localStorage.getItem("argus.dlib") !== "0",
+    panel: localStorage.getItem("argus.dlib") !== "0", // the Designs panel is unfolded (0.26.2: was DL.open, which overwrote the open() function)
     query: "",
     prev: null,     // the chat to go back to when leaving Design
     busy: false,
@@ -128,6 +128,23 @@
   };
   if (window.runtime && window.runtime.EventsOn) window.runtime.EventsOn("designs", () => refreshList());
 
+  // 0.26.2: open_view design names the design to put on screen (Go: design_open.go). It opens
+  // that design with its own chat, never just the Design tab with whatever was there before.
+  if (window.runtime && window.runtime.EventsOn) window.runtime.EventsOn("design:open", d => {
+    if (!d || !d.id) { if (view !== "design") show("design"); return; }
+    if (view === "design" && d.id === curId() && isDesignConv(convId)) { drawDesign(); return; }
+    openAndShow(d.id);
+  });
+
+  // The preview says what it drew (reveal.js). Only the design on the canvas counts, never a
+  // thumbnail in the list.
+  addEventListener("message", e => {
+    const m = e.data || {};
+    if (m.argus !== "rendered" || !D || !D.current) return;
+    if (!$$("#dstage iframe").some(f => f.contentWindow === e.source)) return;
+    call("DesignRendered", D.current.id, { page: String(m.page || ""), visible: +m.visible || 0, words: +m.words || 0, images: +m.images || 0, revealed: +m.revealed || 0, title: String(m.title || "") });
+  });
+
   // ---------- the Designs panel ----------
   const _designView = designView;
   designView = function (el) {
@@ -147,21 +164,21 @@
     if (rail) {
       const b = h("button", "rm", `${icon("m_designs", "i")}<span>Designs</span>`);
       b.id = "drdesigns"; b.title = "All designs";
-      b.onclick = () => setOpen(!DL.open);
+      b.onclick = () => setOpen(!DL.panel);
       rail.prepend(b, h("span", "rsep"));
     }
-    setOpen(DL.open, true);
+    setOpen(DL.panel, true);
     refreshList();
     enter();
   };
 
   function setOpen(on, quiet) {
-    DL.open = !!on;
-    localStorage.setItem("argus.dlib", DL.open ? "1" : "0");
-    const wrap = $(".design.studio"); if (wrap) wrap.classList.toggle("withlib", DL.open);
-    const b = $("#drdesigns"); if (b) b.classList.toggle("on", DL.open);
+    DL.panel = !!on;
+    localStorage.setItem("argus.dlib", DL.panel ? "1" : "0");
+    const wrap = $(".design.studio"); if (wrap) wrap.classList.toggle("withlib", DL.panel);
+    const b = $("#drdesigns"); if (b) b.classList.toggle("on", DL.panel);
     if (!quiet && DSTUDIO && DSTUDIO.layout) setTimeout(DSTUDIO.layout, 40);
-    if (DL.open && !quiet) { const q = $(".dlsearch input"); if (q) q.focus(); }
+    if (DL.panel && !quiet) { const q = $(".dlsearch input"); if (q) q.focus(); }
   }
 
   function newDesign(anchor) {
@@ -316,7 +333,7 @@
   addEventListener("keydown", e => {
     if (view !== "design") return;
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "d" || e.key === "D")) {
-      e.preventDefault(); if (!DL.open) setOpen(true); const q = $(".dlsearch input"); if (q) q.focus();
+      e.preventDefault(); if (!DL.panel) setOpen(true); const q = $(".dlsearch input"); if (q) q.focus();
     }
   });
 })();

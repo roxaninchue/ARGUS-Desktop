@@ -171,7 +171,8 @@ func (a *App) startup(ctx context.Context) {
 	a.startLearning() // bundled skills + proactive memory (learn_app.go)
 	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
-	go tools.SyncIndex() // every tool is registered by now (init); index them for find_tools
+	a.recoverInterrupted() // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
+	go tools.SyncIndex()   // every tool is registered by now (init); index them for find_tools
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -681,6 +682,12 @@ func (a *App) run(ctx context.Context, s *session) {
 		}
 	}
 	a.mu.Unlock()
+	if s.bg == nil {
+		a.mu.Lock()
+		rid, rfolder := s.id, s.folder
+		a.mu.Unlock()
+		markRunning(rid, prompt, rfolder) // 0.26.2: a turn cut off by the app closing is picked up at the next start (interrupted.go)
+	}
 	// v0.19.13: an action request must be done with tools (intent.go).
 	intent := actionIntent(lastUser)
 	// v0.19.16: an owner question's reply is held until it is complete, so the owner guard
@@ -706,6 +713,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if s.bg != nil {
 			return // a background shadow turn (runs_app.go): its final is delivered by localBg
 		}
+		clearRunning(s.id)
 		a.clearComputerUseActive()
 		a.endSession(s)
 		a.saveConv(s)
@@ -1076,6 +1084,9 @@ func (a *App) run(ctx context.Context, s *session) {
 					proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 				}
 				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
+				if s.bg == nil {
+					markProgress(s.id, tc.Function.Name, changed)
+				}
 				a.temit(s, "tool_done", map[string]string{"id": tc.ID, "result": res})
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
@@ -1310,7 +1321,8 @@ DESIGN TAB
 - A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
 - A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
 - 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
-- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it). Design lists every design and opens the one you are working on, each with its own chat.
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
+- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep times, dates and prices in the user's own form ("9am to 1pm", "K45").
 - When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
 `)
 	b.WriteString(openViewLine)

@@ -27,6 +27,9 @@ import (
 //go:embed picker.js
 var pickerJS []byte
 
+//go:embed reveal.js
+var revealJS []byte
+
 // Design state for the current project folder: what to preview and the saved versions.
 type DesignTarget struct {
 	Kind string `json:"kind"` // "file" or "url"
@@ -166,6 +169,11 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write(pickerJS)
 		return
 	}
+	if r.URL.Path == "/__argus/reveal.js" {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write(revealJS)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/__design/") {
 		p.serveThumb(w, r)
 		return
@@ -280,11 +288,22 @@ func (p *preview) serveThumb(w http.ResponseWriter, r *http.Request) {
 		ct = http.DetectContentType(b)
 	}
 	w.Header().Set("Content-Type", ct)
+	if strings.HasPrefix(ct, "text/html") {
+		b = injectTag(b, revealTag) // content hidden until scrolled into view still shows in the thumbnail
+	}
 	w.Write(b)
 }
 
+const revealTag = `<script src="/__argus/reveal.js"></script>`
+
+// inject adds Argus's preview scripts to a page: the reveal safety net (reveal.js) and the
+// picker.
 func inject(html []byte) []byte {
-	tag := []byte(`<script src="/__argus/picker.js"></script>`)
+	return injectTag(html, revealTag+`<script src="/__argus/picker.js"></script>`)
+}
+
+func injectTag(html []byte, t string) []byte {
+	tag := []byte(t)
 	if i := bytes.LastIndex(bytes.ToLower(html), []byte("</body>")); i >= 0 {
 		return append(append(append([]byte{}, html[:i]...), tag...), html[i:]...)
 	}
@@ -511,7 +530,7 @@ func (a *App) Design() DesignView {
 	if f, ok := a.artboard(); ok {
 		v.Artboard = &f
 	}
-	if rel, err := filepath.Rel(designsDir(), folder); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
+	if _, ok := designRootOf(folder); ok {
 		v.Scratch = true
 	}
 	if inLib {

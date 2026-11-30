@@ -299,8 +299,8 @@
         "accessibility",
         "performance"
       ],
-      "version": 1,
-      "sha256": "e4bff3047436d78031d38b85f5fc3fdaa834b329a7a5f1822877d942874211f4",
+      "version": 2,
+      "sha256": "db80e2e98cde7fef0fa115b40d6ebd310144cc60d35c029886dfd0851fc33b8d",
       "files": [
         "SKILL.md",
         "assets/template.html"
@@ -620,8 +620,8 @@
         "brand",
         "argus"
       ],
-      "version": 1,
-      "sha256": "f272fc06ccfa1a6ecedf0721010382d5b6332a74e66948c71ea8ba522d02c472",
+      "version": 2,
+      "sha256": "8a5558bd7e39e2e4f7b27b51d3c7e045a5feee2a8e7f0cf6c8be5a44cd10bce0",
       "files": [
         "SKILL.md",
         "assets/starter.html",
@@ -639,8 +639,8 @@
         "agency",
         "motion"
       ],
-      "version": 1,
-      "sha256": "aab7527479a06773fe3e12a71e3cdceb358262d42a9beb889e05e8b08c5e27a1",
+      "version": 2,
+      "sha256": "dccabea4c2e9e153cc55a8b2828fa2da11cb17a4a616ad6f40d4b1ca1d0993d9",
       "files": [
         "SKILL.md",
         "assets/starter.html",

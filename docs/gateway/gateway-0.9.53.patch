@@ -1,0 +1,6 @@
+23268a23269
+>       if (/^(file:|~(?:[\\/]|$)|\.{1,2}[\\/]|\/(?!\/)|[A-Za-z]:[\\/])/i.test(url)) return { content: `Error: ${url} is a file on the user's computer, not a web address, so it can't be fetched from the web. Read it with file_read (or open_view design with path=${url} to see it rendered).`, ok: false };
+24329c24330
+< var VERSION = "0.9.52";
+---
+> var VERSION = "0.9.53";
