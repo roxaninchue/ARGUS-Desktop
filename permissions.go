@@ -146,6 +146,10 @@ func permReason(title, detail string) string {
 		return "This could change or delete things on your computer, so " + brand.NAME + " runs it only with your OK."
 	case strings.Contains(t, "risky git"):
 		return "This rewrites or publishes git history, which is hard to undo."
+	case strings.Contains(t, "to the trash"):
+		// 0.26.3 (Finn): these cards said "can't be undone", yet the files went to the Trash and undo
+		// put them back. Say what really happens.
+		return "It goes to the Trash, not gone for good. Restore it from there, or ask " + brand.NAME + " to undo it."
 	case strings.HasPrefix(t, "delete"):
 		return "Deleting can't be undone from inside " + brand.NAME + "."
 	case strings.Contains(t, "outside this project"):

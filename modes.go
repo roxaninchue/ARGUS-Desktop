@@ -182,6 +182,7 @@ func normKey(k string) string {
 // work and are allowed when they exist.
 var planTools = map[string]bool{
 	"file_read": true, "file_list": true, "file_search": true,
+	"file_inventory": true, "file_plan": true, // 0.26.3: read-only, a tidy-up can be planned in Plan
 	"web_search": true, "fetch_page": true, "system_info": true,
 	"git":     true, // read-only subcommands only (planGit)
 	"job_log": true, "use_skill": true, "load_skill": true,
@@ -370,7 +371,7 @@ func Catastrophic(title, detail string) string {
 	if catastrophic.MatchString(detail) {
 		return "it could wipe a disk, the system or your home folder"
 	}
-	if strings.HasPrefix(title, "Delete") && catastrophicPath(detail) {
+	if (strings.HasPrefix(title, "Delete") || strings.Contains(title, "to the Trash")) && catastrophicPath(detail) {
 		return "it would delete a disk root, your home folder or a system folder"
 	}
 	return ""

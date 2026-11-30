@@ -43,6 +43,9 @@ type Carry struct {
 	Turn  int    `json:"turn"`
 	Kind  string `json:"kind"` // deadline | important | preference | decision | promise
 	Text  string `json:"text"`
+	// Who said it: "user" or "argus" ("" = not known, lines saved before 0.26.3). Argus's own
+	// claims must never come back as "you flagged…" (Finn, 0.26.1 Downloads test).
+	Who string `json:"who,omitempty"`
 }
 
 // State is everything topic-related about one chat.

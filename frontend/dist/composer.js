@@ -61,7 +61,9 @@ const Hints = (() => {
     [...new Set((src.connectors || []).map(x => String(x).toLowerCase()))].flatMap(id => (CONN[id] || []).slice(0, 1)).slice(0, 3).forEach(add);
     (src.projects || []).map(p => clean(p, 28)).filter(Boolean).slice(0, 2).forEach(p => add(`Pick up ${p}…`));
     const f = base(src.folder);
-    if (f && f !== "~" && !/^[A-Za-z]:$/.test(f)) { add(`What's in ${clean(f, 24)}? Give me a tour`); add(`Run the tests in ${clean(f, 24)}…`); }
+    // 0.26.3: a design's folder (…/Argus-Designs/<name>, ~/.argus/designs) has no tests to run.
+    const designish = /[\\/](\.argus[\\/]designs|[^\\/]*-Designs)[\\/]/i.test(String(src.folder || ""));
+    if (f && f !== "~" && !/^[A-Za-z]:$/.test(f) && !designish) { add(`What's in ${clean(f, 24)}? Give me a tour`); add(`Run the tests in ${clean(f, 24)}…`); }
     FALLBACKS.forEach(x => { if (out.length < 6) add(x); });
     return out.slice(0, MAX);
   }

@@ -2,7 +2,7 @@
 name: tidy-folder
 description: Tidy, sort or clean up a messy folder (Downloads, Desktop, Documents, a photo dump) without losing anything - one inventory of every file (real type, broken or half-downloaded, SHA-256, copies, age), a plan the user approves, moves that never overwrite, removal only to the Trash, and an exact report with an undo. Use for "tidy my Downloads", "sort these files", "clean up duplicates", "organise my Desktop".
 tags: [files, tidy, organize, downloads, duplicates, cleanup]
-version: 1
+version: 2
 ---
 
 # Tidy a folder without losing anything
@@ -33,13 +33,25 @@ Show, briefly:
   their check. Empty files and unfinished downloads (`.crdownload`, `.part`) are usually safe
   to remove; broken or unreadable documents, photos and bills are the user's call. Never call
   one "junk" and an identical case "keep".
-- Ask one question: "Shall I go ahead?" Do nothing else in that turn.
+- Before you write the plan, run `file_plan` with every move and the Trash list. It checks
+  them against the inventory and returns counts that add up (moved + Trash + staying = the
+  folder's files). Quote its numbers exactly; never count by hand. If it says FIX BEFORE
+  ASKING, fix the plan and run it again.
+- Keep the plan short: per folder the count and a few names, the Trash list with the reason,
+  and what stays. No table of every file: a long plan gets cut off mid-message.
+- Say a file is only what the inventory's content column says. "unidentified" or "no
+  recognisable content" is just that: never "OpenPGP key", "data" or any `file` guess.
+- Ask one question that covers the moves AND the removals: "Shall I go ahead?" The yes covers
+  both, so after it there is one Trash card for the whole list, not one per file. Do nothing
+  else in that turn.
 
 ## 3. Do it, reversibly
 - Moves: one `file_move` batch (folders are made, nothing is overwritten, clashes get " (2)",
   identical copies are skipped and reported). Never `mv`/`move`/`Move-Item`.
-- Removal: only what the user approved, in one `file_trash` call. It asks once and sends them
-  to the Trash. Never `rm`, `del`, `Remove-Item`, `unlink` or `find -delete`.
+- Removal: only what the user approved, in ONE `file_trash` call with every file in `paths`.
+  It asks once and sends them to the Trash. Never `file_delete` per file (one card each),
+  never `rm`, `del`, `Remove-Item`, `unlink` or `find -delete`.
+- The Trash isn't deleting: say "moved to the Trash" (restorable, undo works), never "deleted".
 - Keep the undo ids the tools return.
 
 ## 4. Prove it, then report from the results
@@ -57,5 +69,7 @@ Show, briefly:
 - [ ] Duplicates = same SHA-256 only; the kept copy is named and the reason given.
 - [ ] Files with the same check got the same decision.
 - [ ] The plan was shown and the user said yes before anything moved or was removed.
-- [ ] Moves through `file_move`, removal through `file_trash`; no `rm`, no plain `mv`.
+- [ ] The plan's numbers came from `file_plan` and add up.
+- [ ] Moves through `file_move`, removal through ONE `file_trash`; no `file_delete` per file, no `rm`, no plain `mv`.
+- [ ] Earlier findings are yours ("I said earlier…"), never "you flagged"; memories from other jobs stay out.
 - [ ] Counts before and after add up; the report comes from the tools' results with the undo id.

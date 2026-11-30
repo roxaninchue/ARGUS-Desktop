@@ -260,7 +260,11 @@ func ExtractCarry(role, text string) []Carry {
 		if kind == "" {
 			continue
 		}
-		out = append(out, Carry{Kind: kind, Text: clip(sn, 220)})
+		who := "user"
+		if role == "assistant" {
+			who = "argus"
+		}
+		out = append(out, Carry{Kind: kind, Text: clip(sn, 220), Who: who})
 	}
 	return out
 }

@@ -353,12 +353,12 @@ func cpuQuiet() bool {
 // ---------- prompt ----------
 
 // mindBlock is ONE MIND + WHAT YOU KNOW (pinned core + memory index).
-func (a *App) mindBlock() string {
+func (a *App) mindBlock(query string) string {
 	d := mindDB()
 	if d == nil {
 		return ""
 	}
-	return "\n" + mind.MindRule + "\n" + mind.Block(d.Core(coreChars), d.Index(indexPerKind))
+	return "\n" + mind.MindRule + "\n" + mind.Block(d.CoreFor(coreChars, query, a.workScoped()), d.Index(indexPerKind))
 }
 
 // ---------- tools ----------
@@ -417,4 +417,30 @@ func init() {
 			}
 			return fmt.Sprintf("Updated [%d].", id)
 		})
+}
+
+// workScoped says whether a memory subject belongs to one design or project (its name shares a
+// word with the subject: "bake sale page" and "Kabulonga Primary School Bake Sale"). 0.26.3.
+func (a *App) workScoped() func(string) bool {
+	names := map[string]bool{}
+	add := func(s string) {
+		for _, w := range mind.Words(s) {
+			names[w] = true
+		}
+	}
+	for _, e := range libAll() {
+		add(e.Name)
+		add(filepath.Base(e.Folder))
+	}
+	for _, p := range loadProjects() {
+		add(p.Name)
+	}
+	return func(subject string) bool {
+		for _, w := range mind.Words(subject) {
+			if names[w] {
+				return true
+			}
+		}
+		return false
+	}
 }

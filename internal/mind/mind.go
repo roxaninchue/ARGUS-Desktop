@@ -587,6 +587,52 @@ func (d *DB) Core(maxChars int) []Memory {
 	return out
 }
 
+// CoreFor is Core for one turn (0.26.3): profile lines always, and a preference unless it
+// belongs to one piece of work (scoped says so: a design, a project) that query doesn't
+// mention. Finn's Downloads tidy-up got the bake sale page's preferences because Core was
+// simply the newest twelve. scoped nil = keep every preference, as Core does.
+func (d *DB) CoreFor(maxChars int, query string, scoped func(subject string) bool) []Memory {
+	var out []Memory
+	used := 0
+	for _, m := range d.Core(maxChars * 2) {
+		if m.Kind == "preference" && scoped != nil && scoped(m.Subject) && !SubjectIn(m.Subject, query) {
+			continue
+		}
+		if used+len(m.Text) > maxChars {
+			break
+		}
+		used += len(m.Text) + 12
+		out = append(out, m)
+	}
+	return out
+}
+
+// Words splits a subject or name into lower-case words of 4+ letters, minus the ones every
+// piece of work shares ("page", "design").
+func Words(s string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127) }) {
+		if len([]rune(w)) >= 4 && !commonWords[w] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+var commonWords = map[string]bool{"page": true, "pages": true, "design": true, "designs": true, "site": true, "website": true,
+	"project": true, "app": true, "landing": true, "file": true, "files": true, "folder": true, "work": true, "school": true, "primary": true}
+
+// SubjectIn: a word of the subject appears in the query.
+func SubjectIn(subject, query string) bool {
+	q := " " + strings.ToLower(query) + " "
+	for _, w := range Words(subject) {
+		if strings.Contains(q, w) {
+			return true
+		}
+	}
+	return false
+}
+
 // Index lists the subjects Argus knows about, per kind with counts ("person: Gloria (3), Mutale (1)").
 func (d *DB) Index(maxPerKind int) map[string][]string {
 	rows, err := d.sql.Query(`SELECT kind, subject, count(*), max(updated) FROM memories GROUP BY kind, lower(subject) ORDER BY max(updated) DESC`)

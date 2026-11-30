@@ -570,8 +570,8 @@
         "duplicates",
         "cleanup"
       ],
-      "version": 1,
-      "sha256": "5eaaa82335e69ab559f6f9645a64da11db5e428b5f0f2b47c53340de5c589a5e",
+      "version": 2,
+      "sha256": "2567d7d9f8315516d2ad65eee9086c2deaefef9b9c750e73ba3be0e0c98579e2",
       "files": [
         "SKILL.md"
       ]

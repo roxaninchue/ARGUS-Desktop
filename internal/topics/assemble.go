@@ -23,7 +23,7 @@ const NotePrompt = `You keep the state note of ONE topic of a long chat between 
 const JudgePrompt = `You sort a chat into topics. Given the topics so far and the user's new message, answer which topic the message continues, or "new" if it starts a different subject. A follow-up question about the same thing (a detail, a variation, a next step) continues that topic. Answer ONLY JSON: {"topic": <id number or "new">, "title": "<2-4 word title if new>"}`
 
 // CarryPrompt is the optional model pass over a topic being left.
-const CarryPrompt = `From these turns of one topic, list ONLY what must still be remembered when the chat moves on to other subjects: deadlines and dates, decisions and why, standing user preferences or rules, promises ` + brand.NAME + ` made that aren't done. Skip everything specific to the topic's details. Answer ONLY a JSON array, [] when nothing: [{"kind":"deadline|decision|preference|promise|important","text":"one line"}]`
+const CarryPrompt = `From these turns of one topic, list ONLY what must still be remembered when the chat moves on to other subjects: deadlines and dates, decisions and why, standing user preferences or rules, promises ` + brand.NAME + ` made that aren't done. Skip everything specific to the topic's details. Keep who said each thing: "who" is "user" only for the user's own words; what ` + brand.NAME + ` claimed, found or suggested is "argus" and is written as ` + brand.NAME + `'s claim ("` + brand.NAME + ` said three files were junk"), never as something the user flagged or decided. Answer ONLY a JSON array, [] when nothing: [{"kind":"deadline|decision|preference|promise|important","who":"user|argus","text":"one line"}]`
 
 // NoteMax caps a topic note (~700 tokens).
 const NoteMax = 2800
@@ -169,7 +169,7 @@ func (s *State) Text(hist []llm.Message, o Opts) string {
 			if t := s.Get(c.Topic); t != nil {
 				title = t.Title
 			}
-			fmt.Fprintf(&b, "- [%s · %s · turn %d] %s\n", c.Kind, title, c.Turn, c.Text)
+			fmt.Fprintf(&b, "- [%s · %s · turn %d · %s] %s\n", c.Kind, title, c.Turn, c.Said(), c.Text)
 		}
 	}
 	var others []*Topic

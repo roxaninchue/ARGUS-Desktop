@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"strings"
 	"sync"
 	"time"
@@ -235,14 +236,19 @@ func (a *App) carryToMind(st *topics.State, cs []topics.Carry) {
 	var ms []mind.Memory
 	for _, c := range cs {
 		k, ok := kind[c.Kind]
-		if !ok {
-			continue
+		if !ok || (c.Who == "argus" && (c.Kind == "preference" || c.Kind == "decision")) {
+			continue // a preference or decision is the user's to make, never Argus's claim
 		}
 		subj := "chat"
 		if t := st.Get(c.Topic); t != nil {
 			subj = t.Title
 		}
-		ms = append(ms, mind.Memory{Kind: k, Subject: subj, Text: c.Text})
+		text := c.Text
+		if c.Who == "argus" && !strings.HasPrefix(text, brand.NAME) {
+			// 0.26.3: Argus's own claim is saved as Argus's, so it never comes back as "you flagged".
+			text = brand.NAME + " said: " + text
+		}
+		ms = append(ms, mind.Memory{Kind: k, Subject: subj, Text: text})
 	}
 	if len(ms) == 0 {
 		return
