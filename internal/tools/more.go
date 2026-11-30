@@ -67,14 +67,14 @@ func getCtx(ctx context.Context, u string) (int, string, error) {
 var reDDG = regexp.MustCompile(`(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>`)
 
 func init() {
-	register("web_search", "Search the web (free, no key) for anything current or outside what you know: news and headlines, \"latest\"/\"today\" anything, prices, releases, facts. Search again each time news or other changing facts are asked, even if this chat answered before. Returns titles, links, dates and snippets; then fetch_page the best links. Not for weather (get_weather).",
+	register("web_search", "Search the web (free, no key) for anything current or outside what you know: news and headlines, \"latest\"/\"today\" anything, prices, releases, facts. Search again each time news or other changing facts are asked, even if this chat answered before. Returns titles, links, dates and snippets. When the snippets answer it, answer; otherwise fetch_page the one or two best links. One good source is usually enough. Not for weather (get_weather).",
 		[]prop{p("query", "string", "Search words"), p("count", "integer", "Results, default 8")}, []string{"query"},
 		func(e *Env, a args) string {
 			e.status("Searching: " + a.s("query"))
 			return webSearch(e.ctx(), a.s("query"), a.i("count", 8))
 		})
 
-	register("fetch_page", "Read a web page as plain text. Not for JSON APIs or POST (http_request).",
+	register("fetch_page", "Read a web page as plain text. Read the page that answers the question; one good page usually settles it. Not for JSON APIs or POST (http_request).",
 		[]prop{p("url", "string", "Page URL"), p("max_chars", "integer", "Default 12000")}, []string{"url"},
 		func(e *Env, a args) string {
 			u := a.s("url")

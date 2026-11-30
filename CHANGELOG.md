@@ -2,6 +2,17 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.7 (Fewer, more targeted steps)
+Mark (2026-11-30): "we've made an overthinker." A 4-finger-swipe fix in a Hyprland config took 10m 29s: it found the line, then read both config files, searched the web, and went to "confirm the exact options from the wiki before editing". No guards or routes were added; only what the model reads changed (`docs/MODEL-FIRST.md`), following Argus Android's lean prompt.
+
+- **Lean core** (`app.go` `leanCore`):
+  - New "take the direct route" line: start where the request points, read what you need, act; look something up only for a real gap, one good source, then move on; re-confirming what it already has is a wasted step.
+  - Step lines name the next concrete step, not what it plans to double-check.
+  - Android's "when a step fails" line: say what failed, then try another way or offer a concrete choice.
+- **Verify rule** (`internal/tools/proof.go`): one check that shows it, the way the user will use it, instead of "test again until it passes", a new shell from another folder, and trying every looked-up fact. `VerifyNote` and `VerifyRunNote` ask for one check too. The proof check itself (structure) is unchanged.
+- **Tool descriptions**: `web_search` answers from snippets when they're enough and reads one or two links otherwise; `fetch_page` notes one good page usually settles it; `file_search` searches the narrowest folder, then reads the matches.
+- **Bots**: high effort says "thorough where it matters" instead of "double-check details".
+
 ## v0.26.6 (No keyword routes left in the chat turn)
 Mark (2026-11-30) asked what the two leftover keyword checks were, and said to pick the best unbiased option. Both are gone from the chat path (`docs/MODEL-FIRST.md`).
 

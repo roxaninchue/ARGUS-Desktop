@@ -85,10 +85,10 @@ func TestRunFailedTestMustBeFixed(t *testing.T) {
 
 func TestVerifyRuleInSystemPrompt(t *testing.T) {
 	sc, _, _ := runScript(t, "hi", &llm.Result{Text: "Hi!", Finish: "stop"})
-	if !strings.Contains(sc.sys[0], "Prove it works before you say so") {
+	if !strings.Contains(sc.sys[0], "Check it before you say it's done") {
 		t.Fatal("the rule is missing from Argus's prompt")
 	}
-	if !strings.Contains(tools.VerifyRule, "Never tell the user a step is needed") {
+	if !strings.Contains(tools.VerifyRule, "only when a check showed it") {
 		t.Fatal("rule text")
 	}
 }
