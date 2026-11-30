@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.0 (Designs: every design easy to find, each with its own chat)
+Request (Finn, 2026-11-30): "Sometimes the thing I asked to be made is not opened in design view… it just doesn't show up as an option and some older design is shown. Can we have every design easily selectable and each design as its own chat and context. Just make it easier to find the designs and automatically open the correct file Argus is working on."
+
+Why it broke: Design only previewed the chat's current folder, which defaults to the whole home folder. A page Argus wrote anywhere else (`~/.argus/designs`, the Desktop, another folder) was dropped by `designTouch`, so nothing opened and the old target stayed on screen. The Preview picker walked at most 5,000 files and skipped hidden folders, so in the home folder the new page often wasn't listed. Pages written by a shell command (`cat > page.html`) were never noticed.
+
+- **Designs library** (`design_library.go`, `~/.argus/desktop/design/library.json`): one entry per design (folder + page, or a dev server), named from its `<title>`, with the request that started it. Pages are filed wherever they are written: a folder under Designs is one design, a project folder can hold several, a loose page is its own. Scratch designs and recent folders with versions are listed on first run, keeping their versions.
+- **Each design is its own chat** (`design-<id>`), with its own versions (state keyed per design, not per folder) and a CURRENT DESIGN line in the prompt naming its folder and page, so changes land in that file. A design made from another chat starts with that request and reply in its chat. Design chats stay out of the sidebar and Archived; they open with their design, and never move you out of your project.
+- **Opens the right file by itself**: after a turn, the `design` event names the design that turn wrote. In Design it switches to it; in the chat the card says which design and opens it (Ask / Always / Never still apply). Files written with `file_write`, `file_edit`, a shell command, or opened with `open_url` all count.
+- **Designs panel** (`designs.js`, `designs.css`): beside the canvas, every design newest first with a live thumbnail, format, folder, last change and a dot while Argus works on it. Search (Ctrl/Cmd+Shift+D), rename (double-click), remove from the list (files stay on disk). The rail's Designs button folds it. With no design open, the canvas is a gallery with New design, "Preview a page in this folder" and Local server.
+- Leaving Design goes back to the chat you came from. The Preview picker names the design and lists its pages, including the one on screen even past the walk limit; a loose page in the home folder never walks the home folder.
+- New design (the format menu) makes a library entry and opens its chat.
+- Tests: `design_library_test.go` (filing, seeding, design chat stays on its design, multi-page site, shell writes, page pick); `ci/designs.test.js` (21 jsdom checks: list, search, gallery, open with its chat, event opens the right design, back to the previous chat, rename, design chat from elsewhere).
+
 ## v0.25.3 (Argus tests its work before it says it's done)
 
 Finn, 2026-11-30: asked for "a script I can run like free -p (prompt) from anywhere", Argus wrote `~/.local/bin/free`, fixed two typos, made it executable and said it was in place without ever running it. It also said it wouldn't work without a key, though the API answers without one. It worked only after it ran the command and fixed each error.

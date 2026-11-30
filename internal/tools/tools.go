@@ -296,3 +296,16 @@ func Names() []string {
 	sort.Strings(out)
 	return out
 }
+
+// LocalPath resolves a tool's path argument the way file tools do (~, relative to the
+// shell's folder). ok is false when tools run in a remote workspace, where the path is
+// not a file on this computer.
+func (e *Env) LocalPath(path string) (string, bool) {
+	if e == nil || e.Shell == nil {
+		return "", false
+	}
+	if root, _ := e.wsRoot(); root != "" {
+		return "", false
+	}
+	return expand(e, path), true
+}

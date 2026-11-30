@@ -45,6 +45,8 @@
   async function startDesign(id, name) {
     const v = await call("NewDesign", id, name || "");
     if (!v) return;
+    // 0.26: a new design opens with its own chat (designs.js).
+    if (window.DESIGNS && v.current) { if (view === "design" && !String(convId || "").startsWith("design-")) DESIGNS.prev = DESIGNS.prev || convId; await DESIGNS.open(v.current.id); }
     D = v; viewing = 0; compare = [];
     if (typeof refreshState === "function") { try { await refreshState(); } catch (e) {} }
     drawDesign();

@@ -1176,6 +1176,8 @@ on("stopped", d => {
   window.__lastReply = current && current.el; current = null; setBusy(false); refreshSide();
 });
 on("design", d => {
+  // 0.26: the event names the design the turn worked on; designs.js opens that design and its chat.
+  if (window.DESIGNS && window.DESIGNS.onEvent(d)) return;
   if (view === "design") { drawDesign(); return; }
   const mode = S.prefs.design_mode || "ask";
   // A 3D mockup is made to be picked and edited, so it opens Design unless the user chose Never.
