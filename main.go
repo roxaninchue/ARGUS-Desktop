@@ -35,6 +35,7 @@ var icon []byte
 var version = "dev"
 
 func main() {
+	loopbackNoProxy() // before the webview starts: it reads the proxy settings once
 	if len(os.Args) > 2 && os.Args[1] == "run-job" {
 		code := runJob(os.Args[2])
 		jobNotify(os.Args[2], code)

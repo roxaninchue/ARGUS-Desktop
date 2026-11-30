@@ -784,7 +784,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		steps = 40
 	}
 	a.mu.Lock()
-	design := s.tab == "design"
+	design := s.tab == "design" || isDesignConv(s.id) // 0.26.3 retest: a design's own chat is a design turn too
 	a.mu.Unlock()
 	a.mu.Lock()
 	for i := len(s.hist) - 1; i >= 0; i-- {
@@ -1021,6 +1021,19 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.mu.Unlock()
 			}
 			untested := false
+			if !design && proof.PagesOnly() && ctx.Err() == nil {
+				// 0.26.3 retest (Finn): a page nobody opened sent the run back to "test" it, and the
+				// user got the answer, a restatement and "Yes, exactly that" with a Not tested footer.
+				// The app checks a page itself: it opens it in Design and waits for the preview to
+				// say what it drew. A blank page goes back to be fixed; anything else is done.
+				if fix := a.pageCheck(s, changed, prompt); fix != "" && verifyRetries < 2 && step < steps-2 {
+					verifyRetries++
+					note = fix
+					a.temit(s, "status", "Fixing the page before saying it's done")
+					continue
+				}
+				proof.Checked()
+			}
 			if !design && proof.Untested() && ctx.Err() == nil {
 				// 0.25.3 (Finn): never "done" on work nothing tested. It changed something and nothing since
 				// has run it, used it or read it back (or the last check failed): back it goes, to test,
@@ -1395,8 +1408,10 @@ DESIGN TAB
 - A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
 - A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
 - 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
-- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
-- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep times, dates and prices in the user's own form ("9am to 1pm", "K45").
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Never put one straight in the home folder (~/<name>). Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
+- A page, site or one-pager: load_skill landing-page-builder first (and a style skill the user names) and follow it: a real hero, type scale, styled buttons and links. A bare page in default fonts isn't done.
+- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep the user's own words for times, dates, prices, names and where money goes ("9am to 1pm", not "9 am – 1 pm"; "K45"; "money goes to", not "all proceeds go to"), and add no titles or names they didn't give (no "Mrs.").
+- After you write or change a page, call open_view with view=design and path=<the page> once, then reply once. The app shows it to the user; don't test it in a browser, and don't repeat or restate your answer.
 - When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
 `)
 	b.WriteString(openViewLine)

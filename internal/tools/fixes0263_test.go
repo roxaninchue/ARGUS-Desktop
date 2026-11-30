@@ -242,3 +242,23 @@ func TestOpenViewDesignTestsAPage(t *testing.T) {
 		t.Fatal("the gallery isn't a check")
 	}
 }
+
+// 0.26.3 retest: untested web pages alone are something the app can check itself (it draws them
+// in Design); anything else still goes back to be tested.
+func TestPagesOnlyIsJustWebPages(t *testing.T) {
+	p := &Proof{}
+	p.Note("file_write", `{"path":"/h/bake-sale/index.html"}`, "Wrote")
+	p.Note("file_edit", `{"path":"/h/bake-sale/style.css"}`, "Edited")
+	if !p.Untested() || !p.PagesOnly() {
+		t.Fatal("pages only")
+	}
+	p.Checked()
+	if p.Untested() {
+		t.Fatal("Checked clears it")
+	}
+	p.Note("file_write", `{"path":"/h/bake-sale/index.html"}`, "Wrote")
+	p.Note("file_write", `{"path":"/h/tool.py"}`, "Wrote")
+	if p.PagesOnly() {
+		t.Fatal("a script is not a page")
+	}
+}

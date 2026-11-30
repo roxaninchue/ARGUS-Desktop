@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/bgrun"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -139,4 +140,35 @@ func TestConfirmPhrasesAreMarkedOnThePage(t *testing.T) {
 	if m := markTurnConfirms(`Please confirm "Cash or mobile money at the table" reads right.`, "say we take mobile money", []string{f}); len(m) != 1 {
 		t.Fatalf("not marked: %q", m)
 	}
+}
+
+// A Cloud run that only wrote a page isn't sent back to test it: in a design's chat never, and
+// elsewhere the app opens it in Design itself (with no window here, nothing to fix).
+func TestCloudRunPageIsCheckedByTheApp(t *testing.T) {
+	a, home := retestApp(t)
+	page := dlWrite(t, filepath.Join(home, "bake-sale", "index.html"), bakeSalePage)
+	done := []bgrunDone{{"file_write", `{"path":"` + page + `"}`}}
+	if why := a.runUntestedIn("design-abc", toDone(done)); why != "" {
+		t.Fatalf("design chat sent back: %q", why)
+	}
+	if why := a.runUntestedIn(mainConv, toDone(done)); why != "" {
+		t.Fatalf("main chat sent back for a page: %q", why)
+	}
+	done = append(done, bgrunDone{"file_write", `{"path":"` + filepath.Join(home, "x.py") + `"}`})
+	if why := a.runUntestedIn(mainConv, toDone(done)); why == "" {
+		t.Fatal("a script still needs a test")
+	}
+	if got := a.chatPath(mainConv, "~/bake-sale/index.html"); got != filepath.Join(home, "bake-sale", "index.html") {
+		t.Fatalf("chatPath: %s", got)
+	}
+}
+
+type bgrunDone struct{ name, args string }
+
+func toDone(in []bgrunDone) []bgrun.DoneStep {
+	var out []bgrun.DoneStep
+	for _, d := range in {
+		out = append(out, bgrun.DoneStep{Name: d.name, Args: d.args, Result: "Wrote", OK: true})
+	}
+	return out
 }
