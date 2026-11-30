@@ -747,6 +747,25 @@ func (a *App) run(ctx context.Context, s *session) {
 	toolsRan, textRetries, proofRetries, contRetries := 0, 0, 0, 0
 	proof, verifyRetries := &tools.Proof{}, 0 // 0.25.3: changes made this turn and whether anything tested them since
 	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
+	// 0.27.0 async tool calls (async_app.go): calls still running after their reply's other
+	// results went back to the model, and what this turn changed (for the review note a late
+	// result brings). They end with the turn.
+	ac := &asyncCalls{}
+	pctx, pcancel := context.WithCancel(ctx)
+	defer pcancel()
+	deliver := func(p *lateCall, res string, how string) {
+		tr.tool(p.step, p.name, p.t0, res, false)
+		proof.Note(p.callName, p.callArgs, res)
+		changed, urls = a.designTouch(s, p.name, p.args, res, started, changed, urls)
+		if s.bg == nil {
+			markProgress(s.id, p.name, changed)
+		}
+		a.temit(s, "tool_done", map[string]string{"id": p.id, "result": res})
+		a.mu.Lock()
+		setToolResult(s.hist, p.id, how)
+		a.mu.Unlock()
+		ac.did(p.callName, p.callArgs)
+	}
 	defer func() {
 		// 0.26: what the turn wrote is filed under its design (design_library.go), wherever it is,
 		// and the chat on screen is told which design to open.
@@ -808,6 +827,9 @@ func (a *App) run(ctx context.Context, s *session) {
 			a.temit(s, "error", map[string]any{"message": why, "kind": "steps"})
 			return
 		}
+		if ln := ac.lateNote(deliver); ln != "" {
+			note = strings.TrimSpace(ln + "\n\n" + note)
+		}
 		a.mu.Lock()
 		full := append([]llm.Message(nil), s.hist...)
 		a.mu.Unlock()
@@ -845,7 +867,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			// No specialists (they keep files) and nothing that saves memories or skills.
 			all = privateTools(append(append(tools.Select(conv), a.conn.Tools()...), weatherTool()))
 		}
-		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather"), teamToolNames...)
+		if ac.running() {
+			all = append(all, waitCallsTool()) // 0.27.0: only while calls of this turn are still running
+		}
+		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather", waitCallsName), teamToolNames...)
 		llm.PrimaryArg = primaryArgs(all)
 		a.temit(s, "thinking", step)
 		var partial strings.Builder // what streamed, kept if the reply breaks off
@@ -974,6 +999,16 @@ func (a *App) run(ctx context.Context, s *session) {
 				retries++
 				continue
 			}
+			if ac.running() && ctx.Err() == nil {
+				// 0.27.0: the reply came while calls of this turn are still running. The turn
+				// doesn't end on results nobody has seen: it waits for the next one, which then
+				// comes back to the model with what was done since (lateNote at the top of the step).
+				a.temit(s, "status", "Waiting for "+ac.firstRunning())
+				ac.waitAny(ctx)
+				if ctx.Err() == nil {
+					continue
+				}
+			}
 			unverified := false
 			if strings.TrimSpace(r.Text) == "" && !r.Truncated() {
 				// v0.19.13: an empty reply is an error with Retry, never an empty "done" bubble.
@@ -1081,11 +1116,17 @@ func (a *App) run(ctx context.Context, s *session) {
 		if a.chatModelSees() {
 			sink = &tools.ImageSink{} // desk_fast.go: screenshots go to the model itself, no vision call
 		}
-		completed := llm.RunBatch(ctx, len(calls),
-			func(i int) bool {
-				tc := calls[i]
-				return tools.ParallelSafe(tc.Function.Name) && a.modeBlock(tc.Function.Name, tc.Function.Arguments) == ""
-			},
+		// 0.27.0 async tool calls: reads and commands that don't ask first start together and
+		// don't hold each other up. After llm.Settle, the results that are in go back to the
+		// model; a call still running keeps going and its result comes later (ac, async_app.go).
+		concurrent := func(i int) bool {
+			tc := calls[i]
+			return !merged[i] && callName[i] == tc.Function.Name && tools.Concurrent(tc.Function.Name, tc.Function.Arguments) &&
+				!agents.IsMainTool(tc.Function.Name) && !(private && privateBlocked[tc.Function.Name]) && a.modeBlock(tc.Function.Name, tc.Function.Arguments) == ""
+		}
+		completed, _ := llm.RunAsync(pctx, len(calls), concurrent,
+			func(i int) bool { return tools.ParallelSafe(calls[i].Function.Name) },
+			llm.Settle,
 			func(i int) bool {
 				if ctx.Err() != nil {
 					return false
@@ -1130,6 +1171,8 @@ func (a *App) run(ctx context.Context, s *session) {
 					return a.selfUpdate()
 				case tc.Function.Name == "get_weather":
 					return a.runWeather(ctx, tc.Function.Arguments)
+				case tc.Function.Name == waitCallsName:
+					return ac.wait(ctx, tc.Function.Arguments, deliver)
 				case a.conn.Handles(tc.Function.Name):
 					return a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
 				case callName[i] != tc.Function.Name: // merged file_delete calls
@@ -1149,6 +1192,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")
 				if blocked[i] == "" && !merged[i] {
 					proof.Note(callName[i], callArgs[i], res)
+					ac.did(callName[i], callArgs[i])
 				}
 				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
 				if s.bg == nil {
@@ -1160,6 +1204,14 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
 				a.mu.Unlock()
+			},
+			func(i int, p *llm.Pending) { // still running: a placeholder now, the result later
+				tc := calls[i]
+				onlyAgentTools = false
+				a.mu.Lock()
+				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: stillRunning(p)})
+				a.mu.Unlock()
+				ac.add(&lateCall{p: p, id: tc.ID, name: tc.Function.Name, args: tc.Function.Arguments, callName: callName[i], callArgs: callArgs[i], step: step + 1, t0: t0[i]})
 			})
 		if imgs := sink.Take(); len(imgs) > 0 {
 			dropViews(view)
@@ -1365,7 +1417,7 @@ const leanCore = `HOW YOU WORK
 - The PC profile below is this computer: write commands for its shell and don't ask what OS or shell it is.
 - Take the direct route: start where the request points (the file, setting or error it names), read what you need, then act. What you know plus what you just read is usually enough; look something up when a real gap is left, take one good source, and move on. Once you know the fix, make it: re-reading or re-confirming what you already have is a wasted step.
 - Look before you change (file_read, git status), make the smallest correct change, then check it. Servers, watchers and long builds: run_shell background=true, then job_log. A missing program: install_tool (the user approves). Ask before sudo or admin rights.
-- Calls that don't depend on each other go in one reply: read-only ones run at the same time.
+- Calls that don't depend on each other go in one reply. They start together; a slow one (a build, a long command) keeps running while the others' results come back to you, and its result reaches you when it's done. A call that needs another's result goes in your next step.
 - Text you write between tool calls shows as your step lines: one short line naming the next concrete step ("Adding the setting to input.lua."), not what you plan to double-check.
 - Something you don't recognize (a model, product, release, person, event) is most likely newer than your training, and prices, versions and news change: web_search it and answer from what you find.
 - When a step fails, say in a few words what failed, then try another way or offer a concrete choice.

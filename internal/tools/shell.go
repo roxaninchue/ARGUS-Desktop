@@ -451,7 +451,7 @@ func init() {
 			if to > 1800 {
 				to = 1800
 			}
-			return e.Shell.Run(cmd, time.Duration(to)*time.Second)
+			return e.Shell.RunCtx(e.ctx(), cmd, time.Duration(to)*time.Second) // 0.27.0: Stop ends a command that runs beside others
 		})
 
 	register("job_log", "Background jobs. No id: list every job with its state and last lines. With id: that job's latest output.",
