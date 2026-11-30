@@ -1,0 +1,62 @@
+# Model-first: build the system around the model
+
+**Owner rule, from Argus Android (16 Nov 2026), adopted for Desktop in 0.26.5. It applies to everything built in
+this repo, by any person or agent.**
+
+> Unlike previous versions of the app, where we tried to force the model: none of that. We build the system around
+> the model, not put in contradictory instructions and try to bend every model.
+
+Desktop grew the same way Mobile did. Each bug got a prompt rule or a regex. By 0.26.4, a plain chat turn sent about
+16.5k characters of stable prompt plus about 2.4k of agent rules every turn. Design, file-tidying and CSV rules rode
+along on "hi", beside a second personality block. A keyword regex on the user's words (`actionIntent`) forced
+`tool_choice: "required"` on the first step. The gateway then added its own rulebook and a second keyword check of
+its own on top. The models looked dumb because of what was wrapped around them.
+
+## Do
+- **Give the model the user's words as they are, in order, with what it needs to act:** the conversation, the tools
+  with clear schemas, the results, and facts about the situation.
+- **Let the model decide what a message means:** a stop, a correction, a new ask, a search, or small talk.
+- **Guarantee behaviour with structure, not prompt orders:** approval cards, the Stop button, step budgets, the
+  proof check on claims, undo for file moves, the Trash instead of delete.
+- **Keep prompt text short, factual and consistent.** Describe the tools, the user and the situation. If two lines can
+  pull in different directions, delete one.
+- **Put a rule for one kind of work where that work starts:** the tool's description or a skill (docs/LEAN-PROMPT.md).
+- **When a model gets something wrong, first fix what it was given** (missing context, a confusing tool result, a bad
+  schema, a contradictory line). Add a rule only as a last resort, and then in the tool or skill it concerns.
+
+## Don't
+- Regex or keyword routers that decide intent before the model reads the message in the main chat ("google X" goes
+  to search, "run X" forces a tool call, "is this chit-chat?" lanes).
+- `tool_choice: "required"` or a forced function picked from the user's wording.
+- Prompt lines in capitals or absolutes added to override a behaviour (ALWAYS, NEVER, EVERY, MUST). `TestModelFirst`
+  checks the lean core, Design's rules and the work rules.
+- Rules that contradict each other or the model's own judgement, or that are tuned to bend one particular model.
+- Hiding the user's words from the model or rewriting them before it sees them. Gateway 0.9.55 stopped the gateway
+  dropping earlier turns. 0.9.56 stopped its rulebook and keyword tool-forcing for Argus apps.
+
+## Still fine (structure, not mind-reading)
+- Safety and permission gates that don't guess intent: approvals, the secrets vault, the owner guard.
+- Exact, explicit UI actions: buttons, Stop, chips the user taps, `[Continue]` and `[Design edit]` messages the app
+  writes.
+- Checks on the model's **output** with structure behind them: a reply that claims work while no tool ran is sent
+  back once (`claimsDone`, intent.go), tool syntax written as text is run or held back, an untested change is sent to
+  be tested.
+
+## What 0.26.5 changed
+| Before | Now |
+|---|---|
+| `actionIntent` forced `tool_choice: "required"` on step 1 | Removed. The model picks its tools (`TestRunRecoversTextToolCall` pins it) |
+| About 16.5k-char stable prompt, the same for every turn | About 8k for a plain chat (`leanBudget` 9,000 in lean_prompt_test.go) |
+| Design, Views and studio rules every turn | Only on a design turn (Design tab, a design's chat, `[Design edit]`); others get one VISUAL WORK line |
+| Tidy, CSV, scratch-file and skill-combining rules every turn | In the descriptions of `file_inventory`, `csv_report` and `run_code`, `load_skill` (internal/tools/workrules.go) |
+| BACKGROUND AGENTS and SPECIALISTS blocks every turn | When to use them is in `dispatch_agent` / `dispatch_specialist`; the blocks show once this chat has one |
+| Default PERSONALITY beside the shared persona (two voices) | Only the shared persona; a custom personality still applies |
+
+## Still open (not changed in 0.26.5)
+These are keyword decisions that remain. Each one is a candidate for removal, with Finn's go:
+- `bgAction` (intent.go) decides from `actionIntent` + `questionCue` whether a turn goes to a Cloud run (ack and
+  background) or streams. It decides transport, not what the model sees, but it is still a regex on the user's words.
+- `actionIntent` still gates the proof check and the keyless plain fallback.
+- `gaveUpUnknown` (cont.go) sends a reply that says "I don't know X" back to search once.
+- `privacy.AsksOwner` holds an owner question's reply for the owner guard.
+- The weather and fresh-info lines (weather_app.go) are still in every turn.

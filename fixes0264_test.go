@@ -77,9 +77,12 @@ func TestApprovalPageNeverSaysNone(t *testing.T) {
 func TestRulesForDataScratchAndSteps(t *testing.T) {
 	a := &App{}
 	_ = a
+	// 0.26.5 lean prompt: the data and scratch rules ride on csv_report and run_code (tools.DataRule,
+	// tools.ScratchRule; lean_prompt_test.go); the step-line and card rules stay in the prompt.
 	src, _ := os.ReadFile("app.go")
-	for _, want := range []string{"run csv_report first", "rows copied cell for cell", "go in a temp folder", "name every file you left there", "shown as your step lines", "never only inside a card"} {
-		if !strings.Contains(string(src), want) {
+	rules := string(src) + tools.DataRule + tools.ScratchRule
+	for _, want := range []string{"run csv_report first", "rows copied cell for cell", "go in a temp folder", "name every file you left there", "as your step lines", "never only inside a card"} {
+		if !strings.Contains(rules, want) {
 			t.Errorf("system prompt lost %q", want)
 		}
 	}

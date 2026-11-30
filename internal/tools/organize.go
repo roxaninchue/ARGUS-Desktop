@@ -36,7 +36,7 @@ import (
 )
 
 func init() {
-	register("file_inventory", "Look at every file in a folder before tidying, sorting, de-duplicating or cleaning it up: size, modified date and age, what the content really is next to what the name says (broken, empty or half-downloaded files), a SHA-256 for each, copies by name like \"(1)\" or \"copy\", and duplicates (identical content, never just the same size). Read-only.",
+	register("file_inventory", "Look at every file in a folder before tidying, sorting, de-duplicating or cleaning it up: size, modified date and age, what the content really is next to what the name says (broken, empty or half-downloaded files), a SHA-256 for each, copies by name like \"(1)\" or \"copy\", and duplicates (identical content, never just the same size). Read-only."+TidyRule,
 		[]prop{p("path", "string", "Folder (default: the current folder)"), p("recursive", "boolean", "Include subfolders (default: top level only)"), p("max", "integer", "Most files to list (default 500)")},
 		nil, func(e *Env, a args) string {
 			dir := expand(e, a.s("path"))

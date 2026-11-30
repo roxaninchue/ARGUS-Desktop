@@ -42,7 +42,7 @@ func IsMainTool(name string) bool {
 // MainTools are the main agent's tools for running background agents.
 func MainTools() []llm.Tool {
 	return append([]llm.Tool{
-		tool("dispatch_agent", "Hand a task to a background agent and return at once. The agent works on its own (same tools and approvals as you) while the user keeps chatting; its result comes back to you as a platform message. Use for long, multi-step or parallel work. The UI shows a live agent card automatically, so avoid canned filler like \"On it, I'll report back.\".",
+		tool("dispatch_agent", "Hand a task to a background agent and return at once. The agent works on its own (same tools and approvals as you) while the user keeps chatting; its result comes back to you as a platform message. Use for long, multi-step or parallel work. The UI shows a live agent card automatically, so avoid canned filler like \"On it, I'll report back.\". Only when the user asks for a background agent (\"do it in the background\", \"start an agent\", \"keep it running while we talk\"); otherwise do the work yourself in this chat, however long. The brief must stand alone (the agent can't see this chat): paths, names, constraints and what to report.",
 			map[string]any{
 				"handle": str("Short lowercase name for this agent, e.g. fix-tests or research-laptops. One agent per independent target."),
 				"task":   str("A self-contained brief: the goal, every detail the agent needs (paths, names, constraints, what done looks like) and what to report back. The agent can't see this chat."),

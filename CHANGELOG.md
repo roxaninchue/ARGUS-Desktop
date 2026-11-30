@@ -2,6 +2,27 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.5 (A lean prompt: same models, less in their way)
+Mark (2026-11-30): "Why does it feel like Argus is so dumb? When I use the models outside our harness they work normal." The same models did better in Argus Android, which runs a lean, model-first turn. Desktop now does too. The rule is in `docs/MODEL-FIRST.md`, and the layout of the prompt in `docs/LEAN-PROMPT.md`.
+
+- **Lean prompt** (`app.go` `systemStableFor`, `leanCore`): a plain chat turn's stable prompt went from about 16.5k characters (plus about 2.4k of agent rules) to about 8k. The core is short, factual and byte-identical every turn.
+  - Design's rules, Views and the studio lines join only on a design turn (the Design tab, a design's own chat, `[Design edit]`). Other turns get one VISUAL WORK line: open_view first.
+  - The `[Continue]` rule moved into the core. It applies to every chat, not only Design.
+  - The default PERSONALITY block is no longer sent beside the shared persona, which already carries the voice. A custom personality still applies.
+  - BACKGROUND AGENTS and SPECIALISTS show only once the chat has one. When to start one is now in `dispatch_agent`'s and `dispatch_specialist`'s descriptions.
+- **Rules ride on their tools** (`internal/tools/workrules.go`): the tidy rule is on `file_inventory`. The data rule is on `csv_report` and `run_code`, and the scratch-file rule on `run_code`. The skill-combining rule is on `load_skill`. The model reads each one when that work starts.
+- **No forced tool calls from keywords** (`app.go`): `actionIntent` no longer sends `tool_choice: "required"` on the first step. The model picks its tools. The proof check on a "Done" with no tool behind it stays.
+- **Gateway 0.9.55 and 0.9.56** (deployed 2026-11-30; READMEs and patches in `docs/gateway/`):
+  - The gateway no longer drops earlier turns it judged off-topic (`pruneContext` is opt-in).
+  - It adds no rulebook to Argus apps' prompts.
+  - Its keyword check no longer forces a tool call or swaps models on Argus requests.
+  - 0.9.54 is also included: stray fragments after a tool call are fixed.
+- **Tests**:
+  - `lean_prompt_test.go` covers the budget, design-only rules, rules on tools, agent rules, one personality and model-first (no `WithRequireTool`, no ALWAYS/NEVER/MUST/EVERY in the new text).
+  - `TestRunRecoversTextToolCall` now pins that no tool call is forced.
+  - `fixes0264_test` checks the data and scratch rules at their new home.
+- **Still open** (`docs/MODEL-FIRST.md`): `bgAction` still picks a Cloud run with a regex on the user's words, and `actionIntent` still gates the proof check.
+
 ## v0.26.4 (Numbers you can post, pictures in the chat)
 From job three on 0.26.3 (2026-11-30, `docs/testing/job-3-sales-report.md`): "This is my tuck shop's sales export. Which products made me the most money last month? Make me a simple chart I can post on my WhatsApp status." Fresh profile, Linux arm64 under Xvfb, Auto approvals, model Auto, signed in with a code. The ranking was right, but the totals were K90 high: three rows copied cell for cell were counted twice, and the chart people would post carried the wrong figures. Argus never used csv_report, because csv_report couldn't read "K45" or "Oct 5" and couldn't keep one month. The fixes are general: any CSV, any period, any picture, any one-off instruction.
 

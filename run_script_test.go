@@ -126,8 +126,10 @@ func TestRunRecoversTextToolCall(t *testing.T) {
 		}
 		t.Fatal("no tool result in history")
 	}
-	if len(sc.require) == 0 || !sc.require[0] {
-		t.Fatal("an action request must send tool_choice required on its first step")
+	// 0.26.5 model-first (docs/MODEL-FIRST.md): no keyword match forces tool_choice "required";
+	// the model picks file_list itself.
+	if len(sc.require) == 0 || sc.require[0] {
+		t.Fatal("an action request must not force tool_choice required")
 	}
 }
 

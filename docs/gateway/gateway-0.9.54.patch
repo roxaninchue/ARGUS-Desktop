@@ -1,0 +1,34 @@
+934c934
+<     const m = book.match(line2);
+---
+>     const m = line2.indexOf('"tool_calls"') >= 0 ? null : book.match(line2);
+966a967,970
+>       if (Array.isArray(dl.tool_calls) && dl.tool_calls.length && !tailing && !lf.idle) {
+>         const held2 = lf.end();
+>         if (held2) dl.content = (typeof dl.content === "string" ? dl.content : "") + held2;
+>       }
+17130a17135,17144
+>   const drainBefore = /* @__PURE__ */ __name((j) => {
+>     const ch = j.choices[0];
+>     const own = typeof ch.delta.content === "string" ? ch.delta.content : "";
+>     const rest = own + (flushed || !mf.hold && !mf.block ? "" : mf.end());
+>     if (own) delete ch.delta.content;
+>     if (!rest) return "";
+>     return `data: ${JSON.stringify({ id: j.id, object: j.object, created: j.created, model: j.model, choices: [{ index: 0, delta: { content: rest }, finish_reason: null }] })}
+> 
+> `;
+>   }, "drainBefore");
+17132c17146
+<     const m = book.match(line2);
+---
+>     const m = line2.indexOf('"tool_calls"') >= 0 ? null : book.match(line2);
+17161a17176
+>     const pre = Array.isArray(ch.delta?.tool_calls) && ch.delta.tool_calls.length ? drainBefore(j) : "";
+17163c17178
+<     return `data: ${JSON.stringify(j)}`;
+---
+>     return `${pre}data: ${JSON.stringify(j)}`;
+24330c24345
+< var VERSION = "0.9.53";
+---
+> var VERSION = "0.9.54";

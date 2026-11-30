@@ -1,0 +1,30 @@
+617a618
+>   if (body && body[ARGUS_CLIENT]) return false;
+668a670,678
+> var ARGUS_CLIENT = Symbol("argusClient");
+> function markArgus(req, body, always = false) {
+>   if (!body || typeof body !== "object") return false;
+>   const ua = req?.headers?.get?.("User-Agent") ?? "";
+>   const on = always || /^argus/i.test(ua) || !!req?.headers?.get?.("X-Argus-Device") || !!req?.headers?.get?.("X-Argus-Ticket");
+>   if (on) body[ARGUS_CLIENT] = true;
+>   return on;
+> }
+> __name(markArgus, "markArgus");
+669a680
+>   if (body && body[ARGUS_CLIENT]) return null;
+17471a17483
+>   if (body[ARGUS_CLIENT]) return false;
+20490a20503
+>   markArgus(req, body);
+21561a21575
+>   markArgus(req, body, true);
+23465a23480
+>     markArgus(req, body, true);
+24347c24362
+< var VERSION = "0.9.55";
+---
+> var VERSION = "0.9.56";
+27258a27274
+>   if (opts._argus) body[ARGUS_CLIENT] = true;
+27734a27751
+>   if (markArgus(req, {})) opts._argus = 1;

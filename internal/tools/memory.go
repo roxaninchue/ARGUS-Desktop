@@ -353,7 +353,7 @@ func init() {
 			return fmt.Sprintf("Forgot %d fact(s).", len(gone))
 		})
 
-	register("load_skill", "Load a skill's full instructions (listed in your prompt) before doing that kind of task.",
+	register("load_skill", "Load a skill's full instructions (listed in your prompt) before doing that kind of task."+SkillsRule,
 		[]prop{p("name", "string", "Skill name")}, []string{"name"},
 		func(e *Env, a args) string { return loadSkill(a.s("name")) })
 	// The pre-0.5.1 name, kept so old chats and the CLI's habits still work (hidden from the model).
