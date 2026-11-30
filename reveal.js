@@ -9,6 +9,7 @@
 // chance first), then tells Design what actually drew: how many visible elements and words,
 // so Argus can say "it's on screen" only when it is.
 (function () {
+  function argusPage() { return location.pathname.replace(/^\/__d\/[^/]+/, "") || "/"; } // 0.26.3: a design is served under /__d/<id>
   if (window.__argusReveal) return;
   window.__argusReveal = true;
   const hint = /(^|[-_\s])(reveal|fade|animate|anim|appear|aos|observe|scroll|inview|in-view|hidden-until|js-)/i;
@@ -65,7 +66,7 @@
       if (!seen.has(el)) { seen.add(el); visible++; }
     }
     const imgs = [...document.images].filter(i => i.complete && i.naturalWidth > 0 && shown(i)).length;
-    post({ argus: "rendered", page: location.pathname, visible, words, images: imgs, revealed, title: document.title || "" });
+    post({ argus: "rendered", page: argusPage(), visible, words, images: imgs, revealed, title: document.title || "" });
   }
 
   function run() {

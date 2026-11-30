@@ -215,6 +215,20 @@ func (p *Proof) Note(name, args, result string) {
 		}
 	case "run_code", "http_request", "job_log", "open_url", "browser", "distro_browser", "distro_desktop", "desk_fast":
 		check(true)
+	case "open_view":
+		// 0.26.3 retest (Finn): a page opened in Design is the test the user will do themselves.
+		// It wasn't counted, so after "Done" the run was sent back to test the page, tried the
+		// built-in browser (not installed), opened Design again and sent the answer twice.
+		// A drawn preview passes; a blank one fails; one that hasn't reported yet is open for
+		// the user to look at (the tool's result already says not to call it live).
+		switch {
+		case strings.Contains(result, "drew a blank"):
+			if p.pending || p.failed {
+				p.failed = true
+			}
+		case strings.HasPrefix(strings.TrimSpace(result), "Opened") && strings.Contains(result, "in Design with its own chat"):
+			check(true)
+		}
 	case "file_read", "file_list", "file_search", "fetch_page", "recall":
 		check(false)
 	}

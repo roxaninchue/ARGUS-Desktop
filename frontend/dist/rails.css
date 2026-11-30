@@ -650,3 +650,9 @@ body.shell .inbox:has(> .visionwarn:not([style*="display: none"])) {
   }
   .rail-overview .ov-card { background: color-mix(in srgb, var(--chrome) 70%, var(--bg, #0B0E14)); box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 18px 48px rgba(0,0,0,.45); }
 }
+
+/* 0.26.3 retest: in Design the folder path ran under the centred Chat/Life/Desk switcher.
+   The chip shrinks with an ellipsis (shell.js sets --folder-max to the room left of the switcher),
+   and the whole path shows on hover. */
+body.shell #top #folder.chip { min-width: 0; max-width: var(--folder-max, 40vw); overflow: hidden; flex: 0 1 auto; }
+body.shell #top #folder.chip #folderName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

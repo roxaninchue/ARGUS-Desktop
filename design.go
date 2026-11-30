@@ -185,6 +185,23 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 	st := p.state
 	folder := p.folder
 	p.mu.Unlock()
+	// 0.26.3 retest (Finn): a library design is previewed at /__d/<id>/<page>, so the frame
+	// always shows that design's own folder and versions. The bare /<page> URL followed
+	// whatever folder the preview had last (the main chat's home folder once it was opened
+	// again), and Design said "not found" while the page sat in its design folder.
+	if strings.HasPrefix(r.URL.Path, "/__d/") {
+		rest := strings.TrimPrefix(r.URL.Path, "/__d/")
+		id, sub, _ := strings.Cut(rest, "/")
+		f, dst, ok := p.designFiles(id)
+		if !ok {
+			http.Error(w, "that design is gone", 404)
+			return
+		}
+		folder, st = f, dst
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/" + sub
+		r = r2
+	}
 	// A Directions branch: /__dir/<handle>/<path> serves from that specialist's copy.
 	if strings.HasPrefix(r.URL.Path, "/__dir/") && p.dirPath != nil {
 		rest := strings.TrimPrefix(r.URL.Path, "/__dir/")
@@ -222,7 +239,7 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if data == nil {
 		full := filepath.Join(folder, filepath.FromSlash(rel))
-		if !strings.HasPrefix(full, folder) {
+		if full != folder && !strings.HasPrefix(full, folder+string(filepath.Separator)) {
 			http.Error(w, "outside the project", 403)
 			return
 		}
@@ -231,7 +248,7 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		b, err := os.ReadFile(full)
 		if err != nil {
-			http.Error(w, "not found", 404)
+			notFoundPage(w, r, full)
 			return
 		}
 		data = b
@@ -250,6 +267,45 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 		data = inject([]byte("<!doctype html><html><body style=\"margin:0;display:grid;place-items:center;min-height:100vh\">" + string(data) + "</body></html>"))
 	}
 	w.Write(data)
+}
+
+// designFiles is where library design id's preview reads from: its folder, and its design
+// state (the live one when it is on screen, else the one saved for it).
+func (p *preview) designFiles(id string) (string, DesignState, bool) {
+	if id == "" {
+		return "", DesignState{}, false
+	}
+	// The folder always comes from the library entry (what Designs lists and the header shows),
+	// never from the preview's current folder, which follows the chat.
+	e, ok := libGet(id)
+	if !ok || e.Folder == "" {
+		return "", DesignState{}, false
+	}
+	p.mu.Lock()
+	live := p.design == id
+	st := p.state
+	p.mu.Unlock()
+	if !live {
+		st = readState(e.key())
+	}
+	if st.Target.Kind != "file" || st.Target.Path == "" {
+		if t := e.target(); t.Kind == "file" {
+			st.Target = t
+		}
+	}
+	return e.Folder, st, true
+}
+
+// designPagePath strips the /__d/<id> prefix a library design's preview is served under,
+// so comments and render reports name the page itself (/index.html).
+func designPagePath(p string) string {
+	if strings.HasPrefix(p, "/__d/") {
+		if _, sub, ok := strings.Cut(strings.TrimPrefix(p, "/__d/"), "/"); ok {
+			return "/" + sub
+		}
+		return "/"
+	}
+	return p
 }
 
 // serveThumb serves any library design's live files at /__design/<id>/<path>, read-only and
@@ -292,6 +348,22 @@ func (p *preview) serveThumb(w http.ResponseWriter, r *http.Request) {
 		b = injectTag(b, revealTag) // content hidden until scrolled into view still shows in the thumbnail
 	}
 	w.Write(b)
+}
+
+// notFoundPage says which file the preview looked for. A page gets a readable note (the
+// canvas showed a bare "not found" with no clue where it had looked); an asset gets a plain 404.
+func notFoundPage(w http.ResponseWriter, r *http.Request, full string) {
+	if !isPage(full) && !strings.HasSuffix(full, string(filepath.Separator)+"index.html") {
+		http.Error(w, "not found", 404)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(404)
+	io.WriteString(w, `<!doctype html><html><body style="font:14px/1.5 system-ui,sans-serif;padding:32px;color:#555"><b>This page isn't there.</b><br>Design looked for <code>`+htmlEsc(shortPath(full))+`</code>.<br>If it was moved or renamed, open it again from Designs or the Preview picker.</body></html>`)
+}
+
+func htmlEsc(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
 }
 
 const revealTag = `<script src="/__argus/reveal.js"></script>`

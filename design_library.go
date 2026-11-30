@@ -447,10 +447,24 @@ func (a *App) OpenDesign(id string) DesignOpen {
 	if b, err := os.ReadFile(filepath.Join(convDir(), cid+".json")); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
+	src := a.liveHist(e.From) // before a.mu: the request may only be in the running chat so far
 	a.mu.Lock()
 	s := a.live[cid]
 	if s == nil && a.cur != nil && a.cur.id == cid {
 		s = a.cur
+	}
+	if s != nil && len(s.hist) == 0 && !s.running() {
+		// An empty session for this design (opened before its request was seeded) gets the
+		// request too, instead of showing only the intro card.
+		if seed := seedFromChat(e, src); len(seed) > 0 {
+			s.hist = seed
+			c.ID, c.Title, c.Folder, c.Updated, c.Messages = cid, e.Name, e.Folder, time.Now(), seed
+			convWriteMu.Lock()
+			if b, err := json.Marshal(c); err == nil {
+				_ = os.WriteFile(filepath.Join(convDir(), cid+".json"), b, 0o600)
+			}
+			convWriteMu.Unlock()
+		}
 	}
 	if s != nil {
 		c.Messages, c.Running = append([]llm.Message(nil), s.hist...), s.running()
@@ -459,7 +473,7 @@ func (a *App) OpenDesign(id string) DesignOpen {
 			// 0.26.2: a design made in another chat brings that request and reply with it, even
 			// when the turn that made it never finished (the app closed) or it was opened before
 			// its turn ended (bake sale test: the design's chat started empty).
-			c.Messages = seedFromChat(e)
+			c.Messages = seedFromChat(e, src)
 			if len(c.Messages) > 0 {
 				c.ID, c.Title, c.Folder, c.Updated = cid, e.Name, e.Folder, time.Now()
 				convWriteMu.Lock()
@@ -679,7 +693,19 @@ func (a *App) recordDesignTurn(s *session, changed, urls []string, prompt string
 	}
 	a.mu.Lock()
 	sid, chatFolder := s.id, s.folder
+	reply, ask := "", ""
+	for i := len(s.hist) - 1; i >= 0; i-- {
+		if m := s.hist[i]; m.Role == "user" && !isAgentResult(m) && !strings.HasPrefix(m.Content, continueTag) {
+			ask = m.Content
+			break
+		} else if m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
+			reply = m.Content + "\n" + reply
+		}
+	}
 	a.mu.Unlock()
+	if !isPrivate(sid) {
+		markTurnConfirms(reply, ask, changed) // things the reply says to confirm are marked on the page too
+	}
 	lib := libAll()
 	var cur *DesignEntry
 	if id := designOf(sid); id != "" {
@@ -872,18 +898,40 @@ func (a *App) seedDesignChat(e DesignEntry, s *session) {
 	_ = os.WriteFile(path, b, 0o600)
 }
 
+// liveHist is a chat's history as this run has it (nil when it isn't open).
+func (a *App) liveHist(conv string) []llm.Message {
+	if conv == "" {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.live[conv]
+	if s == nil && a.cur != nil && a.cur.id == conv {
+		s = a.cur
+	}
+	if s == nil {
+		return nil
+	}
+	return append([]llm.Message(nil), s.hist...)
+}
+
 // seedFromChat is the start of a design's chat: the request in the chat it was made in and
 // the reply to it. It finds the request by the design's brief.
-func seedFromChat(e DesignEntry) []llm.Message {
+// live is the source chat's history while it is open in this run (its turn may still be going,
+// and then the request isn't on disk yet: 0.26.3 retest, the design chat started empty).
+func seedFromChat(e DesignEntry, live []llm.Message) []llm.Message {
 	brief := strings.TrimSuffix(strings.TrimSpace(e.Brief), "…")
 	if e.From == "" || isPrivate(e.From) || isDesignConv(e.From) {
 		return nil
 	}
-	var src Conv
-	if b, err := os.ReadFile(filepath.Join(convDir(), e.From+".json")); err == nil {
-		_ = json.Unmarshal(b, &src)
+	h := live
+	if len(h) == 0 {
+		var src Conv
+		if b, err := os.ReadFile(filepath.Join(convDir(), e.From+".json")); err == nil {
+			_ = json.Unmarshal(b, &src)
+		}
+		h = src.Messages
 	}
-	h := src.Messages
 	at := -1
 	for i := len(h) - 1; i >= 0; i-- {
 		m := h[i]

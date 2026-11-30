@@ -1236,9 +1236,18 @@ new MutationObserver(() => { orbColors = null; }).observe(document.documentEleme
 // 0.26.1 (Finn, 2026-11-30): on Linux the WebKitGTK webview can composite a 2D canvas as an
 // unscaled dark square (the orb showed as a ~130 px black block over setup and the Home
 // greeting). There the orb is drawn as SVG instead: same dots, same motion, no canvas.
-const orbAsSVG = /Linux/.test(navigator.userAgent) && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android|jsdom/.test(navigator.userAgent);
+// 0.26.3 retest: the square was back, because WebKitGTK's default user agent says
+// "Macintosh; Intel Mac OS X", so the user-agent test never matched on Linux. The OS now comes
+// from Go (S.desktop.os / S.info.os); the user agent and navigator.platform are only a fallback.
+function orbAsSVG() {
+  const ua = navigator.userAgent || "";
+  if (/jsdom/.test(ua)) return false;
+  const os = typeof S !== "undefined" && S && ((S.desktop && S.desktop.os) || (S.info && S.info.os));
+  if (os) return os === "linux";
+  return (/Linux|X11/.test(ua) || /Linux/.test(navigator.platform || "")) && /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
+}
 function particleOrb(cv, size) {
-  if (orbAsSVG && cv && cv.tagName === "CANVAS") { orbToSVG(cv, size); return; }
+  if (orbAsSVG() && cv && cv.tagName === "CANVAS") { orbToSVG(cv, size); return; }
   const ctx = cv.getContext("2d"), dpr = cv.width / size, N = size > 60 ? 260 : 60;
   if (!ctx) return;
   const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
@@ -1855,7 +1864,10 @@ function urlPrompt() { targetPopover(); setTimeout(() => { const i = popEl && $(
 
 function frameURL(n) {
   const t = D.target || {};
-  let u = D.base + "/" + (t.kind === "file" ? t.path.split("/").map(encodeURIComponent).join("/") : "");
+  // A library design is served under /__d/<id>/ so the frame always reads that design's own
+  // folder, whatever the chat's folder is (0.26.3 retest: "not found" in Design).
+  const pre = t.kind === "file" && D.current && D.current.id ? "/__d/" + encodeURIComponent(D.current.id) : "";
+  let u = D.base + pre + "/" + (t.kind === "file" ? t.path.split("/").map(encodeURIComponent).join("/") : "");
   const q = [];
   if (n) q.push("__v=" + n);
   if (t.kind === "file" && /\.svg$/i.test(t.path)) q.push("wrap=1");

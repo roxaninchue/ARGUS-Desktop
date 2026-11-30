@@ -31,6 +31,7 @@ files, so a new failure still turns it red. Lower a number when a fix makes a ch
 | 0.26.1 tidy-up fixes | `internal/tools/organize_test.go`, `ci/fixes0261.test.js` |
 | 0.26.2 bake sale fixes | `fixes0262_test.go`, `internal/tools/htmllint_test.go`, `internal/tools/localpage_test.go`, `ci/fixes0262.test.js` |
 | 0.26.3 friction and wording fixes | `internal/tools/fixes0263_test.go`, `fixes0263_test.go`, `ci/fixes0263.test.js` |
+| 0.26.3 retest fixes (Design preview, mid-turn chat seed, confirm marks, orb, header) | `retest0263_test.go`, `TestOpenViewDesignTestsAPage`, `ci/retest0263.test.js` |
 
 ## The two test jobs (by hand, in the built app)
 
