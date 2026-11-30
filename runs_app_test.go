@@ -105,6 +105,8 @@ func deskSetup(t *testing.T, cloud, focused bool) *deskEnv {
 	oldAPI, oldOn, oldTap, oldNote, oldDev, oldSleep, oldBg := runsAPIOverride, runsOnOverride, eventTap, notifyTap, deviceToolTap, runsSleep, bgRuns
 	runsAPIOverride = d.fake
 	runsOnOverride = func() bool { return cloud }
+	chatRuns = true // these tests drive the ack-and-background route, off for chat turns since 0.26.6
+	t.Cleanup(func() { chatRuns = false })
 	eventTap, notifyTap = d.tap.on, d.tap.note
 	var tmu sync.Mutex
 	deviceToolTap = func(_ context.Context, conv, name, args string) string {
@@ -589,5 +591,15 @@ func TestAcksNotSentToModel(t *testing.T) {
 	got = dropAcks(h)
 	if len(got) != 3 || got[2].Content != "what's 17 times 3?" || got[1].Content != "Hey!" {
 		t.Fatalf("pending task: %+v", got)
+	}
+}
+
+// 0.26.6 model-first: with the route off (the default), an action request streams like any turn;
+// no keyword match sends it to a Cloud run.
+func TestChatTurnStreamsWithoutKeywordRoute(t *testing.T) {
+	d := deskSetup(t, true, true)
+	chatRuns = false
+	if _, bg := d.turn(context.Background(), "run go test ./... and fix what fails"); bg {
+		t.Fatal("an action request went to a Cloud run by keyword")
 	}
 }

@@ -207,7 +207,7 @@ func init() {
 			return "Opened " + t
 		})
 
-	register("run_code", "Run a Python, Node.js, shell or PowerShell snippet and return its output. Python packages go in a private venv (~/.argus/venv); Node packages in ~/.argus/node. Use for calculations, data work, scripts.",
+	register("run_code", "Run a Python, Node.js, shell or PowerShell snippet and return its output. Python packages go in a private venv (~/.argus/venv); Node packages in ~/.argus/node. Use for calculations, data work, scripts."+DataRule+ScratchRule,
 		[]prop{p("language", "string", "python, node, shell or powershell"), p("code", "string", "The code"), p("packages", "array", "Packages to install first, e.g. [\"requests\"]"), p("timeout_s", "integer", "Default 120")},
 		[]string{"language", "code"}, func(e *Env, a args) string { return runCode(e, a) })
 

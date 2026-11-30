@@ -219,7 +219,7 @@ func csvToolText(r *csvkit.Report, id, chartURL string) string {
 }
 
 func init() {
-	tools.Register("csv_report", "Clean a CSV file and report on it, all on this computer: fixes delimiters, BOMs, quoted and ragged rows, stray spaces, blank rows and rows copied cell for cell, dates (to YYYY-MM-DD, including ones with no year), numbers (currency like $, K, R, KSh; thousands separators) and inconsistent spelling; infers column types; can keep only a date range (from/to); totals a number column by a group column (sum, count, mean); draws a bar or line chart; saves the cleaned CSV, the chart (SVG + PNG) and a Markdown and PDF report next to the file. Use it for any request to clean, summarise, chart or report on a CSV/TSV.",
+	tools.Register("csv_report", "Clean a CSV file and report on it, all on this computer: fixes delimiters, BOMs, quoted and ragged rows, stray spaces, blank rows and rows copied cell for cell, dates (to YYYY-MM-DD, including ones with no year), numbers (currency like $, K, R, KSh; thousands separators) and inconsistent spelling; infers column types; can keep only a date range (from/to); totals a number column by a group column (sum, count, mean); draws a bar or line chart; saves the cleaned CSV, the chart (SVG + PNG) and a Markdown and PDF report next to the file. Use it for any request to clean, summarise, chart or report on a CSV/TSV."+tools.DataRule,
 		[][3]string{{"path", "string", "The CSV file"}, {"group_by", "string", "Column to group by (default: the first category column)"},
 			{"value", "string", "Number column to total (default: the one named like total/revenue/amount)"},
 			{"agg", "string", "sum (default), count or mean"}, {"chart", "string", "bar or line (default: bar; line when grouping by a date)"},

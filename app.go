@@ -744,9 +744,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	// (privacy.OwnerReply: always Blazeinchue, never a person's name) runs before anything shows.
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
-	forceTool, toolsRan, textRetries, proofRetries, contRetries := intent, 0, 0, 0, 0
+	toolsRan, textRetries, proofRetries, contRetries := 0, 0, 0, 0
 	proof, verifyRetries := &tools.Proof{}, 0 // 0.25.3: changes made this turn and whether anything tested them since
-	searched, lookRetries := false, 0         // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
 	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		// 0.26: what the turn wrote is filed under its design (design_library.go), wherever it is,
@@ -817,7 +816,9 @@ func (a *App) run(ctx context.Context, s *session) {
 		hist = foldDeskResults(hist)                   // 0.24.3: older page/desktop views shrink to one line (desk_fold.go)
 		conv := "chat:" + s.id
 		q := recentQuery(hist)
-		sys := promptOrder(a.systemStable(q), agents.Delegation+agents.Orchestration+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
+		// 0.26.5 lean prompt: Design's rules on a design turn only (or once the chat moved to Design);
+		// the background-agent and specialist rules once this chat has one (agentLines).
+		sys := promptOrder(a.systemStableFor(q, design || a.designTab()), a.agentLines(s.id)+longChatLine, a.systemLive(q), tools.ExtraLine(conv), longExtra, note)
 		private := isPrivate(s.id)
 		sys += weatherLine // v0.19.7: weather only from get_weather
 		if !isPrivate(s.id) {
@@ -870,10 +871,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			}
 			return t
 		}
+		// 0.26.5 model-first: no tool_choice "required" from a keyword match on the user's words
+		// (docs/MODEL-FIRST.md). The model decides whether a message needs a tool; a reply that
+		// claims work no tool did is still sent back once (the proof check below).
 		cctx := ctx
-		if step == 0 && forceTool && len(sent) > 0 {
-			cctx = llm.WithRequireTool(ctx) // tool_choice "required" for a plain action request
-		}
 		stepStart, ttft := time.Now(), time.Duration(0)
 		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
 			OnText: func(t string) {
@@ -892,12 +893,6 @@ func (a *App) run(ctx context.Context, s *session) {
 		if err == nil {
 			dropViews(view) // the model has seen them
 			view = nil
-		}
-		if err != nil && cctx != ctx && ctx.Err() == nil && partial.Len() == 0 {
-			// A route that refuses tool_choice "required": ask again without it, once.
-			forceTool = false
-			step--
-			continue
 		}
 		if err == nil {
 			held := tg.Held()
@@ -993,17 +988,9 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
-			if !searched && lookRetries < 1 && ctx.Err() == nil && !intent && !proof.Changed() && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
-				// 0.26.1: only for a question it gave up on. After work on the user's request ("Done. Want me to
-				// look at the broken files?") it used to start a whole new round on its own.
-				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
-				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
-				lookRetries++
-				a.retractLast(s, r.Text)
-				note = searchFirstNote
-				a.temit(s, "status", "Looking it up")
-				continue
-			}
+			// 0.26.6 model-first: no regex on the reply for "I don't know X" (0.24.5 sent such a reply back and
+			// wiped the words the user had seen). The lean core tells the model to web_search what it
+			// doesn't recognize (docs/MODEL-FIRST.md).
 			if intent && toolsRan == 0 && claimsDone(r.Text) {
 				// v0.19.13: it says the work is done, but no tool ran this turn.
 				if proofRetries < 1 && ctx.Err() == nil {
@@ -1073,11 +1060,6 @@ func (a *App) run(ctx context.Context, s *session) {
 		// anything that changes things runs one by one, in the order the model asked.
 		calls := n.Calls
 		toolsRan += len(calls)
-		for _, c := range calls {
-			if c.Function.Name == "web_search" || c.Function.Name == "fetch_page" || c.Function.Name == "browser" {
-				searched = true
-			}
-		}
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
 		// 0.26.3 (Finn): four file_delete calls in one reply were four cards. They become one
@@ -1364,29 +1346,80 @@ func recentQuery(h []llm.Message) string {
 // part's wording; only the order changed, stable first, so prompt caching reuses the longest start).
 func (a *App) system(query string) string { return a.systemStable(query) + a.systemLive(query) }
 
-// systemStable is the part that stays the same across the steps of a turn and across turns:
-// rules, about Argus, personality, design and studio rules, project, PC profile, connected
-// accounts, the skills picked for this request and the learning rules.
-func (a *App) systemStable(query string) string {
-	var b strings.Builder
-	b.WriteString(`You are ` + brand.NAME + `, a capable assistant in a desktop app on the user's own computer. You act, not just advise: use your tools to run commands, read and edit files, write and run code, use git, search the web and install what's missing.
+// systemStable is the part that stays the same across the steps of a turn and across turns.
+// 0.26.5 lean prompt (docs/LEAN-PROMPT.md, the same design as Argus Android's lean harness): a short
+// core that is byte-identical every turn, then facts about this computer, project and user. Rules for
+// one kind of work live with the tool or skill for it (file_inventory, csv_report, run_code,
+// load_skill, dispatch_agent), so they reach the model when that work starts. Design's rules join
+// only on a design turn.
+func (a *App) systemStable(query string) string { return a.systemStableFor(query, a.designTab()) }
 
-RULES
-- Know before you ask: the PC profile below tells you the OS, shell, package managers and installed tools. Never ask what OS or shell they use.
-- Write commands for THIS shell (PowerShell syntax on Windows, POSIX elsewhere).
-- Look before you change: file_list / file_read / git status first. Make the smallest correct change, then run it or its tests to check.
-- Servers, watchers and long builds go in run_shell background=true; then job_log. open_url shows a local server or file to the user.
-- Missing program? install_tool (the user approves it).
-- Only your core tools are loaded each turn. The rest are in the tool table (MORE TOOLS below): call find_tools(query) with what you need to do and they join from your next step (or call one by its exact name). Memories and skills are also picked per turn: recall(query) and load_skill(name) reach the rest. Never use sudo or admin rights without asking.
-- Work in parallel: when you need several things that don't depend on each other (read three files, search two queries, fetch a few pages, load two skills), ask for all of them in ONE reply. ` + brand.NAME + ` runs read-only calls at the same time, so a batch costs one wait instead of several. Calls that change things still run one by one, in your order.
-- Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
-- Be honest about failures. Never claim something worked without checking.
-- The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: run file_plan with the moves and the Trash list and quote its counts (they add up; never count by hand), show the folders, the moves and what you'd remove in a short message, and end your turn on that one question. Call a file only what the inventory's content column says (never a guess like "OpenPGP key"). Moves go through file_move (never overwrites, undoable); removal only through ONE file_trash call with every file after the user's yes (to the Trash, undoable; say "moved to the Trash", not "deleted"), never file_delete per file or rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
-- Text you write between tool calls is shown as your step lines: one short line on what you'll do next. Settle doubts (what they might mean, second thoughts, "actually…") before you write, and state an assumption once, in the answer.
-- Numbers from the user's own data (a CSV, spreadsheet, export, log): compute them in code over every row, never by eye. For a CSV/TSV, run csv_report first (from/to for a period): it cleans and totals on this computer, and its notes are facts to pass on (rows copied cell for cell, dates with no year, respellings). Working in your own code, check for rows copied cell for cell before you total and say what you did with them. If your figures and csv_report's differ, find out why before you answer.
-- Your own helper scripts and scratch files go in a temp folder, and Python packages for your own work go through run_code's packages (its private venv), not pip into the user's Python. Leave in the user's folders only what they asked for, and name every file you left there.
-` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
-` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
+// designTab is true while the chat is on the Design tab.
+func (a *App) designTab() bool { return a.tab == "design" }
+
+// leanCore is the fixed start of every chat turn's prompt. Keep it short and factual (budget in
+// lean_prompt_test.go): describe the situation and the tools, never stack ALWAYS/NEVER orders
+// (docs/MODEL-FIRST.md).
+const leanCore = `HOW YOU WORK
+- You have a few core tools now. For anything else (git, downloads, APIs, running code, installs, schedules, the screen, files work like tidying, data and CSVs, designs, background agents, connected accounts…) call find_tools with what you need in plain words; what it finds is yours from your next step. For work with known steps, load_skill and follow it. Older memories: recall. Don't say you can't do something before find_tools came back empty.
+- The PC profile below is this computer: write commands for its shell and don't ask what OS or shell it is.
+- Look before you change (file_list, file_read, git status), make the smallest correct change, then check it. Servers, watchers and long builds: run_shell background=true, then job_log. A missing program: install_tool (the user approves). Ask before sudo or admin rights.
+- Calls that don't depend on each other go in one reply: read-only ones run at the same time.
+- Text you write between tool calls shows as your step lines: one short line on what you'll do next.
+- Something you don't recognize (a model, product, release, person, event) is most likely newer than your training, and prices, versions and news change: web_search it and answer from what you find.
+- A message starting with [Continue] means your last reply was cut off: carry on exactly where it stopped, no recap, and check what already happened before redoing a tool step.
+`
+
+// agentLines is the background-agent and specialist part of the prompt, sent once this chat has
+// one (0.26.5 lean prompt). When to start one is in dispatch_agent's and dispatch_specialist's
+// own descriptions.
+func (a *App) agentLines(chatID string) string {
+	if a.agents == nil {
+		return ""
+	}
+	bg, spec := false, false
+	for _, v := range a.agents.List(chatID) {
+		if v.Kind == "specialist" {
+			spec = true
+		} else {
+			bg = true
+		}
+	}
+	out := ""
+	if bg {
+		out += agents.Delegation
+	}
+	if spec {
+		out += agents.Orchestration
+	}
+	return out
+}
+
+// designRules is Design's part of the prompt, sent on a design turn.
+func designRules() string {
+	return `
+DESIGN TAB
+- Build anything visual (pages, screens, components, logos) as real files in the project: plain HTML/CSS/SVG, or the project's own framework. The app previews them live in its Design tab and saves a version after each turn.
+- For a framework app, start its dev server with run_shell background=true; the app finds the localhost URL. Don't open_url it.
+- A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change only that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
+- 3D: a request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there after the mockup, from the same parts.
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Not straight in the home folder. Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
+- A page, site or one-pager: load_skill landing-page-builder first (and a style skill the user names) and follow it: a real hero, type scale, styled buttons and links.
+- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep the user's own words for times, dates, prices, names and where money goes ("9am to 1pm", not "9 am – 1 pm"; "K45"; "money goes to", not "all proceeds go to"), and add no titles or names they didn't give.
+- After you write or change a page, call open_view with view=design and path=<the page> once, then reply once. The app shows it to the user; don't test it in a browser, and don't restate your answer.
+- When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
+`
+}
+
+// visualLine is the one line every turn carries about visual work: open_view starts it, and the
+// chat moves to Design, whose rules then join the prompt.
+const visualLine = "\nVISUAL WORK\n- A website, page, design, poster, 3D model or image to show: call open_view with view=design (ask=false) first. Design's own rules come with it. An image you made or found: open_view design with path=<the image> once and put the line it returns in your reply.\n"
+
+func (a *App) systemStableFor(query string, design bool) string {
+	var b strings.Builder
+	b.WriteString(`You are ` + brand.NAME + `, an assistant in a desktop app on the user's own computer. You act with your tools: commands, files, code, git, the web and installs.
+
+` + leanCore + tools.VerifyRule + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())
 	if a.pair != nil {
@@ -1394,7 +1427,11 @@ RULES
 			b.WriteString("\nPAIRED PHONE: " + names + " (" + brand.NAME + " for Android, over " + brand.NAME + " Link). For anything that lives on the phone (texts, WhatsApp, calls, contacts, notifications, alarms, its location), use phone_ask with the request in plain words. Sending a message always needs the user's approval on the phone.\n")
 		}
 	}
-	b.WriteString(a.personality())
+	// The shared persona (persona.System, the first system message) already carries Argus's voice,
+	// so the default PERSONALITY block isn't sent twice; a custom or plain choice still applies.
+	if a.prefs.Personality == "custom" || persona.System() == "" {
+		b.WriteString(a.personality())
+	}
 	b.WriteString(answerShape(a.foldCards()))
 	b.WriteString(replyExtras())
 	b.WriteString(a.modeLine())
@@ -1403,23 +1440,15 @@ RULES
 		b.WriteString("\nSTYLE\n" + a.cfg.Persona + "\n")
 	}
 	if m := a.modelName(); m != "" {
-		b.WriteString("\nYOU RUN ON " + m + " through " + brand.NAME + "'s model router (it may fall back to another model when one is busy). If asked what model you are, say that. Never claim to be GPT-4 or any model you are not.\n")
+		b.WriteString("\nYOU RUN ON " + m + " through " + brand.NAME + "'s model router (it may fall back to another model when one is busy). If asked what model you are, say that, and don't claim to be a model you are not.\n")
 	}
-	b.WriteString(`
-DESIGN TAB
-- Build anything visual (pages, screens, components, logos) as real files in the project: plain HTML/CSS/SVG, or the project's own framework. The app previews them live in its Design tab and saves a version after each turn.
-- For a framework app, start its dev server with run_shell background=true; the app finds the localhost URL. Don't open_url it.
-- A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
-- A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
-- 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
-- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Never put one straight in the home folder (~/<name>). Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
-- A page, site or one-pager: load_skill landing-page-builder first (and a style skill the user names) and follow it: a real hero, type scale, styled buttons and links. A bare page in default fonts isn't done.
-- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep the user's own words for times, dates, prices, names and where money goes ("9am to 1pm", not "9 am – 1 pm"; "K45"; "money goes to", not "all proceeds go to"), and add no titles or names they didn't give (no "Mrs.").
-- After you write or change a page, call open_view with view=design and path=<the page> once, then reply once. The app shows it to the user; don't test it in a browser, and don't repeat or restate your answer.
-- When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
-`)
-	b.WriteString(openViewLine)
-	b.WriteString(a.studioPrompt())
+	if design {
+		b.WriteString(designRules())
+		b.WriteString(openViewLine)
+		b.WriteString(a.studioPrompt())
+	} else {
+		b.WriteString(visualLine)
+	}
 	if p := a.project(); p != nil {
 		b.WriteString("\nPROJECT: " + p.Name + "\n")
 		if p.Instructions != "" {

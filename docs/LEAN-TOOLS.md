@@ -37,6 +37,7 @@ or page read no longer round-trips through the PC. An older gateway ignores the 
 4. One tool per area with an `action` enum rather than one tool per verb.
 5. No keyword routing: no regex on the user's text that picks a tool or turns one on.
 6. No prompt text per tool. What the model needs to know goes in the tool's description or a skill (`load_skill`).
+   Since 0.26.5 that includes the work rules that used to sit in every prompt (docs/LEAN-PROMPT.md).
 
 ## Approved exceptions
 None yet.
