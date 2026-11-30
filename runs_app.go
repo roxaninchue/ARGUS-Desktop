@@ -225,7 +225,7 @@ func (a *App) followerFor(e bgrun.Entry) *bgrun.Follower {
 	}
 	// 0.25.3 (Finn): a run that changed things and never tested them isn't done. It goes on in a run that
 	// tests and fixes the work, the same way a step-limited run carries on.
-	f.Untested = runUntested
+	f.Untested = func(done []bgrun.DoneStep) string { return a.runUntestedIn(e.Conv, done) }
 	f.Verify = func(ctx context.Context, from string, done []bgrun.DoneStep, reply, note string) (string, error) {
 		return a.nextRun(ctx, from, bgrun.VerifyNote(done, reply, note))
 	}
@@ -264,6 +264,66 @@ func runUntested(done []bgrun.DoneStep) string {
 		return ""
 	}
 	return p.VerifyNote()
+}
+
+// runUntestedIn is runUntested for a chat: when only web pages are untested, the app checks
+// them itself by opening the newest one in Design (0.26.3 retest: the Cloud run was sent back
+// to test the page and the chat got three replies and a Not tested footer). A design's own chat
+// is never sent back for a page.
+func (a *App) runUntestedIn(conv string, done []bgrun.DoneStep) string {
+	p := &tools.Proof{}
+	for _, d := range done {
+		p.Note(d.Name, d.Args, d.Result)
+	}
+	if !p.Untested() {
+		return ""
+	}
+	if !p.PagesOnly() {
+		return p.VerifyNote()
+	}
+	if isDesignConv(conv) {
+		return ""
+	}
+	var pages []string
+	for _, d := range done {
+		if d.Name != "file_write" && d.Name != "file_edit" {
+			continue
+		}
+		var args map[string]any
+		_ = json.Unmarshal([]byte(d.Args), &args)
+		if path, _ := args["path"].(string); path != "" {
+			pages = append(pages, a.chatPath(conv, path))
+		}
+	}
+	a.mu.Lock()
+	s := a.live[conv]
+	if s == nil && a.cur != nil && a.cur.id == conv {
+		s = a.cur
+	}
+	a.mu.Unlock()
+	if s == nil {
+		s = &session{id: conv}
+	}
+	return a.pageCheck(s, pages, a.lastPrompt(conv))
+}
+
+// chatPath resolves a tool's path argument the way the chat's tools did: ~ is home, a
+// relative path is in the chat's folder.
+func (a *App) chatPath(conv, p string) string {
+	p = strings.TrimSpace(strings.TrimPrefix(p, "file://"))
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		return filepath.Join(homeDir(), p[1:])
+	}
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	a.mu.Lock()
+	dir := a.prefs.Folder
+	if s := a.live[conv]; s != nil && s.folder != "" {
+		dir = s.folder
+	}
+	a.mu.Unlock()
+	return filepath.Join(dir, p)
 }
 
 // nextRun starts the run that carries on run `from`'s request: the same messages and tools plus one

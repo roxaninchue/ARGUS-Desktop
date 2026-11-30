@@ -1,0 +1,71 @@
+--- a/public/index.html	2026-11-30 15:27:39.736000000 +0000
++++ b/public/index.html	2026-11-30 15:27:39.748000000 +0000
+@@ -1872,12 +1872,19 @@
+           if (useEmail && canEmail) sendCode();
+         }
+ 
+-        /* Device-code sign-in (CLI): /device?code=ABCD-EFGH */
++        /* Device-code sign-in (CLI or Desktop): /device?code=ABCD-EFGH. The words follow the client the
++           code came from: ARGUS Desktop shows its code in the app, the CLI in a terminal. */
++        function deviceWords(client) {
++          var c = String(client || "").replace(/\s+on\s+\(?(none|unknown|localhost)\)?\s*$/i, "");
++          var desk = /desktop/i.test(c), named = / on \S/.test(c);
++          return { name: c || "ARGUS", product: desk ? "ARGUS Desktop" : /cli/i.test(c) ? "ARGUS CLI" : "ARGUS", where: desk ? "the app" : /cli/i.test(c) ? "your terminal" : "the app or terminal", named: named };
++        }
+         function viewDevice(opts) {
+-          step("ARGUS CLI");
++          var W = deviceWords("");
++          step("Sign in with a code");
+           var code = h("input", { class: "input otp", id: "f-dcode", type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "9", placeholder: "ABCD-EFGH", value: S.device || "" });
+           var err = h("p", { class: "sv-err", role: "alert", hidden: true });
+-          var who = h("p", { class: "sv-sub", text: "Check that this code matches the one in your terminal." });
++          var who = h("p", { class: "sv-sub", text: "Check that this code matches the one ARGUS shows on your computer." });
+           var allow = h("button", { type: "submit", class: "btn btn-primary btn--block", text: "Approve and sign in" });
+           var deny = h("button", { type: "button", class: "btn btn--block", text: "Deny" });
+           function val() { var v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); return v.length === 8 ? v.slice(0, 4) + "-" + v.slice(4) : null; }
+@@ -1887,15 +1894,16 @@
+             body.appendChild(h("div", { class: "sv-done" }, [h("h2", { class: "sv-title", id: "sheet-title", tabindex: "-1", text: title }), h("p", { class: "sv-sub", text: text })]));
+             var t = document.getElementById("sheet-title"); if (t) t.focus();
+           }
+-          var form = h("form", { novalidate: true, style: "display:grid;gap:12px" }, [h("div", { class: "field" }, [h("label", { class: "sv-label", for: "f-dcode", text: "Code from your terminal" }), code]), err, allow, deny]);
++          var form = h("form", { novalidate: true, style: "display:grid;gap:12px" }, [h("div", { class: "field" }, [h("label", { class: "sv-label", for: "f-dcode", text: "Code shown on your computer" }), code]), err, allow, deny]);
+           form.addEventListener("submit", function (e) {
+             e.preventDefault(); if (allow.disabled) return; err.hidden = true;
+-            var c = val(); if (!c) { err.textContent = "Enter the 8-character code from your terminal."; err.hidden = false; code.focus(); return; }
++            var c = val(); if (!c) { err.textContent = "Enter the 8-character code shown on your computer."; err.hidden = false; code.focus(); return; }
+             setBusy(allow, true, "Signing in…");
+             call(AUTH, "/v1/auth/device/approve", "POST", { user_code: c }).then(function (r) {
+               if (r.status === 401 && !r.data.error) { S.device = c; S.after = "device"; setToken(null); S.user = null; syncAcct(); return show("signin", { note: "Please sign in again." }); }
+               if (!r.ok) { setBusy(allow, false); err.textContent = errMsg(r); err.hidden = false; return; }
+-              done("You're signed in", "Go back to your terminal. " + (str(r.data.client) || "ARGUS CLI") + " is signed in" + (S.user && S.user.email ? " as " + S.user.email : "") + ".");
++              var w = deviceWords(str(r.data.client) || W.name);
++              done("Approved", w.name + " is now signed in" + (S.user && S.user.email ? " as " + S.user.email : "") + ". Go back to " + w.where + "; you can close this page.");
+             });
+           });
+           deny.addEventListener("click", function () {
+@@ -1907,10 +1915,14 @@
+             });
+           });
+           if (S.device) call(AUTH, "/v1/auth/device/info?code=" + encodeURIComponent(S.device), "GET", null, false).then(function (r) {
+-            if (r.ok) who.textContent = (str(r.data.client) || "ARGUS CLI") + " on your computer wants to sign in" + (S.user && S.user.email ? " as " + S.user.email : "") + ". Check that the code matches your terminal.";
++            if (r.ok) {
++              W = deviceWords(str(r.data.client));
++              who.textContent = W.name + (W.named ? "" : " on your computer") + " wants to sign in" + (S.user && S.user.email ? " as " + S.user.email : "") + ". Check that the code matches the one in " + W.where + ".";
++              var t2 = document.getElementById("sheet-title"); if (t2) t2.textContent = "Sign in to " + W.product + " on your computer";
++            }
+             else { err.textContent = errMsg(r); err.hidden = false; }
+           });
+-          body.appendChild(h("div", null, [h("h2", { class: "sv-title", id: "sheet-title", tabindex: "-1", text: "Sign in to ARGUS CLI on your computer" }), who, form]));
++          body.appendChild(h("div", null, [h("h2", { class: "sv-title", id: "sheet-title", tabindex: "-1", text: "Sign in to ARGUS on your computer" }), who, form]));
+           (S.device ? allow : code).setAttribute("data-autofocus", "");
+         }
+ 
+@@ -1919,7 +1931,7 @@
+           var mode = opts.mode || "signin", signup = mode === "signup";
+           step("Account");
+           var title = h("h2", { class: "sv-title", id: "sheet-title", tabindex: "-1", text: signup ? "Create account" : "Sign in" });
+-          var sub = S.after === "device" ? h("p", { class: "sv-sub", text: "Sign in to connect ARGUS CLI on your computer." }) : S.after === "checkout" ? h("p", { class: "sv-sub", text: "Sign in to upgrade to " + PLANS[S.plan].name + "." }) : h("p", { class: "sv-sub", text: "One ARGUS account for phone, desktop and CLI." });
++          var sub = S.after === "device" ? h("p", { class: "sv-sub", text: "Sign in to approve the code ARGUS shows on your computer." }) : S.after === "checkout" ? h("p", { class: "sv-sub", text: "Sign in to upgrade to " + PLANS[S.plan].name + "." }) : h("p", { class: "sv-sub", text: "One ARGUS account for phone, desktop and CLI." });
+           function tab(m, label) {
+             return h("button", { type: "button", role: "tab", class: "tab", id: "tab-" + m, "aria-selected": mode === m ? "true" : "false", "aria-controls": "auth-form", tabindex: mode === m ? "0" : "-1", text: label,
+               onclick: function () { if (mode !== m) switchTo(m); },

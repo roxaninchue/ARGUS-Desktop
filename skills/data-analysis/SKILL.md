@@ -2,15 +2,18 @@
 name: data-analysis
 description: Analyse data from CSV, Excel/Google Sheets exports, JSON or SQLite - clean it, answer questions with numbers, find trends and outliers, make charts and a short written summary. Use for "analyse this spreadsheet", sales/expense/traffic numbers, survey results, logs or any table of data.
 tags: [data, csv, excel, spreadsheet, python, pandas, charts]
-version: 1
+version: 2
 ---
 
 # Data analysis (CSV and spreadsheets)
 
-Work in code, not in your head: every number you report comes from a script you ran.
-Tooling: Python with pandas (+ matplotlib, openpyxl for .xlsx). Check with
-`python -c "import pandas, matplotlib"`; if missing, offer `pip install pandas matplotlib openpyxl`.
-No Python? DuckDB CLI (`duckdb -c "select … from 'file.csv'"`) or plain SQL on SQLite also work.
+Work in code, not in your head: every number you report comes from code you ran over every row.
+For a CSV/TSV, start with `csv_report` (add `from`/`to` for a period such as last month): it reads every
+row on this computer, drops rows copied cell for cell, reads mixed dates and money ("K 1,200", "Oct 5"),
+merges spelling variants and totals by a column. Its notes are facts to pass on. Go to code for what it
+doesn't do, and check your totals against it.
+Tooling for your own code: `run_code` with `packages: ["pandas", "matplotlib"]` (a private venv, nothing
+installed into the user's Python). No Python? DuckDB or SQLite work too.
 
 ## 1. Understand the question and the data
 
@@ -21,12 +24,12 @@ No Python? DuckDB CLI (`duckdb -c "select … from 'file.csv'"`) or plain SQL on
   df = pd.read_csv("data.csv")            # read_excel("f.xlsx", sheet_name=None) for all sheets
   print(df.shape); print(df.dtypes); print(df.head(10)); print(df.isna().sum()); print(df.describe(include="all").T)
   ```
-- Check: units, date formats and time zones, duplicates, IDs, encoding (`encoding="utf-8-sig"` / `latin-1`), thousands separators (`thousands=","`), decimal commas.
+- Check: units, date formats and time zones, rows copied cell for cell (`df.duplicated().sum()`), IDs, encoding (`encoding="utf-8-sig"` / `latin-1`), thousands separators (`thousands=","`), decimal commas.
 
 ## 2. Clean (and log every step)
 
 - Parse dates (`pd.to_datetime(..., errors="coerce")`), numbers (`pd.to_numeric`), trim strings, normalise categories (case, spelling).
-- Decide what to do with missing values and outliers - and say so; never silently drop rows. Keep a count: rows in, rows dropped and why, rows out.
+- Decide what to do with missing values, outliers and copied rows - and say so; never silently drop or double-count rows. Rows copied cell for cell are usually an export glitch: leave them out and tell the user how many and what they'd add. Rows that only match once cleaned (written differently) are usually separate entries. Keep a count: rows in, rows dropped and why, rows out.
 - Never modify the original file; write `clean.csv` or work in memory.
 
 ## 3. Analyse
@@ -47,17 +50,18 @@ No Python? DuckDB CLI (`duckdb -c "select … from 'file.csv'"`) or plain SQL on
   ax = monthly.plot(kind="line", figsize=(9,4.5), color="#1f4bd8"); ax.set_title("…"); ax.set_ylabel("ZMW")
   plt.tight_layout(); plt.savefig("chart.png", dpi=150)
   ```
-- Open the PNG and look at it before sharing.
+- Look at the PNG before sharing (read the file), then show it in the chat: `open_view` with `path` = the image gives the line to put in your reply.
+- Size: say the size the file really is (read it back), not the one you planned.
 
 ## 5. Report
 
 - **Answer first**: the 2-4 numbers that answer the question, in a sentence each.
 - A small table of the key figures; the chart(s); caveats (data quality, assumptions).
-- Save the script (`analysis.py`) and outputs next to the data so it can be rerun; offer an Excel export (`df.to_excel("summary.xlsx", index=False)`) or a Google Sheet if useful.
+- Put in the user's folder only what they asked for (the chart, a summary file) and name each file. Your working scripts stay in a temp folder; offer to save one next to the data if they want to rerun it. Offer an Excel export (`df.to_excel("summary.xlsx", index=False)`) if useful.
 
 ## Checklist
 
-- [ ] Row counts reconcile (in → cleaned → analysed).
+- [ ] Row counts reconcile (in → cleaned → analysed), and copied rows are reported, not silently counted.
 - [ ] Totals cross-checked a second way (e.g. sum of groups = overall total).
 - [ ] Units and currency on every number; dates in the user's time zone.
 - [ ] Every number in the answer came from code that ran this session.

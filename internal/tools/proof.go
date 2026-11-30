@@ -19,6 +19,27 @@ type Proof struct {
 	pending  bool // changed since the last good check
 	runnable bool // what changed since then needs running, not just reading
 	failed   bool // the last check after the change failed
+	other    bool // something other than a web page (html, css, svg) changed since the last good check
+}
+
+// pagePath: a web page or its stylesheet, which Design can show.
+func pagePath(p string) bool {
+	switch strings.ToLower(filepath.Ext(strings.TrimSpace(p))) {
+	case ".html", ".htm", ".css", ".svg":
+		return true
+	}
+	return false
+}
+
+// PagesOnly: what is still untested is only web pages (the app can check those itself by
+// drawing them in Design).
+func (p *Proof) PagesOnly() bool { return p != nil && p.pending && !p.failed && !p.other }
+
+// Checked records a good check the app made itself (a page drawn in Design).
+func (p *Proof) Checked() {
+	if p != nil {
+		p.pending, p.runnable, p.failed, p.other = false, false, false, false
+	}
 }
 
 // runnableExt are files a person runs (or that run as part of a program).
@@ -156,9 +177,13 @@ var badRes = regexp.MustCompile(`^(Error|exit [1-9]|exited [1-9]|Refused|Tool er
 // Note records one finished tool call and its result.
 func (p *Proof) Note(name, args, result string) {
 	failed := badRes.MatchString(strings.TrimSpace(result))
+	page := false
 	change := func(runnable bool) {
 		if strings.HasPrefix(strings.TrimSpace(result), "Refused") || strings.Contains(result, "did NOT approve") {
 			return // nothing changed
+		}
+		if !page {
+			p.other = true
 		}
 		p.changes++
 		p.pending, p.failed = true, false
@@ -175,11 +200,12 @@ func (p *Proof) Note(name, args, result string) {
 			p.failed = true
 			return
 		}
-		p.pending, p.runnable, p.failed = false, false, false
+		p.pending, p.runnable, p.failed, p.other = false, false, false, false
 	}
 	switch name {
 	case "file_write", "file_edit", "file_delete":
 		path := argStr(args, "path")
+		page = name != "file_delete" && pagePath(path)
 		change(name != "file_delete" && runnablePath(path))
 	case "file_move", "file_trash", "file_undo":
 		// 0.26.1: these report exactly what happened (moved, renamed, skipped, failed), so the
@@ -215,6 +241,20 @@ func (p *Proof) Note(name, args, result string) {
 		}
 	case "run_code", "http_request", "job_log", "open_url", "browser", "distro_browser", "distro_desktop", "desk_fast":
 		check(true)
+	case "open_view":
+		// 0.26.3 retest (Finn): a page opened in Design is the test the user will do themselves.
+		// It wasn't counted, so after "Done" the run was sent back to test the page, tried the
+		// built-in browser (not installed), opened Design again and sent the answer twice.
+		// A drawn preview passes; a blank one fails; one that hasn't reported yet is open for
+		// the user to look at (the tool's result already says not to call it live).
+		switch {
+		case strings.Contains(result, "drew a blank"):
+			if p.pending || p.failed {
+				p.failed = true
+			}
+		case strings.HasPrefix(strings.TrimSpace(result), "Opened") && strings.Contains(result, "in Design with its own chat"):
+			check(true)
+		}
 	case "file_read", "file_list", "file_search", "fetch_page", "recall":
 		check(false)
 	}

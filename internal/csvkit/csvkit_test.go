@@ -310,7 +310,7 @@ func TestParseNumber(t *testing.T) {
 }
 
 func TestDates(t *testing.T) {
-	out, order, _, bad := normaliseDates([]string{"03/04/2026", "04/05/2026", "Sep 5, 2026", "5 Sept 2026", "2026-09-05T10:30:00Z", "31/12/2026", "nope", ""})
+	out, order, _, bad, _ := normaliseDates([]string{"03/04/2026", "04/05/2026", "Sep 5, 2026", "5 Sept 2026", "2026-09-05T10:30:00Z", "31/12/2026", "nope", ""})
 	want := []string{"2026-04-03", "2026-05-04", "2026-09-05", "2026-09-05", "2026-09-05 10:30:00", "2026-12-31", "nope", ""}
 	for i := range want {
 		if out[i] != want[i] {
@@ -321,7 +321,7 @@ func TestDates(t *testing.T) {
 		t.Errorf("order %s bad %d", order, bad)
 	}
 	// No cell settles it: month-first.
-	out, order, _, _ = normaliseDates([]string{"03/04/2026"})
+	out, order, _, _, _ = normaliseDates([]string{"03/04/2026"})
 	if out[0] != "2026-03-04" || order != "MDY" {
 		t.Errorf("ambiguous: %v %s", out, order)
 	}

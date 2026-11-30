@@ -340,7 +340,7 @@ const ModelPicker = (() => {
         </div>` : ""}
         <div class="mp-trright">
           ${info.custom ? `<button type="button" class="mp-chip mp-modechip" title="Using Custom providers · click to switch"><span>Custom</span></button>`
-            : liveCount > 0 ? `<span class="mp-livecnt" title="${liveCount} healthy models ready on gateway"><i class="mp-ldot"></i>${liveCount} live</span>` : ""}
+            : liveCount > 0 ? `<span class="mp-livecnt" title="${liveCount} healthy models ready on gateway"><i class="mp-ldot"></i>${liveCount} models live</span>` : ""}
         </div>
       </div>
     `;

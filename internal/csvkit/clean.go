@@ -33,19 +33,25 @@ type Column struct {
 
 // Stats says what cleaning did.
 type Stats struct {
-	RowsIn        int    `json:"rows_in"`
-	RowsOut       int    `json:"rows_out"`
-	BlankRows     int    `json:"blank_rows"`
-	HeaderRepeats int    `json:"header_repeats"`
-	Duplicates    int    `json:"duplicates"`
-	Ragged        int    `json:"ragged_rows"`
-	Trimmed       int    `json:"trimmed_cells"`
-	Dates         int    `json:"dates_normalised"`
-	Numbers       int    `json:"numbers_normalised"`
-	CaseFixed     int    `json:"case_fixed"`
-	Filled        int    `json:"filled_cells"`
-	FillRule      string `json:"fill_rule,omitempty"` // e.g. "Total = Qty × Unit Price"
-	Unparsed      int    `json:"unparsed_cells"`
+	RowsIn        int `json:"rows_in"`
+	RowsOut       int `json:"rows_out"`
+	BlankRows     int `json:"blank_rows"`
+	HeaderRepeats int `json:"header_repeats"`
+	Duplicates    int `json:"duplicates"`
+	// Repeats are rows that match another row only once cleaned (written differently, e.g.
+	// "K 15" and "15.00"). They are kept: two real sales can look the same.
+	Repeats int `json:"repeats,omitempty"`
+	// NoYear is how many dates had no year ("Oct 5") and took the year the column's other dates show.
+	NoYear     int    `json:"dates_no_year,omitempty"`
+	OutOfRange int    `json:"out_of_range,omitempty"` // rows a From/To range left out
+	Ragged     int    `json:"ragged_rows"`
+	Trimmed    int    `json:"trimmed_cells"`
+	Dates      int    `json:"dates_normalised"`
+	Numbers    int    `json:"numbers_normalised"`
+	CaseFixed  int    `json:"case_fixed"`
+	Filled     int    `json:"filled_cells"`
+	FillRule   string `json:"fill_rule,omitempty"` // e.g. "Total = Qty × Unit Price"
+	Unparsed   int    `json:"unparsed_cells"`
 }
 
 // Table is a cleaned CSV: typed columns and rows of normalised strings.
@@ -78,13 +84,15 @@ func (t *Table) Index(name string) int {
 // Clean trims cells, drops blank rows and repeated headers, infers column types, normalises
 // dates to ISO, numbers to plain decimals and category spellings to one form, fills a cell
 // that a clear arithmetic rule between columns gives (Total = Qty × Price) and drops rows
-// that are exact duplicates once cleaned. The source order of the remaining rows is kept.
+// that are exact copies of another row as written (an export glitch). Rows that only match
+// once cleaned are kept and counted as Repeats. The source order of the remaining rows is kept.
 func Clean(raw *Raw) *Table {
 	t := &Table{}
 	w := len(raw.Header)
 	t.Stats.RowsIn = len(raw.Rows)
 	t.Stats.Ragged = raw.Ragged
 	var rows [][]string
+	var rawKeys []string
 	for _, rec := range raw.Rows {
 		row := make([]string, w)
 		blank := true
@@ -107,6 +115,7 @@ func Clean(raw *Raw) *Table {
 			continue
 		}
 		rows = append(rows, row)
+		rawKeys = append(rawKeys, strings.Join(rec, "\x1f"))
 	}
 	t.Columns = make([]Column, w)
 	num := make([][]float64, len(rows))
@@ -125,9 +134,10 @@ func Clean(raw *Raw) *Table {
 		col.Type = inferType(vals)
 		switch col.Type {
 		case TypeDate:
-			out, order, changed, bad := normaliseDates(vals)
+			out, order, changed, bad, noYear := normaliseDates(vals)
 			col.DateOrder, col.Unparsed = order, bad
 			t.Stats.Dates += changed
+			t.Stats.NoYear += noYear
 			for r := range rows {
 				rows[r][c] = out[r]
 			}
@@ -169,7 +179,7 @@ func Clean(raw *Raw) *Table {
 				if v == "" {
 					continue
 				}
-				if k := canon[strings.ToLower(v)]; k != v {
+				if k := canon[spellingKey(v)]; k != v {
 					t.Stats.CaseFixed++
 					rows[r][c] = k
 				}
@@ -180,17 +190,21 @@ func Clean(raw *Raw) *Table {
 	}
 	t.Rows, t.num = rows, num
 	t.fillProducts()
-	// Exact duplicates, judged on the cleaned row.
-	seen := map[string]bool{}
+	// Exact copies as written are dropped; rows that only match once cleaned are kept and counted.
+	seen, seenClean := map[string]bool{}, map[string]bool{}
 	keep := t.Rows[:0]
 	keepN := t.num[:0]
 	for r, row := range t.Rows {
-		k := strings.Join(row, "\x1f")
-		if seen[k] {
+		if seen[rawKeys[r]] {
 			t.Stats.Duplicates++
 			continue
 		}
-		seen[k] = true
+		seen[rawKeys[r]] = true
+		k := strings.Join(row, "\x1f")
+		if seenClean[k] {
+			t.Stats.Repeats++
+		}
+		seenClean[k] = true
 		keep = append(keep, row)
 		keepN = append(keepN, t.num[r])
 	}
@@ -252,6 +266,24 @@ func inferType(vals []string) string {
 	return TypeText
 }
 
+// spellingKey is what two spellings of one category share: case, spaces and the light
+// punctuation people vary ("Samosa (beef)" / "samosa beef", "T-shirt" / "T shirt") don't count.
+// Symbols that change meaning ("C++", "50%", "#2") are kept.
+func spellingKey(v string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(v) {
+		switch r {
+		case ' ', '\t', '(', ')', '[', ']', '-', '_', '.', ',', '\'', '"':
+			continue
+		}
+		b.WriteRune(r)
+	}
+	if b.Len() == 0 {
+		return strings.ToLower(v)
+	}
+	return b.String()
+}
+
 // canonicalCase maps each lower-cased spelling to one form: the most common spelling that
 // already mixes upper and lower case, else Title Case.
 func canonicalCase(vals []string) map[string]string {
@@ -260,7 +292,7 @@ func canonicalCase(vals []string) map[string]string {
 		if v == "" {
 			continue
 		}
-		k := strings.ToLower(v)
+		k := spellingKey(v)
 		if counts[k] == nil {
 			counts[k] = map[string]int{}
 		}
@@ -283,7 +315,7 @@ func canonicalCase(vals []string) map[string]string {
 			if len(names) == 1 && !hasLetter(names[0]) {
 				best = names[0]
 			} else {
-				best = titleCase(k)
+				best = titleCase(strings.ToLower(names[0]))
 			}
 		}
 		out[k] = best
@@ -334,7 +366,12 @@ type Number struct {
 	Currency string
 }
 
-var currencyRe = regexp.MustCompile(`(?i)^(US\$|A\$|C\$|R\$|USD|EUR|GBP|ZMW|ZAR|KES|NGN|INR|JPY|CNY|AUD|CAD|CHF|[$€£¥₹₦₩₱])`)
+var currencyRe = regexp.MustCompile(`(?i)^(US\$|A\$|C\$|R\$|N\$|USD|EUR|GBP|ZMW|ZAR|KES|NGN|INR|JPY|CNY|AUD|CAD|CHF|GHS|UGX|TZS|MWK|BWP|[$€£¥₹₦₩₱₵])`)
+
+// localCurrencyRe is a written-out local money prefix ("K45", "K 1,200" kwacha, "R20" rand,
+// "KSh 50", "Rs 300"). It is case-sensitive and only counts when a digit follows, so words and
+// codes like "Kitchen" or "Room 4" stay text.
+var localCurrencyRe = regexp.MustCompile(`^(KSh|Ksh|TSh|USh|GH₵|Rs|Rp|RM|kr|zł|Br|K|R|P|N)\s?\d`)
 var currencyEndRe = regexp.MustCompile(`(?i)(USD|EUR|GBP|ZMW|ZAR|KES|NGN|INR|JPY|CNY|AUD|CAD|CHF|[$€£¥₹₦₩₱])$`)
 var thousandsComma = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
 var thousandsDot = regexp.MustCompile(`^\d{1,3}(\.\d{3})+(,\d+)?$`)
@@ -357,6 +394,9 @@ func ParseNumber(s string) (Number, bool) {
 		s = strings.TrimSpace(s[1:])
 	}
 	if m := currencyRe.FindString(s); m != "" {
+		n.Currency, s = m, strings.TrimSpace(s[len(m):])
+	} else if m := localCurrencyRe.FindString(s); m != "" {
+		m = strings.TrimRight(m, " 0123456789")
 		n.Currency, s = m, strings.TrimSpace(s[len(m):])
 	} else if m := currencyEndRe.FindString(s); m != "" {
 		n.Currency, s = m, strings.TrimSpace(s[:len(s)-len(m)])
@@ -429,6 +469,7 @@ type dateParts struct {
 	a, b    int    // the two leading numbers of an a/b/y date (order not known yet)
 	family  string // "" when the order is known, else e.g. "/4" (separator + year digits)
 	clock   string // "HH:MM" or "HH:MM:SS" when the cell had a time
+	noYear  bool   // "Oct 5" / "5 Oct": the year comes from the column's other dates
 }
 
 var (
@@ -437,6 +478,8 @@ var (
 	mdyNameRe = regexp.MustCompile(`^([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})$`)
 	dmyNameRe = regexp.MustCompile(`^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9})\.?,?[ -](\d{4}|\d{2})$`)
 	ymdNameRe = regexp.MustCompile(`^(\d{4})[ -]([A-Za-z]{3,9})[ -](\d{1,2})$`)
+	mdNameRe  = regexp.MustCompile(`^([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?$`)
+	dmNameRe  = regexp.MustCompile(`^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9})\.?$`)
 )
 
 var months = map[string]int{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12}
@@ -493,6 +536,14 @@ func parseDateParts(s string) (dateParts, bool) {
 		p.y, p.m, p.d = at(m[1]), monthNum(m[2]), at(m[3])
 		return p, p.m > 0 && validDate(p.y, p.m, p.d)
 	}
+	if m := mdNameRe.FindStringSubmatch(s); m != nil {
+		p.m, p.d, p.noYear = monthNum(m[1]), at(m[2]), true
+		return p, p.m > 0 && validDate(2000, p.m, p.d)
+	}
+	if m := dmNameRe.FindStringSubmatch(s); m != nil {
+		p.m, p.d, p.noYear = monthNum(m[2]), at(m[1]), true
+		return p, p.m > 0 && validDate(2000, p.m, p.d)
+	}
 	return p, false
 }
 
@@ -511,7 +562,10 @@ func validDate(y, m, d int) bool {
 // a/b/yyyy cells the order is decided per separator-and-year-length family from the cells
 // that can only be read one way (a 15 can't be a month); a family with no such cell borrows
 // the order another family settled, and falls back to month-first.
-func normaliseDates(vals []string) (out []string, order string, changed, bad int) {
+//
+// A date with no year ("Oct 5") takes the year most of the column's dated cells have. With no
+// such cell it stays as written and counts as unparsed: a year is never guessed from today.
+func normaliseDates(vals []string) (out []string, order string, changed, bad, noYear int) {
 	parts := make([]dateParts, len(vals))
 	ok := make([]bool, len(vals))
 	type tally struct{ dayFirst, monthFirst int }
@@ -532,6 +586,28 @@ func normaliseDates(vals []string) (out []string, order string, changed, bad int
 			}
 			if parts[i].b > 12 {
 				t.monthFirst++
+			}
+		}
+	}
+	years := map[int]int{}
+	for i := range vals {
+		if ok[i] && !parts[i].noYear {
+			years[parts[i].y]++
+		}
+	}
+	commonYear := 0
+	for y, n := range years {
+		if n > years[commonYear] || n == years[commonYear] && y > commonYear {
+			commonYear = y
+		}
+	}
+	for i := range vals {
+		if ok[i] && parts[i].noYear {
+			if commonYear == 0 {
+				ok[i] = false
+			} else {
+				parts[i].y = commonYear
+				noYear++
 			}
 		}
 	}
@@ -687,4 +763,51 @@ func (t *Table) fillProducts() {
 	if t.Stats.Filled > 0 {
 		t.Stats.FillRule = t.Columns[c].Name + " = " + t.Columns[a].Name + " × " + t.Columns[b].Name
 	}
+}
+
+var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// keepDates keeps the rows whose first date column falls in [from, to] (YYYY-MM-DD, either
+// may be empty). It returns the range in words ("" when there is none).
+func (t *Table) keepDates(from, to string) (string, error) {
+	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+	if from == "" && to == "" {
+		return "", nil
+	}
+	for _, v := range []string{from, to} {
+		if v != "" && !isoDay.MatchString(v) {
+			return "", fmt.Errorf("from/to must be YYYY-MM-DD, got %q", v)
+		}
+	}
+	col := -1
+	for i, c := range t.Columns {
+		if c.Type == TypeDate {
+			col = i
+			break
+		}
+	}
+	if col < 0 {
+		return "", fmt.Errorf("there's no date column to filter by (columns: %s)", colNames(t))
+	}
+	keep, keepN := t.Rows[:0], t.num[:0]
+	for r, row := range t.Rows {
+		d := row[col]
+		if len(d) >= 10 {
+			d = d[:10]
+		}
+		if !isoDay.MatchString(d) || from != "" && d < from || to != "" && d > to {
+			t.Stats.OutOfRange++
+			continue
+		}
+		keep, keepN = append(keep, row), append(keepN, t.num[r])
+	}
+	t.Rows, t.num = keep, keepN
+	words := "from " + from + " to " + to
+	switch {
+	case from == "":
+		words = "up to " + to
+	case to == "":
+		words = "from " + from
+	}
+	return words + " (" + t.Columns[col].Name + ")", nil
 }

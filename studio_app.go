@@ -1054,6 +1054,7 @@ func (p *preview) special(w http.ResponseWriter, r *http.Request) bool {
 				http.Error(w, "bad comment", 400)
 				return true
 			}
+			c.Path = designPagePath(c.Path)
 			c.ID, c.When, c.From = randHex(4), time.Now().Format("15:04"), "phone"
 			if len(c.Text) > 1000 {
 				c.Text = c.Text[:1000]

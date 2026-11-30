@@ -784,7 +784,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		steps = 40
 	}
 	a.mu.Lock()
-	design := s.tab == "design"
+	design := s.tab == "design" || isDesignConv(s.id) // 0.26.3 retest: a design's own chat is a design turn too
 	a.mu.Unlock()
 	a.mu.Lock()
 	for i := len(s.hist) - 1; i >= 0; i-- {
@@ -1021,6 +1021,19 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.mu.Unlock()
 			}
 			untested := false
+			if !design && proof.PagesOnly() && ctx.Err() == nil {
+				// 0.26.3 retest (Finn): a page nobody opened sent the run back to "test" it, and the
+				// user got the answer, a restatement and "Yes, exactly that" with a Not tested footer.
+				// The app checks a page itself: it opens it in Design and waits for the preview to
+				// say what it drew. A blank page goes back to be fixed; anything else is done.
+				if fix := a.pageCheck(s, changed, prompt); fix != "" && verifyRetries < 2 && step < steps-2 {
+					verifyRetries++
+					note = fix
+					a.temit(s, "status", "Fixing the page before saying it's done")
+					continue
+				}
+				proof.Checked()
+			}
 			if !design && proof.Untested() && ctx.Err() == nil {
 				// 0.25.3 (Finn): never "done" on work nothing tested. It changed something and nothing since
 				// has run it, used it or read it back (or the last check failed): back it goes, to test,
@@ -1250,6 +1263,7 @@ ANSWER SHAPE
 ...Markdown...
 :::
 - Several cards are fine. Short replies need no card.
+- The figures the user asked for (the total, the top item, the answer to their question) are in the short answer too, never only inside a card.
 `
 }
 
@@ -1260,7 +1274,7 @@ func replyExtras() string {
 	return `
 RICH REPLIES (only when they help)
 - Steps: a numbered list whose items start with a **bold title** shows as a step-flow card.
-- Pictures: ![alt](https://…) on its own line, only with real image URLs; one right before a paragraph sits beside it, 2-3 in a row sit side by side, 4+ become a swipeable deck.
+- Pictures: ![alt](https://…) on its own line, only with real image URLs (an image file on this computer: the line open_view gives for it); one right before a paragraph sits beside it, 2-3 in a row sit side by side, 4+ become a swipeable deck.
 - Diagrams: a ` + "```mermaid" + ` block is drawn inline.
 FOLLOW-UPS
 - At the very end of a final answer (never when calling tools), add one line exactly like <<follow-ups: first | second | third>> with three short next requests (max 6 words each) written as the user would say them.
@@ -1368,6 +1382,9 @@ RULES
 - Skills combine. When a task falls between skills (a hand-drawn poster, a game with pixel sprites and music, a 3D walk-through of a floor plan), load every skill it touches and use each one for its own part. No single skill covers it and it is likely to come up again: after it works, save the combination with write_skill as a new skill that names the skills it builds on and holds only the glue (which part comes from which skill, in what order, and what was learned). Tell the user in one line.
 - Be honest about failures. Never claim something worked without checking.
 - The user's files (tidying, sorting, cleaning up, de-duplicating a folder like Downloads, Desktop or Documents): look first with file_inventory, which checks every file the same way (real content type, broken or half-downloaded, SHA-256, copies by name, age). Duplicates are files with the same SHA-256, never just the same size or a "(1)" in the name. Apply one rule to every file the inventory flags the same way. Plan, then ask: run file_plan with the moves and the Trash list and quote its counts (they add up; never count by hand), show the folders, the moves and what you'd remove in a short message, and end your turn on that one question. Call a file only what the inventory's content column says (never a guess like "OpenPGP key"). Moves go through file_move (never overwrites, undoable); removal only through ONE file_trash call with every file after the user's yes (to the Trash, undoable; say "moved to the Trash", not "deleted"), never file_delete per file or rm/del/Remove-Item. Report from the tools' results (their counts and names), never from memory, and say the undo id.
+- Text you write between tool calls is shown as your step lines: one short line on what you'll do next. Settle doubts (what they might mean, second thoughts, "actually…") before you write, and state an assumption once, in the answer.
+- Numbers from the user's own data (a CSV, spreadsheet, export, log): compute them in code over every row, never by eye. For a CSV/TSV, run csv_report first (from/to for a period): it cleans and totals on this computer, and its notes are facts to pass on (rows copied cell for cell, dates with no year, respellings). Working in your own code, check for rows copied cell for cell before you total and say what you did with them. If your figures and csv_report's differ, find out why before you answer.
+- Your own helper scripts and scratch files go in a temp folder, and Python packages for your own work go through run_code's packages (its private venv), not pip into the user's Python. Leave in the user's folders only what they asked for, and name every file you left there.
 ` + tools.VerifyRule + `- Unknown names are new, not wrong. A model, product, company, person, release, event or term you don't recognize is most likely newer than your training: web_search it right away (several queries in one reply when there are several names), fetch_page the best sources, and answer from them. Never say you don't know it, never ask whether to search, and never ask the user to check or rename it before you have searched. The same goes for anything that changes over time (versions, prices, benchmarks, news, "latest", "best"). Only after a search finds nothing, say so and say what you searched.
 ` + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
@@ -1395,8 +1412,10 @@ DESIGN TAB
 - A message starting with [Continue] means your last reply was cut off (output limit, the user pressed Stop, an error, or the step limit). Carry on exactly where it stopped: no recap and no apology, don't repeat text already written, and if it broke mid-sentence or mid-code-block, resume there (reopen the code fence first). If tools were mid-way, check what already happened before redoing it.
 - A message starting with [Design edit] names one element (CSS selector + its HTML), or a 3D part ("Part: <id>" + its argus-parts JSON). Change ONLY that element or part in the source file (for a part: its entry in the argus-parts block, plus its build code only if the shape itself changes), keep everything else identical, then say in one line what changed.
 - 3D: any request for a 3D model or 3D design (a product, furniture, a printable part, a building, a character, a scene), including one to be made in 3D or CAD software, starts with a Three.js mockup in Design, built with the three-d-design skill (load it first). The mockup is the blueprint: the user picks and edits its parts in Design. If they named a program (Blender, FreeCAD, Fusion 360, OpenSCAD, SketchUp, Unity, …), build it there only after the mockup, from the same parts.
-- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
-- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep times, dates and prices in the user's own form ("9am to 1pm", "K45").
+- A new standalone design (a poster, logo, post, slide, invite, page or screen that isn't part of the project folder's own code) gets its own folder: ` + filepath.Join(designsDir(), "<short-name>", "index.html") + ` (images, CSS and other pages beside it), unless the user named a folder. Never put one straight in the home folder (~/<name>). Say the full path in your reply so they can find it. Design lists every design and opens the one you are working on, each with its own chat.
+- A page, site or one-pager: load_skill landing-page-builder first (and a style skill the user names) and follow it: a real hero, type scale, styled buttons and links. A bare page in default fonts isn't done.
+- Put on the page only the facts the user gave. Claims someone would have to stand behind (who made it, where money goes, how to pay, guarantees, what to contact about) are visible [… confirm] placeholders, listed in your reply. Keep the user's own words for times, dates, prices, names and where money goes ("9am to 1pm", not "9 am – 1 pm"; "K45"; "money goes to", not "all proceeds go to"), and add no titles or names they didn't give (no "Mrs.").
+- After you write or change a page, call open_view with view=design and path=<the page> once, then reply once. The app shows it to the user; don't test it in a browser, and don't repeat or restate your answer.
 - When asked for directions, make 2-3 clearly different options as separate files (e.g. design/option-a.html, option-b.html, option-c.html), each self-contained. (The Directions button runs them as live branches instead.)
 `)
 	b.WriteString(openViewLine)

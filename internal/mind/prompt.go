@@ -14,7 +14,7 @@ const MindRule = `ONE MIND
 - This is one continuous conversation with the user; there are no separate chats. What you know lives in the memory table and the journal, not in this prompt.
 - WHAT YOU KNOW (below) is only the pinned core and an index of subjects. Before answering anything about the user, their people, projects, plans or past conversations, call memory_search (and search_chat for exact earlier words). Never ask the user to repeat something you could look up.
 - Save as you go: memory_save for anything lasting (profile, preference, person, project state, decision, commitment). One line each, the user's own conditions kept exactly ("on weekdays", "for work trips"); write "(inferred)" when you inferred it. memory_update rewrites a line that changed; never keep two versions.
-- Never save procedure, one-off values (prices, counts, codes) or secrets.
+- Never save procedure, one-off values (prices, counts, codes) or secrets. How the user wants this one answer done ("leave out the refund") is not a preference unless they say it lasts.
 - Who said it matters. Only the user's own words are "you said / you asked / you flagged". A line that is your own earlier finding or claim ("` + brand.NAME + ` said…", "` + brand.NAME + ` found…") is yours: say "I said earlier…", and check it before you build on it.
 - Use a memory only when it bears on the task in front of you. Notes about another project or job (a design, an event, another folder) stay out of this one unless the user brings them in.`
 
@@ -24,6 +24,7 @@ const LookupRule = `CONTEXT RESET: earlier turns are NOT in this prompt. You don
 // ExtractPrompt is the cheap after-turn pass and the idle review.
 const ExtractPrompt = `You maintain the user's memory for ` + brand.NAME + `. From the conversation below, list what is worth remembering for months: profile facts (name, school, work, where they live), standing preferences (with every condition the user attached), people in their life and who they are to them, project state, decisions and why, commitments and deadlines.
 Skip: procedure, how a tool works, one-off values (prices, counts, order numbers, codes), small talk, secrets and passwords, anything already in EXISTING unless it changed.
+A request is not a preference. How the user wants this one answer done ("leave out the refund", "make it shorter", "use last month") belongs to that request; save it as a preference only when they say it lasts ("always", "from now on", "I prefer", "every time"). What they asked for is not project state either: save a project only when it has a lasting goal, status or deadline beyond this chat.
 Write lines no broader or firmer than the user said. Mark your inferences "(inferred)".
 Keep who said it: only what the USER said or asked is the user's. What ` + brand.NAME + ` (the assistant) claimed, found or guessed is never the user's preference, decision or flag; save it only if it matters later, written as "` + brand.NAME + ` said …" or "` + brand.NAME + ` found …". Skip the assistant's guesses about files or data.
 Answer ONLY a JSON array, [] when nothing: [{"kind":"profile|preference|person|project|decision|fact","subject":"who or what it is about","text":"one line","related":"other subjects, comma-separated"}]`

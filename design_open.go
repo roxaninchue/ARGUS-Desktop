@@ -172,6 +172,9 @@ func (a *App) openDesignView(path, conv, brief string, local func(string) (strin
 			}
 			full = filepath.Join(full, "index.html")
 		}
+		if isImageFile(full) && !strings.EqualFold(filepath.Ext(full), ".svg") {
+			return imageToolText(full) // 0.26.4: a picture goes in the chat; Design is for pages
+		}
 		if !isPage(full) && !designExt.MatchString(full) {
 			return "Error: " + full + " isn't a page Design can show (html, svg)."
 		}
@@ -233,6 +236,32 @@ func (a *App) lastPrompt(conv string) string {
 		if m.Role == "user" && !isAgentResult(m) && !strings.HasPrefix(m.Content, continueTag) {
 			return firstLine(stripAttached(m.Content))
 		}
+	}
+	return ""
+}
+
+// pageCheck opens the newest page a turn wrote in Design and waits for the preview's report
+// (0.26.3 retest: open_view was never called, so nothing drew the page and the run looped).
+// It returns what to fix when the page drew blank, else "".
+func (a *App) pageCheck(s *session, changed []string, prompt string) string {
+	if a.ctx == nil || s == nil || isPrivate(s.id) || a.prefs.Design == "never" {
+		return "" // the user chose never to open Design by itself
+	}
+	page := ""
+	for i := len(changed) - 1; i >= 0; i-- {
+		if c := changed[i]; isPage(c) && !strings.HasSuffix(strings.ToLower(c), ".svg") {
+			if _, err := os.Stat(c); err == nil {
+				page = c
+				break
+			}
+		}
+	}
+	if page == "" {
+		return ""
+	}
+	out := a.openDesignView(page, s.id, prompt, func(p string) (string, bool) { return p, true }, a.openViewEmit, 8*time.Second)
+	if strings.Contains(out, "drew a blank") {
+		return "I opened the page in Design to check it. " + out
 	}
 	return ""
 }

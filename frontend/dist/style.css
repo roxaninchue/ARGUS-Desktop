@@ -141,7 +141,11 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .brand { display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 8px; flex: none; }
 .logo { width: 20px; height: 20px; display: block; filter: drop-shadow(0 4px 10px rgba(13,40,255,.30)); }
 /* 0.20.0: the silver A is too faint on paper, so on light it sits on the app icon's cobalt-black tile. */
-:root:not([data-theme=dark]) img.logo, :root:not([data-theme=dark]) img.hmark { background: linear-gradient(180deg, #06103D, #0A0A0A); border-radius: 24%; padding: 12%; }
+:root:not([data-theme=dark]) img.logo, :root:not([data-theme=dark]) img.hmark { background: linear-gradient(180deg, #06103D, #0A0A0A); border-radius: 24%; padding: 2px; box-sizing: border-box; }
+/* 0.26.3 retest: "padding: 12%" is a share of the PARENT's width, so in the 580 px setup card the 20 px logo
+   grew to a ~130 px navy tile over the header (the "dark square" on Linux, seen in a real WebKitGTK window).
+   Fixed padding in px, inside the box. */
+:root:not([data-theme=dark]) img.hmark { padding: 5px; }
 .brand .bname { font: 600 14px var(--display); color: var(--ink); letter-spacing: -.01em; }
 .brand .ver { font: 10.5px var(--mono); color: var(--weak); margin-left: auto; }
 #newChat {

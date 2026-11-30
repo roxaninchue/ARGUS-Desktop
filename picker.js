@@ -4,6 +4,7 @@
 // critic's in-page audit, the states board (?__state=…), hot reload and phone comments.
 // 3D mockups (three-d-design skill) can also pick, tweak and nudge their parts.
 (function () {
+  function argusPage() { return location.pathname.replace(/^\/__d\/[^/]+/, "") || "/"; } // 0.26.3: a design is served under /__d/<id>
   if (window.__argusPicker) return;
   window.__argusPicker = true;
   const Q = new URLSearchParams(location.search);
@@ -477,7 +478,7 @@
     setTimeout(() => tip.style.opacity = "0", 3500);
     const pins = () => fetch("/__argus/comment").then(r => r.json()).then(cs => {
       document.querySelectorAll("[data-bz-pin]").forEach(p => p.remove());
-      (cs || []).filter(c => !c.resolved && (!c.path || c.path === location.pathname)).forEach((c, i) => {
+      (cs || []).filter(c => !c.resolved && (!c.path || c.path === argusPage())).forEach((c, i) => {
         const p = document.createElement("div"); p.setAttribute("data-argus-ui", ""); p.setAttribute("data-bz-pin", "");
         p.style.cssText = `position:absolute;z-index:2147483646;left:calc(${c.x * 100}% - 11px);top:${c.y - 11}px;width:22px;height:22px;border-radius:50% 50% 50% 0;background:#1F4BD8;color:#fff;font:700 11px/22px system-ui;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.3)`;
         p.textContent = i + 1; p.title = c.text; p.onclick = () => alert(c.text);
@@ -492,7 +493,7 @@
       timer = setTimeout(() => {
         if (isUI(el)) return;
         const text = prompt("Comment on this spot:"); if (!text) return;
-        fetch("/__argus/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sel: selector(el), text, x: sx / document.documentElement.scrollWidth, y: sy, path: location.pathname }) }).then(pins);
+        fetch("/__argus/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sel: selector(el), text, x: sx / document.documentElement.scrollWidth, y: sy, path: argusPage() }) }).then(pins);
       }, 650);
     }, { passive: true });
     ["touchend", "touchmove", "touchcancel"].forEach(ev => addEventListener(ev, e => { if (ev !== "touchmove" || Math.hypot(e.touches[0].pageX - sx, e.touches[0].pageY - sy) > 10) clearTimeout(timer); }, { passive: true }));

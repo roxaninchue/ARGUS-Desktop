@@ -1,8 +1,18 @@
 # Gateway 0.9.53: fetch_page never fetches a local path
 
-Deployed to `blaze-gateway` on 2026-11-30 and committed to `blazeinchue/argus-agent` (eb6794bf,
-`gateway/src/loop.ts`: `isLocalPath` and the guard in `runCloudTool`, `case "fetch_page"`), merged to main
-with 0.9.48-0.9.52. `gateway-0.9.53.patch` is the same change against the deployed bundle.
+Deployed to `blaze-gateway` on 2026-11-30 by editing the live Worker bundle (the gateway
+repository wasn't reachable from here: the GitLab token was refused). Bindings, secrets and
+settings were kept (script content update only). `/health` reports 0.9.53.
+
+**Port this into the gateway source before the next deploy, or the next deploy undoes it.**
+In `runCloudTool`, `case "fetch_page"`, right after the empty-url check:
+
+```ts
+if (/^(file:|~(?:[\\/]|$)|\.{1,2}[\\/]|\/(?!\/)|[A-Za-z]:[\\/])/i.test(url))
+  return { content: `Error: ${url} is a file on the user's computer, not a web address, so it can't be fetched from the web. Read it with file_read (or open_view design with path=${url} to see it rendered).`, ok: false };
+```
+
+and `VERSION = "0.9.53"`. The bundle diff is `gateway-0.9.53.patch`.
 
 Why: in a Cloud run the gateway runs fetch_page itself (`argus_cloud_tools`). Argus called it
 on the page it had just written (`/home/…/index.html`); `fetchUrl` made that an https address

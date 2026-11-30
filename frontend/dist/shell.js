@@ -20,6 +20,19 @@ const Shell = (() => {
     pill.innerHTML = `<button data-mode="chat" role="tab">Chat</button><button data-mode="home" role="tab">Life</button><button data-mode="projects" role="tab">Desk</button>`;
     $$("button", pill).forEach(b => b.onclick = () => go(b.dataset.mode));
     $("#tabs").after(pill);
+    // 0.26.3 retest: keep the folder chip clear of the centred switcher (it ran under it in Design).
+    const fitFolder = () => {
+      const f = $("#folder"); if (!f || !pill.isConnected) return;
+      const pr = pill.getBoundingClientRect(), fr = f.getBoundingClientRect();
+      if (!pr.width || !fr.width || getComputedStyle(pill).position !== "absolute") return;
+      const want = Math.max(48, Math.floor(pr.left - fr.left - 14)) + "px"; // fr.left doesn't depend on the chip's width
+      if (f.style.getPropertyValue("--folder-max") !== want) f.style.setProperty("--folder-max", want);
+      const n = $("#folderName"), t = (n && n.textContent ? n.textContent + " · " : "") + "Change folder";
+      if (f.title !== t) f.title = t;
+    };
+    window.addEventListener("resize", fitFolder);
+    new MutationObserver(() => requestAnimationFrame(fitFolder)).observe($("#top"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+    requestAnimationFrame(fitFolder);
     // DESIGN · Exit, shown while a view is open.
     const exit = h("div", "shexit"); exit.id = "exitChip";
     exit.innerHTML = `<span class="label ink" id="exitName"></span><button class="btn ghost xs" title="Back to the chat (Esc)">${icon("x", "i sm")}Exit</button>`;

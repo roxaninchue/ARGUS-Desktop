@@ -35,6 +35,7 @@ var icon []byte
 var version = "dev"
 
 func main() {
+	loopbackNoProxy() // before the webview starts: it reads the proxy settings once
 	if len(os.Args) > 2 && os.Args[1] == "run-job" {
 		code := runJob(os.Args[2])
 		jobNotify(os.Args[2], code)
@@ -56,7 +57,7 @@ func main() {
 		MinWidth:         760,
 		MinHeight:        520,
 		BackgroundColour: &options.RGBA{R: 252, G: 252, B: 252, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets, Handler: csvChartHandler(mediaHandler())}, // /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
+		AssetServer:      &assetserver.Options{Assets: assets, Handler: imageHandler(csvChartHandler(mediaHandler()))}, // /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		OnBeforeClose:    func(ctx context.Context) bool { return app.beforeClose(ctx) },

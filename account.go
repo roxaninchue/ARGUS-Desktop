@@ -473,7 +473,7 @@ func (a *App) AccountSignInCode() CodeSignIn {
 	cs.code = nil
 	cs.mu.Unlock()
 	client := brand.NAME + " Desktop"
-	if h, err := os.Hostname(); err == nil && h != "" {
+	if h, err := os.Hostname(); err == nil && realHostname(h) {
 		client += " on " + h
 	}
 	sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
@@ -642,3 +642,14 @@ func (b *broker) Refresh(ctx context.Context, id, rt string) (*connect.Token, er
 }
 
 func (b *broker) Message(err error) string { return cloud.Message(err) }
+
+// realHostname is a computer name worth showing on the approval page. Linux reports "(none)"
+// when no name was set (the approval page said "Argus Desktop on (none)"), and some setups say
+// localhost; those are left out.
+func realHostname(h string) bool {
+	switch strings.ToLower(strings.TrimSpace(h)) {
+	case "", "(none)", "none", "localhost", "localhost.localdomain", "(unknown)", "unknown":
+		return false
+	}
+	return true
+}

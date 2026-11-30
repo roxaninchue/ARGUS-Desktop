@@ -31,6 +31,8 @@ files, so a new failure still turns it red. Lower a number when a fix makes a ch
 | 0.26.1 tidy-up fixes | `internal/tools/organize_test.go`, `ci/fixes0261.test.js` |
 | 0.26.2 bake sale fixes | `fixes0262_test.go`, `internal/tools/htmllint_test.go`, `internal/tools/localpage_test.go`, `ci/fixes0262.test.js` |
 | 0.26.3 friction and wording fixes | `internal/tools/fixes0263_test.go`, `fixes0263_test.go`, `ci/fixes0263.test.js` |
+| 0.26.3 retest fixes (Design preview, mid-turn chat seed, confirm marks, orb, header) | `retest0263_test.go`, `TestOpenViewDesignTestsAPage`, `ci/retest0263.test.js` |
+| 0.26.4 job three fixes (csvkit money/dates/copies/range, images in chat, rules, memory, UI) | `internal/csvkit/fixes0264_test.go`, `fixes0264_test.go`, `ci/fixes0264.test.js` |
 
 ## The two test jobs (by hand, in the built app)
 
@@ -40,7 +42,15 @@ files, so a new failure still turns it red. Lower a number when a fix makes a ch
 2. [Job two: make a one-page site for my bake sale](job-2-bake-sale-site.md). It tests the Designs
    view, previews, the design's own chat, "only the facts given", and the main chat's folder afterwards.
 
-Run them in this order, in one session, with **Auto** approvals and **Auto** model, keeping
+3. [Job three: which products made the most money last month](job-3-sales-report.md). A messy
+   till export (mixed dates and money, copied rows, a refund) to a ranking and a chart for a
+   WhatsApp status. It tests csv_report, honest numbers, images in the chat and scratch files.
+4. [Job four: my tests broke after my last commit](job-4-fix-failing-tests.md). Three planted
+   bugs and a harmless decoy change in a small git repo. It tests debugging, minimal fixes,
+   "don't change the tests" and committing only when asked.
+
+Jobs three and four run in a fresh profile every time (no memory or chats carried over).
+Run jobs one and two in this order, in one session, with **Auto** approvals and **Auto** model, keeping
 Argus's memory and working folder from the runs before. That's how both were found. Job two
 leaves a design folder and bake sale memories behind, and the next job one has to ignore them.
 Then run each one again in a fresh profile (`ARGUS_HOME=$(mktemp -d)`) to check a first run.

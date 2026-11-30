@@ -181,12 +181,16 @@ func init() {
 			return fmt.Sprintf("Saved %s (%s).", dst, human(n))
 		})
 
-	register("open_url", "Open a URL, file or folder on the user's screen with the default app (browser, editor, file manager).",
+	register("open_url", "Open a URL, file or folder on the user's screen with the default app (browser, editor, file manager). A local image (png, jpg, gif, webp, svg) is shown in the chat instead.",
 		[]prop{p("target", "string", "URL or path")}, []string{"target"},
 		func(e *Env, a args) string {
 			t := a.s("target")
 			if !strings.Contains(t, "://") {
 				t = expand(e, t)
+			}
+			// 0.26.4: a local image is shown in the chat, not in another app's window.
+			if lp := strings.TrimPrefix(t, "file://"); ShowImage != nil && !strings.Contains(lp, "://") && isImagePath(lp) {
+				return ShowImage(lp)
 			}
 			var c *exec.Cmd
 			switch runtime.GOOS {
@@ -398,4 +402,16 @@ func runCode(e *Env, a args) string {
 		_ = os.WriteFile(f, []byte(code), 0o755)
 		return e.Shell.RunCtx(e.ctx(), "sh "+q(f), to)
 	}
+}
+
+// ShowImage (set by the app) registers a local image so the chat can show it and returns the
+// tool text with the Markdown line to use. nil where there is no window (CLI, tests).
+var ShowImage func(path string) string
+
+func isImagePath(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg":
+		return true
+	}
+	return false
 }

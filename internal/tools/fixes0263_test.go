@@ -217,3 +217,48 @@ func TestTrashTitles(t *testing.T) {
 		t.Fatal(trashTitle(1), trashTitle(4))
 	}
 }
+
+// 0.26.3 retest: a page opened in Design counts as its test, so the run isn't sent back to
+// try the built-in browser and send its answer again.
+func TestOpenViewDesignTestsAPage(t *testing.T) {
+	p := &Proof{}
+	p.Note("file_write", `{"path":"/home/u/Documents/Argus-Designs/bake/index.html"}`, "Wrote 2.1 KB")
+	if !p.Untested() {
+		t.Fatal("a written page should need a check")
+	}
+	p.Note("open_view", `{"view":"design","path":"/home/u/Documents/Argus-Designs/bake/index.html"}`, `Opened "Bake sale" in Design with its own chat (/x). The preview hasn't reported drawing it yet.`)
+	if p.Untested() {
+		t.Fatal("open_view design should count as the check")
+	}
+	p.Note("file_edit", `{"path":"/home/u/bake/index.html"}`, "Edited")
+	p.Note("open_view", `{"view":"design"}`, `Opened "Bake sale" in Design with its own chat (/x). But the preview drew a blank page`)
+	if !p.Untested() {
+		t.Fatal("a blank preview is a failed check")
+	}
+	q := &Proof{}
+	q.Note("file_write", `{"path":"/x/index.html"}`, "Wrote")
+	q.Note("open_view", `{"view":"design"}`, "Opened Design. No design is on screen yet")
+	if !q.Untested() {
+		t.Fatal("the gallery isn't a check")
+	}
+}
+
+// 0.26.3 retest: untested web pages alone are something the app can check itself (it draws them
+// in Design); anything else still goes back to be tested.
+func TestPagesOnlyIsJustWebPages(t *testing.T) {
+	p := &Proof{}
+	p.Note("file_write", `{"path":"/h/bake-sale/index.html"}`, "Wrote")
+	p.Note("file_edit", `{"path":"/h/bake-sale/style.css"}`, "Edited")
+	if !p.Untested() || !p.PagesOnly() {
+		t.Fatal("pages only")
+	}
+	p.Checked()
+	if p.Untested() {
+		t.Fatal("Checked clears it")
+	}
+	p.Note("file_write", `{"path":"/h/bake-sale/index.html"}`, "Wrote")
+	p.Note("file_write", `{"path":"/h/tool.py"}`, "Wrote")
+	if p.PagesOnly() {
+		t.Fatal("a script is not a page")
+	}
+}

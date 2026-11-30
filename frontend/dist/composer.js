@@ -63,7 +63,11 @@ const Hints = (() => {
     const f = base(src.folder);
     // 0.26.3: a design's folder (…/Argus-Designs/<name>, ~/.argus/designs) has no tests to run.
     const designish = /[\\/](\.argus[\\/]designs|[^\\/]*-Designs)[\\/]/i.test(String(src.folder || ""));
-    if (f && f !== "~" && !/^[A-Za-z]:$/.test(f) && !designish) { add(`What's in ${clean(f, 24)}? Give me a tour`); add(`Run the tests in ${clean(f, 24)}…`); }
+    // 0.26.3 retest: a design's own chat never gets folder hints (it showed "Run the tests in sandbox…",
+    // the home folder's name, for a design saved outside Argus-Designs), and neither does the home folder.
+    const inDesign = typeof convId === "string" && convId.startsWith("design-");
+    const isHome = typeof S !== "undefined" && S && S.info && S.info.home && String(src.folder || "").replace(/[\\/]+$/, "") === String(S.info.home).replace(/[\\/]+$/, "");
+    if (f && f !== "~" && !/^[A-Za-z]:$/.test(f) && !designish && !inDesign && !isHome) { add(`What's in ${clean(f, 24)}? Give me a tour`); add(`Run the tests in ${clean(f, 24)}…`); }
     FALLBACKS.forEach(x => { if (out.length < 6) add(x); });
     return out.slice(0, MAX);
   }
@@ -92,8 +96,13 @@ const Hints = (() => {
     setTimeout(() => { ph.textContent = text; ph.className = "phint in"; requestAnimationFrame(() => requestAnimationFrame(() => { ph.className = "phint"; })); }, 300);
   }
 
+  // 0.26.4: once a chat is under way, starters like "Draw a lion wearing sunglasses" read as noise
+  // beside it, so the field holds one steady line instead of rotating.
+  const FOLLOW = "Ask a follow-up…";
+  const inConversation = () => !!document.querySelector("#log .msg.user");
   function tick() {
     const i = $("#input", root());
+    if (i && inConversation() && defaultMode()) { if (i.placeholder !== FOLLOW) show(FOLLOW, false); return; }
     if (!i || list.length < 2 || reduced() || !defaultMode() || document.activeElement === i || i.value || (typeof rec !== "undefined" && rec)) return;
     idx = (idx + 1) % list.length; show(list[idx], true);
   }
