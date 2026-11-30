@@ -112,6 +112,12 @@ func TestModelFirst(t *testing.T) {
 	if strings.Contains(string(src), "WithRequireTool") {
 		t.Error("the chat turn forces tool_choice again from a keyword match")
 	}
+	if strings.Contains(string(src), "gaveUpUnknown") {
+		t.Error("a regex on the reply sends it back to search again (0.26.6 removed it)")
+	}
+	if chatRuns {
+		t.Error("chat turns pick the Cloud run route by keyword again")
+	}
 	shout := regexp.MustCompile(`\b(ALWAYS|NEVER|MUST|EVERY)\b`)
 	for name, s := range map[string]string{"leanCore": leanCore, "visualLine": visualLine, "designRules": designRules(),
 		"TidyRule": tools.TidyRule, "DataRule": tools.DataRule, "ScratchRule": tools.ScratchRule, "SkillsRule": tools.SkillsRule} {

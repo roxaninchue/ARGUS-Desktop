@@ -52,11 +52,19 @@ its own on top. The models looked dumb because of what was wrapped around them.
 | BACKGROUND AGENTS and SPECIALISTS blocks every turn | When to use them is in `dispatch_agent` / `dispatch_specialist`; the blocks show once this chat has one |
 | Default PERSONALITY beside the shared persona (two voices) | Only the shared persona; a custom personality still applies |
 
-## Still open (not changed in 0.26.5)
-These are keyword decisions that remain. Each one is a candidate for removal, with Finn's go:
-- `bgAction` (intent.go) decides from `actionIntent` + `questionCue` whether a turn goes to a Cloud run (ack and
-  background) or streams. It decides transport, not what the model sees, but it is still a regex on the user's words.
-- `actionIntent` still gates the proof check and the keyless plain fallback.
-- `gaveUpUnknown` (cont.go) sends a reply that says "I don't know X" back to search once.
+## What 0.26.6 changed
+| Before | Now |
+|---|---|
+| `bgAction` (actionIntent + questionCue regex) sent "do something" turns to an ack-and-background Cloud run | Every chat turn streams. Long work goes to a background agent when the model or the user asks (`dispatch_agent`). The run route stays behind `chatRuns` (off) for saved runs and its tests |
+| `gaveUpUnknown` regex on the reply ("I don't know X", "want me to search?") wiped the reply and sent it back to search | Removed. The lean core tells the model to web_search what it doesn't recognize |
+
+Trade-off: an action turn no longer survives closing the app mid-turn. A background agent does, and the model can
+start one.
+
+## Still open
+- `actionIntent` still gates the proof check (a "Done" with no tool behind it) and the keyless plain fallback. This
+  is a check on output with structure behind it, so it is kept for now.
 - `privacy.AsksOwner` holds an owner question's reply for the owner guard.
+- `bgAction` and `bgrun.LocalAck` are dormant behind `chatRuns`. Delete them after Finn's phone check if nobody
+  misses the ack-and-background route.
 - The weather and fresh-info lines (weather_app.go) are still in every turn.

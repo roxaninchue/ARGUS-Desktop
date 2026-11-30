@@ -746,7 +746,6 @@ func (a *App) run(ctx context.Context, s *session) {
 	ownerQ := privacy.AsksOwner(ownerAsk)
 	toolsRan, textRetries, proofRetries, contRetries := 0, 0, 0, 0
 	proof, verifyRetries := &tools.Proof{}, 0 // 0.25.3: changes made this turn and whether anything tested them since
-	searched, lookRetries := false, 0         // 0.24.5: a web search ran this turn; times the model was sent to search instead of giving up
 	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
 		// 0.26: what the turn wrote is filed under its design (design_library.go), wherever it is,
@@ -989,17 +988,9 @@ func (a *App) run(ctx context.Context, s *session) {
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
-			if !searched && lookRetries < 1 && ctx.Err() == nil && !intent && !proof.Changed() && hasTool(sentNames, "web_search") && gaveUpUnknown(r.Text) {
-				// 0.26.1: only for a question it gave up on. After work on the user's request ("Done. Want me to
-				// look at the broken files?") it used to start a whole new round on its own.
-				// 0.24.5: "I don't know either of those… want me to search the web?" The model gave up on a name it
-				// doesn't know instead of looking it up. The words go (the user sees them disappear) and it searches.
-				lookRetries++
-				a.retractLast(s, r.Text)
-				note = searchFirstNote
-				a.temit(s, "status", "Looking it up")
-				continue
-			}
+			// 0.26.6 model-first: no regex on the reply for "I don't know X" (0.24.5 sent such a reply back and
+			// wiped the words the user had seen). The lean core tells the model to web_search what it
+			// doesn't recognize (docs/MODEL-FIRST.md).
 			if intent && toolsRan == 0 && claimsDone(r.Text) {
 				// v0.19.13: it says the work is done, but no tool ran this turn.
 				if proofRetries < 1 && ctx.Err() == nil {
@@ -1069,11 +1060,6 @@ func (a *App) run(ctx context.Context, s *session) {
 		// anything that changes things runs one by one, in the order the model asked.
 		calls := n.Calls
 		toolsRan += len(calls)
-		for _, c := range calls {
-			if c.Function.Name == "web_search" || c.Function.Name == "fetch_page" || c.Function.Name == "browser" {
-				searched = true
-			}
-		}
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
 		// 0.26.3 (Finn): four file_delete calls in one reply were four cards. They become one

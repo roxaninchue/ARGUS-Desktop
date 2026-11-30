@@ -443,6 +443,13 @@ func (a *App) bgTurn(ctx context.Context, s *session, in agents.Input) bool {
 	// streaming turn: the gateway's runs return a step's text whole (no token stream), so routing
 	// them through a run made the first word wait for the whole reply (3-20 s in the 0.19.14
 	// strict run), and they get no ack anyway.
+	// 0.26.6 model-first (docs/MODEL-FIRST.md): a chat turn streams; no regex on the user's words
+	// picks the ack-and-background route. Long work goes to a background agent when the model (or
+	// the user) asks for one with dispatch_agent. The Cloud run path stays behind chatRuns for runs
+	// already saved and for its tests.
+	if !chatRuns {
+		return false
+	}
 	intent, ok := bgAction(last)
 	if !ok {
 		return false
@@ -619,6 +626,10 @@ func dropAcks(h []llm.Message) []llm.Message {
 	}
 	return out
 }
+
+// chatRuns turns on the 0.19.14 ack-and-background route for chat turns (off since 0.26.6: it
+// chose the route with a keyword regex, bgAction).
+var chatRuns = false
 
 // cloudLocalAck: a Cloud action run the gateway sent no ack line for gets the local one. Tests of
 // the no-ack foreground follow (kept for a run with no ack at all) switch it off.

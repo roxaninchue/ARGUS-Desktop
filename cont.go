@@ -36,23 +36,6 @@ func unfinishedAnnouncement(text string) bool {
 	return announceRe.MatchString(strings.TrimSpace(parts[len(parts)-1]))
 }
 
-// 0.24.5: a reply that gives up on something the model doesn't know ("I don't know either of those", "aren't models
-// I can place", "want me to search the web?") when it could have searched. Live 29 Nov 2026 on Muse Spark 1.3:
-// "Which is the stronger model: Muse Spark 1.3 or Muse Wonder?" got "I don't know either of those… Want me to
-// search the web?", and "How does Wonder do against Claude Fable" got "there's no model by that name I know of".
-var (
-	unknownRe = regexp.MustCompile(`(?i)\b(i (do not|don'?t) (know|recognize|recognise)\b|i'?m not (familiar|aware)|i (can'?t|cannot|couldn'?t) (place|tell what|identify|find any|verify)|(aren'?t|isn'?t|not) (a |an )?(models?|products?|names?|things?|something|anything|ones?) (that )?i (can )?(know|recognize|recognise|place|have)|no (\w+ )?(model|product|release|thing|one) (by|with|named|called) (that|this) name|(don'?t|do not) have (any )?(info|information|data|details) (on|about)|(after|beyond|past) my (training|knowledge)|my (training|knowledge) (data |cutoff )?(doesn'?t|does not|ends|stops)|i (can|could) search the web|want me to (search|look (it|them|that|this|those) up)|should i (search|look (it|them|that|this|those) up)|shall i (search|look (it|them|that|this|those) up))`)
-)
-
-// gaveUpUnknown is a reply that says the model doesn't know something, or offers to search instead of searching.
-func gaveUpUnknown(text string) bool {
-	t := followTailRe.ReplaceAllString(text, "")
-	if len(t) > 1800 { // a long answer that mentions it once is an answer
-		t = t[:1800]
-	}
-	return unknownRe.MatchString(t)
-}
-
 func hasTool(names []string, want string) bool {
 	for _, n := range names {
 		if n == want {

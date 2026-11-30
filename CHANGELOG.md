@@ -2,6 +2,21 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.6 (No keyword routes left in the chat turn)
+Mark (2026-11-30) asked what the two leftover keyword checks were, and said to pick the best unbiased option. Both are gone from the chat path (`docs/MODEL-FIRST.md`).
+
+- **Every chat turn streams** (`runs_app.go`):
+  - Before, `bgAction` ran a regex on the user's words (actionIntent + questionCue) to send "do something" turns to an ack-and-background Cloud run. Everything else streamed. The route is now off (`chatRuns`).
+  - Long work goes to a background agent when the model or the user asks for one (`dispatch_agent`).
+  - Saved runs still resume. The route's tests turn it on for themselves.
+- **No "I don't know" regex** (`app.go`, `cont.go`):
+  - Before, `gaveUpUnknown` matched replies like "I don't know either of those… want me to search?" and wiped the words the user had seen, then sent the reply back to search.
+  - Now the lean core's line does that job: anything unfamiliar is most likely newer than training, so web_search it.
+- **Tests**:
+  - New: `TestChatTurnStreamsWithoutKeywordRoute`.
+  - `TestModelFirst` also checks that gaveUpUnknown and chatRuns stay gone.
+  - `TestGaveUpUnknown` was removed with the function.
+
 ## v0.26.5 (A lean prompt: same models, less in their way)
 Mark (2026-11-30): "Why does it feel like Argus is so dumb? When I use the models outside our harness they work normal." The same models did better in Argus Android, which runs a lean, model-first turn. Desktop now does too. The rule is in `docs/MODEL-FIRST.md`, and the layout of the prompt in `docs/LEAN-PROMPT.md`.
 
