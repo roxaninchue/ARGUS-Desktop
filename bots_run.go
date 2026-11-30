@@ -391,7 +391,7 @@ func (a *App) botSystemPrompt(b Bot, soul string, team []Bot) string {
 	case "low":
 		sb.WriteString("- Keep it brief and quick.\n")
 	case "high", "xhigh":
-		sb.WriteString("- Be thorough: double-check details and verify before you report.\n")
+		sb.WriteString("- Be thorough where it matters: get the details right and check the result before you report.\n")
 	}
 	return sb.String()
 }

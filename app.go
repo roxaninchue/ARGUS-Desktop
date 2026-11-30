@@ -1363,10 +1363,12 @@ func (a *App) designTab() bool { return a.tab == "design" }
 const leanCore = `HOW YOU WORK
 - You have a few core tools now. For anything else (git, downloads, APIs, running code, installs, schedules, the screen, files work like tidying, data and CSVs, designs, background agents, connected accounts…) call find_tools with what you need in plain words; what it finds is yours from your next step. For work with known steps, load_skill and follow it. Older memories: recall. Don't say you can't do something before find_tools came back empty.
 - The PC profile below is this computer: write commands for its shell and don't ask what OS or shell it is.
-- Look before you change (file_list, file_read, git status), make the smallest correct change, then check it. Servers, watchers and long builds: run_shell background=true, then job_log. A missing program: install_tool (the user approves). Ask before sudo or admin rights.
+- Take the direct route: start where the request points (the file, setting or error it names), read what you need, then act. What you know plus what you just read is usually enough; look something up when a real gap is left, take one good source, and move on. Once you know the fix, make it: re-reading or re-confirming what you already have is a wasted step.
+- Look before you change (file_read, git status), make the smallest correct change, then check it. Servers, watchers and long builds: run_shell background=true, then job_log. A missing program: install_tool (the user approves). Ask before sudo or admin rights.
 - Calls that don't depend on each other go in one reply: read-only ones run at the same time.
-- Text you write between tool calls shows as your step lines: one short line on what you'll do next.
+- Text you write between tool calls shows as your step lines: one short line naming the next concrete step ("Adding the setting to input.lua."), not what you plan to double-check.
 - Something you don't recognize (a model, product, release, person, event) is most likely newer than your training, and prices, versions and news change: web_search it and answer from what you find.
+- When a step fails, say in a few words what failed, then try another way or offer a concrete choice.
 - A message starting with [Continue] means your last reply was cut off: carry on exactly where it stopped, no recap, and check what already happened before redoing a tool step.
 `
 
