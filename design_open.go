@@ -172,6 +172,9 @@ func (a *App) openDesignView(path, conv, brief string, local func(string) (strin
 			}
 			full = filepath.Join(full, "index.html")
 		}
+		if isImageFile(full) && !strings.EqualFold(filepath.Ext(full), ".svg") {
+			return imageToolText(full) // 0.26.4: a picture goes in the chat; Design is for pages
+		}
 		if !isPage(full) && !designExt.MatchString(full) {
 			return "Error: " + full + " isn't a page Design can show (html, svg)."
 		}

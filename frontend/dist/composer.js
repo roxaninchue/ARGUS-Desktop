@@ -96,8 +96,13 @@ const Hints = (() => {
     setTimeout(() => { ph.textContent = text; ph.className = "phint in"; requestAnimationFrame(() => requestAnimationFrame(() => { ph.className = "phint"; })); }, 300);
   }
 
+  // 0.26.4: once a chat is under way, starters like "Draw a lion wearing sunglasses" read as noise
+  // beside it, so the field holds one steady line instead of rotating.
+  const FOLLOW = "Ask a follow-up…";
+  const inConversation = () => !!document.querySelector("#log .msg.user");
   function tick() {
     const i = $("#input", root());
+    if (i && inConversation() && defaultMode()) { if (i.placeholder !== FOLLOW) show(FOLLOW, false); return; }
     if (!i || list.length < 2 || reduced() || !defaultMode() || document.activeElement === i || i.value || (typeof rec !== "undefined" && rec)) return;
     idx = (idx + 1) % list.length; show(list[idx], true);
   }

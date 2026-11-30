@@ -35,6 +35,8 @@ type CSVRequest struct {
 	Value   string `json:"value"`
 	Agg     string `json:"agg"`
 	Chart   string `json:"chart"`
+	From    string `json:"from,omitempty"`
+	To      string `json:"to,omitempty"`
 }
 
 // CSVResult is a report for the view, or why there isn't one.
@@ -129,7 +131,7 @@ func csvChartHandler(next http.Handler) http.Handler {
 }
 
 func csvOptions(q CSVRequest) csvkit.Options {
-	return csvkit.Options{GroupBy: q.GroupBy, Value: q.Value, Agg: q.Agg, Chart: q.Chart, FallbackDir: filepath.Join(config.Dir(), "desktop", "csv")}
+	return csvkit.Options{GroupBy: q.GroupBy, Value: q.Value, Agg: q.Agg, Chart: q.Chart, From: q.From, To: q.To, FallbackDir: filepath.Join(config.Dir(), "desktop", "csv")}
 }
 
 // CSVReport cleans the CSV, summarises it and writes the cleaned copy, chart and reports next
@@ -217,10 +219,12 @@ func csvToolText(r *csvkit.Report, id, chartURL string) string {
 }
 
 func init() {
-	tools.Register("csv_report", "Clean a CSV file and report on it, all on this computer: fixes delimiters, BOMs, quoted and ragged rows, stray spaces, blank and exact-duplicate rows, dates (to YYYY-MM-DD), numbers (currency, thousands separators) and inconsistent capitalisation; infers column types; totals a number column by a group column (sum, count, mean); draws a bar or line chart; saves the cleaned CSV, the chart (SVG + PNG) and a Markdown and PDF report next to the file. Use it for any request to clean, summarise, chart or report on a CSV/TSV.",
+	tools.Register("csv_report", "Clean a CSV file and report on it, all on this computer: fixes delimiters, BOMs, quoted and ragged rows, stray spaces, blank rows and rows copied cell for cell, dates (to YYYY-MM-DD, including ones with no year), numbers (currency like $, K, R, KSh; thousands separators) and inconsistent spelling; infers column types; can keep only a date range (from/to); totals a number column by a group column (sum, count, mean); draws a bar or line chart; saves the cleaned CSV, the chart (SVG + PNG) and a Markdown and PDF report next to the file. Use it for any request to clean, summarise, chart or report on a CSV/TSV.",
 		[][3]string{{"path", "string", "The CSV file"}, {"group_by", "string", "Column to group by (default: the first category column)"},
 			{"value", "string", "Number column to total (default: the one named like total/revenue/amount)"},
-			{"agg", "string", "sum (default), count or mean"}, {"chart", "string", "bar or line (default: bar; line when grouping by a date)"}},
+			{"agg", "string", "sum (default), count or mean"}, {"chart", "string", "bar or line (default: bar; line when grouping by a date)"},
+			{"from", "string", "Only rows dated on or after this day, YYYY-MM-DD (e.g. the first of last month)"},
+			{"to", "string", "Only rows dated on or before this day, YYYY-MM-DD"}},
 		[]string{"path"}, func(e *tools.Env, args map[string]any) string {
 			p := tools.ArgPath(e, args, "path")
 			if p == "" || p == "." {
@@ -235,7 +239,7 @@ func init() {
 			if e != nil && e.Status != nil {
 				e.Status("Cleaning " + filepath.Base(p))
 			}
-			q := CSVRequest{Path: p, GroupBy: tools.ArgS(args, "group_by"), Value: tools.ArgS(args, "value"), Agg: tools.ArgS(args, "agg"), Chart: tools.ArgS(args, "chart")}
+			q := CSVRequest{Path: p, GroupBy: tools.ArgS(args, "group_by"), Value: tools.ArgS(args, "value"), Agg: tools.ArgS(args, "agg"), Chart: tools.ArgS(args, "chart"), From: tools.ArgS(args, "from"), To: tools.ArgS(args, "to")}
 			r, err := csvkit.Run(p, csvOptions(q))
 			if err != nil {
 				return "Error: " + err.Error()

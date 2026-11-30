@@ -24,7 +24,10 @@ type Options struct {
 	Value   string // number column to total
 	Agg     string // sum (default), count or mean
 	Chart   string // bar, line or "" (bar; line for dates)
-	OutDir  string // where report files go ("" = next to the source)
+	// From and To (YYYY-MM-DD, inclusive, either may be empty) keep only rows dated in that
+	// range, read from the first date column. Rows with no readable date are left out then too.
+	From, To string
+	OutDir   string // where report files go ("" = next to the source)
 	// FallbackDir is used when the source's folder can't be written.
 	FallbackDir string
 	Now         time.Time // the report's timestamp (zero = now)
@@ -73,6 +76,13 @@ func Analyze(b []byte, name string, opt Options) (*Report, error) {
 	if len(t.Rows) == 0 {
 		return nil, errors.New("no rows are left after cleaning")
 	}
+	inRange, err := t.keepDates(opt.From, opt.To)
+	if err != nil {
+		return nil, err
+	}
+	if len(t.Rows) == 0 {
+		return nil, fmt.Errorf("no rows are dated %s", inRange)
+	}
 	by, val := t.Pick()
 	if opt.GroupBy != "" {
 		if by = t.Index(opt.GroupBy); by < 0 {
@@ -118,6 +128,10 @@ func Analyze(b []byte, name string, opt Options) (*Report, error) {
 	r := &Report{Name: name, Delimiter: delimName(raw.Delimiter), Columns: t.Columns, Preview: t.Rows[:pr], Rows: len(t.Rows),
 		Stats: t.Stats, Summary: s, ChartKind: ch.Kind, ChartSVG: ch.SVG(), Generated: now, table: t, chart: ch}
 	r.Notes = notes(raw, t, s)
+	if inRange != "" {
+		r.Notes = append(r.Notes, fmt.Sprintf("Only rows dated %s: %s kept, %s outside it or undated.", inRange,
+			plural(len(t.Rows), "row", "rows"), plural(t.Stats.OutOfRange, "row", "rows")))
+	}
 	return r, nil
 }
 
@@ -267,7 +281,13 @@ func notes(raw *Raw, t *Table, s *Summary) []string {
 	out := []string{fmt.Sprintf("Read %s (%s-separated%s); %s kept after cleaning.",
 		plural(st.RowsIn, "row", "rows"), delimName(raw.Delimiter), map[bool]string{true: ", " + raw.BOM + " BOM removed", false: ""}[raw.BOM != ""], plural(st.RowsOut, "row", "rows"))}
 	if st.Duplicates > 0 {
-		out = append(out, "Removed "+plural(st.Duplicates, "exact duplicate row", "exact duplicate rows")+" (identical once cleaned).")
+		out = append(out, "Removed "+plural(st.Duplicates, "row that was an exact copy", "rows that were exact copies")+" of another row, cell for cell (usually an export glitch).")
+	}
+	if st.Repeats > 0 {
+		out = append(out, "Kept "+plural(st.Repeats, "row that matches another row", "rows that match another row")+" only once cleaned (written differently, so likely separate entries).")
+	}
+	if st.NoYear > 0 {
+		out = append(out, plural(st.NoYear, "date had", "dates had")+" no year and took the year the rest of the column shows.")
 	}
 	if st.BlankRows > 0 {
 		out = append(out, "Removed "+plural(st.BlankRows, "blank row", "blank rows")+".")
@@ -305,7 +325,7 @@ func notes(raw *Raw, t *Table, s *Summary) []string {
 				cols = append(cols, c.Name)
 			}
 		}
-		out = append(out, "Made the spelling of "+strings.Join(cols, ", ")+" consistent ("+plural(st.CaseFixed, "cell", "cells")+" changed case).")
+		out = append(out, "Made the spelling of "+strings.Join(cols, ", ")+" consistent ("+plural(st.CaseFixed, "cell", "cells")+" respelled).")
 	}
 	if st.Filled > 0 {
 		out = append(out, "Filled "+plural(st.Filled, "blank cell", "blank cells")+" using "+st.FillRule+", which holds on the other rows.")

@@ -20,7 +20,7 @@ var openableViews = map[string]string{
 	"music": "Music", "video": "Video", // v0.19 media_app.go
 }
 
-const openViewLine = "\nVIEWS\n- When a task is visual (a website, a page, a design, 3D, a poster), call open_view with view=design and ask=false. Once the page exists, call it with path=<the page file>: that opens that design and its own chat, and the result says whether the preview actually drew it. Say a design is open, loaded or live only when that result says the preview drew it; otherwise say what it said. For any other view, set ask=true unless the user asked for that view. open_view chat goes back to the plain chat.\n"
+const openViewLine = "\nVIEWS\n- When a task is visual (a website, a page, a design, 3D, a poster), call open_view with view=design and ask=false. Once the page exists, call it with path=<the page file>: that opens that design and its own chat, and the result says whether the preview actually drew it. Say a design is open, loaded or live only when that result says the preview drew it; otherwise say what it said. For any other view, set ask=true unless the user asked for that view. open_view chat goes back to the plain chat. An image you made or found (a chart, a photo, a render): open_view design with path=<the image> once and put the line it returns in your reply, so it shows in the chat.\n"
 
 // openView validates the request, asks when needed, and tells the UI. It returns the
 // tool result for the model.
@@ -48,7 +48,7 @@ func openView(view, reason string, ask bool, confirm func(title, detail string) 
 
 func init() {
 	tools.Register("open_view", "Switch "+brand.NAME+"'s window to one of its views: design (live preview for anything visual), memory, jobs, schedule, accounts, doctor, settings, router ("+brand.NAME+"Router: models and keys), phone ("+brand.NAME+" Link: pair the Android phone), music, video, or chat to go back. Visual work: ask=false. Other views: ask=true unless the user asked for that view.",
-		[][3]string{{"view", "string", "design, memory, jobs, schedule, accounts, doctor, settings, router, phone, music, video or chat"}, {"ask", "boolean", "Ask the user before switching"}, {"reason", "string", "One short line shown when asking"}, {"path", "string", "design only: the page file to put on screen (opens that design and its own chat). Without it, the design this chat last worked on."}},
+		[][3]string{{"view", "string", "design, memory, jobs, schedule, accounts, doctor, settings, router, phone, music, video or chat"}, {"ask", "boolean", "Ask the user before switching"}, {"reason", "string", "One short line shown when asking"}, {"path", "string", "design only: the page file to put on screen (opens that design and its own chat). Without it, the design this chat last worked on. An image file (a chart, a photo) is shown in the chat instead."}},
 		[]string{"view"}, func(e *tools.Env, args map[string]any) string {
 			a := theApp
 			var emit func(string)

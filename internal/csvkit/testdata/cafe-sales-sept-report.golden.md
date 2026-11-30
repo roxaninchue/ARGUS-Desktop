@@ -25,11 +25,11 @@ Chart as SVG: [cafe-sales-sept-chart.svg](cafe-sales-sept-chart.svg)
 ## Cleaning
 
 - Read 61 rows (comma-separated); 55 rows kept after cleaning.
-- Removed 6 exact duplicate rows (identical once cleaned).
+- Removed 6 rows that were exact copies of another row, cell for cell (usually an export glitch).
 - Trimmed stray spaces in 18 cells.
 - Wrote the Date column as YYYY-MM-DD (dd/mm/yyyy and mm-dd-yy styles each read the way the data shows).
 - Wrote 3 numbers plainly (currency symbols and thousands separators removed, fixed decimals).
-- Made the spelling of Store, Item, Payment consistent (79 cells changed case).
+- Made the spelling of Store, Item, Payment consistent (79 cells respelled).
 - Filled 11 blank cells using Total = Qty × Unit Price, which holds on the other rows.
 - 6 rows have no Store; grouped as (blank).
 - Payment is blank in 14 rows.

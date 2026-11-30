@@ -8,7 +8,10 @@ const Rails = (() => {
   const OVER_KEY = "argus-overview-rail";
   const FILTER_KEY = "argus-team-filter";
 
-  let teamState = localStorage.getItem(TEAM_KEY) || (window.innerWidth >= 1080 ? "expanded" : "compact");
+  // 0.26.4: with no saved choice the team rail starts compact, and opens wide only once the team
+  // has more than its lead (a one-member "My team" panel beside a solo chat explained nothing).
+  const teamSaved = localStorage.getItem(TEAM_KEY);
+  let teamState = teamSaved || "compact";
   if (!["expanded", "compact", "closed"].includes(teamState)) teamState = "expanded";
   let overOpen = localStorage.getItem(OVER_KEY);
   overOpen = overOpen === null ? window.innerWidth >= 1180 : overOpen === "open";
@@ -162,6 +165,7 @@ const Rails = (() => {
         if (res && Array.isArray(res.bots) && res.bots.length) {
           teamName = res.team_name || "My team";
           botsCache = res.bots;
+          if (!teamSaved && teamState === "compact" && res.bots.length > 1 && window.innerWidth >= 1080) teamState = "expanded";
         }
       }
     } catch (e) {}

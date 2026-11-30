@@ -114,8 +114,8 @@
         "pandas",
         "charts"
       ],
-      "version": 1,
-      "sha256": "082e1f3699a53a7c4bfa80895e23916fd8e53a17766051b9a2b9f9e520894112",
+      "version": 2,
+      "sha256": "11bf8d6998af678e828dc9c4afde0a5b07d04bc8b91c19e40aa7f19823792665",
       "files": [
         "SKILL.md"
       ]

@@ -2,6 +2,39 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.4 (Numbers you can post, pictures in the chat)
+From job three on 0.26.3 (2026-11-30, `docs/testing/job-3-sales-report.md`): "This is my tuck shop's sales export. Which products made me the most money last month? Make me a simple chart I can post on my WhatsApp status." Fresh profile, Linux arm64 under Xvfb, Auto approvals, model Auto, signed in with a code. The ranking was right, but the totals were K90 high: three rows copied cell for cell were counted twice, and the chart people would post carried the wrong figures. Argus never used csv_report, because csv_report couldn't read "K45" or "Oct 5" and couldn't keep one month. The fixes are general: any CSV, any period, any picture, any one-off instruction.
+
+- **csv_report reads real-world exports** (`internal/csvkit`):
+  - Money: it reads local currency written before the number ("K45", "K 1,200", "-K350", "R20", "KSh 50", "Rs 300", "GH₵"). Words and codes ("Kitchen", "Room 4", "R2-D2") stay text.
+  - Dates: "Oct 5" or "5 Oct" with no year take the year the rest of the column shows. A year is never guessed from today.
+  - Copies vs repeats: only rows copied cell for cell, as written, are removed, and the note says so. Rows that match only once cleaned ("K 15" vs "15.00") are usually separate sales. They are kept and counted in a note.
+  - Spelling: variants that differ only by case, spaces or light punctuation are merged ("Samosa beef" / "Samosa (beef)", "T-shirt" / "T shirt"). Symbols that change meaning ("C++", "50%") are kept.
+  - Period: `from` / `to` (YYYY-MM-DD) keep one period ("last month"), with a note on how many rows fell outside it or had no date.
+  - On the job-three file it now gives exactly the hand-checked October totals (K6,112; Cash K2,608, MTN K2,007, Airtel K1,497).
+- **Rules that steer, not scold** (`app.go`):
+  - Numbers from the user's data are computed in code over every row, starting with csv_report for a CSV.
+  - Rows copied cell for cell are checked and reported, never counted silently.
+  - Totals that differ from csv_report's are explained before replying.
+  - Text between tool calls is one short step line, not deliberation ("actually…, the user might mean…").
+  - The figures the user asked for are in the short answer, never only inside a folded card.
+  - Helper scripts go in a temp folder, and packages for Argus's own work go through run_code's private venv (no `pip install` into the user's Python). Every file left in the user's folder is named in the reply.
+- **data-analysis skill v2**: it starts from csv_report and uses run_code with `packages`. It has rules for copied rows, says the size the image really is, shows the chart in the chat, and keeps working scripts out of the user's folder (it used to tell Argus to save `analysis.py` next to the data).
+- **Pictures show in the chat** (`imgshow.go`, `md.js`, `view_app.go`, `design_open.go`, `internal/tools/more.go`):
+  - `open_view` with an image path, and `open_url` on a local image, register the file and return a `![name](/argus/img/<id>.png)` line that draws in the reply.
+  - Before, open_view failed in red ("Design only shows HTML/SVG") and open_url launched an outside viewer, at full size and off-screen.
+  - Only registered files are served, and SVGs get a no-script CSP.
+- **One-off instructions stay one-off** (`internal/mind/prompt.go`): "Leave out the refund" was saved as a standing preference, and the request itself was saved as "project" state. The memory pass and the rule now keep how-to-answer-this-one with that request, unless the user says it lasts ("always", "from now on").
+- **Approval page never says "(none)"** (`account.go`): Linux reports `(none)` with no hostname set, and the page said "Argus Desktop on (none)". Placeholder names are left out.
+  - The site's code page also said "ARGUS CLI" and "Go back to your terminal" to Desktop users. A patch for `argus-site` is in `docs/site/argus-site-device-wording.patch`; it isn't deployed.
+- **UI**:
+  - Once a chat is under way, the composer shows one steady "Ask a follow-up…" instead of rotating starters like "Draw a lion wearing sunglasses".
+  - The team rail starts compact until the team has more than its lead.
+  - The model count reads "110 models live".
+- **Test jobs three and four** are in `docs/testing/`, with fixtures `ci/fixtures/sales/make_sales.py` (seeded; writes its own answer key) and `ci/fixtures/tuckshop-repo.sh`.
+- Tests: `internal/csvkit/fixes0264_test.go`, `fixes0264_test.go`, `ci/fixes0264.test.js`. `ci/run-tests.sh` is all green.
+- **Not fixed: stray fragments in replies.** ")Skip", "arke" and "fine." were glued to sentence ends, mostly right before a tool call, and once mid-answer. The client writes stream content as it arrives (`llm.ParseStream`), so they come from the model or the gateway's stream rewrite (`passThrough`, `LeakFilter`, `extractTextToolCalls` in blaze-gateway). They couldn't be traced from here without the raw upstream stream and the route of those turns. Next step: log the raw upstream text for a turn id in the gateway and match it to the reply.
+
 ## v0.26.3 (One Trash question, honest wording, plans that add up)
 From Finn's retest of the Downloads tidy-up on 0.26.1 (2026-11-30): same 40 files, same prompt, Auto approvals, Argus's memory and folder kept from the earlier runs. The big fix held: inventory first, plan then ask, moves through the safe mover, junk to the real Trash, and "undo the tidy-up" put all 40 back. What was left was friction and wording.
 
