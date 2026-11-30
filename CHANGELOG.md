@@ -2,6 +2,13 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.27.1 (A busy model no longer ends the turn)
+Mark (2026-11-30, screenshots): with DeepSeek V4.1 Flash picked, a question ended in "COULDN'T FINISH · Argus Cloud is busy right now", and under the error it said "Remembered · auto". The gateway showed DeepSeek V4.1 Flash routes rate limited (amd-tokenlab: 37 per-minute limits today), at their daily cap (howtofix 429), or out of credits (zro 402) while Auto (groq gpt-oss-120b) answered in under a second. The memory call goes Auto, so it got through; the chat call carried the pick and gave up after three tries in about 4 s.
+
+- **Mobile's rule, now on desktop: while any model is left, nobody sees "busy"** (`internal/cloudai/route.go` `cloudComplete`, after Argus Mobile `Failover`). The pick is tried first. When it can't answer (busy, rate limited, a provider error, the network), it is held down (the picker hides it until it's healthy) and the same call goes Auto, with the status "The model you picked is busy, so another model is answering". When Auto is busy too, one more round after 4 s. Never after words are on screen; sign-in, waiting list, allowance and a refused request stay final (`MoveOn`).
+- **No memory from a turn without an answer** (`mind_app.go`): save-as-you-go skips a turn that ended in an error. Retry saves it with the answer.
+- Tests: `internal/cloudai/pickfail_test.go` (busy pick goes Auto and is held down, Auto busy gets a last round, signed out stays final).
+
 ## v0.27.0 (Parallel tool calls that don't wait on the slowest)
 Mark (2026-11-30): "Some commands take longer to get a terminal reply and we don't want Argus stuck waiting until each command runs." Argus decides what to do with the results that are in; when a slow one lands with news, it reviews what it did meanwhile; and it can choose to wait for everything.
 

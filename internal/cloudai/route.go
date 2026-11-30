@@ -112,14 +112,7 @@ func customLine(err error, fallbackOn bool) string {
 func (r *Router) Complete(ctx context.Context, cfg *config.Config, msgs []llm.Message, tools []llm.Tool, o llm.Opts) (*llm.Result, error, bool) {
 	ch := r.Choice()
 	if ch.Cloud() {
-		cctx := ctx
-		if ch.ModelPick != "" {
-			if pref, eff := ResolveManualPick(ch.ModelPick, ch.ModelEffort, len(tools) > 0, hasNonPrivateImage(msgs)); pref != "" {
-				cctx = WithManualPick(ctx, pref, eff)
-			}
-		}
-		res, err := r.GW.Complete(cctx, msgs, tools, o.OnText, false)
-		return res, err, true
+		return r.cloudComplete(ctx, ch, msgs, tools, o)
 	}
 	use := cfg
 	if p, ok := ch.OverrideFor(CustomTask(msgs)); ok {
@@ -249,5 +242,82 @@ func (r *Router) CloudVision(ctx context.Context, msgs []llm.Message, tried bool
 		return nil, nil, false
 	}
 	res, err := r.GW.Complete(ctx, msgs, nil, nil, false)
+	return res, err, true
+}
+
+// PickBusyLine is the status a turn shows when the model the user picked couldn't answer and
+// Auto took over.
+const PickBusyLine = "The model you picked is busy, so another model is answering"
+
+// RetryLine is the status before the last, patient round when every model was busy.
+const RetryLine = "Every model was busy, trying again"
+
+// LastRoundWait is the pause before that last round.
+var LastRoundWait = 4 * time.Second
+
+// MoveOn reports whether another model or a later try can fix a Cloud failure: busy, rate
+// limited, a provider error, or the network. Sign-in, the waiting list, today's allowance, a
+// refused request shape and Stop are final (Argus Mobile Failover.fixable).
+func MoveOn(err error) bool {
+	var ce *Error
+	if !errors.As(err, &ce) {
+		return false
+	}
+	return ce.Line == Busy || ce.Line == Unreachable
+}
+
+// cloudComplete is one model call through Argus Cloud (0.27.1, Mark 2026-11-30: "Argus Cloud is
+// busy right now" ended a turn while the memory call, which goes Auto, got through). Mobile's
+// rule: while any model is left, nobody sees a busy error.
+//   - The user's pick is tried first. When it can't answer, it is held down (the picker hides it)
+//     and the same call goes Auto, with a status line saying so.
+//   - When Auto is busy too, one more round after LastRoundWait.
+//   - Never after words are on screen: an answer is never restarted underneath itself.
+func (r *Router) cloudComplete(ctx context.Context, ch Choice, msgs []llm.Message, tools []llm.Tool, o llm.Opts) (*llm.Result, error, bool) {
+	started := false
+	var onText func(string)
+	if o.OnText != nil {
+		onText = func(s string) {
+			started = true
+			o.OnText(s)
+		}
+	}
+	status := func(s string) {
+		if o.OnStatus != nil {
+			o.OnStatus(s)
+		}
+	}
+	again := func(err error) bool { return err != nil && ctx.Err() == nil && !started && MoveOn(err) }
+	pref := ""
+	cctx := ctx
+	if ch.ModelPick != "" {
+		var eff string
+		if pref, eff = ResolveManualPick(ch.ModelPick, ch.ModelEffort, len(tools) > 0, hasNonPrivateImage(msgs)); pref != "" {
+			cctx = WithManualPick(ctx, pref, eff)
+		}
+	}
+	res, err := r.GW.Complete(cctx, msgs, tools, onText, false)
+	if !again(err) {
+		return res, err, true
+	}
+	if pref != "" {
+		MarkModelFailed(pref)
+		status(PickBusyLine)
+		if res, err = r.GW.Complete(ctx, msgs, tools, onText, false); !again(err) {
+			if err == nil && res != nil {
+				res.Note = PickBusyLine + "."
+			}
+			return res, err, true
+		}
+	}
+	status(RetryLine)
+	t := time.NewTimer(LastRoundWait)
+	select {
+	case <-ctx.Done():
+		t.Stop()
+		return nil, ctx.Err(), true
+	case <-t.C:
+	}
+	res, err = r.GW.Complete(ctx, msgs, tools, onText, false)
 	return res, err, true
 }

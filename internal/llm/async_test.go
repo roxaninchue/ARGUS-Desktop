@@ -74,7 +74,12 @@ func TestRunAsyncKeepsDependentOrder(t *testing.T) {
 	read := func(i int) bool { return i == 1 }
 	d := []time.Duration{400 * time.Millisecond, 50 * time.Millisecond, 10 * time.Millisecond, 10 * time.Millisecond}
 	RunAsync(context.Background(), 4, conc, read, 50*time.Millisecond, func(int) bool { return true },
-		func(_ context.Context, i int) string { s := time.Now(); time.Sleep(d[i]); mark(i, s, time.Now()); return "" },
+		func(_ context.Context, i int) string {
+			s := time.Now()
+			time.Sleep(d[i])
+			mark(i, s, time.Now())
+			return ""
+		},
 		func(int, string) {}, func(int, *Pending) {})
 	time.Sleep(450 * time.Millisecond)
 	mu.Lock()

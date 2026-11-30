@@ -159,6 +159,11 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 	if !a.learnOn() || a.cfg == nil {
 		return
 	}
+	if t := turnSlice(hist); t.Reply == "" {
+		// 0.27.1 (Mark): a turn that failed showed "Remembered" under its error. Nothing is
+		// saved from a turn that got no answer; Retry saves it with the answer.
+		return
+	}
 	go func() {
 		d := mindDB()
 		if d == nil {

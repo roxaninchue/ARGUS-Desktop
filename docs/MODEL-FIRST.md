@@ -67,6 +67,11 @@ start one.
 | Nothing told the model when it had enough; the verify rule asked for tests "until it passes", from a new shell in another folder, and a try of every looked-up fact | A "take the direct route" line in the lean core; the verify rule asks for one check that shows it. Prompt and tool descriptions only, no new guard or route |
 | `web_search` said "then fetch_page the best links" on every search | Answer from snippets when they're enough, else one or two links |
 
+## What 0.27.1 changed
+| Before | Now |
+|---|---|
+| A busy picked model ended the turn with "Argus Cloud is busy" | The pick gives way to Auto in the same call, then one more round; plumbing only, the model's choices are untouched |
+
 ## What 0.27.0 changed
 | Before | Now |
 |---|---|

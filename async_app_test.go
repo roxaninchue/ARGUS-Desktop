@@ -19,7 +19,10 @@ func callsOf(calls ...[3]string) *llm.Result {
 	return r
 }
 
-func shellArgs(cmd string) string { b, _ := json.Marshal(map[string]any{"command": cmd}); return string(b) }
+func shellArgs(cmd string) string {
+	b, _ := json.Marshal(map[string]any{"command": cmd})
+	return string(b)
+}
 
 func toolMsg(s *session, id string) string {
 	for _, m := range s.hist {
