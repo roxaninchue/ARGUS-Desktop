@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.27.2 (Memory that keeps one line per fact, and topics that don't trip on one word)
+Mark (2026-12-01): "run tests on context switching (topic notes, memory) … flag all that you notice as odd." A live headless test on a real account (42 turns over two launches, four interleaved topics with traps) ended with 96 memories, 21 of them about being vegetarian; corrections kept the old line; "forget the snake" saved a note and deleted nothing; a snake "python" joined the Python-code topic; continuations repeated themselves on screen.
+
+- **One line per fact** (`internal/mind`): `Save` compares a new line with every memory, not only the same kind and subject, on its meaning words; one that says the same updates it (newest wins) and other copies are removed. The user's own lines get subject "user" whatever the model called them (User, me, the account's first name). A Memory can name the line it replaces, or an id to forget.
+- **One writer** (`mind_app.go`, `topics_app.go`, `learn_app.go`): the after-turn pass is the only automatic writer. Topic carry-over no longer copies into the memory table (it saved raw user sentences and questions under the topic's title), and the end-of-turn reflection writes skills only (it saved every fact again into argus.db).
+- **The pass sees what is saved** (`mind.ExtractPrompt`, `extract`): the saved lines the turn's words touch go in with their ids. It skips what is there in other words, names the line a correction replaces, answers `{"forget": id}` for a forget request, and the prompt lists what the test saved wrongly (copied messages, one-off values, hypotheticals, other people's business, Argus's own offers).
+- **forget forgets** : `remember`, `recall` and `forget` run on the one memory table; `forget` is a core tool, deletes the line, its argus.db copy and the chat's carried lines, and says what it removed. `memory_save` is for an explicit "remember this"; saving is otherwise automatic (MindRule).
+- **Carried-over lines** (`internal/topics/state.go`): a question is never carried; a line that says the same as one already carried replaces it; the model's carry pass replaces what was carried from that topic.
+- **Topics** (`internal/topics/segment.go`): a message whose words are mostly new to every topic, with no topic matching it well, goes to the judge instead of following one shared word; so does a short "it/that" follow-up whose words belong to another topic. bake/baked/baking stem alike; "new thing", "different thing" start a topic. The judge prompt says a shared word is not the same subject.
+- **Reply text** (`cont.go`, `internal/cloudai/client.go`, `app.go`): a continuation that starts over is trimmed as it streams; streamed words are kept as the answer when the result comes back empty instead of a second answer being added; a new step's words start a new paragraph.
+- **Prompt** (lean core): files the user mentions that aren't in the project folder are asked for, not searched for across the disk; "ok, do that" does the one thing offered, or asks which.
+- Tests: `internal/mind/dedupe_0272_test.go`, `internal/topics/carry_0272_test.go`, `internal/topics/judge_0272_test.go`, `cont_0272_test.go`.
+
 ## v0.27.1 (A busy model no longer ends the turn)
 Mark (2026-11-30, screenshots): with DeepSeek V4.1 Flash picked, a question ended in "COULDN'T FINISH · Argus Cloud is busy right now", and under the error it said "Remembered · auto". The gateway showed DeepSeek V4.1 Flash routes rate limited (amd-tokenlab: 37 per-minute limits today), at their daily cap (howtofix 429), or out of credits (zro 402) while Auto (groq gpt-oss-120b) answered in under a second. The memory call goes Auto, so it got through; the chat call carried the pick and gave up after three tries in about 4 s.
 
