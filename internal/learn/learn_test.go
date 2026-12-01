@@ -115,7 +115,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestRulesFollowSetting(t *testing.T) {
-	if !strings.Contains(Rules(true), "replaces") || !strings.Contains(Rules(false), "OFF") {
+	if !strings.Contains(Rules(true), "automatically after each turn") || !strings.Contains(Rules(false), "OFF") {
 		t.Fatal("rules don't follow the setting")
 	}
 }

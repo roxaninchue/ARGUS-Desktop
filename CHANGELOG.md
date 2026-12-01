@@ -2,15 +2,50 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
-## v0.26.7 (A cut reply is joined or replaced, never glued)
-Mark (2026-12-01) sent a GLM 5.3 reply that read "…straight copies)SkipLet me…" and "…each real factache." The gateway (live 0.9.59) no longer moves text, and 36 live Argus turns showed no glued words there. The glue came from the continue step: the reply after a continue note streamed straight onto the cut text, and in 10 of 10 live tries the model started the answer over instead of continuing.
+## v0.27.2 (Memory that keeps one line per fact, and topics that don't trip on one word)
+Mark (2026-12-01): "run tests on context switching (topic notes, memory) … flag all that you notice as odd." A live headless test on a real account (42 turns over two launches, four interleaved topics with traps) ended with 96 memories, 21 of them about being vegetarian; corrections kept the old line; "forget the snake" saved a note and deleted nothing; a snake "python" joined the Python-code topic; continuations repeated themselves on screen.
 
-- **Cut by the output limit** (`finish: length`): Argus still asks the model to continue, but holds the first 48 characters (or the first line) of the new reply before showing them (`contJoin`, `cont.go`):
-  - If the new reply repeats the cut text's opening, or opens like a fresh answer (a capital, heading, list or table) after an unfinished clause, the cut text is taken back (`retract`) and the new reply stands alone.
-  - Otherwise it joins. A space is added after a finished sentence, and nothing is added mid-word.
-- **Broken off any other way, or stopped mid-announcement** ("Let me…"): the cut text is taken back. The model is asked for its whole reply again (`redoNote`) instead of the "next character", which is what produced junk like ")Skip" and "ache".
-- Test: `cont_join_test.go`.
-- Not verified live with GLM 5.3: every GLM route was rate-limited or cooling down on 2026-12-01.
+- **One line per fact** (`internal/mind`): `Save` compares a new line with every memory, not only the same kind and subject, on its meaning words; one that says the same updates it (newest wins) and other copies are removed. The user's own lines get subject "user" whatever the model called them (User, me, the account's first name). A Memory can name the line it replaces, or an id to forget.
+- **One writer** (`mind_app.go`, `topics_app.go`, `learn_app.go`): the after-turn pass is the only automatic writer. Topic carry-over no longer copies into the memory table (it saved raw user sentences and questions under the topic's title), and the end-of-turn reflection writes skills only (it saved every fact again into argus.db).
+- **The pass sees what is saved** (`mind.ExtractPrompt`, `extract`): the saved lines the turn's words touch go in with their ids. It skips what is there in other words, names the line a correction replaces, answers `{"forget": id}` for a forget request, and the prompt lists what the test saved wrongly (copied messages, one-off values, hypotheticals, other people's business, Argus's own offers).
+- **forget forgets** : `remember`, `recall` and `forget` run on the one memory table; `forget` is a core tool, deletes the line, its argus.db copy and the chat's carried lines, and says what it removed. `memory_save` is for an explicit "remember this"; saving is otherwise automatic (MindRule).
+- **Carried-over lines** (`internal/topics/state.go`): a question is never carried; a line that says the same as one already carried replaces it; the model's carry pass replaces what was carried from that topic.
+- **Topics** (`internal/topics/segment.go`): a message whose words are mostly new to every topic, with no topic matching it well, goes to the judge instead of following one shared word; so does a short "it/that" follow-up whose words belong to another topic. bake/baked/baking stem alike; "new thing", "different thing" start a topic. The judge prompt says a shared word is not the same subject.
+- **Reply text** (`cont.go`, `internal/cloudai/client.go`, `app.go`): a continuation that starts over is trimmed as it streams; streamed words are kept as the answer when the result comes back empty instead of a second answer being added; a new step's words start a new paragraph.
+- **Prompt** (lean core): files the user mentions that aren't in the project folder are asked for, not searched for across the disk; "ok, do that" does the one thing offered, or asks which.
+- Tests: `internal/mind/dedupe_0272_test.go`, `internal/topics/carry_0272_test.go`, `internal/topics/judge_0272_test.go`, `cont_0272_test.go`.
+
+## v0.27.1 (A busy model no longer ends the turn)
+Mark (2026-11-30, screenshots): with DeepSeek V4.1 Flash picked, a question ended in "COULDN'T FINISH · Argus Cloud is busy right now", and under the error it said "Remembered · auto". The gateway showed DeepSeek V4.1 Flash routes rate limited (amd-tokenlab: 37 per-minute limits today), at their daily cap (howtofix 429), or out of credits (zro 402) while Auto (groq gpt-oss-120b) answered in under a second. The memory call goes Auto, so it got through; the chat call carried the pick and gave up after three tries in about 4 s.
+
+- **Mobile's rule, now on desktop: while any model is left, nobody sees "busy"** (`internal/cloudai/route.go` `cloudComplete`, after Argus Mobile `Failover`). The pick is tried first. When it can't answer (busy, rate limited, a provider error, the network), it is held down (the picker hides it until it's healthy) and the same call goes Auto, with the status "The model you picked is busy, so another model is answering". When Auto is busy too, one more round after 4 s. Never after words are on screen; sign-in, waiting list, allowance and a refused request stay final (`MoveOn`).
+- **No memory from a turn without an answer** (`mind_app.go`): save-as-you-go skips a turn that ended in an error. Retry saves it with the answer.
+- Tests: `internal/cloudai/pickfail_test.go` (busy pick goes Auto and is held down, Auto busy gets a last round, signed out stays final).
+
+## v0.27.0 (Parallel tool calls that don't wait on the slowest)
+Mark (2026-11-30): "Some commands take longer to get a terminal reply and we don't want Argus stuck waiting until each command runs." Argus decides what to do with the results that are in; when a slow one lands with news, it reviews what it did meanwhile; and it can choose to wait for everything.
+
+- **Async batch** (`internal/llm/async.go` `RunAsync`, replaces `RunBatch` in the chat loop):
+  - Every call of one reply that can run beside the others starts at once: reads, plus `run_shell`, `run_code` and GET `http_request` that don't ask the user first (`tools.Concurrent`). Writes, approvals, git, installs and agent tools run in order.
+  - Order where it matters: a write waits for the reads before it; a command waits for the writes before it (write a script, run it); a long command before a write doesn't hold the write up.
+  - After `llm.Settle` (8 s), the results that are in go back to the model. A call still running gets a "still running" tool result and keeps going.
+- **Late results** (`async_app.go`): when a held call finishes, the next step brings it to the model as a LATE RESULT note, with every change this turn made since that call started, and asks it to check whether the result changes or cancels any of them. Its tool message gets the real result.
+- **The model can wait**: `wait_for_calls` (sent only while a call of the turn is still running) waits for all or some of them and returns their results with the same review.
+- **A turn doesn't end on unseen results**: a final reply while a call still runs waits for it, and the model sees it before the turn ends. Stop ends running commands (`run_shell` now runs with the turn's context).
+- **Prompt**: the lean core's parallel line says calls start together, a slow one keeps running, and a call that needs another's result goes in the next step.
+- **Tests**: `internal/llm/async_test.go` (slow call held, lone slow call waited for, dependent order, Stop) and `async_app_test.go` (late result with review, wait_for_calls) on the production loop.
+- Background agents and bots still use `RunBatch`.
+
+## v0.26.7 (Fewer, more targeted steps)
+Mark (2026-11-30): "we've made an overthinker." A 4-finger-swipe fix in a Hyprland config took 10m 29s: it found the line, then read both config files, searched the web, and went to "confirm the exact options from the wiki before editing". No guards or routes were added; only what the model reads changed (`docs/MODEL-FIRST.md`), following Argus Android's lean prompt.
+
+- **Lean core** (`app.go` `leanCore`):
+  - New "take the direct route" line: start where the request points, read what you need, act; look something up only for a real gap, one good source, then move on; re-confirming what it already has is a wasted step.
+  - Step lines name the next concrete step, not what it plans to double-check.
+  - Android's "when a step fails" line: say what failed, then try another way or offer a concrete choice.
+- **Verify rule** (`internal/tools/proof.go`): one check that shows it, the way the user will use it, instead of "test again until it passes", a new shell from another folder, and trying every looked-up fact. `VerifyNote` and `VerifyRunNote` ask for one check too. The proof check itself (structure) is unchanged.
+- **Tool descriptions**: `web_search` answers from snippets when they're enough and reads one or two links otherwise; `fetch_page` notes one good page usually settles it; `file_search` searches the narrowest folder, then reads the matches.
+- **Bots**: high effort says "thorough where it matters" instead of "double-check details".
 
 ## v0.26.6 (No keyword routes left in the chat turn)
 Mark (2026-11-30) asked what the two leftover keyword checks were, and said to pick the best unbiased option. Both are gone from the chat path (`docs/MODEL-FIRST.md`).

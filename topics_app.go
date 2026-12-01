@@ -9,7 +9,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"strings"
 	"sync"
 	"time"
@@ -82,10 +81,6 @@ func (a *App) topicContext(ctx context.Context, s *session, hist []llm.Message, 
 	defer topicMu.Unlock()
 	st := d.Topics(s.id)
 	before := st.Active
-	known := map[string]bool{}
-	for _, c := range st.Carry {
-		known[strings.ToLower(c.Text)] = true
-	}
 	lastUser := 0
 	for i := len(hist) - 1; i >= 0; i-- {
 		if hist[i].Role == "user" {
@@ -114,13 +109,6 @@ func (a *App) topicContext(ctx context.Context, s *session, hist []llm.Message, 
 		}
 		st.SetNote(st.Active, note, upto)
 	}
-	// What the topics just left carried over (heuristic pass, already in st.Carry).
-	var fresh []topics.Carry
-	for _, c := range st.Carry {
-		if !known[strings.ToLower(c.Text)] {
-			fresh = append(fresh, c)
-		}
-	}
 	if err := d.SetTopics(s.id, st); err != nil {
 		return nil, "", false
 	}
@@ -129,7 +117,6 @@ func (a *App) topicContext(ctx context.Context, s *session, hist []llm.Message, 
 			a.topicCarryPass(s.id, ev.Closed, hist[:ev.Turn])
 		}
 	}
-	a.carryToMind(st, fresh)
 	if st.Active != before || len(evs) > 0 {
 		a.temit(s, "topic", st.View())
 	}
@@ -217,51 +204,31 @@ func (a *App) topicCarryPass(chat string, id int, hist []llm.Message) {
 		}
 		topicMu.Lock()
 		st = d.Topics(chat)
-		added := st.AddCarry(cs)
+		st.ReplaceCarry(id, cs)
 		_ = d.SetTopics(chat, st)
 		topicMu.Unlock()
-		a.carryToMind(st, added)
 	}()
 }
 
-// carryToMind keeps carried-over lines in the memory table too, so they surface in
-// every chat (and in Argus CLI through the argus.db mirror). mindSave dedupes, so a line
-// the after-turn pass already saved is never kept twice. "important" lines are too loose
-// to keep forever: they stay in the chat's carry list only.
-func (a *App) carryToMind(st *topics.State, cs []topics.Carry) {
-	if len(cs) == 0 || !a.learnOn() {
+// 0.27.2: carried-over lines stay in the chat's carry list only. They used to go to the memory
+// table too (carryToMind), under the topic's title as subject, so every fact was saved again by
+// a second writer, raw user sentences and questions included (Mark's live test, 1 Dec 2026).
+// The after-turn pass is the one writer of memories.
+
+// forgetCarry drops the main chat's carried-over lines about what the user asked to forget.
+func forgetCarry(what string) {
+	d, err := longchat.Default()
+	if err != nil || strings.TrimSpace(what) == "" {
 		return
 	}
-	kind := map[string]string{"deadline": "fact", "decision": "decision", "preference": "preference", "promise": "fact"}
-	var ms []mind.Memory
-	for _, c := range cs {
-		k, ok := kind[c.Kind]
-		if !ok || (c.Who == "argus" && (c.Kind == "preference" || c.Kind == "decision")) {
-			continue // a preference or decision is the user's to make, never Argus's claim
-		}
-		subj := "chat"
-		if t := st.Get(c.Topic); t != nil {
-			subj = t.Title
-		}
-		text := c.Text
-		if c.Who == "argus" && !strings.HasPrefix(text, brand.NAME) {
-			// 0.26.3: Argus's own claim is saved as Argus's, so it never comes back as "you flagged".
-			text = brand.NAME + " said: " + text
-		}
-		ms = append(ms, mind.Memory{Kind: k, Subject: subj, Text: text})
+	topicMu.Lock()
+	defer topicMu.Unlock()
+	st := d.Topics(mainConv)
+	if st.ForgetCarry(func(text string) bool {
+		return mind.Similar(text, what) >= mind.SameScore || len(forgetMatches([]mind.Memory{{Text: text}}, what)) > 0
+	}) > 0 {
+		_ = d.SetTopics(mainConv, st)
 	}
-	if len(ms) == 0 {
-		return
-	}
-	go func() {
-		d := mindDB()
-		if d == nil {
-			return
-		}
-		for _, m := range ms {
-			a.mindSave(d, m)
-		}
-	}()
 }
 
 type skipFoldKey struct{}

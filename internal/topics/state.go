@@ -1,6 +1,7 @@
 package topics
 
 import (
+	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 	"regexp"
 	"sort"
 	"strings"
@@ -237,8 +238,8 @@ func ExtractCarry(role, text string) []Carry {
 	}
 	for _, sn := range sentRe.FindAllString(text, -1) {
 		sn = strings.Join(strings.Fields(sn), " ")
-		if len(sn) < 8 {
-			continue
+		if len(sn) < 8 || strings.HasSuffix(sn, "?") {
+			continue // 0.27.2: a question is never a carried-over fact ("what's the deadline on…?")
 		}
 		kind := ""
 		switch {
@@ -301,19 +302,32 @@ func (s *State) CarryFrom(hist []llm.Message, id int) []Carry {
 	return s.AddCarry(found)
 }
 
-// AddCarry adds lines (de-duplicated) and returns the new ones.
+// AddCarry adds lines and returns the new ones. A line that says the same as one already
+// carried replaces it, newest wins (0.27.2: "prefer bullet points" then "scrap the bullets,
+// short paragraphs" were both carried, and the list held five copies of "vegetarian").
 func (s *State) AddCarry(cs []Carry) []Carry {
-	seen := map[string]bool{}
-	for _, c := range s.Carry {
-		seen[strings.ToLower(c.Text)] = true
-	}
 	var added []Carry
 	for _, c := range cs {
 		c.Text = strings.TrimSpace(c.Text)
-		if c.Text == "" || seen[strings.ToLower(c.Text)] {
+		if c.Text == "" {
 			continue
 		}
-		seen[strings.ToLower(c.Text)] = true
+		dup, kept := false, s.Carry[:0:0]
+		for _, o := range s.Carry {
+			switch {
+			case strings.EqualFold(o.Text, c.Text):
+				dup = true
+				kept = append(kept, o)
+			case mind.Similar(o.Text, c.Text) >= mind.SameScore:
+				// superseded
+			default:
+				kept = append(kept, o)
+			}
+		}
+		s.Carry = kept
+		if dup {
+			continue
+		}
 		s.Carry = append(s.Carry, c)
 		added = append(added, c)
 	}
@@ -321,4 +335,34 @@ func (s *State) AddCarry(cs []Carry) []Carry {
 		s.Carry = s.Carry[len(s.Carry)-MaxCarry:]
 	}
 	return added
+}
+
+// ReplaceCarry puts the model's carry-over for one topic in place of what was carried from it
+// before (the pass reads the whole topic each time it is left, so its list is the current one).
+func (s *State) ReplaceCarry(topic int, cs []Carry) {
+	if len(cs) == 0 {
+		return
+	}
+	kept := s.Carry[:0:0]
+	for _, c := range s.Carry {
+		if c.Topic != topic {
+			kept = append(kept, c)
+		}
+	}
+	s.Carry = kept
+	s.AddCarry(cs)
+}
+
+// ForgetCarry drops the carried lines drop says to; it returns how many went.
+func (s *State) ForgetCarry(drop func(text string) bool) int {
+	kept, n := s.Carry[:0:0], 0
+	for _, c := range s.Carry {
+		if drop(c.Text) {
+			n++
+			continue
+		}
+		kept = append(kept, c)
+	}
+	s.Carry = kept
+	return n
 }

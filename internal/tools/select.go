@@ -23,12 +23,12 @@ import (
 var core = map[string]bool{
 	"run_shell": true, "file_read": true, "file_write": true, "file_edit": true, "file_list": true, "file_search": true,
 	"web_search": true, "fetch_page": true, "job_log": true,
-	"remember": true, "recall": true, "memory_search": true, "memory_save": true, "search_chat": true,
+	"memory_search": true, "memory_save": true, "forget": true, "search_chat": true,
 	"load_skill": true, "find_tools": true,
 }
 
 // hidden tools still run when called but are never offered (old aliases).
-var hidden = map[string]bool{"use_skill": true}
+var hidden = map[string]bool{"use_skill": true, "remember": true, "recall": true} // 0.27.2: one memory store; the old names still run
 
 // groups make find_tools match on what a tool is for, not only its wording.
 var groups = map[string]string{

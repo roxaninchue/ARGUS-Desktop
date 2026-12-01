@@ -181,7 +181,7 @@ func init() {
 			return b.String()
 		})
 
-	register("file_search", "Search file contents for a regex (or plain text) under a folder, like grep -rn. Optional glob filter, e.g. *.go.",
+	register("file_search", "Search file contents for a regex (or plain text) under a folder, like grep -rn. Optional glob filter, e.g. *.go. Search the narrowest folder you know (a config dir, the project), then file_read the matches.",
 		[]prop{p("pattern", "string", "Regex or text"), p("path", "string", "Folder, default current"), p("glob", "string", "File name filter, e.g. *.py")},
 		[]string{"pattern"}, func(e *Env, a args) string {
 			re, err := regexp.Compile("(?i)" + a.s("pattern"))
