@@ -2,6 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.26.7 (A cut reply is joined or replaced, never glued)
+Mark (2026-12-01) sent a GLM 5.3 reply that read "…straight copies)SkipLet me…" and "…each real factache." The gateway (live 0.9.59) no longer moves text, and 36 live Argus turns showed no glued words there. The glue came from the continue step: the reply after a continue note streamed straight onto the cut text, and in 10 of 10 live tries the model started the answer over instead of continuing.
+
+- **Cut by the output limit** (`finish: length`): Argus still asks the model to continue, but holds the first 48 characters (or the first line) of the new reply before showing them (`contJoin`, `cont.go`):
+  - If the new reply repeats the cut text's opening, or opens like a fresh answer (a capital, heading, list or table) after an unfinished clause, the cut text is taken back (`retract`) and the new reply stands alone.
+  - Otherwise it joins. A space is added after a finished sentence, and nothing is added mid-word.
+- **Broken off any other way, or stopped mid-announcement** ("Let me…"): the cut text is taken back. The model is asked for its whole reply again (`redoNote`) instead of the "next character", which is what produced junk like ")Skip" and "ache".
+- Test: `cont_join_test.go`.
+- Not verified live with GLM 5.3: every GLM route was rate-limited or cooling down on 2026-12-01.
+
 ## v0.26.6 (No keyword routes left in the chat turn)
 Mark (2026-11-30) asked what the two leftover keyword checks were, and said to pick the best unbiased option. Both are gone from the chat path (`docs/MODEL-FIRST.md`).
 

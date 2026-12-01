@@ -745,6 +745,7 @@ func (a *App) run(ctx context.Context, s *session) {
 	ownerAsk := stripAttached(lastUser)
 	ownerQ := privacy.AsksOwner(ownerAsk)
 	toolsRan, textRetries, proofRetries, contRetries := 0, 0, 0, 0
+	contFrom := ""                            // 0.26.7: the cut text a continuation follows
 	proof, verifyRetries := &tools.Proof{}, 0 // 0.25.3: changes made this turn and whether anything tested them since
 	shrink := 0                               // 0.24.2: how hard to trim the next request after the model said it was too long
 	defer func() {
@@ -856,12 +857,27 @@ func (a *App) run(ctx context.Context, s *session) {
 			sentNames = append(sentNames, t.Function.Name)
 		}
 		// v0.19.13: tool syntax a model writes as text is held back, never shown (CLI TextGuard).
-		tg := &llm.TextGuard{Known: sentNames, Out: func(t string) {
+		show := func(t string) {
+			if t == "" {
+				return
+			}
 			partial.WriteString(t)
 			if !ownerQ {
 				a.temit(s, "delta", t)
 			}
-		}}
+		}
+		// 0.26.7: after a continue note, the new reply's first words decide whether it joins the cut text
+		// or replaces it (cont.go contJoin).
+		var cj *contJoin
+		if contFrom != "" && !ownerQ {
+			cj = &contJoin{prev: contFrom, emit: show, retract: func(p string) { a.retractLast(s, p) }}
+		}
+		contFrom = ""
+		out := show
+		if cj != nil {
+			out = cj.write
+		}
+		tg := &llm.TextGuard{Known: sentNames, Out: func(t string) { out(t) }}
 		// shown: the text a broken-off reply leaves; an owner question's held text shows now, guarded.
 		shown := func() string {
 			t := partial.String()
@@ -912,12 +928,12 @@ func (a *App) run(ctx context.Context, s *session) {
 				return
 			default:
 				if held != "" {
-					partial.WriteString(held)
-					if !ownerQ {
-						a.temit(s, "delta", held) // it was prose after all
-					}
+					out(held) // it was prose after all
 				}
 			}
+		}
+		if cj != nil {
+			cj.flush()
 		}
 		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
 			// 0.24.2: the chat outgrew the model's context. The app makes room by itself (folds older turns,
@@ -984,8 +1000,16 @@ func (a *App) run(ctx context.Context, s *session) {
 				// 0.24.2: the reply broke off, hit the output limit, or ended mid-announcement ("Let me create
 				// the") with no tool call. Go on from where it stopped instead of ending the turn on it.
 				contRetries++
-				note = continueNote
-				a.temit(s, "status", "Picking up where the reply stopped")
+				if r.Finish == "length" || r.Finish == "max_tokens" {
+					// Hit the output limit: only a continuation can finish it.
+					note, contFrom = continueNote, r.Text
+					a.temit(s, "status", "Picking up where the reply stopped")
+				} else {
+					// Broken off or stopped mid-announcement: ask again and take the cut text back.
+					a.retractLast(s, r.Text)
+					note = redoNote
+					a.temit(s, "status", "The reply broke off, asking again")
+				}
 				continue
 			}
 			// 0.26.6 model-first: no regex on the reply for "I don't know X" (0.24.5 sent such a reply back and

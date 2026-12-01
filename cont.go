@@ -58,3 +58,101 @@ func (a *App) retractLast(s *session, text string) {
 	a.mu.Unlock()
 	a.temit(s, "retract", map[string]any{"text": text})
 }
+
+// 0.26.7 (Mark, 1 Dec 2026: "…straight copies)SkipLet me…", "…each real factache."): the reply after a
+// continue note used to stream straight onto the cut text. Models seldom really continue: most start the
+// answer over, and some write junk "next characters". A reply cut by the output limit still continues, but
+// its first words are held until it is clear whether they carry on (joined, with a space at a sentence end)
+// or start over (the cut text is taken back and the new reply stands alone). A reply cut any other way, or
+// one that ended mid-announcement, is asked for again in full (redoNote) and the cut text is taken back.
+
+// redoNote replaces continueNote when the cut text was taken back.
+const redoNote = "Your last reply broke off and was discarded; the user doesn't see it. Give your whole reply again from the start. If you were about to call a tool, call it now."
+
+// contJoinHold is how much of a continuation is held before deciding.
+const contJoinHold = 48
+
+// contJoin decides how a continuation meets the cut text it follows.
+type contJoin struct {
+	prev    string // the cut text already on screen
+	head    strings.Builder
+	decided bool
+	restart bool
+	emit    func(string)      // shows text
+	retract func(prev string) // takes the cut text back
+}
+
+func (c *contJoin) write(t string) {
+	if c.decided {
+		c.emit(t)
+		return
+	}
+	c.head.WriteString(t)
+	h := c.head.String()
+	if len(h) < contJoinHold && !strings.Contains(h, "\n") {
+		return
+	}
+	c.decide()
+}
+
+// flush decides with whatever arrived (the step ended).
+func (c *contJoin) flush() {
+	if !c.decided {
+		c.decide()
+	}
+}
+
+func (c *contJoin) decide() {
+	c.decided = true
+	h := c.head.String()
+	c.head.Reset()
+	if strings.TrimSpace(h) == "" {
+		c.emit(h)
+		return
+	}
+	if startsOver(c.prev, h) {
+		c.restart = true
+		if c.retract != nil {
+			c.retract(c.prev)
+		}
+		c.emit(strings.TrimLeft(h, " \t\r\n"))
+		return
+	}
+	c.emit(joinSep(c.prev, h) + h)
+}
+
+var (
+	sentEndRe  = regexp.MustCompile("[.!?:;)\\]\"'`*_”’…]\\s*$")
+	wordHeadRe = regexp.MustCompile(`^[\p{L}\p{N}]`)
+	capHeadRe  = regexp.MustCompile(`^\s*(\p{Lu}|[#>*|\-•]|\d+[.)]\s|` + "```" + `)`)
+)
+
+// joinSep is the space a continuation needs: one after a finished sentence, none mid-word.
+func joinSep(prev, head string) string {
+	if prev == "" || strings.HasSuffix(prev, " ") || strings.HasSuffix(prev, "\n") || !wordHeadRe.MatchString(head) {
+		return ""
+	}
+	if sentEndRe.MatchString(prev) {
+		return " "
+	}
+	return ""
+}
+
+// startsOver: the continuation repeats the cut text's opening, or opens like a new answer (a capital,
+// a heading, a list or a table) right after an unfinished word or clause.
+func startsOver(prev, head string) bool {
+	p := strings.TrimSpace(prev)
+	h := strings.TrimSpace(head)
+	if p == "" || h == "" {
+		return false
+	}
+	n := min(16, len(p), len(h))
+	if n >= 8 && strings.EqualFold(p[:n], h[:n]) {
+		return true
+	}
+	if !sentEndRe.MatchString(prev) && capHeadRe.MatchString(head) {
+		// "…straight copies" + "Most of what's stored…" / "Skip…"
+		return true
+	}
+	return false
+}
