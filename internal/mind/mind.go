@@ -341,6 +341,10 @@ type Memory struct {
 	Created    int64  `json:"created"`
 	Updated    int64  `json:"updated"`
 	Mirror     int64  `json:"mirror,omitempty"`
+	// Replaces is a memory id this line supersedes (the after-turn pass saw it change);
+	// Forget marks an id to delete instead of a line to save. Neither is stored. 0.27.2.
+	Replaces int64 `json:"-"`
+	Forget   int64 `json:"-"`
 }
 
 // NormKind maps a free word onto a kind ("" or unknown = fact).
@@ -413,7 +417,84 @@ func words(s string) map[string]bool {
 	return out
 }
 
-// similar is the word overlap of a and b (Jaccard).
+// UserNames are the names the user goes by (the signed-in account's first name, set by the app):
+// a line about "Roxan" is a line about the user, never about a third person. 0.27.2.
+var UserNames []string
+
+var userWords = map[string]bool{"user": true, "users": true, "user's": true, "me": true, "myself": true, "the user": true, "i": true, "you": true, "self": true}
+
+// IsUser says whether a subject names the user ("User", "me", "Roxan", "Roxan — diet").
+func IsUser(subject string) bool {
+	s := strings.ToLower(clean(subject))
+	if userWords[s] {
+		return true
+	}
+	head := s
+	if parts := strings.FieldsFunc(s, func(r rune) bool { return r == '—' || r == '-' || r == ':' || r == '(' || r == ',' || r == '/' }); len(parts) > 0 {
+		head = strings.TrimSpace(parts[0])
+	}
+	head = strings.TrimSuffix(head, "'s")
+	if userWords[head] {
+		return true
+	}
+	for _, n := range UserNames {
+		n = strings.ToLower(strings.TrimSpace(n))
+		if n != "" && (head == n || strings.HasPrefix(head, n+" ")) {
+			return true
+		}
+	}
+	return false
+}
+
+// normSubject keeps one subject for the user, whatever the model called them.
+func normSubject(s string) string {
+	if s == "" {
+		return ""
+	}
+	if IsUser(s) {
+		return "user"
+	}
+	return s
+}
+
+// memStop are words that say nothing about what a line is about.
+var memStop = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`the and for with that this from are was were has have had not but all any can will would should their they them his her its our your about into onto than then also just only very more most some such each every other when what which who whom whose where why how there here been being does did doing done user users user's prefers prefer preferred wants want likes like always never keep keeps must should no yes now from actually scrap thing things time times instead anymore`) {
+		memStop[w] = true
+	}
+}
+
+// content is a line's meaning words: 3+ letters, minus filler and the user's own names.
+func content(s string) map[string]bool {
+	out := map[string]bool{}
+	for w := range words(s) {
+		w = strings.TrimSuffix(w, "'s")
+		if memStop[w] || userName(w) {
+			continue
+		}
+		if len(w) > 4 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
+			w = w[:len(w)-1]
+		}
+		out[w] = true
+	}
+	return out
+}
+
+func userName(w string) bool {
+	for _, n := range UserNames {
+		if strings.EqualFold(strings.TrimSpace(n), w) {
+			return true
+		}
+	}
+	return false
+}
+
+// similar is how much a and b say the same thing (0..1): their word overlap (Jaccard), or,
+// when they share two or more meaning words, the share of the shorter line's meaning words the
+// other one has ("prefers bullet points" and "short paragraphs, no bullet points"). 0.27.2: the
+// old Jaccard alone kept 21 lines about being vegetarian (Mark's live test, 1 Dec 2026).
 func similar(a, b string) float64 {
 	wa, wb := words(a), words(b)
 	if len(wa) == 0 || len(wb) == 0 {
@@ -425,8 +506,27 @@ func similar(a, b string) float64 {
 			in++
 		}
 	}
-	return float64(in) / float64(len(wa)+len(wb)-in)
+	j := float64(in) / float64(len(wa)+len(wb)-in)
+	ca, cb := content(a), content(b)
+	shared := 0
+	for w := range ca {
+		if cb[w] {
+			shared++
+		}
+	}
+	if small := min(len(ca), len(cb)); shared >= 2 && small > 0 {
+		if o := float64(shared) / float64(small) * 0.9; o > j {
+			return o
+		}
+	}
+	return j
 }
+
+// Similar is similar for callers outside the package (the topic carry list).
+func Similar(a, b string) float64 { return similar(a, b) }
+
+// SameScore is how similar two lines must be to count as one (the newer wins).
+const SameScore = 0.5
 
 // Saved says what Save did.
 type Saved struct {
@@ -438,7 +538,7 @@ type Saved struct {
 // Save adds a memory, or rewrites the line it repeats or supersedes (same kind and
 // subject and mostly the same words), so there are no duplicates and the newest wins.
 func (d *DB) Save(m Memory) (Saved, error) {
-	m.Kind, m.Subject, m.Text, m.Related = NormKind(m.Kind), clean(m.Subject), clean(m.Text), clean(m.Related)
+	m.Kind, m.Subject, m.Text, m.Related = NormKind(m.Kind), normSubject(clean(m.Subject)), clean(m.Text), clean(m.Related)
 	if m.Text == "" {
 		return Saved{}, fmt.Errorf("empty memory")
 	}
@@ -448,14 +548,31 @@ func (d *DB) Save(m Memory) (Saved, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := Now().Unix()
-	cands := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE kind=? AND lower(subject)=lower(?)`, m.Kind, m.Subject))
+	// 0.27.2: a line the caller says supersedes one (a correction: "Lina moved to Kitwe") rewrites it.
+	if m.Replaces > 0 {
+		if old := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id=?`, m.Replaces)); len(old) == 1 {
+			if _, err := d.sql.Exec(`UPDATE memories SET kind=?, subject=?, text=?, updated=? WHERE id=?`, m.Kind, m.Subject, m.Text, now, old[0].ID); err != nil {
+				return Saved{}, err
+			}
+			d.dropSimilar(old[0].ID, m.Text)
+			return Saved{ID: old[0].ID, Action: "updated", Old: old[0].Text}, nil
+		}
+	}
+	// Any line that says the same thing is the same memory, whatever kind or subject the model
+	// gave it this time (0.27.2: "Roxan — diet", "food", "User" and "Livingstone trip" all held
+	// "vegetarian"). Same-subject lines still match on the looser word overlap.
+	cands := scan(d.sql.Query(`SELECT ` + memCols + ` FROM memories`))
 	best, bestS := Memory{}, 0.0
 	for _, c := range cands {
-		if s := similar(c.Text, m.Text); s > bestS {
+		s := similar(c.Text, m.Text)
+		if !strings.EqualFold(c.Subject, m.Subject) {
+			s -= 0.05 // across subjects it must be a little clearer
+		}
+		if s > bestS {
 			best, bestS = c, s
 		}
 	}
-	if bestS >= 0.5 {
+	if bestS >= SameScore {
 		if strings.EqualFold(best.Text, m.Text) {
 			return Saved{ID: best.ID, Action: "same"}, nil
 		}
@@ -470,6 +587,7 @@ func (d *DB) Save(m Memory) (Saved, error) {
 		if _, err := d.sql.Exec(`UPDATE memories SET text=?, related=?, source_turn=?, updated=? WHERE id=?`, m.Text, rel, src, now, best.ID); err != nil {
 			return Saved{}, err
 		}
+		d.dropSimilar(best.ID, m.Text)
 		return Saved{ID: best.ID, Action: "updated", Old: best.Text}, nil
 	}
 	created := m.Created
@@ -483,6 +601,31 @@ func (d *DB) Save(m Memory) (Saved, error) {
 	}
 	id, _ := r.LastInsertId()
 	return Saved{ID: id, Action: "added"}, nil
+}
+
+// Dropped lists memories Save removed as copies of the line it kept (their argus.db
+// mirrors go too). Read and cleared by the app after each Save. 0.27.2.
+var dropped []Memory
+
+// TakeDropped returns and clears what the last saves removed.
+func (d *DB) TakeDropped() []Memory {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := dropped
+	dropped = nil
+	return out
+}
+
+// dropSimilar deletes other lines that say the same as the line kept (a store that already
+// holds copies heals as it is used). Called with d.mu held.
+func (d *DB) dropSimilar(keep int64, text string) {
+	for _, c := range scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id<>?`, keep)) {
+		if similar(c.Text, text) >= SameScore+0.1 {
+			if _, err := d.sql.Exec(`DELETE FROM memories WHERE id=?`, c.ID); err == nil {
+				dropped = append(dropped, c)
+			}
+		}
+	}
 }
 
 // Insert stores one memory exactly as given (no dedupe), keeping its times (unix seconds; 0 =
