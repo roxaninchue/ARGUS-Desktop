@@ -813,6 +813,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	}
 	a.mu.Unlock()
 	note, retries := "", 0
+	contPrev := ""  // 0.27.2: the broken-off reply the next step continues (cont.go contTrim)
+	lastShown := "" // 0.27.2: the end of the text an earlier step of this turn put on screen
 	// 0.24.3: a screenshot a tool handed over (distro_desktop, when the chat model can see) rides on
 	// the next request only, as a picture after the tool results; it is never saved in the chat.
 	var view []tools.Image
@@ -881,12 +883,24 @@ func (a *App) run(ctx context.Context, s *session) {
 			sentNames = append(sentNames, t.Function.Name)
 		}
 		// v0.19.13: tool syntax a model writes as text is held back, never shown (CLI TextGuard).
-		tg := &llm.TextGuard{Known: sentNames, Out: func(t string) {
+		stepGap := contPrev == "" && lastShown != "" && !strings.ContainsAny(lastShown[len(lastShown)-1:], " \n\t")
+		ct := newContTrim(contPrev, func(t string) {
+			if stepGap && strings.TrimSpace(t) != "" {
+				// 0.27.2: a new step's words start a new paragraph ("Saved.Already had it saved" ran
+				// two steps' text together on screen).
+				stepGap = false
+				t = "\n\n" + strings.TrimLeft(t, " ")
+			}
+			if t != "" {
+				lastShown = t
+			}
 			partial.WriteString(t)
 			if !ownerQ {
 				a.temit(s, "delta", t)
 			}
-		}}
+		})
+		contPrev = ""
+		tg := &llm.TextGuard{Known: sentNames, Out: ct.Write}
 		// shown: the text a broken-off reply leaves; an owner question's held text shows now, guarded.
 		shown := func() string {
 			t := partial.String()
@@ -914,6 +928,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			// for an action request, which it could only answer with a made-up "Done" (v0.19.13).
 			PlainFallback: !design && !intent,
 		})
+		ct.Flush()
+		if err == nil && r != nil {
+			r.Text = ct.TrimResult(r.Text)
+		}
 		tr.step(step+1, r, err, time.Since(stepStart), ttft, len(sent), len(msgs))
 		if err == nil {
 			dropViews(view) // the model has seen them
@@ -1019,7 +1037,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				// 0.24.2: the reply broke off, hit the output limit, or ended mid-announcement ("Let me create
 				// the") with no tool call. Go on from where it stopped instead of ending the turn on it.
 				contRetries++
-				note = continueNote
+				note, contPrev = continueNote, r.Text
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
