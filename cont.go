@@ -58,3 +58,76 @@ func (a *App) retractLast(s *session, text string) {
 	a.mu.Unlock()
 	a.temit(s, "retract", map[string]any{"text": text})
 }
+
+// contTrim drops what a continuation repeats of the reply it continues (0.27.2, live test 1 Dec
+// 2026: "Kitwe now, not Ndola — gotKitwe now, not Ndola — got it…"). Models asked to "continue
+// exactly where you stopped" often start the reply over. The first words of the continuation are
+// held while they are still inside the earlier reply; then whatever it repeats is cut.
+type contTrim struct {
+	prev    string
+	out     func(string)
+	buf     strings.Builder
+	decided bool
+	cut     string // the repeated text that was dropped
+}
+
+const contHoldMax = 600
+
+func newContTrim(prev string, out func(string)) *contTrim {
+	return &contTrim{prev: prev, out: out, decided: strings.TrimSpace(prev) == ""}
+}
+
+func (c *contTrim) Write(t string) {
+	if c.decided {
+		c.out(t)
+		return
+	}
+	c.buf.WriteString(t)
+	b := c.buf.String()
+	if len(b) < contHoldMax && strings.Contains(c.prev, b) {
+		return // still repeating, or too early to tell
+	}
+	c.decide()
+}
+
+func (c *contTrim) decide() {
+	c.decided = true
+	b := c.buf.String()
+	k := repeatLen(c.prev, b)
+	c.cut = b[:k]
+	if rest := b[k:]; rest != "" {
+		c.out(rest)
+	}
+}
+
+// Flush ends the hold when the stream is over.
+func (c *contTrim) Flush() {
+	if !c.decided {
+		c.decide()
+	}
+}
+
+// TrimResult cuts the same repeated start from the step's full text.
+func (c *contTrim) TrimResult(text string) string {
+	if c.cut != "" && strings.HasPrefix(text, c.cut) {
+		return text[len(c.cut):]
+	}
+	return text
+}
+
+// repeatLen is how much of the start of next repeats prev: prev's whole text when next starts it
+// over, or the longest end of prev that next starts with (8+ characters).
+func repeatLen(prev, next string) int {
+	if p := strings.TrimSpace(prev); p != "" && strings.HasPrefix(next, p) {
+		return len(p) // started over and went on past it
+	}
+	if strings.HasPrefix(prev, next) {
+		return len(next) // everything so far is the old start again
+	}
+	for k := min(len(prev), len(next)); k >= 8; k-- {
+		if strings.HasSuffix(prev, next[:k]) {
+			return k // repeated the last words before going on
+		}
+	}
+	return 0
+}

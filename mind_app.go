@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -207,11 +209,23 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 }
 
 // extract asks the cheapest model what to remember from text. nil = the call failed.
+// 0.27.2: EXISTING is the pinned core plus every saved line the turn's words touch, each with
+// its id, so the pass can skip what is there in other words, replace what changed and forget.
 func (a *App) extract(d *mind.DB, text string) []mind.Memory {
+	a.setMindNames()
+	seen := map[int64]bool{}
 	var existing strings.Builder
-	for _, m := range d.Core(coreChars) {
-		existing.WriteString("- " + m.Subject + ": " + m.Text + "\n")
+	add := func(ms []mind.Memory) {
+		for _, m := range ms {
+			if seen[m.ID] || existing.Len() > 6000 {
+				continue
+			}
+			seen[m.ID] = true
+			fmt.Fprintf(&existing, "- [%d] %s · %s: %s\n", m.ID, m.Kind, m.Subject, m.Text)
+		}
 	}
+	add(d.Core(coreChars))
+	add(d.Search(text, "", 25))
 	msgs := []llm.Message{{Role: "system", Content: mind.ExtractPrompt},
 		{Role: "user", Content: "EXISTING:\n" + firstNonEmpty(existing.String(), "(none)\n") + "\nCONVERSATION:\n" + text}}
 	out, err := llmQuick(context.Background(), a, msgs)
@@ -223,6 +237,13 @@ func (a *App) extract(d *mind.DB, text string) []mind.Memory {
 		ms = []mind.Memory{}
 	}
 	return ms
+}
+
+// setMindNames tells the memory table the names the user goes by (the account's first name).
+func (a *App) setMindNames() {
+	if f := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(a.firstNameLine()), "User's first name:")); f != "" {
+		mind.UserNames = []string{strings.TrimSuffix(f, ".")}
+	}
 }
 
 // mindModel is the ArgusRouter preset the memory passes use: free tiers only, cheapest
@@ -247,8 +268,20 @@ var llmQuick = func(ctx context.Context, a *App, msgs []llm.Message) (string, er
 }
 
 // mindSave writes one memory and keeps an argus.db copy in step so Argus CLI sees it.
+// A line marked Forget deletes that memory instead (0.27.2).
 func (a *App) mindSave(d *mind.DB, m mind.Memory) mind.Saved {
+	if m.Forget > 0 {
+		if old, ok := d.Get(m.Forget); ok {
+			a.mindDelete(d, old)
+			return mind.Saved{ID: old.ID, Action: "forgot", Old: old.Text}
+		}
+		return mind.Saved{}
+	}
+	a.setMindNames()
 	r, err := d.Save(m)
+	for _, x := range d.TakeDropped() {
+		a.dropMirror(x) // copies Save merged away
+	}
 	if err != nil {
 		return r
 	}
@@ -264,6 +297,26 @@ func (a *App) mindSave(d *mind.DB, m mind.Memory) mind.Saved {
 		a.emit("learned", map[string]any{"kind": "memory", "action": map[string]string{"added": "saved", "updated": "updated"}[r.Action], "text": m.Text, "auto": true})
 	}
 	return r
+}
+
+// mindDelete forgets one memory everywhere: the memory table, its argus.db copy, and the
+// chats' carried-over lines that say the same (0.27.2: "forget the snake" left all three).
+func (a *App) mindDelete(d *mind.DB, m mind.Memory) {
+	if d.Delete(m.ID) != nil {
+		return
+	}
+	a.dropMirror(m)
+	forgetCarry(m.Text)
+	a.emit("learned", map[string]any{"kind": "memory", "action": "forgot", "text": m.Text, "auto": true})
+}
+
+func (a *App) dropMirror(m mind.Memory) {
+	if m.Mirror == 0 {
+		return
+	}
+	if db, err := store.Default(); err == nil {
+		_ = db.Delete(m.Mirror)
+	}
 }
 
 // ---------- idle review ----------
@@ -386,23 +439,56 @@ func init() {
 			}
 			return b.String()
 		})
-	tools.Register("memory_save", "Save one lasting thing about the user: a profile fact, standing preference, person, project state, decision or commitment. One line with the user's conditions kept exactly; add '(inferred)' when you inferred it. A line that repeats or supersedes one on the same subject replaces it (newest wins).",
-		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about, e.g. 'Gloria Gozza', 'HomeGlow', 'food'"}, {"text", "string", "The line to remember"}, {"related", "string", "Optional other subjects, comma-separated"}}, []string{"kind", "subject", "text"},
+	memSave := func(e *tools.Env, args map[string]any) string {
+		d := mindDB()
+		if d == nil || theApp == nil {
+			return "Error: memory isn't available."
+		}
+		text := firstNonEmpty(tools.ArgS(args, "text"), tools.ArgS(args, "fact"))
+		r := theApp.mindSave(d, mind.Memory{Kind: firstNonEmpty(tools.ArgS(args, "kind"), "fact"), Subject: firstNonEmpty(tools.ArgS(args, "subject"), "user"), Text: text, Related: tools.ArgS(args, "related"), Replaces: idArg(tools.ArgS(args, "replaces"))})
+		switch r.Action {
+		case "added":
+			return fmt.Sprintf("Saved [%d].", r.ID)
+		case "updated":
+			return fmt.Sprintf("Updated [%d] (was: %s).", r.ID, r.Old)
+		case "same":
+			return fmt.Sprintf("Already known [%d].", r.ID)
+		}
+		return "Error: nothing saved (empty line?)."
+	}
+	tools.Register("memory_save", "Save one lasting thing the user asked you to remember (lines are also saved automatically after each turn). One line with the user's conditions kept exactly. A line that repeats or supersedes a saved one replaces it (newest wins); pass replaces=id when you know which.",
+		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about: 'user' for the user themself, else e.g. 'Gloria Gozza', 'HomeGlow'"}, {"text", "string", "The line to remember"}, {"replaces", "string", "Optional: id of the saved line this one replaces"}, {"related", "string", "Optional other subjects, comma-separated"}}, []string{"text"}, memSave)
+	// 0.27.2: remember / recall / forget were the older argus.db tools; a "forget" there left the
+	// memory table untouched. They are now the same one store under their old names.
+	tools.Register("remember", "Same as memory_save.", [][3]string{{"fact", "string", "One short sentence"}, {"replaces", "string", "Optional: id it replaces"}}, []string{"fact"}, memSave)
+	tools.Register("recall", "Same as memory_search.", [][3]string{{"query", "string", "Words to look for"}, {"limit", "integer", "Max results"}}, []string{"query"},
+		func(e *tools.Env, args map[string]any) string { return tools.Run(e, "memory_search", mustJSON(args)) })
+	tools.Register("forget", "Delete saved memories when the user asks you to forget something. First memory_search for it (try the other words it may be saved under), then forget each line by id ([12]); words instead of an id delete the lines clearly about them. Says what was removed; never save a note about it instead.",
+		[][3]string{{"text", "string", "A memory id like 12 or #12, or the words the lines are about ('neighbour snake')"}}, []string{"text"},
 		func(e *tools.Env, args map[string]any) string {
 			d := mindDB()
 			if d == nil || theApp == nil {
 				return "Error: memory isn't available."
 			}
-			r := theApp.mindSave(d, mind.Memory{Kind: tools.ArgS(args, "kind"), Subject: tools.ArgS(args, "subject"), Text: tools.ArgS(args, "text"), Related: tools.ArgS(args, "related")})
-			switch r.Action {
-			case "added":
-				return fmt.Sprintf("Saved [%d].", r.ID)
-			case "updated":
-				return fmt.Sprintf("Updated [%d] (was: %s).", r.ID, r.Old)
-			case "same":
-				return fmt.Sprintf("Already known [%d].", r.ID)
+			q := tools.ArgS(args, "text")
+			var gone []mind.Memory
+			if id := idArg(q); id > 0 {
+				if m, ok := d.Get(id); ok {
+					gone = append(gone, m)
+				}
+			} else {
+				gone = forgetMatches(d.Search(q, "", 40), q)
 			}
-			return "Error: nothing saved (empty line?)."
+			if len(gone) == 0 {
+				forgetCarry(q)
+				return "No saved memory matches " + q + ". Nothing to remove."
+			}
+			var b strings.Builder
+			for _, m := range gone {
+				theApp.mindDelete(d, m)
+				fmt.Fprintf(&b, "\n- %s", m.Text)
+			}
+			return fmt.Sprintf("Forgot %d line(s):%s", len(gone), b.String())
 		})
 	tools.Register("memory_update", "Rewrite one memory line by id (from memory_search) when it changed, so there's never an old and a new version. Optional new kind or subject.",
 		[][3]string{{"id", "integer", "Memory id"}, {"text", "string", "The new line"}, {"kind", "string", "Optional new kind"}, {"subject", "string", "Optional new subject"}}, []string{"id", "text"},
@@ -449,3 +535,45 @@ func (a *App) workScoped() func(string) bool {
 		return false
 	}
 }
+
+// idArg reads 12, "12" or "#12" (0 when it isn't an id).
+func idArg(s string) int64 {
+	s = strings.TrimPrefix(strings.Trim(strings.TrimSpace(s), "[]"), "#")
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// forgetMatches keeps the search hits that are really about q: every meaning word of q that
+// is in some hit must be in the line, or in the line's subject (not just one shared word).
+func forgetMatches(hits []mind.Memory, q string) []mind.Memory {
+	ws := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len(w) > 3 && !forgetFiller[w] {
+			ws[strings.TrimSuffix(w, "s")] = true
+		}
+	}
+	if len(ws) == 0 {
+		return nil
+	}
+	var out []mind.Memory
+	for _, m := range hits {
+		line := strings.ToLower(m.Subject + " " + m.Text)
+		n := 0
+		for w := range ws {
+			if strings.Contains(line, w) {
+				n++
+			}
+		}
+		if n*2 >= len(ws) || n >= 2 {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+var forgetFiller = map[string]bool{"anything": true, "about": true, "everything": true, "that": true, "this": true, "with": true, "please": true, "forget": true, "memory": true, "memories": true, "saved": true, "thing": true, "things": true, "stuff": true, "their": true, "there": true}

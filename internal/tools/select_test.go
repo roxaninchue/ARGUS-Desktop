@@ -25,7 +25,7 @@ func TestFindToolsActivates(t *testing.T) {
 	conv := "chat:test"
 	e := &Env{Conv: func() string { return conv }}
 	before := names(Select(conv))
-	if !before["run_shell"] || !before["find_tools"] || !before["recall"] || before["download_file"] || before["use_skill"] {
+	if !before["run_shell"] || !before["find_tools"] || !before["forget"] || before["recall"] || before["download_file"] || before["use_skill"] {
 		t.Fatalf("core set wrong: %v", before)
 	}
 	r := Run(e, "find_tools", `{"query":"download a file from a url"}`)
@@ -52,12 +52,13 @@ func TestFindToolsActivates(t *testing.T) {
 		t.Errorf("ExtraLine should be one stable pointer: %q", ExtraLine(conv))
 	}
 	// An exact name from the prompt turns that tool on.
-	if r := Run(e, "find_tools", `{"query":"forget"}`); !strings.Contains(r, "- forget:") || !names(Select(conv))["forget"] {
+	if r := Run(e, "find_tools", `{"query":"file_move"}`); !strings.Contains(r, "- file_move:") || !names(Select(conv))["file_move"] {
 		t.Errorf("find_tools by exact name: %s", r)
 	}
 }
 
 // 0.22 lean tools: the per-turn core stays small; the rest are in the tool table.
+// 0.27.2: forget is core (a forget request saved a "forget" note instead: live test 1 Dec 2026).
 func TestLeanCore(t *testing.T) {
 	n := 0
 	for range core {
@@ -66,7 +67,7 @@ func TestLeanCore(t *testing.T) {
 	if n > 16 {
 		t.Errorf("core has %d tools; new tools go in the tool table (docs/LEAN-TOOLS.md)", n)
 	}
-	for _, off := range []string{"git", "forget", "notify", "open_view", "about_argus", "memory_update", "read_turn", "read_artifact", "update_brief"} {
+	for _, off := range []string{"git", "notify", "open_view", "about_argus", "memory_update", "read_turn", "read_artifact", "update_brief"} {
 		if core[off] {
 			t.Errorf("%s should be in the tool table, not the core", off)
 		}

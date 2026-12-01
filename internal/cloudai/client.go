@@ -238,8 +238,10 @@ func (g *Gateway) Complete(ctx context.Context, msgs []llm.Message, tools []llm.
 func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, tools []llm.Tool, onText func(string), task string) (*llm.Result, error) {
 	trimmed := false
 	started := false
+	var shown strings.Builder // what this call put on screen
 	wrapped := func(s string) {
 		started = true
+		shown.WriteString(s)
 		if onText != nil {
 			onText(s)
 		}
@@ -258,6 +260,15 @@ func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, t
 			cb = wrapped
 		}
 		r, err := g.call(ctx, token, m, tools, cb, task, a.Avoid)
+		if err == nil && IsEmpty(r) && Visible(shown.String()) != "" {
+			// 0.27.2: the stream put words on screen but the result came back empty: those words
+			// are the answer. Asking again wrote a second answer after the first ("It runs 15° hot
+			// Sure — here's a banana bread plan…", live test 1 Dec 2026).
+			if r == nil {
+				r = &llm.Result{}
+			}
+			r.Text = shown.String()
+		}
 		if err == nil && !a.Stream && onText != nil && r != nil && r.Text != "" {
 			onText(r.Text) // a retry without streaming still shows its answer
 		}

@@ -813,6 +813,8 @@ func (a *App) run(ctx context.Context, s *session) {
 	}
 	a.mu.Unlock()
 	note, retries := "", 0
+	contPrev := ""  // 0.27.2: the broken-off reply the next step continues (cont.go contTrim)
+	lastShown := "" // 0.27.2: the end of the text an earlier step of this turn put on screen
 	// 0.24.3: a screenshot a tool handed over (distro_desktop, when the chat model can see) rides on
 	// the next request only, as a picture after the tool results; it is never saved in the chat.
 	var view []tools.Image
@@ -881,12 +883,24 @@ func (a *App) run(ctx context.Context, s *session) {
 			sentNames = append(sentNames, t.Function.Name)
 		}
 		// v0.19.13: tool syntax a model writes as text is held back, never shown (CLI TextGuard).
-		tg := &llm.TextGuard{Known: sentNames, Out: func(t string) {
+		stepGap := contPrev == "" && lastShown != "" && !strings.ContainsAny(lastShown[len(lastShown)-1:], " \n\t")
+		ct := newContTrim(contPrev, func(t string) {
+			if stepGap && strings.TrimSpace(t) != "" {
+				// 0.27.2: a new step's words start a new paragraph ("Saved.Already had it saved" ran
+				// two steps' text together on screen).
+				stepGap = false
+				t = "\n\n" + strings.TrimLeft(t, " ")
+			}
+			if t != "" {
+				lastShown = t
+			}
 			partial.WriteString(t)
 			if !ownerQ {
 				a.temit(s, "delta", t)
 			}
-		}}
+		})
+		contPrev = ""
+		tg := &llm.TextGuard{Known: sentNames, Out: ct.Write}
 		// shown: the text a broken-off reply leaves; an owner question's held text shows now, guarded.
 		shown := func() string {
 			t := partial.String()
@@ -914,6 +928,10 @@ func (a *App) run(ctx context.Context, s *session) {
 			// for an action request, which it could only answer with a made-up "Done" (v0.19.13).
 			PlainFallback: !design && !intent,
 		})
+		ct.Flush()
+		if err == nil && r != nil {
+			r.Text = ct.TrimResult(r.Text)
+		}
 		tr.step(step+1, r, err, time.Since(stepStart), ttft, len(sent), len(msgs))
 		if err == nil {
 			dropViews(view) // the model has seen them
@@ -1019,7 +1037,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				// 0.24.2: the reply broke off, hit the output limit, or ended mid-announcement ("Let me create
 				// the") with no tool call. Go on from where it stopped instead of ending the turn on it.
 				contRetries++
-				note = continueNote
+				note, contPrev = continueNote, r.Text
 				a.temit(s, "status", "Picking up where the reply stopped")
 				continue
 			}
@@ -1413,9 +1431,11 @@ func (a *App) designTab() bool { return a.tab == "design" }
 // lean_prompt_test.go): describe the situation and the tools, never stack ALWAYS/NEVER orders
 // (docs/MODEL-FIRST.md).
 const leanCore = `HOW YOU WORK
-- You have a few core tools now. For anything else (git, downloads, APIs, running code, installs, schedules, the screen, files work like tidying, data and CSVs, designs, background agents, connected accounts…) call find_tools with what you need in plain words; what it finds is yours from your next step. For work with known steps, load_skill and follow it. Older memories: recall. Don't say you can't do something before find_tools came back empty.
+- You have a few core tools now. For anything else (git, downloads, APIs, running code, installs, schedules, the screen, files work like tidying, data and CSVs, designs, background agents, connected accounts…) call find_tools with what you need in plain words; what it finds is yours from your next step. For work with known steps, load_skill and follow it. Older memories: memory_search. Don't say you can't do something before find_tools came back empty.
 - The PC profile below is this computer: write commands for its shell and don't ask what OS or shell it is.
 - Take the direct route: start where the request points (the file, setting or error it names), read what you need, then act. What you know plus what you just read is usually enough; look something up when a real gap is left, take one good source, and move on. Once you know the fix, make it: re-reading or re-confirming what you already have is a wasted step.
+- Files or code the user talks about that aren't in the project folder are on their side: ask for the path or the contents instead of searching the disk for them.
+- "ok, do that" does the one thing you offered, with its tools; when you offered several, ask which.
 - Look before you change (file_read, git status), make the smallest correct change, then check it. Servers, watchers and long builds: run_shell background=true, then job_log. A missing program: install_tool (the user approves). Ask before sudo or admin rights.
 - Calls that don't depend on each other go in one reply. They start together; a slow one (a build, a long command) keeps running while the others' results come back to you, and its result reaches you when it's done. A call that needs another's result goes in your next step.
 - Text you write between tool calls shows as your step lines: one short line naming the next concrete step ("Adding the setting to input.lua."), not what you plan to double-check.

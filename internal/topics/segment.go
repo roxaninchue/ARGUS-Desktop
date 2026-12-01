@@ -134,10 +134,19 @@ func Stem(w string) string {
 		return w[:n-2]
 	case n > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") && !strings.HasSuffix(w, "us") && !strings.HasSuffix(w, "is"):
 		return w[:n-1]
-	case n > 6 && strings.HasSuffix(w, "ing"):
-		return w[:n-3]
-	case n > 5 && strings.HasSuffix(w, "ed"):
-		return w[:n-2]
+	case n > 5 && strings.HasSuffix(w, "ing"):
+		return dropE(w[:n-3])
+	case n > 4 && strings.HasSuffix(w, "ed") && !strings.HasSuffix(w, "eed"):
+		return dropE(w[:n-2])
+	}
+	return dropE(w)
+}
+
+// dropE makes "bake", "baked" and "baking" one word (0.27.2: "how long should it bake" missed the
+// banana bread topic that said "baking"). A word that would become a stopword keeps its e.
+func dropE(w string) string {
+	if n := len(w); n > 3 && w[n-1] == 'e' && !stop[w[:n-1]] {
+		return w[:n-1]
 	}
 	return w
 }
@@ -209,7 +218,7 @@ func anaphoric(text string) bool {
 
 var (
 	returnCue = regexp.MustCompile(`(?i)\b(?:back to|return(?:ing)? to|go(?:ing)? back to|get(?:ting)? back to|regarding|re:|as for|what about|how about|about (?:that|the|those|our|my)|remember (?:the|that|our|my)|earlier|the other day|you (?:said|mentioned|suggested) (?:about|for)?|we (?:talked|discussed|spoke) about)\s+(?:the|that|our|my|those|this|your)?\s*([^.?!,;:\n]{2,60})`)
-	newCue    = regexp.MustCompile(`(?i)\b(?:new topic|different (?:topic|question|subject)|unrelated(?: question)?|change of subject|chang(?:e|ing) the subject|switch(?:ing)? (?:gears|topics?)|on (?:a|an) (?:different|unrelated|another|separate) (?:note|topic)|something (?:else|different|completely different)|another (?:question|topic|thing)|separate question|totally different)\b`)
+	newCue    = regexp.MustCompile(`(?i)\b(?:new topic|different (?:topic|question|subject)|unrelated(?: question)?|change of subject|chang(?:e|ing) the subject|switch(?:ing)? (?:gears|topics?)|on (?:a|an) (?:different|unrelated|another|separate) (?:note|topic)|something (?:else|different|completely different)|another (?:question|topic|thing)|separate question|totally different|(?:new|different|other|separate) thing)\b`)
 )
 
 // scoreOn rates how well a topic matches terms (0..1). Words no topic has used weigh 1;
@@ -312,6 +321,15 @@ func (s *State) Decide(text string, judge Judge) Decision {
 	// follow-up chip "Search the web for it" (after a model comparison) went to an older "Research bot" topic on
 	// "search"/"web", and the reply searched for the wrong thing.
 	if active != nil && anaphoric(text) && len(lowerWords(text)) <= 8 {
+		// 0.27.2: unless its words are another topic's and not this one's ("how long should it bake
+		// given my oven?" asked while on the Python fix): then the judge decides.
+		if judge != nil && len(terms) > 0 && s.scoreOn(active, terms) == 0 {
+			if _, os := s.best(terms, s.Active); os >= OverlapReturn {
+				if d, ok := s.judged(text, active, judge); ok {
+					return d
+				}
+			}
+		}
 		return Decision{Topic: active.ID, Kind: Same, Why: "followup"}
 	}
 	if len(terms) == 0 {
@@ -329,6 +347,15 @@ func (s *State) Decide(text string, judge Judge) Decision {
 	}
 	cur := s.scoreOn(active, terms)
 	other, os := s.best(terms, s.Active)
+	// 0.27.2: one shared word is not the same subject. "my neighbour found a python in his garden"
+	// matched the Python-code topic on "python", and "Thandi's birthday… she loves pottery" the
+	// nephew's-birthday topic on "birthday". When most of the message's words are new to every
+	// topic and no topic matches it well, the judge decides.
+	if judge != nil && active != nil && max(cur, os) < 0.5 && s.novel(terms) && shared(terms, active, other) <= 1 {
+		if d, ok := s.judged(text, active, judge); ok {
+			return d
+		}
+	}
 	if active != nil && other != nil && os >= ReturnScore && os >= cur+ReturnMargin {
 		return Decision{Topic: other.ID, Kind: Return, Score: os, Why: "lexical"}
 	}
@@ -346,20 +373,70 @@ func (s *State) Decide(text string, judge Judge) Decision {
 		return Decision{Topic: active.ID, Kind: Same, Why: "followup"}
 	}
 	if judge != nil {
-		if id, title, err := judge(text, active, s.recent(8)); err == nil {
-			if id == 0 {
-				return Decision{Kind: NewTopic, Why: "judge", Title: firstNonEmpty(cleanTitle(title), Title(text))}
-			}
-			if t := s.Get(id); t != nil {
-				k := Return
-				if t.ID == active.ID {
-					k = Same
-				}
-				return Decision{Topic: t.ID, Kind: k, Why: "judge"}
-			}
+		if d, ok := s.judged(text, active, judge); ok {
+			return d
 		}
 	}
 	return Decision{Kind: NewTopic, Why: "fallback", Title: Title(text)}
+}
+
+// judged asks the judge; ok is false when it failed or named no known topic.
+func (s *State) judged(text string, active *Topic, judge Judge) (Decision, bool) {
+	id, title, err := judge(text, active, s.recent(8))
+	if err != nil {
+		return Decision{}, false
+	}
+	if id == 0 {
+		return Decision{Kind: NewTopic, Why: "judge", Title: firstNonEmpty(cleanTitle(title), Title(text))}, true
+	}
+	t := s.Get(id)
+	if t == nil {
+		return Decision{}, false
+	}
+	k := Return
+	if active != nil && t.ID == active.ID {
+		k = Same
+	}
+	return Decision{Topic: t.ID, Kind: k, Why: "judge"}, true
+}
+
+// shared is how many of terms the topic sharing the most of them has used (one = a single word).
+func shared(terms []string, ts ...*Topic) int {
+	best := 0
+	for _, t := range ts {
+		if t == nil {
+			continue
+		}
+		n := 0
+		for _, w := range terms {
+			if t.Terms[w] > 0 {
+				n++
+			}
+		}
+		best = max(best, n)
+	}
+	return best
+}
+
+// novel: the message has 3+ content words and most of them no topic has used.
+func (s *State) novel(terms []string) bool {
+	if len(terms) < 3 {
+		return false
+	}
+	n := 0
+	for _, w := range terms {
+		used := false
+		for _, t := range s.Topics {
+			if t.Terms[w] > 0 {
+				used = true
+				break
+			}
+		}
+		if !used {
+			n++
+		}
+	}
+	return n*2 > len(terms)
 }
 
 func titleScore(title string, terms []string) float64 {

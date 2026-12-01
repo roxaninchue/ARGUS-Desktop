@@ -19,7 +19,10 @@ func TestTopicContextScenario(t *testing.T) {
 	old := llmQuick
 	llmQuick = func(ctx context.Context, a *App, msgs []llm.Message) (string, error) {
 		judged++
-		return `{"topic":"new","title":"Model rocket"}`, nil // only the rocket opener is ambiguous
+		if strings.Contains(msgs[len(msgs)-1].Content, "rocket") {
+			return `{"topic":"new","title":"Model rocket"}`, nil
+		}
+		return `{"topic":1}`, nil // 0.27.2: "stone or a steel?" shares only "pizza" with the pizza topic, so the judge is asked
 	}
 	t.Cleanup(func() { llmQuick = old })
 
@@ -41,8 +44,8 @@ func TestTopicContextScenario(t *testing.T) {
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Ok back to the pizza: how long should the dough rest in the fridge?"})
 	out, extra := a.longContext(context.Background(), s, s.hist)
 
-	if judged != 1 {
-		t.Errorf("one small model call (the rocket opener), got %d", judged)
+	if judged != 2 {
+		t.Errorf("two small model calls (stone-or-steel, the rocket opener), got %d", judged)
 	}
 	all := ""
 	for _, m := range out {
