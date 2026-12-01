@@ -173,6 +173,24 @@ func (c *cdpConn) Call(ctx context.Context, method string, params any) (json.Raw
 	}
 }
 
+// Send writes a DevTools command without waiting for its reply. Strict WebSocket FIFO order is
+// preserved and read() discards replies for ids not in pend. Used for high-frequency stream acks
+// and mousemove updates so compositor RTTs never stall the input stream.
+func (c *cdpConn) Send(method string, params any) error {
+	if c.closed.Load() {
+		return errors.New("browser connection closed")
+	}
+	id := c.next.Add(1)
+	if params == nil {
+		params = map[string]any{}
+	}
+	msg, _ := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	c.wmu.Lock()
+	err := c.ws.WriteMessage(websocket.TextMessage, msg)
+	c.wmu.Unlock()
+	return err
+}
+
 func (c *cdpConn) Close() { _ = c.ws.Close() }
 
 // eval runs JavaScript in the page and decodes its (JSON-able) value into out.

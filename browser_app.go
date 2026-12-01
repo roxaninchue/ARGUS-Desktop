@@ -17,12 +17,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +38,10 @@ import (
 // hostWebID is the built-in browser's key in webSessM (instance browsers use their instance id).
 const hostWebID = "argus-browser"
 
+// browserFrameRoute serves the latest live-view frame as raw JPEG/PNG bytes via the Wails asset
+// server instead of pushing large base64 strings through JS event evaluation on every frame.
+const browserFrameRoute = "/argus/browser/frame/"
+
 type hostBrowserT struct {
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -44,16 +51,25 @@ type hostBrowserT struct {
 	ua   string
 
 	// The live view.
-	cast       *cdpConn
-	castTarget string
-	castW      int
-	castH      int
-	castDPR    float64
-	viewing    bool // the Browser view is on screen (frames are only made while it is)
-	frameMeta  hostFrameMeta
-	lastURL    string
-	lastTitle  string
-	loading    bool
+	cast        *cdpConn
+	castTarget  string
+	castW       int
+	castH       int
+	castDPR     float64
+	launchedDPR float64
+	viewing     bool // the Browser view is on screen (frames are only made while it is)
+	frameMeta   hostFrameMeta
+	frameBytes  []byte
+	frameMime   string
+	frameSeq    uint64
+	frameTarget string
+	settleTimer  *time.Timer
+	settleGen    uint64
+	settling     bool
+	settleDoneAt time.Time
+	lastURL      string
+	lastTitle    string
+	loading      bool
 
 	// Who has it.
 	driving  bool   // a browser tool call is running
@@ -64,8 +80,9 @@ type hostBrowserT struct {
 }
 
 type hostFrameMeta struct {
-	W, H  float64 // the page's CSS size the frame shows
-	Scale float64
+	W, H             float64 // the page's CSS size the frame shows
+	Scale            float64
+	ScrollX, ScrollY float64
 }
 
 var hostBrowser = &hostBrowserT{castW: 1280, castH: 800, castDPR: 1}
@@ -199,12 +216,18 @@ func (b *hostBrowserT) ensure(ctx context.Context) (string, error) {
 	for _, f := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
 		_ = os.Remove(filepath.Join(prof, f))
 	}
+	winW, winH := max(b.castW, 320), max(b.castH, 240)
+	liveDPR := clampLiveDPR(b.castDPR)
 	args := []string{
 		"--headless=new", "--remote-debugging-address=127.0.0.1", fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,MediaRouter",
 		"--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--noerrdialogs", "--password-store=basic",
-		"--window-size=1280,800", "--force-color-profile=srgb", "about:blank",
+		fmt.Sprintf("--window-size=%d,%d", winW, winH), "--force-color-profile=srgb", "--disable-smooth-scrolling",
 	}
+	if liveDPR > 1 {
+		args = append(args, "--force-device-scale-factor="+strconv.FormatFloat(liveDPR, 'f', -1, 64))
+	}
+	args = append(args, "about:blank")
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		args = append(args, "--no-sandbox")
 	}
@@ -226,9 +249,22 @@ func (b *hostBrowserT) ensure(ctx context.Context) (string, error) {
 		}
 		time.Sleep(120 * time.Millisecond)
 	}
-	b.cmd, b.base, b.bin, b.name = cmd, base, bin, name
+	b.cmd, b.base, b.bin, b.name, b.launchedDPR = cmd, base, bin, name, liveDPR
 	b.ua = hostBrowserUA(base)
 	return base, nil
+}
+
+// clampLiveDPR chooses a HiDPI compositor scale for live screencasts: sharp on 1.25x–1.5x screens
+// while avoiding 4x pixel area overhead during scrolling on 2x monitors (idle lossless PNG settle
+// still captures at the full Emulation deviceScaleFactor).
+func clampLiveDPR(dpr float64) float64 {
+	if dpr <= 1.01 {
+		return 1
+	}
+	if dpr > 1.5 {
+		return 1.5
+	}
+	return math.Round(dpr*100) / 100
 }
 
 // hostBrowserUA is the browser's own user agent without "Headless", so sites see a normal browser.
@@ -245,12 +281,25 @@ func hostBrowserUA(base string) string {
 	return strings.Replace(v.UA, "HeadlessChrome", "Chrome", 1)
 }
 
+func (b *hostBrowserT) cancelSettleLocked() {
+	b.settleGen++
+	b.settling = false
+	b.settleDoneAt = time.Time{}
+	if b.settleTimer != nil {
+		b.settleTimer.Stop()
+		b.settleTimer = nil
+	}
+}
+
 func (b *hostBrowserT) stopLocked() {
+	b.cancelSettleLocked()
 	if b.cast != nil {
 		b.cast.Close()
 		b.cast = nil
 	}
 	b.castTarget = ""
+	b.frameBytes, b.frameMime, b.frameTarget = nil, "", ""
+	b.launchedDPR = 0
 	if b.cmd != nil && b.cmd.Process != nil {
 		_ = b.cmd.Process.Kill()
 	}
@@ -265,14 +314,31 @@ func (b *hostBrowserT) Stop() {
 	b.mu.Unlock()
 }
 
+func (b *hostBrowserT) castMetrics() (w, h int, dpr float64, ua string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	w, h, dpr, ua = b.castW, b.castH, b.castDPR, b.ua
+	if w < 200 {
+		w = 1280
+	}
+	if h < 150 {
+		h = 800
+	}
+	if dpr < 1 || dpr > 3 {
+		dpr = 1
+	}
+	return
+}
+
 // prepTarget makes a tab look like a normal desktop browser to the page (user agent without
 // "Headless"), and the size of the Browser view when it is open.
 func (b *hostBrowserT) prepTarget(ctx context.Context, c *cdpConn) {
-	if b.ua != "" {
-		_, _ = c.Call(ctx, "Network.setUserAgentOverride", map[string]any{"userAgent": b.ua})
+	w, h, dpr, ua := b.castMetrics()
+	if ua != "" {
+		_, _ = c.Call(ctx, "Network.setUserAgentOverride", map[string]any{"userAgent": ua})
 	}
 	_, _ = c.Call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": b.castW, "height": b.castH, "deviceScaleFactor": b.castDPR, "mobile": false,
+		"width": w, "height": h, "deviceScaleFactor": dpr, "mobile": false,
 	})
 }
 
@@ -316,10 +382,14 @@ func (b *hostBrowserT) syncCast(ctx context.Context) error {
 		c := b.cast
 		b.mu.Unlock()
 		if viewing {
+			b.prepTarget(ctx, c)
 			_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+			b.scheduleSettle(t.ID, 160*time.Millisecond)
 		}
 		return nil
 	}
+	b.cancelSettleLocked()
+	b.frameBytes, b.frameMime, b.frameTarget = nil, "", ""
 	if b.cast != nil {
 		b.cast.Close()
 	}
@@ -342,13 +412,153 @@ func (b *hostBrowserT) syncCast(ctx context.Context) error {
 	b.prepTarget(ctx, c)
 	if viewing {
 		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+		b.scheduleSettle(t.ID, 160*time.Millisecond)
 	}
 	b.emitState()
 	return nil
 }
 
 func (b *hostBrowserT) castParams() map[string]any {
-	return map[string]any{"format": "jpeg", "quality": 78, "maxWidth": int(float64(b.castW) * b.castDPR), "maxHeight": int(float64(b.castH) * b.castDPR), "everyNthFrame": 1}
+	w, h, dpr, _ := b.castMetrics()
+	liveDPR := clampLiveDPR(dpr)
+	mw := int(math.Round(float64(w) * liveDPR))
+	mh := int(math.Round(float64(h) * liveDPR))
+	const maxLiveW, maxLiveH = 2400, 1500
+	if mw > maxLiveW || mh > maxLiveH {
+		scale := math.Min(float64(maxLiveW)/float64(mw), float64(maxLiveH)/float64(mh))
+		mw = max(320, int(math.Round(float64(mw)*scale)))
+		mh = max(240, int(math.Round(float64(mh)*scale)))
+	}
+	return map[string]any{"format": "jpeg", "quality": 90, "maxWidth": mw, "maxHeight": mh, "everyNthFrame": 1}
+}
+
+func (b *hostBrowserT) latestFrame() ([]byte, string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.frameBytes, b.frameMime
+}
+
+// browserFrameHandler serves /argus/browser/frame/* as raw JPEG/PNG bytes via Wails AssetServer.
+func browserFrameHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, browserFrameRoute) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		data, mime := hostBrowser.latestFrame()
+		if len(data) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		if mime == "" {
+			mime = "image/jpeg"
+		}
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+	})
+}
+
+func (b *hostBrowserT) scheduleSettle(target string, delay time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.viewing || b.castTarget != target {
+		return
+	}
+	b.settleGen++
+	gen := b.settleGen
+	if b.settleTimer != nil {
+		b.settleTimer.Stop()
+	}
+	b.settleTimer = time.AfterFunc(delay, func() {
+		b.captureSettleFrame(target, gen)
+	})
+}
+
+func (b *hostBrowserT) emitFrame(target, mime, rawB64 string, data []byte, w, h float64, scheduleSettle bool, onlyIfGen uint64) {
+	b.mu.Lock()
+	if b.castTarget != target || !b.viewing || (onlyIfGen != 0 && b.settleGen != onlyIfGen) {
+		b.mu.Unlock()
+		return
+	}
+	b.frameSeq++
+	seq := b.frameSeq
+	b.frameBytes = data
+	b.frameMime = mime
+	b.frameTarget = target
+	b.settleGen++
+	gen := b.settleGen
+	if b.settleTimer != nil {
+		b.settleTimer.Stop()
+		b.settleTimer = nil
+	}
+	if scheduleSettle {
+		b.settleDoneAt = time.Time{}
+		b.settleTimer = time.AfterFunc(220*time.Millisecond, func() {
+			b.captureSettleFrame(target, gen)
+		})
+	} else if mime == "image/png" {
+		b.settleDoneAt = time.Now()
+	}
+	b.mu.Unlock()
+
+	if theApp == nil {
+		return
+	}
+	ev := map[string]any{
+		"target": target,
+		"seq":    seq,
+		"mime":   mime,
+		"w":      w,
+		"h":      h,
+	}
+	// When termEmitHook is installed (tests and the file:// screenshot bridge), keep inline base64
+	// so runners without the Wails asset server still render frames.
+	if termEmitHook != nil {
+		ev["img_b64"] = rawB64
+	}
+	theApp.termEmit("browser_frame", ev)
+}
+
+// captureSettleFrame captures one lossless native-DPI PNG after live screencast motion pauses,
+// snapping text and UI chrome from lossy JPEG to pixel-sharp PNG without slowing down scrolling.
+func (b *hostBrowserT) captureSettleFrame(target string, gen uint64) {
+	b.mu.Lock()
+	if !b.viewing || b.castTarget != target || b.settleGen != gen || b.settling || b.cast == nil || b.cast.closed.Load() {
+		b.mu.Unlock()
+		return
+	}
+	b.settling = true
+	c := b.cast
+	w, h := b.frameMeta.W, b.frameMeta.H
+	if w <= 0 || h <= 0 {
+		w, h = float64(b.castW), float64(b.castH)
+	}
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		b.settling = false
+		b.mu.Unlock()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	raw, err := c.Call(ctx, "Page.captureScreenshot", map[string]any{"format": "png"})
+	if err != nil {
+		return
+	}
+	var r struct {
+		Data string `json:"data"`
+	}
+	if json.Unmarshal(raw, &r) != nil || r.Data == "" {
+		return
+	}
+	pngBytes, err := base64.StdEncoding.DecodeString(r.Data)
+	if err != nil || len(pngBytes) == 0 {
+		return
+	}
+	b.emitFrame(target, "image/png", r.Data, pngBytes, w, h, false, gen)
 }
 
 func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) {
@@ -362,6 +572,8 @@ func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) 
 					DeviceWidth     float64 `json:"deviceWidth"`
 					DeviceHeight    float64 `json:"deviceHeight"`
 					PageScaleFactor float64 `json:"pageScaleFactor"`
+					ScrollOffsetX   float64 `json:"scrollOffsetX"`
+					ScrollOffsetY   float64 `json:"scrollOffsetY"`
 				} `json:"metadata"`
 			}
 			if json.Unmarshal(params, &f) != nil {
@@ -370,17 +582,25 @@ func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) 
 			b.mu.Lock()
 			c := b.cast
 			cur := b.castTarget == target
-			b.frameMeta = hostFrameMeta{W: f.Metadata.DeviceWidth, H: f.Metadata.DeviceHeight, Scale: f.Metadata.PageScaleFactor}
+			sameScroll := b.frameMeta.ScrollX == f.Metadata.ScrollOffsetX && b.frameMeta.ScrollY == f.Metadata.ScrollOffsetY
+			// Page.captureScreenshot itself triggers a compositor frame; ignore that self-echo
+			// when scroll position and user input haven't changed so the lossless PNG sticks.
+			echo := sameScroll && (b.settling || (b.frameMime == "image/png" && !b.settleDoneAt.IsZero() && time.Since(b.settleDoneAt) < 150*time.Millisecond))
+			b.frameMeta = hostFrameMeta{
+				W:       f.Metadata.DeviceWidth,
+				H:       f.Metadata.DeviceHeight,
+				Scale:   f.Metadata.PageScaleFactor,
+				ScrollX: f.Metadata.ScrollOffsetX,
+				ScrollY: f.Metadata.ScrollOffsetY,
+			}
 			b.mu.Unlock()
 			if c != nil {
-				go func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-					defer cancel()
-					_, _ = c.Call(ctx, "Page.screencastFrameAck", map[string]any{"sessionId": f.SessionID})
-				}()
+				_ = c.Send("Page.screencastFrameAck", map[string]any{"sessionId": f.SessionID})
 			}
-			if cur && theApp != nil {
-				theApp.termEmit("browser_frame", map[string]any{"target": target, "img_b64": f.Data, "w": f.Metadata.DeviceWidth, "h": f.Metadata.DeviceHeight})
+			if cur && !echo && f.Data != "" {
+				if rawBytes, err := base64.StdEncoding.DecodeString(f.Data); err == nil && len(rawBytes) > 0 {
+					b.emitFrame(target, "image/jpeg", f.Data, rawBytes, f.Metadata.DeviceWidth, f.Metadata.DeviceHeight, true, 0)
+				}
 			}
 		case "Page.frameNavigated":
 			var f struct {
@@ -413,7 +633,10 @@ func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) 
 			b.mu.Unlock()
 			b.emitState()
 		case "Page.frameStoppedLoading":
-			go b.refreshTitle(true)
+			go func() {
+				b.refreshTitle(true)
+				b.scheduleSettle(target, 150*time.Millisecond)
+			}()
 		}
 	}
 }
@@ -492,10 +715,6 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 		v.OK, v.Error, v.Missing = false, err.Error(), errors.Is(err, errNoHostBrowser)
 		return v
 	}
-	if c := b.castConn(); c != nil {
-		b.prepTarget(ctx, c)
-		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
-	}
 	go b.refreshTitle(false)
 	return b.view()
 }
@@ -505,6 +724,7 @@ func (a *App) BrowserClose() bool {
 	b := hostBrowser
 	b.mu.Lock()
 	b.viewing = false
+	b.cancelSettleLocked()
 	c := b.cast
 	b.mu.Unlock()
 	if c != nil {
@@ -529,7 +749,9 @@ func (a *App) BrowserResize(w, h int, dpr float64) bool {
 	b := hostBrowser
 	b.mu.Lock()
 	b.setSizeLocked(w, h, dpr)
+	b.cancelSettleLocked()
 	c := b.cast
+	target := b.castTarget
 	viewing := b.viewing
 	b.mu.Unlock()
 	if c == nil {
@@ -541,6 +763,7 @@ func (a *App) BrowserResize(w, h int, dpr float64) bool {
 	if viewing {
 		_, _ = c.Call(ctx, "Page.stopScreencast", nil)
 		_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
+		b.scheduleSettle(target, 180*time.Millisecond)
 	}
 	return true
 }
@@ -572,7 +795,8 @@ func (a *App) BrowserNavigate(raw string) BrowserView {
 	b := hostBrowser
 	c := b.castConn()
 	if c == nil {
-		if v := a.BrowserOpen(b.castW, b.castH, b.castDPR); !v.OK {
+		w, h, dpr, _ := b.castMetrics()
+		if v := a.BrowserOpen(w, h, dpr); !v.OK {
 			return v
 		}
 		if c = b.castConn(); c == nil {
@@ -584,6 +808,7 @@ func (a *App) BrowserNavigate(raw string) BrowserView {
 	defer cancel()
 	b.mu.Lock()
 	b.lastURL, b.loading = u, true
+	b.cancelSettleLocked()
 	b.mu.Unlock()
 	if _, err := c.Call(ctx, "Page.navigate", map[string]any{"url": u}); err != nil {
 		v := b.view()
@@ -633,12 +858,49 @@ type BrowserInput struct {
 	Modifiers int     `json:"modifiers"` // Alt=1, Ctrl=2, Meta=4, Shift=8 (DevTools' bits)
 }
 
+// coalesceBrowserInputs merges adjacent wheel deltas (same modifiers) and collapses adjacent
+// mousemove events so high-rate scroll/pointer bursts never queue up sequential CDP round-trips.
+func coalesceBrowserInputs(evs []BrowserInput) []BrowserInput {
+	if len(evs) <= 1 {
+		return evs
+	}
+	out := make([]BrowserInput, 0, len(evs))
+	for _, e := range evs {
+		if n := len(out); n > 0 {
+			prev := &out[n-1]
+			if e.Kind == "wheel" && prev.Kind == "wheel" && prev.Modifiers == e.Modifiers {
+				prev.X, prev.Y = e.X, e.Y
+				prev.DX += e.DX
+				prev.DY += e.DY
+				continue
+			}
+			if e.Kind == "mousemove" && prev.Kind == "mousemove" && prev.Buttons == e.Buttons && prev.Modifiers == e.Modifiers {
+				*prev = e
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 // BrowserSend forwards a batch of the user's input to the page. Ignored while Argus is driving
 // and the user hasn't taken over, so the two never fight over the page.
 func (a *App) BrowserSend(evs []BrowserInput) bool {
 	b := hostBrowser
+	evs = coalesceBrowserInputs(evs)
+	cancelSettle := false
+	for _, e := range evs {
+		if e.Kind != "mousemove" {
+			cancelSettle = true
+			break
+		}
+	}
 	b.mu.Lock()
 	blocked := b.driving && !b.taken
+	if !blocked && cancelSettle {
+		b.cancelSettleLocked()
+	}
 	b.mu.Unlock()
 	if blocked {
 		return false
@@ -671,9 +933,9 @@ func browserDispatch(ctx context.Context, c *cdpConn, e BrowserInput) error {
 			if e.Buttons&1 != 0 {
 				ev["button"] = "left"
 			}
-		} else {
-			ev["button"], ev["clickCount"] = btn, max(1, e.Clicks)
+			return c.Send("Input.dispatchMouseEvent", ev)
 		}
+		ev["button"], ev["clickCount"] = btn, max(1, e.Clicks)
 		_, err := c.Call(ctx, "Input.dispatchMouseEvent", ev)
 		return err
 	case "wheel":
@@ -759,6 +1021,8 @@ func (b *hostBrowserT) focusTab(ctx context.Context, id string) {
 	}
 	s.mu.Unlock()
 	b.mu.Lock()
+	b.cancelSettleLocked()
+	b.frameBytes, b.frameMime, b.frameTarget = nil, "", ""
 	b.castTarget = id
 	if b.cast != nil {
 		b.cast.Close()
