@@ -37,6 +37,7 @@ func (a *App) startCloudModels() {
 		_ = choice.Save()
 	}
 	gw := cloudai.NewGateway(cloudai.BaseFrom(choice.GatewayURL), a.argusToken)
+	gw.Device = cloudai.DeviceID(config.Dir()) // v0.27.3: the Direct lane's ticket binding
 	cloudGateway = gw
 	cloudModels = cloudai.NewRouter(choice, gw)
 	llm.SetBackend(cloudModels)

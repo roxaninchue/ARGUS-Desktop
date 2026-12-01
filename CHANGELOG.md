@@ -2,6 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.27.3 (Argus Cloud replies through the Direct lane)
+Finn (2026-12-01): borrow Argus Mobile's Direct lane (gateway 0.9.35+, `docs/DIRECT-LANE.md`) for Argus Cloud turns, with the quiet fallback, and stop the gateway dropping history.
+
+- **Direct lane** (`internal/cloudai/direct.go`, after Argus Mobile 0.54.6 `DirectLane.kt`): a streaming chat or tool turn with no manual model pick gets a 5-minute ticket (`POST /v1/ticket`, cached until 30 s before it ends) and streams from `POST /v1/direct`: one model call, no routing waits. Desktop's tools are its `device_tools`; the lane is used only when the ticket's own payload lets every tool through.
+- **Never slower for long**: no first token within the ticket model's p95 x 1.25 + 300 ms (else 1.5 s; both grow with the prompt, 1-8 s), any error, a refused ticket or an empty reply sends the same turn down `/v1/chat/completions` quietly, with the retry loop unchanged. A 404 (lane off) skips the lane for 10 minutes, a refused ticket rests that task 30 s, two first-token timeouts in a row rest it 2 minutes. Words already on screen are never restarted.
+- **Device id**: a random id made once in `~/.argus/desktop/device_id` (`X-Argus-Device`), never from hardware ids. The relay gets the ticket, not the session token.
+- **Whole history**: the normal route sends `blaze_context: "full"` (pruning is already opt-in on gateway 0.9.69; this keeps it so).
+- **What happened**: each attempt's `via` is `direct`, `standard` or `fallback`, next to its `client_ttft_ms`.
+- Tests: `internal/cloudai/direct_test.go` (direct answer, 404 lane off, error fallback, first-token deadline, tool coverage, `blaze_context` on the normal route, skips, deadline sizes, device id).
+
 ## v0.27.2 (Memory that keeps one line per fact, and topics that don't trip on one word)
 Mark (2026-12-01): "run tests on context switching (topic notes, memory) … flag all that you notice as odd." A live headless test on a real account (42 turns over two launches, four interleaved topics with traps) ended with 96 memories, 21 of them about being vegetarian; corrections kept the old line; "forget the snake" saved a note and deleted nothing; a snake "python" joined the Python-code topic; continuations repeated themselves on screen.
 

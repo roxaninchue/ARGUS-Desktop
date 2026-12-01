@@ -85,6 +85,9 @@ type Step struct {
 	ClientTTFTms int    `json:"client_ttft_ms,omitempty"` // request sent -> first streamed word, measured here
 	FastLane     bool   `json:"fast_lane,omitempty"`      // X-Blaze-Fast-Lane (gateway 0.7.0)
 	Fallback     bool   `json:"fallback,omitempty"`       // X-Blaze-Fallback: an earlier model failed first
+	// v0.27.3: how the request went: "direct" (the Direct lane), "standard", or "fallback" (the normal
+	// route after the lane didn't answer). ClientTTFTms is its time to first token either way.
+	Via string `json:"via,omitempty"`
 }
 
 // Record adds one attempt (at most 200 per turn).

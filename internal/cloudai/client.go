@@ -2,7 +2,8 @@ package cloudai
 
 // The Argus gateway client: one OpenAI-compatible POST /v1/chat/completions with the
 // Argus account session token as the bearer, model blaze-auto + blaze_task, and the
-// phone's retry loop (Cloud.drive) around it.
+// phone's retry loop (Cloud.drive) around it. v0.27.3: a streaming turn tries the Direct
+// lane first (direct.go) and falls back to that route quietly.
 
 import (
 	"bytes"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -57,12 +59,19 @@ type Gateway struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Stall is the longest wait for the next streamed chunk (default 90 s).
 	Stall time.Duration
+	// Device is this computer's id for Direct lane tickets (DeviceID; "" = never the Direct lane).
+	Device string
 
 	mu        sync.Mutex
 	lastRoute string    // "groq/llama-3.3-70b-versatile" of the last call (blaze_avoid names it)
 	lastError string    // raw text of the last failure (diagnostics only)
 	lastWarm  time.Time // v0.19.1: the last Prewarm
 	quota     *Quota    // v0.19.9: the newest allowance (usage meter)
+	// v0.27.3 Direct lane (direct.go): cached tickets per task, and when the lane or a task rests.
+	tickets   map[string]*ticket
+	offUntil  time.Time
+	restUntil map[string]time.Time
+	slow      map[string]int
 }
 
 // NewGateway uses base with a shared keep-alive client.
@@ -212,10 +221,14 @@ func (g *Gateway) Complete(ctx context.Context, msgs []llm.Message, tools []llm.
 	}
 	msgs = llm.Sanitize(msgs)
 	task := Task(msgs, tools, quickCall)
-	r, err := g.drive(ctx, token, msgs, tools, onText, task)
+	r, err, fellBack := g.direct(ctx, token, msgs, tools, onText, task)
+	if r != nil || err != nil {
+		return r, err
+	}
+	r, err = g.drive(ctx, token, msgs, tools, onText, task, fellBack)
 	if err != nil && llm.IsShapeError(err) {
 		// The request's shape was refused (tool turns): once more with them as plain text.
-		r, err = g.drive(ctx, token, llm.Flatten(msgs), tools, onText, task)
+		r, err = g.drive(ctx, token, llm.Flatten(msgs), tools, onText, task, fellBack)
 		if err != nil {
 			var he *llm.HTTPError
 			if errors.As(err, &he) {
@@ -235,7 +248,7 @@ func (g *Gateway) Complete(ctx context.Context, msgs []llm.Message, tools []llm.
 	return r, nil
 }
 
-func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, tools []llm.Tool, onText func(string), task string) (*llm.Result, error) {
+func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, tools []llm.Tool, onText func(string), task string, fellBack bool) (*llm.Result, error) {
 	trimmed := false
 	started := false
 	var shown strings.Builder // what this call put on screen
@@ -259,7 +272,7 @@ func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, t
 		if a.Stream {
 			cb = wrapped
 		}
-		r, err := g.call(ctx, token, m, tools, cb, task, a.Avoid)
+		r, err := g.call(ctx, token, m, tools, cb, task, a.Avoid, via{fallback: fellBack})
 		if err == nil && IsEmpty(r) && Visible(shown.String()) != "" {
 			// 0.27.2: the stream put words on screen but the result came back empty: those words
 			// are the answer. Asking again wrote a second answer after the first ("It runs 15° hot
@@ -295,12 +308,16 @@ func (g *Gateway) drive(ctx context.Context, token string, msgs []llm.Message, t
 	}, sleep)
 }
 
-// call is one HTTP request to the gateway.
-func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, tools []llm.Tool, onText func(string), task string, avoid []string) (res *llm.Result, rerr error) {
+// call is one HTTP request to the gateway: POST /chat/completions, or POST /direct with v's ticket.
+func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, tools []llm.Tool, onText func(string), task string, avoid []string, v via) (res *llm.Result, rerr error) {
 	// v0.19.7: every attempt goes into the turn's "What happened" log (TurnFrom(ctx).Steps).
-	st := Step{Started: time.Now()}
+	st := Step{Started: time.Now(), Via: v.name()}
+	var late atomic.Bool // v0.27.3: the Direct lane's first-token deadline passed
 	defer func() {
 		st.Seconds = time.Since(st.Started).Seconds()
+		if rerr != nil && late.Load() {
+			res, rerr = nil, errNoFirstToken
+		}
 		if rerr != nil {
 			st.Error = rerr.Error()
 			var he *llm.HTTPError
@@ -325,7 +342,12 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 		}
 	}
 	body := map[string]any{"messages": json.RawMessage(llm.Wire(msgs, true, false))}
-	Tag(body, task)
+	if v.t == nil {
+		Tag(body, task)
+		// v0.27.3: the whole history, always. The gateway's relevance pass (pruneContext) is opt-in on
+		// gateway 0.9.69, so this changes nothing today; it keeps a later default from dropping turns.
+		body["blaze_context"] = "full"
+	}
 	if onText != nil {
 		body["stream"] = true
 	}
@@ -348,12 +370,22 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	b, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", g.Base+"/chat/completions", bytes.NewReader(b))
+	url := g.Base + "/chat/completions"
+	if v.t != nil {
+		url = g.Base + "/direct"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(b))
 	if err != nil {
 		return nil, &llm.HTTPError{Code: 0, Body: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	if v.t != nil {
+		// The relay never needs the session token: the ticket is bound to the account and this computer.
+		req.Header.Set("X-Argus-Ticket", v.t.token)
+		req.Header.Set("X-Argus-Device", g.Device)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("User-Agent", brand.NAME+"-Desktop")
 	if onText != nil {
 		req.Header.Set("Accept", "text/event-stream")
@@ -374,6 +406,18 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	hc := g.HC
 	if hc == nil {
 		hc = http.DefaultClient
+	}
+	var got atomic.Bool
+	if v.t != nil {
+		// The first-token deadline (text, reasoning or a tool call): past it the request is cancelled and the
+		// turn goes the normal route.
+		ft := time.AfterFunc(v.wait, func() {
+			if !got.Load() {
+				late.Store(true)
+				cancel()
+			}
+		})
+		defer ft.Stop()
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -415,7 +459,11 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 		g.noteQuota(quota, 0) // a 429 still says what's left
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8000))
 		ra, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
-		return nil, &llm.HTTPError{Code: resp.StatusCode, Body: gatewayErr(raw), RetryAfter: ra}
+		msg := gatewayErr(raw)
+		if v.t != nil {
+			msg += directReason(raw)
+		}
+		return nil, &llm.HTTPError{Code: resp.StatusCode, Body: msg, RetryAfter: ra}
 	}
 	stall := g.Stall
 	if stall <= 0 {
@@ -444,6 +492,7 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 		}
 	}()
 	tick := func() {
+		got.Store(true)
 		select {
 		case alive <- struct{}{}:
 		default:
