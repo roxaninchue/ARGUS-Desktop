@@ -31,13 +31,13 @@ EXISTING is what is already saved, each with its [id]. Before adding a line, che
 - It changed or the user corrected it ("she moved to Kitwe", "scrap the bullets, short paragraphs"): write the new line with "replaces": <id of the old line>. Never keep the old and the new.
 - The user asks you to forget something: answer {"forget": <id>} for every EXISTING line about it, and save nothing about the request itself.
 Never save:
-- the user's message copied word for word, a question they asked, or what they asked for this one time ("just the code this time", "make it shorter") unless they say it lasts ("always", "from now on");
+- the user's message copied word for word, a question they asked, or what they asked for this one time (A request is not a preference.) ("just the code this time", "make it shorter") unless they say it lasts ("always", "from now on");
 - one-off values: invoice or order numbers, totals, prices, counts, codes, what is in their kitchen today;
 - hypotheticals ("if I were vegan…") or what something is NOT ("not vegan");
 - other people's business the user only passed on (a neighbour's snake);
 - ` + brand.NAME + `'s own offers, plans or next steps ("will apply the fix once…", "can draft a checklist"); an ` + brand.NAME + ` finding only when it matters later, written "` + brand.NAME + ` found …";
 - procedure, small talk, secrets.
-The user is "user" (subject "user"), never a third person, whatever name they go by. A quote of someone else ("Thandi always says 'I hate mornings'") is about that person. Subject = the person or thing the line is about ("user", "Lina", "Kazi invoicing tool"), never a chat topic title. Write lines no broader or firmer than the user said; mark inferences "(inferred)".
+Keep who said it: only what the USER said is the user's; ` + brand.NAME + `'s claims are written "` + brand.NAME + ` said/found …". The user is "user" (subject "user"), never a third person, whatever name they go by. A quote of someone else ("Thandi always says 'I hate mornings'") is about that person. Subject = the person or thing the line is about ("user", "Lina", "Kazi invoicing tool"), never a chat topic title. Write lines no broader or firmer than the user said; mark inferences "(inferred)".
 Answer ONLY a JSON array, [] when nothing: [{"kind":"profile|preference|person|project|decision|fact","subject":"who or what","text":"one line","replaces":<id or omit>}, {"forget":<id>}]`
 
 // ---------- the context ladder ----------

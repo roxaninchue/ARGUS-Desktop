@@ -351,7 +351,7 @@ func (s *State) Decide(text string, judge Judge) Decision {
 	// matched the Python-code topic on "python", and "Thandi's birthday… she loves pottery" the
 	// nephew's-birthday topic on "birthday". When most of the message's words are new to every
 	// topic and no topic matches it well, the judge decides.
-	if judge != nil && active != nil && max(cur, os) < 0.5 && s.novel(terms) {
+	if judge != nil && active != nil && max(cur, os) < 0.5 && s.novel(terms) && shared(terms, active, other) <= 1 {
 		if d, ok := s.judged(text, active, judge); ok {
 			return d
 		}
@@ -398,6 +398,24 @@ func (s *State) judged(text string, active *Topic, judge Judge) (Decision, bool)
 		k = Same
 	}
 	return Decision{Topic: t.ID, Kind: k, Why: "judge"}, true
+}
+
+// shared is how many of terms the topic sharing the most of them has used (one = a single word).
+func shared(terms []string, ts ...*Topic) int {
+	best := 0
+	for _, t := range ts {
+		if t == nil {
+			continue
+		}
+		n := 0
+		for _, w := range terms {
+			if t.Terms[w] > 0 {
+				n++
+			}
+		}
+		best = max(best, n)
+	}
+	return best
 }
 
 // novel: the message has 3+ content words and most of them no topic has used.
