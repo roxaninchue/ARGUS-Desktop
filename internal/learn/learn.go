@@ -21,16 +21,14 @@ func Rules(auto bool) string {
 	if !auto {
 		return `
 MEMORY & SKILLS
-- Learning automatically is OFF in Settings. Save a memory (remember) or a skill (write_skill) only when the user asks you to. forget still works when asked.
+- Learning automatically is OFF in Settings. Save a memory (memory_save) or a skill (write_skill) only when the user asks you to. forget still works when asked.
 `
 	}
 	return `
 MEMORY & SKILLS (learn as you go; nobody has to ask)
-- Save silently with remember the moment a durable fact appears: preferences, how they like answers, their tools, projects, paths, accounts, people and recurring routines. One short sentence each, with its context ("Uses pnpm in the HomeGlow repo", not "Uses pnpm"). Keep their certainty: "usually" stays usually; mark guesses as inferred.
-- Don't save one-off task details, things only true today, secrets (keys, passwords, card or ID numbers) or what is already in your prompt.
-- When a fact changes, replace the old memory: remember(fact, replaces="#id") instead of adding a second one. When the user asks you to forget something, forget every matching memory and confirm.
+- Memories are saved automatically after each turn (see ONE MIND); don't save them yourself unless the user asks.
 - Create a skill with write_skill when a multi-step workflow repeats or the user teaches you a method ("here's how I deploy"). Name it kebab-case; description = when to use it; body = short numbered steps, commands, checks and pitfalls. Before a matching task, load_skill it. When you find a better way, rewrite the skill (load_skill, then write_skill with the same name).
-- Memory saves need no announcement. When you create or change a skill, tell the user in one short line at the end (e.g. "Saved this as the deploy-homeglow skill.").
+- When you create or change a skill, tell the user in one short line at the end (e.g. "Saved this as the deploy-homeglow skill.").
 `
 }
 

@@ -133,7 +133,7 @@ func turnSlice(h []llm.Message) learn.Turn {
 			n := tc.Function.Name
 			t.Tools = append(t.Tools, n)
 			switch n {
-			case "remember", "forget":
+			case "remember", "forget", "memory_save", "memory_update":
 				t.SavedMemory = true
 			case "write_skill":
 				t.SavedSkill = true
@@ -171,7 +171,7 @@ func (a *App) maybeReflect(conv string, hist []llm.Message) {
 		b, _ := json.Marshal(earlier)
 		_ = d.SetMeta("learn_workflows", string(b))
 	}
-	if !dec.Reflect || d == nil {
+	if !dec.Reflect || !dec.Skill || d == nil { // 0.27.2: memories are the after-turn pass's
 		return
 	}
 	if c := a.cfg.DailyCap; c > 0 && llm.TodayCost() >= c {
@@ -226,7 +226,9 @@ func (a *App) reflect(conv string, t learn.Turn, dec learn.Decision) {
 	if p := a.project(); p != nil {
 		project = p.ID
 	}
-	for _, m := range r.Memories {
+	// 0.27.2: memories come from the after-turn pass only (mind_app.go); this check keeps
+	// writing skills. It used to save each fact a second time into argus.db.
+	for _, m := range r.Memories[:0] {
 		if id, ok := parseRef(m.Replaces); ok {
 			if d.Edit(id, m.Text) == nil {
 				tools.Learned(tools.LearnEvent{Kind: "memory", Action: "replaced", Text: m.Text, Ref: fmt.Sprintf("#%d", id), Auto: true})
