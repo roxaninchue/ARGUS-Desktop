@@ -1,0 +1,616 @@
+//go:build darwin
+
+package main
+
+// Native macOS built-in browser powered by Apple's WKWebView, which Wails already links.
+// Embeds real native WKWebView tabs inside Argus Desktop's NSWindow — zero Chrome process.
+
+/*
+#cgo LDFLAGS: -framework Foundation -framework Cocoa -framework WebKit
+#include <stdlib.h>
+#include "browser_native_darwin.h"
+*/
+import "C"
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+)
+
+type macTab struct {
+	id      int
+	idStr   string
+	wv      unsafe.Pointer
+	url     string
+	title   string
+	favicon string
+	loading bool
+}
+
+type macEvalRes struct {
+	raw string
+	err error
+}
+
+type macSnapRes struct {
+	png []byte
+	err error
+}
+
+type darwinWKBrowser struct {
+	mu       sync.Mutex
+	inited   bool
+	tabs     []*macTab
+	current  int
+	nextTab  int
+	onChange func()
+
+	taskMu   sync.Mutex
+	nextTask uintptr
+	tasks    map[uintptr]func()
+
+	reqMu   sync.Mutex
+	nextReq uintptr
+	evalCh  map[uintptr]chan macEvalRes
+	snapCh  map[uintptr]chan macSnapRes
+}
+
+var darwinWK = &darwinWKBrowser{
+	tasks:  map[uintptr]func(){},
+	evalCh: map[uintptr]chan macEvalRes{},
+	snapCh: map[uintptr]chan macSnapRes{},
+}
+
+func init() {
+	platformNativeBrowser = darwinWK
+}
+
+func (b *darwinWKBrowser) Name() string { return "WebKit" }
+
+func (b *darwinWKBrowser) Available() bool {
+	return C.argus_mac_available() != 0
+}
+
+func (b *darwinWKBrowser) onMain(ctx context.Context, fn func()) error {
+	if C.argus_mac_available() == 0 {
+		return errors.New("AppKit main loop not running")
+	}
+	done := make(chan struct{})
+	b.taskMu.Lock()
+	b.nextTask++
+	id := b.nextTask
+	b.tasks[id] = func() {
+		defer close(done)
+		fn()
+	}
+	b.taskMu.Unlock()
+
+	C.argus_mac_post(C.uintptr_t(id))
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+//export argusMacRunTask
+func argusMacRunTask(id C.uintptr_t) {
+	darwinWK.taskMu.Lock()
+	fn := darwinWK.tasks[uintptr(id)]
+	delete(darwinWK.tasks, uintptr(id))
+	darwinWK.taskMu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+//export argusMacRegisterPopupTab
+func argusMacRegisterPopupTab(wv unsafe.Pointer) C.int {
+	b := darwinWK
+	b.mu.Lock()
+	b.nextTab++
+	id := b.nextTab
+	t := &macTab{id: id, idStr: strconv.Itoa(id), wv: wv, url: "about:blank"}
+	b.tabs = append(b.tabs, t)
+	b.current = id
+	cb := b.onChange
+	b.mu.Unlock()
+	if cb != nil {
+		go cb()
+	}
+	return C.int(id)
+}
+
+//export argusMacTabChanged
+func argusMacTabChanged(tabID C.int, uri, title *C.char, loading, finished C.int) {
+	b := darwinWK
+	u := C.GoString(uri)
+	tl := C.GoString(title)
+	ld := loading != 0
+	b.mu.Lock()
+	var target *macTab
+	for _, t := range b.tabs {
+		if t.id == int(tabID) {
+			t.url, t.title, t.loading = u, tl, ld
+			if u == "" || u == "about:blank" {
+				t.favicon = ""
+			}
+			target = t
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if finished != 0 && target != nil && strings.HasPrefix(u, "http") {
+		go b.fetchFavicon(int(tabID))
+	}
+	if cb != nil {
+		go cb()
+	}
+}
+
+//export argusMacEvalDone
+func argusMacEvalDone(reqID C.uintptr_t, result, errMsg *C.char) {
+	darwinWK.reqMu.Lock()
+	ch := darwinWK.evalCh[uintptr(reqID)]
+	delete(darwinWK.evalCh, uintptr(reqID))
+	darwinWK.reqMu.Unlock()
+	if ch == nil {
+		return
+	}
+	if errMsg != nil {
+		ch <- macEvalRes{err: errors.New(C.GoString(errMsg))}
+		return
+	}
+	ch <- macEvalRes{raw: C.GoString(result)}
+}
+
+//export argusMacSnapDone
+func argusMacSnapDone(reqID C.uintptr_t, data *C.uchar, length C.int, errMsg *C.char) {
+	darwinWK.reqMu.Lock()
+	ch := darwinWK.snapCh[uintptr(reqID)]
+	delete(darwinWK.snapCh, uintptr(reqID))
+	darwinWK.reqMu.Unlock()
+	if ch == nil {
+		return
+	}
+	if errMsg != nil {
+		ch <- macSnapRes{err: errors.New(C.GoString(errMsg))}
+		return
+	}
+	if data == nil || length <= 0 {
+		ch <- macSnapRes{err: errors.New("empty snapshot")}
+		return
+	}
+	ch <- macSnapRes{png: C.GoBytes(unsafe.Pointer(data), length)}
+}
+
+func (b *darwinWKBrowser) fetchFavicon(tabID int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	raw, err := b.evalOnTab(ctx, tabID, `(() => { const l = document.querySelector('link[rel*="icon"]'); return (l && l.href) || (location.protocol.startsWith('http') ? location.origin + '/favicon.ico' : ''); })()`)
+	if err != nil {
+		return
+	}
+	var icon string
+	if json.Unmarshal([]byte(raw), &icon) != nil {
+		return
+	}
+	icon = tabFavicon(icon)
+	b.mu.Lock()
+	changed := false
+	for _, t := range b.tabs {
+		if t.id == tabID && t.favicon != icon {
+			t.favicon = icon
+			changed = true
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if changed && cb != nil {
+		cb()
+	}
+}
+
+func (b *darwinWKBrowser) Ensure(onChange func()) error {
+	b.mu.Lock()
+	if onChange != nil {
+		b.onChange = onChange
+	}
+	already := b.inited && len(b.tabs) > 0
+	b.mu.Unlock()
+	if already {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var initErr error
+	err := b.onMain(ctx, func() {
+		if C.argus_mac_init_host() == 0 {
+			initErr = errors.New("could not attach native WKWebView to window")
+			return
+		}
+		b.mu.Lock()
+		b.inited = true
+		needTab := len(b.tabs) == 0
+		var tabID int
+		if needTab {
+			b.nextTab++
+			tabID = b.nextTab
+		}
+		b.mu.Unlock()
+
+		if needTab {
+			cBlank := C.CString("about:blank")
+			wv := C.argus_mac_new_tab(C.int(tabID), cBlank)
+			C.free(unsafe.Pointer(cBlank))
+			if wv == nil {
+				initErr = errors.New("could not create WKWebView tab")
+				return
+			}
+			b.mu.Lock()
+			b.tabs = append(b.tabs, &macTab{id: tabID, idStr: strconv.Itoa(tabID), wv: wv, url: "about:blank"})
+			b.current = tabID
+			b.mu.Unlock()
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return initErr
+}
+
+func (b *darwinWKBrowser) SetBounds(x, y, w, h int, visible bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	vis := C.int(0)
+	if visible {
+		vis = 1
+	}
+	return b.onMain(ctx, func() {
+		C.argus_mac_set_bounds(C.int(x), C.int(y), C.int(w), C.int(h), vis)
+	})
+}
+
+func (b *darwinWKBrowser) SetInteractive(on bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	v := C.int(0)
+	if on {
+		v = 1
+	}
+	_ = b.onMain(ctx, func() {
+		C.argus_mac_set_interactive(v)
+	})
+}
+
+func (b *darwinWKBrowser) Tabs() ([]BrowserTab, string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]BrowserTab, 0, len(b.tabs))
+	curStr := ""
+	loading := false
+	for _, t := range b.tabs {
+		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon})
+		if t.id == b.current {
+			curStr = t.idStr
+			loading = t.loading
+		}
+	}
+	return out, curStr, loading
+}
+
+func (b *darwinWKBrowser) activeTabLocked() *macTab {
+	for _, t := range b.tabs {
+		if t.id == b.current {
+			return t
+		}
+	}
+	if len(b.tabs) > 0 {
+		b.current = b.tabs[0].id
+		return b.tabs[0]
+	}
+	return nil
+}
+
+func (b *darwinWKBrowser) NewTab(rawURL string) (string, error) {
+	if err := b.Ensure(nil); err != nil {
+		return "", err
+	}
+	u := strings.TrimSpace(rawURL)
+	if u == "" {
+		u = "about:blank"
+	}
+	b.mu.Lock()
+	b.nextTab++
+	id := b.nextTab
+	b.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var wv unsafe.Pointer
+	if err := b.onMain(ctx, func() {
+		cu := C.CString(u)
+		defer C.free(unsafe.Pointer(cu))
+		wv = C.argus_mac_new_tab(C.int(id), cu)
+	}); err != nil {
+		return "", err
+	}
+	if wv == nil {
+		return "", errors.New("could not open new tab")
+	}
+	idStr := strconv.Itoa(id)
+	b.mu.Lock()
+	b.tabs = append(b.tabs, &macTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank"})
+	b.current = id
+	cb := b.onChange
+	b.mu.Unlock()
+	if cb != nil {
+		go cb()
+	}
+	return idStr, nil
+}
+
+func (b *darwinWKBrowser) SwitchTab(idStr string) error {
+	b.mu.Lock()
+	var target *macTab
+	for _, t := range b.tabs {
+		if t.idStr == idStr {
+			target = t
+			b.current = t.id
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if target == nil {
+		return errors.New("tab not found")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := b.onMain(ctx, func() {
+		C.argus_mac_switch_tab(target.wv)
+	})
+	if cb != nil {
+		go cb()
+	}
+	return err
+}
+
+func (b *darwinWKBrowser) CloseTab(idStr string) error {
+	b.mu.Lock()
+	idx := -1
+	for i, t := range b.tabs {
+		if t.idStr == idStr {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		b.mu.Unlock()
+		return nil
+	}
+	victim := b.tabs[idx]
+	b.tabs = append(b.tabs[:idx], b.tabs[idx+1:]...)
+	var next *macTab
+	if len(b.tabs) > 0 {
+		if b.current == victim.id {
+			pick := idx
+			if pick >= len(b.tabs) {
+				pick = len(b.tabs) - 1
+			}
+			next = b.tabs[pick]
+			b.current = next.id
+		} else {
+			next = b.activeTabLocked()
+		}
+	}
+	b.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = b.onMain(ctx, func() {
+		C.argus_mac_destroy_tab(victim.wv)
+		if next != nil {
+			C.argus_mac_switch_tab(next.wv)
+		}
+	})
+	if next == nil {
+		_, _ = b.NewTab("about:blank")
+	} else {
+		b.mu.Lock()
+		cb := b.onChange
+		b.mu.Unlock()
+		if cb != nil {
+			go cb()
+		}
+	}
+	return nil
+}
+
+func (b *darwinWKBrowser) Navigate(rawURL string) error {
+	if err := b.Ensure(nil); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	if t != nil {
+		t.url = rawURL
+		t.loading = rawURL != "about:blank"
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if t == nil {
+		return errors.New("no active tab")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := b.onMain(ctx, func() {
+		cu := C.CString(rawURL)
+		defer C.free(unsafe.Pointer(cu))
+		C.argus_mac_navigate(t.wv, cu)
+	})
+	if cb != nil {
+		go cb()
+	}
+	return err
+}
+
+func (b *darwinWKBrowser) Nav(action string) error {
+	op := 0
+	switch action {
+	case "back":
+		op = 1
+	case "forward":
+		op = 2
+	case "reload":
+		op = 3
+	case "stop":
+		op = 4
+	default:
+		return fmt.Errorf("unknown nav action %q", action)
+	}
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	b.mu.Unlock()
+	if t == nil {
+		return errors.New("no active tab")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return b.onMain(ctx, func() {
+		C.argus_mac_nav(t.wv, C.int(op))
+	})
+}
+
+func (b *darwinWKBrowser) evalOnTab(ctx context.Context, tabID int, expr string) (string, error) {
+	b.mu.Lock()
+	var wv unsafe.Pointer
+	if tabID == 0 {
+		if t := b.activeTabLocked(); t != nil {
+			wv = t.wv
+		}
+	} else {
+		for _, t := range b.tabs {
+			if t.id == tabID {
+				wv = t.wv
+				break
+			}
+		}
+	}
+	b.mu.Unlock()
+	if wv == nil {
+		return "", errors.New("no active tab")
+	}
+	wrapped := `(() => { try { const __v = (` + expr + `); return JSON.stringify({ok:true, v: __v === undefined ? null : __v}); } catch (e) { return JSON.stringify({ok:false, e: String(e && e.message || e)}); } })()`
+
+	ch := make(chan macEvalRes, 1)
+	b.reqMu.Lock()
+	b.nextReq++
+	reqID := b.nextReq
+	b.evalCh[reqID] = ch
+	b.reqMu.Unlock()
+
+	if err := b.onMain(ctx, func() {
+		cs := C.CString(wrapped)
+		defer C.free(unsafe.Pointer(cs))
+		C.argus_mac_eval(wv, cs, C.uintptr_t(reqID))
+	}); err != nil {
+		b.reqMu.Lock()
+		delete(b.evalCh, reqID)
+		b.reqMu.Unlock()
+		return "", err
+	}
+
+	select {
+	case res := <-ch:
+		if res.err != nil {
+			return "", res.err
+		}
+		var env struct {
+			OK bool            `json:"ok"`
+			V  json.RawMessage `json:"v"`
+			E  string          `json:"e"`
+		}
+		if err := json.Unmarshal([]byte(res.raw), &env); err != nil {
+			return res.raw, nil
+		}
+		if !env.OK {
+			return "", errors.New(firstNonEmpty(env.E, "script error"))
+		}
+		return string(env.V), nil
+	case <-ctx.Done():
+		b.reqMu.Lock()
+		delete(b.evalCh, reqID)
+		b.reqMu.Unlock()
+		return "", ctx.Err()
+	}
+}
+
+func (b *darwinWKBrowser) EvalJS(ctx context.Context, expr string) (string, error) {
+	return b.evalOnTab(ctx, 0, expr)
+}
+
+func (b *darwinWKBrowser) Screenshot(ctx context.Context) ([]byte, error) {
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	b.mu.Unlock()
+	if t == nil {
+		return nil, errors.New("no active tab")
+	}
+	ch := make(chan macSnapRes, 1)
+	b.reqMu.Lock()
+	b.nextReq++
+	reqID := b.nextReq
+	b.snapCh[reqID] = ch
+	b.reqMu.Unlock()
+
+	if err := b.onMain(ctx, func() {
+		C.argus_mac_snapshot(t.wv, C.uintptr_t(reqID))
+	}); err != nil {
+		b.reqMu.Lock()
+		delete(b.snapCh, reqID)
+		b.reqMu.Unlock()
+		return nil, err
+	}
+
+	select {
+	case res := <-ch:
+		if res.err != nil {
+			return nil, res.err
+		}
+		return res.png, nil
+	case <-ctx.Done():
+		b.reqMu.Lock()
+		delete(b.snapCh, reqID)
+		b.reqMu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+func (b *darwinWKBrowser) Stop() {
+	b.mu.Lock()
+	inited := b.inited
+	b.tabs = nil
+	b.current = 0
+	b.inited = false
+	b.mu.Unlock()
+	if !inited || C.argus_mac_available() == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	_ = b.onMain(ctx, func() {
+		C.argus_mac_stop()
+	})
+}

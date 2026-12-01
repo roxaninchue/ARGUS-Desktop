@@ -12,15 +12,17 @@ const ArgusBrowser = (() => {
   let hostEl = null;     // the mounted view
   // #view is reused by every view, so "on screen" is whether our own shell is still in it.
   const isLive = () => !!(hostEl && hostEl.firstElementChild && hostEl.firstElementChild.classList.contains("ab-shell") && hostEl.isConnected);
-  let st = { tabs: [], url: "", title: "", driving: false, taken: false };
+  let st = { tabs: [], url: "", title: "", driving: false, taken: false, native: false };
   let frame = { w: 0, h: 0 };
   let viewing = false;
-  let resizeObs = null, resizeTimer = 0, lastSize = "";
+  let resizeObs = null, bodyObs = null, resizeTimer = 0, lastSize = "";
+  let boundsRaf = 0, lastBoundsKey = "", winResize = null;
   let pending = [], sending = false, moveRaf = 0, lastMove = null, wheelRaf = 0, wheelAcc = null;
   let frameBusy = false, queuedFrame = null, lastFrameSeq = 0;
   let editingUrl = false;
   let lastAct = 0;
   let winUp = null;
+  const OVERLAY_SEL = ".pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on";
 
   const isBlank = u => !u || u === "about:blank" || /^chrome:\/\/newtab/.test(u);
   const hostOf = u => { try { const p = new URL(u); return p.host.replace(/^www\./, ""); } catch (e) { return ""; } };
@@ -44,14 +46,75 @@ const ArgusBrowser = (() => {
     ["wikipedia.org", "Wikipedia", `<span class="ab-wk">W</span>`],
   ];
 
+  // ---------- Native OS WebView bounds ----------
+  function stageObscured(r) {
+    const els = document.querySelectorAll(OVERLAY_SEL);
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (!el.isConnected || el.hidden) continue;
+      const o = el.getBoundingClientRect();
+      if (o.width < 2 || o.height < 2) continue;
+      if (o.right > r.left + 1 && o.left < r.right - 1 && o.bottom > r.top + 1 && o.top < r.bottom - 1) return true;
+    }
+    return false;
+  }
+
+  function teardownObservers() {
+    if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+    if (bodyObs) { bodyObs.disconnect(); bodyObs = null; }
+    if (winResize) { window.removeEventListener("resize", winResize); winResize = null; }
+    if (boundsRaf) { cancelAnimationFrame(boundsRaf); boundsRaf = 0; }
+    clearTimeout(resizeTimer);
+  }
+
+  function hideNative() {
+    if (!st.native || typeof api().BrowserSetBounds !== "function") return;
+    if (lastBoundsKey !== "0") {
+      lastBoundsKey = "0";
+      api().BrowserSetBounds(0, 0, 0, 0, false);
+    }
+  }
+
+  function syncBounds(force) {
+    if (!st.native || typeof api().BrowserSetBounds !== "function") return;
+    if (!isLive()) {
+      teardownObservers();
+      lastBoundsKey = "0";
+      if (viewing) { viewing = false; if (api().BrowserClose) api().BrowserClose(); }
+      else api().BrowserSetBounds(0, 0, 0, 0, false);
+      return;
+    }
+    if (document.hidden) { hideNative(); return; }
+    const stage = q(".ab-stage", hostEl);
+    if (!stage) { hideNative(); return; }
+    const r = stage.getBoundingClientRect();
+    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r);
+    const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
+    const key = show ? `${x},${y},${w},${h},1` : "0";
+    if (force || key !== lastBoundsKey) {
+      lastBoundsKey = key;
+      api().BrowserSetBounds(x, y, w, h, show);
+    }
+  }
+
+  function scheduleBounds(force) {
+    if (!st.native) return;
+    if (force) {
+      if (boundsRaf) { cancelAnimationFrame(boundsRaf); boundsRaf = 0; }
+      syncBounds(true);
+      return;
+    }
+    if (!boundsRaf) boundsRaf = requestAnimationFrame(() => { boundsRaf = 0; syncBounds(false); });
+  }
+
   // ---------- Mount ----------
   function mount(el) {
-    if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
-    clearTimeout(resizeTimer);
+    teardownObservers();
     if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
     lastMove = null; wheelAcc = null; pending = [];
     frame = { w: 0, h: 0 }; frameBusy = false; queuedFrame = null; lastFrameSeq = 0;
+    lastBoundsKey = "";
     hostEl = el;
     el.innerHTML = `
       <div class="ab-shell">
@@ -78,6 +141,7 @@ const ArgusBrowser = (() => {
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
             <div class="ab-over"></div>
           </div>
+          <div class="ab-status" hidden></div>
         </div>
        </div>
       </div>`;
@@ -98,6 +162,11 @@ const ArgusBrowser = (() => {
     lastSize = w + "x" + h + "@" + scale;
     take(v);
     if (isBlank(v.url)) paintOverlay("blank"); else paintOverlay(""); // the start page focuses its own search box
+    if (st.native) {
+      const cv = q(".ab-img", hostEl);
+      if (cv) cv.hidden = true;
+      scheduleBounds(true);
+    }
   }
 
   const dpr = () => Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -127,7 +196,8 @@ const ArgusBrowser = (() => {
       editingUrl = false; addr.blur();
       paintOverlay("");
       take(await api().BrowserNavigate(v));
-      sink.focus();
+      scheduleBounds(true);
+      if (!st.native) sink.focus();
     };
     addr.onfocus = () => { editingUrl = true; setTimeout(() => addr.select(), 0); };
     addr.onblur = () => { editingUrl = false; setTimeout(paintChrome, 0); };
@@ -236,6 +306,8 @@ const ArgusBrowser = (() => {
 
     // The page is laid out at the stage's size.
     resizeObs = new ResizeObserver(() => {
+      if (!isLive()) { teardownObservers(); if (viewing) { viewing = false; if (api().BrowserClose) api().BrowserClose(); } return; }
+      if (st.native) { scheduleBounds(false); return; }
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!isLive()) return;
@@ -244,11 +316,25 @@ const ArgusBrowser = (() => {
       }, 90);
     });
     resizeObs.observe(stage);
+    if (document.body) resizeObs.observe(document.body);
+    winResize = () => scheduleBounds(false);
+    window.addEventListener("resize", winResize);
+    if (document.body) {
+      bodyObs = new MutationObserver(() => {
+        if (!isLive()) {
+          teardownObservers();
+          if (viewing) { viewing = false; lastBoundsKey = "0"; if (api().BrowserClose) api().BrowserClose(); }
+          return;
+        }
+        if (st.native) scheduleBounds(false);
+      });
+      bodyObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "style"] });
+    }
   }
 
   const mods = ev => (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.metaKey ? 4 : 0) | (ev.shiftKey ? 8 : 0);
-  // While Argus works, the page is Argus's unless the user took over.
-  const canUse = () => !(st.driving && !st.taken);
+  // While Argus works, the page is Argus's unless the user took over. In native mode, OS input goes straight to the webview.
+  const canUse = () => !st.native && !(st.driving && !st.taken);
 
   function push(e) {
     const last = pending.length ? pending[pending.length - 1] : null;
@@ -312,7 +398,7 @@ const ArgusBrowser = (() => {
     q(".ab-ext", hostEl).disabled = isBlank(st.url);
     hostEl.querySelector(".ab-shell").classList.toggle("loading", !!st.loading);
   }
-  function afterNav() { if (isBlank(st.url)) paintOverlay("blank"); else paintOverlay(""); }
+  function afterNav() { if (isBlank(st.url)) paintOverlay("blank"); else paintOverlay(""); scheduleBounds(true); }
 
   function paintWho() {
     if (!isLive()) return;
@@ -325,12 +411,34 @@ const ArgusBrowser = (() => {
   }
 
   // The bar at the bottom of the page while Argus works or the user has taken over.
+  // In native OS webview mode, place it in .ab-status right below .ab-stage so the native webview
+  // never covers the Take over / Hand back button.
   function paintPill() {
     if (!isLive()) return;
     const stage = q(".ab-stage", hostEl);
+    const bar = q(".ab-status", hostEl);
     let pill = q(".ab-pill", stage);
     const want = st.driving || st.taken;
     stage.classList.toggle("locked", !!(st.driving && !st.taken));
+    if (st.native && bar) {
+      if (pill) pill.remove();
+      if (!want) {
+        if (!bar.hidden) { bar.hidden = true; bar.innerHTML = ""; scheduleBounds(false); }
+        return;
+      }
+      if (st.taken) {
+        bar.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have the browser. Argus waits for you.</span>
+          <button type="button" class="btn accent sm ab-hand">Hand back to Argus</button>`;
+        q(".ab-hand", bar).onclick = async () => take(await api().BrowserTakeOver(false));
+      } else {
+        bar.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is using the browser")}…</span>
+          <button type="button" class="btn line sm ab-take">${ic("hand", "i sm")}Take over</button>`;
+        q(".ab-take", bar).onclick = async () => take(await api().BrowserTakeOver(true));
+      }
+      if (bar.hidden) { bar.hidden = false; scheduleBounds(false); }
+      return;
+    }
+    if (bar && !bar.hidden) { bar.hidden = true; bar.innerHTML = ""; }
     if (!want) { if (pill) { pill.classList.add("out"); setTimeout(() => pill.remove(), 220); } return; }
     if (!pill || pill.classList.contains("out")) { if (pill) pill.remove(); pill = document.createElement("div"); pill.className = "ab-pill"; stage.append(pill); }
     if (st.taken) {
@@ -348,7 +456,7 @@ const ArgusBrowser = (() => {
     if (!isLive()) return;
     const over = q(".ab-over", hostEl), img = q(".ab-img", hostEl);
     over.className = "ab-over" + (kind ? " on " + kind : "");
-    if (!kind) { over.innerHTML = ""; return; }
+    if (!kind) { over.innerHTML = ""; scheduleBounds(false); return; }
     if (kind === "starting") over.innerHTML = `<div class="ab-card"><span class="ab-spin"></span><p class="sub">Starting the browser…</p></div>`;
     else if (kind === "blank") {
       over.innerHTML = `<div class="ab-card ab-home">
@@ -357,7 +465,7 @@ const ArgusBrowser = (() => {
         <div class="ab-quick">${QUICK.map(([u, n, art]) => `<button type="button" class="ab-qk" data-u="${u}" title="${u}"><span class="ab-qi">${art}</span><span class="ab-qn">${n}</span></button>`).join("")}</div>
         <p class="ab-note">${ic("sparkles", "i xs")}<span>Ask ${BrandName.NAME} in chat to use a site and you can watch it here. Sign-ins stay in this browser's own profile.</span></p>
       </div>`;
-      const go = async v => { if (!v) return; paintOverlay(""); take(await api().BrowserNavigate(v)); const s = q(".ab-sink", hostEl); if (s) s.focus(); };
+      const go = async v => { if (!v) return; paintOverlay(""); take(await api().BrowserNavigate(v)); scheduleBounds(true); if (!st.native) { const s = q(".ab-sink", hostEl); if (s) s.focus(); } };
       const inp = q(".ab-hq input", over);
       q(".ab-hq", over).onsubmit = ev => { ev.preventDefault(); go(inp.value.trim()); };
       qq(".ab-qk", over).forEach(b => b.onclick = () => go(b.dataset.u));
@@ -375,6 +483,7 @@ const ArgusBrowser = (() => {
         <button type="button" class="btn accent sm ab-retry">${ic("refresh-cw", "i sm")}Try again</button></div>`;
       q(".ab-retry", over).onclick = () => { paintOverlay("starting"); start(); };
     }
+    scheduleBounds(false);
   }
 
   // ---------- Events from Go ----------
@@ -428,7 +537,7 @@ const ArgusBrowser = (() => {
   }
   if (typeof on === "function") {
     on("browser_frame", d => {
-      if (!d || (!d.img_b64 && !d.seq) || !alive()) return;
+      if (st.native || !d || (!d.img_b64 && !d.seq) || !alive()) return;
       if (d.target && st.current && d.target !== st.current) return;
       if (d.seq && d.seq <= lastFrameSeq) return;
       if (frameBusy) { queuedFrame = d; return; }
@@ -443,11 +552,12 @@ const ArgusBrowser = (() => {
       take(v);
       if (wasBlank && !isBlank(v.url)) paintOverlay("");
       else if (!wasBlank && isBlank(v.url) && !q(".ab-over.on", hostEl)) paintOverlay("blank");
+      if (st.native) scheduleBounds(false);
     });
   }
   document.addEventListener("visibilitychange", () => {
     if (!isLive()) return;
-    if (document.hidden) { viewing = false; queuedFrame = null; if (api().BrowserClose) api().BrowserClose(); }
+    if (document.hidden) { viewing = false; queuedFrame = null; lastBoundsKey = "0"; if (api().BrowserClose) api().BrowserClose(); }
     else start();
   });
 
@@ -486,7 +596,7 @@ const ArgusBrowser = (() => {
     for (let i = 0; i < 100 && !(isLive() && st.ok); i++) await new Promise(r => setTimeout(r, 50)); // the browser starting
     if (!isLive()) return;
     const v = isBlank(st.url) ? await api().BrowserNavigate(url) : await api().BrowserNewTab(url);
-    take(v); paintOverlay("");
+    take(v); paintOverlay(""); scheduleBounds(true);
   }
 
   window.VIEWS = window.VIEWS || {};

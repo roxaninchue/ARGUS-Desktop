@@ -90,9 +90,10 @@ var hostBrowser = &hostBrowserT{castW: 1280, castH: 800, castDPR: 1}
 // BrowserView is what the Browser view draws besides the picture.
 type BrowserView struct {
 	OK      bool         `json:"ok"`
+	Native  bool         `json:"native,omitempty"` // true when rendered directly by the OS native webview
 	Error   string       `json:"error,omitempty"`
 	Missing bool         `json:"missing,omitempty"` // no Chrome-family browser on this computer
-	Name    string       `json:"name,omitempty"`    // which browser runs it (Chrome, Edge…)
+	Name    string       `json:"name,omitempty"`    // which browser runs it (WebKit, WebView2, Chrome…)
 	URL     string       `json:"url"`
 	Title   string       `json:"title"`
 	Loading bool         `json:"loading"`
@@ -308,6 +309,9 @@ func (b *hostBrowserT) stopLocked() {
 
 // Stop closes the browser (the app is quitting).
 func (b *hostBrowserT) Stop() {
+	if platformNativeBrowser != nil {
+		platformNativeBrowser.Stop()
+	}
 	webForget(hostWebID)
 	b.mu.Lock()
 	b.stopLocked()
@@ -380,11 +384,14 @@ func (b *hostBrowserT) syncCast(ctx context.Context) error {
 	if b.cast != nil && !b.cast.closed.Load() && b.castTarget == t.ID {
 		viewing := b.viewing
 		c := b.cast
+		needFrame := b.frameSeq == 0
 		b.mu.Unlock()
 		if viewing {
 			b.prepTarget(ctx, c)
 			_, _ = c.Call(ctx, "Page.startScreencast", b.castParams())
-			b.scheduleSettle(t.ID, 160*time.Millisecond)
+			if needFrame {
+				b.scheduleSettle(t.ID, 160*time.Millisecond)
+			}
 		}
 		return nil
 	}
@@ -525,7 +532,7 @@ func (b *hostBrowserT) emitFrame(target, mime, rawB64 string, data []byte, w, h 
 // snapping text and UI chrome from lossy JPEG to pixel-sharp PNG without slowing down scrolling.
 func (b *hostBrowserT) captureSettleFrame(target string, gen uint64) {
 	b.mu.Lock()
-	if !b.viewing || b.castTarget != target || b.settleGen != gen || b.settling || b.cast == nil || b.cast.closed.Load() {
+	if !b.viewing || b.loading || b.castTarget != target || b.settleGen != gen || b.settling || b.cast == nil || b.cast.closed.Load() {
 		b.mu.Unlock()
 		return
 	}
@@ -585,7 +592,7 @@ func (b *hostBrowserT) onCastEvent(target string) func(string, json.RawMessage) 
 			sameScroll := b.frameMeta.ScrollX == f.Metadata.ScrollOffsetX && b.frameMeta.ScrollY == f.Metadata.ScrollOffsetY
 			// Page.captureScreenshot itself triggers a compositor frame; ignore that self-echo
 			// when scroll position and user input haven't changed so the lossless PNG sticks.
-			echo := sameScroll && (b.settling || (b.frameMime == "image/png" && !b.settleDoneAt.IsZero() && time.Since(b.settleDoneAt) < 150*time.Millisecond))
+			echo := b.frameSeq > 0 && !b.loading && sameScroll && (b.settling || (b.frameMime == "image/png" && !b.settleDoneAt.IsZero() && time.Since(b.settleDoneAt) < 150*time.Millisecond))
 			b.frameMeta = hostFrameMeta{
 				W:       f.Metadata.DeviceWidth,
 				H:       f.Metadata.DeviceHeight,
@@ -667,10 +674,38 @@ func (b *hostBrowserT) refreshTitle(done bool) {
 
 func (b *hostBrowserT) view() BrowserView {
 	b.mu.Lock()
+	driving := b.driving || time.Since(b.lastAct) < 2500*time.Millisecond
+	action, taken := b.action, b.taken
 	v := BrowserView{OK: b.base != "", Name: b.name, URL: b.lastURL, Title: b.lastTitle, Loading: b.loading, Current: b.castTarget,
-		Driving: b.driving || time.Since(b.lastAct) < 2500*time.Millisecond, Action: b.action, Taken: b.taken}
+		Driving: driving, Action: action, Taken: taken}
 	base := b.base
 	b.mu.Unlock()
+	if nb := activeNativeBrowser(); nb != nil {
+		tabs, cur, loading := nb.Tabs()
+		if tabs == nil {
+			tabs = []BrowserTab{}
+		}
+		var curURL, curTitle string
+		for _, t := range tabs {
+			if t.ID == cur {
+				curURL, curTitle = t.URL, t.Title
+				break
+			}
+		}
+		return BrowserView{
+			OK:      true,
+			Native:  true,
+			Name:    nb.Name(),
+			URL:     curURL,
+			Title:   curTitle,
+			Loading: loading,
+			Tabs:    tabs,
+			Current: cur,
+			Driving: driving,
+			Action:  action,
+			Taken:   taken,
+		}
+	}
 	if base != "" {
 		if pages, err := webTargets(base); err == nil {
 			for _, p := range pages {
@@ -701,13 +736,19 @@ func (b *hostBrowserT) castConn() *cdpConn {
 
 // ---------- What the Browser view calls ----------
 
-// BrowserOpen starts the browser (if needed) and the live picture of its current tab.
+// BrowserOpen starts the browser (if needed) and the live view of its current tab.
 func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 	b := hostBrowser
 	b.mu.Lock()
 	b.viewing = true
 	b.setSizeLocked(w, h, dpr)
 	b.mu.Unlock()
+	if nb := activeNativeBrowser(); nb != nil {
+		if err := nb.Ensure(b.emitState); err != nil {
+			return BrowserView{OK: false, Native: true, Name: nb.Name(), Error: err.Error(), Tabs: []BrowserTab{}}
+		}
+		return b.view()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := b.syncCast(ctx); err != nil {
@@ -719,6 +760,27 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 	return b.view()
 }
 
+// BrowserSetBounds positions and shows or hides the native OS webview over the .ab-stage rect.
+// Coordinates are CSS pixels relative to the Argus window's content area.
+func (a *App) BrowserSetBounds(x, y, w, h int, visible bool) bool {
+	nb := activeNativeBrowser()
+	if nb == nil {
+		return false
+	}
+	b := hostBrowser
+	if visible {
+		if err := nb.Ensure(b.emitState); err != nil {
+			return false
+		}
+	}
+	b.mu.Lock()
+	b.viewing = visible
+	interactive := !(b.driving && !b.taken)
+	b.mu.Unlock()
+	nb.SetInteractive(interactive)
+	return nb.SetBounds(x, y, w, h, visible) == nil
+}
+
 // BrowserClose stops the picture (the view left the screen); the browser keeps running.
 func (a *App) BrowserClose() bool {
 	b := hostBrowser
@@ -727,6 +789,10 @@ func (a *App) BrowserClose() bool {
 	b.cancelSettleLocked()
 	c := b.cast
 	b.mu.Unlock()
+	if nb := activeNativeBrowser(); nb != nil {
+		_ = nb.SetBounds(0, 0, 0, 0, false)
+		return true
+	}
 	if c != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -754,6 +820,9 @@ func (a *App) BrowserResize(w, h int, dpr float64) bool {
 	target := b.castTarget
 	viewing := b.viewing
 	b.mu.Unlock()
+	if activeNativeBrowser() != nil {
+		return true
+	}
 	if c == nil {
 		return false
 	}
@@ -793,6 +862,18 @@ func browserNormalize(raw string) string {
 // BrowserNavigate opens what the user typed in the current tab.
 func (a *App) BrowserNavigate(raw string) BrowserView {
 	b := hostBrowser
+	u := browserNormalize(raw)
+	if nb := activeNativeBrowser(); nb != nil {
+		if err := nb.Ensure(b.emitState); err != nil {
+			return BrowserView{Native: true, Error: err.Error(), Tabs: []BrowserTab{}}
+		}
+		if err := nb.Navigate(u); err != nil {
+			v := b.view()
+			v.Error = err.Error()
+			return v
+		}
+		return b.view()
+	}
 	c := b.castConn()
 	if c == nil {
 		w, h, dpr, _ := b.castMetrics()
@@ -803,7 +884,6 @@ func (a *App) BrowserNavigate(raw string) BrowserView {
 			return BrowserView{Error: "the browser isn't running"}
 		}
 	}
-	u := browserNormalize(raw)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	b.mu.Lock()
@@ -820,6 +900,9 @@ func (a *App) BrowserNavigate(raw string) BrowserView {
 
 // BrowserNav: back, forward, reload or stop.
 func (a *App) BrowserNav(action string) bool {
+	if nb := activeNativeBrowser(); nb != nil {
+		return nb.Nav(action) == nil
+	}
 	c := hostBrowser.castConn()
 	if c == nil {
 		return false
@@ -887,6 +970,9 @@ func coalesceBrowserInputs(evs []BrowserInput) []BrowserInput {
 // BrowserSend forwards a batch of the user's input to the page. Ignored while Argus is driving
 // and the user hasn't taken over, so the two never fight over the page.
 func (a *App) BrowserSend(evs []BrowserInput) bool {
+	if activeNativeBrowser() != nil {
+		return true
+	}
 	b := hostBrowser
 	evs = coalesceBrowserInputs(evs)
 	cancelSettle := false
@@ -963,6 +1049,14 @@ func browserDispatch(ctx context.Context, c *cdpConn, e BrowserInput) error {
 // BrowserCopy returns the text selected on the page (the page's own clipboard is the headless
 // browser's, not the computer's, so the view copies it for the user).
 func (a *App) BrowserCopy() string {
+	const selJS = `(() => { const a = document.activeElement; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.selectionStart != null && a.type !== "password") return a.value.slice(a.selectionStart, a.selectionEnd); return String(getSelection() || ""); })()`
+	if nb := activeNativeBrowser(); nb != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		var s string
+		_ = nativeEvalJSON(ctx, nb, selJS, &s)
+		return s
+	}
 	c := hostBrowser.castConn()
 	if c == nil {
 		return ""
@@ -970,7 +1064,7 @@ func (a *App) BrowserCopy() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var s string
-	_ = c.eval(ctx, `(() => { const a = document.activeElement; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.selectionStart != null && a.type !== "password") return a.value.slice(a.selectionStart, a.selectionEnd); return String(getSelection() || ""); })()`, &s)
+	_ = c.eval(ctx, selJS, &s)
 	return s
 }
 
@@ -980,6 +1074,21 @@ func (a *App) BrowserTabs() BrowserView { return hostBrowser.view() }
 // BrowserNewTab opens a tab (optionally at an address) and shows it.
 func (a *App) BrowserNewTab(raw string) BrowserView {
 	b := hostBrowser
+	if nb := activeNativeBrowser(); nb != nil {
+		if err := nb.Ensure(b.emitState); err != nil {
+			return BrowserView{Native: true, Error: err.Error(), Tabs: []BrowserTab{}}
+		}
+		u := ""
+		if strings.TrimSpace(raw) != "" {
+			u = browserNormalize(raw)
+		}
+		if _, err := nb.NewTab(u); err != nil {
+			v := b.view()
+			v.Error = err.Error()
+			return v
+		}
+		return b.view()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	base, err := b.ensure(ctx)
@@ -999,6 +1108,10 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 
 // BrowserSwitchTab shows another tab; Argus's next step works in it too.
 func (a *App) BrowserSwitchTab(id string) BrowserView {
+	if nb := activeNativeBrowser(); nb != nil {
+		_ = nb.SwitchTab(id)
+		return hostBrowser.view()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	hostBrowser.focusTab(ctx, id)
@@ -1035,6 +1148,10 @@ func (b *hostBrowserT) focusTab(ctx context.Context, id string) {
 // BrowserCloseTab closes a tab (the last one is replaced by a blank tab).
 func (a *App) BrowserCloseTab(id string) BrowserView {
 	b := hostBrowser
+	if nb := activeNativeBrowser(); nb != nil {
+		_ = nb.CloseTab(id)
+		return b.view()
+	}
 	b.mu.Lock()
 	base := b.base
 	b.mu.Unlock()
@@ -1076,7 +1193,11 @@ func (a *App) BrowserTakeOver(on bool) BrowserView {
 			b.handBack = nil
 		}
 	}
+	interactive := !(b.driving && !b.taken)
 	b.mu.Unlock()
+	if nb := activeNativeBrowser(); nb != nil {
+		nb.SetInteractive(interactive)
+	}
 	b.emitState()
 	return b.view()
 }
@@ -1104,7 +1225,7 @@ func (b *hostBrowserT) waitTurn(ctx context.Context) error {
 func init() {
 	tools.Register(
 		"browser",
-		"Argus's built-in web browser on This Computer (the Browser view in Overview): a real Chrome-family browser with its own profile, so sign-ins made in it stay in it. "+
+		"Argus's built-in web browser on This Computer (the Browser view in Overview): a real native browser with its own profile, so sign-ins made in it stay in it. "+
 			"The page comes back as text with numbered elements; click or type by number (no screenshots, no pixel guessing). The user watches it live and can take over; when they do, your next step waits until they hand it back. "+
 			"Use it when the user asks you to use a website, sign in somewhere, fill a form, compare pages, or check something that needs a real browser (a page web_search or fetch_page can't read). "+
 			"Actions: open (url), read (full=true for the whole page), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
@@ -1158,11 +1279,35 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		b.mu.Lock()
 		b.driving, b.lastAct = false, time.Now()
 		b.mu.Unlock()
+		if nb := activeNativeBrowser(); nb != nil {
+			nb.SetInteractive(true)
+		}
 		b.emitState()
 		go func() { time.Sleep(2600 * time.Millisecond); b.emitState() }()
 	}()
 
 	started := time.Now()
+	if nb := activeNativeBrowser(); nb != nil {
+		if err := nb.Ensure(b.emitState); err != nil {
+			return "Error: the browser didn't start: " + err.Error()
+		}
+		b.mu.Lock()
+		interactive := b.taken
+		b.mu.Unlock()
+		nb.SetInteractive(interactive)
+		out, _, err := nativeWebDo(ctx, nb, act, args)
+		b.emitState()
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		if act == "screenshot" {
+			return out + nativeWebLookImage(ctx, a, nb, strings.TrimSpace(tools.ArgS(args, "question")))
+		}
+		if q := strings.TrimSpace(tools.ArgS(args, "question")); q != "" {
+			out += nativeWebLookImage(ctx, a, nb, q)
+		}
+		return fmt.Sprintf("OK (%.1fs) · %s", time.Since(started).Seconds(), out)
+	}
 	s, err := webSession(ctx, hostWebID)
 	if err != nil {
 		if errors.Is(err, errNoHostBrowser) {
