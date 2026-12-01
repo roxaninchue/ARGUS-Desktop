@@ -6,7 +6,8 @@
 const OneChat = (() => {
   const TURNS = 12;
   let st = fresh();
-  function fresh() { return { start: 0, total: 0, loading: false, mainDone: false, arch: null, archAt: 0, pool: [], ctxFrom: 0, token: 0 }; }
+  // 0.28.0: chat / chatFrom / readOnly = the chat of the one conversation on screen (mainchats.go, chats.js).
+  function fresh() { return { start: 0, total: 0, loading: false, mainDone: false, arch: null, archAt: 0, pool: [], ctxFrom: 0, token: 0, chat: 0, chatFrom: 0, readOnly: false }; }
 
   const agentHandles = msgs => {
     const out = new Set();
@@ -39,13 +40,14 @@ const OneChat = (() => {
     let bar = $(".olderbar", col);
     if (!bar) { bar = h("div", "olderbar"); col.prepend(bar); }
     else if (bar !== col.firstElementChild) col.prepend(bar);
-    const end = st.mainDone && st.arch && st.archAt >= st.arch.length;
+    // 0.28.0: a chat ends at its own start; earlier chats are in the Chats list, not above it.
+    const end = st.mainDone;
     if (end) {
-      bar.innerHTML = `<span class="label weak">${st.arch.length ? ("The beginning of your chats with " + BrandName.NAME) : "The beginning of your conversation"}</span>`;
+      bar.innerHTML = `<span class="label weak">${st.chatFrom > 0 || st.chat > 0 ? "The start of this chat" : "The beginning of your conversation"}</span>`;
       bar.classList.add("end");
     } else {
       bar.classList.remove("end");
-      bar.innerHTML = `<button class="btn ghost xs olderbtn">${icon("up", "i sm")}<span>${st.loading ? "Loading…" : st.mainDone ? "Earlier chats" : "Earlier messages"}</span></button>`;
+      bar.innerHTML = `<button class="btn ghost xs olderbtn">${icon("up", "i sm")}<span>${st.loading ? "Loading…" : "Earlier messages"}</span></button>`;
       $(".olderbtn", bar).onclick = () => older();
     }
     if (!io && typeof IntersectionObserver === "function") {
@@ -78,9 +80,10 @@ const OneChat = (() => {
         const ag = st.pool.filter(a => mine.has(a.handle)); st.pool = st.pool.filter(a => !mine.has(a.handle));
         if (msgs.length) prepend(render(msgs, ag, pg.start || 0, st.ctxFrom));
         st.start = pg.start || 0;
-        if (st.start <= 0) st.mainDone = true;
+        if (st.start <= st.chatFrom || !msgs.length) st.mainDone = true;
         return true;
       }
+      if (st.mainDone) return false; // 0.28.0: earlier chats open from the Chats list
       if (st.arch === null) st.arch = (API().ArchivedConversations ? await API().ArchivedConversations() : []) || [];
       if (token !== st.token) return false;
       if (st.archAt < st.arch.length) {
@@ -100,11 +103,11 @@ const OneChat = (() => {
     }
   }
 
-  // Opens the one conversation on its last turns.
-  async function openMain() {
+  // Opens the one conversation on its last turns: the chat on screen (0.28.0), or chat g when given.
+  async function openMain(g) {
     leaveTurn();
     st.token++; const token = st.token;
-    const pg = await API().OpenMainPage(TURNS) || {};
+    const pg = (typeof g === "number" && API().OpenMainChat ? await API().OpenMainChat(g) : await API().OpenMainPage(TURNS)) || {};
     if (token !== st.token) return;
     convId = "main";
     if (pg.folder && !(S && S.project)) { S.prefs.folder = pg.folder; setFolder(pg.folder); }
@@ -112,14 +115,15 @@ const OneChat = (() => {
     const mine = agentHandles(msgs);
     const live = a => a.status === "running" || a.status === "queued";
     const ag = (pg.agents || []).filter(a => mine.has(a.handle) || live(a));
-    st = { ...fresh(), token, start: pg.start || 0, total: pg.total || 0, mainDone: !pg.start, ctxFrom: pg.context_from || 0,
-      pool: (pg.agents || []).filter(a => !ag.includes(a)) };
+    const chatFrom = pg.chat_from || 0;
+    st = { ...fresh(), token, start: pg.start || 0, total: pg.total || 0, mainDone: (pg.start || 0) <= chatFrom, ctxFrom: pg.context_from || 0,
+      pool: (pg.agents || []).filter(a => !ag.includes(a)), chat: pg.chat || 0, chatFrom, readOnly: !!pg.read_only };
     const col = $("#log .col", pane);
     if (!msgs.length) hero();
     else {
       col.innerHTML = "";
-      render(msgs, ag, st.start, st.ctxFrom).forEach(n => col.append(n));
-      if (st.ctxFrom && st.ctxFrom >= st.total) col.append(ctxSep()); // cleared, nothing sent since
+      render(msgs, ag, st.start, st.ctxFrom > st.chatFrom ? st.ctxFrom : 0).forEach(n => col.append(n));
+      if (st.ctxFrom && st.ctxFrom > st.chatFrom && st.ctxFrom >= st.total) col.append(ctxSep()); // cleared, nothing sent since
     }
     topBar();
     if (pg.running) {
@@ -128,7 +132,9 @@ const OneChat = (() => {
     }
     show(tab === "design" ? "design" : "work");
     scrollDown(true);
+    if (window.Chats) { Chats.banner(); Chats.refresh(); }
   }
+  const openChatG = g => openMain(g);
 
   // The Chat tab from inside a project: back to the one conversation.
   async function toMain() {
@@ -140,9 +146,10 @@ const OneChat = (() => {
     await openMain();
   }
 
-  // Search jumped to message index i of the main conversation.
-  async function jumpTo(i) {
-    if (convId !== "main" || (S && S.project)) await go("chat");
+  // Search jumped to message index i of the main conversation (in chat g, 0.28.0).
+  async function jumpTo(i, g) {
+    if (typeof g === "number" && g !== st.chat) await openMain(g);
+    else if (convId !== "main" || (S && S.project)) await go("chat");
     else if (view !== "work") show("work");
     let guard = 0;
     while (st.start > i && !st.mainDone && guard++ < 200) { if (!await older()) break; }
@@ -216,7 +223,7 @@ const OneChat = (() => {
       if (!hits.length) { out.append(h("div", "empty", `<b>Nothing found</b>No message has “${esc(v)}”.`)); return; }
       hits.forEach(x => {
         const r = h("div", "r click", `<span class="n">${x.role === "user" ? "You" : BrandName.NAME}</span><div class="main"><div class="t">${esc(x.snippet)}</div><div class="d">${esc(x.conv === "main" ? "Chat" : "Earlier chat · " + (x.title || "") + (x.when ? " · " + x.when : ""))}</div></div><span class="label weak">${x.conv === "main" ? "Jump" : "Open"}</span>`);
-        r.onclick = () => x.conv === "main" ? jumpTo(x.index) : show("archive", x.conv);
+        r.onclick = () => x.conv === "main" ? jumpTo(x.index, x.chat) : show("archive", x.conv);
         out.append(r);
       });
     };
@@ -232,6 +239,6 @@ const OneChat = (() => {
   const _openChat = openChat;
   openChat = id => (id === "main" ? openMain() : _openChat(id));
 
-  return { boot, openMain, toMain, older, jumpTo, decorate, sync, get state() { return st; } };
+  return { boot, openMain, openChatG, toMain, older, jumpTo, decorate, sync, get state() { return st; } };
 })();
 window.OneChat = OneChat;

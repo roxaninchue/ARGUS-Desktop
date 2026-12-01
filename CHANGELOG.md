@@ -2,6 +2,20 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.28.0 (Several chats in Chat, and the side panels line up)
+Finn (2026-12-01, screenshot): "Look at Argus-Mobile on GitLab and reproduce adding multiple chats. Position all the side bar properly too." Ported from Argus Mobile's Chat mode history (P1-SH-04: `agent/ManagerChats.kt`, `ui/team/ChatDrawerModel.kt`, `ui/team/ChatDrawer.kt`, after A-team `talks.js`).
+
+- **Chats** (`mainchats.go`, `frontend/dist/chats.js`, `chats.css`): the left rail opens on a new Chats tab (beside Teams and Agents): search, then Today / Yesterday / Previous 7 days / Older, your chats with Argus, your project chats (with the project's name) and the chats from before one mind. Click to open; ⋯ or a right-click for Rename (blank goes back to the automatic title), Copy (the chat as "You: … / Argus: …") and Delete, with a 5 s Undo. A blue dot marks a chat with a reply you haven't seen (and the Chats tab while one is waiting); an amber one, the chat Argus is answering in.
+- **New chat** (✎ in the rail, the rail's New chat, Ctrl+N, `/new`): a new chat with a fresh context. It stays put while the newest chat is still empty, and waits while Argus is answering (Stop or let it finish). The compact rail keeps Chats and ✎.
+- **One mind kept**: as on mobile, a chat is a window of the one main conversation (`main.json` is untouched; `~/.argus/desktop/chats/.main_chats` holds the windows, titles and dots). The first time, everything so far is the first chat. Memory, the journal and Argus's recall still span every chat.
+- **Only the newest chat takes messages**: an older one opens read-only with "An earlier chat. What you send goes to your newest chat." and Go to newest; what you send there opens the newest first. Retry / Continue are hidden there. Chat shows the open chat's messages only and scrolls back to its start ("The start of this chat"); earlier chats are in the list, not above.
+- **Titles as the chat goes on** (mobile's rhythm): named after the first exchange, then after 2 more of your messages, every 3 while young, then every 5 (sooner after a long message). A chat you named keeps its name.
+- **Delete**: hides the chat from Chat, the list and search; after Undo's 5 s it is purged (its window stays, so later chats keep theirs). Deleting the newest opens a new empty chat; Undo puts it all back, context included. Nothing is removed from memory.
+- **Side panels line up**: the chat column no longer paints its own band between the rails (its edges sat flush against the team card and a few pixels off the Overview), the composer draws no strip behind itself (the log fades out instead), and the rail and the Overview start on the same line with the same 14 px gutters to the window.
+- The rail starts open on Chats when nothing was saved; on Teams / Agents it keeps 0.26.4's rule (compact until the team has more than its lead).
+- Search (Ctrl K) skips deleted chats and jumps into the right chat.
+- Tests: `mainchats_test.go` (`TestMainChatsModel`: windows, new chat stays put, read-only, dots, rename, delete / Undo / purge, repair; `TestMainChatsWords`: titles, sections, search snippets, title rhythm; `TestMainChatsInTheApp`: migration, fresh context, the open chat's page, paging stops at its start, a send from an older chat, search, copy, delete + Undo with its context, purge survives a reload). `ci/chats_shots.py` (list, older read-only chat, menu, rename, delete + Undo, search, new chat, compact rail, the panels' alignment; dark and light). `ci/fixes0264.test.js` updated for the rail's new default.
+
 ## v0.27.3 (Argus Cloud replies through the Direct lane)
 Finn (2026-12-01): borrow Argus Mobile's Direct lane (gateway 0.9.35+, `docs/DIRECT-LANE.md`) for Argus Cloud turns, with the quiet fallback, and stop the gateway dropping history.
 
