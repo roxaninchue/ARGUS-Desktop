@@ -2,6 +2,14 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.30.0 (Local providers only; Argus is a provider)
+
+- Models are local only: every call goes through your own providers and keys. Argus Cloud mode (blaze-auto as the app's backend, the Cloud / Custom switch, per-task overrides, the cloud model picker) is gone.
+- ArgusRouter (the local gateway, its dashboard, top-bar button, tray item and /router command) is removed.
+- Argus is a default provider, first in the list: base URL https://blaze-gateway.blaze-app.workers.dev/v1/, an sk-argus- key from the gateway's admin › API keys, model argus-auto plus every live model it lists. Then Gemini, Anthropic, OpenAI and the rest.
+- Every provider keeps a ring of keys: add as many as you like; when one runs out the next answers.
+- The Argus account stays for sign-in, sync, the plan badge and weather.
+
 ## v0.29.2 (Pure mode: the chat knows its name)
 Finn (2026-12-02): "give Argus Desktop's pure chat its name back. Nothing else." App only; gateway 0.10.1 stays pure.
 

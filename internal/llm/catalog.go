@@ -51,6 +51,9 @@ func m(id, name string, tools Cap, vision bool, ctx int, free bool, note string)
 
 // Catalog is Argus's built-in knowledge of each provider's main chat models.
 var Catalog = map[string][]ModelInfo{
+	config.ArgusID: {
+		m("argus-auto", "Argus Auto", Yes, true, 0, false, "Argus picks the best working model and fails over"),
+	},
 	"gemini": {
 		m("gemini-3.8-flash", "Gemini 3.8 Flash", Yes, true, 1048576, true, brand.NAME+"'s default"),
 		m("gemini-2.5-pro", "Gemini 2.5 Pro", Yes, true, 1048576, true, "strongest, low free limits"),

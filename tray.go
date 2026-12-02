@@ -23,7 +23,6 @@ var (
 var (
 	trayMu     sync.Mutex
 	trayStatus *systray.MenuItem
-	trayRouter *systray.MenuItem
 	trayLock   *systray.MenuItem // 0.20.0: "Lock Argus", shown while Windows Hello / Touch ID unlock is on
 )
 
@@ -33,7 +32,6 @@ func (a *App) trayReady() {
 	systray.SetTooltip(brand.NAME)
 	ask := systray.AddMenuItem("Quick ask", "Open the "+brand.NAME+" orb")
 	open := systray.AddMenuItem("Open "+brand.NAME, "Show the "+brand.NAME+" window")
-	br := systray.AddMenuItem(brand.NAME+"Router dashboard", "Open "+brand.NAME+"Router's dashboard in your browser")
 	systray.AddSeparator()
 	st := systray.AddMenuItem("Idle", "What "+brand.NAME+" is doing")
 	st.Disable()
@@ -42,10 +40,8 @@ func (a *App) trayReady() {
 	quit := systray.AddMenuItem("Quit "+brand.NAME, "Stop "+brand.NAME+" completely")
 	trayMu.Lock()
 	trayStatus = st
-	trayRouter = br
 	trayLock = lk
 	lk.Hide() // shown once the lock is on (setTrayLock)
-	br.Hide() // shown once ArgusRouter is on (setTrayRouter)
 	trayMu.Unlock()
 	a.sh.mu.Lock()
 	a.sh.trayOK = trayAvailable()
@@ -60,8 +56,6 @@ func (a *App) trayReady() {
 				a.ShowOrb()
 			case <-open.ClickedCh:
 				a.ShowMain()
-			case <-br.ClickedCh:
-				a.OpenRouterDashboard()
 			case <-lk.ClickedCh:
 				a.BioLock()
 				a.ShowMain()
@@ -97,22 +91,4 @@ func setTrayStatus(s string) {
 		st.SetTitle(s)
 		systray.SetTooltip(brand.NAME + " · " + s)
 	}
-}
-
-// setTrayRouter shows ArgusRouter's state on its tray item.
-func setTrayRouter(v RouterView) {
-	trayMu.Lock()
-	it := trayRouter
-	trayMu.Unlock()
-	if it == nil {
-		return
-	}
-	if v.Enabled {
-		it.Show()
-	} else {
-		it.Hide() // Argus Cloud answers; the local router is an advanced option
-	}
-	dot := map[string]string{"green": "●", "amber": "◐", "red": "○"}[v.Level]
-	it.SetTitle(dot + " " + brand.NAME + "Router dashboard")
-	it.SetTooltip(v.Note)
 }

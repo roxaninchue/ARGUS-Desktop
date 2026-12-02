@@ -130,10 +130,10 @@ func (a *App) runsAPI() bgrun.API {
 	if runsAPIOverride != nil {
 		return runsAPIOverride
 	}
-	if cloudModels == nil || cloudModels.GW == nil {
+	if cloudGateway == nil {
 		return nil
 	}
-	return &bgrun.HTTP{Base: cloudModels.GW.Base, Token: a.argusToken, HC: cloudModels.GW.HC}
+	return &bgrun.HTTP{Base: cloudGateway.Base, Token: a.argusToken, HC: cloudGateway.HC}
 }
 
 // runsOn: Argus Cloud answers and Cloud runs aren't switched off (ARGUS_RUNS=0).

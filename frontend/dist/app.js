@@ -253,7 +253,7 @@ const capPills = m => {
 };
 
 // "Add a model": ArgusRouter when it is on, else Settings › Models (v0.19.1).
-function addModels() { if (window.Router && Router.addModels) Router.addModels(); else show("settings", "models"); }
+function addModels() { show("settings", "providers"); } // 0.30: Settings › Providers & keys (Argus first)
 
 // The model switcher: Auto, or any ready provider and any of its models.
 async function modelPopover(anchor) {
@@ -1391,7 +1391,6 @@ async function modelMenuItems() {
 const COMMANDS = [
   { name: "new", desc: "New chat (in Chat: a new chat with a fresh context)", run: () => newChat() },
   { name: "model", desc: "Switch provider and model, or Auto", sub: modelMenuItems },
-  { name: "router", desc: "ArgusRouter: providers, keys, combos, usage", run: () => show("router") },
   { name: "project", desc: "Switch project or make a new one", sub: async () => [{ name: "General", desc: "No project", run: () => switchProject("") }].concat((await API().Projects() || []).map(p => ({ name: p.name, desc: p.folder, run: () => switchProject(p.id) }))).concat([{ name: "New project…", desc: "Pick a folder", run: () => newProject() }]) },
   { name: "folder", desc: "Change the working folder", run: () => $("#folder").click() },
   { name: "design", desc: "Open the Design tab", run: () => show("design") },
@@ -2055,7 +2054,7 @@ function pcTable(info) {
 function providerRows(redraw, opts = {}) {
   const wrap = h("div");
   const rows = h("div", "rows prov");
-  const free = ["gemini", "groq", "cerebras", "openrouter", "nvidia", "mistral"];
+  const free = ["argus", "gemini", "anthropic", "groq", "cerebras", "openrouter", "nvidia", "mistral"];
   let list = (S.providers || []).filter(p => p.id !== "pollinations");
   let rest = [];
   if (opts.setup) { rest = list.filter(p => !free.includes(p.id) && !p.ready); list = list.filter(p => free.includes(p.id) || p.ready); }
@@ -2163,7 +2162,7 @@ async function buildProviderPanel(x, p, redraw) {
 
 // ---------- settings ----------
 const SECTIONS = [
-  ["models", "Models", "layers"], ["usage", "Usage", "chart"],
+  ["models", "Models", "layers"], ["providers", "Providers & keys", "key"], ["usage", "Usage", "chart"],
   ["behaviour", "Behaviour", "sliders"], ["appearance", "Appearance", "palette"], ["memory", "Memory", "brain"],
   ["skills", "Skills", "book"], ["computer", "This computer", "cpu"], ["updates", "Updates", "dl"],
 ];
@@ -2173,16 +2172,16 @@ let settingsSection = "models";
 // shows: one no group names lands in System, so a section added by a module is never dropped.
 const SETTINGS_GROUPS = [
   ["", ["usage", "memory"]],
-  [BrandName.NAME, ["models", "behaviour"]],
+  [BrandName.NAME, ["models", "providers", "behaviour"]],
   ["Apps & skills", ["accounts", "mcp", "skills"]],
   ["You & this computer", ["notifications", "appearance", "computer"]],
   ["System", ["updates", "about"]],
 ];
 function settingsValue(id) {
   if (id === "models") {
-    if (window.CloudModels && CloudModels.choice) return CloudModels.on() ? BrandName.NAME + " Cloud" : "Custom";
     const sel = S.selection || { auto: true }; return sel.auto ? "Auto" : (sel.label || "");
   }
+  if (id === "providers") return String((S.providers || []).filter(p => p.has_key).length || "");
   if (id === "appearance") return ({ light: "Light", dark: "Dark" })[S.prefs && S.prefs.theme] || "Match system";
   if (id === "updates") return S.version || "";
   return "";
@@ -2224,7 +2223,6 @@ function settingsNav(nav, onPick) {
 }
 
 function settingsView(el, focus) {
-  if (focus === "providers") { addModels(); return; } // moved into ArgusRouter
   if (focus) settingsSection = focus;
   if (!SECTIONS.some(x => x[0] === settingsSection)) settingsSection = "models";
   const wrap = h("div", "settings");

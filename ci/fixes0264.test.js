@@ -23,8 +23,6 @@ const rails = fs.readFileSync(path.join(dist, "rails.js"), "utf8");
 // 0.28.0: the rail holds your chats too: open on Chats by default; on Teams / Agents still compact first.
 ok(/let teamState = teamSaved \|\| \(onChats0 \? "expanded" : "compact"\)/.test(rails), "team rail starts compact without a saved choice (open on Chats)");
 ok(/res\.bots\.length > 1/.test(rails), "it opens wide only for a team with more than its lead");
-const mp = fs.readFileSync(path.join(dist, "modelpicker.js"), "utf8");
-ok(/\$\{liveCount\} models live/.test(mp), "the live count says models");
 
 console.log(`${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/router"
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
@@ -108,8 +107,7 @@ type App struct {
 	envs      map[string]*tools.Env // each sub-agent's own shell and approval gate
 	questions map[string]chan string
 
-	router *router.Router // ArgusRouter, the local AI gateway (router_app.go)
-	pair   *pairHub       // Argus Link: phone pairing server (pair.go)
+	pair *pairHub // Argus Link: phone pairing server (pair.go)
 }
 
 func NewApp() *App {
@@ -165,14 +163,13 @@ func (a *App) startup(ctx context.Context) {
 	a.newEnv()
 	a.startConnectors()
 	a.startCloud()
-	a.startCloudModels() // v0.19: Argus Cloud by default, or Custom (cloudmodels_app.go)
+	a.startCloudModels() // 0.30: the account gateway only (plan badge, weather); models are local (cloudmodels_app.go)
 	a.startBgRuns()      // v0.19.14: ack now, work in background, report when done (runs_app.go)
 	a.startComposer()
 	a.botRoutineLoop(ctx) // 0.25.1: bots' routines (bots_life.go)
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
-	a.startRouter()   // ArgusRouter: local OpenAI-compatible gateway + dashboard (router_app.go)
 	a.startLearning() // bundled skills + proactive memory (learn_app.go)
 	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
@@ -190,7 +187,6 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.conn != nil {
 		a.conn.Close()
 	}
-	a.stopRouter()
 	hostBrowser.Stop() // the built-in browser (browser_app.go)
 	if a.pair != nil {
 		a.pair.close()

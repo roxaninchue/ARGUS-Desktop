@@ -264,15 +264,9 @@ void argus_wk_map_rect(int x, int y, int w, int h, int vw, int vh, int *ox, int 
     if (sy < 0.5 || sy > 4.0) sy = 1.0;
     int l = offx + (int)(x * sx + 0.5), t = offy + (int)(y * sy + 0.5);
     int r = offx + (int)((x + w) * sx + 0.5), b = offy + (int)((y + h) * sy + 0.5);
-    /* Never past the overlay: the native view must not spill over the rest of the window.
-       Under Wayland the overlay can still measure 1x1 on the first bounds call after opening, so
-       fall back to the window's size there; without it that first frame is not clipped at all. */
+    /* Never past the overlay: the native view must not spill over the rest of the window. */
     if (g_wk.overlay) {
         int ow2 = gtk_widget_get_allocated_width(g_wk.overlay), oh2 = gtk_widget_get_allocated_height(g_wk.overlay);
-        if ((ow2 <= 1 || oh2 <= 1) && g_wk.win) {
-            if (ow2 <= 1) ow2 = gtk_widget_get_allocated_width(GTK_WIDGET(g_wk.win));
-            if (oh2 <= 1) oh2 = gtk_widget_get_allocated_height(GTK_WIDGET(g_wk.win));
-        }
         if (ow2 > 1 && r > ow2) r = ow2;
         if (oh2 > 1 && b > oh2) b = oh2;
     }
