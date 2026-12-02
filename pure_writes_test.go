@@ -14,11 +14,12 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// pureWriteApp is pureToolApp with the Stage 3 set sent: run_shell, the three readers and the two writers.
+// pureWriteApp is pureToolApp with the Stage 3 set sent: run_shell, the three readers and the two writers
+// (pureWriteSet, the 0.34.0 candidate set; 0.35.0 adds the job tools on top in pureSet).
 func pureWriteApp(t *testing.T, mode string) (*App, *session, *tap) {
 	t.Helper()
 	a, s, tp := pureToolApp(t, mode)
-	pureToolsHook = func() []llm.Tool { return pureSet() }
+	pureToolsHook = func() []llm.Tool { return pureWriteSet() }
 	old := pureWriteHook
 	t.Cleanup(func() { pureWriteHook = old })
 	return a, s, tp
@@ -263,7 +264,7 @@ func TestPureWriteAliasesAndArgs(t *testing.T) {
 func TestPureWritesOffIsStage2(t *testing.T) {
 	names := func() string {
 		var n []string
-		for _, t := range pureSet() {
+		for _, t := range pureWriteSet() {
 			n = append(n, t.Function.Name)
 		}
 		return strings.Join(n, ",")

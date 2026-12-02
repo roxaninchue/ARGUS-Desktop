@@ -297,6 +297,15 @@
     try { const o = JSON.parse(args || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
   }
 
+  // A job's number from a call's arguments (Go maps job_id, shell_id … to id; the rest is for older calls).
+  function jobN(a) {
+    for (const k of ["id", "job_id", "shell_id", "bash_id", "pid"]) {
+      const m = /\d+/.exec(String(a[k] ?? ""));
+      if (m) return +m[0];
+    }
+    return 0;
+  }
+
   function describe(name, args) {
     const a = parseArgs(args);
     const v = k => String(a[k] ?? "").split("\n")[0].trim();
@@ -310,6 +319,10 @@
         if (s === "Running a command" && summary) s = summary;
         else if (s === "Running a command" && a.background) s = "Starting a background job";
         return s;
+      // 0.35.0: the pure chat's job tools name the job ("Reading job 2's output").
+      case "job_log": { const n = jobN(a); return n ? `Reading job ${n}'s output` : "Checking this chat's jobs"; }
+      case "job_input": { const n = jobN(a); return n ? `Sending input to job ${n}` : CONN.job_input; }
+      case "job_stop": { const n = jobN(a); return n ? `Stopping job ${n}` : CONN.job_stop; }
       case "file_read": return "Reading " + file();
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
@@ -411,6 +424,21 @@
   function row(name, args, result) {
     const p = past(describe(name, args));
     const shell = SHELL.test(name || "");
+    // 0.35.0: job rows read in the past tense with the job's number: "Read job 2's output", "Sent input to job 2",
+    // "Stopped job 2". A command that went on as a job reads "Started the dev server · job 2" or "Started job 3".
+    if (/^job_(log|input|stop)$/.test(name || "")) {
+      const n = jobN(parseArgs(args));
+      if (name === "job_log") return n ? { verb: "Read", obj: `job ${n}'s output`, file: false, range: "", shell: false } : { verb: "Checked", obj: "this chat's jobs", file: false, range: "", shell: false };
+      if (name === "job_input") return { verb: "Sent", obj: n ? `input to job ${n}` : "input to a job", file: false, range: "", shell: false };
+      if (/had already/.test(String(result || ""))) return { verb: "Found", obj: n ? `job ${n} already ended` : "the job already ended", file: false, range: "", shell: false };
+      return { verb: "Stopped", obj: n ? `job ${n}` : "a job", file: false, range: "", shell: false };
+    }
+    const started = shell && /^Job (\d+) started: /.exec(String(result || ""));
+    if (started) {
+      const desc = describe(name, args);
+      if (/^Starting /.test(desc)) return { verb: "Started", obj: desc.slice(9), file: false, range: "job " + started[1], shell: true };
+      return { verb: "Started", obj: "job " + started[1], file: false, range: "", shell: true };
+    }
     if (name === "file_read" || name === "file_edit" || name === "file_write") {
       const a = parseArgs(args), f = String(a.path || a.file || "").split(/[\\/]/).pop() || p.rest;
       return { verb: name === "file_read" ? "Analyzed" : p.verb, obj: f, file: true, range: name === "file_read" ? lines(result) : "", shell: false };
@@ -437,7 +465,9 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined a (command|file change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined (a command|a file change|input to a job) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/^No job \d+ in this chat/.test(r)) return "No such job";
+    if (/^Not sent: job \d+ (exited|was stopped)/.test(r)) return "Job ended";
     if (/matches \d+ earlier calls? this turn/i.test(r)) return "Loop guard";
     if (/old_text not found/i.test(r)) return "No match";
     if (/old_text matches \d+ places/i.test(r)) return "Several matches";
@@ -449,7 +479,8 @@
     return "Not run";
   }
   // 0.34.0: a write that wrote nothing says "Not written: …" (Plan mode, declined, no match).
-  const notRun = result => /^Not (run|written):/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // 0.35.0: input that wasn't sent says "Not sent: …", and an id this chat doesn't have "No job 7 in this chat.".
+  const notRun = result => /^Not (run|written|sent):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
 
   // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
   // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."
@@ -470,7 +501,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
+  const api = { jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

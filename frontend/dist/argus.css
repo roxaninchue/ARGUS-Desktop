@@ -456,3 +456,8 @@ body { font-size: 14px; color: var(--body); }
 .loopg .lg-t .lg-ic { width: 13px; height: 13px; flex: none; color: var(--weak); }
 .loopg .lg-s { margin-left: 19px; color: var(--sub); font-size: 12px; }
 .loopg.held { border-left-color: var(--waiting); }
+
+/* 0.35.0: an input card (job_input) names the job its text goes to, quietly, under the text. */
+#log .card.confirm .cf-job, .card.confirm .cf-job { margin-top: 6px; font-size: 12px; color: var(--sub); }
+.card.confirm .cf-job .cf-jn { color: var(--ink); font-weight: 600; }
+.card.confirm .cf-job .mono { font-family: var(--mono); }
