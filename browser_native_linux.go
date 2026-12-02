@@ -51,6 +51,7 @@ type wkSnapRes struct {
 
 type linuxWebKitBrowser struct {
 	mu       sync.Mutex
+	vw, vh   int // the app page's CSS viewport (SetViewport)
 	inited   bool
 	tabs     []*wkTab
 	current  int
@@ -290,7 +291,17 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 	return initErr
 }
 
+// SetViewport records the app page's CSS size, which SetBounds uses to map CSS pixels to GTK pixels.
+func (b *linuxWebKitBrowser) SetViewport(vw, vh int) {
+	b.mu.Lock()
+	b.vw, b.vh = vw, vh
+	b.mu.Unlock()
+}
+
 func (b *linuxWebKitBrowser) SetBounds(x, y, w, h int, visible bool) error {
+	b.mu.Lock()
+	vw, vh := b.vw, b.vh
+	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	vis := C.int(0)
@@ -298,7 +309,7 @@ func (b *linuxWebKitBrowser) SetBounds(x, y, w, h int, visible bool) error {
 		vis = 1
 	}
 	return b.onMain(ctx, func() {
-		C.argus_wk_set_bounds(C.int(x), C.int(y), C.int(w), C.int(h), vis)
+		C.argus_wk_set_bounds(C.int(x), C.int(y), C.int(w), C.int(h), C.int(vw), C.int(vh), vis)
 	})
 }
 
@@ -638,3 +649,15 @@ func (b *linuxWebKitBrowser) Stop() {
 func linuxWKTestStart() bool { return C.argus_wk_test_gtk_start() != 0 }
 func linuxWKTestMain()       { C.argus_wk_test_gtk_main() }
 func linuxWKTestStop()       { C.argus_wk_test_gtk_stop() }
+
+// linuxWKTestBounds reads where the native view was placed (GTK pixels) and the host page's size, on the GTK thread.
+func linuxWKTestBounds() (x, y, w, h, hw, hh int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = linuxWK.onMain(ctx, func() {
+		var cx, cy, cw, ch, chw, chh C.int
+		C.argus_wk_test_bounds(&cx, &cy, &cw, &ch, &chw, &chh)
+		x, y, w, h, hw, hh = int(cx), int(cy), int(cw), int(ch), int(chw), int(chh)
+	})
+	return
+}

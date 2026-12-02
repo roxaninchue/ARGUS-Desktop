@@ -24,52 +24,52 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/wailsapp/go-webview2/pkg/edge"
 	"golang.org/x/sys/windows"
 )
 
 const (
-	wmArgusBrowser        = 0x8000 + 73 // WM_APP + 73
-	argusSubclassID       = 0x41524755  // "ARGU"
-	winWSChild            = 0x40000000
-	winWSClipChildren     = 0x02000000
-	winWSClipSiblings     = 0x04000000
-	winSWHide             = 0
-	winSWShowNA           = 8
-	winSWPNoActivate      = 0x0010
-	winPWRenderFull       = 0x00000002
-	winBIRGB              = 0
-	winDIBRGBColors       = 0
+	wmArgusBrowser    = 0x8000 + 73 // WM_APP + 73
+	argusSubclassID   = 0x41524755  // "ARGU"
+	winWSChild        = 0x40000000
+	winWSClipChildren = 0x02000000
+	winWSClipSiblings = 0x04000000
+	winSWHide         = 0
+	winSWShowNA       = 8
+	winSWPNoActivate  = 0x0010
+	winPWRenderFull   = 0x00000002
+	winBIRGB          = 0
+	winDIBRGBColors   = 0
 )
 
 var (
-	winUser32               = windows.NewLazySystemDLL("user32.dll")
-	winGdi32                = windows.NewLazySystemDLL("gdi32.dll")
-	winComctl32             = windows.NewLazySystemDLL("comctl32.dll")
-	procEnumWindows         = winUser32.NewProc("EnumWindows")
-	procGetWindowThreadPID  = winUser32.NewProc("GetWindowThreadProcessId")
-	procIsWindowVisible     = winUser32.NewProc("IsWindowVisible")
-	procGetParent           = winUser32.NewProc("GetParent")
-	procGetDpiForWindow     = winUser32.NewProc("GetDpiForWindow")
-	procCreateWindowExW     = winUser32.NewProc("CreateWindowExW")
-	procDestroyWindow       = winUser32.NewProc("DestroyWindow")
-	procSetWindowPos        = winUser32.NewProc("SetWindowPos")
-	procShowWindow          = winUser32.NewProc("ShowWindow")
-	procEnableWindow        = winUser32.NewProc("EnableWindow")
-	procPostMessageW        = winUser32.NewProc("PostMessageW")
-	procGetClientRect       = winUser32.NewProc("GetClientRect")
-	procGetDC               = winUser32.NewProc("GetDC")
-	procReleaseDC           = winUser32.NewProc("ReleaseDC")
-	procPrintWindow         = winUser32.NewProc("PrintWindow")
-	procCreateCompatibleDC  = winGdi32.NewProc("CreateCompatibleDC")
-	procDeleteDC            = winGdi32.NewProc("DeleteDC")
-	procCreateDIBSection    = winGdi32.NewProc("CreateDIBSection")
-	procSelectObject        = winGdi32.NewProc("SelectObject")
-	procDeleteObject        = winGdi32.NewProc("DeleteObject")
-	procSetWindowSubclass   = winComctl32.NewProc("SetWindowSubclass")
-	procDefSubclassProc     = winComctl32.NewProc("DefSubclassProc")
-	procRemoveWindowSub     = winComctl32.NewProc("RemoveWindowSubclass")
+	winUser32              = windows.NewLazySystemDLL("user32.dll")
+	winGdi32               = windows.NewLazySystemDLL("gdi32.dll")
+	winComctl32            = windows.NewLazySystemDLL("comctl32.dll")
+	procEnumWindows        = winUser32.NewProc("EnumWindows")
+	procGetWindowThreadPID = winUser32.NewProc("GetWindowThreadProcessId")
+	procIsWindowVisible    = winUser32.NewProc("IsWindowVisible")
+	procGetParent          = winUser32.NewProc("GetParent")
+	procGetDpiForWindow    = winUser32.NewProc("GetDpiForWindow")
+	procCreateWindowExW    = winUser32.NewProc("CreateWindowExW")
+	procDestroyWindow      = winUser32.NewProc("DestroyWindow")
+	procSetWindowPos       = winUser32.NewProc("SetWindowPos")
+	procShowWindow         = winUser32.NewProc("ShowWindow")
+	procEnableWindow       = winUser32.NewProc("EnableWindow")
+	procPostMessageW       = winUser32.NewProc("PostMessageW")
+	procGetClientRect      = winUser32.NewProc("GetClientRect")
+	procGetDC              = winUser32.NewProc("GetDC")
+	procReleaseDC          = winUser32.NewProc("ReleaseDC")
+	procPrintWindow        = winUser32.NewProc("PrintWindow")
+	procCreateCompatibleDC = winGdi32.NewProc("CreateCompatibleDC")
+	procDeleteDC           = winGdi32.NewProc("DeleteDC")
+	procCreateDIBSection   = winGdi32.NewProc("CreateDIBSection")
+	procSelectObject       = winGdi32.NewProc("SelectObject")
+	procDeleteObject       = winGdi32.NewProc("DeleteObject")
+	procSetWindowSubclass  = winComctl32.NewProc("SetWindowSubclass")
+	procDefSubclassProc    = winComctl32.NewProc("DefSubclassProc")
+	procRemoveWindowSub    = winComctl32.NewProc("RemoveWindowSubclass")
 )
 
 type winRect struct {

@@ -22,6 +22,7 @@ typedef struct {
     WebKitWebContext *ctx;
     int               bx, by, bw, bh;
     int               visible;
+    GtkWidget        *content; /* the window's own content (Wails' webview box) */
 } ArgusWKState;
 
 static ArgusWKState g_wk = {0};
@@ -95,6 +96,7 @@ int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *
     if (!child) return 0;
 
     g_wk.win = win;
+    g_wk.content = child;
     g_object_ref(child);
     gtk_container_remove(GTK_CONTAINER(win), child);
 
@@ -215,8 +217,73 @@ void argus_wk_destroy_tab(void *wv) {
     gtk_container_remove(GTK_CONTAINER(g_wk.stack), GTK_WIDGET(wv));
 }
 
-void argus_wk_set_bounds(int x, int y, int w, int h, int visible) {
+/* The app's own WebKitWebView (Wails'), the first one under the window's content. Ours live in g_wk.stack,
+   which is a sibling of the content, so they are never found here. */
+static GtkWidget *argus_wk_find_host_view(GtkWidget *w) {
+    if (!w) return NULL;
+    if (WEBKIT_IS_WEB_VIEW(w)) return w;
+    if (GTK_IS_CONTAINER(w)) {
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(w));
+        GtkWidget *found = NULL;
+        for (GList *l = kids; l != NULL && !found; l = l->next) {
+            found = argus_wk_find_host_view(GTK_WIDGET(l->data));
+        }
+        g_list_free(kids);
+        return found;
+    }
+    return NULL;
+}
+
+/* argus_wk_map_rect turns a rect in the app page's CSS pixels into the overlay's GTK pixels (0.29.2).
+   They are not the same when the app's webview is zoomed or its fonts are scaled (a desktop with text scaling
+   such as 1.1x): the native view then landed 10% right and down of the stage and 10% too big, over the side
+   panel. The scale is the host webview's width in GTK pixels over the page's CSS width (vw x vh, sent by the
+   page); without those, the host webview's zoom level. The origin is the host webview's own position in the
+   overlay, so a menu bar or border above it is counted too. */
+void argus_wk_map_rect(int x, int y, int w, int h, int vw, int vh, int *ox, int *oy, int *ow, int *oh) {
+    double sx = 1.0, sy = 1.0;
+    int offx = 0, offy = 0;
+    GtkWidget *host = argus_wk_find_host_view(g_wk.content);
+    if (host && gtk_widget_get_realized(host)) {
+        int aw = gtk_widget_get_allocated_width(host);
+        int ah = gtk_widget_get_allocated_height(host);
+        if (vw > 0 && vh > 0 && aw > 0 && ah > 0) {
+            sx = (double)aw / (double)vw;
+            sy = (double)ah / (double)vh;
+        } else {
+            double z = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(host));
+            if (z > 0.1) { sx = z; sy = z; }
+        }
+        if (g_wk.overlay) {
+            int tx = 0, ty = 0;
+            if (gtk_widget_translate_coordinates(host, g_wk.overlay, 0, 0, &tx, &ty)) { offx = tx; offy = ty; }
+        }
+    }
+    /* A scale outside 0.5x to 4x is a bad reading (a page caught mid-resize), not a real setting. */
+    if (sx < 0.5 || sx > 4.0) sx = 1.0;
+    if (sy < 0.5 || sy > 4.0) sy = 1.0;
+    int l = offx + (int)(x * sx + 0.5), t = offy + (int)(y * sy + 0.5);
+    int r = offx + (int)((x + w) * sx + 0.5), b = offy + (int)((y + h) * sy + 0.5);
+    /* Never past the overlay: the native view must not spill over the rest of the window.
+       Under Wayland the overlay can still measure 1x1 on the first bounds call after opening, so
+       fall back to the window's size there; without it that first frame is not clipped at all. */
+    if (g_wk.overlay) {
+        int ow2 = gtk_widget_get_allocated_width(g_wk.overlay), oh2 = gtk_widget_get_allocated_height(g_wk.overlay);
+        if ((ow2 <= 1 || oh2 <= 1) && g_wk.win) {
+            if (ow2 <= 1) ow2 = gtk_widget_get_allocated_width(GTK_WIDGET(g_wk.win));
+            if (oh2 <= 1) oh2 = gtk_widget_get_allocated_height(GTK_WIDGET(g_wk.win));
+        }
+        if (ow2 > 1 && r > ow2) r = ow2;
+        if (oh2 > 1 && b > oh2) b = oh2;
+    }
+    if (l < 0) l = 0;
+    if (t < 0) t = 0;
+    *ox = l; *oy = t; *ow = r > l ? r - l : 0; *oh = b > t ? b - t : 0;
+}
+
+void argus_wk_set_bounds(int x, int y, int w, int h, int vw, int vh, int visible) {
     if (!g_wk.overlay || !g_wk.stack) return;
+    argus_wk_map_rect(x, y, w, h, vw, vh, &x, &y, &w, &h);
     g_wk.bx = x;
     g_wk.by = y;
     g_wk.bw = w;
@@ -375,10 +442,21 @@ int argus_wk_test_gtk_start(void) {
     GtkWidget *wbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_name(wbox, "webview-box");
     gtk_box_pack_start(GTK_BOX(vbox), wbox, TRUE, TRUE, 0);
+    /* The app's own page, as Wails has it, zoomed 1.1x like a desktop with text scaling. */
+    GtkWidget *host = webkit_web_view_new();
+    webkit_web_view_set_zoom_level(WEBKIT_WEB_VIEW(host), 1.1);
+    gtk_box_pack_start(GTK_BOX(wbox), host, TRUE, TRUE, 0);
     gtk_container_add(GTK_CONTAINER(win), vbox);
     gtk_widget_show_all(win);
     g_wk_test_win = win;
     return 1;
+}
+
+void argus_wk_test_bounds(int *x, int *y, int *w, int *h, int *hw, int *hh) {
+    *x = g_wk.bx; *y = g_wk.by; *w = g_wk.bw; *h = g_wk.bh;
+    GtkWidget *host = argus_wk_find_host_view(g_wk.content);
+    *hw = host ? gtk_widget_get_allocated_width(host) : 0;
+    *hh = host ? gtk_widget_get_allocated_height(host) : 0;
 }
 
 void argus_wk_test_gtk_main(void) {
@@ -394,6 +472,7 @@ static gboolean argus_wk_test_quit_cb(gpointer data) {
     }
     g_wk.win = NULL;
     g_wk.overlay = NULL;
+    g_wk.content = NULL;
     g_wk.stack = NULL;
     if (g_wk_test_win) {
         gtk_widget_destroy(g_wk_test_win);

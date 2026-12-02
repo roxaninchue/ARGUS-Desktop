@@ -51,18 +51,18 @@ type hostBrowserT struct {
 	ua   string
 
 	// The live view.
-	cast        *cdpConn
-	castTarget  string
-	castW       int
-	castH       int
-	castDPR     float64
-	launchedDPR float64
-	viewing     bool // the Browser view is on screen (frames are only made while it is)
-	frameMeta   hostFrameMeta
-	frameBytes  []byte
-	frameMime   string
-	frameSeq    uint64
-	frameTarget string
+	cast         *cdpConn
+	castTarget   string
+	castW        int
+	castH        int
+	castDPR      float64
+	launchedDPR  float64
+	viewing      bool // the Browser view is on screen (frames are only made while it is)
+	frameMeta    hostFrameMeta
+	frameBytes   []byte
+	frameMime    string
+	frameSeq     uint64
+	frameTarget  string
 	settleTimer  *time.Timer
 	settleGen    uint64
 	settling     bool
@@ -761,11 +761,15 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 }
 
 // BrowserSetBounds positions and shows or hides the native OS webview over the .ab-stage rect.
-// Coordinates are CSS pixels relative to the Argus window's content area.
-func (a *App) BrowserSetBounds(x, y, w, h int, visible bool) bool {
+// Coordinates are CSS pixels relative to the Argus window's content area; vw x vh is the page's CSS viewport
+// (window.innerWidth x innerHeight), so a backend can map CSS pixels to its own (0 when unknown).
+func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int) bool {
 	nb := activeNativeBrowser()
 	if nb == nil {
 		return false
+	}
+	if va, ok := nb.(viewportAware); ok {
+		va.SetViewport(vw, vh)
 	}
 	b := hostBrowser
 	if visible {

@@ -43,6 +43,15 @@ them, then one at a time.
 - Date line (a fact), runaway-loop stop (a guard), one model per chat (routing). Nothing that tells the model how to answer.
 - Live result: the date is known and no chat switched models; wrong facts and weak reasoning remain the models' own.
 
+## Shipped in 0.29.2 (the name)
+- The system line now opens with one identity sentence, "You are Argus, an AI assistant in the Argus app." (`brand.NAME`),
+  then the date. It is the only system text besides the date, and it stays one message (`pureSystem` in pure.go).
+- Why: with no system text a new chat asked "what's your name" answered with the provider's identity ("I'm GLM,
+  trained by Z.ai"); older chats said Argus only because earlier replies in their history did. The name is a fact the
+  model can't know and the user sees on every screen, so it is critical in the same way the date is.
+- It names no person, owner, developer, provider or model, and gives no instruction on tone, tools, length or
+  refusals; `TestPureSystemNamesNoOneElse` keeps it that way. The gateway still adds nothing.
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.

@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.29.2 (Pure mode: the chat knows its name)
+Finn (2026-12-02): "give Argus Desktop's pure chat its name back. Nothing else." App only; gateway 0.10.1 stays pure.
+
+- **Argus says it's Argus** (`pure.go` `pureSystem`, was `withDate`): the one system line now opens with "You are Argus, an AI assistant in the Argus app." (from `brand.NAME`), then the existing "Current date and time: …" sentence. Still one system message. Before it a new chat asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"); older chats only said Argus when earlier replies in their history did. No person, provider or model is named, and there are no rules on tone, tools, length or refusals.
+- **The built-in browser stays inside its pane on Linux** (`browser_native_linux.c` `argus_wk_map_rect`, `browser_native_linux.go`, `browser_native.go`, `browser_app.go` `BrowserSetBounds`, `frontend/dist/browser.js`): the native WebKitGTK view was placed at the stage's CSS pixels taken as GTK pixels. With the app page zoomed or text-scaled (about 1.1x on Finn's desktop, 2 Dec 2026) it landed right of and below the stage, about 10% too big, as a white block over the Overview panel. Now the page sends its CSS viewport, the rect is scaled by the host webview's GTK size over it (its zoom level when unknown), offset by where the host webview sits, and clipped to the window. Windows and macOS placement is unchanged.
+- gofmt: `browser_app.go` (field alignment) and `browser_native_windows.go` (import order, const alignment) formatted; layout only, no code change.
+- Docs: `docs/PURE-MODELS.md` notes that the name is the one piece of system text besides the date, and why.
+- Tests: `pure_test.go` `TestPureSystem` (role system first, identity sentence first, date line present, exactly one system message), `TestPureSystemNamesNoOneElse` (no personal, maker, provider or model names), name-and-date line in `TestRunPureSendsOnlyTheConversation`; `TestNativeWebKitLinux` now runs on a 1.1x-zoomed host page and checks the native view lands at the scaled rect and never past the window.
+
 ## v0.29.1 (Pure mode, first three things back: the date, a loop stop, one model per chat)
 Finn (2026-12-02), after the live test of 0.29.0: "add your fixes". Each is a fact or a guard, not an instruction to the model.
 

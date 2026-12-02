@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
@@ -69,7 +70,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		a.mu.Unlock()
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
-		msgs = withDate(msgs, time.Now())
+		msgs = pureSystem(msgs, time.Now())
 		a.temit(s, "thinking", 0)
 		var partial strings.Builder
 		start, ttft := time.Now(), time.Duration(0)
@@ -145,13 +146,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 // loopNote is the note on a reply that was cut because it kept repeating itself.
 const loopNote = "Stopped a reply that kept repeating itself"
 
-// withDate puts one line with the current date and time before the conversation (0.29.1). It is a fact, not an
-// instruction: without it every model guessed the year from its training data ("the 2026 World Cup hasn't
-// happened yet", live test 2 Dec 2026).
-func withDate(msgs []llm.Message, now time.Time) []llm.Message {
-	line := "Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+// pureSystem puts the one system line before the conversation: the app's name, then the current date and time.
+// Both are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
+// data ("the 2026 World Cup hasn't happened yet", live test 2 Dec 2026). The name (0.29.2): without it a new chat
+// asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
+// provider or model, and says nothing about tone, tools, length or refusals (docs/PURE-MODELS.md).
+func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
+	line := pureIdentity + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
 }
+
+// pureIdentity is the identity sentence that leads the system line.
+const pureIdentity = "You are " + brand.NAME + ", an AI assistant in the " + brand.NAME + " app."
 
 // runawayTail is the length of a looping tail at the end of s (0 when s isn't looping): a block of 1 to 200
 // characters repeated back to back over at least loopMinRun characters and loopMinReps times. A model that starts

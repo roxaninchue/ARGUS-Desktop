@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -37,7 +38,7 @@ func TestPureHistory(t *testing.T) {
 	}
 }
 
-// A pure turn: one call, no tools, only a date line before the conversation, the reply streamed and saved as it came.
+// A pure turn: one call, no tools, only the name-and-date line before the conversation, the reply streamed and saved as it came.
 func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	pureChat = true
 	t.Cleanup(func() { pureChat = false })
@@ -65,8 +66,8 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	if n != 1 || tp.has("done") == "" || tp.has("error") != "" {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
-	// 0.29.1: the one thing added is a system line with the date and time.
-	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, "Current date and time: ") || gotMsgs[1].Role != "user" {
+	// 0.29.2: the one thing added is a system line: the name, then the date and time.
+	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" Current date and time: ") || gotMsgs[1].Role != "user" {
 		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
@@ -96,11 +97,42 @@ func TestRunawayTail(t *testing.T) {
 	}
 }
 
-func TestWithDate(t *testing.T) {
+// 0.29.2: one system line, the name first, then the date.
+func TestPureSystem(t *testing.T) {
 	loc := time.FixedZone("CAT", 2*3600)
-	m := withDate([]llm.Message{{Role: "user", Content: "hi"}}, time.Date(2026, 12, 2, 2, 3, 0, 0, loc))
-	if len(m) != 2 || m[0].Role != "system" || m[0].Content != "Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)." || m[1].Content != "hi" {
+	m := pureSystem([]llm.Message{{Role: "user", Content: "hi"}}, time.Date(2026, 12, 2, 2, 3, 0, 0, loc))
+	want := "You are Argus, an AI assistant in the Argus app. Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)."
+	if len(m) != 2 || m[0].Role != "system" || m[0].Content != want || m[1].Role != "user" || m[1].Content != "hi" {
 		t.Fatalf("%+v", m)
+	}
+	if !strings.HasPrefix(m[0].Content, "You are "+brand.NAME+", an AI assistant in the "+brand.NAME+" app.") {
+		t.Fatalf("identity sentence not first: %q", m[0].Content)
+	}
+	if !strings.Contains(m[0].Content, "Current date and time: ") {
+		t.Fatalf("no date line: %q", m[0].Content)
+	}
+	n := 0
+	for _, x := range m {
+		if x.Role == "system" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d system messages, want 1", n)
+	}
+}
+
+// 0.29.2: the system line names no person, provider or model.
+func TestPureSystemNamesNoOneElse(t *testing.T) {
+	line := strings.ToLower(pureSystem(nil, time.Now())[0].Content)
+	banned := []string{"finn", "lackson", "kapapa", "blazeinchue", strings.ToLower(brand.MAKER), "owner", "developer", "created by", "made by",
+		"glm", "z.ai", "zhipu", "openai", "gpt", "chatgpt", "anthropic", "claude", "google", "gemini", "gemma", "meta", "llama",
+		"mistral", "deepseek", "qwen", "alibaba", "moonshot", "kimi", "xai", "grok", "cohere", "microsoft", "phi-", "groq",
+		"cerebras", "openrouter", "nvidia", "minimax", "blaze"}
+	for _, b := range banned {
+		if strings.Contains(line, b) {
+			t.Errorf("system line mentions %q: %q", b, line)
+		}
 	}
 }
 

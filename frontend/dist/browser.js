@@ -71,7 +71,7 @@ const ArgusBrowser = (() => {
     if (!st.native || typeof api().BrowserSetBounds !== "function") return;
     if (lastBoundsKey !== "0") {
       lastBoundsKey = "0";
-      api().BrowserSetBounds(0, 0, 0, 0, false);
+      api().BrowserSetBounds(0, 0, 0, 0, false, 0, 0);
     }
   }
 
@@ -81,7 +81,7 @@ const ArgusBrowser = (() => {
       teardownObservers();
       lastBoundsKey = "0";
       if (viewing) { viewing = false; if (api().BrowserClose) api().BrowserClose(); }
-      else api().BrowserSetBounds(0, 0, 0, 0, false);
+      else api().BrowserSetBounds(0, 0, 0, 0, false, 0, 0);
       return;
     }
     if (document.hidden) { hideNative(); return; }
@@ -90,10 +90,10 @@ const ArgusBrowser = (() => {
     const r = stage.getBoundingClientRect();
     const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r);
     const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
-    const key = show ? `${x},${y},${w},${h},1` : "0";
+    const key = show ? `${x},${y},${w},${h},${window.innerWidth},${window.innerHeight},1` : "0";
     if (force || key !== lastBoundsKey) {
       lastBoundsKey = key;
-      api().BrowserSetBounds(x, y, w, h, show);
+      api().BrowserSetBounds(x, y, w, h, show, Math.round(window.innerWidth), Math.round(window.innerHeight));
     }
   }
 

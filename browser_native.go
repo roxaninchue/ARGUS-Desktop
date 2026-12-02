@@ -37,6 +37,12 @@ type nativeBrowser interface {
 	Stop()
 }
 
+// viewportAware is a native browser that needs the app page's CSS viewport to place itself: WebKitGTK, where a
+// zoomed or text-scaled app page makes CSS pixels differ from GTK pixels (0.29.2).
+type viewportAware interface {
+	SetViewport(vw, vh int)
+}
+
 // platformNativeBrowser is populated by the OS-specific init() on Linux, macOS, and Windows.
 var platformNativeBrowser nativeBrowser
 
