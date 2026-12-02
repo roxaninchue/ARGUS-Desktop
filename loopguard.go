@@ -1,0 +1,157 @@
+package main
+
+// 0.34.0 candidate: the loop guard (Finn, 2026-12-02: "add this loop guard"). Within one turn every tool call is
+// remembered as (tool name, normalised arguments). A call that is the same as, or nearly the same as, earlier calls
+// to the same tool this turn is counted. The guard is code and facts only: it never tells the model what to do.
+//
+//	3rd similar call (loopNoteAt):  it runs, and its result gets one fact line: "[Same as 2 earlier calls this turn (~89% alike).]"
+//	6th similar call (loopBlockAt): it doesn't run. Its result is "Not run: this call matches 5 earlier calls this turn."
+//
+// Read-only tools count too. The screen shows a quiet "Loop guard" row (the "loopguard" event).
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"strings"
+	"unicode"
+)
+
+const (
+	loopSimilar  = 0.85 // arguments at least this alike (0..1) count as the same call
+	loopNoteAt   = 3    // the similar call that gets the "Same as" line (this one included)
+	loopBlockAt  = 6    // the similar call that doesn't run (this one included)
+	loopLevenMax = 2000 // canonical arguments longer than this are compared by their words instead
+)
+
+// loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
+type loopGuard struct{ calls []loopCall }
+
+type loopCall struct{ name, args string }
+
+// see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
+// calls are at least loopSimilar alike and their mean similarity (0..1).
+func (g *loopGuard) see(name, args string) (n int, sim float64) {
+	c := loopCall{name: name, args: canonArgs(args)}
+	total := 0.0
+	for _, e := range g.calls {
+		if e.name != c.name {
+			continue
+		}
+		if s := argSimilarity(e.args, c.args); s >= loopSimilar {
+			n++
+			total += s
+		}
+	}
+	g.calls = append(g.calls, c)
+	if n > 0 {
+		sim = total / float64(n)
+	}
+	return n, sim
+}
+
+// loopVerdict is what the guard does with a call that matches n earlier calls: "" (nothing), "note" or "block".
+func loopVerdict(n int) string {
+	switch {
+	case n+1 >= loopBlockAt:
+		return "block"
+	case n+1 >= loopNoteAt:
+		return "note"
+	}
+	return ""
+}
+
+// loopPct is the similarity as a whole percent, for the result line and the screen.
+func loopPct(sim float64) int { return int(math.Round(sim * 100)) }
+
+// loopNoteLine is the fact appended to the result of a call that ran as a repeat.
+func loopNoteLine(n int, sim float64) string {
+	alike := fmt.Sprintf("~%d%% alike", loopPct(sim))
+	if loopPct(sim) >= 100 {
+		alike = "identical"
+	}
+	return fmt.Sprintf("[Same as %d earlier call%s this turn (%s).]", n, plural(n), alike)
+}
+
+// loopBlockLine is the result of a call the guard didn't run.
+func loopBlockLine(n int) string {
+	return fmt.Sprintf("Not run: this call matches %d earlier call%s this turn.", n, plural(n))
+}
+
+// canonArgs is the call's arguments as canonical JSON (keys sorted, no spacing), lower case with runs of white space
+// made one space, so the same call written two ways compares equal.
+func canonArgs(raw string) string {
+	raw = strings.TrimSpace(raw)
+	var v any
+	s := raw
+	if raw != "" && json.Unmarshal([]byte(raw), &v) == nil {
+		if b, err := json.Marshal(v); err == nil {
+			s = string(b)
+		}
+	}
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+}
+
+// argSimilarity is how alike two canonical argument strings are, from 0 to 1: a normalised Levenshtein ratio for
+// short ones, the overlap of their words (counted with repeats) for long ones.
+func argSimilarity(a, b string) float64 {
+	if a == b {
+		return 1
+	}
+	if a == "" || b == "" {
+		return 0
+	}
+	if len(a) > loopLevenMax || len(b) > loopLevenMax {
+		return tokenBagRatio(a, b)
+	}
+	ra, rb := []rune(a), []rune(b)
+	d := levenshtein(ra, rb)
+	return 1 - float64(d)/float64(max(len(ra), len(rb)))
+}
+
+func levenshtein(a, b []rune) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
+// tokenBagRatio compares two long strings by their words counted with repeats: shared words over all words
+// (a weighted Jaccard), so a whole file that differs in one word is still ~100% alike.
+func tokenBagRatio(a, b string) float64 {
+	bag := func(s string) map[string]int {
+		m := map[string]int{}
+		for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			m[w]++
+		}
+		return m
+	}
+	ba, bb := bag(a), bag(b)
+	both, all := 0, 0
+	for w, n := range ba {
+		both += min(n, bb[w])
+		all += max(n, bb[w])
+	}
+	for w, n := range bb {
+		if _, ok := ba[w]; !ok {
+			all += n
+		}
+	}
+	if all == 0 {
+		return 1
+	}
+	return float64(both) / float64(all)
+}

@@ -246,6 +246,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 	if t, ok := pureFileAliases[n]; ok && has(t) {
 		return t, n
 	}
+	if t, ok := pureWriteAliases[n]; ok && has(t) { // 0.34.0: write_file, str_replace, edit_file …
+		return t, n
+	}
 	if has(pureShellName) {
 		if r := pureResolve(name); r == pureShellName {
 			return r, n
@@ -401,6 +404,12 @@ func globRe(g string) *regexp.Regexp {
 // for the file tools (a text call to read_file is recovered as read_file, then pureFixCalls maps it to file_read).
 func pureTextNames(sent []string) []string {
 	out := append([]string{}, sent...)
+	for _, n := range sent {
+		if isPureWrite(n) {
+			out = append(out, "write_file", "create_file", "edit_file", "str_replace", "str_replace_editor")
+			break
+		}
+	}
 	for _, n := range sent {
 		if isPureFile(n) {
 			return append(out, "read_file", "list_files", "list_dir", "grep", "glob", "search_files")

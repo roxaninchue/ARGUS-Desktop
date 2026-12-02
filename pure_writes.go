@@ -1,0 +1,307 @@
+package main
+
+// 0.34.0 candidate, Stage 3 (docs/PURE-MODELS.md): writing files comes back to the pure chat. Two tools beside the
+// Stage 2 readers: file_write (create or replace a file) and file_edit (replace one exact match). They run the same
+// handlers the old agent loop used (internal/tools/files.go), with short schemas of their own and results that are
+// facts. What asks first:
+//
+//	Ask, Auto:    every write asks, with the change as a unified diff on the card (Finn: Auto's list is read-only;
+//	              anything that writes asks). No "Always allow" on a file card.
+//	Full access:  writes run without a card.
+//	Plan mode:    nothing is written ("Not written: Plan mode.").
+//
+// A no holds for the rest of the turn, as for commands (turnDeclines, 0.32.2).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/studio"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+)
+
+// pureWritesOn switches Stage 3 on. Off, a pure turn sends the 0.32.x set (run_shell and the three readers).
+var pureWritesOn = true
+
+const (
+	pureWriteName = "file_write"
+	pureEditName  = "file_edit"
+
+	pureDiffCap = 400 // diff lines the approval card shows
+)
+
+// pureWriteNames are the Stage 3 tools in the order they are sent.
+var pureWriteNames = []string{pureWriteName, pureEditName}
+
+func isPureWrite(name string) bool { return name == pureWriteName || name == pureEditName }
+
+// pureWriteTools are the two schemas. Descriptions say what each does and returns, nothing about when to use it.
+func pureWriteTools() []llm.Tool {
+	return []llm.Tool{
+		pureTool(pureWriteName, "Create or replace a text file with the given content (folders are created). Returns the number of lines written.",
+			map[string]any{"path": str("File path, relative to the working folder or absolute (~ allowed)"), "content": str("The whole file")}, "path", "content"),
+		pureTool(pureEditName, "Replace one exact match of old_text in a file with new_text. Nothing is written when old_text matches 0 or several places.",
+			map[string]any{"path": str("File path"), "old_text": str("Exact text now in the file"), "new_text": str("Text to put in its place")}, "path", "old_text", "new_text"),
+	}
+}
+
+// ---------------- names and arguments ----------------
+
+// pureWriteAliases are the names other agents use for the two tools (normalised: lower case, letters and digits).
+// str_replace_editor is one tool with a "command" argument; pureWriteResolve looks at it.
+var pureWriteAliases = map[string]string{
+	"writefile": pureWriteName, "filewrite": pureWriteName, "createfile": pureWriteName, "write": pureWriteName,
+	"writetofile": pureWriteName, "savefile": pureWriteName, "newfile": pureWriteName, "overwritefile": pureWriteName,
+	"editfile": pureEditName, "fileedit": pureEditName, "strreplace": pureEditName, "strreplaceeditor": pureEditName,
+	"replaceinfile": pureEditName, "applyedit": pureEditName, "searchreplace": pureEditName, "searchandreplace": pureEditName,
+	"edit": pureEditName, "replace": pureEditName, "strreplacebasededittool": pureEditName,
+}
+
+var (
+	contentKeys = []string{"content", "contents", "text", "file_text", "fileText", "body", "data", "code", "new_content"}
+	oldKeys     = []string{"old_text", "old_str", "old_string", "oldText", "oldStr", "oldString", "search", "find", "original", "old"}
+	newKeys     = []string{"new_text", "new_str", "new_string", "newText", "newStr", "newString", "replace", "replacement", "updated", "new"}
+)
+
+// rawStr is a string field as it is, white space kept (file content), with whether it was there at all.
+func rawStr(m map[string]any, keys []string) (string, bool) {
+	for _, k := range keys {
+		if v, ok := m[k].(string); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// pureWriteResolve picks the tool an str_replace_editor-style call means from its "command" argument: create is a
+// write, str_replace an edit, view a read. Any other name keeps what the alias map gave.
+func pureWriteResolve(tool, alias, raw string) string {
+	if alias != "strreplaceeditor" && alias != "strreplacebasededittool" {
+		return tool
+	}
+	m := map[string]any{}
+	_ = json.Unmarshal([]byte(raw), &m)
+	switch c, _ := m["command"].(string); strings.ToLower(c) {
+	case "create":
+		return pureWriteName
+	case "view":
+		return pureReadName
+	}
+	return pureEditName
+}
+
+// pureWriteArgsFor rewrites the arguments a model sent into {"path","content"} or {"path","old_text","new_text"}.
+// Missing fields stay missing, so the run can say which one it was.
+func pureWriteArgsFor(tool, raw string) string {
+	m := map[string]any{}
+	if json.Unmarshal([]byte(strings.TrimSpace(raw)), &m) != nil {
+		if p, ok := llm.ParseArgs(raw); ok {
+			m = p
+		}
+	}
+	out := map[string]any{}
+	if p := firstStr(m, pathKeys); p != "" {
+		out["path"] = p
+	}
+	switch tool {
+	case pureWriteName:
+		if c, ok := rawStr(m, contentKeys); ok {
+			out["content"] = c
+		}
+	case pureEditName:
+		if o, ok := rawStr(m, oldKeys); ok {
+			out["old_text"] = o
+		}
+		if n, ok := rawStr(m, newKeys); ok {
+			out["new_text"] = n
+		}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// ---------------- running a call ----------------
+
+// pureWriteHook answers a write's approval card in tests, with the path shown and the diff (nil = pureConfirmHook,
+// then the card).
+var pureWriteHook func(path, diff string) bool
+
+// pureWriteRun answers one write call: what was written, or why nothing was. Every answer is a fact.
+func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	name := c.Function.Name
+	m := map[string]any{}
+	_ = json.Unmarshal([]byte(c.Function.Arguments), &m)
+	p, _ := m["path"].(string)
+	if strings.TrimSpace(p) == "" {
+		if name == pureWriteName {
+			return "Not run: the call had no path. " + pureWriteName + " takes {\"path\": \"…\", \"content\": \"…\"}."
+		}
+		return "Not run: the call had no path. " + pureEditName + " takes {\"path\": \"…\", \"old_text\": \"…\", \"new_text\": \"…\"}."
+	}
+	content, hasContent := m["content"].(string)
+	oldText, hasOld := m["old_text"].(string)
+	newText, hasNew := m["new_text"].(string)
+	switch {
+	case name == pureWriteName && !hasContent:
+		return "Not run: the call had no content. " + pureWriteName + " takes {\"path\": \"…\", \"content\": \"…\"}."
+	case name == pureEditName && (!hasOld || oldText == ""):
+		return "Not run: the call had no old_text. " + pureEditName + " takes {\"path\": \"…\", \"old_text\": \"…\", \"new_text\": \"…\"}."
+	case name == pureEditName && !hasNew:
+		return "Not run: the call had no new_text. " + pureEditName + " takes {\"path\": \"…\", \"old_text\": \"…\", \"new_text\": \"…\"}."
+	}
+	env := *a.tenv(s)
+	full, ok := env.LocalPath(p)
+	if !ok {
+		return "Not written: no working folder."
+	}
+	shown := pureShown(&env, full)
+	if a.workMode() == "plan" {
+		return "Not written: Plan mode."
+	}
+	st, statErr := os.Stat(full)
+	if statErr == nil && st.IsDir() {
+		return "Not written: " + shown + " is a folder."
+	}
+	var before []byte
+	exists := statErr == nil
+	if exists {
+		b, err := os.ReadFile(full)
+		if err != nil {
+			return "Not written: " + err.Error() + "."
+		}
+		before = b
+	}
+	var after, title string
+	switch name {
+	case pureWriteName:
+		after = content
+		title = "Create this file?"
+		if exists {
+			title = "Replace this file?"
+		}
+	case pureEditName:
+		if !exists {
+			return "Not written: " + shown + " doesn't exist."
+		}
+		cur := string(before)
+		old := oldText
+		n := strings.Count(cur, old)
+		if n == 0 && strings.Contains(cur, "\r\n") { // the handler forgives CRLF vs LF the same way
+			if crlf := strings.ReplaceAll(old, "\n", "\r\n"); strings.Contains(cur, crlf) {
+				old = crlf
+				n = strings.Count(cur, old)
+			}
+		}
+		switch {
+		case n == 0:
+			return "Not written: old_text not found in " + shown + "."
+		case n > 1:
+			return fmt.Sprintf("Not written: old_text matches %d places in %s.", n, shown)
+		}
+		after = strings.Replace(cur, old, newText, 1)
+		title = "Edit this file?"
+	}
+	if exists && string(before) == after {
+		return "Not written: " + shown + " already has this content."
+	}
+	diff := pureDiff(filepath.ToSlash(shown), string(before), after, exists)
+	if a.approval() != "autopilot" {
+		d := turnDeclines(ctx)
+		if d != nil && d.declined != "" {
+			return "Not written: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+		}
+		if !a.pureWriteConfirm(ctx, title, shown, diff) {
+			if ctx.Err() != nil {
+				return "Not run: the turn was stopped."
+			}
+			if d != nil {
+				d.declined, d.what = shown, "a file change"
+			}
+			return "Not written: the user declined this change."
+		}
+	}
+	env.Yolo = true // asked above (or Full access); the handler's own outside-the-folder card would ask twice
+	var args map[string]any
+	if name == pureWriteName {
+		args = map[string]any{"path": p, "content": content}
+	} else {
+		args = map[string]any{"path": p, "old_text": oldText, "new_text": newText}
+	}
+	b, _ := json.Marshal(args)
+	out := tools.RunCtx(ctx, &env, name, string(b))
+	if !strings.HasPrefix(out, "Wrote ") && !strings.HasPrefix(out, "Edited ") {
+		return out // the handler's error, as it came
+	}
+	if name == pureWriteName {
+		res := fmt.Sprintf("Wrote %d line%s to %s", lineCount(after), plural(lineCount(after)), shown)
+		if exists {
+			res += fmt.Sprintf(" (it had %d)", lineCount(string(before)))
+		} else {
+			res += " (new file)"
+		}
+		return res + "."
+	}
+	return fmt.Sprintf("Edited %s: %d line%s replaced with %d.", shown, lineCount(oldText), plural(lineCount(oldText)), lineCount(newText))
+}
+
+// pureShown is the path as the card and the result name it: relative to the shell's folder when it is inside it,
+// else as the tools show it (~ for the home folder).
+func pureShown(e *tools.Env, full string) string {
+	if e.Shell != nil {
+		if r, err := filepath.Rel(e.Shell.Cwd(), full); err == nil && r != "." && !strings.HasPrefix(r, "..") {
+			return r
+		}
+	}
+	s := e.Shown(full)
+	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" && strings.HasPrefix(s, home+string(os.PathSeparator)) {
+		s = "~" + s[len(home):]
+	}
+	return s
+}
+
+// lineCount is the number of lines in s: 0 for "", and a final newline doesn't start a new line.
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	return strings.Count(strings.TrimSuffix(s, "\n"), "\n") + 1
+}
+
+// pureDiff is the change as a unified diff for the card: a new file's lines all as +, an existing file's change as
+// one hunk with 3 lines of context (internal/studio.Diff). Past pureDiffCap lines it says how many more there are.
+func pureDiff(path, before, after string, exists bool) string {
+	var d string
+	if !exists {
+		lines := strings.Split(strings.TrimSuffix(after, "\n"), "\n")
+		if after == "" {
+			lines = nil
+		}
+		var w strings.Builder
+		fmt.Fprintf(&w, "--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%d @@\n", path, len(lines))
+		for _, l := range lines {
+			w.WriteString("+" + l + "\n")
+		}
+		d = w.String()
+	} else {
+		d = studio.Diff(path, before, after)
+	}
+	ls := strings.Split(strings.TrimSuffix(d, "\n"), "\n")
+	if len(ls) > pureDiffCap {
+		d = strings.Join(ls[:pureDiffCap], "\n") + fmt.Sprintf("\n… %d more lines", len(ls)-pureDiffCap)
+	}
+	return strings.TrimSuffix(d, "\n")
+}
+
+// pureWriteConfirm shows a file card with its diff and waits for the user, or for Stop. A file card offers no
+// "Always allow".
+func (a *App) pureWriteConfirm(ctx context.Context, title, shown, diff string) bool {
+	if pureWriteHook != nil {
+		return pureWriteHook(shown, diff)
+	}
+	return a.pureChoiceWith(ctx, title, shown, "", "", map[string]any{"diff": diff, "kind": "file"}) > 0
+}

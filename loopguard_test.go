@@ -1,0 +1,182 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+)
+
+// The same call written the same way, or with other spacing and key order, is 100% alike.
+func TestLoopGuardIdentical(t *testing.T) {
+	g := &loopGuard{}
+	for i, args := range []string{`{"path":"a.go","offset":1}`, `{"offset": 1, "path": "a.go"}`, `{ "path" : "A.go", "offset":1 }`} {
+		n, sim := g.see("file_read", args)
+		if n != i || (i > 0 && loopPct(sim) != 100) {
+			t.Fatalf("call %d: n=%d sim=%.2f", i, n, sim)
+		}
+	}
+}
+
+// Near-identical arguments (one word apart in a command) count; the similarity is reported.
+func TestLoopGuardNear(t *testing.T) {
+	g := &loopGuard{}
+	g.see("run_shell", `{"command":"go test ./internal/tools -run TestFoo -v"}`)
+	n, sim := g.see("run_shell", `{"command":"go test ./internal/tools -run TestFoo -v -count=1"}`)
+	if n != 1 || sim < loopSimilar || sim >= 1 {
+		t.Fatalf("near: n=%d sim=%.3f", n, sim)
+	}
+	// Long arguments (a whole file) are compared by their word sets.
+	body := strings.Repeat("alpha beta gamma delta epsilon ", 150)
+	g.see("file_write", fmt.Sprintf(`{"path":"a.txt","content":%q}`, body+"one"))
+	if n, _ := g.see("file_write", fmt.Sprintf(`{"path":"a.txt","content":%q}`, body+"two")); n != 1 {
+		t.Fatalf("long near-identical writes: n=%d", n)
+	}
+}
+
+// Different work doesn't count.
+func TestLoopGuardDistinct(t *testing.T) {
+	g := &loopGuard{}
+	for _, p := range []string{"pure.go", "loopguard.go", "docs/PURE-MODELS.md", "frontend/dist/app.js", "CHANGELOG.md"} {
+		if n, _ := g.see("file_read", `{"path":"`+p+`"}`); n != 0 {
+			t.Fatalf("%s counted as a repeat (%d)", p, n)
+		}
+	}
+	if n, _ := g.see("run_shell", `{"command":"ls"}`); n != 0 {
+		t.Fatal("first command counted")
+	}
+	if n, _ := g.see("run_shell", `{"command":"git status"}`); n != 0 {
+		t.Fatal("a different command counted")
+	}
+}
+
+// The same arguments to a different tool are a different call.
+func TestLoopGuardDifferentTool(t *testing.T) {
+	g := &loopGuard{}
+	g.see("file_read", `{"path":"a.go"}`)
+	g.see("file_list", `{"path":"a.go"}`)
+	if n, _ := g.see("file_search", `{"path":"a.go"}`); n != 0 {
+		t.Fatalf("another tool counted: %d", n)
+	}
+	if n, _ := g.see("file_read", `{"path":"a.go"}`); n != 1 {
+		t.Fatalf("same tool: %d", n)
+	}
+}
+
+// loopGuardTurn plays one turn in which the model makes calls (one per step) and then answers. It returns each tool
+// result the model read and the loopguard events shown.
+func loopGuardTurn(t *testing.T, a *App, s *session, tp *tap, calls []llm.ToolCall) ([]string, []map[string]any) {
+	t.Helper()
+	var guards []map[string]any
+	old := eventTap
+	eventTap = func(ev string, d any) {
+		tp.on(ev, d)
+		if ev == "loopguard" {
+			guards = append(guards, d.(map[string]any))
+		}
+	}
+	defer func() { eventTap = old }()
+	n := 0
+	var results []string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		if last := msgs[len(msgs)-1]; last.Role == "tool" {
+			results = append(results, last.Content)
+		}
+		n++
+		if n <= len(calls) {
+			return &llm.Result{ToolCalls: []llm.ToolCall{calls[n-1]}, Finish: "tool_calls"}, nil
+		}
+		o.OnText("done")
+		return &llm.Result{Text: "done", Finish: "stop"}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "go"})
+	a.run(context.Background(), s)
+	return results, guards
+}
+
+// The third similar call runs and its result gets one fact line; the first two are untouched.
+func TestLoopGuardNoteAtThree(t *testing.T) {
+	a, s, tp := pureFileApp(t, "ask")
+	_ = os.WriteFile(filepath.Join(a.prefs.Folder, "a.txt"), []byte("hello\n"), 0o644)
+	calls := []llm.ToolCall{
+		fileCall("r1", "file_read", `{"path":"a.txt"}`),
+		fileCall("r2", "file_read", `{"path":"a.txt"}`),
+		fileCall("r3", "file_read", `{"path":"a.txt"}`),
+	}
+	res, guards := loopGuardTurn(t, a, s, tp, calls)
+	if len(res) != 3 {
+		t.Fatalf("results: %q", res)
+	}
+	for i := 0; i < 2; i++ {
+		if strings.Contains(res[i], "[Same as") {
+			t.Fatalf("call %d noted: %q", i+1, res[i])
+		}
+	}
+	if !strings.Contains(res[2], "1  hello") || !strings.HasSuffix(res[2], "\n[Same as 2 earlier calls this turn (identical).]") {
+		t.Fatalf("third: %q", res[2])
+	}
+	if len(guards) != 1 || guards[0]["count"] != 3 || guards[0]["ran"] != true || guards[0]["name"] != "file_read" || guards[0]["id"] != "r3" {
+		t.Fatalf("events: %+v", guards)
+	}
+	if got := loopNoteLine(2, 0.886); got != "[Same as 2 earlier calls this turn (~89% alike).]" {
+		t.Fatalf("near line: %q", got)
+	}
+}
+
+// The sixth similar call doesn't run (here: a command that would add a line to a file), whatever the mode.
+func TestLoopGuardBlocksAtSix(t *testing.T) {
+	a, s, tp := pureToolApp(t, "autopilot")
+	var calls []llm.ToolCall
+	for i := 0; i < 6; i++ {
+		calls = append(calls, shellCall(fmt.Sprintf("c%d", i+1), fmt.Sprintf(`{"command":"echo run >> log%d.txt"}`, i%2)))
+	}
+	res, guards := loopGuardTurn(t, a, s, tp, calls)
+	if len(res) != 6 {
+		t.Fatalf("results: %q", res)
+	}
+	if res[5] != "Not run: this call matches 5 earlier calls this turn." {
+		t.Fatalf("sixth: %q", res[5])
+	}
+	for i := 2; i < 5; i++ {
+		if !strings.Contains(res[i], fmt.Sprintf("[Same as %d earlier calls this turn (", i)) {
+			t.Fatalf("call %d: %q", i+1, res[i])
+		}
+	}
+	lines := 0
+	for _, f := range []string{"log0.txt", "log1.txt"} {
+		b, _ := os.ReadFile(filepath.Join(a.prefs.Folder, f))
+		lines += strings.Count(string(b), "\n")
+	}
+	if lines != 5 {
+		t.Fatalf("%d commands ran, want 5", lines)
+	}
+	if len(guards) != 4 || guards[3]["ran"] != false || guards[3]["count"] != 6 || guards[3]["sim"].(int) < 85 {
+		t.Fatalf("events: %+v", guards)
+	}
+	// A new turn starts with no record.
+	res, _ = loopGuardTurn(t, a, s, tp, calls[:1])
+	if len(res) != 1 || pureNotRun(res[0]) || strings.Contains(res[0], "[Same as") {
+		t.Fatalf("next turn: %q", res)
+	}
+}
+
+// Every text the guard writes is a fact: no instruction words.
+func TestLoopGuardTextHasNoInstructions(t *testing.T) {
+	texts := []string{loopNoteLine(2, 0.89), loopNoteLine(4, 1), loopNoteLine(1, 0.9), loopBlockLine(5), loopBlockLine(9)}
+	for _, x := range texts {
+		l := strings.ToLower(x)
+		for _, w := range []string{"verify", "should", "must", "do not", "don't", "try", "instead", "please", "avoid", "stop "} {
+			if strings.Contains(l, w) {
+				t.Fatalf("%q has %q", x, w)
+			}
+		}
+	}
+	if loopNoteAt != 3 || loopBlockAt != 6 || loopSimilar != 0.85 {
+		t.Fatal("thresholds changed")
+	}
+}

@@ -437,7 +437,10 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined a command earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined a (command|file change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/matches \d+ earlier calls? this turn/i.test(r)) return "Loop guard";
+    if (/old_text not found/i.test(r)) return "No match";
+    if (/old_text matches \d+ places/i.test(r)) return "Several matches";
     if (/declined|did NOT approve/i.test(r)) return "Declined";
     if (/turn was stopped/i.test(r)) return "Stopped";
     if (/Plan mode/i.test(r)) return "Plan mode";
@@ -445,7 +448,19 @@
     if (/no tool called/i.test(r)) return "Not available";
     return "Not run";
   }
-  const notRun = result => /^Not run:/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // 0.34.0: a write that wrote nothing says "Not written: …" (Plan mode, declined, no match).
+  const notRun = result => /^Not (run|written):/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+
+  // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
+  // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."
+  function loopGuard(d) {
+    d = d || {};
+    const sim = Math.round(+d.sim || 0);
+    return {
+      title: `Loop guard · near-identical calls ×${+d.count || 0} (${d.name || "tool"})`,
+      sub: `Argument similarity ${sim >= 100 ? "" : "~"}${sim}%. ${d.ran ? "Ran; result noted as a repeat." : "Not run."}`,
+    };
+  }
 
   // "Worked for 14s" / "Worked for 2m" / "Worked for 2m 5s".
   function workedFor(secs) {
@@ -455,7 +470,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun };
+  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1089,8 +1089,9 @@ on("confirm", c => {
   const btns = c.always
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
-  const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
-    <div class="actions">${btns}</div>`);
+  // 0.34.0: a file card shows its change as a unified diff under the path.
+  const card = h("div", "card confirm" + (c.diff ? " filecard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
+    ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
     delete openConfirms[c.id];
     API().AnswerChoice(c.id, choice);
@@ -1118,6 +1119,32 @@ on("confirm", c => {
   }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
+});
+// 0.34.0: a unified diff as lines coloured by kind (+ added, - removed, @@ hunk, ---/+++ file names).
+function diffHTML(d) {
+  return String(d || "").split("\n").map(l => {
+    const k = /^(\+\+\+|---)( |$)/.test(l) ? "head" : l[0] === "+" ? "add" : l[0] === "-" ? "del" : /^@@/.test(l) ? "hunk" : /^… \d+ more lines$/.test(l) ? "rest" : "ctx";
+    return `<span class="dl d-${k}">${esc(l) || " "}</span>`;
+  }).join("");
+}
+// 0.34.0: the loop guard (Go, loopguard.go) counted near-identical calls this turn. One quiet row per tool, under
+// the latest such step: "Loop guard · near-identical calls ×5 (file_read)" / "Argument similarity ~89%. Not run."
+on("loopguard", d => {
+  if (!current || !d) return;
+  const t = STEPS.loopGuard(d);
+  current.loopRows = current.loopRows || {};
+  let row = current.loopRows[d.name];
+  if (!row) {
+    row = h("div", "loopg", `<div class="lg-t">${Lucide.svg("repeat", "i sm lg-ic")}<span></span></div><div class="lg-s"></div>`);
+    row.setAttribute("role", "note");
+    current.loopRows[d.name] = row;
+  }
+  row.classList.toggle("held", !d.ran);
+  $(".lg-t span", row).textContent = t.title;
+  $(".lg-s", row).textContent = t.sub;
+  const s = current.steps[d.id];
+  if (s && s.parentNode) s.after(row);
+  else (current.inline ? inlineGroup(current) : current.stepsEl).append(row);
 });
 // 0.32.0: Stop ended a waiting approval (the turn is over, nothing ran): the card folds to "✕ Stopped" and its buttons
 // go, so it can't be answered after the turn. Before, it stayed on screen waiting.

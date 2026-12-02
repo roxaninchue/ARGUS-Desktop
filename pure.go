@@ -152,6 +152,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
 	a.mu.Unlock()
 	ran := 0 // commands that ran this turn
+	guard := &loopGuard{}
 	defer func() {
 		if len(sent) > 0 {
 			logToolUse(use)
@@ -323,12 +324,28 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			t0 := time.Now()
 			a.temit(s, "tool", map[string]string{"id": c.ID, "name": c.Function.Name, "args": c.Function.Arguments})
-			res := a.pureRun(ctx, s, c)
-			if !strings.HasPrefix(res, "Not run:") {
+			// 0.34.0: the loop guard (loopguard.go). A repeat runs with a fact line; the 6th repeat doesn't run.
+			same, sim := guard.see(c.Function.Name, c.Function.Arguments)
+			var res string
+			switch loopVerdict(same) {
+			case "block":
+				res = loopBlockLine(same)
+			case "note":
+				res = a.pureRun(ctx, s, c)
+				if !pureNotRun(res) {
+					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
+				}
+			default:
+				res = a.pureRun(ctx, s, c)
+			}
+			if v := loopVerdict(same); v != "" {
+				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
+			}
+			if !pureNotRun(res) {
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
 			}
-			tr.tool(step+1, c.Function.Name, t0, res, strings.HasPrefix(res, "Not run:"))
+			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
 			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
