@@ -228,17 +228,64 @@ document.addEventListener("keydown", e => {
 
 // ---------- popovers ----------
 let popEl = null;
-function closePop() { if (popEl) { popEl.remove(); popEl = null; } }
+function closePop() {
+  if (popEl) {
+    if (popEl._onResize) window.removeEventListener("resize", popEl._onResize);
+    popEl.remove();
+    popEl = null;
+  }
+}
+function placePop(p, anchor, opts = {}) {
+  if (!p || !p.isConnected) return;
+  const margin = 8, gap = 6;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+  const wantW = Math.min(opts.width || 300, Math.max(160, vw - margin * 2));
+  p.style.width = wantW + "px";
+  if (vw - margin * 2 < 280) p.style.minWidth = "0";
+  const w = Math.min(Math.max(wantW, p.offsetWidth || 0), vw - margin * 2);
+  const r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null;
+  const hasRect = r && (r.width > 0 || r.height > 0);
+  if (!hasRect) {
+    const h = Math.min(p.scrollHeight || p.offsetHeight || 280, Math.min(560, vh - margin * 2));
+    p.style.left = Math.max(margin, Math.round((vw - w) / 2)) + "px";
+    p.style.top = Math.max(margin, Math.round((vh - h) / 2)) + "px";
+    p.style.bottom = "auto";
+    p.style.maxHeight = Math.min(560, Math.max(140, vh - margin * 2)) + "px";
+    return;
+  }
+  let left;
+  if (opts.align === "left") left = r.left;
+  else if (opts.align === "right") left = r.right - w;
+  else left = (r.right - w < margin && r.left + w <= vw - margin) ? r.left : r.right - w;
+  left = Math.max(margin, Math.min(left, vw - w - margin));
+  p.style.left = Math.round(left) + "px";
+
+  const spaceBelow = Math.floor(vh - r.bottom - gap - margin);
+  const spaceAbove = Math.floor(r.top - gap - margin);
+  p.style.maxHeight = Math.min(560, Math.max(140, Math.max(spaceBelow, spaceAbove, vh - margin * 2))) + "px";
+  const natH = p.offsetHeight || p.scrollHeight || 240;
+
+  if (natH <= spaceBelow || spaceBelow >= spaceAbove) {
+    const top = Math.max(margin, Math.min(Math.round(r.bottom + gap), vh - Math.min(natH, Math.max(140, spaceBelow)) - margin));
+    p.style.top = top + "px";
+    p.style.bottom = "auto";
+    p.style.maxHeight = Math.min(560, Math.max(140, vh - top - margin)) + "px";
+  } else {
+    const bottom = Math.max(margin, Math.round(vh - r.top + gap));
+    p.style.top = "auto";
+    p.style.bottom = bottom + "px";
+    p.style.maxHeight = Math.min(560, Math.max(140, vh - bottom - margin)) + "px";
+  }
+}
 function openPop(anchor, build, opts = {}) {
   closePop();
   const p = h("div", "pop"); popEl = p;
   build(p);
   document.body.append(p);
-  const r = anchor.getBoundingClientRect(), w = Math.max(opts.width || 300, p.offsetWidth || 0);
-  p.style.width = (opts.width || 300) + "px";
-  let left = opts.align === "left" ? r.left : r.right - w;
-  left = Math.max(8, Math.min(left, innerWidth - w - 8));
-  p.style.left = left + "px"; p.style.top = (r.bottom + 6) + "px";
+  placePop(p, anchor, opts);
+  p._onResize = () => placePop(p, anchor, opts);
+  window.addEventListener("resize", p._onResize);
   return p;
 }
 
@@ -256,7 +303,7 @@ const capPills = m => {
 function addModels() { show("settings", "providers"); } // 0.30: Settings › Providers & keys (Argus first)
 
 // The model switcher: Auto, or any ready provider and any of its models.
-async function modelPopover(anchor) {
+async function modelPopover(anchor, opts = {}) {
   if (popEl && popEl.dataset.kind === "model") { closePop(); return; }
   const st = await refreshState();
   const rpicks = window.Router ? await Router.picks() : [];
@@ -288,7 +335,7 @@ async function modelPopover(anchor) {
     const add = h("button", "opt", `<span class="on-mark">${icon("plus", "i sm")}</span><span class="col2"><span class="ot">Add a provider…</span><span class="od">Use your own key from a provider you choose</span></span>`);
     add.onclick = () => { closePop(); addModels(); };
     body.append(add);
-  }, { width: 380 });
+  }, { width: 380, ...opts });
 }
 
 function drawModelRows(list, pv, ml, current, pick) {
@@ -387,7 +434,8 @@ function show(v, arg) {
   if (v === "design") $("#designDot").className = "";
   const el = $("#view"); pane.remove(); el.innerHTML = ""; closeMenu(); closePop();
   // Views from other files (accounts.js, onboard.js…) register in window.VIEWS.
-  ((window.VIEWS && window.VIEWS[v]) || ({ work: workView, design: designView, settings: settingsView, doctor: doctorView, jobs: jobsView, schedule: scheduleView, project: projectView, newproject: newProjectView, memory: (e, a) => memoryView(e, a) })[v])(el, arg);
+  const fn = (window.VIEWS && window.VIEWS[v]) || ({ work: workView, design: designView, settings: settingsView, doctor: doctorView, jobs: jobsView, schedule: scheduleView, project: projectView, newproject: newProjectView, memory: (e, a) => memoryView(e, a) })[v];
+  (fn || workView)(el, arg);
   $$("#chats .chat").forEach(b => b.classList.remove("on"));
   if (window.Router) Router.paint();
   if (window.Shell) Shell.sync();
@@ -998,7 +1046,7 @@ function errorCard(target, e) {
   const btn = (cls, html, fn) => { const b = h("button", "btn sm " + cls, html); b.onclick = fn; acts.append(b); return b; };
   if (setup) btn("accent", `${icon("key", "i sm")}Add a model`, () => addModels());
   else if (e.kind !== "steps") btn("accent", `${icon("retry", "i sm")}Retry`, () => retry());
-  if (e.kind !== "steps") { const sw = btn("line", `${icon("layers", "i sm")}Switch model`, ev => { ev.stopPropagation(); modelPopover(sw); }); sw.dataset.pop = "1"; }
+  if (e.kind !== "steps") { const sw = btn("line", `${icon("layers", "i sm")}Switch model`, ev => { ev.stopPropagation(); modelPopover(sw, { align: "left" }); }); sw.dataset.pop = "1"; }
   if (e.kind === "steps" || e.partial) acts.prepend(continueBtn(e.kind === "steps" ? "accent" : "line"));
   if (e.detail && e.detail !== e.message) btn("ghost", "Details", () => card.classList.toggle("open"));
   $("pre", card).textContent = e.detail || "";
@@ -1493,8 +1541,9 @@ function drawMenu() {
   m.querySelectorAll(".mi").forEach(b => {
     b.onmouseenter = () => { menu.idx = +b.dataset.i; m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b)); };
     b.onclick = e => {
+      e.stopPropagation();
       const att = e.target.closest(".fattach");
-      if (att) { e.stopPropagation(); attachFolderItem(menu.items[+att.dataset.att]); return; }
+      if (att) { attachFolderItem(menu.items[+att.dataset.att]); return; }
       pickMenu(+b.dataset.i);
     };
   });

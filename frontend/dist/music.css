@@ -145,12 +145,12 @@
 .mzmini .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; }
 
 /* menus, sheets, forms, toast */
-.pop.mzmenu { padding: 6px; min-width: 200px; }
+.pop.mzmenu { padding: 6px; min-width: 200px; overflow-y: auto; }
 .pop.mzmenu .mi { display: block; width: 100%; text-align: left; padding: 8px 11px; font-size: 13px; color: var(--ink); }
 .pop.mzmenu .mi:hover, .pop.mzmenu .mi.on { background: var(--faint2); }
 .pop.mzmenu .mi.warn { color: var(--danger, #d4483b); }
 .pop.mzmenu .phd { padding: 6px 10px; }
-.pop.mzfolderpop { padding: 4px 6px 10px; }
+.pop.mzfolderpop { padding: 4px 6px 10px; overflow-y: auto; }
 .mzflist { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; max-height: 220px; overflow: auto; }
 .mzf { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r-sm); background: var(--faint); }
 .mzf .p { flex: 1; min-width: 0; font: 11.5px var(--mono); color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }

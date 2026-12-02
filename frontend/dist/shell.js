@@ -53,7 +53,8 @@ const Shell = (() => {
     if (brand) { brand.style.cursor = "pointer"; brand.addEventListener("click", () => go("home")); }
     addEventListener("keydown", e => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); }
-      if (e.key === "Escape" && !tabOf(view) && view !== "design" && !popEl && !menuOpen() && !document.body.classList.contains("orb")) go(mode);
+      const hasOverlay = !!document.querySelector(".bot-mbg, .tm-thpop, .tm-mbg, .fm-scrim, .mzsheet-bg, .csvk-wrap, .privdlg, .cwpop, .ws-menu, .mc-menu, .modal, [role='dialog'], [aria-modal='true']");
+      if (e.key === "Escape" && !tabOf(view) && view !== "design" && !popEl && !menuOpen() && !hasOverlay && !document.body.classList.contains("orb")) go(mode);
     });
     paint();
   }
@@ -61,7 +62,6 @@ const Shell = (() => {
   // Which tab a view belongs to ("" = a page from /views, shown with the Exit chip).
   function tabOf(v) {
     if (v === "home") return "home";
-    if (v === "bots") return "bots";
     if (v === "projects" || v === "project" || v === "newproject") return "projects";
     if (v === "work" || v === "design") return S && S.project ? "projects" : "chat";
     return "";
@@ -72,7 +72,7 @@ const Shell = (() => {
     if (m === "home") return show("home");
     if (m === "bots") return show("bots");
     if (m === "files") return show("files");
-    if (m === "projects") return S && S.project ? show("project", S.project.id) : show("projects");
+    if (m === "projects") return (S && S.project && view !== "project") ? show("project", S.project.id) : show("projects");
     // Chat is always the one main conversation: leave the open project first.
     if (S && S.project && window.OneChat) return OneChat.toMain();
     if (window.OneChat && convId !== "main") return OneChat.openMain();
@@ -123,8 +123,8 @@ const Shell = (() => {
       ...(window.ArgusViews ? ArgusViews.items().map(v => ({ ...v, desc: "View · " + v.desc })) : []),
       ...COMMANDS.filter(c => c.run).map(c => ({ name: "/" + c.name, desc: c.desc, run: c.run })),
     ];
-    const go = () => { openMenu("sub", items, "Search"); const i = $("#input"); if (i) i.focus(); };
-    if (view !== "work" && view !== "design") { show("work"); setTimeout(go, 0); } else go();
+    const openSearch = () => { openMenu("sub", items, "Search"); const i = $("#input"); if (i) i.focus(); };
+    if (view !== "work" && view !== "design") { show("work"); setTimeout(openSearch, 0); } else openSearch();
   }
 
   async function switchProject(id) {

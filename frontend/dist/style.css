@@ -209,10 +209,10 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 #view { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 
 /* ---------------- popovers & command menu ---------------- */
-.pop { position: fixed; z-index: 50; background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.12); box-shadow: var(--shadow-lg); min-width: 280px; max-height: min(560px, calc(100vh - 80px)); display: flex; flex-direction: column; border-radius: var(--r-card); overflow: hidden; }
-.pop .phd { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--hair); }
-.pop .pbody { overflow-y: auto; padding: 4px 0; }
-.pop .pft { border-top: 1px solid var(--hair); padding: 6px; display: flex; gap: 6px; }
+.pop { position: fixed; z-index: 90; background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.12); box-shadow: var(--shadow-lg); min-width: 280px; max-height: min(560px, calc(100vh - 80px)); display: flex; flex-direction: column; border-radius: var(--r-card); overflow: hidden; }
+.pop .phd { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--hair); flex: none; }
+.pop .pbody { overflow-y: auto; padding: 4px 0; min-height: 0; flex: 1 1 auto; }
+.pop .pft { border-top: 1px solid var(--hair); padding: 6px; display: flex; gap: 6px; flex: none; }
 .opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 12px; min-height: 36px; border-radius: var(--r-md); }
 .opt:hover, .opt.hl { background: rgba(255,255,255,.06); }
 .opt .on-mark { width: 14px; color: var(--accent); flex: none; display: grid; place-items: center; }
