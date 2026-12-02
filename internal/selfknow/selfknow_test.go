@@ -116,7 +116,7 @@ func TestRegistriesFromRealFrontend(t *testing.T) {
 	for _, c := range cs {
 		names[c.Name] = true
 	}
-	for _, want := range []string{"new", "router", "views", "account", "accounts", "connect", "settings"} {
+	for _, want := range []string{"new", "views", "account", "accounts", "connect", "settings"} {
 		if !names[want] {
 			t.Errorf("commands miss /%s (got %d)", want, len(cs))
 		}

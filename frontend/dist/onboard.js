@@ -6,7 +6,7 @@
 
 const Onboard = (() => {
   const STEPS = [["signin", "Sign in"], ["folder", "Folder"]]; // same list as onboardSteps in onboarding.go
-  const FREE = ["gemini", "groq", "cerebras", "openrouter", "mistral", "nvidia"];
+  const FREE = ["argus", "gemini", "anthropic", "groq", "cerebras", "openrouter", "mistral", "nvidia"];
   const reduce = window.ArgusMotion.query;
   let step = 0, root = null, pick = "", more = false;
 

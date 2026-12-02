@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,9 +95,9 @@ func TestModelsMenuNeverOffersKeyless(t *testing.T) {
 	t.Setenv("GROQ_API_KEY", "gsk_test")
 	a.cfg.NoKeyless = false
 	items := a.Models()
-	// v0.19.13: the Argus Cloud row (blaze-auto) leads, then ArgusRouter and the Auto chain (Custom mode).
-	if len(items) < 4 || items[0].Provider != cloudai.ProviderID || items[0].Model != cloudai.Model || items[1].Provider != config.RouterID || items[2].Provider != config.Auto {
-		t.Fatalf("Argus Cloud, ArgusRouter, then auto must lead: %+v", items)
+	// 0.30: Auto leads, then the user's own providers.
+	if len(items) < 2 || items[0].Provider != config.Auto {
+		t.Fatalf("auto must lead: %+v", items)
 	}
 	for _, it := range items {
 		if it.Provider == config.KeylessID {
