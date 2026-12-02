@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/router"
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
@@ -108,8 +107,7 @@ type App struct {
 	envs      map[string]*tools.Env // each sub-agent's own shell and approval gate
 	questions map[string]chan string
 
-	router *router.Router // ArgusRouter, the local AI gateway (router_app.go)
-	pair   *pairHub       // Argus Link: phone pairing server (pair.go)
+	pair *pairHub // Argus Link: phone pairing server (pair.go)
 }
 
 func NewApp() *App {
@@ -165,14 +163,13 @@ func (a *App) startup(ctx context.Context) {
 	a.newEnv()
 	a.startConnectors()
 	a.startCloud()
-	a.startCloudModels() // v0.19: Argus Cloud by default, or Custom (cloudmodels_app.go)
+	a.startCloudModels() // 0.30: the account gateway only (plan badge, weather); models are local (cloudmodels_app.go)
 	a.startBgRuns()      // v0.19.14: ack now, work in background, report when done (runs_app.go)
 	a.startComposer()
 	a.botRoutineLoop(ctx) // 0.25.1: bots' routines (bots_life.go)
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
-	a.startRouter()   // ArgusRouter: local OpenAI-compatible gateway + dashboard (router_app.go)
 	a.startLearning() // bundled skills + proactive memory (learn_app.go)
 	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
@@ -190,7 +187,6 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.conn != nil {
 		a.conn.Close()
 	}
-	a.stopRouter()
 	hostBrowser.Stop() // the built-in browser (browser_app.go)
 	if a.pair != nil {
 		a.pair.close()
@@ -422,6 +418,9 @@ func (a *App) allConvs() []Conv {
 	ents, _ := os.ReadDir(convDir())
 	var convs []Conv
 	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".") || e.IsDir() { // 0.28.0: .main_chats and temp files aren't chats
+			continue
+		}
 		b, err := os.ReadFile(filepath.Join(convDir(), e.Name()))
 		if err != nil {
 			continue
@@ -660,6 +659,9 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		a.mu.Unlock()
 		a.Stop()
 	}
+	if s.id == mainConv && a.mcBeforeSend() { // 0.28.0: an older chat is read-only; this goes to the newest
+		a.mcChanged()
+	}
 	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
 	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
 		return "queued"
@@ -792,11 +794,20 @@ func (a *App) run(ctx context.Context, s *session) {
 			a.afterTurn(s, started) // no title, learning or journal for a private chat
 			return
 		}
-		a.maybeRetitle(id, hist)  // background, never blocks the turn
-		a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
-		a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		a.maybeRetitle(id, hist) // background, never blocks the turn
+		if id == mainConv {
+			a.mcAfterTurn(hist) // 0.28.0: the chat's dot, time and title (mainchats.go)
+		}
+		if !pureChat { // 0.29.0: no memory or skill passes (extra model calls) in pure mode (pure.go)
+			a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
+			a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		}
 		a.afterTurn(s, started)
 	}()
+	if pureChat {
+		a.runPure(ctx, s, tr) // 0.29.0: plain model replies, no tools (pure.go, docs/PURE-MODELS.md)
+		return
+	}
 	steps := a.cfg.MaxSteps
 	if steps <= 0 {
 		steps = 40

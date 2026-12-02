@@ -11,11 +11,18 @@ const Rails = (() => {
   // 0.26.4: with no saved choice the team rail starts compact, and opens wide only once the team
   // has more than its lead (a one-member "My team" panel beside a solo chat explained nothing).
   const teamSaved = localStorage.getItem(TEAM_KEY);
-  let teamState = teamSaved || "compact";
+  // 0.28.0: the rail also holds your chats (Chats tab, the default). With no saved choice it starts open on
+  // Chats; on Teams / Agents it keeps 0.26.4's rule (compact, wide once the team has more than its lead).
+  const savedFilter0 = localStorage.getItem(FILTER_KEY);
+  const onChats0 = !savedFilter0 || savedFilter0 === "chats";
+  let teamState = teamSaved || (onChats0 ? "expanded" : "compact");
   if (!["expanded", "compact", "closed"].includes(teamState)) teamState = "expanded";
   let overOpen = localStorage.getItem(OVER_KEY);
   overOpen = overOpen === null ? window.innerWidth >= 1180 : overOpen === "open";
-  let teamFilter = localStorage.getItem(FILTER_KEY) === "agents" ? "agents" : "teams";
+  const savedFilter = localStorage.getItem(FILTER_KEY);
+  let teamFilter = ["agents", "teams", "chats"].includes(savedFilter) ? savedFilter : "chats";
+  let chatsBox = null; // the Chats tab's list, kept across renders so search keeps its focus (chats.js)
+  let chatsUnseen = false;
 
   let botsCache = [];
   let teamName = "My team";
@@ -216,7 +223,9 @@ const Rails = (() => {
     if (effTeam() === "compact") {
       el.innerHTML = `
         <div class="rt-compact">
-          <button type="button" class="rt-ib" data-a="expand" title="Expand Team panel" aria-label="Expand Team panel">${ic("chevron-right", "i sm")}</button>
+          <button type="button" class="rt-ib" data-a="expand" title="Expand panel" aria-label="Expand panel">${ic("chevron-right", "i sm")}</button>
+          <button type="button" class="rt-ib rt-cchats${chatsUnseen ? " mcdot" : ""}" data-a="chats" title="Chats" aria-label="Chats">${ic("history", "i sm")}</button>
+          <button type="button" class="rt-ib" data-a="newchat" title="New chat (Ctrl+N)" aria-label="New chat">${ic("square-pen", "i sm")}</button>
           <div class="rt-cdiv"></div>
           <div class="rt-clist">
             ${bots.map(b => {
@@ -231,6 +240,8 @@ const Rails = (() => {
       if (exp) exp.onclick = () => { if (teamState === "expanded" && window.innerWidth < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
       const add = $('[data-a="new"]', el);
       if (add) add.onclick = openNewBot;
+      $('[data-a="chats"]', el).onclick = () => { teamFilter = "chats"; try { localStorage.setItem(FILTER_KEY, teamFilter); } catch (e) {} if (window.innerWidth < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
+      $('[data-a="newchat"]', el).onclick = () => window.Chats && Chats.newChat();
       $$(".rt-corb", el).forEach(b => b.onclick = () => openBotThread(b.dataset.id));
       return;
     }
@@ -288,36 +299,47 @@ const Rails = (() => {
       listHtml += flat.map(b => rowHtml(b)).join("");
     }
 
+    const chats = teamFilter === "chats" && !!window.Chats;
     el.innerHTML = `
       <div class="rt-inner">
         <div class="rt-hd">
           <div class="rt-htitle">
-            <span class="rt-name">${esc(teamName)}</span>
-            <span class="rt-cnt">${bots.length}</span>
+            <span class="rt-name">${chats ? "Chats" : esc(teamName)}</span>
+            ${chats ? "" : `<span class="rt-cnt">${bots.length}</span>`}
           </div>
           <div class="rt-hacts">
-            <button type="button" class="rt-ib" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>
+            ${chats ? `<button type="button" class="rt-ib" data-a="newchat" title="New chat (Ctrl+N)" aria-label="New chat">${ic("square-pen", "i sm")}</button>`
+              : `<button type="button" class="rt-ib" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>`}
             <button type="button" class="rt-ib" data-a="compact" title="Collapse to orbs" aria-label="Collapse to orbs">${ic("chevron-left", "i sm")}</button>
             <button type="button" class="rt-ib" data-a="close" title="Close Team panel" aria-label="Close Team panel">${ic("x", "i sm")}</button>
           </div>
         </div>
         <div class="rt-tabs">
+          ${window.Chats ? `<button type="button" class="rt-tab${chats ? " on" : ""}${chatsUnseen ? " mcdot" : ""}" data-f="chats">Chats</button>` : ""}
           <button type="button" class="rt-tab${teamFilter === "teams" ? " on" : ""}" data-f="teams">Teams</button>
           <button type="button" class="rt-tab${teamFilter === "agents" ? " on" : ""}" data-f="agents">Agents</button>
           <span class="grow"></span>
-          <button type="button" class="rt-manage" data-a="all" title="Open full Team workspace">Manage</button>
+          ${chats ? "" : `<button type="button" class="rt-manage" data-a="all" title="Open full Team workspace">Manage</button>`}
         </div>
-        <div class="rt-list">${listHtml}</div>
-        ${others.length === 0 ? `<div class="rt-foot">
+        ${chats ? `<div class="rt-chats-slot"></div>` : `<div class="rt-list">${listHtml}</div>`}
+        ${chats ? `<div class="rt-foot"><button type="button" class="rt-demo rt-newchat" data-a="newchat">${ic("square-pen", "i sm")}<span>New chat</span></button></div>`
+          : others.length === 0 ? `<div class="rt-foot">
           <button type="button" class="rt-demo" data-a="demo">${ic("user-plus", "i sm")}<span>Meet your team</span></button>
         </div>` : ""}
       </div>
     `;
 
-    $('[data-a="new"]', el).onclick = openNewBot;
+    const nb = $('[data-a="new"]', el); if (nb) nb.onclick = openNewBot;
+    $$('[data-a="newchat"]', el).forEach(b => b.onclick = () => window.Chats && Chats.newChat());
     $('[data-a="compact"]', el).onclick = () => setTeamState("compact");
     $('[data-a="close"]', el).onclick = () => setTeamState("closed");
-    $('[data-a="all"]', el).onclick = () => { if (typeof show === "function") show("bots"); };
+    const all = $('[data-a="all"]', el); if (all) all.onclick = () => { if (typeof show === "function") show("bots"); };
+    if (chats) {
+      const first = !chatsBox;
+      if (first) chatsBox = h("div", "rt-chats");
+      $(".rt-chats-slot", el).replaceWith(chatsBox);
+      if (first) Chats.mount(chatsBox); else Chats.refresh();
+    }
     $$(".rt-tab", el).forEach(t => t.onclick = () => {
       teamFilter = t.dataset.f;
       try { localStorage.setItem(FILTER_KEY, teamFilter); } catch (e) {}
@@ -517,6 +539,13 @@ const Rails = (() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
-  return { refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync };
+  // 0.28.0: a dot on Chats while a chat you aren't looking at has a reply you haven't seen.
+  function chatsDot(on) {
+    if (chatsUnseen === !!on) return;
+    chatsUnseen = !!on;
+    $$('#teamRail .rt-tab[data-f="chats"], #teamRail .rt-cchats').forEach(b => b.classList.toggle("mcdot", chatsUnseen));
+  }
+
+  return { refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync, chatsDot };
 })();
 window.Rails = Rails;

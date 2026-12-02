@@ -86,10 +86,11 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"onechat-{theme}.png"))
         if pg.evaluate("OneChat.state.start") <= 0 or not pg.evaluate("!!document.querySelector('.olderbar .olderbtn')"):
             errs.append("one chat should open on its last turns with older ones to load")
-        pg.evaluate("""async () => { for (let i = 0; i < 6; i++) await OneChat.older(); document.querySelector('.archsep').scrollIntoView({block: 'start'}); }"""); pg.wait_for_timeout(400)
+        # 0.28.0: older turns page in up to the start of the open chat; earlier chats are in the Chats list.
+        pg.evaluate("""async () => { for (let i = 0; i < 6; i++) await OneChat.older(); document.querySelector('.olderbar').scrollIntoView({block: 'start'}); }"""); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"onechat-earlier-{theme}.png"))
-        if not pg.evaluate("OneChat.state.mainDone") or pg.evaluate("document.querySelectorAll('.archsep').length") < 2:
-            errs.append("older messages and earlier chats should page into the timeline")
+        if not pg.evaluate("OneChat.state.mainDone") or pg.evaluate("document.querySelectorAll('.archsep').length") != 0 or not pg.evaluate("document.querySelector('.olderbar.end') && document.querySelector('.olderbar').textContent.includes('start of this chat')"):
+            errs.append("older messages should page in up to the start of the open chat")
         pg.evaluate("show('history', 'postgres')"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"history-search-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('.hresults .r').length") < 2:

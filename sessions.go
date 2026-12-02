@@ -30,6 +30,7 @@ type session struct {
 	ctxFrom int     // /clear: the model's context starts at this message (the transcript keeps everything)
 	detach  bool    // v0.19.14: a new message came in mid-turn: a Cloud run moves to the background
 	bg      *bgSink // v0.19.14: a background shadow of a chat (runs_app.go): events go here, never to the screen
+	pin     string  // 0.29.1: the model (route token) that answers this chat; every pure turn asks for it first
 }
 
 // tenv is the env this chat's tools run in.

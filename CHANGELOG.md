@@ -2,6 +2,66 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.30.0 (Local providers only; Argus is a provider)
+
+- Models are local only: every call goes through your own providers and keys. Argus Cloud mode (blaze-auto as the app's backend, the Cloud / Custom switch, per-task overrides, the cloud model picker) is gone.
+- ArgusRouter (the local gateway, its dashboard, top-bar button, tray item and /router command) is removed.
+- Argus is a default provider, first in the list: base URL https://blaze-gateway.blaze-app.workers.dev/v1/, an sk-argus- key from the gateway's admin › API keys, model argus-auto plus every live model it lists. Then Gemini, Anthropic, OpenAI and the rest.
+- Every provider keeps a ring of keys: add as many as you like; when one runs out the next answers.
+- The Argus account stays for sign-in, sync, the plan badge and weather.
+
+## v0.29.2 (Pure mode: the chat knows its name)
+Finn (2026-12-02): "give Argus Desktop's pure chat its name back. Nothing else." App only; gateway 0.10.1 stays pure.
+
+- **Argus says it's Argus** (`pure.go` `pureSystem`, was `withDate`): the one system line now opens with "You are Argus, an AI assistant in the Argus app." (from `brand.NAME`), then the existing "Current date and time: …" sentence. Still one system message. Before it a new chat asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"); older chats only said Argus when earlier replies in their history did. No person, provider or model is named, and there are no rules on tone, tools, length or refusals.
+- **The built-in browser stays inside its pane on Linux** (`browser_native_linux.c` `argus_wk_map_rect`, `browser_native_linux.go`, `browser_native.go`, `browser_app.go` `BrowserSetBounds`, `frontend/dist/browser.js`): the native WebKitGTK view was placed at the stage's CSS pixels taken as GTK pixels. With the app page zoomed or text-scaled (about 1.1x on Finn's desktop, 2 Dec 2026) it landed right of and below the stage, about 10% too big, as a white block over the Overview panel. Now the page sends its CSS viewport, the rect is scaled by the host webview's GTK size over it (its zoom level when unknown), offset by where the host webview sits, and clipped to the window. Windows and macOS placement is unchanged.
+- gofmt: `browser_app.go` (field alignment) and `browser_native_windows.go` (import order, const alignment) formatted; layout only, no code change.
+- Docs: `docs/PURE-MODELS.md` notes that the name is the one piece of system text besides the date, and why.
+- Tests: `pure_test.go` `TestPureSystem` (role system first, identity sentence first, date line present, exactly one system message), `TestPureSystemNamesNoOneElse` (no personal, maker, provider or model names), name-and-date line in `TestRunPureSendsOnlyTheConversation`; `TestNativeWebKitLinux` now runs on a 1.1x-zoomed host page and checks the native view lands at the scaled rect and never past the window.
+
+## v0.29.1 (Pure mode, first three things back: the date, a loop stop, one model per chat)
+Finn (2026-12-02), after the live test of 0.29.0: "add your fixes". Each is a fact or a guard, not an instruction to the model.
+
+- **The date** (`pure.go` `withDate`): one system line, "Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)." Before it every model guessed the year from its training ("what's today's date?" had no answer). Live retest: answered "Wednesday, 2 December 2026".
+- **Runaway replies are cut** (`pure.go` `runawayTail`): a block of 1 to 200 characters repeated back to back for 1,200+ characters and 12+ times stops the call; the repeats leave the screen (`retract`) and the words before them are saved, with the note "Stopped a reply that kept repeating itself". 0.29.0's palindrome reply looped on whitespace for thousands of characters.
+- **One model per chat** (`session.pin`, `cloudai` `Turn.Seed`/`Seeded`/`Last`, `servedToken`): the route token that answered a chat asks first on every later turn (X-Blaze-Prefer; X-Argus-Model on the Direct lane, which steps aside when its ticket doesn't list the chat's model). Since gateway 0.8.45 the app never learned the route (it read X-Blaze-Provider/Model, which the gateway stopped sending), so every turn could land on another model. A model that fails still falls over, and whichever answered keeps the chat. Live retest: 8 chats, 17 turns, zero switches inside a chat.
+- No gateway change. Tests: `pure_test.go` (`TestRunawayTail`, `TestWithDate`, `TestRunPureStopsARunawayReply`, date line in `TestRunPureSendsOnlyTheConversation`), `internal/cloudai/pin_test.go`.
+- Still the models' own: wrong facts (Lusaka to Livingstone on "the T2"), weak date reasoning ("2 December 2026 is before June 2026"), long answers.
+
+## v0.29.0 (Pure model replies: no tools, nothing wrapped around the model)
+Finn (2026-12-02): "Strip everything Argus in gateway and in app, detail the full plan in the repo docs. Start now by removing all tools and leaving only the model replies, this includes whatever our gateway sends it." Plan: `docs/PURE-MODELS.md`.
+
+- **Chat is the model and the conversation** (`pure.go`, `pureChat = true`, called from `App.run`): the request is the user's messages (with attached files) and the model's earlier replies, nothing else: no system prompt, persona, tools, topic notes, memory lines or notes. One call; the reply streams and is saved as it came (no text guard, no continue/proof/verify retries, no owner-name rewrite).
+- **No after-turn model passes**: memory save-as-you-go and the skill reflection are off in pure mode (titles stay).
+- Kept: Stop, Retry, Continue on a cut reply, the context shrink when a chat is too long for the model, the model picker, the Direct lane and failover.
+- **Gateway 0.10.0 deployed** (pure: nothing added to a request or changed in a reply; routing, failover, quotas stay). Patch: `docs/gateway/gateway-0.10.0.patch` (source lives in argus-agent `gateway/`).
+- Not yet pure: bot teams, background agents, Cloud runs, Design (Phase 1 in the plan).
+- Tests: `pure_test.go` (`TestPureHistory`, `TestRunPureSendsOnlyTheConversation`: one call, zero tools, one user message, reply saved as sent). The agent-loop tests run with `pureChat` off and still pass.
+
+## v0.28.0 (Several chats in Chat, and the side panels line up)
+Finn (2026-12-01, screenshot): "Look at Argus-Mobile on GitLab and reproduce adding multiple chats. Position all the side bar properly too." Ported from Argus Mobile's Chat mode history (P1-SH-04: `agent/ManagerChats.kt`, `ui/team/ChatDrawerModel.kt`, `ui/team/ChatDrawer.kt`, after A-team `talks.js`).
+
+- **Chats** (`mainchats.go`, `frontend/dist/chats.js`, `chats.css`): the left rail opens on a new Chats tab (beside Teams and Agents): search, then Today / Yesterday / Previous 7 days / Older, your chats with Argus, your project chats (with the project's name) and the chats from before one mind. Click to open; ⋯ or a right-click for Rename (blank goes back to the automatic title), Copy (the chat as "You: … / Argus: …") and Delete, with a 5 s Undo. A blue dot marks a chat with a reply you haven't seen (and the Chats tab while one is waiting); an amber one, the chat Argus is answering in.
+- **New chat** (✎ in the rail, the rail's New chat, Ctrl+N, `/new`): a new chat with a fresh context. It stays put while the newest chat is still empty, and waits while Argus is answering (Stop or let it finish). The compact rail keeps Chats and ✎.
+- **One mind kept**: as on mobile, a chat is a window of the one main conversation (`main.json` is untouched; `~/.argus/desktop/chats/.main_chats` holds the windows, titles and dots). The first time, everything so far is the first chat. Memory, the journal and Argus's recall still span every chat.
+- **Only the newest chat takes messages**: an older one opens read-only with "An earlier chat. What you send goes to your newest chat." and Go to newest; what you send there opens the newest first. Retry / Continue are hidden there. Chat shows the open chat's messages only and scrolls back to its start ("The start of this chat"); earlier chats are in the list, not above.
+- **Titles as the chat goes on** (mobile's rhythm): named after the first exchange, then after 2 more of your messages, every 3 while young, then every 5 (sooner after a long message). A chat you named keeps its name.
+- **Delete**: hides the chat from Chat, the list and search; after Undo's 5 s it is purged (its window stays, so later chats keep theirs). Deleting the newest opens a new empty chat; Undo puts it all back, context included. Nothing is removed from memory.
+- **Side panels line up**: the chat column no longer paints its own band between the rails (its edges sat flush against the team card and a few pixels off the Overview), the composer draws no strip behind itself (the log fades out instead), and the rail and the Overview start on the same line with the same 14 px gutters to the window.
+- The rail starts open on Chats when nothing was saved; on Teams / Agents it keeps 0.26.4's rule (compact until the team has more than its lead).
+- Search (Ctrl K) skips deleted chats and jumps into the right chat.
+- Tests: `mainchats_test.go` (`TestMainChatsModel`: windows, new chat stays put, read-only, dots, rename, delete / Undo / purge, repair; `TestMainChatsWords`: titles, sections, search snippets, title rhythm; `TestMainChatsInTheApp`: migration, fresh context, the open chat's page, paging stops at its start, a send from an older chat, search, copy, delete + Undo with its context, purge survives a reload). `ci/chats_shots.py` (list, older read-only chat, menu, rename, delete + Undo, search, new chat, compact rail, the panels' alignment; dark and light). `ci/fixes0264.test.js` updated for the rail's new default.
+
+## v0.27.3 (Argus Cloud replies through the Direct lane)
+Finn (2026-12-01): borrow Argus Mobile's Direct lane (gateway 0.9.35+, `docs/DIRECT-LANE.md`) for Argus Cloud turns, with the quiet fallback, and stop the gateway dropping history.
+
+- **Direct lane** (`internal/cloudai/direct.go`, after Argus Mobile 0.54.6 `DirectLane.kt`): a streaming chat or tool turn with no manual model pick gets a 5-minute ticket (`POST /v1/ticket`, cached until 30 s before it ends) and streams from `POST /v1/direct`: one model call, no routing waits. Desktop's tools are its `device_tools`; the lane is used only when the ticket's own payload lets every tool through.
+- **Never slower for long**: no first token within the ticket model's p95 x 1.25 + 300 ms (else 1.5 s; both grow with the prompt, 1-8 s), any error, a refused ticket or an empty reply sends the same turn down `/v1/chat/completions` quietly, with the retry loop unchanged. A 404 (lane off) skips the lane for 10 minutes, a refused ticket rests that task 30 s, two first-token timeouts in a row rest it 2 minutes. Words already on screen are never restarted.
+- **Device id**: a random id made once in `~/.argus/desktop/device_id` (`X-Argus-Device`), never from hardware ids. The relay gets the ticket, not the session token.
+- **Whole history**: the normal route sends `blaze_context: "full"` (pruning is already opt-in on gateway 0.9.69; this keeps it so).
+- **What happened**: each attempt's `via` is `direct`, `standard` or `fallback`, next to its `client_ttft_ms`.
+- Tests: `internal/cloudai/direct_test.go` (direct answer, 404 lane off, error fallback, first-token deadline, tool coverage, `blaze_context` on the normal route, skips, deadline sizes, device id).
+
 ## v0.27.2 (Memory that keeps one line per fact, and topics that don't trip on one word)
 Mark (2026-12-01): "run tests on context switching (topic notes, memory) … flag all that you notice as odd." A live headless test on a real account (42 turns over two launches, four interleaved topics with traps) ended with 96 memories, 21 of them about being vegetarian; corrections kept the old line; "forget the snake" saved a note and deleted nothing; a snake "python" joined the Python-code topic; continuations repeated themselves on screen.
 

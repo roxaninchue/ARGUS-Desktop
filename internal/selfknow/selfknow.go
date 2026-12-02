@@ -61,7 +61,10 @@ type Account struct {
 	SignIn   string    `json:"sign_in,omitempty"`   // how to sign in from this app
 }
 
-// Router is ArgusRouter, the local OpenAI-compatible gateway (Desktop only).
+// ArgusAPI is the Argus provider's base URL (Desktop 0.30: Argus is a provider, not a router).
+const ArgusAPI = "https://blaze-gateway.blaze-app.workers.dev/v1"
+
+// Router is ArgusRouter, the old local gateway; Present is false since Desktop 0.30.
 type Router struct {
 	Present   bool    `json:"present"` // this app has ArgusRouter
 	Running   bool    `json:"running"`
@@ -273,6 +276,8 @@ func Brief(f Facts) string {
 	b.WriteString("- Phone ↔ PC (" + brand.NAME + " Link): " + linkLine(f) + "\n")
 	if f.Router.Present {
 		fmt.Fprintf(&b, "- "+brand.NAME+"Router: %s, %s (/dashboard).\n", onOff(f.Router.Running, "on", "off"), nz(f.Router.URL, "http://127.0.0.1:20128"))
+	} else {
+		b.WriteString("- Models: the user's own providers and keys (Settings › Providers & keys, several keys per provider). " + brand.NAME + " is one provider: an sk-argus- key at " + ArgusAPI + ".\n")
 	}
 	fmt.Fprintf(&b, "- Account: %s.\n", accountLine(f.Account))
 	fmt.Fprintf(&b, "- PC: %s.\n", sysLine(f.System))
@@ -438,14 +443,14 @@ func one(f Facts, s string) string {
 			}
 		}
 	case "router":
-		h(brand.NAME + "Router")
 		if !f.Router.Present {
-			li(brand.NAME+"Router (the local AI gateway) is part of "+brand.NAME+" Desktop, not %s. With Desktop running it serves http://127.0.0.1:20128/v1 and /dashboard on this computer.", f.App)
-			if f.Router.Note != "" {
-				li("%s", f.Router.Note)
-			}
+			h("Models and providers")
+			li("Every model call uses the user's own providers and keys, set in Settings › Providers & keys (Argus first, then Gemini, Anthropic, OpenAI and the rest). A provider can hold several keys; when one runs out the next answers.")
+			li(brand.NAME+" is itself a provider: base URL %s, an sk-argus- API key made in the gateway's admin › API keys, model argus-auto (picks a working model and fails over) plus every live model its /models lists. The same key works for OpenAI-compatible (/chat/completions) and Anthropic-compatible (/messages) clients.", ArgusAPI)
+			li(brand.NAME + "Router (the old local gateway) and " + brand.NAME + " Cloud mode were removed in Desktop 0.30.")
 			break
 		}
+		h(brand.NAME + "Router")
 		li("What it is: "+brand.NAME+"'s local OpenAI-compatible gateway (a Go port of OmniRoute). Any app can use %s/v1 with the local key; it picks a working model across your providers.", nz(f.Router.URL, "http://127.0.0.1:20128"))
 		li("Status: %s, %s, autostart %s. "+brand.NAME+"'s own chats %s.", onOff(f.Router.Running, "running", "off"), onOff(f.Router.Enabled, "enabled", "disabled"), "per Settings", onOff(f.Router.InUse, "go through it", "use the direct route chain"))
 		if f.Router.Port > 0 {

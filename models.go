@@ -21,7 +21,6 @@ import (
 
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
@@ -99,9 +98,6 @@ func (a *App) routing() RoutingView {
 
 // modelName is what the model chip shows before a turn has answered.
 func (a *App) modelName() string {
-	if cloudModelsOn() {
-		return cloudai.Name // v0.19 (cloudmodels_app.go)
-	}
 	if !a.cfg.IsAuto() {
 		return a.selection().Label
 	}
@@ -161,11 +157,6 @@ func (a *App) DetectModels(provider string) llm.ModelList {
 // An empty model uses the provider's current model. Returns the chip label.
 func (a *App) SelectModel(provider, model string) string {
 	a.waitReady()
-	if provider == cloudai.ProviderID { // v0.19.13: the Argus Cloud row (blaze-auto) of the model menu
-		a.SetModelsMode(cloudai.ModeCloud)
-		return a.modelName()
-	}
-	useCustomModels() // picking a model of your own means Custom (cloudmodels_app.go)
 	if provider == "" || provider == config.Auto {
 		a.cfg.Default = nil
 		_ = a.cfg.Save()
@@ -173,7 +164,7 @@ func (a *App) SelectModel(provider, model string) string {
 		return a.modelName()
 	}
 	if provider == config.RouterID {
-		return a.selectRouter(model) // never added to the chain (router_app.go)
+		return "ArgusRouter was removed. Add Argus (or any provider) with your own key instead."
 	}
 	if _, ok := config.ProviderByID(provider); !ok {
 		return "Unknown provider."
@@ -244,21 +235,13 @@ type ModelItem struct {
 // Keyless is never offered.
 func (a *App) Models() []ModelItem {
 	a.waitReady()
-	cloud := cloudModelsOn()
 	sel := a.selection()
-	out := []ModelItem{{Provider: cloudai.ProviderID, Name: cloudai.Name, Model: cloudai.Model, Tools: true, Current: cloud, Ready: true}}
-	if !cloud {
-		out = append(out, ModelItem{Provider: config.RouterID, Name: brand.NAME + "Router", Model: "auto/best-free and every auto/* preset", Tools: true, Current: !sel.Auto && sel.Provider == config.RouterID, Ready: true},
-			ModelItem{Provider: config.Auto, Name: "Auto (free routing)", Model: "fastest healthy model in your chain", Tools: true, Current: sel.Auto, Ready: true})
-	}
+	out := []ModelItem{{Provider: config.Auto, Name: "Auto (free routing)", Model: "fastest healthy model in your chain", Tools: true, Current: sel.Auto, Ready: true}}
 	for _, p := range a.providerViews() {
 		if p.ID == config.KeylessID || p.ID == config.RouterID || !p.Ready {
 			continue
 		}
-		if cloud && !p.HasKey && p.ID != "ollama" && p.ID != config.Custom {
-			continue // only the user's own providers (a saved key, or their local/custom server)
-		}
-		out = append(out, ModelItem{Provider: p.ID, Name: p.Short, Model: p.Model, Tools: llm.CanUseTools(p.ID, p.Model), Current: !cloud && !sel.Auto && sel.Provider == p.ID, Ready: true})
+		out = append(out, ModelItem{Provider: p.ID, Name: p.Short, Model: p.Model, Tools: llm.CanUseTools(p.ID, p.Model), Current: !sel.Auto && sel.Provider == p.ID, Ready: true})
 	}
 	return out
 }

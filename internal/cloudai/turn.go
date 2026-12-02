@@ -33,6 +33,7 @@ type Turn struct {
 	mu       sync.Mutex
 	steps    []Step
 	pin      string
+	seeded   string // 0.29.1: the chat's own model, set by Seed (pure chats)
 	last     string
 	switches int
 }
@@ -42,6 +43,40 @@ func NewTurn() *Turn {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return &Turn{ID: "t" + hex.EncodeToString(b)}
+}
+
+// Seed pins the turn to route before its first step (0.29.1: one model per chat). "" or a nil turn does nothing.
+func (t *Turn) Seed(route string) {
+	r := strings.TrimSpace(route)
+	if t == nil || r == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.pin == "" {
+		t.pin = r
+		t.seeded = r
+	}
+}
+
+// Seeded is the route Seed pinned ("" when the turn wasn't seeded).
+func (t *Turn) Seeded() string {
+	if t == nil {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.seeded
+}
+
+// Last is the route that answered the turn's latest step ("" before any).
+func (t *Turn) Last() string {
+	if t == nil {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.last
 }
 
 // Served records the route ("provider/model") that answered one step; "" is ignored.
@@ -85,6 +120,9 @@ type Step struct {
 	ClientTTFTms int    `json:"client_ttft_ms,omitempty"` // request sent -> first streamed word, measured here
 	FastLane     bool   `json:"fast_lane,omitempty"`      // X-Blaze-Fast-Lane (gateway 0.7.0)
 	Fallback     bool   `json:"fallback,omitempty"`       // X-Blaze-Fallback: an earlier model failed first
+	// v0.27.3: how the request went: "direct" (the Direct lane), "standard", or "fallback" (the normal
+	// route after the lane didn't answer). ClientTTFTms is its time to first token either way.
+	Via string `json:"via,omitempty"`
 }
 
 // Record adds one attempt (at most 200 per turn).

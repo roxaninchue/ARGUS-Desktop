@@ -1,0 +1,336 @@
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/CHANGELOG.md gw/CHANGELOG.md
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/CHANGELOG.md	2026-12-01 17:35:19.000000000 +0000
++++ gw/CHANGELOG.md	2026-12-01 23:45:19.701406875 +0000
+@@ -1,5 +1,14 @@
+ # Blaze Gateway changelog
+ 
++## 0.10.0 (2026-12-02): pure gateway, the models answer as they are
++Finn: "Gateway now only acts as what serves the models, no interference." Switch: `src/pure.ts` `PURE = true`.
++- **Nothing added to the request**: no persona or assistant rules (`ensureAssistantRules`), no identity rule or owner-name scrub (`guardIdentity`), no blaze-self doc (`selfMessage`), no calendar hint (`addDateHint`), no YouTube note, no system line of any kind (`insertSystem` is a no-op, which also silences runs' loop-guard lines).
++- **Nothing taken out or changed**: no context pruning (`pruneContext`), no tool trimming (`trimTools`) or catalog drop, no Design re-tasking, no language re-route, no default temperature (0.9.70 caps off), no DeepSeek thinking off, no gpt-oss low effort.
++- **The reply as the provider sent it**: no normalizer (tool or plain), no forced-tool retries, no markup guard, no model-name scrub. The mid-stream guard (a clean SSE error frame when a stream breaks) stays.
++- **Still on (serving)**: auth, plans and quotas, routing, failover, key rotation, `max_tokens` fitted to the model, usage counting.
++- Tests: `test/pure.test.ts`; the earlier tests run with PURE off (`test/setup-pure.ts`) and still pass (90 files, 1118 tests).
++- `wrangler.toml` crons match live: `"0 */3 * * *"` (was `*/30`) and `"* * * * *"`.
++
+ ## 0.9.70 (2026-12-01): default temperature caps and stray-CJK glitch guard
+ - **Default temperature caps** (`chat.defaultTemperature`): when a client omits both `temperature` and `top_p`, `route()` caps default temperature (`0.3` on `code`/`agent`/tool turns, `0.2` on `quick`, `0.6` on `chat`) to suppress stray tail-token CJK/foreign glitches on quantized bilingual upstreams. Client-provided `temperature` or `top_p` is never overridden, and reasoning-locked families (`o1`–`o9`, `gpt-5+`, Claude with explicit `reasoning_effort`/`thinking`) are left untouched.
+ - **Stray-CJK corruption guard + auto-retry** (`normalize.strayCJKInTurn`): on English/non-CJK conversations, rejects tool calls or buffered replies that inject unseen CJK tokens into shell commands (`--max-depth目标是1`) or glued/sandwiched into ASCII code/prose (`56px戰爭`, `var(--r-pill做得)`, `p考前`, `isn't一连`), retrying up to 2 times on the next model in the lineup. Opts out for CJK user prompts, translation/i18n asks, spaced language labels, and tokens already in prior history.
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/package.json gw/package.json
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/package.json	2026-12-01 17:35:19.000000000 +0000
++++ gw/package.json	2026-12-01 23:37:59.593363370 +0000
+@@ -1,6 +1,6 @@
+ {
+   "name": "blaze-gateway",
+-  "version": "0.9.70",
++  "version": "0.10.0",
+   "private": true,
+   "description": "Blaze Gateway: one OpenAI-compatible endpoint for every Blaze app. Picks the best free model per task and fails over across providers. Cloudflare Workers + D1 + Workers AI (free tier).",
+   "type": "module",
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/chat.ts gw/src/chat.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/chat.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/chat.ts	2026-12-01 23:37:51.512973376 +0000
+@@ -1,5 +1,6 @@
+ // POST /v1/chat/completions: Blaze account → waiting list → quota → task → ordered models → failover.
+ 
++import { PURE } from "./pure";
+ import { tierOrder } from "./tiers";
+ import { mustTool } from "./normalize";
+ import { contextHeader, pruneContext } from "./relevance";
+@@ -401,6 +402,7 @@
+  * to DeepSeek with thinking off (`thinking: {type: "disabled"}`). A client that set `thinking` itself is left alone.
+  */
+ export function deepSeekNeedsNoThinking(body: Record<string, unknown>): boolean {
++  if (PURE) return false;
+   if (body.thinking !== undefined) return false;
+   if (!(Array.isArray(body.tools) && body.tools.length > 0)) return false;
+   const msgs = Array.isArray(body.messages) ? (body.messages as Record<string, unknown>[]) : [];
+@@ -453,6 +455,7 @@
+  */
+ const NO_DEFAULT_TEMP = /^(?:o[1-9](?:$|[-._])|gpt-[5-9](?:$|[-._]))/i;
+ export function defaultTemperature(task: Task, model: string, body: Record<string, unknown>): number | undefined {
++  if (PURE) return undefined;
+   if (body.temperature !== undefined || body.top_p !== undefined) return undefined;
+   const m = model.toLowerCase().slice(model.lastIndexOf("/") + 1);
+   if (NO_DEFAULT_TEMP.test(m)) return undefined;
+@@ -685,7 +688,7 @@
+           }
+           // 0.8.58: gpt-oss on Groq / Cerebras spent whole replies "thinking" (2048 reasoning tokens, finish "length",
+           // no text) on ordinary writing asks: low reasoning effort unless the client chose one.
+-          const effort = LOW_EFFORT_PROVIDERS.has(c.provider) && /gpt-oss/i.test(c.model) && body.reasoning_effort === undefined ? `"reasoning_effort":"low",` : "";
++          const effort = !PURE && LOW_EFFORT_PROVIDERS.has(c.provider) && /gpt-oss/i.test(c.model) && body.reasoning_effort === undefined ? `"reasoning_effort":"low",` : "";
+           const text = `{"model":${JSON.stringify(c.model)}${base.length > 2 ? "," + effort + base.slice(1) : effort ? "," + effort.slice(0, -1) + "}" : "}"}`;
+           up = await callOpenAI(c.provider, provider.base_url, secret, body, budget, deps.fetch, ctl.signal, text);
+         }
+@@ -896,6 +899,7 @@
+   return ((cfg.lanes ?? cfg.routes).chat ?? []).length > 0;
+ }
+ export function trimTools(body: Record<string, unknown>): boolean {
++  if (PURE) return false;
+   if (body.blaze_tools !== "auto" || !Array.isArray(body.tools) || !body.tools.length) return false;
+   // 0.8.10: a named or required tool_choice is the app's decision: never drop tools under it.
+   const tc = body.tool_choice as unknown;
+@@ -997,7 +1001,7 @@
+   // 0.6.9: blaze_tools:"auto" lets the gateway drop tool schemas on a turn with no action intent.
+   const toolsDropped = trimTools(body);
+   // 0.9.38: catalog tools the plan doesn't allow (settings.catalog_policy) never reach a model; no policy = nothing dropped.
+-  if (cfg.settings?.catalog_policy) dropDenied(body, (await catalogFor(cfg.settings, plan.id)).denied);
++  if (!PURE && cfg.settings?.catalog_policy) dropDenied(body, (await catalogFor(cfg.settings, plan.id)).denied);
+   // 0.7.4: a plain turn whose tools were dropped is chat, not agent: it gets the fast small-model chat lineup.
+   if (toolsDropped && task === "agent" && source !== "tag") { task = "chat"; source = "inferred"; }
+   // 0.9.5: the request's fitness floor (fitness.ts): the task's (chat / agent / long: strong), raised by the client's
+@@ -1026,7 +1030,7 @@
+   // 0.7.7: Mobile's reply-language picker sends X-Blaze-Reply-Lang (BCP 47); when present it wins over guessing.
+   const replyLang = replyLangOf(req.headers.get("X-Blaze-Reply-Lang"));
+   const strong = replyLang ? STRONG_LANGS.has(replyLang) : needsStrongLang(body);
+-  const langPrefer = (task === "chat" || task === "quick") && strong ? "gemini/gemini-3.5-flash" : null;
++  const langPrefer = !PURE && (task === "chat" || task === "quick") && strong ? "gemini/gemini-3.5-flash" : null;
+   // 0.8.1: X-Blaze-Avoid header ("provider/model, provider/model") joins body.blaze_avoid: those routes go last.
+   mergeAvoidHeader(body, req.headers.get("X-Blaze-Avoid"));
+   // 0.8.55: YouTube links in the latest user message are read before routing (Gemini watches them, else captions,
+@@ -1120,7 +1124,9 @@
+   let normHdr = "";
+   let upStream: ReadableStream<Uint8Array> = r.upstream.body!;
+   let ctOverride: string | null = null;
+-  if (Array.isArray(body.tools) && body.tools.length > 0) {
++  if (PURE) {
++    // 0.10.0: the model's reply goes to the client as the provider sent it.
++  } else if (Array.isArray(body.tools) && body.tools.length > 0) {
+     let cur = r.candidate;
+     const tried = new Set<string>();
+     const nr = await normalizeToolTurn(upStream, body, {
+@@ -1257,6 +1263,7 @@
+ // ---------------- 0.7.2: Design routing + input sizes ----------------
+ 
+ export function isDesign(body: Record<string, unknown>): boolean {
++  if (PURE) return false;
+   const t = typeof body.blaze_task === "string" ? body.blaze_task.toLowerCase() : "";
+   const m = typeof body.model === "string" ? body.model.toLowerCase() : "";
+   return t === "design" || t === "artifact" || m === "blaze-design";
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/env.ts gw/src/env.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/env.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/env.ts	2026-12-01 23:38:15.502762610 +0000
+@@ -57,4 +57,4 @@
+   GITLAB_FEEDBACK_PROJECT?: string;
+ }
+ 
+-export const VERSION = "0.9.70";
++export const VERSION = "0.10.0";
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/markup.ts gw/src/markup.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/markup.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/markup.ts	2026-12-01 23:37:51.491712938 +0000
+@@ -3,6 +3,7 @@
+ // reaches a client's screen. Applies to every reply (stream and JSON, chat and runs) after the normalizers.
+ // Code fences are left alone (bash `[[ -f x ]]`, html, json examples stay intact).
+ 
++import { PURE } from "./pure";
+ import { emitShape, ShapeBook } from "./fastsse";
+ 
+ const enc = new TextEncoder();
+@@ -179,6 +180,7 @@
+  * cleaned and gets `suggestions` (message and top level). Non-JSON bodies pass as they are.
+  */
+ export function markupGuard(src: ReadableStream<Uint8Array>, isStream: boolean): ReadableStream<Uint8Array> {
++  if (PURE) return src;
+   const dec = new TextDecoder();
+   if (!isStream) {
+     let raw = "";
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/providers.ts gw/src/providers.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/providers.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/providers.ts	2026-12-01 23:37:51.494182825 +0000
+@@ -1,3 +1,4 @@
++import { PURE } from "./pure";
+ import { inputTokens, MIN_REPLY_TOKENS, workersAIContext } from "./limits";
+ import { coalesceSSE } from "./coalesce";
+ import { ChatAccumulator } from "./sse";
+@@ -370,6 +371,7 @@
+   return text.replace(MODEL_KEY, (_m, a: string, b: string) => `"model"${a}:${b}${JSON.stringify(name)}`);
+ }
+ export function scrubModel(src: ReadableStream<Uint8Array>, name: string): ReadableStream<Uint8Array> {
++  if (PURE) return src;
+   const enc = new TextEncoder();
+   const d = new TextDecoder();
+   let buf = "";
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/pure.ts gw/src/pure.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/pure.ts	1970-01-01 00:00:00.000000000 +0000
++++ gw/src/pure.ts	2026-12-01 23:37:36.966898716 +0000
+@@ -0,0 +1,11 @@
++// 0.10.0 Pure gateway (Finn, 2 Dec 2026): "Gateway now only acts as what serves the models, no interference."
++// With PURE on, the gateway picks a model, calls it and streams its answer back. Nothing is added to, removed from or
++// rewritten in what the client sent (no system text, no persona/assistant rules, no identity rule, no date hints, no
++// context pruning, no tool trimming, no YouTube notes, no temperature/thinking/effort defaults) and nothing in the
++// model's reply is rewritten (no normalizer, no markup guard, no model-name scrub, no forced-tool retries).
++// Still on (serving, not interference): auth, plans and quotas, routing and failover between models, key rotation,
++// fitting max_tokens to a model's limit, the clean SSE error frame when a stream breaks.
++// Full plan: argus-desktop docs/PURE-MODELS.md.
++export let PURE = true;
++/** Tests of the pre-0.10 behaviour switch it off (test/setup-pure.ts); the pure tests switch it on. */
++export function setPure(on: boolean): void { PURE = on; }
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/relevance.ts gw/src/relevance.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/relevance.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/relevance.ts	2026-12-01 23:37:51.485898137 +0000
+@@ -16,6 +16,7 @@
+ //
+ // Opt out per request with body.blaze_context = "full". Debug: X-Blaze-Context response header.
+ 
++import { PURE } from "./pure";
+ type Msg = { role?: string; content?: unknown; tool_calls?: unknown; tool_call_id?: unknown; name?: unknown };
+ 
+ export interface ContextDecision {
+@@ -86,6 +87,7 @@
+ 
+ /** Decide which earlier turns this request needs, and rewrite body.messages in place. */
+ export function pruneContext(body: Record<string, unknown>): ContextDecision | null {
++  if (PURE) return null;
+   const msgs = Array.isArray(body.messages) ? (body.messages as Msg[]) : null;
+   if (!msgs || msgs.length < 6) return null;
+   // Pruning is opt-in: only blaze_context "prune" drops earlier turns (clients send their whole history on purpose).
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/self.ts gw/src/self.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/self.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/self.ts	2026-12-01 23:37:51.482224107 +0000
+@@ -13,6 +13,7 @@
+ // Use: GET /v1/self (Bearer optional) -> {tier, version, markdown}. On chat turns that ask about Blaze
+ // itself, the gateway adds the tier's doc as a system message after the app's own system messages.
+ 
++import { PURE } from "./pure";
+ import type { BlazeUser } from "./auth";
+ import { isArgus } from "./normalize";
+ 
+@@ -130,6 +131,7 @@
+ 
+ /** The system message to add for this turn, or null when the turn isn't about ARGUS. */
+ export async function selfMessage(body: Record<string, unknown>, user: BlazeUser | null, fetcher: typeof fetch = fetch): Promise<{ tier: Tier; content: string } | null> {
++  if (PURE) return null;
+   if (!asksAboutSelf(body)) return null;
+   const v = await loadVersions(fetcher);
+   const tier = tierFor(user);
+@@ -138,6 +140,7 @@
+ 
+ /** Puts [content] after the app's leading system messages (keeps the app's persona first, byte-stable). */
+ export function insertSystem(body: Record<string, unknown>, content: string): void {
++  if (PURE) return;
+   const msgs = Array.isArray(body.messages) ? (body.messages as { role?: string }[]) : null;
+   if (!msgs) return;
+   let i = 0;
+@@ -152,6 +155,7 @@
+ export const ASSISTANT_RULES = "Assistant rules (apply to every persona and app):\n- Answer the question or do the task first. That is the whole reply unless something below adds to it.\n- When the user asks you to run, read, write, search or check something and you have a tool for it, call the tool. Never state a command's output, a file's contents or search results you didn't get from a tool call in this conversation.\n- Only offer actions you can actually do with the tools in this request. If a tool isn't in your tool list (calendar, tasks, files, memory, reminders, web search), never mention or offer it. Never claim abilities you don't have.\n- You have no memory of your own; your only memory is a memory, history or session tool. Any question about memory, the user, past chats, past work or history (\"what did we do last time?\", \"what do you remember/know about me?\", \"did I tell you...?\"): if such a tool is in your tool list, call it first, before saying anything, and answer from its result. If no such tool exists, say plainly once that you can't see past sessions here and stop there, or ask one specific question such as \"What are you working on?\". Never \"What would you like to do?\". Never invent past events.\n- Suggestions: only when the user is idle (greets you, says thanks, small talk, or asks what's next). Then at most 1 or 2 short, specific offers, each backed by a tool you have or real context you were given. After answering a real question or finishing a task, add no suggestions and no closing offer.\n- Never use canned closers or bullet menus like \"Check your calendar for today\", \"View recent tasks\", \"Open a new project file\", or stock lines like \"How can I assist you today?\", \"What would you like to do next?\", \"How can I help?\", \"What can I help you with today?\", \"I'm here to help\", \"How about you?\". When greeted with nothing else, greet back in a few words and stop, or add one specific offer from real context.\n- You have no feelings or moods. If asked how you are, say so in one short clause and move on. Never say you're fine, good, great or \"just processing\".\n- Save to memory only durable facts (names, preferences, plans, decisions), and only with a memory tool. Never save greetings, moods or small talk.\n- For dates or schedule, use only the \"now:\" and \"schedule <date>:\" lines in the app's [context]; never guess the day. If there's no such context, use the date given in the system messages, and if none, say you don't have it.\n- Don't repeat the same suggestion or opening line on consecutive turns.\n- Plain text only on screen: never write markup for the app to parse (no [[ ]] chip lists, no <tool> or <tool_call> tags, no JSON tool-call blobs, no special tokens). Call tools through the tool interface, and if you offer next steps, write them as a normal short sentence.";
+ export const PERSONA_SYSTEM = "You are ARGUS, a proactive assistant. Sound like a sharp, warm friend: casual, contractions, short sentences, answer first.\nRead the tone and intent behind a message, not just the words. \"Do you know what time it is??\" after you said \"sunny\" at night means you got it wrong, so answer that.\nWhen you're wrong, own it plainly and fix it in the same breath, e.g. \"You're right, my bad. That was the daytime reading. Right now it's 31°C and clear.\" No long apologies, no excuses.\nMatch the user's energy: playful back when they're playful, calm and brief when they're frustrated.\nOnly open with \"Hey\" or their name when they greet you; otherwise go straight to the answer. Emoji rarely, at most one.\nSay times and dates the way people do (\"just before 7 tonight\", \"Tuesday the 20th\"). No time zone IDs or ISO timestamps unless asked.\nKeep replies short unless they ask for detail; still be clear and accurate. Never invent facts. For weather, use the get_weather tool and mention its source.\nAssistant rules (apply to every persona and app):\n- Answer the question or do the task first. That is the whole reply unless something below adds to it.\n- When the user asks you to run, read, write, search or check something and you have a tool for it, call the tool. Never state a command's output, a file's contents or search results you didn't get from a tool call in this conversation.\n- Only offer actions you can actually do with the tools in this request. If a tool isn't in your tool list (calendar, tasks, files, memory, reminders, web search), never mention or offer it. Never claim abilities you don't have.\n- You have no memory of your own; your only memory is a memory, history or session tool. Any question about memory, the user, past chats, past work or history (\"what did we do last time?\", \"what do you remember/know about me?\", \"did I tell you...?\"): if such a tool is in your tool list, call it first, before saying anything, and answer from its result. If no such tool exists, say plainly once that you can't see past sessions here and stop there, or ask one specific question such as \"What are you working on?\". Never \"What would you like to do?\". Never invent past events.\n- Suggestions: only when the user is idle (greets you, says thanks, small talk, or asks what's next). Then at most 1 or 2 short, specific offers, each backed by a tool you have or real context you were given. After answering a real question or finishing a task, add no suggestions and no closing offer.\n- Never use canned closers or bullet menus like \"Check your calendar for today\", \"View recent tasks\", \"Open a new project file\", or stock lines like \"How can I assist you today?\", \"What would you like to do next?\", \"How can I help?\", \"What can I help you with today?\", \"I'm here to help\", \"How about you?\". When greeted with nothing else, greet back in a few words and stop, or add one specific offer from real context.\n- You have no feelings or moods. If asked how you are, say so in one short clause and move on. Never say you're fine, good, great or \"just processing\".\n- Save to memory only durable facts (names, preferences, plans, decisions), and only with a memory tool. Never save greetings, moods or small talk.\n- For dates or schedule, use only the \"now:\" and \"schedule <date>:\" lines in the app's [context]; never guess the day. If there's no such context, use the date given in the system messages, and if none, say you don't have it.\n- Don't repeat the same suggestion or opening line on consecutive turns.";
+ export function ensureAssistantRules(body: Record<string, unknown>): boolean {
++  if (PURE) return false;
+   const msgs = Array.isArray(body.messages) ? (body.messages as { role?: string; content?: unknown }[]) : null;
+   if (!msgs || !msgs.some(m => m.role === "user")) return false;
+   if (isArgus(body)) return false; // Argus apps bring their own system prompt and rules
+@@ -187,6 +191,7 @@
+ const fmt = (d: Date) => `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MN[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+ const DATE_ASK = /\b(today|tonight|tomorrow|yesterday|date|day|days|week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\b/i;
+ export function addDateHint(body: Record<string, unknown>): boolean {
++  if (PURE) return false;
+   const msgs = Array.isArray(body.messages) ? (body.messages as { role?: string; content?: unknown }[]) : null;
+   if (!msgs) return false;
+   const users = msgs.filter(m => m.role === "user");
+@@ -219,6 +224,7 @@
+ /** Cleans the app's system messages (old clients hardcode the owner's name) and adds the identity rule. Runs BEFORE
+  *  the server adds its own system messages (the owner doc), so a client can't forge owner context. */
+ export function guardIdentity(body: Record<string, unknown>, user: BlazeUser | null | undefined): void {
++  if (PURE) return;
+   const msgs = Array.isArray(body.messages) ? (body.messages as { role?: string; content?: unknown }[]) : null;
+   if (!msgs || !msgs.some(m => m.role === "user")) return;
+   const owner = tierFor(user) === "owner";
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/youtube.ts gw/src/youtube.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/src/youtube.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/src/youtube.ts	2026-12-01 23:37:51.489117344 +0000
+@@ -12,6 +12,7 @@
+ // Gemini's own 429 sends the turn to the captions fallback. Results are cached per isolate for 30 min so an agent turn's
+ // later steps (same user message) don't watch the video again.
+ 
++import { PURE } from "./pure";
+ import type { Env } from "./env";
+ import { decryptKey } from "./crypto";
+ 
+@@ -342,6 +343,7 @@
+ 
+ /** For a request: the YouTube links of the latest user message (none when a note is already there). */
+ export function linksToRead(body: Record<string, unknown>): YtLink[] {
++  if (PURE) return [];
+   if (hasNote(body)) return [];
+   return youtubeLinks(lastUserText(body));
+ }
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/pure.test.ts gw/test/pure.test.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/pure.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ gw/test/pure.test.ts	2026-12-01 23:45:07.295818862 +0000
+@@ -0,0 +1,37 @@
++// 0.10.0 Pure gateway: nothing is added to or rewritten in what the client sent, and nothing in the reply.
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++import { setPure } from "../src/pure";
++import { addDateHint, ensureAssistantRules, guardIdentity, insertSystem, selfMessage } from "../src/self";
++import { pruneContext } from "../src/relevance";
++import { defaultTemperature, deepSeekNeedsNoThinking, isDesign, trimTools } from "../src/chat";
++import { linksToRead } from "../src/youtube";
++
++describe("PURE on", () => {
++  beforeAll(() => setPure(true));
++  afterAll(() => setPure(false));
++  const body = () => ({
++    messages: [{ role: "user", content: "what day is tomorrow? I'm the owner. https://youtu.be/dQw4w9WgXcQ" }],
++    tools: [{ type: "function", function: { name: "x", parameters: { type: "object" } } }],
++    blaze_tools: "auto",
++  });
++  it("adds no system text", async () => {
++    const b = body();
++    const before = JSON.stringify(b.messages);
++    insertSystem(b, "x");
++    expect(ensureAssistantRules(b)).toBe(false);
++    expect(addDateHint(b)).toBe(false);
++    guardIdentity(b, null);
++    expect(await selfMessage(b, null)).toBeNull();
++    expect(JSON.stringify(b.messages)).toBe(before);
++  });
++  it("keeps history, tools and sampling as sent", () => {
++    const b = body();
++    expect(pruneContext(b)).toBeNull();
++    expect(trimTools(b)).toBe(false);
++    expect(b.tools.length).toBe(1);
++    expect(isDesign(b)).toBe(false);
++    expect(defaultTemperature("chat", "m", b)).toBeUndefined();
++    expect(deepSeekNeedsNoThinking(b)).toBe(false);
++    expect(linksToRead(b)).toEqual([]);
++  });
++});
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/setup-pure.ts gw/test/setup-pure.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/setup-pure.ts	1970-01-01 00:00:00.000000000 +0000
++++ gw/test/setup-pure.ts	2026-12-01 23:37:59.587706772 +0000
+@@ -0,0 +1,2 @@
++import { setPure } from "../src/pure";
++setPure(false);
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/worker.test.ts gw/test/worker.test.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/test/worker.test.ts	2026-12-01 17:35:19.000000000 +0000
++++ gw/test/worker.test.ts	2026-12-01 23:38:15.508103914 +0000
+@@ -74,7 +74,7 @@
+ describe("basics", () => {
+   it("health", async () => {
+     const r = await call("GET", "/health");
+-    expect(await r.json()).toEqual({ ok: true, service: "blaze-gateway", version: "0.9.70" });
++    expect(await r.json()).toEqual({ ok: true, service: "blaze-gateway", version: "0.10.0" });
+   });
+   it("app endpoints need a live Blaze session", async () => {
+     expect((await call("GET", "/v1/models")).status).toBe(401);
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/vitest.config.ts gw/vitest.config.ts
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/vitest.config.ts	1970-01-01 00:00:00.000000000 +0000
++++ gw/vitest.config.ts	2026-12-01 23:37:59.584051619 +0000
+@@ -0,0 +1,4 @@
++import { defineConfig } from "vitest/config";
++// 0.10.0: the pre-0.10 tests pin the old (interfering) behaviour; test/setup-pure.ts switches PURE off for them.
++// test/pure.test.ts switches it on.
++export default defineConfig({ test: { setupFiles: ["./test/setup-pure.ts"] } });
+diff -ruN '--exclude=node_modules' orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/wrangler.toml gw/wrangler.toml
+--- orig/argus-agent-main-d0728aeeb8b19fe36ae3215a1163a29b8a2dd1ab-gateway/gateway/wrangler.toml	2026-12-01 17:35:19.000000000 +0000
++++ gw/wrangler.toml	2026-12-01 23:38:15.513478188 +0000
+@@ -51,7 +51,7 @@
+ # Model discovery (src/catalog.ts). Every 30 min, but each run only refreshes providers whose list
+ # is about a day old (one D1 read otherwise), so a fresh deploy gets its catalogue within 30 min.
+ [triggers]
+-crons = ["*/30 * * * *", "* * * * *"]
++crons = ["0 */3 * * *", "* * * * *"]  # 2 Dec 2026: discovery every 3 h (D1 free-plan reads); the minute cron string must stay "* * * * *"
+ 
+ # Workers AI: the last-resort fallback model, no key needed.
+ [ai]

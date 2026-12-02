@@ -35,7 +35,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/screen"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
@@ -832,22 +831,6 @@ func (a *App) chatModelSees() bool {
 	}
 	if deskSeesOverride != nil {
 		return deskSeesOverride()
-	}
-	if cloudModels != nil {
-		ch := cloudModels.Choice()
-		if ch.Cloud() {
-			if ch.ModelPick == "" {
-				return false
-			}
-			if list, _ := cloudai.CachedLiveModels(); len(list) == 0 {
-				return false
-			}
-			pref, _ := cloudai.ResolveManualPick(ch.ModelPick, ch.ModelEffort, true, true)
-			return pref != ""
-		}
-		if p, ok := ch.OverrideFor("chat"); ok {
-			return llm.Info(p.Provider, p.Model).Vision
-		}
 	}
 	if ts := llm.Targets(a.cfg, true); len(ts) > 0 {
 		return llm.Info(ts[0].Provider, ts[0].Model).Vision

@@ -1,16 +1,13 @@
 package main
 
-// v0.19 Argus Cloud + Custom models (Settings › Models, the model chip).
-//
-// By default every model call goes through Argus Cloud (internal/cloudai): the Argus gateway,
-// signed in with the Argus account from Settings › Account (account.go), model blaze-auto plus a
-// task hint per request. No provider keys. Custom is the user's own providers and keys (the
-// existing provider router over ~/.argus/config.json and the keystore), with optional per-task
-// models and an opt-in "use Argus Cloud as a backup".
+// 0.30: models are local only. Every model call goes through the user's own providers and keys
+// (~/.argus/config.json and the keystore), with Argus as one default provider (an sk-argus- key
+// from the gateway's admin › API keys). The Argus account stays for sign-in, sync, the plan badge
+// and weather: cloudGateway is that account's gateway client. Argus Cloud mode (blaze-auto as the
+// app's backend) and its Cloud/Custom choice were removed.
 
 import (
 	"context"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/persona"
 	"strings"
 	"sync"
@@ -18,30 +15,17 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
-	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// cloudModels routes every llm.CompleteWith / llm.Quick in this app (nil until startup).
-var cloudModels *cloudai.Router
-
-// cloudGateway is Argus Cloud's gateway (the plan badge asks it for the account's plan).
+// cloudGateway is the Argus account's gateway (plan badge, usage, weather).
 var cloudGateway *cloudai.Gateway
 
 func (a *App) startCloudModels() {
-	// A fixed model keeps Custom, except ArgusRouter's own presets: those move to Argus Cloud
-	// (v0.19.1), the way Argus Mobile answers.
-	viaRouter := a.cfg.Default != nil && a.cfg.Default.Provider == config.RouterID
-	choice := cloudai.LoadChoice(config.Dir(), !a.cfg.IsAuto() && !viaRouter)
-	if choice.Mode == cloudai.ModeCustom && viaRouter && len(choice.Overrides) == 0 && !choice.RouterMoved {
-		choice.Mode, choice.RouterMoved = cloudai.ModeCloud, true
-		_ = choice.Save()
-	}
+	choice := cloudai.LoadChoice(config.Dir(), true)
 	gw := cloudai.NewGateway(cloudai.BaseFrom(choice.GatewayURL), a.argusToken)
+	gw.Device = cloudai.DeviceID(config.Dir())
 	cloudGateway = gw
-	cloudModels = cloudai.NewRouter(choice, gw)
-	llm.SetBackend(cloudModels)
-	go a.CloudPrewarm() // v0.19.1: the first message doesn't wait for DNS + TLS
-	// v0.19.8: the shared persona, cached on disk and refreshed at most daily.
+	// the shared persona, cached on disk and refreshed at most daily
 	persona.Load(config.Dir())
 	go func() {
 		for {
@@ -53,15 +37,8 @@ func (a *App) startCloudModels() {
 	}()
 }
 
-// CloudPrewarm opens the connection to Argus Cloud ahead of Send (v0.19.1): called at start-up,
-// on the first key press in the composer and when the window comes back to the front. At most
-// once a minute; a GET of the gateway's public /health, no account token, no model call.
-func (a *App) CloudPrewarm() bool {
-	if cloudModels == nil || cloudModels.GW == nil || !cloudModelsOn() {
-		return false
-	}
-	return cloudModels.GW.Prewarm(context.Background())
-}
+// CloudPrewarm is kept for the frontend; with no cloud models there is nothing to warm.
+func (a *App) CloudPrewarm() bool { return false }
 
 // argusToken is the signed-in Argus account's session token ("" when signed out).
 func (a *App) argusToken() string {
@@ -72,131 +49,18 @@ func (a *App) argusToken() string {
 	return strings.TrimSpace(t)
 }
 
-// cloudModelsOn: Argus Cloud answers by default.
-func cloudModelsOn() bool {
-	if cloudModels == nil {
-		return false
-	}
-	c := cloudModels.Choice()
-	return c.Cloud()
-}
-
-// useCustomModels switches to Custom (picking a model of your own in the menu means Custom).
-func useCustomModels() {
-	if cloudModels != nil && cloudModelsOn() {
-		_ = cloudModels.Update(func(c *cloudai.Choice) { c.Mode = cloudai.ModeCustom })
-	}
-}
-
-// ---------------- bound to the frontend ----------------
-
-// OverrideView is one per-task model of Custom.
-type OverrideView struct {
-	Task     string `json:"task"` // chat | code | vision
-	Provider string `json:"provider,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Label    string `json:"label,omitempty"` // "Groq · qwen-coder"
-}
-
-// ModelsChoiceView is Settings › Models' top and the model menu's first rows.
-type ModelsChoiceView struct {
-	Mode      string         `json:"mode"` // cloud | custom
-	Fallback  bool           `json:"fallback"`
-	Overrides []OverrideView `json:"overrides"`
-	SignedIn  bool           `json:"signed_in"`
-	Email     string         `json:"email,omitempty"`
-	Gateway   string         `json:"gateway"`
-	Custom    string         `json:"custom"` // the Custom default's label ("Auto (free routing)", "Groq · llama…")
-	Label     string         `json:"label"`  // what the chip shows before a turn answers
-}
-
-func (a *App) modelsChoice() ModelsChoiceView {
-	v := ModelsChoiceView{Mode: cloudai.ModeCloud, Custom: a.selection().Label}
-	if cloudModels == nil {
-		return v
-	}
-	c := cloudModels.Choice()
-	v.Mode, v.Fallback, v.Gateway = c.Mode, c.FallbackToCloud, cloudModels.GW.Base
-	for _, t := range cloudai.OverrideTasks {
-		ov := OverrideView{Task: t}
-		if p, ok := c.Overrides[t]; ok {
-			ov.Provider, ov.Model, ov.Label = p.Provider, p.Model, config.Name(p.Provider)+" · "+p.Model
-		}
-		v.Overrides = append(v.Overrides, ov)
-	}
-	if a.cloud != nil {
-		a.cloud.mu.Lock()
-		if u := a.cloud.user; u != nil {
-			v.SignedIn, v.Email = true, u.Email
-		}
-		a.cloud.mu.Unlock()
-	}
-	v.Label = a.modelName()
-	return v
-}
-
-// ModelsChoice is the current choice.
-func (a *App) ModelsChoice() ModelsChoiceView {
-	a.waitReady()
-	return a.modelsChoice()
-}
-
-// SetModelsMode chooses Argus Cloud ("cloud") or Custom ("custom").
-func (a *App) SetModelsMode(mode string) ModelsChoiceView {
-	a.waitReady()
-	if cloudModels != nil && (mode == cloudai.ModeCloud || mode == cloudai.ModeCustom) {
-		_ = cloudModels.Update(func(c *cloudai.Choice) { c.Mode = mode })
-		a.emitModel()
-	}
-	return a.modelsChoice()
-}
-
-// SetCloudFallback: when every Custom model fails, Argus Cloud answers instead (and says so).
-func (a *App) SetCloudFallback(on bool) ModelsChoiceView {
-	a.waitReady()
-	if cloudModels != nil {
-		_ = cloudModels.Update(func(c *cloudai.Choice) { c.FallbackToCloud = on })
-	}
-	return a.modelsChoice()
-}
-
-// SetTaskModel pins a task (chat | code | vision) to one model in Custom; an empty
-// provider clears it. Chat and code models must be able to call tools (they do the work).
-// Returns "" or a plain reason.
-func (a *App) SetTaskModel(task, provider, model string) string {
-	a.waitReady()
-	if cloudModels == nil {
-		return brand.NAME + " is still starting."
-	}
-	provider, model = strings.TrimSpace(provider), strings.TrimSpace(model)
-	if provider != "" {
-		if _, ok := config.ProviderByID(provider); !ok {
-			return "Unknown provider."
-		}
-		if model == "" {
-			return "Pick a model."
-		}
-		if (task == "chat" || task == "code") && !llm.CanUseTools(provider, model) {
-			return model + " can't call tools, so " + brand.NAME + " can't act with it. Pick one marked Tools."
-		}
-	}
-	ok := true
-	_ = cloudModels.Update(func(c *cloudai.Choice) { ok = c.SetOverride(task, provider, model) })
-	if !ok {
-		return brand.NAME + " can pin chat, code or vision."
-	}
-	return ""
-}
+// cloudModelsOn is always false since 0.30: models are the user's own providers.
+func cloudModelsOn() bool { return false }
 
 // CloudStatus asks Argus Cloud whether this account can use it (signed out, waiting list…).
 func (a *App) CloudStatus() cloudai.Status {
 	a.waitReady()
-	if cloudModels == nil {
+	if cloudGateway == nil {
 		return cloudai.Status{Line: cloudai.SignedOut}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	return cloudModels.GW.Check(ctx)
+	return cloudGateway.Check(ctx)
 }
 
 var planMu sync.Mutex

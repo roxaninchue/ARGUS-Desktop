@@ -656,3 +656,20 @@ body.shell .inbox:has(> .visionwarn:not([style*="display: none"])) {
    and the whole path shows on hover. */
 body.shell #top #folder.chip { min-width: 0; max-width: var(--folder-max, 40vw); overflow: hidden; flex: 0 1 auto; }
 body.shell #top #folder.chip #folderName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---------------- 0.28.0 side panels line up ----------------
+   The chat column no longer paints its own band between the rails: the team / chats rail and the Overview are
+   floating cards on the same ground, so the column's hard edges (one flush against the left card, one a few
+   pixels off the Overview) are gone. Both cards start on the same line under the top bar with the same 14px
+   gutters to the window, and the composer no longer draws a strip behind itself (the log fades out instead). */
+body.shell #workspace .chatpane { background: transparent; }
+body.shell #workspace #composer { background: none; }
+body.shell #workspace #log {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.rail-team, .rail-overview { padding-top: 6px; padding-bottom: 14px; }
+.rail-team { padding-left: 14px; padding-right: 0; }
+.rail-team[data-state="compact"] { padding-left: 14px; }
+.rail-overview { padding-right: 14px; padding-left: 0; }
+.rail-overview .ov-card { flex: none; max-height: 100%; }

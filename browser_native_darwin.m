@@ -1,0 +1,304 @@
+//go:build darwin
+
+#import "browser_native_darwin.h"
+
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+#import <objc/runtime.h>
+
+extern void argusMacRunTask(uintptr_t id);
+extern void argusMacTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
+extern int  argusMacRegisterPopupTab(void *wv);
+extern void argusMacEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
+extern void argusMacSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
+
+static const void *kArgusTabIDKey = &kArgusTabIDKey;
+
+@interface ArgusMacHostView : NSView
+@property (nonatomic, assign) BOOL interactive;
+@end
+
+@implementation ArgusMacHostView
+- (NSView *)hitTest:(NSPoint)point {
+    if (!self.interactive) {
+        return nil;
+    }
+    return [super hitTest:point];
+}
+@end
+
+@interface ArgusMacWebDelegate : NSObject <WKNavigationDelegate, WKUIDelegate>
+@end
+
+static NSWindow            *g_macWin      = nil;
+static ArgusMacHostView    *g_macHost     = nil;
+static ArgusMacWebDelegate *g_macDelegate = nil;
+static WKWebsiteDataStore  *g_macStore    = nil;
+static WKWebView           *g_macActive   = nil;
+static int                  g_macVisible  = 0;
+
+static void argus_mac_notify_tab(WKWebView *wv, int finished) {
+    if (!wv) return;
+    NSNumber *num = objc_getAssociatedObject(wv, kArgusTabIDKey);
+    if (!num) return;
+    int tabId = [num intValue];
+    const char *uri = wv.URL.absoluteString ? wv.URL.absoluteString.UTF8String : "";
+    const char *title = wv.title ? wv.title.UTF8String : "";
+    int loading = wv.isLoading ? 1 : 0;
+    argusMacTabChanged(tabId, uri, title, loading, finished);
+}
+
+static void argus_mac_wire_webview(WKWebView *wv, int tabId) {
+    objc_setAssociatedObject(wv, kArgusTabIDKey, @(tabId), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    wv.navigationDelegate = g_macDelegate;
+    wv.UIDelegate = g_macDelegate;
+    wv.frame = g_macHost.bounds;
+    wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    wv.allowsBackForwardNavigationGestures = YES;
+    [wv addObserver:g_macDelegate forKeyPath:@"URL" options:NSKeyValueObservingOptionNew context:NULL];
+    [wv addObserver:g_macDelegate forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:NULL];
+    [wv addObserver:g_macDelegate forKeyPath:@"loading" options:NSKeyValueObservingOptionNew context:NULL];
+    [g_macHost addSubview:wv];
+}
+
+static void argus_mac_unwire_webview(WKWebView *wv) {
+    if (!wv) return;
+    @try {
+        [wv removeObserver:g_macDelegate forKeyPath:@"URL"];
+        [wv removeObserver:g_macDelegate forKeyPath:@"title"];
+        [wv removeObserver:g_macDelegate forKeyPath:@"loading"];
+    } @catch (NSException *ex) {
+        (void)ex;
+    }
+    wv.navigationDelegate = nil;
+    wv.UIDelegate = nil;
+    [wv removeFromSuperview];
+}
+
+static void argus_mac_show_active(WKWebView *wv) {
+    g_macActive = wv;
+    for (NSView *sub in g_macHost.subviews) {
+        [sub setHidden:(sub != wv)];
+    }
+    if (g_macVisible && wv && g_macWin) {
+        [g_macWin makeFirstResponder:wv];
+    }
+}
+
+@implementation ArgusMacWebDelegate
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    (void)keyPath; (void)change; (void)context;
+    if ([object isKindOfClass:[WKWebView class]]) {
+        argus_mac_notify_tab((WKWebView *)object, 0);
+    }
+}
+
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    (void)navigation;
+    argus_mac_notify_tab(webView, 0);
+}
+
+- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation {
+    (void)navigation;
+    argus_mac_notify_tab(webView, 0);
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    (void)navigation;
+    argus_mac_notify_tab(webView, 1);
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    (void)navigation; (void)error;
+    argus_mac_notify_tab(webView, 1);
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    (void)navigation; (void)error;
+    argus_mac_notify_tab(webView, 1);
+}
+
+- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
+    (void)webView; (void)navigationAction; (void)windowFeatures;
+    if (!g_macHost) return nil;
+    WKWebView *nw = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:configuration];
+    int tabId = argusMacRegisterPopupTab((void *)nw);
+    argus_mac_wire_webview(nw, tabId);
+    argus_mac_show_active(nw);
+    return nw;
+}
+
+@end
+
+int argus_mac_available(void) {
+    return (NSApp != nil && [NSApp isRunning]) ? 1 : 0;
+}
+
+void argus_mac_post(uintptr_t id) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @autoreleasepool {
+            argusMacRunTask(id);
+        }
+    });
+}
+
+static NSWindow *argus_mac_find_window(void) {
+    NSWindow *w = [NSApp mainWindow];
+    if (w && w.contentView) return w;
+    for (NSWindow *cand in [NSApp windows]) {
+        if (cand.contentView && cand.canBecomeMainWindow) return cand;
+    }
+    for (NSWindow *cand in [NSApp windows]) {
+        if (cand.contentView) return cand;
+    }
+    return nil;
+}
+
+int argus_mac_init_host(void) {
+    if (g_macHost != nil) return 1;
+    NSWindow *win = argus_mac_find_window();
+    if (!win || !win.contentView) return 0;
+
+    g_macWin = win;
+    g_macDelegate = [[ArgusMacWebDelegate alloc] init];
+    g_macHost = [[ArgusMacHostView alloc] initWithFrame:NSMakeRect(0, 0, 1200, 760)];
+    g_macHost.interactive = YES;
+    [g_macHost setHidden:YES];
+    [win.contentView addSubview:g_macHost positioned:NSWindowAbove relativeTo:nil];
+
+    if (@available(macOS 14.0, *)) {
+        NSUUID *uid = [[NSUUID alloc] initWithUUIDString:@"A9605B20-47F2-4D4B-9C1E-73A6B2002801"];
+        g_macStore = [[WKWebsiteDataStore dataStoreForIdentifier:uid] retain];
+        [uid release];
+    } else {
+        g_macStore = [[WKWebsiteDataStore defaultDataStore] retain];
+    }
+    return 1;
+}
+
+void *argus_mac_new_tab(int tabId, const char *uri) {
+    if (!g_macHost) return NULL;
+    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
+    if (g_macStore) {
+        cfg.websiteDataStore = g_macStore;
+    }
+    WKWebView *wv = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:cfg];
+    [cfg release];
+    argus_mac_wire_webview(wv, tabId);
+    argus_mac_show_active(wv);
+    NSString *uStr = (uri && uri[0]) ? [NSString stringWithUTF8String:uri] : @"about:blank";
+    NSURL *u = [NSURL URLWithString:uStr];
+    if (u) {
+        [wv loadRequest:[NSURLRequest requestWithURL:u]];
+    }
+    return (void *)wv;
+}
+
+void argus_mac_switch_tab(void *wv) {
+    if (!g_macHost || !wv) return;
+    argus_mac_show_active((WKWebView *)wv);
+}
+
+void argus_mac_destroy_tab(void *wv) {
+    if (!wv) return;
+    WKWebView *v = (WKWebView *)wv;
+    if (g_macActive == v) g_macActive = nil;
+    argus_mac_unwire_webview(v);
+    [v release];
+}
+
+void argus_mac_set_bounds(int x, int y, int w, int h, int visible) {
+    if (!g_macHost || !g_macWin || !g_macWin.contentView) return;
+    g_macVisible = (visible && w > 0 && h > 0) ? 1 : 0;
+    if (g_macVisible) {
+        CGFloat ch = g_macWin.contentView.bounds.size.height;
+        CGFloat fy = ch - (CGFloat)y - (CGFloat)h;
+        [g_macHost setFrame:NSMakeRect((CGFloat)x, fy, (CGFloat)w, (CGFloat)h)];
+        [g_macHost setHidden:NO];
+    } else {
+        [g_macHost setHidden:YES];
+    }
+}
+
+void argus_mac_set_interactive(int on) {
+    if (!g_macHost) return;
+    g_macHost.interactive = on ? YES : NO;
+}
+
+void argus_mac_navigate(void *wv, const char *uri) {
+    if (!wv || !uri) return;
+    NSString *s = [NSString stringWithUTF8String:uri];
+    NSURL *u = [NSURL URLWithString:s];
+    if (u) {
+        [(WKWebView *)wv loadRequest:[NSURLRequest requestWithURL:u]];
+    }
+}
+
+void argus_mac_nav(void *wv, int op) {
+    if (!wv) return;
+    WKWebView *v = (WKWebView *)wv;
+    switch (op) {
+        case 1: if ([v canGoBack]) [v goBack]; break;
+        case 2: if ([v canGoForward]) [v goForward]; break;
+        case 3: [v reload]; break;
+        case 4: [v stopLoading]; break;
+    }
+}
+
+void argus_mac_eval(void *wv, const char *script, uintptr_t reqId) {
+    if (!wv || !script) {
+        argusMacEvalDone(reqId, NULL, "no active tab");
+        return;
+    }
+    NSString *js = [NSString stringWithUTF8String:script];
+    [(WKWebView *)wv evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
+        if (error != nil) {
+            argusMacEvalDone(reqId, NULL, error.localizedDescription.UTF8String);
+            return;
+        }
+        if (result == nil || [result isKindOfClass:[NSNull class]]) {
+            argusMacEvalDone(reqId, "null", NULL);
+            return;
+        }
+        NSString *s = [result isKindOfClass:[NSString class]] ? (NSString *)result : [result description];
+        argusMacEvalDone(reqId, s.UTF8String, NULL);
+    }];
+}
+
+void argus_mac_snapshot(void *wv, uintptr_t reqId) {
+    if (!wv) {
+        argusMacSnapDone(reqId, NULL, 0, "no active tab");
+        return;
+    }
+    [(WKWebView *)wv takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *img, NSError *error) {
+        if (error != nil || img == nil) {
+            const char *msg = error ? error.localizedDescription.UTF8String : "snapshot failed";
+            argusMacSnapDone(reqId, NULL, 0, msg);
+            return;
+        }
+        NSData *tiff = [img TIFFRepresentation];
+        NSBitmapImageRep *rep = tiff ? [NSBitmapImageRep imageRepWithData:tiff] : nil;
+        NSData *png = rep ? [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] : nil;
+        if (!png || png.length == 0) {
+            argusMacSnapDone(reqId, NULL, 0, "png encode failed");
+            return;
+        }
+        argusMacSnapDone(reqId, (const unsigned char *)png.bytes, (int)png.length, NULL);
+    }];
+}
+
+void argus_mac_stop(void) {
+    g_macVisible = 0;
+    if (g_macHost) {
+        [g_macHost setHidden:YES];
+        NSArray *subs = [[g_macHost.subviews copy] autorelease];
+        for (NSView *sub in subs) {
+            if ([sub isKindOfClass:[WKWebView class]]) {
+                argus_mac_unwire_webview((WKWebView *)sub);
+                [sub release];
+            }
+        }
+    }
+    g_macActive = nil;
+}
