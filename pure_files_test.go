@@ -324,3 +324,47 @@ func TestPureConfirmGoneOnStop(t *testing.T) {
 		t.Fatalf("events: %v", evs)
 	}
 }
+
+// 0.32.2: once the user declines a command, the rest of the turn shows no more command cards (a retry as sh -c gets
+// the fact instead); reads still run; the next turn asks again.
+func TestPureDeclineHoldsForTheTurn(t *testing.T) {
+	a, s, _ := pureFileApp(t, "ask")
+	_ = os.WriteFile(filepath.Join(a.prefs.Folder, "a.txt"), []byte("hello\n"), 0o644)
+	var asked []string
+	pureConfirmHook = func(d string) bool { asked = append(asked, d); return false }
+	n := 0
+	var results []string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if last := msgs[len(msgs)-1]; last.Role == "tool" {
+			results = append(results, last.Content)
+		}
+		switch n {
+		case 1:
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("c1", `{"command":"echo hi > hello.txt"}`)}, Finish: "tool_calls"}, nil
+		case 2:
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("c2", `{"command":"sh -c 'echo hi > hello.txt'"}`)}, Finish: "tool_calls"}, nil
+		case 3:
+			return &llm.Result{ToolCalls: []llm.ToolCall{fileCall("r1", "file_read", `{"path":"a.txt"}`)}, Finish: "tool_calls"}, nil
+		}
+		o.OnText("I didn't create it.")
+		return &llm.Result{Text: "I didn't create it.", Finish: "stop"}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "create hello.txt"})
+	a.run(context.Background(), s)
+	if len(asked) != 1 || asked[0] != "echo hi > hello.txt" {
+		t.Fatalf("cards shown: %v", asked)
+	}
+	if len(results) != 3 || !strings.HasPrefix(results[0], "Not run: the user declined this command") ||
+		!strings.HasPrefix(results[1], "Not run: the user declined a command earlier in this turn") || !strings.Contains(results[2], "hello") {
+		t.Fatalf("results: %q", results)
+	}
+	if _, err := os.Stat(filepath.Join(a.prefs.Folder, "hello.txt")); err == nil {
+		t.Fatal("a declined command ran")
+	}
+	// A new turn asks again.
+	asked = nil
+	if res := a.pureRun(withDeclines(context.Background()), s, shellCall("c3", `{"command":"echo hi > hello.txt"}`)); !strings.HasPrefix(res, "Not run: the user declined this command") || len(asked) != 1 {
+		t.Fatalf("next turn: %q %v", res, asked)
+	}
+}

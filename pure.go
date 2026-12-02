@@ -142,6 +142,7 @@ func pairCalls(in []llm.Message) []llm.Message {
 // command (asking first as the approval switch says) and the model is called again with the result, up to
 // pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
+	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
 	sent := a.pureTools()
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {

@@ -956,6 +956,19 @@ function summary(result) {
 
 function finishStep(turn, s, result) {
   if (!s) return;
+  s.classList.remove("wait");
+  // 0.33.1: a call Go didn't run (declined, stopped, held after a no, Plan mode, blocked) is neither done nor failed:
+  // its row says what didn't happen and why, in a quiet tone ("Didn't write hello.txt · Declined").
+  if (STEPS.notRun(result)) {
+    s.classList.remove("run", "ok", "bad"); s.classList.add("skip");
+    s.dataset.err = "";
+    s.querySelector(".sum").textContent = STEPS.notRunWhy(result);
+    s.querySelector(".dur").textContent = "";
+    s.querySelector(".res").textContent = String(result || "").trim();
+    const n = STEPS.notDone(s.dataset.tool, s._args);
+    s.querySelector(".ph").innerHTML = `<span class="pv">${esc(n.verb)}</span> <span class="po">${esc(n.obj)}</span>`;
+    return;
+  }
   const bad = isBad(result);
   const declined = /did NOT approve|declined/i.test(result || "");
   s.classList.remove("run"); s.classList.add(bad ? "bad" : "ok");
@@ -1115,8 +1128,14 @@ on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
   if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
   thinking(false);
+  // 0.33.1: the step that asked waits visibly ("Needs your OK"). The status line keeps its words (Finn, 2026-12-02).
+  const step = current ? [...current.order].reverse().find(x => x.classList.contains("run")) : null;
+  if (step) {
+    step.classList.add("wait");
+    step.querySelector(".sum").textContent = "Needs your OK";
+  }
   const btns = c.always
-    ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
+    ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
   const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
     <div class="actions">${btns}</div>`);
@@ -1124,8 +1143,12 @@ on("confirm", c => {
     delete openConfirms[c.id];
     API().AnswerChoice(c.id, choice);
     card.classList.add("done");
-    card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? "Always allowed" : choice === "once" ? "Approved" : "Declined"}</span>`;
+    card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? (c.always_rule ? "Always allowed · " + esc(c.always_rule) : "Always allowed") : choice === "once" ? "Approved" : "Declined"}</span>`;
     foldConfirm(card, c, choice);
+    if (step) {
+      step.classList.remove("wait");
+      step.querySelector(".sum").textContent = "";
+    }
     thinking(true);
   };
   card.querySelector(".yes").onclick = () => done("once");
@@ -2428,11 +2451,12 @@ async function setUsage(col, redraw) {
 }
 
 async function setBehaviour(col, redraw) {
-  const g1 = group("Modes", "Both show in the composer and are remembered.");
+  const g1 = group("Modes");
   const bx = h("div", "box pad formgrid");
-  bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Read and scout only, then a plan. Enforced: tools that change things aren't offered."], ["build", "Build", "Every tool: write code, run commands, install."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
-  bx.append(modeSetting("Approval", "Shift+Tab", [["ask", "Ask", "Every command asks you first."], ["auto", "Auto", "Commands that only read (ls, cat, git status…) run on their own. Everything else asks you first."], ["autopilot", "Full access", "Every command runs without asking. Disk-wiping commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
+  bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Reads and plans. Changes nothing."], ["build", "Build", "Can edit files and run commands."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
+  bx.append(modeSetting("Approval", "Shift+Tab", [["ask", "Ask", "Asks before every command."], ["auto", "Auto", "Read-only commands run. Others ask."], ["autopilot", "Full access", "Nothing asks. Dangerous commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
   g1.append(bx);
+  const gR = allowGroup();
   const gA = group("Chat");
   const bxA = h("div", "box pad formgrid"); gA.append(bxA);
   const g2 = group("Design tab", ("When " + BrandName.NAME + " makes something visual, open it in Design:"));
@@ -2453,7 +2477,41 @@ async function setBehaviour(col, redraw) {
   const t4 = h("label", "toggle", `<input type="checkbox" ${S.prefs.auto_titles !== false ? "checked" : ""}><span><span class="tt">Name chats by their topic</span><span class="td">A tiny call on your cheapest model titles each chat by what it's mostly about, and updates it as the chat moves on. Double-click a chat to rename it yourself.</span></span>`);
   $("input", t4).onchange = e => { API().SetAutoTitles(e.target.checked); S.prefs.auto_titles = e.target.checked; };
   bxA.append(t4);
-  col.append(g1, gA, voiceGroup(redraw), backgroundGroup(redraw), agentsGroup(redraw), g2, Polish.personalityGroup(redraw), g3);
+  col.append(g1, gR, gA, voiceGroup(redraw), backgroundGroup(redraw), agentsGroup(redraw), g2, Polish.personalityGroup(redraw), g3);
+}
+
+// 0.33.0: Settings › Behaviour › Always allowed commands. Each rule (a program and its subcommand, like npm test)
+// runs without a card in Ask and Auto. The list is the user's: remove a rule and its commands ask again, or add one.
+function allowGroup() {
+  const g = group("Always allowed", "These commands run without asking, with any extra arguments.");
+  const bx = h("div", "box pad"); g.append(bx);
+  const list = h("div", "rows allowrules");
+  const err = h("div", "td"); err.style.display = "none";
+  const draw = async () => {
+    let rules = []; try { rules = await API().AllowedCommands() || []; } catch (e) {}
+    list.innerHTML = "";
+    if (!rules.length) list.append(h("div", "empty", "None yet."));
+    rules.forEach(r => {
+      const row = h("div", "r", `<div class="main"><div class="t mono">${esc(r)}</div></div>`);
+      const rm = h("button", "btn ghost xs", "Remove");
+      rm.onclick = async () => { await API().RemoveAllowedCommand(r); draw(); };
+      row.append(rm); list.append(row);
+    });
+  };
+  const add = h("div", "keyrow"); add.style.marginTop = "10px";
+  const inp = h("input", "field mono"); inp.placeholder = "npm test";
+  const btn = h("button", "btn line sm", "Add");
+  const go = async () => {
+    const why = await API().AddAllowedCommand(inp.value);
+    if (why) { err.textContent = why; err.style.display = ""; return; }
+    err.style.display = "none"; inp.value = ""; draw();
+  };
+  btn.onclick = go;
+  inp.onkeydown = e => { if (e.key === "Enter") go(); };
+  add.append(inp, btn);
+  bx.append(list, add, err);
+  draw();
+  return g;
 }
 
 function modeSetting(title, key, opts, cur, pick) {
@@ -2533,20 +2591,28 @@ function backgroundGroup(redraw) {
 }
 
 async function setAppearance(col, redraw) {
-  const g = group("Theme");
+  // Kept short: Look, Mode, Text size, then two switches. Nothing to read, everything one click.
+  const mode = group("Mode");
   const seg = h("div", "seg");
-  [["system", "Match system"], ["dark", "Dark"], ["light", "Light"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
-  g.append(seg);
-  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span><span class="td">Turns off the glass shimmer and animated effects.</span></span>`);
+  [["system", "System"], ["light", "Light"], ["dark", "Dark"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
+  mode.append(seg);
+  const size = group("Text size");
+  const sseg = h("div", "seg");
+  const sc = window.ArgusScale;
+  if (sc) sc.PRESETS.forEach(pr => { const b = h("button", Math.abs(sc.get() - pr.value) < 0.015 ? "on" : "", pr.label); b.type = "button"; b.onclick = () => { sc.set(pr.value); redraw(); }; sseg.append(b); });
+  size.append(sseg);
+  const more = group("Options"); const bx = h("div", "box pad formgrid");
+  const compact = h("label", "toggle", `<input id="compactSpacingToggle" type="checkbox" ${sc && sc.isCompact() ? "checked" : ""}><span><span class="tt">Compact spacing</span></span>`);
+  $("input", compact).onchange = e => { sc && sc.setCompact(e.target.checked); };
+  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span></span>`);
   $("input", motion).onchange = e => {
     localStorage.setItem('argus.reduceMotion', e.target.checked ? '1' : '0');
     if (window.ArgusMotion && typeof window.ArgusMotion.sync === 'function') window.ArgusMotion.sync();
     else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
-  // Mobile's Appearance: the theme as a segmented control, Size card, and Reduced motion as a row in its own card.
-  const g2 = group("Motion"); const bx = h("div", "box pad formgrid"); bx.append(motion); g2.append(bx);
-  col.append(g, ...(window.ArgusScale ? [ArgusScale.renderGroup(redraw)] : []), g2);
+  bx.append(compact, motion); more.append(bx);
+  col.append(...(window.ArgusLooks ? [ArgusLooks.renderGroup(redraw)] : []), mode, ...(sc ? [size] : []), more);
 }
 
 async function setMemory(col) {

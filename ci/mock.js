@@ -157,7 +157,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
   const A = {
     SendWith: async () => "ok", Modes: async () => state.modes,
     SetWorkMode: async m => (state.modes = { ...state.modes, work_mode: m === "plan" ? "plan" : "build" }),
-    SetApprovalMode: async m => (state.modes = { ...state.modes, approval: m === "autopilot" ? "autopilot" : "auto" }),
+    SetApprovalMode: async m => (state.modes = { ...state.modes, approval: ["ask", "auto", "autopilot"].includes(m) ? m : "ask" }), // 0.33.0: three positions since 0.31.0
     AttachPaths: async ps => ps.map(p => att[p]).filter(Boolean),
     AttachPick: async k => Object.values(att).filter(a => a.kind === k),
     AttachPasted: async () => ({ kind: "image", path: "/home/luke/.argus/desktop/pasted/20261010-pasted.png", name: "Pasted image.png", size: 96000, thumb: thumb("#111110", "#6B8CFF") }),

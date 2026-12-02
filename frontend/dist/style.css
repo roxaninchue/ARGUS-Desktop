@@ -22,7 +22,7 @@
    --field = glassFill, --chrome = chrome, --sheet = sheet. */
 :root {
   --ground: #EEF0F4; --ground-top: #EEF0F4; --ink: #111114;
-  --body: #111114; --sub: #64646C; --weak: #A2A2AA; --meta: #646469;
+  --body: #111114; --sub: #64646C; --weak: #80808A; --meta: #646469;
   --hair: rgba(0,0,0,.08); --hair2: rgba(0,0,0,.22); --faint: rgba(0,0,0,.035); --faint2: rgba(0,0,0,.045);
   --chrome: rgba(255,255,255,.60); --paper: rgba(255,255,255,.62); --raised: rgba(255,255,255,.78); --sunk: rgba(0,0,0,.045);
   --sheet: rgba(250,250,252,.94); --scrim: rgba(0,0,0,.35);

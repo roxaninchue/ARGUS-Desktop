@@ -1,0 +1,191 @@
+/* Looks (Settings > Appearance > Look). Each look keeps the glass panels and an Earth behind them.
+   Scoped to :root[data-look=…]; Classic (no data-look) is untouched. Built from style/themes by style/build_looks.py. */
+@font-face{font-family:"Plex";src:url(looks/fonts/ibm-plex-sans-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"Plex";src:url(looks/fonts/ibm-plex-sans-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Plex";src:url(looks/fonts/ibm-plex-sans-600.woff2) format("woff2");font-weight:600;}
+@font-face{font-family:"PlexMono";src:url(looks/fonts/ibm-plex-mono-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"PlexMono";src:url(looks/fonts/ibm-plex-mono-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Manrope";src:url(looks/fonts/manrope-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"Manrope";src:url(looks/fonts/manrope-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Manrope";src:url(looks/fonts/manrope-600.woff2) format("woff2");font-weight:600;}
+@font-face{font-family:"Manrope";src:url(looks/fonts/manrope-700.woff2) format("woff2");font-weight:700;}
+@font-face{font-family:"Grotesk";src:url(looks/fonts/space-grotesk-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"Grotesk";src:url(looks/fonts/space-grotesk-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Grotesk";src:url(looks/fonts/space-grotesk-600.woff2) format("woff2");font-weight:600;}
+@font-face{font-family:"Instrument";src:url(looks/fonts/instrument-serif-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"DMSans";src:url(looks/fonts/dm-sans-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"DMSans";src:url(looks/fonts/dm-sans-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"DMSans";src:url(looks/fonts/dm-sans-600.woff2) format("woff2");font-weight:600;}
+@font-face{font-family:"JBM";src:url(looks/fonts/jetbrains-mono-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"JBM";src:url(looks/fonts/jetbrains-mono-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Geist";src:url(looks/fonts/geist-sans-400.woff2) format("woff2");font-weight:400;}
+@font-face{font-family:"Geist";src:url(looks/fonts/geist-sans-500.woff2) format("woff2");font-weight:500;}
+@font-face{font-family:"Geist";src:url(looks/fonts/geist-sans-600.woff2) format("woff2");font-weight:600;}
+:root[data-look=graphite] {
+  --sans: Plex, system-ui, sans-serif; --display: Plex, system-ui, sans-serif; --mono: PlexMono, ui-monospace, monospace; --label-font: PlexMono, monospace;
+  --label-case: uppercase; --label-ls: .1em; --label-size: 10px; --label-w: 500; --earth: url(looks/img/earth-graphite.jpg);
+  --r-xs: 3px; --r-sm: 4px; --r-md: 6px; --r-card: 8px; --r-lg: 8px; --r-pill: 4px; --r-composer: 8px; --r-icon: 6px; --r-btn: 4px;
+  --hero-size: 28px; --hero-w: 500; --blur: 26px; --sat: 110%; --spec: linear-gradient(transparent,transparent);
+}
+:root[data-look=graphite][data-theme=dark] {
+  --earth-tint: linear-gradient(90deg, rgba(10,10,11,.62), rgba(10,10,11,.30) 70%);
+  --ground: #0B0B0C; --ink: #EDEBE8; --body: #EDEBE8; --sub: #A19D97; --weak: #938F88;
+  --gl: rgba(22,22,24,.50); --gl2: rgba(40,40,42,.55); --glb: rgba(255,255,255,.09); --glb2: rgba(255,255,255,.18);
+  --panel: rgba(18,18,20,.52); --chrome: rgba(18,18,20,.5); --paper: rgba(24,24,26,.5); --raised: rgba(34,34,36,.6);
+  --brand: #F2A33A; --brand-text: #F6B65E; --on-brand: #1A1206; --accent: #EDEBE8; --ububble: rgba(242,163,58,.14);
+}
+:root[data-look=graphite][data-theme=light] {
+  --earth-tint: linear-gradient(90deg, rgba(240,238,234,.86), rgba(240,238,234,.55) 75%);
+  --ground: #EFEDEA; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
+  --gl: rgba(255,255,255,.55); --gl2: rgba(255,255,255,.75); --glb: rgba(26,25,23,.12); --glb2: rgba(26,25,23,.24);
+  --panel: rgba(250,249,247,.68); --chrome: rgba(250,249,247,.62); --paper: rgba(255,255,255,.62); --raised: rgba(255,255,255,.82);
+  --brand: #B86A0A; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: rgba(184,106,10,.12); --lane-shadow: 0;
+}
+:root[data-look=aurora] {
+  --sans: Manrope, system-ui, sans-serif; --display: Grotesk, Manrope, sans-serif; --label-font: Grotesk, sans-serif; --label-ls: .01em; --label-size: 11.5px;
+  --earth: url(looks/img/earth-aurora.jpg);
+  --r-xs: 6px; --r-sm: 8px; --r-md: 10px; --r-card: 14px; --r-lg: 16px; --r-pill: 8px; --r-composer: 14px; --r-icon: 10px;
+  --hero-size: 34px; --hero-ls: -.03em; --blur: 30px; --sat: 160%;
+}
+:root[data-look=aurora][data-theme=dark] {
+  --earth-tint: linear-gradient(180deg, rgba(3,12,10,.45), rgba(3,12,10,.48) 50%, rgba(3,12,10,.74));
+  --ground: #04100D; --ink: #EAFBF4; --body: #EAFBF4; --sub: #9FC4B6; --weak: #7FA798;
+  --gl: rgba(10,34,28,.42); --gl2: rgba(20,60,48,.45); --glb: rgba(160,255,220,.14); --glb2: rgba(160,255,220,.28);
+  --spec: linear-gradient(180deg, rgba(180,255,230,.10), transparent 40%);
+  --panel: rgba(6,26,21,.45); --chrome: rgba(6,26,21,.45); --paper: rgba(10,34,28,.42); --raised: rgba(18,52,42,.55);
+  --brand: #3DDC97; --brand-text: #6FF0B8; --on-brand: #02140C; --accent: #EAFBF4;
+  --ububble: linear-gradient(135deg, rgba(61,220,151,.22), rgba(140,90,255,.20));
+  --panel-shadow: 0 0 0 1px rgba(61,220,151,.05), 0 20px 50px rgba(0,0,0,.35);
+}
+:root[data-look=aurora][data-theme=light] {
+  --earth-tint: linear-gradient(180deg, rgba(236,248,243,.88), rgba(236,248,243,.62) 60%, rgba(236,248,243,.80));
+  --ground: #EAF5F0; --ink: #0B2A20; --body: #0B2A20; --sub: #3F6457; --weak: #4C6B5F;
+  --gl: rgba(255,255,255,.50); --gl2: rgba(255,255,255,.72); --glb: rgba(11,42,32,.12); --glb2: rgba(11,42,32,.24);
+  --spec: linear-gradient(180deg, rgba(255,255,255,.5), transparent 40%);
+  --panel: rgba(248,255,252,.62); --chrome: rgba(248,255,252,.58); --paper: rgba(255,255,255,.6); --raised: rgba(255,255,255,.8);
+  --brand: #0E8F5C; --brand-text: #0B7A4E; --on-brand: #FFFFFF; --accent: #0B2A20;
+  --ububble: linear-gradient(135deg, rgba(14,143,92,.14), rgba(120,80,230,.12)); --lane-shadow: 0;
+  --panel-shadow: 0 14px 34px rgba(11,42,32,.10);
+}
+:root[data-look=dawn] {
+  --sans: DMSans, system-ui, sans-serif; --display: Instrument, Georgia, serif; --label-font: DMSans, sans-serif; --label-case: uppercase; --label-ls: .14em; --label-size: 10px;
+  --earth: url(looks/img/earth-dawn.jpg);
+  --r-xs: 1px; --r-sm: 2px; --r-md: 2px; --r-card: 2px; --r-lg: 2px; --r-pill: 2px; --r-composer: 2px; --r-icon: 2px;
+  --hero-size: 48px; --hero-w: 400; --hero-ls: -.01em; --blur: 20px; --sat: 120%;
+}
+:root[data-look=dawn][data-theme=dark] {
+  --earth-tint: linear-gradient(180deg, rgba(25,8,6,.45), rgba(25,8,6,.42) 45%, rgba(25,8,6,.70));
+  --ground: #1A0907; --ink: #FFF3EA; --body: #FFF3EA; --sub: #E8CDBE; --weak: #B8988A;
+  --gl: rgba(40,16,10,.56); --gl2: rgba(70,30,18,.60); --glb: rgba(255,200,170,.16); --glb2: rgba(255,200,170,.30);
+  --spec: linear-gradient(180deg, rgba(255,220,200,.10), transparent 45%);
+  --panel: rgba(34,12,8,.62); --chrome: rgba(34,12,8,.58); --paper: rgba(40,16,10,.56); --raised: rgba(64,26,16,.66);
+  --brand: #FF8A4C; --brand-text: #FFAA78; --on-brand: #2A0C02; --accent: #FFF3EA; --ububble: rgba(255,138,76,.16);
+}
+:root[data-look=dawn][data-theme=light] {
+  --earth-tint: linear-gradient(180deg, rgba(251,243,236,.90), rgba(251,243,236,.60) 55%, rgba(251,243,236,.72));
+  --ground: #FBF3EC; --ink: #2A120A; --body: #2A120A; --sub: #6E4A3A; --weak: #7A5747;
+  --gl: rgba(255,250,246,.55); --gl2: rgba(255,250,246,.75); --glb: rgba(42,18,10,.14); --glb2: rgba(42,18,10,.26);
+  --spec: linear-gradient(180deg, rgba(255,255,255,.5), transparent 45%);
+  --panel: rgba(255,248,242,.66); --chrome: rgba(255,248,242,.6); --paper: rgba(255,250,246,.62); --raised: rgba(255,252,249,.82);
+  --brand: #C24A12; --brand-text: #A83E0D; --on-brand: #FFFFFF; --accent: #2A120A; --ububble: rgba(194,74,18,.10); --lane-shadow: 0;
+}
+:root[data-look=mission] {
+  --sans: Grotesk, system-ui, sans-serif; --display: Grotesk, sans-serif; --mono: JBM, ui-monospace, monospace; --label-font: JBM, monospace; --label-case: uppercase; --label-ls: .12em; --label-size: 10px; --label-w: 500;
+  --earth: url(looks/img/earth-wire.jpg); --spec: linear-gradient(transparent,transparent);
+  --r-xs: 1px; --r-sm: 1px; --r-md: 1px; --r-card: 1px; --r-lg: 1px; --r-pill: 1px; --r-composer: 1px; --r-icon: 1px;
+  --hero-size: 30px; --hero-w: 500; --hero-ls: -.01em; --blur: 14px; --sat: 100%;
+}
+:root[data-look=mission][data-theme=dark] {
+  --earth-tint: linear-gradient(90deg, rgba(0,0,0,.65), rgba(0,0,0,.05) 75%);
+  --ground: #000; --ink: #E9F5DC; --body: #E9F5DC; --sub: #9DB08E; --weak: #82927A;
+  --gl: rgba(6,10,4,.55); --gl2: rgba(182,255,59,.08); --glb: rgba(182,255,59,.16); --glb2: rgba(182,255,59,.34);
+  --panel: rgba(4,8,3,.55); --chrome: rgba(4,8,3,.55); --paper: rgba(6,10,4,.55); --raised: rgba(14,22,10,.65);
+  --brand: #B6FF3B; --brand-text: #C8FF6A; --on-brand: #0A1400; --accent: #E9F5DC; --ububble: rgba(182,255,59,.10); --tab-on: rgba(182,255,59,.14);
+}
+:root[data-look=mission][data-theme=light] {
+  --earth-tint: linear-gradient(90deg, rgba(242,245,236,.94), rgba(242,245,236,.80) 75%);
+  --ground: #F2F5EC; --ink: #11180A; --body: #11180A; --sub: #4A5740; --weak: #566250;
+  --gl: rgba(255,255,255,.62); --gl2: rgba(76,122,0,.08); --glb: rgba(40,70,0,.22); --glb2: rgba(40,70,0,.40);
+  --panel: rgba(250,252,246,.72); --chrome: rgba(250,252,246,.68); --paper: rgba(255,255,255,.66); --raised: rgba(255,255,255,.85);
+  --brand: #3F6A00; --brand-text: #3A6200; --on-brand: #FFFFFF; --accent: #11180A; --ububble: rgba(63,106,0,.09); --tab-on: rgba(63,106,0,.12); --lane-shadow: 0;
+}
+:root[data-look=daylight] {
+  --sans: Geist, system-ui, sans-serif; --display: Geist, sans-serif; --label-font: Geist, sans-serif; --label-size: 11.5px; --label-ls: 0;
+  --earth: url(looks/img/earth-day.jpg);
+  --r-xs: 5px; --r-sm: 7px; --r-md: 9px; --r-card: 12px; --r-lg: 14px; --r-pill: 7px; --r-composer: 12px; --r-icon: 9px;
+  --hero-size: 32px; --hero-ls: -.035em; --blur: 34px; --sat: 180%;
+}
+:root[data-look=daylight][data-theme=dark] {
+  --earth-tint: linear-gradient(180deg, rgba(12,13,20,.84), rgba(12,13,20,.74) 60%, rgba(12,13,20,.84));
+  --ground: #0E0F14; --ink: #EEF0F6; --body: #EEF0F6; --sub: #C3C6D4; --weak: #8E91A2;
+  --gl: rgba(28,30,40,.50); --gl2: rgba(50,52,66,.55); --glb: rgba(255,255,255,.12); --glb2: rgba(255,255,255,.24);
+  --panel: rgba(22,24,32,.58); --chrome: rgba(22,24,32,.52); --paper: rgba(28,30,40,.55); --raised: rgba(40,42,54,.65);
+  --brand: #FFFFFF; --brand-text: #A9B4FF; --on-brand: #111218; --accent: #EEF0F6;
+  --ububble: #EEF0F6; --ububble-ink: #111218;
+  --panel-shadow: 0 12px 30px rgba(0,0,0,.35);
+}
+:root[data-look=daylight][data-theme=light] {
+  --earth-tint: linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,0) 60%);
+  --ground: #F4F3F8; --ink: #15151A; --body: #15151A; --sub: #50505C; --weak: #676772;
+  --gl: rgba(255,255,255,.50); --gl2: rgba(255,255,255,.70); --glb: rgba(255,255,255,.85); --glb2: rgba(20,20,40,.14);
+  --panel: rgba(255,255,255,.58); --chrome: rgba(255,255,255,.52); --paper: rgba(255,255,255,.58); --raised: rgba(255,255,255,.78);
+  --brand: #15151A; --brand-text: #3434D6; --on-brand: #FFFFFF; --accent: #15151A;
+  --ububble: #15151A; --ububble-ink: #FFFFFF; --lane-shadow: 0;
+  --panel-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 12px 30px rgba(40,40,90,.10);
+}
+
+:root[data-look], :root[data-look] body { background: var(--earth-tint), var(--earth) center/cover no-repeat fixed, var(--ground) !important; }
+:root[data-look] body { font-family: var(--sans) !important; font-size: var(--fs, 13.5px); font-feature-settings: var(--feat, normal); }
+:root[data-look] .rt-inner, :root[data-look] .ov-card, :root[data-look] .inbox, :root[data-look] .card.confirm, :root[data-look] .acard, :root[data-look] .hcard, :root[data-look] .group, :root[data-look] .sgroup, :root[data-look] .menu, :root[data-look] .pop, :root[data-look] #tabs, :root[data-look] .shicon, :root[data-look] .chip, :root[data-look] .msg.argus .step .body, :root[data-look] .md pre, :root[data-look] .page .group > *:not(.gh):not(.gd) {
+  backdrop-filter: blur(var(--blur, 22px)) saturate(var(--sat, 130%)) !important; -webkit-backdrop-filter: blur(var(--blur, 22px)) saturate(var(--sat,130%)) !important; }
+:root[data-look] .rt-inner, :root[data-look] .ov-card { background: var(--panel) !important; border: 1px solid var(--glb) !important; border-radius: var(--r-card) !important; box-shadow: var(--panel-shadow, none) !important; }
+:root[data-look] .inbox, :root[data-look] .inbox.tall, :root[data-look] .inbox.hinting { border-radius: var(--r-composer) !important; background: var(--panel) !important; border: 1px solid var(--glb) !important; }
+:root[data-look] .btn.icon, :root[data-look] .themebtn, :root[data-look] .plusbtn, :root[data-look] .mini, :root[data-look] .sendbtn, :root[data-look] .shavatar, :root[data-look] .uav, :root[data-look] .shicon, :root[data-look] .chip.shicon, :root[data-look] .jump, :root[data-look] .hric, :root[data-look] .htile, :root[data-look] .smeav { border-radius: var(--r-icon) !important; }
+:root[data-look] #tabs { border-radius: var(--r-md) !important; }
+:root[data-look] #tabs button { border-radius: var(--r-sm) !important; }
+:root[data-look] .card.confirm { border-radius: var(--r-md) !important; }
+:root[data-look] .hero .big { font-family: var(--display) !important; font-weight: var(--hero-w, 600) !important; font-size: var(--hero-size, 30px) !important; letter-spacing: var(--hero-ls, -.02em) !important; }
+:root[data-look] .page h1, :root[data-look] .spage h1, :root[data-look] .md h1, :root[data-look] .md h2, :root[data-look] .md h3, :root[data-look] .brand .bname { font-family: var(--display) !important; }
+:root[data-look] .label { font-family: var(--label-font) !important; font-size: var(--label-size, 11px) !important; letter-spacing: var(--label-ls, .02em) !important; text-transform: var(--label-case, none) !important; font-weight: var(--label-w, 600) !important; }
+:root[data-look] .msg.user .bubble, :root[data-look] .msg.user .text { background: var(--ububble) !important; color: var(--ububble-ink, var(--ink)) !important; border-radius: var(--r-md) !important; border: 1px solid var(--glb) !important; }
+:root[data-look] .btn.accent, :root[data-look] .btn.primary, :root[data-look] .card.confirm .yes, :root[data-look] .sendbtn { background: var(--brand) !important; color: var(--on-brand) !important; border-color: transparent !important; }
+:root[data-look] #tabs button.on { background: var(--tab-on, var(--gl2)) !important; color: var(--ink) !important; }
+:root[data-look] .card.confirm, :root[data-look] .acard, :root[data-look] .hcard { background: var(--panel) !important; border-color: var(--glb) !important; }
+:root[data-look] #log .col { text-shadow: 0 1px 12px rgba(0,0,0,var(--lane-shadow, .55)); }
+
+/* Motion layer for looks: short, eased, small distances. html.reduce-motion (motion.css) turns it all off. */
+:root[data-look] { --lk-ease: cubic-bezier(.22, 1, .36, 1); --lk-fast: 160ms; --lk-med: 260ms; }
+:root[data-look] .btn, :root[data-look] .chip, :root[data-look] .shicon, :root[data-look] #tabs button, :root[data-look] .sendbtn,
+:root[data-look] .chat, :root[data-look] .suggest button, :root[data-look] .hcard, :root[data-look] .rows .r, :root[data-look] .snav button {
+  transition: background-color var(--lk-fast) var(--lk-ease), border-color var(--lk-fast) var(--lk-ease), color var(--lk-fast) var(--lk-ease), transform var(--lk-med) var(--lk-ease), box-shadow var(--lk-med) var(--lk-ease), opacity var(--lk-fast) var(--lk-ease) !important; }
+:root[data-look] .suggest button:hover, :root[data-look] .hcard:hover { transform: translateY(-2px); }
+:root[data-look] .chat:hover, :root[data-look] .rows .r:hover, :root[data-look] .snav button:hover { transform: translateX(2px); }
+:root[data-look] .btn:active, :root[data-look] .chip:active, :root[data-look] .shicon:active, :root[data-look] .sendbtn:active, :root[data-look] #tabs button:active { transform: scale(.97); transition-duration: 80ms !important; }
+:root[data-look] .inbox:focus-within { box-shadow: 0 0 0 1px var(--glb2), var(--panel-shadow, 0 0 0 transparent) !important; transition: box-shadow var(--lk-med) var(--lk-ease); }
+@keyframes lkBgIn { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+:root[data-look] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--earth-tint), var(--earth) center/cover no-repeat; animation: lkBgIn 900ms var(--lk-ease) both; }
+
+
+/* Settings › Appearance › Look picker (shown in every look, Classic included). */
+.lk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lk-tile { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 6px 10px; text-align: left; background: var(--gl, transparent); border: 1px solid var(--glb, var(--hair)); border-radius: 6px; color: var(--ink); cursor: pointer; transition: border-color .16s ease, transform .26s cubic-bezier(.22,1,.36,1); }
+.lk-tile:hover { border-color: var(--glb2, var(--hair2)); transform: translateY(-2px); }
+.lk-tile.on { border-color: var(--brand, var(--ink)); box-shadow: 0 0 0 1px var(--brand, var(--ink)); }
+.lk-img { display: block; aspect-ratio: 16 / 9; border-radius: 3px; margin-bottom: 6px; background: radial-gradient(60% 80% at 20% 10%, var(--blob-a, #333), transparent 70%), radial-gradient(60% 80% at 90% 40%, var(--blob-b, #222), transparent 70%), var(--ground, #111); background-size: cover; background-position: center; }
+.lk-name { font-weight: 600; font-size: 13px; padding: 0 4px; }
+.lk-fonts { font-size: 11.5px; color: var(--sub); padding: 0 4px; }
+@media (max-width: 900px) { .lk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Life tab: look swatches beside the greeting. */
+.hhero { position: relative; }
+.lk-strip { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; gap: 6px; padding: 5px; background: var(--gl, transparent); border: 1px solid var(--glb, var(--hair)); border-radius: 6px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.lk-strip button { width: 30px; height: 22px; padding: 2px; background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; transition: border-color .16s ease, transform .26s cubic-bezier(.22,1,.36,1); }
+.lk-strip button:hover { transform: translateY(-1px); border-color: var(--glb2, var(--hair2)); }
+.lk-strip button.on { border-color: var(--brand, var(--ink)); }
+.lk-sw { display: block; width: 100%; height: 100%; border-radius: 2px; background: radial-gradient(70% 90% at 20% 10%, var(--blob-a, #446), transparent 70%), var(--ground, #111); background-size: cover; background-position: center; }
+@media (max-width: 760px) { .lk-strip { position: static; transform: none; margin-top: 10px; width: max-content; } }
+
+/* Small text that sits straight on the Earth (shortcut keys, links beside headers) gets a glass chip so it never disappears into the picture. */
+:root[data-look] .kbd { background: var(--gl2) !important; border-color: var(--glb) !important; color: var(--sub) !important; }
+:root[data-look] .msg .gt, :root[data-look] .wmeta, :root[data-look] .hrecrow .w, :root[data-look] span.w { color: var(--sub) !important; }
+:root[data-look] .msg .dt { color: var(--ink) !important; }
