@@ -437,3 +437,22 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .step.skip .sum, .msg.argus .step.skip .ph .pv { color: var(--weak); }
 .msg.argus .step.skip .ph .po { color: var(--sub); text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1px; }
 .msg.argus .step.wait .sum:not(:empty)::before, .msg.argus .step.skip .sum:not(:empty)::before { content: "·"; margin: 0 6px 0 2px; color: var(--weak); }
+
+/* 0.34.0: a file card's diff (Stage 3 writes). Existing tokens only, so it reads in every Look, light and dark. */
+#log .card.confirm .cf-diff, .card.confirm .cf-diff {
+  margin: 8px 0 2px; padding: 6px 0; max-height: 320px; overflow: auto; background: var(--inset); border-radius: var(--r-sm);
+  font: 12px/1.5 var(--mono); color: var(--body); white-space: pre; tab-size: 4;
+}
+.card.confirm .cf-diff .dl { display: block; padding: 0 12px; min-width: max-content; }
+.card.confirm .cf-diff .dl.d-add { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+.card.confirm .cf-diff .dl.d-del { color: var(--error); background: color-mix(in srgb, var(--error) 11%, transparent); }
+.card.confirm .cf-diff .dl.d-hunk { color: var(--sub); }
+.card.confirm .cf-diff .dl.d-head, .card.confirm .cf-diff .dl.d-rest { color: var(--weak); }
+.card.confirm .cf-diff .dl.d-ctx { color: var(--sub); }
+
+/* 0.34.0: the loop guard's row, quiet like a step that didn't run. */
+.loopg { margin: 2px 0 6px; padding: 6px 10px; border-left: 2px solid var(--hair2); border-radius: var(--r-xs); background: var(--faint); font-size: 12.5px; }
+.loopg .lg-t { display: flex; align-items: center; gap: 6px; color: var(--sub); }
+.loopg .lg-t .lg-ic { width: 13px; height: 13px; flex: none; color: var(--weak); }
+.loopg .lg-s { margin-left: 19px; color: var(--sub); font-size: 12px; }
+.loopg.held { border-left-color: var(--waiting); }

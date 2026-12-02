@@ -82,8 +82,17 @@ func (a *App) pureTools() []llm.Tool {
 }
 
 // pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
-// files (0.32.0, pure_files.go).
+// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go).
 func pureSet() []llm.Tool {
+	out := pureReadSet()
+	if pureFilesOn && pureWritesOn {
+		out = append(out, pureWriteTools()...)
+	}
+	return out
+}
+
+// pureReadSet is the 0.32.x set: run_shell and, with pureFilesOn, the three readers.
+func pureReadSet() []llm.Tool {
 	out := []llm.Tool{pureShellTool()}
 	if pureFilesOn {
 		out = append(out, pureFileTools()...)
@@ -222,6 +231,21 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 		}
 		c.Type = "function"
 		n, alias := pureResolveIn(c.Function.Name, sent)
+		if isPureWrite(n) || alias == "strreplaceeditor" || alias == "strreplacebasededittool" {
+			n = pureWriteResolve(n, alias, c.Function.Arguments)
+		}
+		if isPureWrite(n) && toolNamed(sent, n) {
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureWriteArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
 		if isPureFile(n) {
 			if c.Function.Name != n {
 				repairs = append(repairs, c.Function.Name+" → "+n)
@@ -376,6 +400,11 @@ func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bo
 
 // pureChoice shows the card and returns 0 (no, or Stop), 1 (once) or 2 (always allow rule; only when rule != "").
 func (a *App) pureChoice(ctx context.Context, title, detail, why, rule string) int {
+	return a.pureChoiceWith(ctx, title, detail, why, rule, nil)
+}
+
+// pureChoiceWith is pureChoice with more fields on the card's payload (0.34.0: a file card's "diff").
+func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule string, extra map[string]any) int {
 	if pureAlwaysHook != nil && rule != "" {
 		return pureAlwaysHook(detail, rule)
 	}
@@ -392,6 +421,9 @@ func (a *App) pureChoice(ctx context.Context, title, detail, why, rule string) i
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	payload := map[string]any{"id": id, "title": title, "detail": detail}
+	for k, v := range extra {
+		payload[k] = v
+	}
 	if why != "" {
 		payload["why"] = why
 	}
@@ -429,6 +461,9 @@ var pureConfirmHook func(cmd string) bool
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
+	if isPureWrite(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureWriteRun(ctx, s, c)
+	}
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
 	}
@@ -452,14 +487,14 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		d := turnDeclines(ctx)
 		if d != nil && d.declined != "" {
 			// 0.32.2: one no holds for the turn. A retry in another form (sh -c '…', bash -lc, tee) gets no second card.
-			return "Not run: the user declined a command earlier in this turn (" + d.declined + "). No card was shown for this one."
+			return "Not run: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
 		}
 		if !a.pureConfirm(ctx, cmd) {
 			if ctx.Err() != nil {
 				return "Not run: the turn was stopped."
 			}
 			if d != nil {
-				d.declined = cmd
+				d.declined, d.what = cmd, "a command"
 			}
 			return "Not run: the user declined this command."
 		}
@@ -602,6 +637,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureListName+", which lists a folder as a tree")
 		case pureSearchName:
 			parts = append(parts, pureSearchName+", which searches the text of files under a folder")
+		case pureWriteName:
+			parts = append(parts, pureWriteName+", which creates or replaces a text file")
+		case pureEditName:
+			parts = append(parts, pureEditName+", which replaces one exact piece of text in a file")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -636,6 +675,20 @@ func pureConnected(sent []llm.Tool) string {
 	return "The tools connected are " + strings.Join(names, ", ") + "."
 }
 
+func toolNamed(sent []string, name string) bool {
+	for _, n := range sent {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// pureNotRun is true for a result that says the call did nothing: "Not run: …" or, for a write, "Not written: …".
+func pureNotRun(res string) bool {
+	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:")
+}
+
 func toolSent(sent []llm.Tool, name string) bool {
 	for _, t := range sent {
 		if t.Function.Name == name {
@@ -648,7 +701,16 @@ func toolSent(sent []llm.Tool, name string) bool {
 // declines is one turn's memory of a command the user declined (0.32.2). It lives in the turn's context, so it ends
 // with the turn: the next message starts with no decline. Only commands that would show a card are held back; a
 // command Auto runs without asking (it only reads) and the file tools still run.
-type declines struct{ declined string }
+//
+// 0.34.0: what says what was declined ("a command" or "a file change"), so the held result names it.
+type declines struct{ declined, what string }
+
+func (d *declines) whatOr() string {
+	if d.what == "" {
+		return "a command"
+	}
+	return d.what
+}
 
 type declinesKey struct{}
 

@@ -2,6 +2,37 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.34.0 candidate (Stage 3: writing files, and a loop guard)
+On top of the Looks work below. Finn (2026-12-02): "let's add back tools but keep it as we've been doing … add tools please and also add this loop guard." Stage 3 of `docs/PURE-MODELS.md`. No prompt instructions were added and nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
+
+- **Argus can write files** (`pure_writes.go`). Two new tools sit beside run_shell and the three readers:
+  - `file_write(path, content)` creates or replaces a file.
+  - `file_edit(path, old_text, new_text)` replaces one exact match. When old_text matches nothing or several places, nothing is written and the result says so.
+  They use the same handlers as the old loop (`internal/tools/files.go`), with short schemas of their own. Each description says what the tool does and returns, never when to use it. Together the two schemas are under 900 bytes.
+- **Results are facts**:
+  - "Wrote 42 lines to x.go (new file)." or "Wrote 42 lines to x.go (it had 30)."
+  - "Edited x.go: 3 lines replaced with 5."
+  - "Not written: old_text not found in x.go." / "Not written: old_text matches 3 places in x.go." / "Not written: x.go doesn't exist."
+  - "Not written: Plan mode." / "Not written: the user declined this change."
+  The old loop's advice in results ("Read the file again …", "Merge them … and write the file again") isn't passed on.
+- **Every write asks in Ask and Auto** (Finn's rule: Auto runs only what reads). Full access writes without asking, and Plan mode never writes. The card shows the change as a unified diff: a new file's lines are all +, and an edit is one hunk with 3 lines of context. Added lines are green and removed lines red, using the existing tokens, so the diff reads in light, dark and every Look. File cards have Yes and No only, with no "Always allow".
+- **One no holds for the turn, now across writes and commands.** After a declined write or command, the next write or command that would ask in the same turn gets no card. The result names what was declined: "Not written: the user declined a file change earlier in this turn (a.txt). No card was shown for this one." The command's text is unchanged ("… declined a command earlier in this turn …"). Reads still run, and the next message asks again.
+- **Any model's names** (`pureWriteAliases`). write_file, create_file, writefile, edit_file, str_replace, str_replace_editor (its `command` picks create, str_replace or view), replace_in_file, apply_edit and search_replace all reach the right tool. So do the argument keys old_str/new_str, old_string/new_string, contents, text, file_text and file_path. Calls a model writes as text are recovered under these names too.
+- **The system line names six tools**, one clause each: "…; file_write, which creates or replaces a text file; and file_edit, which replaces one exact piece of text in a file." Writes are on the history keep-list, `pairCalls` is unchanged, and every turn is still logged to `tool-usage.jsonl`.
+- **Steps**: rows read "Wrote x.go" and "Edited x.go". A write that wrote nothing reads "Didn't edit x.go · No match" (or "Several matches", "Plan mode", "Declined", "Skipped after your no").
+- **Loop guard** (`loopguard.go`). This is code and facts only, never an instruction to the model. Within one turn, every call is kept as its tool name and its arguments as canonical JSON (keys sorted, lower case, spaces collapsed). Two calls to the same tool count as the same when their arguments are at least 85% alike. Short arguments are compared with a normalised Levenshtein ratio, and arguments over 2,000 characters by their words, counted with repeats.
+  - At the 3rd similar call, the call runs and its result gets one line: "[Same as 2 earlier calls this turn (~89% alike).]", or "(identical)".
+  - At the 6th, the call doesn't run, and its result is "Not run: this call matches 5 earlier calls this turn."
+  - Read-only tools count too. The limits are named constants: `loopSimilar` 0.85, `loopNoteAt` 3 and `loopBlockAt` 6.
+  - On screen, a quiet row sits under the step: "Loop guard · near-identical calls ×5 (file_read)" with "Argument similarity ~89%. Ran; result noted as a repeat." or "… Not run." under it. A held call has an amber edge. There is one row per tool per turn, and it updates as the count goes up.
+- **Off switch**: `pureWritesOn = false` brings back the 0.32.x/0.33.0 tool set exactly.
+- Tests:
+  - `pure_writes_test.go`: `TestPureWriteCreatesWithDiffCard`, `TestPureEditOneMatch`, `TestPureWriteApprovalModes`, `TestPureWriteCardPayload`, `TestPureWriteAliasesAndArgs`, `TestPureWritesOffIsStage2`, `TestPureSystemListsWriteTools` (7).
+  - `loopguard_test.go`: `TestLoopGuardIdentical`, `TestLoopGuardNear`, `TestLoopGuardDistinct`, `TestLoopGuardDifferentTool`, `TestLoopGuardNoteAtThree`, `TestLoopGuardBlocksAtSix`, `TestLoopGuardTextHasNoInstructions` (7). The last one fails if the guard's text has verify, should, must, do not, don't, try or instead in it.
+  - `ci/writes.test.js` (18 checks): step rows, why-labels and the loop-guard row text.
+  - `ci/writes_shots.py`: write and edit cards with diffs, and the loop-guard rows, in light and dark.
+  - `pure_files_test.go`'s helper now sends `pureReadSet()`, the 0.32.x set, so its tests still check four tools. Every earlier test passes unchanged otherwise. `TestPureSystemNamesNoOneElse` and `TestPureSystemNamesToolOnlyWhenSent` pass.
+
 ## Unreleased (Looks, a lighter Appearance, and approvals that read right)
 On top of 0.33.0. Frontend only: no Go, prompt or tool changes. VERSION stays 0.33.0 (bump on Finn's go).
 
