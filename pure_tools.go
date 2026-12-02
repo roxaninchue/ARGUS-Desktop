@@ -68,7 +68,7 @@ func (a *App) pureTools() []llm.Tool {
 		return pureToolsHook()
 	}
 	if llm.HasBackend() {
-		return []llm.Tool{pureShellTool()} // Argus Cloud: the gateway passes tools through to the model it picks
+		return pureSet() // Argus Cloud: the gateway passes tools through to the model it picks
 	}
 	list := llm.Targets(a.cfg, false)
 	if len(list) == 0 {
@@ -78,7 +78,17 @@ func (a *App) pureTools() []llm.Tool {
 	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
 		return nil
 	}
-	return []llm.Tool{pureShellTool()}
+	return pureSet()
+}
+
+// pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
+// files (0.32.0, pure_files.go).
+func pureSet() []llm.Tool {
+	out := []llm.Tool{pureShellTool()}
+	if pureFilesOn {
+		out = append(out, pureFileTools()...)
+	}
+	return out
 }
 
 // ---------------- names and arguments every model can get right ----------------
@@ -199,13 +209,32 @@ func joinArgv(v []any) string {
 
 // pureFixCalls repairs the calls of one reply: an alias becomes run_shell and the arguments become {"command":…}.
 // A call to anything else stays as it is, and is answered with the fact that no such tool is connected.
-func pureFixCalls(calls []llm.ToolCall) (out []llm.ToolCall, repairs []string) {
+//
+// sent names the tools the turn sent (none = run_shell alone, as in 0.31.0). 0.32.0: read_file, cat, ls, glob, grep
+// and the other names agents use for reading files reach file_read, file_list or file_search the same way.
+func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, repairs []string) {
+	if len(sent) == 0 {
+		sent = []string{pureShellName}
+	}
 	for i, c := range calls {
 		if strings.TrimSpace(c.ID) == "" {
 			c.ID = fmt.Sprintf("call_%d_%d", time.Now().UnixNano()%1e6, i)
 		}
 		c.Type = "function"
-		if n := pureResolve(c.Function.Name); n == pureShellName {
+		n, alias := pureResolveIn(c.Function.Name, sent)
+		if isPureFile(n) {
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureFileArgsFor(n, alias, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if n == pureShellName {
 			if c.Function.Name != n {
 				repairs = append(repairs, c.Function.Name+" → "+n)
 			}
@@ -323,8 +352,19 @@ func pureAsk(mode, cmd string) bool {
 
 // pureConfirm shows the approval card and waits for the user, or for Stop.
 func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
+	why := ""
+	if tools.Risky(cmd) {
+		why = "This command can change or delete things, or reach the internet."
+	}
+	return a.pureConfirmCard(ctx, "Run this command?", cmd, why)
+}
+
+// pureConfirmCard shows one approval card (a command, or a file tool's path) and waits for the user, or for Stop.
+// 0.32.0: a card that Stop ends leaves the screen's waiting state ("confirm_gone"), so it can't be answered after
+// the turn is over.
+func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bool {
 	if pureConfirmHook != nil {
-		return pureConfirmHook(cmd)
+		return pureConfirmHook(detail)
 	}
 	id := newID()
 	ch := make(chan int, 1)
@@ -332,9 +372,9 @@ func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	a.pending[id] = ch
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
-	payload := map[string]any{"id": id, "title": "Run this command?", "detail": cmd}
-	if tools.Risky(cmd) {
-		payload["why"] = "This command can change or delete things, or reach the internet."
+	payload := map[string]any{"id": id, "title": title, "detail": detail}
+	if why != "" {
+		payload["why"] = why
 	}
 	emit(a.ctx, "confirm", payload)
 	done := context.Background().Done()
@@ -345,6 +385,7 @@ func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	case v := <-ch:
 		return v > 0
 	case <-ctx.Done():
+		emit(a.ctx, "confirm_gone", map[string]any{"id": id})
 		return false
 	case <-done:
 		return false
@@ -358,8 +399,12 @@ var pureConfirmHook func(cmd string) bool
 
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	sent := a.pureTools()
+	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureFileRun(ctx, s, c)
+	}
 	if c.Function.Name != pureShellName {
-		return "Not run: there is no tool called " + c.Function.Name + " in this chat. The one tool connected is " + pureShellName + "."
+		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
 	}
 	cmd := pureCommand(c.Function.Arguments)
 	if cmd == "" {
@@ -497,10 +542,66 @@ func osName(goos string) string {
 }
 
 // pureToolsLine says which tools are connected. Facts only: what the tool does and where it runs.
-func pureToolsLine(t pureTerm) string {
+//
+// names are the tools the turn sends (none = run_shell alone, 0.31.0). 0.32.0 adds the file tools, one clause each.
+func pureToolsLine(t pureTerm, names ...string) string {
+	if len(names) == 0 {
+		names = []string{pureShellName}
+	}
 	where := t.Shell + " on " + t.OS
 	if t.Dir != "" {
 		where += ", starting in " + t.Dir
 	}
-	return "One tool is connected in this chat: " + pureShellName + ", which runs a command in a terminal on this computer (" + where + ") and returns its exit code and output. Nothing else is connected: you can't see the user's screen or open a browser window."
+	var parts []string
+	for _, n := range names {
+		switch n {
+		case pureShellName:
+			parts = append(parts, pureShellName+", which runs a command in a terminal on this computer ("+where+") and returns its exit code and output")
+		case pureReadName:
+			parts = append(parts, pureReadName+", which returns a text file's lines with line numbers")
+		case pureListName:
+			parts = append(parts, pureListName+", which lists a folder as a tree")
+		case pureSearchName:
+			parts = append(parts, pureSearchName+", which searches the text of files under a folder")
+		}
+	}
+	head := "One tool is connected in this chat: "
+	if len(parts) > 1 {
+		head = numberWord(len(parts)) + " tools are connected in this chat: "
+		parts[len(parts)-1] = "and " + parts[len(parts)-1]
+	}
+	sep := ", "
+	if len(parts) > 2 {
+		sep = "; "
+	}
+	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
+}
+
+func numberWord(n int) string {
+	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"}
+	if n < len(w) {
+		return w[n]
+	}
+	return fmt.Sprint(n)
+}
+
+// pureConnected says which tools the chat has, for a call to one it doesn't.
+func pureConnected(sent []llm.Tool) string {
+	if len(sent) <= 1 {
+		return "The one tool connected is " + pureShellName + "."
+	}
+	names := make([]string, 0, len(sent))
+	for _, t := range sent {
+		names = append(names, t.Function.Name)
+	}
+	return "The tools connected are " + strings.Join(names, ", ") + "."
+}
+
+func toolSent(sent []llm.Tool, name string) bool {
+	for _, t := range sent {
+		if t.Function.Name == name {
+			return true
+		}
+	}
+	return false
 }

@@ -189,7 +189,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s)))
+			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...))
 		} else {
 			msgs = pureSystem(msgs, time.Now())
 		}
@@ -210,7 +210,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		// Tool syntax a model writes as text is held back while it streams, never shown (llm.TextGuard).
 		var tg *llm.TextGuard
 		if len(sent) > 0 {
-			tg = &llm.TextGuard{Known: names, Out: out}
+			tg = &llm.TextGuard{Known: pureTextNames(names), Out: out}
 		}
 		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
 			OnText: func(t string) {
@@ -245,7 +245,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		tr.step(step+1, r, err, time.Since(begin), ttft, len(sent), len(msgs))
 		if err == nil && tg != nil {
 			held := tg.Held()
-			if r2, recovered, _ := recoverTextCalls(r, names); recovered {
+			if r2, recovered, _ := recoverTextCalls(r, pureTextNames(names)); recovered {
 				r = r2 // a call written as text: it runs like a native one, through the same approval
 				a.temit(s, "repair", map[string]any{"text_calls": len(r.ToolCalls)})
 			} else if held != "" {
@@ -276,7 +276,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		var calls []llm.ToolCall
 		if len(sent) > 0 && len(r.ToolCalls) > 0 {
 			var repairs []string
-			calls, repairs = pureFixCalls(r.ToolCalls)
+			calls, repairs = pureFixCalls(r.ToolCalls, names...)
 			if len(repairs) > 0 {
 				a.temit(s, "repair", map[string]any{"repairs": repairs})
 			}

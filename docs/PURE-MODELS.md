@@ -77,6 +77,10 @@ Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. Th
 
 Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search) → write files with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
 
+## Shipped in 0.32.1 (Stage 2: reading files)
+
+file_read, file_list and file_search beside run_shell, under the Stage 1 rules. They only read, so they run without asking in every mode (Ask included) and in Plan mode. The system line names all four, one clause each. Other agents' names (read_file, cat, view, ls, glob, grep …) and argument shapes are mapped in code. Results are facts: a long file is cut at a line with the next offset stated. `pureFilesOn = false` is 0.31.0. A Stop now folds a waiting approval card to "Stopped".
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.

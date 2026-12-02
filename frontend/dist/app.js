@@ -1073,6 +1073,7 @@ on("confirm", c => {
   const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
     <div class="actions">${btns}</div>`);
   const done = choice => {
+    delete openConfirms[c.id];
     API().AnswerChoice(c.id, choice);
     card.classList.add("done");
     card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? "Always allowed" : choice === "once" ? "Approved" : "Declined"}</span>`;
@@ -1082,6 +1083,7 @@ on("confirm", c => {
   card.querySelector(".yes").onclick = () => done("once");
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
+  openConfirms[c.id] = { card, c };
   // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
   // 0.24.5: and it stays where it appeared, right after the step that asked. The words so far are frozen above
   // it and the step group is closed, so later steps and words start below the card instead of piling up above
@@ -1093,6 +1095,19 @@ on("confirm", c => {
   }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
+});
+// 0.32.0: Stop ended a waiting approval (the turn is over, nothing ran): the card folds to "✕ Stopped" and its buttons
+// go, so it can't be answered after the turn. Before, it stayed on screen waiting.
+const openConfirms = {};
+on("confirm_gone", d => {
+  const o = d && openConfirms[d.id];
+  if (!o) return;
+  delete openConfirms[d.id];
+  if (o.card.classList.contains("done")) return;
+  o.card.classList.add("done", "gone");
+  const acts = o.card.querySelector(".actions");
+  if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
+  foldConfirm(o.card, o.c, "no");
 });
 // v0.24.1: an answered approval folds to one line ("✓ Approved · Run a risky command · rm -rf …") that opens on a
 // click, so a run with many approvals doesn't push its reply off screen.

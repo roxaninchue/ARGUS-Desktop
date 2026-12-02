@@ -2,6 +2,21 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.32.1 (Stage 2, Argus can read files)
+Stage 2 of `docs/PURE-MODELS.md`: three tools that only read, beside run_shell, on the pure path. Nothing else changes: the old agent loop, find_tools and the memory and skill passes stay off, and VERSION and wails.json move from 0.30.0 to 0.32.1 (Finn, 2026-12-02).
+
+- **Three read-only tools** (`pure_files.go`): `file_read` (a text file's lines with line numbers, 200 at a time unless the call asks for more), `file_list` (a folder as a tree with sizes) and `file_search` (the lines that match a pattern under a folder). They run the same handlers the old loop used (`internal/tools/files.go`), with short schemas of their own: the four schemas together are under 1.8 KB, and no description says when to use a tool.
+- **The system line names all four** (`pureToolsLine`): "Four tools are connected in this chat: run_shell, which runs a command …; file_read, which returns a text file's lines with line numbers; file_list, which lists a folder as a tree; and file_search, which searches the text of files under a folder. Nothing else is connected …". Built from the tools actually sent; a model that is sent run_shell alone still gets the 0.31.0 line.
+- **Reads never ask** (Finn, 2026-12-02: "Reads are fine"): the three file tools run without a card in every mode, Ask included, and in Plan mode. Commands ask exactly as in 0.31.0. Nothing here can write.
+- **Any model's names** (`pureFixCalls`, `pureFileAliases`): read_file, cat, view, open_file, ls, list_dir, tree, glob, find_files, grep, rg, search_files, codebase_search … reach the right tool, and argument shapes like `file_path`, `target_file`, `start_line`/`end_line`, `view_range`, `dir`, `max_depth`, `query`, `include` and a bare `{"command":"grep TODO src"}` become our fields. `glob` lists files by name (`**/*.go`, `*.{md,js}`). A call written as text to read_file is recovered the same way as one to run_shell.
+- **Results stay facts**: a long file comes back from the top, cut at a line, with "[result cut after line 140: the next line is offset=141]". The old loop's advice in results ("[hint: use file_list …]") is taken out.
+- **History**: the file tools are on the keep-list, so a read stays with its result in later turns; `pairCalls` is unchanged.
+- **Stop clears a waiting approval** (`pureConfirmCard`, `app.js` `confirm_gone`): an approval card that Stop ended folds to "✕ Stopped" with no buttons, instead of staying on screen waiting.
+- **Off switch**: `pureFilesOn = false` in pure_files.go is 0.31.0 exactly.
+- **Live check** (`pure_live_test.go`, build tag `live`, not part of `go test ./...`): time to first token with no tools, run_shell alone and all four, then five real turns (three reads, one plain reply, one ask to write). `ARGUS_API_KEY=… go test -tags 'webkit2_41 live' -run TestPureLive -v .`
+- **Live run** (2026-12-02, Argus gateway, argus-auto): tool check native. Prompt tokens for the same question: 153 with no tools, 275 with run_shell, 494 with all four. Median time to first token over 3 runs: 0.90 s, 0.94 s and 0.54 s, so network noise is bigger than the schema cost. Real turns: "launch code in notes.txt" ran file_list then file_read and answered right (2.4 s). "Which files mention TODO" ran file_search (1.6 s). "List the Go files" ran file_list (1.0 s). "Say hello" made one call and no tool (0.7 s). "Create hello.txt" asked twice, because the model retried a declined `echo hi > hello.txt` as `sh -c '…'`, and nothing was written. No reply claimed work it didn't do.
+- Tests: `pure_files_test.go` `TestPureFileReadRunsForReal`, `TestPureFileToolsApproval`, `TestPureFilesOffIsStage1`, `TestPureFileAliasesAndArgs`, `TestPureFileTextCallRuns`, `TestPureGlob`, `TestPureFileCapKeepsTheStart`, `TestPureSystemListsFileTools`, `TestPureConfirmGoneOnStop`. Stage 1's tests pass unchanged.
+
 ## v0.31.0 (unreleased: the terminal comes back, one tool, the careful way)
 Finn (2026-12-02): "Now I slowly want to start adding tools back in, but the right way this time … the terminal features first." Stage 1 of the plan in `docs/PURE-MODELS.md`: one tool, `run_shell`, on the fast pure path. The old agent loop, find_tools and the memory and skill passes stay off.
 
