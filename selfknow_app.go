@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
-	"github.com/lacksonkapapahue/argus-desktop/internal/router"
 	"github.com/lacksonkapapahue/argus-desktop/internal/selfknow"
 	"github.com/lacksonkapapahue/argus-desktop/internal/store"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
@@ -57,15 +56,7 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 	}
 	f.Account.KeysSync = config.Keys().LastSync()
 
-	f.Router.Present = true
-	if a.router != nil {
-		v := a.routerView()
-		f.Router.Running, f.Router.Enabled, f.Router.InUse = v.Running, v.Enabled, v.InUse
-		f.Router.URL, f.Router.Port, f.Router.Ready, f.Router.Models, f.Router.Note = v.URL, v.Port, v.Ready, v.Models, v.Note
-	}
-	if f.Router.URL == "" {
-		f.Router.URL = "http://127.0.0.1:20128"
-	}
+	f.Router.Present = false // 0.30: ArgusRouter was removed; models are the user's own providers
 
 	f.Link.InBuild = linkInBuild
 	f.Link.Devices = selfknow.Devices(config.Dir())
@@ -83,9 +74,6 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 	}
 	if !full {
 		return f
-	}
-	for _, p := range router.AutoPresets {
-		f.Router.Presets = append(f.Router.Presets, selfknow.Entry{Name: p.ID, Desc: p.Desc})
 	}
 	f.Views = selfknow.Views(assets, "frontend/dist")
 	f.Commands = selfknow.Commands(assets, "frontend/dist")

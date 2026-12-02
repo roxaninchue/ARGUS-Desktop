@@ -133,34 +133,33 @@ func TestTurnErrorIsPlain(t *testing.T) {
 	}
 }
 
-// v0.19.13: in Cloud mode the menu offers Argus Cloud as blaze-auto only, plus the user's own keyed
-// providers; no ArgusRouter/Auto rows and no keyless/unkeyed Argus-side providers.
-func TestModelsMenuCloudModeArgusAutoOnly(t *testing.T) {
+// 0.30: models are local only. The menu is Auto plus the user's own providers; Argus is a
+// default provider (sk-argus- keys) listed first; no Argus Cloud row and no ArgusRouter.
+func TestModelsMenuLocalOnlyArgusProvider(t *testing.T) {
 	a := testApp(t)
 	t.Setenv("GROQ_API_KEY", "gsk_test")
-	old := cloudModels
-	t.Cleanup(func() { cloudModels = old })
-	ch := cloudai.LoadChoice(t.TempDir(), false)
-	ch.Mode = cloudai.ModeCloud
-	cloudModels = cloudai.NewRouter(ch, cloudai.NewGateway(cloudai.BaseFrom(""), func() string { return "" }))
-	items := a.Models()
-	if len(items) == 0 || items[0].Provider != cloudai.ProviderID || items[0].Model != cloudai.Model || !items[0].Current {
-		t.Fatalf("Argus Cloud (blaze-auto, current) must lead: %+v", items)
-	}
-	for _, it := range items[1:] {
-		if it.Provider == config.RouterID || it.Provider == config.Auto || it.Provider == config.KeylessID || it.Current {
-			t.Fatalf("Cloud mode offers %+v", it)
-		}
-		if it.Provider != "groq" && it.Provider != "ollama" && it.Provider != config.Custom {
-			t.Fatalf("Cloud mode offers a provider the user has no key for: %+v", it)
-		}
-	}
-	a.SelectModel("groq", "")
 	if cloudModelsOn() {
-		t.Fatal("picking an own provider must switch to Custom")
+		t.Fatal("Argus Cloud mode is gone")
 	}
-	a.SelectModel(cloudai.ProviderID, "")
-	if !cloudModelsOn() {
-		t.Fatal("picking the Argus Cloud row must return to Cloud")
+	items := a.Models()
+	if len(items) == 0 || items[0].Provider != config.Auto {
+		t.Fatalf("Auto must lead: %+v", items)
+	}
+	for _, it := range items {
+		if it.Provider == config.RouterID || it.Provider == "argus-cloud" || it.Provider == config.KeylessID {
+			t.Fatalf("menu offers %+v", it)
+		}
+	}
+	if config.Providers[0].ID != config.ArgusID || config.Providers[1].ID != "gemini" || config.Providers[2].ID != "anthropic" {
+		t.Fatalf("defaults must start Argus, Gemini, Anthropic: %v %v %v", config.Providers[0].ID, config.Providers[1].ID, config.Providers[2].ID)
+	}
+	if p, _ := config.ProviderByID(config.ArgusID); p.BaseURL != config.ArgusBase || p.DefaultModel != "argus-auto" {
+		t.Fatalf("Argus provider: %+v", p)
+	}
+	if llm.KeyOwner("sk-argus-abcdefghijklmnopqrstuvwxyz0123456789ABCD") != config.ArgusID {
+		t.Fatal("sk-argus- keys belong to Argus")
+	}
+	if got := a.SelectModel(config.RouterID, ""); !strings.Contains(got, "removed") {
+		t.Fatalf("ArgusRouter pick: %q", got)
 	}
 }

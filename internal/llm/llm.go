@@ -526,6 +526,8 @@ func cleanErr(s string) string {
 func KeyOwner(key string) string {
 	k := strings.TrimSpace(key)
 	switch {
+	case strings.HasPrefix(k, "sk-argus-"):
+		return config.ArgusID
 	case strings.HasPrefix(k, "nvapi-"):
 		return "nvidia"
 	case strings.HasPrefix(k, "gsk_"):

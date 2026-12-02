@@ -23,7 +23,7 @@ type UsageView struct {
 }
 
 func (a *App) cloudOn() bool {
-	return cloudModels != nil && cloudModels.Choice().Mode == cloudai.ModeCloud
+	return false // 0.30: no Argus Cloud mode; the meter is off
 }
 
 // CloudUsage is the meter's state; refresh asks GET /v1/usage (free) instead of the last reply's

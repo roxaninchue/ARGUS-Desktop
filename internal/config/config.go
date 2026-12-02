@@ -34,9 +34,20 @@ const Custom = "custom"
 // Keyless is the keyless public endpoint: plain chat only, it can't call tools.
 const KeylessID = "pollinations"
 
-// Providers mirrors the Android app's list (all OpenAI-compatible).
+// ArgusID is ARGUS's own API (the gateway as a provider, 0.30): an sk-argus- key made in the
+// gateway's admin › API keys. Its /models lists argus-auto and every live model.
+const ArgusID = "argus"
+
+// ArgusBase is the Argus API's OpenAI-compatible base URL (it also speaks Anthropic's /v1/messages).
+const ArgusBase = "https://blaze-gateway.blaze-app.workers.dev/v1/"
+
+// Providers is the default list, Argus first (all OpenAI-compatible; Anthropic through its
+// OpenAI-compatible endpoint). Each one keeps a ring of keys: add as many as you like.
 var Providers = []Provider{
+	{ArgusID, "Argus", ArgusBase, "argus-auto", "sk-argus-…", "https://blaze-gateway.blaze-app.workers.dev/admin", "ARGUS_API_KEY", false, ""},
 	{"gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.8-flash", "AIza…", "https://aistudio.google.com/apikey", "GEMINI_API_KEY", true, "https://aistudio.google.com/rate-limit?timeRange=last-28-days"},
+	{"anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1/", "", "sk-ant-…", "https://console.anthropic.com/settings/keys", "ANTHROPIC_API_KEY", false, "https://console.anthropic.com/settings/limits"},
+	{"openai", "ChatGPT (OpenAI)", "https://api.openai.com/v1/", "", "sk-…", "https://platform.openai.com/api-keys", "OPENAI_API_KEY", false, "https://platform.openai.com/settings/organization/limits"},
 	{"groq", "Groq", "https://api.groq.com/openai/v1/", "llama-3.3-70b-versatile", "gsk_…", "https://console.groq.com/keys", "GROQ_API_KEY", true, "https://console.groq.com/settings/limits"},
 	{"cerebras", "Cerebras", "https://api.cerebras.ai/v1/", "gpt-oss-120b", "csk-…", "https://cloud.cerebras.ai/platform", "CEREBRAS_API_KEY", true, "https://cloud.cerebras.ai/platform"},
 	{"openrouter", "OpenRouter", "https://openrouter.ai/api/v1/", "", "sk-or-…", "https://openrouter.ai/settings/keys", "OPENROUTER_API_KEY", true, "https://openrouter.ai/settings/credits"},
@@ -44,8 +55,6 @@ var Providers = []Provider{
 	{"nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1/", "meta/llama-3.3-70b-instruct", "nvapi-…", "https://build.nvidia.com/settings/api-keys", "NVIDIA_API_KEY", true, "https://build.nvidia.com/"},
 	{"deepseek", "DeepSeek", "https://api.deepseek.com/v1/", "deepseek-chat", "sk-…", "https://platform.deepseek.com/api_keys", "DEEPSEEK_API_KEY", false, "https://platform.deepseek.com/usage"},
 	{"moonshot", "Kimi (Moonshot)", "https://api.moonshot.ai/v1/", "", "sk-…", "https://platform.moonshot.ai/console/api-keys", "MOONSHOT_API_KEY", false, "https://platform.moonshot.ai/console/limits"},
-	{"openai", "ChatGPT (OpenAI)", "https://api.openai.com/v1/", "", "sk-…", "https://platform.openai.com/api-keys", "OPENAI_API_KEY", false, "https://platform.openai.com/settings/organization/limits"},
-	{"anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1/", "", "sk-ant-…", "https://console.anthropic.com/settings/keys", "ANTHROPIC_API_KEY", false, "https://console.anthropic.com/settings/limits"},
 	{"xai", "Grok (xAI)", "https://api.x.ai/v1/", "", "xai-…", "https://console.x.ai/", "XAI_API_KEY", false, "https://console.x.ai/"},
 	{"ollama", "Ollama (local)", "http://127.0.0.1:11434/v1/", "", "(no key)", "https://ollama.com/download", "", true, ""},
 	{Custom, "Custom (OpenAI-compatible)", "", "", "Your key", "", "", false, ""},
@@ -62,8 +71,8 @@ var (
 	extra      []Provider            // providers added at run time (ArgusRouter's catalog)
 )
 
-// RouterID is ArgusRouter, the local OpenAI-compatible gateway built into Argus Desktop.
-// Its address is only set while its server runs (SetBase), so a stopped router is never usable.
+// RouterID was ArgusRouter, the local gateway removed in 0.30. Kept so an old config that
+// names it is recognised (and skipped) instead of failing.
 const RouterID = "argusrouter"
 
 // Register adds providers at run time (ArgusRouter's free-tier catalog). Known ids are skipped.

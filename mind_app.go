@@ -19,7 +19,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 	"github.com/lacksonkapapahue/argus-desktop/internal/store"
@@ -250,20 +249,9 @@ func (a *App) setMindNames() {
 // and healthiest first, so save-as-you-go and idle review never spend paid quota.
 const mindModel = "auto/best-free"
 
-// llmQuick is the cheap model call (swappable in tests). While ArgusRouter runs it goes
-// through auto/best-free; otherwise (or if that fails) it falls back to llm.Quick, which
-// also tries free models first.
+// llmQuick is the cheap model call (swappable in tests): llm.Quick over the user's own
+// providers, free models first.
 var llmQuick = func(ctx context.Context, a *App, msgs []llm.Message) (string, error) {
-	if a.router != nil && a.router.Running() {
-		if p, ok := config.ProviderByID(config.RouterID); ok {
-			c, cancel := context.WithTimeout(ctx, 60*time.Second)
-			r, err := llm.Chat(c, p, a.router.APIKey(), mindModel, msgs, nil, nil)
-			cancel()
-			if err == nil && r != nil && strings.TrimSpace(r.Text) != "" {
-				return r.Text, nil
-			}
-		}
-	}
 	return llm.Quick(ctx, a.cfg, msgs, 60*time.Second)
 }
 

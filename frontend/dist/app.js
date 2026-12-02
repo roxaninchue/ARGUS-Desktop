@@ -1391,7 +1391,6 @@ async function modelMenuItems() {
 const COMMANDS = [
   { name: "new", desc: "New chat (in Chat: a new chat with a fresh context)", run: () => newChat() },
   { name: "model", desc: "Switch provider and model, or Auto", sub: modelMenuItems },
-  { name: "router", desc: "ArgusRouter: providers, keys, combos, usage", run: () => show("router") },
   { name: "project", desc: "Switch project or make a new one", sub: async () => [{ name: "General", desc: "No project", run: () => switchProject("") }].concat((await API().Projects() || []).map(p => ({ name: p.name, desc: p.folder, run: () => switchProject(p.id) }))).concat([{ name: "New project…", desc: "Pick a folder", run: () => newProject() }]) },
   { name: "folder", desc: "Change the working folder", run: () => $("#folder").click() },
   { name: "design", desc: "Open the Design tab", run: () => show("design") },
