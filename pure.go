@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -21,11 +22,27 @@ import (
 var pureChat = true
 
 // pureHistory is what the model reads: the user's messages (with the files they attached) and the model's own
-// earlier replies, in order. Tool calls, tool results, system text and the app's ack bubbles are left out; two
-// messages in a row from the same side are joined so every provider accepts the list.
-func pureHistory(h []llm.Message) []llm.Message {
+// earlier replies, in order. System text and the app's ack bubbles are left out; two messages in a row from the same
+// side are joined so every provider accepts the list.
+//
+// keep names the tools this turn sends (0.31.0). A step that called only those tools stays, with its narration and
+// the results, so the model reads what really ran. Any other tool step is left out with its narration and results
+// (0.30.1): old turns of the agent loop, or tools no longer sent. With nothing in keep it is 0.30.1 exactly.
+func pureHistory(h []llm.Message, keep ...string) []llm.Message {
+	kept := map[string]bool{}
+	for _, k := range keep {
+		kept[k] = true
+	}
+	ids := map[string]bool{} // call ids whose step stayed
 	out := make([]llm.Message, 0, len(h))
 	for _, m := range dropAcks(h) {
+		if m.Role == "tool" {
+			if ids[m.ToolCallID] {
+				out = append(out, llm.Message{Role: "tool", ToolCallID: m.ToolCallID, Name: m.Name, Content: m.Content})
+				delete(ids, m.ToolCallID)
+			}
+			continue
+		}
 		if m.Role != "user" && m.Role != "assistant" {
 			continue
 		}
@@ -33,10 +50,26 @@ func pureHistory(h []llm.Message) []llm.Message {
 			continue
 		}
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
-			// 0.30.1: the narration of a step that called a tool ("Let me write it.", "Reading it back…") is left
-			// out with its call. Kept alone, the old turns read as the model doing work with nothing in between,
-			// and the model copied it: "All four checks pass. The game is ready at ~/Projects/snake-game"
-			// with no tool behind it (live, 2 Dec 2026). Each old turn keeps its final answer.
+			ours := len(kept) > 0
+			for _, c := range m.ToolCalls {
+				ours = ours && kept[c.Function.Name]
+			}
+			if !ours {
+				// 0.30.1: the narration of a step that called a tool ("Let me write it.", "Reading it back…") is left
+				// out with its call. Kept alone, the old turns read as the model doing work with nothing in between,
+				// and the model copied it: "All four checks pass. The game is ready at ~/Projects/snake-game"
+				// with no tool behind it (live, 2 Dec 2026). Each old turn keeps its final answer.
+				continue
+			}
+			step := llm.Message{Role: "assistant", Content: m.Content, ToolCalls: m.ToolCalls}
+			if n := len(out); n > 0 && out[n-1].Role == "assistant" && len(out[n-1].ToolCalls) == 0 {
+				step.Content = strings.TrimSpace(out[n-1].Content + "\n\n" + step.Content)
+				out = out[:n-1]
+			}
+			for _, c := range m.ToolCalls {
+				ids[c.ID] = true
+			}
+			out = append(out, step)
 			continue
 		}
 		c := m.Content
@@ -46,13 +79,14 @@ func pureHistory(h []llm.Message) []llm.Message {
 		if strings.TrimSpace(c) == "" && len(m.Attach) == 0 {
 			continue // a tool-call-only step of the old loop
 		}
-		if n := len(out); n > 0 && out[n-1].Role == m.Role {
+		if n := len(out); n > 0 && out[n-1].Role == m.Role && len(out[n-1].ToolCalls) == 0 {
 			out[n-1].Content = strings.TrimSpace(out[n-1].Content + "\n\n" + c)
 			out[n-1].Attach = append(out[n-1].Attach, m.Attach...)
 			continue
 		}
 		out = append(out, llm.Message{Role: m.Role, Content: c, Attach: m.Attach})
 	}
+	out = pairCalls(out)
 	// A list that starts with the model's words (an older chat window) starts at the first user message.
 	for len(out) > 0 && out[0].Role != "user" {
 		out = out[1:]
@@ -60,43 +94,137 @@ func pureHistory(h []llm.Message) []llm.Message {
 	return out
 }
 
-// runPure is one chat turn in pure mode: one model call, its streamed reply, saved as the answer.
+// pairCalls keeps a tool step only when every one of its calls has its result right after it (a turn stopped mid-run
+// leaves a call with no result). A step that loses its results leaves nothing of the model's that claims work: its
+// narration goes with it.
+func pairCalls(in []llm.Message) []llm.Message {
+	out := make([]llm.Message, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		m := in[i]
+		if m.Role == "tool" {
+			continue // a result whose call is gone (or already placed)
+		}
+		if m.Role != "assistant" || len(m.ToolCalls) == 0 {
+			if n := len(out); n > 0 && out[n-1].Role == m.Role && len(out[n-1].ToolCalls) == 0 && m.Role != "tool" {
+				out[n-1].Content = strings.TrimSpace(out[n-1].Content + "\n\n" + m.Content)
+				out[n-1].Attach = append(out[n-1].Attach, m.Attach...)
+				continue
+			}
+			out = append(out, m)
+			continue
+		}
+		res := map[string]llm.Message{}
+		j := i + 1
+		for ; j < len(in) && in[j].Role == "tool"; j++ {
+			res[in[j].ToolCallID] = in[j]
+		}
+		whole := true
+		for _, c := range m.ToolCalls {
+			if _, ok := res[c.ID]; !ok {
+				whole = false
+			}
+		}
+		if !whole {
+			i = j - 1
+			continue
+		}
+		out = append(out, m)
+		for _, c := range m.ToolCalls {
+			out = append(out, res[c.ID])
+		}
+		i = j - 1
+	}
+	return out
+}
+
+// runPure is one chat turn in pure mode. With no tools (0.29.0 to 0.30.1, or a model that can't call them) it is one
+// model call, its streamed reply, saved as the answer. With run_shell (0.31.0) each reply that calls it runs the
+// command (asking first as the approval switch says) and the model is called again with the result, up to
+// pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
-	for shrink := 0; ; shrink++ {
+	sent := a.pureTools()
+	names := make([]string, 0, len(sent))
+	for _, t := range sent {
+		names = append(names, t.Function.Name)
+	}
+	a.mu.Lock()
+	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
+	a.mu.Unlock()
+	ran := 0 // commands that ran this turn
+	defer func() {
+		if len(sent) > 0 {
+			logToolUse(use)
+		}
+	}()
+	started := time.Now()
+	shrink := 0
+	for step := 0; ; step++ {
+		if step >= pureMaxSteps {
+			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
+			line := fmt.Sprintf("Stopped after %d steps.", pureMaxSteps)
+			a.temit(s, "delta", "\n\n"+line)
+			a.mu.Lock()
+			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
+			a.mu.Unlock()
+			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true})
+			return
+		}
 		a.mu.Lock()
 		from := s.ctxFrom // /clear: the model's context starts there (it was sent the whole chat before 0.30.1)
 		if from < 0 || from > len(s.hist) {
 			from = 0
 		}
-		msgs := pureHistory(s.hist[from:])
+		msgs := pureHistory(s.hist[from:], names...)
+		pin := s.pin
 		a.mu.Unlock()
 		if shrink > 0 {
-			msgs = llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1])
+			msgs = pairCalls(llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1]))
+			for len(msgs) > 0 && msgs[0].Role != "user" {
+				msgs = msgs[1:]
+			}
 		}
 		if len(msgs) == 0 {
 			return
 		}
-		a.mu.Lock()
-		pin := s.pin
-		a.mu.Unlock()
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
-		msgs = pureSystem(msgs, time.Now())
-		a.temit(s, "thinking", 0)
+		if len(sent) > 0 {
+			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s)))
+		} else {
+			msgs = pureSystem(msgs, time.Now())
+		}
+		a.temit(s, "thinking", step)
 		var partial strings.Builder
-		start, ttft := time.Now(), time.Duration(0)
+		begin, ttft := time.Now(), time.Duration(0)
 		cctx, stopCall := context.WithCancel(ctx)
 		loop := "" // the repeated tail, once the reply starts looping
-		r, err := completeTurn(cctx, a.cfg, msgs, nil, llm.Opts{
+		gap := step > 0
+		out := func(t string) {
+			if gap && strings.TrimSpace(t) != "" {
+				gap = false
+				t = "\n\n" + strings.TrimLeft(t, " \n")
+			}
+			partial.WriteString(t)
+			a.temit(s, "delta", t)
+		}
+		// Tool syntax a model writes as text is held back while it streams, never shown (llm.TextGuard).
+		var tg *llm.TextGuard
+		if len(sent) > 0 {
+			tg = &llm.TextGuard{Known: names, Out: out}
+		}
+		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
 			OnText: func(t string) {
 				if loop != "" {
 					return
 				}
 				if ttft == 0 {
-					ttft = time.Since(start)
+					ttft = time.Since(begin)
 				}
-				partial.WriteString(t)
-				a.temit(s, "delta", t)
+				if tg != nil {
+					tg.Write(t)
+				} else {
+					out(t)
+				}
 				if cut := runawayTail(partial.String()); cut > 0 {
 					all := partial.String()
 					loop = all[len(all)-cut:]
@@ -114,43 +242,102 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			all := partial.String()
 			r, err = &llm.Result{Text: strings.TrimRight(all[:len(all)-len(loop)], " \t\r\n"), Note: loopNote}, nil
 		}
-		tr.step(1, r, err, time.Since(start), ttft, 0, len(msgs))
+		tr.step(step+1, r, err, time.Since(begin), ttft, len(sent), len(msgs))
+		if err == nil && tg != nil {
+			held := tg.Held()
+			if r2, recovered, _ := recoverTextCalls(r, names); recovered {
+				r = r2 // a call written as text: it runs like a native one, through the same approval
+				a.temit(s, "repair", map[string]any{"text_calls": len(r.ToolCalls)})
+			} else if held != "" {
+				out(held) // it was prose after all
+			}
+		}
 		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
-			continue // the chat outgrew the model's context: keep fewer older turns and ask again
+			shrink++ // the chat outgrew the model's context: keep fewer older turns and ask again
+			step--
+			continue
 		}
 		if err != nil {
 			kept := a.keepPartial(s, partial.String())
 			if ctx.Err() != nil {
-				a.temit(s, "stopped", map[string]any{"resumable": kept})
+				a.temit(s, "stopped", map[string]any{"resumable": kept || ran > 0})
 			} else {
 				e := turnError(err)
-				e["partial"] = kept
+				e["partial"] = kept || ran > 0
 				a.temit(s, "error", e)
 			}
 			return
 		}
 		a.temit(s, "route", map[string]any{"route": r.Route, "note": r.Note, "keyless": r.Keyless})
 		a.emitTokens(s, r, msgs)
+		if use.Model == "" {
+			use.Model = r.Route
+		}
+		var calls []llm.ToolCall
+		if len(sent) > 0 && len(r.ToolCalls) > 0 {
+			var repairs []string
+			calls, repairs = pureFixCalls(r.ToolCalls)
+			if len(repairs) > 0 {
+				a.temit(s, "repair", map[string]any{"repairs": repairs})
+			}
+		}
 		text := r.Text
-		if strings.TrimSpace(text) == "" {
+		if strings.TrimSpace(text) == "" && len(calls) == 0 {
 			text = partial.String()
 		}
-		if strings.TrimSpace(text) == "" {
-			a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": false})
+		if len(calls) == 0 {
+			if strings.TrimSpace(text) == "" {
+				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
+				return
+			}
+			a.mu.Lock()
+			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text})
+			if l := turn.Last(); l != "" {
+				s.pin = l // the model that answered keeps the chat (a fallback that answered takes over)
+			}
+			a.mu.Unlock()
+			done := map[string]any{"route": r.Route, "note": r.Note, "keyless": r.Keyless, "seconds": time.Since(started).Seconds()}
+			if r.Truncated() {
+				done["cut"] = true // offer Continue
+			}
+			if ran == 0 && len(sent) > 0 && claimsWork(text) {
+				done["unbacked"] = true // the "No command ran" tag (pure_tools.go)
+				use.Claim = true
+			}
+			use.Steps = step + 1
+			a.temit(s, "done", done)
 			return
 		}
+		// A step that calls the tool: the call and its narration are saved, each call runs, each result is saved
+		// right after it. The history never holds a result without its call, or a call without its result.
 		a.mu.Lock()
-		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text})
-		if l := turn.Last(); l != "" {
-			s.pin = l // the model that answered keeps the chat (a fallback that answered takes over)
-		}
+		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text, ToolCalls: calls})
 		a.mu.Unlock()
-		done := map[string]any{"route": r.Route, "note": r.Note, "keyless": r.Keyless, "seconds": time.Since(start).Seconds()}
-		if r.Truncated() {
-			done["cut"] = true // offer Continue
+		for _, c := range calls {
+			if ctx.Err() != nil {
+				a.mu.Lock()
+				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: "Not run: the turn was stopped."})
+				a.mu.Unlock()
+				continue
+			}
+			t0 := time.Now()
+			a.temit(s, "tool", map[string]string{"id": c.ID, "name": c.Function.Name, "args": c.Function.Arguments})
+			res := a.pureRun(ctx, s, c)
+			if !strings.HasPrefix(res, "Not run:") {
+				ran++
+				use.Called = append(use.Called, c.Function.Name)
+			}
+			tr.tool(step+1, c.Function.Name, t0, res, strings.HasPrefix(res, "Not run:"))
+			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
+			a.mu.Lock()
+			s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
+			a.mu.Unlock()
 		}
-		a.temit(s, "done", done)
-		return
+		use.Steps = step + 1
+		if ctx.Err() != nil {
+			a.temit(s, "stopped", map[string]any{"resumable": true})
+			return
+		}
 	}
 }
 
@@ -163,7 +350,13 @@ const loopNote = "Stopped a reply that kept repeating itself"
 // asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
 // provider or model, and says nothing about tone, length or refusals (docs/PURE-MODELS.md).
 func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
-	line := pureIdentity + " " + pureNoTools + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	return pureSystemWith(msgs, now, pureNoTools)
+}
+
+// pureSystemWith is the same line with what is connected in the middle: pureNoTools, or pureToolsLine (0.31.0), built
+// from the tools the turn actually sends.
+func pureSystemWith(msgs []llm.Message, now time.Time, connected string) []llm.Message {
+	line := pureIdentity + " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
 }
 

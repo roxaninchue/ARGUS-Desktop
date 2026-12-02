@@ -126,6 +126,7 @@ func prefsFile() string { return filepath.Join(config.Dir(), "desktop.json") }
 
 func (a *App) startup(ctx context.Context) {
 	defer close(a.ready)
+	defer func() { go a.checkChatModel() }() // 0.31.0: the tool check for the chat model, once (toolcheck.go)
 	a.ctx = ctx
 	cleanupOldBinary()
 	a.cfg = config.Load()

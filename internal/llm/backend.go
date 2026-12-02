@@ -106,3 +106,6 @@ type Plainer interface {
 	error
 	PlainLine() string
 }
+
+// HasBackend reports a routing backend (Argus Cloud / Custom) that picks the model itself.
+func HasBackend() bool { return currentBackend() != nil }

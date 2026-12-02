@@ -966,6 +966,13 @@ function continueBtn(cls = "accent") {
   b.onclick = e => { e.stopPropagation(); continueReply(); };
   return b;
 }
+// 0.31.0: a reply that says it ran or changed something on a turn where no command ran gets this tag. It states a
+// fact (nothing ran this turn); it doesn't say the reply is wrong.
+function noRunTag(target) {
+  if (!target || $(".noruntag", target)) return;
+  target.append(h("div", "noruntag", `<span class="label">No command ran this turn</span>`));
+}
+
 function cutRow(target, why) {
   if (!target || $(".cutrow", target)) return;
   const row = h("div", "cutrow", `<span class="label">${esc(why)}</span><span class="grow"></span>`);
@@ -1108,7 +1115,7 @@ on("done", d => {
   const turnEl = current && current.el;
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
-  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); }
+  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unbacked) noRunTag(current.el); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
   // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.
@@ -1389,8 +1396,9 @@ const COMMANDS = [
   { name: "skills", desc: "Use one of your skills", sub: skillMenuItems },
   { name: "plan", desc: "Plan mode: read and scout only, then a plan (Ctrl+Tab)", run: () => setWorkMode("plan") },
   { name: "build", desc: "Build mode: every tool (Ctrl+Tab)", run: () => setWorkMode("build") },
-  { name: "autopilot", desc: "Work until done; decide instead of asking (Shift+Tab)", run: () => setApproval("autopilot") },
-  { name: "auto", desc: "Ask before risky actions (Shift+Tab)", run: () => setApproval("auto") },
+  { name: "ask", desc: "Every command asks first (Shift+Tab)", run: () => setApproval("ask") },
+  { name: "auto", desc: "Read-only commands run; the rest ask (Shift+Tab)", run: () => setApproval("auto") },
+  { name: "full", desc: "Full access: every command runs without asking (Shift+Tab)", run: () => setApproval("autopilot") },
   { name: "image", desc: "Attach images", run: () => pick("image") },
   { name: "voice", desc: "Speak instead of typing (local Whisper)", run: () => micClick() },
   { name: "theme", desc: "System, light or dark", sub: async () => ["system", "light", "dark"].map(t => ({ name: t, desc: t === S.prefs.theme ? "current" : "", run: async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); } })) },
@@ -2359,7 +2367,7 @@ async function setBehaviour(col, redraw) {
   const g1 = group("Modes", "Both show in the composer and are remembered.");
   const bx = h("div", "box pad formgrid");
   bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Read and scout only, then a plan. Enforced: tools that change things aren't offered."], ["build", "Build", "Every tool: write code, run commands, install."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
-  bx.append(modeSetting("Approval", "Shift+Tab", [["auto", "Auto", "Risky commands, deletes and installs ask you first."], ["autopilot", "Autopilot", "Works until done. Questions get “you’re away, decide by best practice”. Disk-wiping commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
+  bx.append(modeSetting("Approval", "Shift+Tab", [["ask", "Ask", "Every command asks you first."], ["auto", "Auto", "Commands that only read (ls, cat, git status…) run on their own. Everything else asks you first."], ["autopilot", "Full access", "Every command runs without asking. Disk-wiping commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
   g1.append(bx);
   const gA = group("Chat");
   const bxA = h("div", "box pad formgrid"); gA.append(bxA);

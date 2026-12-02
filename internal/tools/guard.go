@@ -390,3 +390,10 @@ func removesUserFiles(cmd string) bool {
 
 // stripHeredocBodies keeps a heredoc's text from reading as commands.
 func stripHeredocBodies(cmd string) string { return stripHeredocs(cmd) }
+
+// Blocked is why a command never runs, in any mode ("" = it may run). 0.31.0: the pure chat's run_shell checks it
+// before asking the user.
+func Blocked(cmd string) string { return blocked(cmd) }
+
+// Risky reports a command that can change or delete things, or reach the network.
+func Risky(cmd string) bool { return risky(cmd) }

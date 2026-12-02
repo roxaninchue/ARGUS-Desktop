@@ -1,9 +1,13 @@
 // Argus composer (v0.5): + menu attachments (images, files, folders), drag-and-drop and
 // paste, the mic (local Whisper), and the two modes: Work (Plan / Build, Ctrl+Tab) and
-// Approval (Auto / Autopilot, Shift+Tab). Loaded before app.js; uses its helpers at call time.
+// Approval (Ask / Auto / Full access, Shift+Tab; 0.31.0). Loaded before app.js; uses its helpers at call time.
 
 let ATT = [];            // attachments from +, drop and paste: {kind, path, name, size, count, thumb, note}
-let MODES = { work_mode: "build", approval: "auto" };
+let MODES = { work_mode: "build", approval: "ask" };
+// 0.31.0: the approval switch has three positions. "autopilot" is the stored name of Full access.
+const APPR = ["ask", "auto", "autopilot"];
+const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto" : "Ask";
+const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
 
@@ -34,7 +38,7 @@ function composerTail() {
     <span id="modeChip" class="modechip label" title="Not the default mode · Ctrl+Tab / Shift+Tab" style="display:none"></span>
     <div id="modes" class="modes">
       <div class="mseg" id="mWork" title="Work mode · Ctrl+Tab"><button data-m="plan">Plan</button><button data-m="build">Build</button></div>
-      <div class="mseg" id="mAppr" title="Approval mode · Shift+Tab"><button data-a="auto">Auto</button><button data-a="autopilot">Autopilot</button></div>
+      <div class="mseg" id="mAppr" title="Approval · Shift+Tab"><button data-a="ask" title="Every command asks you first">Ask</button><button data-a="auto" title="Commands that only read run on their own; the rest ask">Auto</button><button data-a="autopilot" title="Every command runs without asking. Disk-wiping commands stay blocked.">Full access</button></div>
     </div>
     <button id="mic" class="plusbtn mic" title="Voice input · Ctrl+Shift+M (local Whisper)" aria-label="Talk">${cmIcon("mic")}</button>`;
 }
@@ -165,27 +169,27 @@ function drawModes(p = pane) {
   const ib = $(".inbox", p);
   if (ib) { ib.classList.toggle("plan", MODES.work_mode === "plan"); ib.classList.toggle("pilot", MODES.approval === "autopilot"); }
   const i = $("#input", p);
-  if (i) i.placeholder = MODES.work_mode === "plan" ? ("Plan mode: " + BrandName.NAME + " reads and scouts, then proposes a plan. It changes nothing.") : (MODES.approval === "autopilot" ? ("Autopilot: " + BrandName.NAME + " works until it's done and decides on its own.") : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || ("Ask " + BrandName.NAME + " to do something…"));
+  if (i) i.placeholder = MODES.work_mode === "plan" ? ("Plan mode: " + BrandName.NAME + " reads and scouts, then proposes a plan. It changes nothing.") : (MODES.approval === "autopilot" ? ("Full access: commands run without asking.") : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || ("Ask " + BrandName.NAME + " to do something…"));
   if (typeof Hints !== "undefined") { const ib2 = $(".inbox", p); if (ib2) ib2.classList.toggle("hinting", MODES.work_mode !== "plan" && MODES.approval !== "autopilot" && !!($(".phint", p) || {}).textContent); }
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
   if (chip) {
-    const off = MODES.work_mode !== "build" || MODES.approval !== "auto";
+    const off = MODES.work_mode !== "build" || MODES.approval !== "ask";
     chip.style.display = off ? "" : "none";
-    chip.textContent = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"}`;
+    chip.textContent = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}`;
     chip.classList.toggle("pilot", MODES.approval === "autopilot");
   }
   hintText(p);
 }
 function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval }; drawModes(); } }
 async function setWorkMode(m) { MODES.work_mode = m === "plan" ? "plan" : "build"; drawModes(); try { applyModes(await API().SetWorkMode(MODES.work_mode)); } catch (e) {} flashMode(MODES.work_mode); }
-async function setApproval(m) { MODES.approval = m === "autopilot" ? "autopilot" : "auto"; drawModes(); try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) {} flashMode(MODES.approval); }
+async function setApproval(m) { MODES.approval = APPR.includes(m) ? m : "ask"; drawModes(); try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) {} flashMode(MODES.approval); }
 function flashMode(m) {
   const el = $(`#modes [data-m="${m}"], #modes [data-a="${m}"]`, pane); if (!el) return;
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
 
-// Ctrl+Tab cycles Plan/Build, Shift+Tab toggles Auto/Autopilot (Alt+Tab belongs to the OS).
+// Ctrl+Tab cycles Plan/Build, Shift+Tab cycles Ask → Auto → Full access (Alt+Tab belongs to the OS).
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); micClick(); return true; }
@@ -193,7 +197,7 @@ function modeKeys(e) {
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
     if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest("#composer")) return false;
-    e.preventDefault(); setApproval(MODES.approval === "autopilot" ? "auto" : "autopilot"); return true;
+    e.preventDefault(); setApproval(nextAppr(MODES.approval)); return true;
   }
   return false;
 }
@@ -201,9 +205,9 @@ addEventListener("keydown", e => { if (!e.defaultPrevented) modeKeys(e); }, true
 
 function hintText(p = pane) {
   const el = p && $("#hint", p); if (!el) return;
-  if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Autopilot is working…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
+  if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Working with full access…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
   el.closest(".hintline") && el.closest(".hintline").classList.remove("flash");
-  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"}</span>`;
+  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
 }
 
 // ---------- attachments ----------
@@ -283,7 +287,7 @@ function plusItems() {
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },
     { name: MODES.work_mode === "plan" ? "Build mode" : "Plan mode", icon: "plan", desc: (MODES.work_mode === "plan" ? "switch back to every tool (now Plan)" : "read and scout only, then a plan") + " · Ctrl+Tab", run: () => setWorkMode(MODES.work_mode === "plan" ? "build" : "plan") },
-    { name: MODES.approval === "autopilot" ? "Auto mode" : "Autopilot", icon: "pilot", desc: (MODES.approval === "autopilot" ? "ask before risky actions again (now Autopilot)" : "work until done, decide instead of asking") + " · Shift+Tab", run: () => setApproval(MODES.approval === "autopilot" ? "auto" : "autopilot") },
+    { name: apprLabel(nextAppr(MODES.approval)), icon: "pilot", desc: "approval is " + apprLabel(MODES.approval) + " now · Shift+Tab", run: () => setApproval(nextAppr(MODES.approval)) },
     { name: "Model", icon: "model", desc: (($("#routeText") || {}).textContent || "") + (window.CloudModels && CloudModels.on() ? "" : " · Custom"), run: () => { const r = $("#route"); modelPopover($("#plus") || r); } },
     { name: "Views", icon: "views", desc: "Memory, Jobs, Schedule, Accounts, Doctor…", sub: async () => window.ArgusViews ? ArgusViews.items() : [] },
     { name: "Commands", icon: "slash", desc: "type / in the box", sub: async () => COMMANDS.map(c => ({ ...c, slash: true })) },

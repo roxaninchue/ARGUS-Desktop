@@ -1,0 +1,506 @@
+package main
+
+// 0.31.0 Stage 1: the terminal comes back to the pure chat (Finn, 2 Dec 2026: "slowly and cautiously, start adding
+// back the terminal features first"). One tool, run_shell, sent through the provider's own tool field. The rules
+// (docs/PURE-MODELS.md, "Stage 1"):
+//   - the system line says what is connected, built from the tools actually sent (a fact, never an instruction);
+//   - a call and its result stay together in the history; narration with no call behind it is still dropped;
+//   - a turn with no tool call is the same single model call as 0.30.1;
+//   - at most pureMaxSteps model calls a turn;
+//   - the composer's approval switch decides what asks first (Ask, Auto, Full access); disk-wiping commands never run;
+//   - a reply that says it did work while no command ran this turn gets a "No command ran" tag.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+)
+
+// pureToolsOn switches Stage 1 on. Off, a pure turn is exactly 0.30.1 (no tools sent).
+var pureToolsOn = true
+
+const (
+	pureShellName    = "run_shell"
+	pureMaxSteps     = 8    // model calls in one turn, tool steps included
+	pureShellTimeout = 60   // seconds a command may run
+	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
+)
+
+// pureShellTool is the one tool Stage 1 sends: a command and nothing else (no background jobs yet: Stage 3).
+func pureShellTool() llm.Tool {
+	var t llm.Tool
+	t.Type = "function"
+	t.Function.Name = pureShellName
+	t.Function.Description = "Run a command in the terminal on this computer and get back its exit code and output. The working folder stays the same between calls (cd sticks). Commands stop after " + fmt.Sprint(pureShellTimeout) + " seconds."
+	t.Function.Parameters = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"command": map[string]any{"type": "string", "description": "The command to run"},
+		},
+		"required": []string{"command"},
+	}
+	return t
+}
+
+// pureToolsHook decides the tools in tests (nil = the real check).
+var pureToolsHook func() []llm.Tool
+
+// pureTools is what this turn sends: run_shell when the model that will answer can call tools, else nothing.
+// The model answering is the first in the route; a model known or checked not to call tools keeps plain chat
+// instead of the turn moving to another model.
+func (a *App) pureTools() []llm.Tool {
+	if !pureToolsOn {
+		return nil
+	}
+	if pureToolsHook != nil {
+		return pureToolsHook()
+	}
+	if llm.HasBackend() {
+		return []llm.Tool{pureShellTool()} // Argus Cloud: the gateway passes tools through to the model it picks
+	}
+	list := llm.Targets(a.cfg, false)
+	if len(list) == 0 {
+		return nil
+	}
+	t := list[0]
+	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
+		return nil
+	}
+	return []llm.Tool{pureShellTool()}
+}
+
+// ---------------- names and arguments every model can get right ----------------
+
+// pureAliases are the names models trained on other agents use for a terminal tool (normalised: lower case,
+// letters and digits only). 0.31.0: "read_file vs file_read" (Finn) is the same problem one tool later.
+var pureAliases = map[string]string{
+	"bash": pureShellName, "shell": pureShellName, "sh": pureShellName, "terminal": pureShellName, "zsh": pureShellName,
+	"powershell": pureShellName, "pwsh": pureShellName, "cmd": pureShellName, "command": pureShellName,
+	"exec": pureShellName, "execute": pureShellName, "run": pureShellName, "runcommand": pureShellName,
+	"executecommand": pureShellName, "runterminalcmd": pureShellName, "runterminalcommand": pureShellName,
+	"runshellcommand": pureShellName, "shellexec": pureShellName, "runbash": pureShellName, "bashtool": pureShellName,
+	"executebash": pureShellName, "runcmd": pureShellName, "terminalexec": pureShellName, "runinterminal": pureShellName,
+	"shellcommand": pureShellName, "localshell": pureShellName, "computer": "", // computer use is not a terminal
+}
+
+// pureArgKeys are argument names models use for the command.
+var pureArgKeys = []string{"command", "cmd", "commands", "command_line", "commandLine", "script", "input", "code", "bash", "shell", "args", "argv"}
+
+func normName(n string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(n) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// pureResolve maps a tool name a model wrote to run_shell ("" = not ours).
+func pureResolve(name string) string {
+	s := strings.TrimSpace(name)
+	for _, sep := range []string{".", ":", "/"} {
+		if i := strings.LastIndex(s, sep); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	if s == pureShellName || normName(s) == normName(pureShellName) {
+		return pureShellName
+	}
+	if v, ok := pureAliases[normName(s)]; ok {
+		return v
+	}
+	return llm.ResolveName(s, []string{pureShellName})
+}
+
+// pureCommand reads the command out of the arguments a model sent, whatever it called the field:
+// {"command":"ls"}, {"cmd":"ls"}, {"command":["bash","-lc","ls"]}, {"commands":["cd x","ls"]} or a bare string.
+func pureCommand(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var any0 any
+	if json.Unmarshal([]byte(raw), &any0) != nil {
+		if m, ok := llm.ParseArgs(raw); ok {
+			any0 = m
+		} else {
+			return ""
+		}
+	}
+	switch v := any0.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case []any:
+		return joinArgv(v)
+	case map[string]any:
+		for _, k := range pureArgKeys {
+			switch x := v[k].(type) {
+			case string:
+				if strings.TrimSpace(x) != "" {
+					return strings.TrimSpace(x)
+				}
+			case []any:
+				if k == "commands" {
+					parts := []string{}
+					for _, p := range x {
+						if s, ok := p.(string); ok && strings.TrimSpace(s) != "" {
+							parts = append(parts, strings.TrimSpace(s))
+						}
+					}
+					return strings.Join(parts, " && ")
+				}
+				if c := joinArgv(x); c != "" {
+					return c
+				}
+			}
+		}
+		if len(v) == 1 { // one field, any name
+			for _, x := range v {
+				if s, ok := x.(string); ok {
+					return strings.TrimSpace(s)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// joinArgv turns ["bash","-lc","ls -la"] into "ls -la" and ["ls","-la"] into "ls -la".
+func joinArgv(v []any) string {
+	parts := []string{}
+	for _, p := range v {
+		if s, ok := p.(string); ok {
+			parts = append(parts, s)
+		}
+	}
+	if len(parts) >= 3 {
+		switch strings.ToLower(filepath.Base(parts[0])) {
+		case "bash", "sh", "zsh", "pwsh", "powershell", "powershell.exe", "cmd", "cmd.exe":
+			if f := strings.ToLower(parts[1]); f == "-c" || f == "-lc" || f == "/c" || f == "-command" {
+				return strings.TrimSpace(strings.Join(parts[2:], " "))
+			}
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, " "))
+}
+
+// pureFixCalls repairs the calls of one reply: an alias becomes run_shell and the arguments become {"command":…}.
+// A call to anything else stays as it is, and is answered with the fact that no such tool is connected.
+func pureFixCalls(calls []llm.ToolCall) (out []llm.ToolCall, repairs []string) {
+	for i, c := range calls {
+		if strings.TrimSpace(c.ID) == "" {
+			c.ID = fmt.Sprintf("call_%d_%d", time.Now().UnixNano()%1e6, i)
+		}
+		c.Type = "function"
+		if n := pureResolve(c.Function.Name); n == pureShellName {
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			cmd := pureCommand(c.Function.Arguments)
+			b, _ := json.Marshal(map[string]string{"command": cmd})
+			if string(b) != c.Function.Arguments {
+				repairs = append(repairs, "arguments → command")
+			}
+			c.Function.Arguments = string(b)
+		} else if strings.TrimSpace(c.Function.Arguments) == "" {
+			c.Function.Arguments = "{}"
+		} else if _, ok := llm.ParseArgs(c.Function.Arguments); !ok {
+			c.Function.Arguments = "{}"
+		}
+		out = append(out, c)
+	}
+	return out, repairs
+}
+
+// ---------------- what asks first ----------------
+
+// readOnlyCmd is true for a command that only looks: every part of it (split on | ; && ||) starts with a known
+// read-only program, and nothing writes a file or runs a command inside a command. Auto runs these without asking.
+func readOnlyCmd(cmd string) bool {
+	c := strings.TrimSpace(cmd)
+	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
+		return false
+	}
+	for _, ok := range []string{"2>&1", "2>/dev/null", "2> /dev/null", ">/dev/null", "> /dev/null", "2>$null", "2>nul"} {
+		c = strings.ReplaceAll(c, ok, " ")
+	}
+	if strings.Contains(c, ">") {
+		return false
+	}
+	if tools.Blocked(c) != "" || tools.Risky(c) {
+		return false
+	}
+	for _, part := range splitCmd.Split(c, -1) {
+		f := strings.Fields(part)
+		if len(f) == 0 {
+			continue
+		}
+		prog := strings.ToLower(filepath.Base(f[0]))
+		prog = strings.TrimSuffix(prog, ".exe")
+		if !readOnlyProgs[prog] {
+			return false
+		}
+		rest := " " + strings.ToLower(strings.Join(f[1:], " ")) + " "
+		switch prog {
+		case "find":
+			for _, bad := range []string{" -delete", " -exec", " -execdir", " -ok", " -fprint", " -fls"} {
+				if strings.Contains(rest, bad) {
+					return false
+				}
+			}
+		case "git":
+			if len(f) < 2 || !readOnlyGit[strings.ToLower(f[1])] {
+				return false
+			}
+			if strings.ToLower(f[1]) == "branch" && gitBranchChange.MatchString(rest) {
+				return false
+			}
+		case "sed":
+			if strings.Contains(rest, " -i") {
+				return false
+			}
+		case "sort":
+			if strings.Contains(rest, " -o") {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+var gitBranchChange = regexp.MustCompile(`\s(-[dDmMcC]|--delete|--move|--copy|--set-upstream-to|-u|--unset-upstream)(\s|$)`)
+
+var splitCmd = regexp.MustCompile(`\|\||&&|[|;]`)
+
+var readOnlyProgs = map[string]bool{
+	"ls": true, "dir": true, "pwd": true, "cd": true, "cat": true, "head": true, "tail": true, "less": false, "wc": true,
+	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "find": true, "fd": true, "tree": true, "stat": true,
+	"file": true, "du": true, "df": true, "free": true, "uptime": true, "whoami": true, "id": true, "hostname": true,
+	"uname": true, "date": true, "echo": true, "printf": true, "which": true, "where": true, "type": true, "command": true,
+	"ps": true, "top": false, "lscpu": true, "lsblk": true, "nproc": true, "sort": true, "uniq": true, "cut": true,
+	"tr": true, "awk": false, "sed": true, "diff": true, "cmp": true, "md5sum": true, "sha256sum": true, "shasum": true,
+	"basename": true, "dirname": true, "realpath": true, "readlink": true, "git": true, "true": true, "test": true,
+	"sw_vers": true, "ver": true, "systeminfo": true, "get-childitem": true, "get-content": true, "get-location": true,
+	"get-process": true, "select-string": true, "gci": true, "gc": true, "sls": true, "column": true, "jq": true,
+	"node": false, "python": false, "python3": false, "go": false, // they can do anything: version checks below
+}
+
+var readOnlyGit = map[string]bool{"status": true, "log": true, "diff": true, "show": true, "branch": true, "remote": true,
+	"rev-parse": true, "ls-files": true, "blame": true, "describe": true, "tag": false, "shortlog": true, "--version": true, "version": true}
+
+// versionCheck is "python3 --version", "go version", "node -v" and the like: read-only, though the program isn't.
+var versionCheck = regexp.MustCompile(`^\s*[\w.\-/]+\s+(--version|-v|-V|version)\s*$`)
+
+// pureAsk decides whether this command asks first, from the composer's approval switch.
+//
+//	Ask (default)    every command asks.
+//	Auto             read-only commands run; everything else asks.
+//	Full access      everything runs (the old Autopilot), except what tools.Blocked refuses in every mode.
+func pureAsk(mode, cmd string) bool {
+	switch mode {
+	case "autopilot":
+		return false
+	case "auto":
+		return !(readOnlyCmd(cmd) || versionCheck.MatchString(cmd))
+	default:
+		return true
+	}
+}
+
+// pureConfirm shows the approval card and waits for the user, or for Stop.
+func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
+	if pureConfirmHook != nil {
+		return pureConfirmHook(cmd)
+	}
+	id := newID()
+	ch := make(chan int, 1)
+	a.mu.Lock()
+	a.pending[id] = ch
+	a.mu.Unlock()
+	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
+	payload := map[string]any{"id": id, "title": "Run this command?", "detail": cmd}
+	if tools.Risky(cmd) {
+		payload["why"] = "This command can change or delete things, or reach the internet."
+	}
+	emit(a.ctx, "confirm", payload)
+	done := context.Background().Done()
+	if a.ctx != nil {
+		done = a.ctx.Done()
+	}
+	select {
+	case v := <-ch:
+		return v > 0
+	case <-ctx.Done():
+		return false
+	case <-done:
+		return false
+	}
+}
+
+// pureConfirmHook answers approval cards in tests (nil = show the card).
+var pureConfirmHook func(cmd string) bool
+
+// ---------------- running a call ----------------
+
+// pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
+func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if c.Function.Name != pureShellName {
+		return "Not run: there is no tool called " + c.Function.Name + " in this chat. The one tool connected is " + pureShellName + "."
+	}
+	cmd := pureCommand(c.Function.Arguments)
+	if cmd == "" {
+		return "Not run: the call had no command. " + pureShellName + " takes {\"command\": \"…\"}."
+	}
+	if why := tools.Blocked(cmd); why != "" {
+		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
+	}
+	if tools.LooksLikeServer(cmd) {
+		return "Not run: this looks like a server or another command that keeps running. Commands that keep running aren't available in this chat yet; each command stops after " + fmt.Sprint(pureShellTimeout) + " seconds."
+	}
+	if a.workMode() == "plan" && !(readOnlyCmd(cmd) || versionCheck.MatchString(cmd)) {
+		return "Not run: the chat is in Plan mode, where only commands that read run. Nothing was changed."
+	}
+	if pureAsk(a.approval(), cmd) && !a.pureConfirm(ctx, cmd) {
+		if ctx.Err() != nil {
+			return "Not run: the turn was stopped."
+		}
+		return "Not run: the user declined this command."
+	}
+	env := *a.tenv(s)
+	env.Yolo = true // asked above (or Full access); tools.Blocked still refuses inside run_shell
+	b, _ := json.Marshal(map[string]any{"command": cmd, "timeout_s": pureShellTimeout})
+	return capOutput(tools.RunCtx(ctx, &env, pureShellName, string(b)), pureOutCap)
+}
+
+// capOutput keeps the end of a long result (errors and summaries are at the end) and says how much was cut.
+func capOutput(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	head := s[:min(len(s), 600)]
+	if i := strings.IndexByte(head, '\n'); i > 0 {
+		head = head[:i] // the first line: exit code and folder
+	} else {
+		head = ""
+	}
+	tail := s[len(s)-n:]
+	if i := strings.IndexByte(tail, '\n'); i >= 0 && i < 200 {
+		tail = tail[i+1:]
+	}
+	return strings.TrimSpace(head + fmt.Sprintf("\n[%d characters of output cut here]\n", len(s)-len(head)-len(tail)) + tail)
+}
+
+// ---------------- the claim check ----------------
+
+// claimsWork is true for a reply that says it ran, made or changed something. On a turn where no command ran, the
+// reply gets a "No command ran" tag on screen: a visible fact, not a prompt rule (0.31.0).
+var claimRe = regexp.MustCompile(`(?i)\b(i(['’]ve| have| just| also)?|i['’]ll now have|we(['’]ve| have)?)\s+(now\s+|just\s+|already\s+|successfully\s+)?(ran|run|executed|created|wrote|written|saved|installed|deleted|removed|updated|edited|modified|built|compiled|tested|launched|started|opened|moved|renamed|copied|downloaded|cloned|committed|pushed|fixed)\b` +
+	`|\b(has|have) been (successfully )?(created|saved|written|installed|deleted|removed|updated|run|executed|built|committed|pushed)\b` +
+	`|\ball (\w+ )?(tests|checks) pass(ed)?\b` +
+	`|\b(output|result) (was|is|shows):?\s*$`)
+
+func claimsWork(text string) bool { return claimRe.MatchString(text) }
+
+// ---------------- the usage log ----------------
+
+// logToolUse adds one line per turn that sent tools to tool-usage.jsonl: what was asked and which tools ran. It is the
+// test set (and later the training set) for picking tools from a request (Finn, 2 Dec 2026). Kept on this computer.
+var usageMu sync.Mutex
+
+type toolUse struct {
+	At      string   `json:"at"`
+	Conv    string   `json:"conv"`
+	Model   string   `json:"model,omitempty"`
+	Request string   `json:"request"`
+	Sent    []string `json:"sent"`
+	Called  []string `json:"called"`
+	Steps   int      `json:"steps"`
+	Claim   bool     `json:"claim_without_tool,omitempty"`
+}
+
+func usageLogPath() string { return filepath.Join(config.Dir(), "tool-usage.jsonl") }
+
+func logToolUse(u toolUse) {
+	if u.Called == nil {
+		u.Called = []string{}
+	}
+	if len(u.Request) > 500 {
+		u.Request = u.Request[:500]
+	}
+	b, err := json.Marshal(u)
+	if err != nil {
+		return
+	}
+	usageMu.Lock()
+	defer usageMu.Unlock()
+	p := usageLogPath()
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	if st, err := os.Stat(p); err == nil && st.Size() > 20<<20 {
+		_ = os.Rename(p, p+".1") // keep it bounded: one old file
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(b, '\n'))
+}
+
+// ---------------- the system line ----------------
+
+// pureTerm is what the system line says about the terminal: facts the model needs to write a command that works.
+type pureTerm struct{ Shell, OS, Dir string }
+
+func (a *App) pureTermFor(s *session) pureTerm {
+	t := pureTerm{OS: osName(a.info.OS), Shell: "sh"}
+	if e := a.tenv(s); e != nil && e.Shell != nil {
+		t.Shell = e.Shell.Kind()
+		t.Dir = e.Shell.Cwd()
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && t.Dir != "" {
+		if t.Dir == home {
+			t.Dir = "~"
+		} else if strings.HasPrefix(t.Dir, home+string(os.PathSeparator)) {
+			t.Dir = "~" + t.Dir[len(home):]
+		}
+	}
+	return t
+}
+
+func osName(goos string) string {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	switch goos {
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	}
+	return goos
+}
+
+// pureToolsLine says which tools are connected. Facts only: what the tool does and where it runs.
+func pureToolsLine(t pureTerm) string {
+	where := t.Shell + " on " + t.OS
+	if t.Dir != "" {
+		where += ", starting in " + t.Dir
+	}
+	return "One tool is connected in this chat: " + pureShellName + ", which runs a command in a terminal on this computer (" + where + ") and returns its exit code and output. Nothing else is connected: you can't see the user's screen or open a browser window."
+}

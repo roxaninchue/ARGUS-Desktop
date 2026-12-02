@@ -300,3 +300,7 @@ html.reduce-motion .msg.user > .dstat .dd i { animation: none; }
    the highlight covers the text only. Zero specificity, so any other display rule still wins. */
 :where(.msg.argus, .md, .md ul, .md ol, .md blockquote, .card.err) { display: flex; flex-direction: column; }
 .msg.argus > .work { align-self: flex-start; }
+
+/* 0.31.0: "No command ran this turn" under a reply that says it did work (pure_tools.go claimsWork). */
+.noruntag { margin-top: 8px; width: fit-content; padding: 3px 10px; border-radius: var(--r-pill); background: var(--faint2); font-size: 12px; }
+.noruntag .label { color: var(--sub); }
