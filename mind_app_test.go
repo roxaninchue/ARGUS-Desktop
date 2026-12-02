@@ -137,13 +137,15 @@ func TestMindToolsAndPrompt(t *testing.T) {
 	}
 }
 
-func TestOneThreadAndClear(t *testing.T) {
+func TestChatModeChatAndClear(t *testing.T) {
 	a := mindTestApp(t)
+	resetMC()
+	t.Cleanup(resetMC)
 	s := &session{}
 	a.cur = s
 	a.nameSession(s)
-	if s.id != mainConv {
-		t.Fatal("Chat mode names the one conversation main:", s.id)
+	if !strings.HasPrefix(s.id, mainChatPre) {
+		t.Fatal("0.30.1: a Chat-mode chat gets its own id:", s.id)
 	}
 	a.prefs.Project = "p1"
 	p := &session{}

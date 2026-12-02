@@ -81,7 +81,13 @@ func (a *App) nameSession(s *session) {
 			proj = a.prefs.Project
 		}
 		if proj == "" {
-			s.id = mainConv // one mind: Chat mode has one continuous conversation
+			// 0.30.1: a Chat-mode chat of its own. The chat on screen when it is still empty and idle (✎ made it),
+			// else a new one (mcAfterTurn puts it in the list).
+			id := mainConvCached()
+			if id == "" || a.live[id] != nil || len(readConvFile(id).Messages) > 0 {
+				id = newMainChatID(time.Now())
+			}
+			s.id = id
 		} else {
 			s.id = time.Now().Format("20060102-150405") + "-" + newID()[:4]
 		}

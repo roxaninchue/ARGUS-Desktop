@@ -49,8 +49,41 @@ them, then one at a time.
 - Why: with no system text a new chat asked "what's your name" answered with the provider's identity ("I'm GLM,
   trained by Z.ai"); older chats said Argus only because earlier replies in their history did. The name is a fact the
   model can't know and the user sees on every screen, so it is critical in the same way the date is.
-- It names no person, owner, developer, provider or model, and gives no instruction on tone, tools, length or
+- It names no person, owner, developer, provider or model, and gives no instruction on tone, length or
   refusals; `TestPureSystemNamesNoOneElse` keeps it that way. The gateway still adds nothing.
+
+## Shipped in 0.30.1 (claims with no tool behind them)
+- Live, 2 Dec 2026: in a chat with no tools a reply read "Let me write it… Reading it back… All four checks pass. The
+  game is ready at ~/Projects/snake-game/index.html", and nothing had been written. Not the gateway (0.11.0, PURE on).
+- Cause in the app: `pureHistory` dropped old tool calls and results but kept the narration around them, so earlier
+  agent turns read as the model doing work with nothing in between, and it copied that. Now an assistant step that
+  called a tool is left out with its call; each old turn keeps its final answer.
+- The system line says, as a fact, that the chat has no tools: "No tools are connected in this chat: you can't run
+  commands, read or write files, open websites or see the user's screen." It forbids nothing
+  (`TestPureSystemSaysNoTools` checks it has no never/don't/must/always/should).
+
+## Shipped in 0.31.0 (Stage 1: the terminal, one tool)
+
+Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. The rules for every tool from here:
+
+1. One tool (or one small group) per release, on the pure path. The old agent loop, find_tools and the memory and skill passes stay off.
+2. Tools go through the provider's native tool field. The system line names what is sent, as a fact, and changes only when the tools sent change.
+3. A call and its result stay together in the history; narration with no call behind it is dropped.
+4. A turn with no call costs one model call. At most 8 a turn.
+5. The composer's approval switch (Ask / Auto / Full access) decides what asks first; `tools.Blocked` never runs.
+6. A fake that gets through is flagged ("No command ran this turn"), not run.
+7. Every model gets one tool check when it becomes the chat model (native / text / chat only).
+8. Every turn with tools is logged locally (`tool-usage.jsonl`): the data for tool picking later.
+
+Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search) → write files with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
+
+## Shipped in 0.32.2 (one no holds for the turn)
+
+After the user declines a command card, later commands in that turn that would ask get the fact "declined earlier in this turn" and no card. Reads still run. The next message asks again.
+
+## Shipped in 0.32.1 (Stage 2: reading files)
+
+file_read, file_list and file_search beside run_shell, under the Stage 1 rules. They only read, so they run without asking in every mode (Ask included) and in Plan mode. The system line names all four, one clause each. Other agents' names (read_file, cat, view, ls, glob, grep …) and argument shapes are mapped in code. Results are facts: a long file is cut at a line with the next offset stated. `pureFilesOn = false` is 0.31.0. A Stop now folds a waiting approval card to "Stopped".
 
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
@@ -75,3 +108,6 @@ reply-rewriting regexes, gateway-side system text, gateway-side normalizers.
 - The gateway serves models; it never writes to a request or a reply. A client that wants something says so itself.
 - One place per behaviour: if the app does it, the gateway does not, and the reverse.
 - Every add-back names the failure it fixes and the eval line that proves it.
+
+## 0.33.0: "Always allow" for similar commands
+A command card can save a rule: the program plus its subcommand (`npm test`), or the program alone (`ls`). A rule covers any command that starts with those words. Rules apply everywhere, in Ask and Auto, and Settings › Behaviour lists them with add and remove. Code guards: a rule never covers chains, pipes, redirects, `$(…)`, multi-line or blocked commands. Shells, interpreters, sudo, deleters and fetchers never get a rule. Plan mode still wins. No prompt text changed. See `allowrules.go` and `allowrules_test.go`.

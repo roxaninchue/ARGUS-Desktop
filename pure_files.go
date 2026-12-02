@@ -1,0 +1,417 @@
+package main
+
+// 0.32.0 Stage 2: reading files comes back to the pure chat (docs/PURE-MODELS.md, "Stage 2"). Three read-only tools
+// beside run_shell: file_read, file_list, file_search. They run the same handlers the old agent loop used
+// (internal/tools/files.go), with short schemas of their own (every schema is sent on every call, so every word costs
+// time to first token). The Stage 1 rules hold: the system line names what is sent, a call and its result stay
+// together, a turn with no call is one model call, and what asks first comes from the approval switch:
+//
+//	Every mode (Ask, Auto, Full access, Plan): file tools run without asking. They only read (Finn, 2026-12-02:
+//	"Reads are fine"). Commands still ask as in 0.31.0.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+)
+
+// pureFilesOn switches Stage 2 on. Off, a pure turn sends run_shell alone (0.31.0).
+var pureFilesOn = true
+
+const (
+	pureReadName   = "file_read"
+	pureListName   = "file_list"
+	pureSearchName = "file_search"
+
+	pureReadLines = 200   // lines file_read returns when the call names no limit
+	pureFileCap   = 12000 // characters of a file tool's result the model gets back (the start is kept)
+)
+
+// pureFileNames are the Stage 2 tools in the order they are sent.
+var pureFileNames = []string{pureReadName, pureListName, pureSearchName}
+
+func isPureFile(name string) bool {
+	return name == pureReadName || name == pureListName || name == pureSearchName
+}
+
+func pureTool(name, desc string, props map[string]any, required ...string) llm.Tool {
+	var t llm.Tool
+	t.Type = "function"
+	t.Function.Name = name
+	t.Function.Description = desc
+	if required == nil {
+		required = []string{}
+	}
+	t.Function.Parameters = map[string]any{"type": "object", "properties": props, "required": required}
+	return t
+}
+
+func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+func num(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
+
+// pureFileTools are the three schemas. Descriptions say what each returns, nothing about when to use it.
+func pureFileTools() []llm.Tool {
+	return []llm.Tool{
+		pureTool(pureReadName, "Read a text file. Returns its lines with line numbers, "+strconv.Itoa(pureReadLines)+" at a time.",
+			map[string]any{"path": str("File path, relative to the working folder or absolute (~ allowed)"), "offset": num("First line, from 1"), "limit": num("How many lines")}, "path"),
+		pureTool(pureListName, "List a folder as a tree with file sizes.",
+			map[string]any{"path": str("Folder (default: the working folder)"), "depth": num("Levels, default 2")}),
+		pureTool(pureSearchName, "Search the text of the files under a folder. Returns file:line: text for each matching line.",
+			map[string]any{"pattern": str("Regular expression or plain text, case-insensitive"), "path": str("Folder (default: the working folder)"), "glob": str("File name filter, e.g. *.go")}, "pattern"),
+	}
+}
+
+// ---------------- names and arguments ----------------
+
+// pureFileAliases are the names other agents use for the same three tools (normalised: lower case, letters and
+// digits). "glob" and "find" look for file names, so they reach file_list with a name filter.
+var pureFileAliases = map[string]string{
+	"readfile": pureReadName, "fileread": pureReadName, "cat": pureReadName, "view": pureReadName, "viewfile": pureReadName,
+	"openfile": pureReadName, "read": pureReadName, "readtextfile": pureReadName, "getfile": pureReadName, "showfile": pureReadName,
+	"getfilecontents": pureReadName, "readfilecontent": pureReadName, "readfilecontents": pureReadName,
+	"ls": pureListName, "listfiles": pureListName, "listdir": pureListName, "listdirectory": pureListName, "filelist": pureListName,
+	"listfolder": pureListName, "dir": pureListName, "tree": pureListName, "listfilesandfolders": pureListName,
+	"glob": pureListName, "findfiles": pureListName, "filesearchbyname": pureListName, "findfilebyname": pureListName,
+	"grep": pureSearchName, "search": pureSearchName, "searchfiles": pureSearchName, "filesearch": pureSearchName,
+	"grepsearch": pureSearchName, "ripgrep": pureSearchName, "rg": pureSearchName, "codebasesearch": pureSearchName,
+	"searchcode": pureSearchName, "searchinfiles": pureSearchName, "findinfiles": pureSearchName,
+}
+
+// pureFileArgs are the argument names models use, per field of ours.
+var (
+	pathKeys    = []string{"path", "file_path", "filePath", "filepath", "file", "filename", "file_name", "target_file", "absolute_path", "uri", "dir", "directory", "folder", "dir_path", "target_directory", "relative_workspace_path", "root", "cwd", "location"}
+	offsetKeys  = []string{"offset", "start_line", "startLine", "line_start", "start", "from", "line"}
+	limitKeys   = []string{"limit", "max_lines", "lines", "line_count", "count", "n"}
+	endKeys     = []string{"end_line", "endLine", "line_end", "end", "to"}
+	depthKeys   = []string{"depth", "max_depth", "maxDepth", "levels", "level"}
+	patternKeys = []string{"pattern", "query", "regex", "search", "text", "q", "search_term", "term", "needle", "keyword"}
+	globKeys    = []string{"glob", "include", "includes", "file_pattern", "filePattern", "files", "filter", "name", "glob_pattern", "type"}
+)
+
+func firstStr(m map[string]any, keys []string) string {
+	for _, k := range keys {
+		switch v := m[k].(type) {
+		case string:
+			if s := strings.TrimSpace(v); s != "" {
+				return s
+			}
+		case []any:
+			for _, x := range v {
+				if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
+					return strings.TrimSpace(s)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func firstInt(m map[string]any, keys []string) (int, bool) {
+	for _, k := range keys {
+		switch v := m[k].(type) {
+		case float64:
+			return int(v), true
+		case string:
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+				return n, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// pureFileArgsFor rewrites the arguments a model sent into the shape the tool takes. alias is the normalised name the
+// model called ("glob" sends its pattern as a name filter). The result is JSON with only our field names.
+func pureFileArgsFor(tool, alias, raw string) string {
+	m := map[string]any{}
+	raw = strings.TrimSpace(raw)
+	if raw != "" {
+		if json.Unmarshal([]byte(raw), &m) != nil {
+			if p, ok := llm.ParseArgs(raw); ok {
+				m = p
+			} else {
+				var s string
+				if json.Unmarshal([]byte(raw), &s) == nil {
+					raw = s
+				}
+				m = map[string]any{"path": strings.Trim(raw, "\"' ")}
+			}
+		}
+	}
+	// cat x / ls x / grep foo x sent as one command string
+	if cmd := firstStr(m, []string{"command", "cmd", "args", "argv"}); cmd != "" && firstStr(m, pathKeys) == "" && firstStr(m, patternKeys) == "" {
+		f := strings.Fields(cmd)
+		if _, prog := pureFileAliases[normName(filepath.Base(firstOr(f)))]; len(f) > 0 && (prog || normName(f[0]) == alias) {
+			f = f[1:]
+		}
+		var plain []string
+		for _, x := range f {
+			if !strings.HasPrefix(x, "-") {
+				plain = append(plain, strings.Trim(x, "\"'"))
+			}
+		}
+		switch {
+		case tool == pureSearchName && len(plain) > 0:
+			m["pattern"] = plain[0]
+			if len(plain) > 1 {
+				m["path"] = plain[1]
+			}
+		case len(plain) > 0:
+			m["path"] = plain[0]
+		}
+	}
+	out := map[string]any{}
+	switch tool {
+	case pureReadName:
+		out["path"] = firstStr(m, pathKeys)
+		off, hasOff := firstInt(m, offsetKeys)
+		if vr, ok := m["view_range"].([]any); ok && len(vr) == 2 { // str_replace_editor's view
+			a, _ := vr[0].(float64)
+			b, _ := vr[1].(float64)
+			off, hasOff = int(a), true
+			if b >= a {
+				out["limit"] = int(b-a) + 1
+			}
+		}
+		if hasOff && off > 0 {
+			out["offset"] = off
+		}
+		if l, ok := firstInt(m, limitKeys); ok && l > 0 {
+			out["limit"] = l
+		} else if e, ok := firstInt(m, endKeys); ok && e > 0 {
+			start := max(off, 1)
+			if e >= start {
+				out["limit"] = e - start + 1
+			}
+		}
+	case pureListName:
+		if p := firstStr(m, pathKeys); p != "" {
+			out["path"] = p
+		}
+		if d, ok := firstInt(m, depthKeys); ok && d > 0 {
+			out["depth"] = d
+		}
+		g := firstStr(m, globKeys)
+		if g == "" && (alias == "glob" || alias == "findfiles" || alias == "filesearchbyname" || alias == "findfilebyname") {
+			g = firstStr(m, patternKeys)
+		}
+		if g != "" {
+			out["glob"] = g
+		}
+	case pureSearchName:
+		out["pattern"] = firstStr(m, patternKeys)
+		if p := firstStr(m, pathKeys); p != "" {
+			out["path"] = p
+		}
+		if g := firstStr(m, globKeys); g != "" {
+			out["glob"] = g
+		}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// pureResolveIn maps a tool name a model wrote to one of the tools this turn sent ("" = none of them), and returns the
+// normalised name it came as (for argument shapes that depend on it, like glob).
+func pureResolveIn(name string, sent []string) (string, string) {
+	s := strings.TrimSpace(name)
+	for _, sep := range []string{".", ":", "/"} {
+		if i := strings.LastIndex(s, sep); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	n := normName(s)
+	has := func(t string) bool {
+		for _, x := range sent {
+			if x == t {
+				return true
+			}
+		}
+		return false
+	}
+	for _, t := range sent {
+		if s == t || n == normName(t) {
+			return t, n
+		}
+	}
+	if t, ok := pureFileAliases[n]; ok && has(t) {
+		return t, n
+	}
+	if has(pureShellName) {
+		if r := pureResolve(name); r == pureShellName {
+			return r, n
+		}
+	}
+	return llm.ResolveName(s, sent), n
+}
+
+// ---------------- running a call ----------------
+
+// pureFileRun answers one file call: the tool's real output, or why it didn't run. Every answer is a fact.
+func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	m := map[string]any{}
+	_ = json.Unmarshal([]byte(c.Function.Arguments), &m)
+	name := c.Function.Name
+	switch name {
+	case pureReadName:
+		if p, _ := m["path"].(string); strings.TrimSpace(p) == "" {
+			return "Not run: the call had no path. " + pureReadName + " takes {\"path\": \"…\"}."
+		}
+		if _, ok := m["limit"]; !ok {
+			m["limit"] = pureReadLines
+		}
+	case pureSearchName:
+		if p, _ := m["pattern"].(string); strings.TrimSpace(p) == "" {
+			return "Not run: the call had no pattern. " + pureSearchName + " takes {\"pattern\": \"…\"}."
+		}
+	}
+	env := *a.tenv(s)
+	if g, _ := m["glob"].(string); name == pureListName && g != "" {
+		return capHead(pureGlob(&env, m), pureFileCap, name)
+	}
+	b, _ := json.Marshal(m)
+	out := tools.RunCtx(ctx, &env, name, string(b))
+	return capHead(pureFileFacts(out), pureFileCap, name)
+}
+
+// pureFileFacts takes the old loop's advice out of a file tool's result: the result says what happened, not what to
+// do next ("[hint: use file_list to see what's there]" was written for the old agent's prompt).
+func pureFileFacts(s string) string {
+	s = strings.ReplaceAll(s, "\n[hint: use file_list to see what's there]", "")
+	return s
+}
+
+// capHead keeps the start of a long file result (a file is read from the top) and says, as a fact, where it was cut.
+func capHead(s string, n int, name string) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := s[:n]
+	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
+		cut = cut[:i]
+	}
+	shown := strings.Count(cut, "\n") + 1
+	total := strings.Count(strings.TrimRight(s, "\n"), "\n") + 1
+	if name == pureReadName {
+		last := cut[strings.LastIndexByte("\n"+cut, '\n'):]
+		if f := strings.Fields(last); len(f) > 0 {
+			if ln, err := strconv.Atoi(f[0]); err == nil {
+				return cut + fmt.Sprintf("\n[result cut after line %d: the next line is offset=%d]", ln, ln+1)
+			}
+		}
+	}
+	return cut + fmt.Sprintf("\n[result cut: %d of %d lines shown]", shown, total)
+}
+
+// pureGlob lists the files under path whose name (or path below it) matches a glob: what "glob" and "find files"
+// calls ask for. ** matches any folders.
+func pureGlob(e *tools.Env, m map[string]any) string {
+	root, _ := m["path"].(string)
+	g, _ := m["glob"].(string)
+	g = strings.TrimSpace(strings.ReplaceAll(g, "\\", "/"))
+	root, ok := e.LocalPath(root) // ~, relative to the shell's folder, an instance's folder
+	if !ok {
+		return "Not run: no working folder."
+	}
+	re := globRe(g)
+	var hits []string
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && skipGlobDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if re.MatchString(rel) || (!strings.Contains(g, "/") && re.MatchString(d.Name())) {
+			hits = append(hits, rel)
+			if len(hits) >= 500 {
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	if len(hits) == 0 {
+		return "No files match " + g + " under " + e.Shown(root) + "."
+	}
+	sort.Strings(hits)
+	return e.Shown(root) + "\n" + strings.Join(hits, "\n")
+}
+
+var skipGlobDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "venv": true, "__pycache__": true}
+
+// globRe turns a glob into a regular expression: * is anything but /, ** is any folders, ? one character, {a,b} either.
+func globRe(g string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(g); i++ {
+		c := g[i]
+		switch c {
+		case '*':
+			if i+1 < len(g) && g[i+1] == '*' {
+				i++
+				if i+1 < len(g) && g[i+1] == '/' {
+					i++
+					b.WriteString("(?:.*/)?")
+				} else {
+					b.WriteString(".*")
+				}
+			} else {
+				b.WriteString("[^/]*")
+			}
+		case '?':
+			b.WriteString("[^/]")
+		case '{':
+			if j := strings.IndexByte(g[i:], '}'); j > 0 {
+				parts := strings.Split(g[i+1:i+j], ",")
+				for k := range parts {
+					parts[k] = regexp.QuoteMeta(parts[k])
+				}
+				b.WriteString("(?:" + strings.Join(parts, "|") + ")")
+				i += j
+			} else {
+				b.WriteString(regexp.QuoteMeta(string(c)))
+			}
+		default:
+			b.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	b.WriteString("$")
+	re, err := regexp.Compile("(?i)" + b.String())
+	if err != nil {
+		return regexp.MustCompile("^$")
+	}
+	return re
+}
+
+// pureTextNames are the names a call written as text is recovered under: the tools sent, plus the common other names
+// for the file tools (a text call to read_file is recovered as read_file, then pureFixCalls maps it to file_read).
+func pureTextNames(sent []string) []string {
+	out := append([]string{}, sent...)
+	for _, n := range sent {
+		if isPureFile(n) {
+			return append(out, "read_file", "list_files", "list_dir", "grep", "glob", "search_files")
+		}
+	}
+	return out
+}
+
+func firstOr(f []string) string {
+	if len(f) == 0 {
+		return ""
+	}
+	return f[0]
+}

@@ -177,7 +177,10 @@ const Bubbles = (() => {
       if (!el.classList.contains(want)) el.classList.add(want);
       const newest = el === lastArgus;
       if (el.classList.contains("newest") !== newest) el.classList.toggle("newest", newest);
-      const ends = pos[i] === "single" || pos[i] === "last";
+      // 0.33.1: an answer still on its way (an approval waiting, a step running) gets no Copy · Quote · Retry yet: Retry
+      // there would start the turn over mid-way, and the actions sat under an unanswered approval card.
+      const live = sides[i] === "argus" && el.__turn && !el.__turn.finished;
+      const ends = !live && (pos[i] === "single" || pos[i] === "last");
       const metas = [...el.children].filter(c => c.classList.contains("meta"));
       let gm = el.querySelector(":scope > .meta > .gm");
       if (!ends) {

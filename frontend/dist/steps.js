@@ -417,6 +417,36 @@
     }
     return { verb: p.verb || (shell ? "Ran" : ""), obj: p.verb ? p.rest : p.rest.replace(/^./, c => p.verb || !shell ? c : c.toLowerCase()), file: false, range: "", shell };
   }
+  // 0.33.1: a step that never ran ("Not run: …" from Go) reads as what didn't happen, never in the past tense of
+  // what did: "Writing hello.txt" → { verb: "Didn't", obj: "write hello.txt" }. Before, a declined `echo hi >
+  // hello.txt` showed "Wrote hello.txt" under its own "Declined" card.
+  const BASE = { "Reading": "read", "Running": "run", "Searching": "search", "Editing": "edit", "Writing": "write",
+    "Looking through": "look through", "Calling": "call", "Opening": "open", "Installing": "install", "Downloading": "download",
+    "Checking": "check", "Starting": "start", "Using": "use", "Asking": "ask", "Getting": "get", "Deleting": "delete",
+    "Setting up": "set up", "Stopping": "stop", "Sending": "send", "Building": "build", "Testing": "test", "Fetching": "fetch",
+    "Listing": "list", "Making": "make", "Creating": "create", "Cloning": "clone", "Pushing": "push", "Pulling": "pull",
+    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save" };
+  function notDone(name, args) {
+    const t = String(describe(name, args) || "").trim();
+    for (const k of Object.keys(BASE).sort((a, b) => b.length - a.length)) {
+      if (t === k || t.startsWith(k + " ")) return { verb: "Didn't", obj: (BASE[k] + " " + t.slice(k.length).trim()).trim(), shell: SHELL.test(name || "") };
+    }
+    const shell = SHELL.test(name || "");
+    return { verb: shell ? "Didn't run" : "Didn't", obj: t ? t.replace(/^./, c => c.toLowerCase()) : (shell ? "the command" : "use " + name), shell };
+  }
+  // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
+  function notRunWhy(result) {
+    const r = String(result || "");
+    if (/declined a command earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined|did NOT approve/i.test(r)) return "Declined";
+    if (/turn was stopped/i.test(r)) return "Stopped";
+    if (/Plan mode/i.test(r)) return "Plan mode";
+    if (/in any mode/i.test(r)) return "Blocked";
+    if (/no tool called/i.test(r)) return "Not available";
+    return "Not run";
+  }
+  const notRun = result => /^Not run:/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+
   // "Worked for 14s" / "Worked for 2m" / "Worked for 2m 5s".
   function workedFor(secs) {
     if (secs == null || !isFinite(secs) || secs < 1) return "Worked";
@@ -425,7 +455,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock };
+  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

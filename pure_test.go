@@ -67,7 +67,7 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
 	// 0.29.2: the one thing added is a system line: the name, then the date and time.
-	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" Current date and time: ") || gotMsgs[1].Role != "user" {
+	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" "+pureNoTools+" Current date and time: ") || gotMsgs[1].Role != "user" {
 		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
@@ -101,7 +101,7 @@ func TestRunawayTail(t *testing.T) {
 func TestPureSystem(t *testing.T) {
 	loc := time.FixedZone("CAT", 2*3600)
 	m := pureSystem([]llm.Message{{Role: "user", Content: "hi"}}, time.Date(2026, 12, 2, 2, 3, 0, 0, loc))
-	want := "You are Argus, an AI assistant in the Argus app. Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)."
+	want := "You are Argus, an AI assistant in the Argus app. No tools are connected in this chat: you can't run commands, read or write files, open websites or see the user's screen. Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)."
 	if len(m) != 2 || m[0].Role != "system" || m[0].Content != want || m[1].Role != "user" || m[1].Content != "hi" {
 		t.Fatalf("%+v", m)
 	}
@@ -166,5 +166,54 @@ func TestRunPureStopsARunawayReply(t *testing.T) {
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "Here it is:\n| a | b |" {
 		t.Fatalf("saved %q", last.Content)
+	}
+}
+
+// 0.30.1: an old agent turn keeps only its final answer. The narration of its tool steps goes with the calls, so the
+// model never reads itself claiming work with nothing behind it (live, 2 Dec 2026: "All four checks pass. The game
+// is ready at ~/Projects/snake-game/index.html" in a chat with no tools).
+func TestPureHistoryDropsToolStepNarration(t *testing.T) {
+	call := func(id string) []llm.ToolCall {
+		c := llm.ToolCall{ID: id}
+		c.Function.Name = "write_file"
+		return []llm.ToolCall{c}
+	}
+	h := []llm.Message{
+		{Role: "user", Content: "make a snake game"},
+		{Role: "assistant", Content: "Let me write it.", ToolCalls: call("a")},
+		{Role: "tool", ToolCallID: "a", Content: "wrote 9 KB"},
+		{Role: "assistant", Content: "Reading it back to check it landed clean:", ToolCalls: call("b")},
+		{Role: "tool", ToolCallID: "b", Content: "<!DOCTYPE html>…"},
+		{Role: "assistant", Content: "Done: ~/Projects/snake-game/index.html."},
+		{Role: "user", Content: "thanks"},
+		{Role: "assistant", Content: "Enjoy."},
+	}
+	got := pureHistory(h)
+	if len(got) != 4 || got[1].Content != "Done: ~/Projects/snake-game/index.html." || got[3].Content != "Enjoy." {
+		t.Fatalf("%+v", got)
+	}
+	for _, m := range got {
+		if strings.Contains(m.Content, "Let me write it") || strings.Contains(m.Content, "Reading it back") || len(m.ToolCalls) > 0 {
+			t.Fatalf("tool-step narration kept: %+v", got)
+		}
+	}
+	// A turn that ended on a tool step (stopped mid-run) leaves nothing of the model's that claims work.
+	got = pureHistory([]llm.Message{{Role: "user", Content: "go"}, {Role: "assistant", Content: "Running the tests now.", ToolCalls: call("c")}, {Role: "user", Content: "and?"}})
+	if len(got) != 1 || got[0].Role != "user" || !strings.Contains(got[0].Content, "go") || !strings.Contains(got[0].Content, "and?") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestPureSystemSaysNoTools(t *testing.T) {
+	line := pureSystem(nil, time.Now())[0].Content
+	for _, w := range []string{"No tools are connected", "run commands", "read or write files", "open websites", "see the user's screen"} {
+		if !strings.Contains(line, w) {
+			t.Fatalf("missing %q: %q", w, line)
+		}
+	}
+	for _, w := range []string{"never", "don't", "must", "always", "should"} {
+		if strings.Contains(strings.ToLower(line), w) {
+			t.Fatalf("an instruction (%q), not a fact: %q", w, line)
+		}
 	}
 }

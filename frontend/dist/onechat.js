@@ -1,4 +1,5 @@
-// v0.19 one infinite chat (Argus Mobile's Chat): no chats sidebar. The Chat tab is the one main
+// 0.30.1: Chat mode's chats are separate conversations (mainchats.go); the Chat tab shows the one picked,
+// always as convId "main". Before: v0.19 one infinite chat (Argus Mobile's Chat), the Chat tab the one main
 // conversation. It opens on its last turns (OpenMainPage); older turns page in as you scroll up
 // (MainHistory), then the chats from before one mind, newest first (read-only, ReadArchived), so nothing
 // saved is lost. Search finds any message (SearchHistory) and jumps to it. Projects keep their own chats
@@ -7,7 +8,7 @@ const OneChat = (() => {
   const TURNS = 12;
   let st = fresh();
   // 0.28.0: chat / chatFrom / readOnly = the chat of the one conversation on screen (mainchats.go, chats.js).
-  function fresh() { return { start: 0, total: 0, loading: false, mainDone: false, arch: null, archAt: 0, pool: [], ctxFrom: 0, token: 0, chat: 0, chatFrom: 0, readOnly: false }; }
+  function fresh() { return { start: 0, total: 0, loading: false, mainDone: false, arch: null, archAt: 0, pool: [], ctxFrom: 0, token: 0, chat: 0, chatFrom: 0, readOnly: false, conv: "" }; }
 
   const agentHandles = msgs => {
     const out = new Set();
@@ -43,7 +44,7 @@ const OneChat = (() => {
     // 0.28.0: a chat ends at its own start; earlier chats are in the Chats list, not above it.
     const end = st.mainDone;
     if (end) {
-      bar.innerHTML = `<span class="label weak">${st.chatFrom > 0 || st.chat > 0 ? "The start of this chat" : "The beginning of your conversation"}</span>`;
+      bar.innerHTML = `<span class="label weak">The start of this chat</span>`;
       bar.classList.add("end");
     } else {
       bar.classList.remove("end");
@@ -104,10 +105,10 @@ const OneChat = (() => {
   }
 
   // Opens the one conversation on its last turns: the chat on screen (0.28.0), or chat g when given.
-  async function openMain(g) {
+  async function openMain(g, conv) {
     leaveTurn();
     st.token++; const token = st.token;
-    const pg = (typeof g === "number" && API().OpenMainChat ? await API().OpenMainChat(g) : await API().OpenMainPage(TURNS)) || {};
+    const pg = (conv && API().OpenMainConv ? await API().OpenMainConv(conv) : typeof g === "number" && API().OpenMainChat ? await API().OpenMainChat(g) : await API().OpenMainPage(TURNS)) || {};
     if (token !== st.token) return;
     convId = "main";
     if (pg.folder && !(S && S.project)) { S.prefs.folder = pg.folder; setFolder(pg.folder); }
@@ -117,7 +118,7 @@ const OneChat = (() => {
     const ag = (pg.agents || []).filter(a => mine.has(a.handle) || live(a));
     const chatFrom = pg.chat_from || 0;
     st = { ...fresh(), token, start: pg.start || 0, total: pg.total || 0, mainDone: (pg.start || 0) <= chatFrom, ctxFrom: pg.context_from || 0,
-      pool: (pg.agents || []).filter(a => !ag.includes(a)), chat: pg.chat || 0, chatFrom, readOnly: !!pg.read_only };
+      pool: (pg.agents || []).filter(a => !ag.includes(a)), chat: pg.chat || 0, chatFrom, readOnly: !!pg.read_only, conv: pg.conv || "" };
     const col = $("#log .col", pane);
     if (!msgs.length) hero();
     else {
@@ -135,6 +136,7 @@ const OneChat = (() => {
     if (window.Chats) { Chats.banner(); Chats.refresh(); }
   }
   const openChatG = g => openMain(g);
+  const openConv = id => openMain(undefined, id); // 0.30.1: a chat by its conversation id
 
   // The Chat tab from inside a project: back to the one conversation.
   async function toMain() {
@@ -239,6 +241,6 @@ const OneChat = (() => {
   const _openChat = openChat;
   openChat = id => (id === "main" ? openMain() : _openChat(id));
 
-  return { boot, openMain, openChatG, toMain, older, jumpTo, decorate, sync, get state() { return st; } };
+  return { boot, openMain, openChatG, openConv, toMain, older, jumpTo, decorate, sync, get state() { return st; } };
 })();
 window.OneChat = OneChat;
