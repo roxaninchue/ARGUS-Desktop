@@ -198,7 +198,7 @@ const Rails = (() => {
   function openNewBot() {
     if (window.Bots && Bots.openNewChooser) {
       if (typeof view !== "undefined" && view !== "bots" && typeof show === "function") {
-        show("bots").then(() => setTimeout(() => Bots.openNewChooser(), 40));
+        Promise.resolve(show("bots")).then(() => setTimeout(() => Bots.openNewChooser(), 40));
       } else {
         Bots.openNewChooser();
       }
@@ -485,12 +485,7 @@ const Rails = (() => {
       if (typeof view !== "undefined" && view === "work" && window.Changes && Changes.toggleDrawer) {
         Changes.toggleDrawer();
       } else if (typeof show === "function") {
-        show("files").then(() => {
-          setTimeout(() => {
-            const btn = document.querySelector(".fm-tab[data-m='changes'], .fm-changes-btn");
-            if (btn) btn.click();
-          }, 80);
-        });
+        show("files", "changes");
       }
     };
     $('[data-a="terminal"]', el).onclick = () => dockOr("terminal");

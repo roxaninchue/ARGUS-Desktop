@@ -208,9 +208,11 @@ const Chats = (() => {
     m.innerHTML = items.map(([i, t, , c], n) => `<button type="button" role="menuitem" class="mc-mi${c ? " " + c : ""}" data-n="${n}">${ic(i, "i sm")}<span>${t}</span></button>`).join("");
     document.body.append(m);
     const r = row.getBoundingClientRect();
-    const mh = items.length * 34 + 10;
-    m.style.left = Math.min(r.right - 8, window.innerWidth - 180) + "px";
-    m.style.top = (r.bottom + mh > window.innerHeight - 8 ? r.top - mh : r.bottom - 6) + "px";
+    const mh = m.offsetHeight || (items.length * 34 + 10);
+    const mw = m.offsetWidth || 168;
+    m.style.left = Math.max(8, Math.min(r.right - 8, window.innerWidth - mw - 8)) + "px";
+    const top = r.bottom + mh > window.innerHeight - 8 ? r.top - mh : r.bottom - 6;
+    m.style.top = Math.max(8, Math.min(top, window.innerHeight - mh - 8)) + "px";
     m.querySelectorAll(".mc-mi").forEach(b => b.onclick = ev => { ev.stopPropagation(); const it = items[+b.dataset.n]; closeMenu(); it[2](); });
     setTimeout(() => m.querySelector(".mc-mi") && m.querySelector(".mc-mi").focus(), 0);
   }

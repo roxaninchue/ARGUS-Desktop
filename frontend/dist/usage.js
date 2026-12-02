@@ -55,7 +55,16 @@
     };
     document.body.append(box);
     const r = anchor.getBoundingClientRect();
-    box.style.position = "fixed"; box.style.top = (r.bottom + 6) + "px"; box.style.right = Math.max(8, innerWidth - r.right) + "px";
+    const h = box.offsetHeight || 220;
+    box.style.position = "fixed";
+    box.style.right = Math.max(8, innerWidth - r.right) + "px";
+    if (r.bottom + 6 + h <= innerHeight - 8 || innerHeight - r.bottom >= r.top) {
+      box.style.top = Math.max(8, r.bottom + 6) + "px";
+      box.style.bottom = "auto";
+    } else {
+      box.style.top = "auto";
+      box.style.bottom = Math.max(8, innerHeight - r.top + 6) + "px";
+    }
     setTimeout(() => addEventListener("click", function off(ev) { if (!box.contains(ev.target)) { box.remove(); removeEventListener("click", off); } }), 0);
   }
 
