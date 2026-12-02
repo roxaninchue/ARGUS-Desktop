@@ -8,6 +8,12 @@ package main
 //	6th similar call (loopBlockAt): it doesn't run. Its result is "Not run: this call matches 5 earlier calls this turn."
 //
 // Read-only tools count too. The screen shows a quiet "Loop guard" row (the "loopguard" event).
+//
+// 0.35.0, polling a job: checking a running job's output again is repetitive by nature, and fair while the job is
+// still producing something. So a call can carry a state, and two calls count as alike only when their states are
+// equal too. job_log's state is what it would read (each job's running/exited state, exit code and output; not the
+// clock), so a job_log whose result changed since the earlier ones doesn't count as a repeat of them. Polling a job
+// whose output hasn't moved counts like any other repeat: the 3rd gets the "Same as" line, the 6th doesn't run.
 
 import (
 	"encoding/json"
@@ -27,15 +33,19 @@ const (
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
 type loopGuard struct{ calls []loopCall }
 
-type loopCall struct{ name, args string }
+type loopCall struct{ name, args, state string }
 
 // see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
 // calls are at least loopSimilar alike and their mean similarity (0..1).
-func (g *loopGuard) see(name, args string) (n int, sim float64) {
-	c := loopCall{name: name, args: canonArgs(args)}
+func (g *loopGuard) see(name, args string) (n int, sim float64) { return g.seeState(name, args, "") }
+
+// seeState is see for a call whose result depends on a state outside its arguments (0.35.0: job_log). Earlier calls
+// count only when their state is the same.
+func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
+	c := loopCall{name: name, args: canonArgs(args), state: state}
 	total := 0.0
 	for _, e := range g.calls {
-		if e.name != c.name {
+		if e.name != c.name || e.state != c.state {
 			continue
 		}
 		if s := argSimilarity(e.args, c.args); s >= loopSimilar {

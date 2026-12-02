@@ -1138,7 +1138,9 @@ on("confirm", c => {
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
   // 0.34.0: a file card shows its change as a unified diff under the path.
-  const card = h("div", "card confirm" + (c.diff ? " filecard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
+  // 0.35.0: an input card (job_input) names the job it goes to under the text: "Job 2 · npm run dev".
+  const jobLine = c.kind === "input" && c.job ? `<div class="cf-job"><span class="cf-jn">Job ${esc(String(c.job))}</span>${c.job_cmd ? ` · <span class="mono">${esc(c.job_cmd)}</span>` : ""}</div>` : "";
+  const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>${jobLine}
     ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
     delete openConfirms[c.id];
@@ -1549,7 +1551,7 @@ async function openMenu(kind, items, title, opts = {}) {
   const input = $("#input");
   menu = { items: items || [], all: pickers ? (items || []) : null, idx: 0, kind, title, q: "",
     base: opts.base != null ? opts.base : (input ? input.value : ""), cmd: opts.cmd || "" };
-  if (pickers && opts.q) filterMenu(opts.q); else drawMenu();
+  if (pickers && opts.q) filterMenu(opts.q); else drawMenu({ reveal: true });
   const pl = $("#plus"); if (pl) pl.classList.toggle("open", kind === "plus");
 }
 
@@ -1559,11 +1561,36 @@ function filterMenu(q) {
   menu.q = q || "";
   menu.items = menu.q.trim() ? PickFilter.rank(menu.all, menu.q) : menu.all.map(it => ({ ...it, _pos: null, _dpos: null }));
   menu.idx = 0;
-  drawMenu();
+  drawMenu({ reveal: true });
 }
 
-function drawMenu() {
+// 0.35.0 (Finn: "model selection highlighting forces me down when I try to scroll"): the list scrolls to the
+// selected row only when it opens, when the filter changes, and on ↑/↓, never on hover or a plain redraw. Hover
+// highlights a row only when the pointer itself moves (a wheel scroll slides rows under a still pointer, and WebKit
+// fires mouseenter for each), and a redraw keeps the list where the user scrolled it.
+const menuWheel = { at: 0, x: -1, y: -1 };
+function menuUserScrolled() { return Date.now() - menuWheel.at < 600; }
+function menuHover(m, b) {
+  menu.idx = +b.dataset.i;
+  m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b));
+}
+function wireMenuScroll(m) {
+  if (m.__wheelWired) return; m.__wheelWired = true;
+  const mark = () => { menuWheel.at = Date.now(); };
+  m.addEventListener("wheel", mark, { passive: true });
+  m.addEventListener("touchmove", mark, { passive: true });
+  m.addEventListener("mousemove", e => {
+    if (e.clientX === menuWheel.x && e.clientY === menuWheel.y) return; // rows moved under a still pointer
+    menuWheel.x = e.clientX; menuWheel.y = e.clientY;
+    const b = e.target && e.target.closest && e.target.closest(".mi");
+    if (b && m.contains(b) && !b.classList.contains("on")) menuHover(m, b);
+  });
+}
+
+function drawMenu(opts = {}) {
   const m = $("#menu"); if (!m) return;
+  wireMenuScroll(m);
+  const keepTop = m.scrollTop;
   if (!menu.items.length && !(menu.all && menu.q.trim())) { closeMenu(); return; }
   const filtering = menu.all && menu.q.trim();
   const isFile = menu.kind === "file";
@@ -1589,7 +1616,6 @@ function drawMenu() {
   m.style.display = "";
   const ib = m.closest(".inbox"); if (ib) ib.classList.add("has-menu");
   m.querySelectorAll(".mi").forEach(b => {
-    b.onmouseenter = () => { menu.idx = +b.dataset.i; m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b)); };
     b.onclick = e => {
       e.stopPropagation();
       const att = e.target.closest(".fattach");
@@ -1597,7 +1623,9 @@ function drawMenu() {
       pickMenu(+b.dataset.i);
     };
   });
-  const sel = m.querySelector(".mi.on"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  if (opts.key || (opts.reveal && !menuUserScrolled())) {
+    const sel = m.querySelector(".mi.on"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  } else if (m.scrollTop !== keepTop) m.scrollTop = keepTop;
 }
 
 async function attachFolderItem(it) {
@@ -1713,8 +1741,8 @@ async function onType() {
 function onKey(e) {
   if (menuOpen() && menu.items.length) {
     const n = Math.min(menu.items.length, 60);
-    if (e.key === "ArrowDown") { e.preventDefault(); menu.idx = (menu.idx + 1) % n; drawMenu(); return; }
-    if (e.key === "ArrowUp") { e.preventDefault(); menu.idx = (menu.idx - 1 + n) % n; drawMenu(); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); menu.idx = (menu.idx + 1) % n; drawMenu({ key: true }); return; }
+    if (e.key === "ArrowUp") { e.preventDefault(); menu.idx = (menu.idx - 1 + n) % n; drawMenu({ key: true }); return; }
     if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey && !e.ctrlKey)) { e.preventDefault(); pickMenu(menu.idx); return; }
   }
   // A picker filtered down to nothing: Enter/Tab don't send the filter text as a message

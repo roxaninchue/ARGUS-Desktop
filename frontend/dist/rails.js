@@ -360,13 +360,15 @@ const Rails = (() => {
   }
 
   // ---------- Right Overview Rail (Browser, Files, Diffs, Terminal, Connectors, Subagents, Tasks) ----------
+  // 0.35.0: one entry per job. job_log's list is "Job 2 [running 4s] npm run dev" over an indented last line; before,
+  // each job counted twice (its header and its last line) in Background Tasks.
   function parseJobs(raw) {
     if (!raw || typeof raw !== "string") return [];
     const lines = raw.split("\n").map(s => s.trim()).filter(Boolean);
     const out = [];
     for (const l of lines) {
       if (/^no (background )?jobs/i.test(l)) continue;
-      out.push(l);
+      if (/^Job \d+ \[/.test(l)) out.push(l);
     }
     return out;
   }
@@ -513,6 +515,7 @@ const Rails = (() => {
     if (window.runtime && runtime.EventsOn) {
       runtime.EventsOn("done", () => { setTimeout(() => { refreshOverview(); refreshTeam(); }, 180); });
       runtime.EventsOn("agent_update", () => renderOverview());
+      runtime.EventsOn("jobs_changed", () => refreshOverview()); // 0.35.0: a chat started or stopped a job
     }
     // Keep rails synced whenever Shell.sync runs
     if (window.Shell && typeof Shell.sync === "function" && !Shell.sync.__rails) {
@@ -541,6 +544,6 @@ const Rails = (() => {
     $$('#teamRail .rt-tab[data-f="chats"], #teamRail .rt-cchats').forEach(b => b.classList.toggle("mcdot", chatsUnseen));
   }
 
-  return { refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync, chatsDot };
+  return { parseJobs, refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync, chatsDot };
 })();
 window.Rails = Rails;

@@ -75,7 +75,7 @@ Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. Th
 7. Every model gets one tool check when it becomes the chat model (native / text / chat only).
 8. Every turn with tools is logged locally (`tool-usage.jsonl`): the data for tool picking later.
 
-Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search, shipped 0.32.1) → write files (shipped as the 0.34.0 candidate) with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
+Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search, shipped 0.32.1) → write files (shipped as the 0.34.0 candidate) with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop, shipped as the 0.35.0 candidate) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
 
 ## Shipped in 0.32.2 (one no holds for the turn)
 
@@ -92,6 +92,25 @@ file_write (create or replace) and file_edit (one exact match, or nothing is wri
 The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until Finn says.
 
 Next stage: long jobs (job_log, job_input, job_stop).
+
+## Shipped in 0.35.0 candidate (Stage 4: long jobs)
+
+job_log, job_input and job_stop join the Stage 3 set under the Stage 1 rules (`pure_jobs.go`, `pureJobsOn`; off is the 0.34.0 candidate set exactly, run_shell's description included). They act on the old loop's job list (`Env.Jobs`, `internal/tools/shell.go`), so a pure chat's jobs show in the Overview's Background Tasks and on the Jobs page and stop when the app quits. Each chat sees only the jobs it started (owner `chat:<id>`); another chat's job id reads "No job 7 in this chat."
+
+- **run_shell keeps long commands as jobs.** A server (the old loop's `LooksLikeServer` test) starts as a job and the turn gets its id once it prints its address, or after 15 seconds. Any other command still running after 60 seconds keeps running as a job instead of being killed (`tools.Jobs.RunOrKeep`). A call with `background`/`run_in_background` true starts as a job after 2 seconds. The result is a fact: "Job 2 started: npm run dev. It is running (3s) and serves on http://localhost:5173. First output: …" or "Job 3 started: make build was still running after 60 seconds, so it keeps running. Output so far: …". A command that ends in time is the 0.34.0 result. Inside a selected Linux instance run_shell keeps 0.34.0's path.
+- **job_log(id, [lines])**: "Job 2 is running (4m12s). Last 40 lines: …", "Job 2 exited with code 1. Last line: …", "Job 2 was stopped. No output.", and with no id "Jobs in this chat: …" or "No jobs in this chat." Never asks, Plan included.
+- **job_input(id, text)** writes a line to stdin and returns "Sent 1 line to job 2. Output since: …" (or "No new output within 1.5s."). Input can do anything, so it asks like a command: Ask and Auto show a card naming the job, Full access sends, Plan answers "Not sent: Plan mode." Declined: "Not sent: the user declined this input." No "Always allow".
+- **job_stop(id)**: "Stopped job 2.", "Job 2 had already exited with code 0." It ends only a job this chat started, so it never asks, Plan included.
+- **Names**: get_output, read_output, check_job, bash_output, kill_shell, kill, stop_job, send_input, write_stdin, process_input and more, with the argument keys id, job_id, shell_id, bash_id and pid ("shell_2" reads as 2), are mapped in code.
+- **The system line names nine tools**, one clause each, as facts; run_shell's clause says it returns a job's id when it is a server or still runs after 60 seconds.
+- **Loop guard and polling** (a code fact in `loopguard.go`): two job_log calls count as alike only when what they would read is the same (each job's state, exit code and output; the clock isn't part of it). So polling a job whose output moved isn't a repeat; polling a silent job counts like any other repeat (noted at the 3rd, not run at the 6th).
+- **Steps**: "Started the dev server · job 2", "Started job 3", "Read job 2's output", "Sent input to job 2", "Stopped job 2"; "Didn't read job 7's output · No such job". Background Tasks now counts each job once (it counted two lines per job).
+
+**Owner decision (Finn, 2 Dec 2026): one declined change holds both kinds for the rest of the turn.** After the user declines a write or a command, the next write or command that would ask in the same turn gets no card, whichever kind it is, because run_shell can write files too (`echo … > file`). Stage 4 counts job input as a command: a declined command holds input, and declined input holds commands and writes ("Not run: the user declined input to a job earlier in this turn (…)"). The next message asks again.
+
+VERSION stays 0.33.0 until Finn says.
+
+Next stage: git, run_code, install_tool.
 
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups

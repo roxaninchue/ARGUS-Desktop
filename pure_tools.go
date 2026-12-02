@@ -82,8 +82,19 @@ func (a *App) pureTools() []llm.Tool {
 }
 
 // pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
-// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go).
+// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
+// long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job.
 func pureSet() []llm.Tool {
+	out := pureWriteSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn {
+		out[0] = pureShellJobTool()
+		out = append(out, pureJobTools()...)
+	}
+	return out
+}
+
+// pureWriteSet is the 0.34.0 candidate set: the 0.32.x set and, with pureWritesOn, the two writers.
+func pureWriteSet() []llm.Tool {
 	out := pureReadSet()
 	if pureFilesOn && pureWritesOn {
 		out = append(out, pureWriteTools()...)
@@ -246,6 +257,18 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			out = append(out, c)
 			continue
 		}
+		if isPureJob(n) && toolNamed(sent, n) { // 0.35.0: bash_output, kill_shell, send_input …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureJobArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
 		if isPureFile(n) {
 			if c.Function.Name != n {
 				repairs = append(repairs, c.Function.Name+" → "+n)
@@ -264,7 +287,11 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			}
 			c.Function.Name = n
 			cmd := pureCommand(c.Function.Arguments)
-			b, _ := json.Marshal(map[string]string{"command": cmd})
+			fixed := map[string]any{"command": cmd}
+			if toolNamed(sent, pureLogName) && pureShellBackground(c.Function.Arguments) {
+				fixed["background"] = true // 0.35.0: run_in_background and the like start a job at once
+			}
+			b, _ := json.Marshal(fixed)
 			if string(b) != c.Function.Arguments {
 				repairs = append(repairs, "arguments → command")
 			}
@@ -461,6 +488,9 @@ var pureConfirmHook func(cmd string) bool
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
+	if isPureJob(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureJobRun(ctx, s, c)
+	}
 	if isPureWrite(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWriteRun(ctx, s, c)
 	}
@@ -477,7 +507,8 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if why := tools.Blocked(cmd); why != "" {
 		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 	}
-	if tools.LooksLikeServer(cmd) {
+	jobs := pureJobsSent(sent) // 0.35.0: a command that keeps running becomes a job
+	if tools.LooksLikeServer(cmd) && !jobs {
 		return "Not run: this looks like a server or another command that keeps running. Commands that keep running aren't available in this chat yet; each command stops after " + fmt.Sprint(pureShellTimeout) + " seconds."
 	}
 	if a.workMode() == "plan" && !(readOnlyCmd(cmd) || versionCheck.MatchString(cmd)) {
@@ -501,6 +532,11 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	env := *a.tenv(s)
 	env.Yolo = true // asked above (or Full access); tools.Blocked still refuses inside run_shell
+	if ws := a.activeWorkspace(); jobs && env.Jobs != nil && env.Shell != nil && (ws == "" || ws == "host") {
+		// On this computer. A selected Linux instance (ExecOverride) keeps 0.34.0's path, where the old handler
+		// starts a server as that instance's job.
+		return a.pureShellJob(ctx, s, &env, cmd, pureShellBackground(c.Function.Arguments))
+	}
 	b, _ := json.Marshal(map[string]any{"command": cmd, "timeout_s": pureShellTimeout})
 	return capOutput(tools.RunCtx(ctx, &env, pureShellName, string(b)), pureOutCap)
 }
@@ -630,7 +666,11 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	for _, n := range names {
 		switch n {
 		case pureShellName:
-			parts = append(parts, pureShellName+", which runs a command in a terminal on this computer ("+where+") and returns its exit code and output")
+			shell := pureShellName + ", which runs a command in a terminal on this computer (" + where + ") and returns its exit code and output"
+			if toolNamed(names, pureLogName) {
+				shell += ", or the id of the job it keeps running as when it is a server or still runs after " + fmt.Sprint(pureShellTimeout) + " seconds"
+			}
+			parts = append(parts, shell)
 		case pureReadName:
 			parts = append(parts, pureReadName+", which returns a text file's lines with line numbers")
 		case pureListName:
@@ -641,6 +681,12 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureWriteName+", which creates or replaces a text file")
 		case pureEditName:
 			parts = append(parts, pureEditName+", which replaces one exact piece of text in a file")
+		case pureLogName:
+			parts = append(parts, pureLogName+", which returns a job's recent output and whether it is running or exited with its code")
+		case pureInputName:
+			parts = append(parts, pureInputName+", which writes a line to a running job's stdin")
+		case pureStopName:
+			parts = append(parts, pureStopName+", which stops a job this chat started")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -684,9 +730,11 @@ func toolNamed(sent []string, name string) bool {
 	return false
 }
 
-// pureNotRun is true for a result that says the call did nothing: "Not run: …" or, for a write, "Not written: …".
+// pureNotRun is true for a result that says the call did nothing: "Not run: …", for a write "Not written: …", and for
+// a job (0.35.0) "Not sent: …" or "No job 7 in this chat.".
 func pureNotRun(res string) bool {
-	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:")
+	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:") || strings.HasPrefix(res, "Not sent:") ||
+		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 
 func toolSent(sent []llm.Tool, name string) bool {

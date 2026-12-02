@@ -325,7 +325,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			t0 := time.Now()
 			a.temit(s, "tool", map[string]string{"id": c.ID, "name": c.Function.Name, "args": c.Function.Arguments})
 			// 0.34.0: the loop guard (loopguard.go). A repeat runs with a fact line; the 6th repeat doesn't run.
-			same, sim := guard.see(c.Function.Name, c.Function.Arguments)
+			state := ""
+			if c.Function.Name == pureLogName {
+				state = a.pureJobFingerprint(s, c.Function.Arguments) // 0.35.0: a poll whose result moved isn't a repeat
+			}
+			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			var res string
 			switch loopVerdict(same) {
 			case "block":

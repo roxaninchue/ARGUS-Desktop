@@ -87,9 +87,12 @@ const Changes = (() => {
     return card;
   }
 
+  // 0.35.0: a folder that isn't a git repository still has changes: the files this chat wrote (file_write / file_edit).
+  const fileCount = d => (d && d.files ? d.files.length : 0);
+
   function renderDiffList(container, data, opts = {}) {
     container.innerHTML = "";
-    if (!data || !data.is_repo) {
+    if ((!data || !data.is_repo) && !fileCount(data)) {
       container.innerHTML = `<div class="empty"><b>Not a git repository</b><span>Open a git project folder to review file changes.</span></div>`;
       return;
     }
@@ -109,7 +112,7 @@ const Changes = (() => {
       r = document.createElement("div");
       r.className = "chgrow";
       r.innerHTML = `
-        <button type="button" class="chg-summary" title="Review uncommitted file changes">
+        <button type="button" class="chg-summary" title="Review file changes">
           <span class="chg-cnt"></span>
           <span class="chg-stats"></span>
           <span class="chg-chev" aria-hidden="true">›</span>
@@ -128,7 +131,7 @@ const Changes = (() => {
   function paintStrip() {
     const r = ensureStrip();
     const inbox = r && r.closest(".inbox");
-    const n = latest && latest.is_repo && latest.files ? latest.files.length : 0;
+    const n = fileCount(latest);
     if (!r) return;
     r.classList.toggle("show", n > 0);
     if (inbox) inbox.classList.toggle("has-changes", n > 0);
@@ -216,7 +219,7 @@ const Changes = (() => {
   async function refresh(force = false) {
     if (!hasApi()) return latest;
     const dir = (window.S && S.prefs && S.prefs.folder) || "";
-    if (!force && dir && dir === lastDir && latest && latest.root) {
+    if (!force && dir && dir === lastDir && latest && latest.root && !latest.chat_files) {
       paintStrip();
       if (drawerOpen) paintDrawer();
       return latest;
@@ -250,6 +253,24 @@ const Changes = (() => {
         return r;
       };
       window.setFolder.__changes = true;
+    }
+    // 0.35.0: Changes includes the files the chat on screen wrote, so opening or starting a chat refreshes it.
+    ["openChat", "newChat"].forEach(fn => {
+      const orig = window[fn];
+      if (typeof orig !== "function" || orig.__changes) return;
+      const wrapped = async function (...a) {
+        const r = await orig.apply(this, a);
+        setTimeout(() => refresh(true), 60);
+        return r;
+      };
+      wrapped.__changes = true;
+      try { window[fn] = wrapped; } catch (e) {}
+    });
+    if (window.Chats && typeof Chats.newChat === "function" && !Chats.newChat.__changes) {
+      const orig = Chats.newChat;
+      try {
+        Chats.newChat = Object.assign(async function (...a) { const r = await orig.apply(this, a); setTimeout(() => refresh(true), 60); return r; }, { __changes: true });
+      } catch (e) {}
     }
     // Re-mount strip only when #view itself changes (avoid running on every streamed token inside #log).
     let obsRaf = 0;

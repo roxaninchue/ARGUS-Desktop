@@ -118,6 +118,12 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 	if err != nil && c.ProcessState == nil {
 		return "Error: couldn't start the shell: " + err.Error()
 	}
+	return s.finish(out, code)
+}
+
+// finish turns a tracked command's whole output into run_shell's result: the cwd marker comes off the end (and cd
+// sticks), then "exit N · cwd X", the output's tail and a hint for a known error. RunCtx and RunOrKeep share it.
+func (s *Shell) finish(out string, code int) string {
 	// Pull the cwd marker off the end.
 	if i := strings.LastIndex(out, cwdMark); i >= 0 {
 		nl := strings.IndexAny(out[i:], "\r\n")
@@ -169,6 +175,8 @@ type job struct {
 	log     bytes.Buffer
 	done    bool
 	code    int
+	stopped bool      // 0.35.0: ended by job_stop / StopAll, not by itself
+	ended   time.Time // 0.35.0: when it ended (zero while it runs)
 }
 
 func (j *job) Write(b []byte) (int, error) {
@@ -184,7 +192,15 @@ func (j *job) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (j *job) text() string { j.mu.Lock(); defer j.mu.Unlock(); return j.log.String() }
+func (j *job) text() string {
+	t := j.rawText()
+	if i := strings.LastIndex(t, cwdMark); i >= 0 { // 0.35.0: a RunOrKeep job's cwd line isn't output
+		t = strings.TrimRight(t[:i], "\r\n ")
+	}
+	return t
+}
+
+func (j *job) rawText() string { j.mu.Lock(); defer j.mu.Unlock(); return j.log.String() }
 
 type Jobs struct {
 	mu   sync.Mutex
@@ -215,6 +231,7 @@ func (js *Jobs) StartAs(sh *Shell, run, cmd, owner string) (*job, error) {
 		_ = c.Wait()
 		j.mu.Lock()
 		j.done = true
+		j.ended = time.Now()
 		if c.ProcessState != nil {
 			j.code = c.ProcessState.ExitCode()
 		}
@@ -259,6 +276,9 @@ func (j *job) stop() bool {
 	if done || j.proc == nil || j.proc.Process == nil {
 		return false
 	}
+	j.mu.Lock()
+	j.stopped = true
+	j.mu.Unlock()
 	if j.proc.Cancel != nil {
 		_ = j.proc.Cancel()
 	} else {

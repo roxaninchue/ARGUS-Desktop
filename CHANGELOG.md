@@ -2,6 +2,47 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.35.0 candidate (Stage 4: long jobs)
+On top of the 0.34.0 candidate. Finn (2026-12-02) asked to start the next tools in the staged plan. This is Stage 4 of `docs/PURE-MODELS.md`. No prompt instructions were added, nothing in the gateway changed and no model calls were added. VERSION and wails.json stay 0.33.0 until Finn says.
+
+- **Long commands keep running as jobs.** Before, run_shell refused a dev server ("Not run: this looks like a server …") and killed anything still running after 60 seconds. Now:
+  - A server (the old loop's own test, `tools.LooksLikeServer`) starts as a job. The turn goes on once it prints its address, or after 15 seconds.
+  - Any other command still running after 60 seconds isn't killed. It keeps running as a job (`tools.Jobs.RunOrKeep`, new). A command that ends in time gives the same result as before.
+  - A call that asks for the background (`background` or `run_in_background`, as other agents' shells take it) starts as a job after 2 seconds.
+  - The result is a fact: "Job 2 started: npm run dev. It is running (3s) and serves on http://localhost:5173. First output: …" or "Job 3 started: make build was still running after 60 seconds, so it keeps running. Output so far: …".
+  - Its stdin stays open, so a command that stops at a prompt becomes a job that job_input can answer.
+  - In a selected Linux instance run_shell works as in 0.34.0.
+- **Three new tools** (`pure_jobs.go`), using the same job list, start, stop and stdin as the old loop's handlers (`internal/tools/shell.go`; `internal/tools/jobs_pure.go` adds ways to read a job as data):
+  - `job_log(id, [lines])` gives the last lines (40 by default) and whether the job is running or exited, with its code. With no id it lists the chat's jobs.
+  - `job_input(id, text)` writes a line to the job's stdin and gives the output that follows within 1.5 seconds.
+  - `job_stop(id)` stops the job and everything it started.
+  The three schemas together are 898 bytes, and each description says what the tool does and returns, never when to use it.
+- **Results are facts**:
+  - "Job 2 is running (4m12s). Last 40 lines: …" / "Job 2 exited with code 1. Last line: …" / "Job 2 was stopped. No output."
+  - "Jobs in this chat: …" / "No jobs in this chat."
+  - "Sent 1 line to job 2. Output since: …" / "… No new output within 1.5s."
+  - "Stopped job 2." / "Job 2 had already exited with code 0." / "Job 2 had already been stopped."
+  - "No job 7 in this chat." Each chat sees only the jobs it started.
+  - "Not sent: Plan mode." / "Not sent: the user declined this input." / "Not sent: job 2 exited with code 1."
+- **What asks first.** job_log and job_stop never ask, in any mode, Plan included: one reads, and the other only ends a job this chat started. job_input asks like a command, because input can do anything. Ask and Auto show a card naming the job ("Send this to job 2?" with "Job 2 · npm run dev" under the text), Full access sends without asking, and Plan sends nothing. Input cards have no "Always allow".
+- **One no holds for the turn, input included** (Finn's decision of 2026-12-02: one declined change, write or command, holds both kinds, because run_shell can write files too). Job input counts as a command. A declined command holds the next input, and declined input holds the next command or write: "Not run: the user declined input to a job earlier in this turn (rm x). No card was shown for this one."
+- **Any model's names.** get_output, read_output, check_job, bash_output, kill_shell, kill, stop_job, send_input, write_stdin, process_input and a few more reach the right tool. So do the argument keys id, job_id, shell_id, bash_id and pid ("shell_2" reads as 2), and text keys like input, chars and data. Calls a model writes as text are recovered under these names too.
+- **The system line names nine tools**, one clause each, as facts: "…; job_log, which returns a job's recent output and whether it is running or exited with its code; job_input, which writes a line to a running job's stdin; and job_stop, which stops a job this chat started." run_shell's clause adds "or the id of the job it keeps running as when it is a server or still runs after 60 seconds". The job tools are on the history keep list, `pairCalls` is unchanged, and every call is logged to `tool-usage.jsonl`.
+- **Loop guard, made fair for polling.** Checking a busy job again and again is normal. Two job_log calls now count as alike only when what they would read is the same: each job's state, exit code and output, without the clock. So a poll whose result moved is never a repeat. Polling a job whose output hasn't moved counts like any other repeat: the 3rd gets "[Same as 2 earlier calls this turn (identical).]" and the 6th doesn't run. job_input and job_stop count as usual. This is code (`loopGuard.seeState`), not an instruction.
+- **Steps**: rows read "Started the dev server · job 2", "Started job 3", "Read job 2's output", "Sent input to job 2" and "Stopped job 2". While running they read "Reading job 2's output", "Sending input to job 2" and "Stopping job 2". When nothing happened they read "Didn't send input to job 2 · Plan mode" (or "Declined", "Job ended", "Skipped after your no") and "Didn't read job 7's output · No such job".
+- **Background Tasks** (Overview) shows the chat's jobs. They live in the app's one job list, and the panel now refreshes when a chat starts or stops a job (the `jobs_changed` event). It counted each job twice, once for its header line and once for its last output line. Now it counts each job once.
+- **Changes shows the files this chat wrote** (Finn, 2026-12-02: "Changes (in overview) doesn't show the files edited"). Changes only asked git, so in a folder that isn't a git repository it always read "Clean", even after file_write and file_edit. Each chat now remembers the files its file_write and file_edit calls wrote (other agents' names for them included) and what each held before the chat's first write. Changes adds them to what git reports, with a count and +/− lines, and clicking the row lists them in the same diff review, diffed against that earlier content. A file put back by hand drops off. In a git repository git status still answers for files inside it. run_shell writes are not tracked this way (git still sees them in a repository). The list is kept while the app runs; it is not saved with the chat. (`pure_changes.go`)
+- **The model picker no longer pulls you back while you scroll** (Finn, 2026-12-02: "Model selection highlighting forces me down when I try to scroll through"). As the list scrolled under a still pointer, each row passing under it took the selection, and a redraw scrolled to that row. Now hover highlights only when the pointer itself moves and never scrolls; the list scrolls to the selected row only when it opens, when you type to filter, and on ↑/↓; a redraw keeps the list where you scrolled it. Same code for the model menu, the "/" menu and its pickers, and @ files.
+- **Off switch**: `pureJobsOn = false` brings back the 0.34.0 candidate set exactly, run_shell's description and server refusal included.
+- Tests:
+  - `pure_jobs_test.go`: `TestPureJobStartsServerAsJob`, `TestPureJobLongCommandContinues`, `TestPureJobLogRunningAndExited`, `TestPureJobInputApprovalModes`, `TestPureJobStop`, `TestPureJobUnknownID`, `TestPureJobAliases`, `TestPureJobsOffIs034Set`, `TestPureSystemListsJobTools`, `TestPureJobLoopGuardPolling` (10, the last with two subtests: a busy job and a silent one). They pass with `-race`.
+  - `ci/jobs.test.js` (42 checks): live phrases, past-tense rows, why-labels, the Background Tasks count and the input card's job line.
+  - `ci/jobs_shots.py`: job step rows and a job_input card, in light and dark.
+  - `pure_changes_test.go`: `TestChatWritesShowInChangesOutsideGit`, `TestChatWritesAliasesAndDeclines`, `TestChatWritesInGitRepo`
+  - `ci/fixes035.test.js` (25 checks): Changes shows "1" and +2 (not "Clean") for a chat-written file outside git, and clicking it lists hello.py; the picker keeps its scrollTop and calls no scrollIntoView while wheel-scrolling, hovering or redrawing, and still scrolls on open and ↑/↓.
+  - `ci/changes_shots.py`: Overview with Changes listing the edited file, dark.
+  - `pure_writes_test.go`'s helper and its on-set check now use `pureWriteSet()`, the 0.34.0 set, so they still check six tools. Every earlier test passes unchanged otherwise. `TestPureSystemNamesNoOneElse` and `TestPureSystemNamesToolOnlyWhenSent` pass.
+
 ## Unreleased 0.34.0 candidate (Stage 3: writing files, and a loop guard)
 On top of the Looks work below. Finn (2026-12-02): "let's add back tools but keep it as we've been doing … add tools please and also add this loop guard." Stage 3 of `docs/PURE-MODELS.md`. No prompt instructions were added and nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
 

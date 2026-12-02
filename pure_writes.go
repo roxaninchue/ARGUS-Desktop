@@ -237,6 +237,7 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 	if !strings.HasPrefix(out, "Wrote ") && !strings.HasPrefix(out, "Edited ") {
 		return out // the handler's error, as it came
 	}
+	s.noteWrite(full, string(before), exists) // 0.35.0: Changes lists it (pure_changes.go)
 	if name == pureWriteName {
 		res := fmt.Sprintf("Wrote %d line%s to %s", lineCount(after), plural(lineCount(after)), shown)
 		if exists {

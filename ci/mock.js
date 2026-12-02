@@ -170,6 +170,8 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     RenameConversation: async (id, t) => t || "Set up a Postgres container",
     Connectors: async () => connView, Onboarding: async () => ({ step: 0, skipped: false, done: true }), OnboardNotifyTest: async () => "",
     AddProvider: async (id) => ({ ok: true, model: id === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.8-flash", where: "your system keychain" }),
+    // 0.35.0: Changes (Overview, chat strip, Files). A test or shot sets window.__fmChanges; the default is a clean folder.
+    FMChanges: async () => window.__fmChanges || { is_repo: false, files: [], total_added: 0, total_removed: 0 },
     OpenConversation: async () => conv, Jobs: async () => "Job 1 [running 4m12s] pnpm dev\n   ready on http://localhost:5173", JobLog: async () => "", Schedules: async () => [{ name: "backup-notes", when: "daily 07:00", command: "rsync -a ~/notes /mnt/backup/" }],
     Projects: async () => [{ id: "p1", name: "HomeGlow", folder: "/home/luke/code/homeglow" }, { id: "p2", name: "Argus.ai", folder: "/home/luke/code/argus-ai" }],
     ProjectBrief: async () => window.__brief || "Purpose: HomeGlow Shopify theme, fast on phones.\nRules: pnpm only; never push to main.\nKey files: sections/hero.liquid, assets/theme.css.\nIn progress: blue hero, new product cards.",
