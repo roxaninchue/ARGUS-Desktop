@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.29.1 (Pure mode, first three things back: the date, a loop stop, one model per chat)
+Finn (2026-12-02), after the live test of 0.29.0: "add your fixes". Each is a fact or a guard, not an instruction to the model.
+
+- **The date** (`pure.go` `withDate`): one system line, "Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)." Before it every model guessed the year from its training ("what's today's date?" had no answer). Live retest: answered "Wednesday, 2 December 2026".
+- **Runaway replies are cut** (`pure.go` `runawayTail`): a block of 1 to 200 characters repeated back to back for 1,200+ characters and 12+ times stops the call; the repeats leave the screen (`retract`) and the words before them are saved, with the note "Stopped a reply that kept repeating itself". 0.29.0's palindrome reply looped on whitespace for thousands of characters.
+- **One model per chat** (`session.pin`, `cloudai` `Turn.Seed`/`Seeded`/`Last`, `servedToken`): the route token that answered a chat asks first on every later turn (X-Blaze-Prefer; X-Argus-Model on the Direct lane, which steps aside when its ticket doesn't list the chat's model). Since gateway 0.8.45 the app never learned the route (it read X-Blaze-Provider/Model, which the gateway stopped sending), so every turn could land on another model. A model that fails still falls over, and whichever answered keeps the chat. Live retest: 8 chats, 17 turns, zero switches inside a chat.
+- No gateway change. Tests: `pure_test.go` (`TestRunawayTail`, `TestWithDate`, `TestRunPureStopsARunawayReply`, date line in `TestRunPureSendsOnlyTheConversation`), `internal/cloudai/pin_test.go`.
+- Still the models' own: wrong facts (Lusaka to Livingstone on "the T2"), weak date reasoning ("2 December 2026 is before June 2026"), long answers.
+
 ## v0.29.0 (Pure model replies: no tools, nothing wrapped around the model)
 Finn (2026-12-02): "Strip everything Argus in gateway and in app, detail the full plan in the repo docs. Start now by removing all tools and leaving only the model replies, this includes whatever our gateway sends it." Plan: `docs/PURE-MODELS.md`.
 

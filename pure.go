@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -63,20 +64,44 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if len(msgs) == 0 {
 			return
 		}
+		a.mu.Lock()
+		pin := s.pin
+		a.mu.Unlock()
+		turn := cloudai.TurnFrom(ctx)
+		turn.Seed(pin)
+		msgs = withDate(msgs, time.Now())
 		a.temit(s, "thinking", 0)
 		var partial strings.Builder
 		start, ttft := time.Now(), time.Duration(0)
-		r, err := completeTurn(ctx, a.cfg, msgs, nil, llm.Opts{
+		cctx, stopCall := context.WithCancel(ctx)
+		loop := "" // the repeated tail, once the reply starts looping
+		r, err := completeTurn(cctx, a.cfg, msgs, nil, llm.Opts{
 			OnText: func(t string) {
+				if loop != "" {
+					return
+				}
 				if ttft == 0 {
 					ttft = time.Since(start)
 				}
 				partial.WriteString(t)
 				a.temit(s, "delta", t)
+				if cut := runawayTail(partial.String()); cut > 0 {
+					all := partial.String()
+					loop = all[len(all)-cut:]
+					stopCall()
+				}
 			},
 			OnStatus:      func(t string) { a.temit(s, "status", t) },
 			PlainFallback: true,
 		})
+		stopCall()
+		if loop != "" && ctx.Err() == nil {
+			// 0.29.1: the model got stuck repeating itself. The repeats leave the screen and the reply keeps what came
+			// before them.
+			a.temit(s, "retract", map[string]any{"text": loop})
+			all := partial.String()
+			r, err = &llm.Result{Text: strings.TrimRight(all[:len(all)-len(loop)], " \t\r\n"), Note: loopNote}, nil
+		}
 		tr.step(1, r, err, time.Since(start), ttft, 0, len(msgs))
 		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
 			continue // the chat outgrew the model's context: keep fewer older turns and ask again
@@ -104,6 +129,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		a.mu.Lock()
 		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text})
+		if l := turn.Last(); l != "" {
+			s.pin = l // the model that answered keeps the chat (a fallback that answered takes over)
+		}
 		a.mu.Unlock()
 		done := map[string]any{"route": r.Route, "note": r.Note, "keyless": r.Keyless, "seconds": time.Since(start).Seconds()}
 		if r.Truncated() {
@@ -113,3 +141,39 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		return
 	}
 }
+
+// loopNote is the note on a reply that was cut because it kept repeating itself.
+const loopNote = "Stopped a reply that kept repeating itself"
+
+// withDate puts one line with the current date and time before the conversation (0.29.1). It is a fact, not an
+// instruction: without it every model guessed the year from its training data ("the 2026 World Cup hasn't
+// happened yet", live test 2 Dec 2026).
+func withDate(msgs []llm.Message, now time.Time) []llm.Message {
+	line := "Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
+}
+
+// runawayTail is the length of a looping tail at the end of s (0 when s isn't looping): a block of 1 to 200
+// characters repeated back to back over at least loopMinRun characters and loopMinReps times. A model that starts
+// one of these never stops by itself ("\n   \t   " for thousands of characters, live test 2 Dec 2026).
+func runawayTail(s string) int {
+	if len(s) < loopMinRun {
+		return 0
+	}
+	for p := 1; p <= 200; p++ {
+		n := 0
+		for i := len(s) - 1; i >= p && s[i] == s[i-p]; i-- {
+			n++
+		}
+		run := n + p
+		if run >= loopMinRun && run/p >= loopMinReps {
+			return run - p // keep one copy of the block
+		}
+	}
+	return 0
+}
+
+const (
+	loopMinRun  = 1200
+	loopMinReps = 12
+)

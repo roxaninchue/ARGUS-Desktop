@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 
@@ -34,7 +37,7 @@ func TestPureHistory(t *testing.T) {
 	}
 }
 
-// A pure turn: one call, no tools, no system text, the reply streamed and saved as it came.
+// A pure turn: one call, no tools, only a date line before the conversation, the reply streamed and saved as it came.
 func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	pureChat = true
 	t.Cleanup(func() { pureChat = false })
@@ -62,10 +65,74 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	if n != 1 || tp.has("done") == "" || tp.has("error") != "" {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
-	if len(gotTools) != 0 || len(gotMsgs) != 1 || gotMsgs[0].Role != "user" {
+	// 0.29.1: the one thing added is a system line with the date and time.
+	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, "Current date and time: ") || gotMsgs[1].Role != "user" {
 		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
 		t.Fatalf("saved %+v", last)
+	}
+}
+
+func TestRunawayTail(t *testing.T) {
+	prose := ""
+	for i := 0; i < 200; i++ {
+		prose += fmt.Sprintf("Line %d says something different. ", i)
+	}
+	if n := runawayTail(prose); n != 0 {
+		t.Fatalf("prose flagged as a loop (%d)", n)
+	}
+	head := "| Step | Example (`s = \"A man  \t  a plan"
+	loop := head + strings.Repeat("\n   \t  ", 400)
+	n := runawayTail(loop)
+	if n == 0 {
+		t.Fatal("whitespace loop not caught")
+	}
+	if kept := loop[:len(loop)-n]; !strings.HasPrefix(kept, head) || len(kept) > len(head)+20 {
+		t.Fatalf("kept %q", kept)
+	}
+	if runawayTail(strings.Repeat("ab", 100)) != 0 {
+		t.Fatal("short run flagged")
+	}
+}
+
+func TestWithDate(t *testing.T) {
+	loc := time.FixedZone("CAT", 2*3600)
+	m := withDate([]llm.Message{{Role: "user", Content: "hi"}}, time.Date(2026, 12, 2, 2, 3, 0, 0, loc))
+	if len(m) != 2 || m[0].Role != "system" || m[0].Content != "Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)." || m[1].Content != "hi" {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// 0.29.1: a reply stuck in a loop is cut: the call stops, the repeats leave the screen, the words before them stay.
+func TestRunPureStopsARunawayReply(t *testing.T) {
+	pureChat = true
+	t.Cleanup(func() { pureChat = false })
+	a := testApp(t)
+	oldC, oldT := completeTurn, eventTap
+	tp := &tap{}
+	stopped := false
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		o.OnText("Here it is:\n| a | b |")
+		for i := 0; i < 5000; i++ {
+			if ctx.Err() != nil {
+				stopped = true
+				return nil, ctx.Err()
+			}
+			o.OnText("\n   \t   ")
+		}
+		return &llm.Result{Text: "never"}, nil
+	}
+	eventTap = tp.on
+	t.Cleanup(func() { completeTurn, eventTap = oldC, oldT })
+	s := a.screen()
+	s.id = privatePrefix + "loop"
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "palindrome please"})
+	a.run(context.Background(), s)
+	if !stopped || tp.has("retract") == "" || tp.has("done") == "" || tp.has("error") != "" {
+		t.Fatalf("stopped %v evs %v", stopped, tp.evs)
+	}
+	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "Here it is:\n| a | b |" {
+		t.Fatalf("saved %q", last.Content)
 	}
 }

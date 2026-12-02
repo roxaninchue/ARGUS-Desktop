@@ -395,6 +395,11 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	}
 	turn := TurnFrom(ctx)
 	turn.Apply(req.Header) // v0.19.1: X-Blaze-Turn / X-Blaze-Prefer
+	if v.t != nil {
+		if p := headerSafe(turn.Pin()); p != "" {
+			req.Header.Set("X-Argus-Model", p) // 0.29.1: the Direct lane serves the pinned model when its ticket lists it
+		}
+	}
 	if mp.Prefer != "" && req.Header.Get(PreferHeader) == "" {
 		if safe := headerSafe(mp.Prefer); safe != "" {
 			req.Header.Set(PreferHeader, safe)
@@ -533,6 +538,10 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	}
 	if prov != "" && model != "" {
 		turn.Served(prov + "/" + model)
+	} else if rt := servedToken(resp.Header); rt != "" {
+		// 0.29.1: gateways since 0.8.45 name the model only by its route token (X-Blaze-Route, or X-Argus-Model on
+		// the Direct lane). Without this the turn never learned its route, so X-Blaze-Prefer was never sent.
+		turn.Served(rt)
 	}
 	// Argus Cloud is one product, like on Argus Mobile: the person never sees which provider
 	// or model answered (v0.19.1). The served route stays in the turn log (turn.Served) and in
@@ -597,4 +606,14 @@ func (g *Gateway) Check(ctx context.Context) Status {
 		return Status{Ready: true}
 	}
 	return Status{Line: Friendly(resp.StatusCode, gatewayErr(raw)), Code: resp.StatusCode}
+}
+
+// servedToken is the opaque route token of the model that answered, from either lane ("" when none).
+func servedToken(h http.Header) string {
+	for _, k := range []string{RouteRespHeader, "X-Argus-Model"} {
+		if v := strings.TrimSpace(h.Get(k)); strings.HasPrefix(v, "r_") {
+			return v
+		}
+	}
+	return ""
 }

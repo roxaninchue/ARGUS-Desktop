@@ -39,6 +39,10 @@ them, then one at a time.
   `runs.ts`/`loop.ts`), Design studio. They still use the old loop; Phase 1 decides each.
 - Rollback: set `pureChat = false` in pure.go.
 
+## Shipped in 0.29.1 (from the first live test)
+- Date line (a fact), runaway-loop stop (a guard), one model per chat (routing). Nothing that tells the model how to answer.
+- Live result: the date is known and no chat switched models; wrong facts and weak reasoning remain the models' own.
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.

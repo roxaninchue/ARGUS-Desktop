@@ -74,8 +74,9 @@ type ticket struct {
 	exp     time.Time
 	task    string
 	allowed map[string]bool
-	tools   bool          // asked with tools: true (its models were picked to take tools)
-	p95     time.Duration // the ticket model's measured p95 first byte (0 = not measured)
+	tools   bool            // asked with tools: true (its models were picked to take tools)
+	p95     time.Duration   // the ticket model's measured p95 first byte (0 = not measured)
+	routes  map[string]bool // 0.29.1: the route tokens the ticket may serve
 }
 
 // covers: the ticket lets every one of names through.
@@ -172,6 +173,9 @@ func (g *Gateway) direct(ctx context.Context, token string, msgs []llm.Message, 
 	t := g.ticketFor(ctx, token, task, inTokens, names)
 	if t == nil {
 		return nil, nil, true
+	}
+	if pin := TurnFrom(ctx).Seeded(); pin != "" && !t.routes[pin] {
+		return nil, nil, true // 0.29.1: the chat's model isn't on this ticket: the normal route serves it (X-Blaze-Prefer)
 	}
 	started := false
 	var shown strings.Builder
@@ -291,7 +295,12 @@ func parseTicket(raw []byte, withTools bool) *ticket {
 	if err != nil || json.Unmarshal(pb, &p) != nil {
 		return nil
 	}
-	t := &ticket{token: a.Ticket, exp: time.UnixMilli(a.Exp), task: a.Task, allowed: map[string]bool{}, tools: withTools}
+	t := &ticket{token: a.Ticket, exp: time.UnixMilli(a.Exp), task: a.Task, allowed: map[string]bool{}, tools: withTools, routes: map[string]bool{}}
+	for _, m := range a.Models {
+		if m.Route != "" {
+			t.routes[m.Route] = true
+		}
+	}
 	for _, n := range append(p.Tools, p.Dtools...) {
 		t.allowed[n] = true
 	}
