@@ -422,6 +422,9 @@ func (a *App) allConvs() []Conv {
 	ents, _ := os.ReadDir(convDir())
 	var convs []Conv
 	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".") || e.IsDir() { // 0.28.0: .main_chats and temp files aren't chats
+			continue
+		}
 		b, err := os.ReadFile(filepath.Join(convDir(), e.Name()))
 		if err != nil {
 			continue
@@ -660,6 +663,9 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		a.mu.Unlock()
 		a.Stop()
 	}
+	if s.id == mainConv && a.mcBeforeSend() { // 0.28.0: an older chat is read-only; this goes to the newest
+		a.mcChanged()
+	}
 	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
 	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
 		return "queued"
@@ -792,11 +798,20 @@ func (a *App) run(ctx context.Context, s *session) {
 			a.afterTurn(s, started) // no title, learning or journal for a private chat
 			return
 		}
-		a.maybeRetitle(id, hist)  // background, never blocks the turn
-		a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
-		a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		a.maybeRetitle(id, hist) // background, never blocks the turn
+		if id == mainConv {
+			a.mcAfterTurn(hist) // 0.28.0: the chat's dot, time and title (mainchats.go)
+		}
+		if !pureChat { // 0.29.0: no memory or skill passes (extra model calls) in pure mode (pure.go)
+			a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
+			a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		}
 		a.afterTurn(s, started)
 	}()
+	if pureChat {
+		a.runPure(ctx, s, tr) // 0.29.0: plain model replies, no tools (pure.go, docs/PURE-MODELS.md)
+		return
+	}
 	steps := a.cfg.MaxSteps
 	if steps <= 0 {
 		steps = 40

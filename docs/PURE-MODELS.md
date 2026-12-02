@@ -1,0 +1,77 @@
+# Pure models: strip Argus back to the model, then add back only what earns its place
+
+**Owner decision (Finn, 2 Dec 2026):** "The app is genuinely impressive, our models are bad, we've messed up somewhere
+and we keep stacking errors. Strip everything Argus in gateway and in app … Start now by removing all tools and
+leaving only the model replies, this includes whatever our gateway sends it. Gateway now only acts as what serves the
+models, no interference."
+
+This is the follow-through on docs/MODEL-FIRST.md. Model-first trimmed the wrapper; this removes it, measures the
+bare models, and rebuilds one layer at a time with a test that shows each layer helps.
+
+## Why
+Every bug since 0.19 got a fix in the layer nearest to it: a prompt line, a regex, a retry with an order, a guard on
+the reply. Two layers did this independently (the app and the gateway), each without seeing the other's text, so one
+turn could carry: Argus's persona, the lean core, agent lines, topic notes, carried-over lines, memory lines, a focus
+note, the gateway's assistant rules, an identity rule, a calendar hint, a YouTube note, a pruned history, trimmed
+tools, a default temperature, then a normalizer that re-asked the model with `tool_choice: required`, a markup guard
+and a model-name scrub on the way back. When a reply was bad nobody could say which layer made it bad. So: none of
+them, then one at a time.
+
+## Phase 0 (shipped: app 0.29.0, gateway 0.10.0, deployed 2 Dec 2026)
+**Gateway 0.10.0** (`src/pure.ts`, `PURE = true`; patch in docs/gateway/gateway-0.10.0.patch):
+- Off: `insertSystem` (every server system line), `ensureAssistantRules`, `guardIdentity`, `selfMessage`,
+  `addDateHint`, YouTube notes, `pruneContext`, `trimTools`, catalog tool drop, Design re-tasking, language re-route,
+  `defaultTemperature`, DeepSeek thinking off, gpt-oss low effort, the tool and plain normalizers (and their forced
+  retries), `markupGuard`, `scrubModel`.
+- On (serving): auth, plans, quotas, model routing and failover, key rotation, `max_tokens` fitted to the model,
+  usage counting, the clean SSE error frame on a broken stream.
+- Rollback: Cloudflare version `4e98ef89-9d44-4f82-976e-9a5e116d0da9` is 0.9.70; or set `PURE = false` and deploy.
+
+**App 0.29.0** (`pure.go`, `pureChat = true`):
+- A chat turn sends the conversation only: the user's messages (with attached files) and the model's earlier
+  replies. No system message, no persona, no tools, no topic or memory context, no notes.
+- One call per turn. The reply streams as the model writes it and is saved as it came. No text guard, no
+  continue/proof/verify/untested retries, no owner-name rewrite.
+- No after-turn memory or skill passes (`mindAfterTurn`, `maybeReflect`). Titles still run.
+- Kept: Stop, Retry, Continue on a cut reply, shrinking older turns when a chat outgrows a model's context, the model
+  picker, the Direct lane and the gateway's own failover.
+- Not touched yet: bot teams (`bots_run.go`), background agents and Cloud runs (server-side tools in the gateway's
+  `runs.ts`/`loop.ts`), Design studio. They still use the old loop; Phase 1 decides each.
+- Rollback: set `pureChat = false` in pure.go.
+
+## Shipped in 0.29.1 (from the first live test)
+- Date line (a fact), runaway-loop stop (a guard), one model per chat (routing). Nothing that tells the model how to answer.
+- Live result: the date is known and no chat switched models; wrong facts and weak reasoning remain the models' own.
+
+## Shipped in 0.29.2 (the name)
+- The system line now opens with one identity sentence, "You are Argus, an AI assistant in the Argus app." (`brand.NAME`),
+  then the date. It is the only system text besides the date, and it stays one message (`pureSystem` in pure.go).
+- Why: with no system text a new chat asked "what's your name" answered with the provider's identity ("I'm GLM,
+  trained by Z.ai"); older chats said Argus only because earlier replies in their history did. The name is a fact the
+  model can't know and the user sees on every screen, so it is critical in the same way the date is.
+- It names no person, owner, developer, provider or model, and gives no instruction on tone, tools, length or
+  refusals; `TestPureSystemNamesNoOneElse` keeps it that way. The gateway still adds nothing.
+
+## Phase 1: measure the bare models (next)
+1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
+   with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.
+2. Record per model: answer quality (graded against a reference), first-token time, failures. Drop the models that
+   are bad with nothing in the way. Keep the result in docs/testing/pure-baseline.md.
+3. Decide per surface (bots, background agents, Cloud runs, Design) whether it goes pure now or waits for Phase 2.
+
+## Phase 2: add back, one layer per release, each with a before/after eval
+Order (smallest and most useful first). A layer ships only when the eval shows it helps and nothing it touches got
+worse; otherwise it stays out.
+1. **Facts, not rules**: one short system message with the date/time and the user's name. No instructions.
+2. **One tool: web_search**, with a plain schema. No prompt text about when to use it.
+3. **Files and shell** (read/write/run) behind the existing approval cards (structure, not prompt).
+4. **Memory** as a tool the model calls (recall/remember), not lines injected every turn.
+5. **Topic context**: only if long chats measurably fail without it.
+6. **Background agents, bots, Design**: each on the same loop, its own tools only.
+Never re-added without new evidence: persona/voice blocks, rules in capitals, keyword routing, forced `tool_choice`,
+reply-rewriting regexes, gateway-side system text, gateway-side normalizers.
+
+## Rules while this runs
+- The gateway serves models; it never writes to a request or a reply. A client that wants something says so itself.
+- One place per behaviour: if the app does it, the gateway does not, and the reverse.
+- Every add-back names the failure it fixes and the eval line that proves it.

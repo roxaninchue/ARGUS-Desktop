@@ -464,4 +464,46 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     { role: "tool", tool_call_id: "a1", content: "ARGUS LINK (PHONE ↔ PC)\n- Status in this build: the PC side is NOT in this Argus Desktop build…\n- Paired phones: none." },
     { role: "assistant", content: "Argus on your phone links to Argus Desktop in two ways. Your account works today; direct pairing (Argus Link) needs the PC side, which isn't in this build yet.\n\n**Works now**\n1. Open **/account** here and sign in, then sign in to the same Argus account in Argus on your phone. Your model keys follow you, encrypted.\n2. To see a design on the phone: **Design › Phone** shows a QR code. Scan it with the phone's camera on the same Wi-Fi.\n\n**Argus Link pairing** (once the PC side ships)\n1. Argus Desktop › **Phone** › *Show pairing QR code*.\n2. On the phone: Argus › **Settings › Argus Desktop**, then scan it.\n3. Keep both on the same Wi-Fi, or both on Tailscale. The link is direct HTTPS on port 7377, pinned to this PC.\n\nNo phone is paired with this PC right now." },
   ] };
+
+  // 0.28.0 multiple chats (mainchats.go / chats.js): chats are windows of the one conversation. The mock's
+  // main conversation (mainMsgs) is the newest chat; three earlier chats keep their own messages.
+  {
+    const A2 = window.go.main.App, day = 864e5, t0 = Date.now();
+    const MC = window.__mc = { cur: 3, deleted: -1, chats: [
+      { g: 0, title: "", msgs: [{ role: "user", content: "Draft a launch email for HomeGlow's winter lamps" }, { role: "assistant", content: "Here's a draft with a warm subject line." }], at: t0 - 12 * day },
+      { g: 1, title: "", auto: "Kitchen Renovation Budget", msgs: [{ role: "user", content: "How much should a small kitchen redo cost in Lusaka?" }, { role: "assistant", content: "Roughly K40,000 to K90,000 for cabinets, tops and fitting." }], at: t0 - 4 * day },
+      { g: 2, title: "", auto: "Postgres Backup Plan", unseen: true, msgs: [{ role: "user", content: "Set up nightly backups for the Postgres container" }, { role: "assistant", content: "Done: pg_dump at 02:00 into ~/backups, kept 14 days." }], at: t0 - 1 * day },
+      { g: 3, title: "", auto: "HomeGlow Tests and Fixes", msgs: null, at: t0 - 20 * 60e3 },
+    ] };
+    const msgsOf = c => c.msgs || mainMsgs;
+    const clean = t => String(t || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const titleOf = c => c.named ? c.title : c.auto || clean((msgsOf(c).find(m => m.role === "user") || {}).content) || "New chat";
+    const live = () => MC.chats.filter(c => !c.gone).slice(-1)[0].g;
+    const group = at => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t = +d0; return at >= t ? "Today" : at >= t - day ? "Yesterday" : at >= t - 7 * day ? "Previous 7 days" : "Older"; };
+    const view = q => {
+      q = (q || "").trim().toLowerCase();
+      let rows = MC.chats.filter(c => !c.gone && msgsOf(c).some(m => (m.role === "user" || m.role === "assistant") && (m.content || "").trim()))
+        .map(c => ({ kind: "main", g: c.g, title: titleOf(c), at: c.at, current: c.g === MC.cur && !state.project, unseen: !!c.unseen && c.g !== MC.cur, _hay: msgsOf(c).map(m => m.content || "") }));
+      rows.push({ kind: "project", g: -1, conv: "c1", title: "Fix the checkout bug", at: t0 - 2 * day, project: "HomeGlow", project_id: "p1", _hay: ["checkout"] });
+      rows.push({ kind: "archived", g: -1, conv: "c2", title: "Set up a Postgres container", at: t0 - 40 * day, _hay: ["Postgres 16 container"] });
+      if (q) rows = rows.filter(r => { if (r.title.toLowerCase().includes(q)) return true; const t = r._hay.find(x => x.toLowerCase().includes(q)); if (!t) return false; const i = t.toLowerCase().indexOf(q); r.snippet = (i > 24 ? "…" : "") + t.slice(Math.max(0, i - 24), i + q.length + 48); return true; });
+      rows.sort((a, b) => b.at - a.at);
+      const sections = []; rows.forEach(r => { delete r._hay; const n = group(r.at); let s = sections.find(x => x.name === n); if (!s) sections.push(s = { name: n, entries: [] }); s.entries.push(r); });
+      const order = ["Today", "Yesterday", "Previous 7 days", "Older"]; sections.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+      return { sections, empty: rows.length ? "" : q ? "No chats match." : "No chats yet. Say something to start one.", cur: MC.cur, live: live(), read_only: MC.cur !== live(), unseen: MC.chats.some(c => c.unseen && !c.gone && c.g !== MC.cur), deleted: MC.deleted };
+    };
+    const page = () => { const c = MC.chats.find(x => x.g === MC.cur); const m = msgsOf(c); const start = c.msgs ? 0 : win(m, m.length, 12);
+      return { id: "main", title: "Argus", messages: m.slice(start), start, total: m.length, agents: [], chat: c.g, chat_from: 0, read_only: MC.cur !== live() }; };
+    Object.assign(A2, {
+      MainChats: async q => view(q),
+      OpenMainPage: async () => { state.project = null; state.prefs.project = ""; return page(); },
+      OpenMainChat: async g => { const c = MC.chats.find(x => x.g === g); if (c && !c.gone) { MC.cur = g; c.unseen = false; } state.project = null; return page(); },
+      MainHistory: async (before, turns) => { const c = MC.chats.find(x => x.g === MC.cur); if (c.msgs) return { id: "main", messages: [], start: 0, total: 0 }; const start = win(mainMsgs, before, turns); return { id: "main", messages: mainMsgs.slice(start, before), start, total: mainMsgs.length }; },
+      NewMainChat: async () => { const c = MC.chats.find(x => x.g === live()); if (msgsOf(c).length) { MC.chats.push({ g: MC.chats.length, msgs: [], at: Date.now() }); } MC.cur = live(); return view(""); },
+      RenameMainChat: async (g, t) => { const c = MC.chats.find(x => x.g === g); t = String(t || "").replace(/\s+/g, " ").trim().slice(0, 80); c.named = !!t; c.title = t; return view(""); },
+      DeleteMainChat: async g => { const c = MC.chats.find(x => x.g === g); c.gone = true; MC.deleted = g; if (g === MC.cur || !MC.chats.some(x => !x.gone)) { if (!MC.chats.some(x => !x.gone)) MC.chats.push({ g: MC.chats.length, msgs: [], at: Date.now() }); MC.cur = live(); } return view(""); },
+      RestoreMainChat: async () => { const c = MC.chats.find(x => x.g === MC.deleted); if (c) c.gone = false; MC.deleted = -1; return { ...view(""), note: "Chat restored" }; },
+      CopyMainChat: async g => msgsOf(MC.chats.find(x => x.g === g)).filter(m => m.content).map(m => (m.role === "user" ? "You" : "Argus") + ": " + m.content).join("\n\n"),
+    });
+  }
 })();

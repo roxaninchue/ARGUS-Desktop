@@ -47,6 +47,7 @@ func TestBrowserBridge(t *testing.T) {
 		w.Header().Set("Access-Control-Allow-Headers", "*")
 	}
 	mux := http.NewServeMux()
+	mux.Handle(browserFrameRoute, browserFrameHandler(http.NotFoundHandler()))
 	mux.HandleFunc("/call/", func(w http.ResponseWriter, r *http.Request) {
 		cors(w)
 		if r.Method == http.MethodOptions {

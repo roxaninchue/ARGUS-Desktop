@@ -669,6 +669,9 @@ func (a *App) finishTurn(s *session) {
 	if a.ctx != nil && !isPrivate(id) {
 		a.maybeRetitle(id, hist)
 	}
+	if id == mainConv {
+		a.mcAfterTurn(hist) // 0.28.0 (mainchats.go)
+	}
 }
 
 // deliverFinal puts a background final in its chat: the open session (on screen or working) or

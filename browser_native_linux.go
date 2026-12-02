@@ -1,0 +1,663 @@
+//go:build linux && webkit2_41
+
+package main
+
+// Native Linux built-in browser powered by WebKitGTK 4.1 (libwebkit2gtk-4.1), which Argus Desktop
+// already links for its Wails UI. Embeds real native WebKitWebView tabs inside a GtkOverlay over
+// the .ab-stage viewport — zero Chrome process, zero screencast compression, native 60fps HiDPI.
+
+/*
+#cgo pkg-config: gtk+-3.0 webkit2gtk-4.1
+#include <stdlib.h>
+#include "browser_native_linux.h"
+*/
+import "C"
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+)
+
+type wkTab struct {
+	id      int
+	idStr   string
+	wv      unsafe.Pointer
+	url     string
+	title   string
+	favicon string
+	loading bool
+}
+
+type wkEvalRes struct {
+	raw string
+	err error
+}
+
+type wkSnapRes struct {
+	png []byte
+	err error
+}
+
+type linuxWebKitBrowser struct {
+	mu       sync.Mutex
+	vw, vh   int // the app page's CSS viewport (SetViewport)
+	inited   bool
+	tabs     []*wkTab
+	current  int
+	nextTab  int
+	onChange func()
+
+	taskMu   sync.Mutex
+	nextTask uintptr
+	tasks    map[uintptr]func()
+
+	reqMu   sync.Mutex
+	nextReq uintptr
+	evalCh  map[uintptr]chan wkEvalRes
+	snapCh  map[uintptr]chan wkSnapRes
+}
+
+var linuxWK = &linuxWebKitBrowser{
+	tasks:  map[uintptr]func(){},
+	evalCh: map[uintptr]chan wkEvalRes{},
+	snapCh: map[uintptr]chan wkSnapRes{},
+}
+
+func init() {
+	platformNativeBrowser = linuxWK
+}
+
+func (b *linuxWebKitBrowser) Name() string { return "WebKit" }
+
+func (b *linuxWebKitBrowser) Available() bool {
+	return C.argus_wk_gtk_running() != 0
+}
+
+func (b *linuxWebKitBrowser) onMain(ctx context.Context, fn func()) error {
+	if C.argus_wk_gtk_running() == 0 {
+		return errors.New("GTK main loop not running")
+	}
+	done := make(chan struct{})
+	b.taskMu.Lock()
+	b.nextTask++
+	id := b.nextTask
+	b.tasks[id] = func() {
+		defer close(done)
+		fn()
+	}
+	b.taskMu.Unlock()
+
+	C.argus_wk_post(C.uintptr_t(id))
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+//export argusWKRunTask
+func argusWKRunTask(id C.uintptr_t) {
+	linuxWK.taskMu.Lock()
+	fn := linuxWK.tasks[uintptr(id)]
+	delete(linuxWK.tasks, uintptr(id))
+	linuxWK.taskMu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+//export argusWKRegisterPopupTab
+func argusWKRegisterPopupTab(wv unsafe.Pointer) C.int {
+	b := linuxWK
+	b.mu.Lock()
+	b.nextTab++
+	id := b.nextTab
+	t := &wkTab{id: id, idStr: strconv.Itoa(id), wv: wv, url: "about:blank"}
+	b.tabs = append(b.tabs, t)
+	b.current = id
+	cb := b.onChange
+	b.mu.Unlock()
+	if cb != nil {
+		go cb()
+	}
+	return C.int(id)
+}
+
+//export argusWKTabChanged
+func argusWKTabChanged(tabID C.int, uri, title *C.char, loading, finished C.int) {
+	b := linuxWK
+	u := C.GoString(uri)
+	tl := C.GoString(title)
+	ld := loading != 0
+	b.mu.Lock()
+	var target *wkTab
+	for _, t := range b.tabs {
+		if t.id == int(tabID) {
+			t.url, t.title, t.loading = u, tl, ld
+			if u == "" || u == "about:blank" {
+				t.favicon = ""
+			}
+			target = t
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if finished != 0 && target != nil && strings.HasPrefix(u, "http") {
+		go b.fetchFavicon(int(tabID))
+	}
+	if cb != nil {
+		go cb()
+	}
+}
+
+//export argusWKEvalDone
+func argusWKEvalDone(reqID C.uintptr_t, result, errMsg *C.char) {
+	linuxWK.reqMu.Lock()
+	ch := linuxWK.evalCh[uintptr(reqID)]
+	delete(linuxWK.evalCh, uintptr(reqID))
+	linuxWK.reqMu.Unlock()
+	if ch == nil {
+		return
+	}
+	if errMsg != nil {
+		ch <- wkEvalRes{err: errors.New(C.GoString(errMsg))}
+		return
+	}
+	ch <- wkEvalRes{raw: C.GoString(result)}
+}
+
+//export argusWKSnapDone
+func argusWKSnapDone(reqID C.uintptr_t, data *C.uchar, length C.int, errMsg *C.char) {
+	linuxWK.reqMu.Lock()
+	ch := linuxWK.snapCh[uintptr(reqID)]
+	delete(linuxWK.snapCh, uintptr(reqID))
+	linuxWK.reqMu.Unlock()
+	if ch == nil {
+		return
+	}
+	if errMsg != nil {
+		ch <- wkSnapRes{err: errors.New(C.GoString(errMsg))}
+		return
+	}
+	if data == nil || length <= 0 {
+		ch <- wkSnapRes{err: errors.New("empty snapshot")}
+		return
+	}
+	cp := C.GoBytes(unsafe.Pointer(data), length)
+	ch <- wkSnapRes{png: cp}
+}
+
+func (b *linuxWebKitBrowser) fetchFavicon(tabID int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	raw, err := b.evalOnTab(ctx, tabID, `(() => { const l = document.querySelector('link[rel*="icon"]'); return (l && l.href) || (location.protocol.startsWith('http') ? location.origin + '/favicon.ico' : ''); })()`)
+	if err != nil {
+		return
+	}
+	var icon string
+	if json.Unmarshal([]byte(raw), &icon) != nil {
+		return
+	}
+	icon = tabFavicon(icon)
+	b.mu.Lock()
+	changed := false
+	for _, t := range b.tabs {
+		if t.id == tabID && t.favicon != icon {
+			t.favicon = icon
+			changed = true
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if changed && cb != nil {
+		cb()
+	}
+}
+
+func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
+	b.mu.Lock()
+	if onChange != nil {
+		b.onChange = onChange
+	}
+	already := b.inited && len(b.tabs) > 0
+	b.mu.Unlock()
+	if already {
+		return nil
+	}
+
+	root := filepath.Join(config.Dir(), "browser-webkit")
+	dataDir := filepath.Join(root, "data")
+	cacheDir := filepath.Join(root, "cache")
+	cookiesPath := filepath.Join(root, "cookies.sqlite")
+	_ = os.MkdirAll(dataDir, 0o700)
+	_ = os.MkdirAll(cacheDir, 0o700)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var initErr error
+	err := b.onMain(ctx, func() {
+		cData := C.CString(dataDir)
+		cCache := C.CString(cacheDir)
+		cCookies := C.CString(cookiesPath)
+		defer C.free(unsafe.Pointer(cData))
+		defer C.free(unsafe.Pointer(cCache))
+		defer C.free(unsafe.Pointer(cCookies))
+
+		if C.argus_wk_init_host(cData, cCache, cCookies) == 0 {
+			initErr = errors.New("could not attach native WebKit view to window")
+			return
+		}
+		b.mu.Lock()
+		b.inited = true
+		needTab := len(b.tabs) == 0
+		var tabID int
+		if needTab {
+			b.nextTab++
+			tabID = b.nextTab
+		}
+		b.mu.Unlock()
+
+		if needTab {
+			cBlank := C.CString("about:blank")
+			wv := C.argus_wk_new_tab(C.int(tabID), cBlank)
+			C.free(unsafe.Pointer(cBlank))
+			if wv == nil {
+				initErr = errors.New("could not create native WebKit tab")
+				return
+			}
+			b.mu.Lock()
+			b.tabs = append(b.tabs, &wkTab{id: tabID, idStr: strconv.Itoa(tabID), wv: wv, url: "about:blank"})
+			b.current = tabID
+			b.mu.Unlock()
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return initErr
+}
+
+// SetViewport records the app page's CSS size, which SetBounds uses to map CSS pixels to GTK pixels.
+func (b *linuxWebKitBrowser) SetViewport(vw, vh int) {
+	b.mu.Lock()
+	b.vw, b.vh = vw, vh
+	b.mu.Unlock()
+}
+
+func (b *linuxWebKitBrowser) SetBounds(x, y, w, h int, visible bool) error {
+	b.mu.Lock()
+	vw, vh := b.vw, b.vh
+	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	vis := C.int(0)
+	if visible {
+		vis = 1
+	}
+	return b.onMain(ctx, func() {
+		C.argus_wk_set_bounds(C.int(x), C.int(y), C.int(w), C.int(h), C.int(vw), C.int(vh), vis)
+	})
+}
+
+func (b *linuxWebKitBrowser) SetInteractive(on bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	v := C.int(0)
+	if on {
+		v = 1
+	}
+	_ = b.onMain(ctx, func() {
+		C.argus_wk_set_sensitive(v)
+	})
+}
+
+func (b *linuxWebKitBrowser) Tabs() ([]BrowserTab, string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]BrowserTab, 0, len(b.tabs))
+	curStr := ""
+	loading := false
+	for _, t := range b.tabs {
+		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon})
+		if t.id == b.current {
+			curStr = t.idStr
+			loading = t.loading
+		}
+	}
+	return out, curStr, loading
+}
+
+func (b *linuxWebKitBrowser) activeTabLocked() *wkTab {
+	for _, t := range b.tabs {
+		if t.id == b.current {
+			return t
+		}
+	}
+	if len(b.tabs) > 0 {
+		b.current = b.tabs[0].id
+		return b.tabs[0]
+	}
+	return nil
+}
+
+func (b *linuxWebKitBrowser) NewTab(rawURL string) (string, error) {
+	if err := b.Ensure(nil); err != nil {
+		return "", err
+	}
+	u := strings.TrimSpace(rawURL)
+	if u == "" {
+		u = "about:blank"
+	}
+	b.mu.Lock()
+	b.nextTab++
+	id := b.nextTab
+	b.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var wv unsafe.Pointer
+	if err := b.onMain(ctx, func() {
+		cu := C.CString(u)
+		defer C.free(unsafe.Pointer(cu))
+		wv = C.argus_wk_new_tab(C.int(id), cu)
+	}); err != nil {
+		return "", err
+	}
+	if wv == nil {
+		return "", errors.New("could not open new tab")
+	}
+	idStr := strconv.Itoa(id)
+	b.mu.Lock()
+	b.tabs = append(b.tabs, &wkTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank"})
+	b.current = id
+	cb := b.onChange
+	b.mu.Unlock()
+	if cb != nil {
+		go cb()
+	}
+	return idStr, nil
+}
+
+func (b *linuxWebKitBrowser) SwitchTab(idStr string) error {
+	b.mu.Lock()
+	var target *wkTab
+	for _, t := range b.tabs {
+		if t.idStr == idStr {
+			target = t
+			b.current = t.id
+			break
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if target == nil {
+		return errors.New("tab not found")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := b.onMain(ctx, func() {
+		C.argus_wk_switch_tab(target.wv)
+	})
+	if cb != nil {
+		go cb()
+	}
+	return err
+}
+
+func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
+	b.mu.Lock()
+	idx := -1
+	for i, t := range b.tabs {
+		if t.idStr == idStr {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		b.mu.Unlock()
+		return nil
+	}
+	victim := b.tabs[idx]
+	b.tabs = append(b.tabs[:idx], b.tabs[idx+1:]...)
+	var next *wkTab
+	if len(b.tabs) > 0 {
+		if b.current == victim.id {
+			pick := idx
+			if pick >= len(b.tabs) {
+				pick = len(b.tabs) - 1
+			}
+			next = b.tabs[pick]
+			b.current = next.id
+		} else {
+			next = b.activeTabLocked()
+		}
+	}
+	b.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = b.onMain(ctx, func() {
+		C.argus_wk_destroy_tab(victim.wv)
+		if next != nil {
+			C.argus_wk_switch_tab(next.wv)
+		}
+	})
+	if next == nil {
+		_, _ = b.NewTab("about:blank")
+	} else {
+		b.mu.Lock()
+		cb := b.onChange
+		b.mu.Unlock()
+		if cb != nil {
+			go cb()
+		}
+	}
+	return nil
+}
+
+func (b *linuxWebKitBrowser) Navigate(rawURL string) error {
+	if err := b.Ensure(nil); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	if t != nil {
+		t.url = rawURL
+		t.loading = rawURL != "about:blank"
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if t == nil {
+		return errors.New("no active tab")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := b.onMain(ctx, func() {
+		cu := C.CString(rawURL)
+		defer C.free(unsafe.Pointer(cu))
+		C.argus_wk_navigate(t.wv, cu)
+	})
+	if cb != nil {
+		go cb()
+	}
+	return err
+}
+
+func (b *linuxWebKitBrowser) Nav(action string) error {
+	op := 0
+	switch action {
+	case "back":
+		op = 1
+	case "forward":
+		op = 2
+	case "reload":
+		op = 3
+	case "stop":
+		op = 4
+	default:
+		return fmt.Errorf("unknown nav action %q", action)
+	}
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	b.mu.Unlock()
+	if t == nil {
+		return errors.New("no active tab")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return b.onMain(ctx, func() {
+		C.argus_wk_nav(t.wv, C.int(op))
+	})
+}
+
+func (b *linuxWebKitBrowser) evalOnTab(ctx context.Context, tabID int, expr string) (string, error) {
+	b.mu.Lock()
+	var wv unsafe.Pointer
+	if tabID == 0 {
+		if t := b.activeTabLocked(); t != nil {
+			wv = t.wv
+		}
+	} else {
+		for _, t := range b.tabs {
+			if t.id == tabID {
+				wv = t.wv
+				break
+			}
+		}
+	}
+	b.mu.Unlock()
+	if wv == nil {
+		return "", errors.New("no active tab")
+	}
+	wrapped := `(() => { try { const __v = (` + expr + `); return JSON.stringify({ok:true, v: __v === undefined ? null : __v}); } catch (e) { return JSON.stringify({ok:false, e: String(e && e.message || e)}); } })()`
+
+	ch := make(chan wkEvalRes, 1)
+	b.reqMu.Lock()
+	b.nextReq++
+	reqID := b.nextReq
+	b.evalCh[reqID] = ch
+	b.reqMu.Unlock()
+
+	if err := b.onMain(ctx, func() {
+		cs := C.CString(wrapped)
+		defer C.free(unsafe.Pointer(cs))
+		C.argus_wk_eval(wv, cs, C.uintptr_t(reqID))
+	}); err != nil {
+		b.reqMu.Lock()
+		delete(b.evalCh, reqID)
+		b.reqMu.Unlock()
+		return "", err
+	}
+
+	select {
+	case res := <-ch:
+		if res.err != nil {
+			return "", res.err
+		}
+		var env struct {
+			OK bool            `json:"ok"`
+			V  json.RawMessage `json:"v"`
+			E  string          `json:"e"`
+		}
+		if err := json.Unmarshal([]byte(res.raw), &env); err != nil {
+			return res.raw, nil
+		}
+		if !env.OK {
+			return "", errors.New(firstNonEmpty(env.E, "script error"))
+		}
+		return string(env.V), nil
+	case <-ctx.Done():
+		b.reqMu.Lock()
+		delete(b.evalCh, reqID)
+		b.reqMu.Unlock()
+		return "", ctx.Err()
+	}
+}
+
+func (b *linuxWebKitBrowser) EvalJS(ctx context.Context, expr string) (string, error) {
+	return b.evalOnTab(ctx, 0, expr)
+}
+
+func (b *linuxWebKitBrowser) Screenshot(ctx context.Context) ([]byte, error) {
+	b.mu.Lock()
+	t := b.activeTabLocked()
+	b.mu.Unlock()
+	if t == nil {
+		return nil, errors.New("no active tab")
+	}
+	ch := make(chan wkSnapRes, 1)
+	b.reqMu.Lock()
+	b.nextReq++
+	reqID := b.nextReq
+	b.snapCh[reqID] = ch
+	b.reqMu.Unlock()
+
+	if err := b.onMain(ctx, func() {
+		C.argus_wk_snapshot(t.wv, C.uintptr_t(reqID))
+	}); err != nil {
+		b.reqMu.Lock()
+		delete(b.snapCh, reqID)
+		b.reqMu.Unlock()
+		return nil, err
+	}
+
+	select {
+	case res := <-ch:
+		if res.err != nil {
+			return nil, res.err
+		}
+		return res.png, nil
+	case <-ctx.Done():
+		b.reqMu.Lock()
+		delete(b.snapCh, reqID)
+		b.reqMu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+func (b *linuxWebKitBrowser) Stop() {
+	b.mu.Lock()
+	inited := b.inited
+	b.tabs = nil
+	b.current = 0
+	b.inited = false
+	b.mu.Unlock()
+	if !inited || C.argus_wk_gtk_running() == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	_ = b.onMain(ctx, func() {
+		C.argus_wk_stop()
+	})
+}
+
+func linuxWKTestStart() bool { return C.argus_wk_test_gtk_start() != 0 }
+func linuxWKTestMain()       { C.argus_wk_test_gtk_main() }
+func linuxWKTestStop()       { C.argus_wk_test_gtk_stop() }
+
+// linuxWKTestBounds reads where the native view was placed (GTK pixels) and the host page's size, on the GTK thread.
+func linuxWKTestBounds() (x, y, w, h, hw, hh int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = linuxWK.onMain(ctx, func() {
+		var cx, cy, cw, ch, chw, chh C.int
+		C.argus_wk_test_bounds(&cx, &cy, &cw, &ch, &chw, &chh)
+		x, y, w, h, hw, hh = int(cx), int(cy), int(cw), int(ch), int(chw), int(chh)
+	})
+	return
+}
