@@ -130,6 +130,9 @@ function initComposer(p) {
   $("#mic", p).onclick = () => micClick();
   // 0.33.0: the mode chip is always shown and opens a small panel with both switches above it.
   const chip = $("#modeChip", p), mpop = $("#modePop", p);
+  // Looks give the composer box a glass blur and clip it, which traps a fixed panel inside the box (Finn, 2026-12-02:
+  // "hitting the button doesn't open the options"). The panel lives on the chat pane instead, outside the box.
+  p.append(mpop);
   const closeModes = () => { mpop.style.display = "none"; chip.classList.remove("open"); chip.setAttribute("aria-expanded", "false"); };
   chip.onclick = e => {
     e.stopPropagation();
