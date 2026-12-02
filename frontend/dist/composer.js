@@ -35,10 +35,12 @@ function composerLead() {
 }
 function composerTail() {
   return `<span id="recline" class="recline" style="display:none"><span class="rdot"></span><span class="rtime label ink">0:00</span><button class="btn ghost xs rcancel" title="Discard">${icon("x", "i sm")}</button></span>
-    <span id="modeChip" class="modechip label" title="Not the default mode · Ctrl+Tab / Shift+Tab" style="display:none"></span>
-    <div id="modes" class="modes">
-      <div class="mseg" id="mWork" title="Work mode · Ctrl+Tab"><button data-m="plan">Plan</button><button data-m="build">Build</button></div>
-      <div class="mseg" id="mAppr" title="Approval · Shift+Tab"><button data-a="ask" title="Every command asks you first">Ask</button><button data-a="auto" title="Commands that only read run on their own; the rest ask">Auto</button><button data-a="autopilot" title="Every command runs without asking. Disk-wiping commands stay blocked.">Full access</button></div>
+    <button type="button" id="modeChip" class="modechip label" title="Modes · Ctrl+Tab / Shift+Tab" aria-haspopup="true" aria-expanded="false"></button>
+    <div id="modePop" class="modepop" style="display:none">
+      <div id="modes" class="modes">
+        <div class="mdrow"><span class="mlab">Work <span class="kbd">Ctrl Tab</span></span><div class="mseg" id="mWork"><button data-m="plan" title="Reads and plans. Changes nothing.">Plan</button><button data-m="build" title="Can edit files and run commands.">Build</button></div></div>
+        <div class="mdrow"><span class="mlab">Approval <span class="kbd">Shift Tab</span></span><div class="mseg" id="mAppr"><button data-a="ask" title="Asks before every command.">Ask</button><button data-a="auto" title="Read-only commands run. Others ask.">Auto</button><button data-a="autopilot" title="Nothing asks. Dangerous commands stay blocked.">Full access</button></div></div>
+      </div>
     </div>
     <button id="mic" class="plusbtn mic" title="Voice input · Ctrl+Shift+M (local Whisper)" aria-label="Talk">${cmIcon("mic")}</button>`;
 }
@@ -126,6 +128,21 @@ function initComposer(p) {
   $$("#mWork button", p).forEach(b => b.onclick = () => setWorkMode(b.dataset.m));
   $$("#mAppr button", p).forEach(b => b.onclick = () => setApproval(b.dataset.a));
   $("#mic", p).onclick = () => micClick();
+  // 0.33.0: the mode chip is always shown and opens a small panel with both switches above it.
+  const chip = $("#modeChip", p), mpop = $("#modePop", p);
+  const closeModes = () => { mpop.style.display = "none"; chip.classList.remove("open"); chip.setAttribute("aria-expanded", "false"); };
+  chip.onclick = e => {
+    e.stopPropagation();
+    if (mpop.style.display !== "none") { closeModes(); return; }
+    if (typeof menuOpen === "function" && menuOpen()) closeMenu();
+    mpop.style.display = ""; chip.classList.add("open"); chip.setAttribute("aria-expanded", "true");
+    const r = chip.getBoundingClientRect();
+    mpop.style.bottom = (innerHeight - r.top + 8) + "px";
+    mpop.style.right = Math.max(8, innerWidth - r.right) + "px";
+  };
+  mpop.addEventListener("click", e => e.stopPropagation());
+  addEventListener("click", () => { if (mpop.style.display !== "none") closeModes(); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && mpop.style.display !== "none") closeModes(); });
   $(".rcancel", p).onclick = () => stopRec(true);
   const input = $("#input", p);
   input.addEventListener("paste", onPaste);
@@ -174,9 +191,7 @@ function drawModes(p = pane) {
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
   if (chip) {
-    const off = MODES.work_mode !== "build" || MODES.approval !== "ask";
-    chip.style.display = off ? "" : "none";
-    chip.textContent = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}`;
+    chip.innerHTML = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
     chip.classList.toggle("pilot", MODES.approval === "autopilot");
   }
   hintText(p);
@@ -196,7 +211,12 @@ function modeKeys(e) {
   if (e.key !== "Tab" || e.altKey || e.metaKey) return false;
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
-    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest("#composer")) return false;
+    // 0.33.0: Shift+Tab changes Approval wherever focus is in the chat (a button, the + menu, the log). Before, it
+    // only worked with focus in the composer, so after a click it moved focus instead (the + button lit up). It
+    // still moves focus in another text field or a dialog, where typing people expect that.
+    const a = document.activeElement;
+    const typing = a && a !== document.body && !a.closest("#composer") && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (typing || (a && a.closest && a.closest("dialog, .modal, .overlay, .pop"))) return false;
     e.preventDefault(); setApproval(nextAppr(MODES.approval)); return true;
   }
   return false;

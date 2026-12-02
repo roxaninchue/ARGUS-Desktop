@@ -2,6 +2,55 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased (Looks, a lighter Appearance, and approvals that read right)
+On top of 0.33.0. Frontend only: no Go, prompt or tool changes. VERSION stays 0.33.0 (bump on Finn's go).
+
+- **Looks** (`looks.css`, `looks.js`, `looks/`). Five full styles over Classic, picked in Settings › Appearance › Look or from the swatches beside the greeting on the Life tab. Saved in localStorage (`argus.look`). Each keeps the glass panels and an Earth behind them, and each has its own light and dark version that follows the Mode setting and the top-bar toggle:
+  - **Night Lights**: IBM Plex Sans and Plex Mono, Earth at night with amber city lights, 4-8px corners.
+  - **Aurora**: Manrope and Space Grotesk, the pole under an emerald aurora, 10-14px corners.
+  - **Dawn Editorial**: Instrument Serif headlines and DM Sans, sunrise over the Sahara, sharp corners.
+  - **Mission Control**: Space Grotesk and JetBrains Mono, a lime wireframe globe, square corners (1px, so `nosquare` still holds).
+  - **Daylight**: Geist, Earth in daylight under frosted glass.
+  Fonts ship in `looks/fonts` (woff2), Earths in `looks/img` (about 720 KB in total). Classic is unchanged.
+- **Motion for looks.** New messages, pages, panels and Home cards ease in (6-8px, 260-300ms, a short stagger). Cards and suggestions lift 2px on hover, rows nudge 2px, buttons press to 97%, and the Earth fades in on launch. Reduce motion, or the system's reduced-motion setting, turns it all off. Only added nodes animate, so streaming text never replays.
+- **Appearance is shorter.** It now has Look, Mode (System, Light, Dark), Text size and two switches (Compact spacing, Reduce motion), with no descriptions or preview. The size slider and its preview are gone. The size presets and Ctrl − / + / 0 still work.
+- **Nothing hidden in light or dark.** `ci/looks_shots.py` checks every visible piece of text against the pixels behind it for each look in both modes, on Home, Chat and Appearance. Nothing is below 3:1. Classic light's hint grey (`--weak`) went from #A2A2AA to #80808A, because section headers like "Today" and "Older" fell below 3:1.
+- **Approvals read right** (kept from the 0.32.x review, Finn 2026-12-02): a step that didn't run reads "Didn't write hello.txt · Declined" in quiet grey. The step waiting on a card reads "Needs your OK". Copy, Quote and Retry wait until the answer is finished. The status line and the card's words are unchanged.
+- Tests: `ci/looks.test.js` (38 checks), `ci/looks_shots.py` (12 look-and-mode pairs), `ci/approvals.test.js` (12). `nosquare`, `contrast`, `modes`, `native` and `ux_shots.py` pass. The node suite has the same 6 failures as plain 0.33.0 (avatar, design, postkit, reveal, specs, whathappened).
+
+## v0.33.0 ("Always allow" for similar commands)
+One change on top of 0.32.2: a command card can save a rule, so similar commands stop asking, and Settings lists the rules (Finn, 2026-12-02).
+
+- **"Always allow npm test" on the card** (`allowrules.go`, `pureConfirm`). A rule is the program plus its subcommand (`npm test`, `git status`, `go test`), or just the program when there's no subcommand (`ls`). It covers any command that starts with those words, so `npm test` covers `npm test -- --watch`. Choosing it runs the command and saves the rule. The card's folded line reads "Always allowed · npm test".
+- **Rules hold everywhere**, in every chat and every project folder, under Ask and Auto. Full access doesn't ask anyway. Plan mode still runs only commands that read, whatever the rules say. Rules are saved in prefs.json as `allow_cmds`.
+- **Guards, in code**:
+  - A rule never covers a command that chains (`&&` `||` `;` `|`), redirects (`>` `<`), runs a command inside a command (`$(…)`, backticks), spans lines, or is blocked. Those still ask, and their cards offer no "Always allow".
+  - Shells, interpreters, sudo, deleters and network fetchers never get a rule: sh, bash, python, node, sudo, rm, dd, chmod, curl, ssh and the like. "python" or "rm" alone would allow anything.
+  - Words that name a file, a flag or a value are never part of a rule, so `ls -la` gives "ls" and `python3 script.py` gives none.
+  - The same checks run when a command is matched, so a hand-edited prefs.json can't sneak in "rm".
+- **Settings › Behaviour › Always allowed commands**: the list, each rule with Remove, and a box to add one. A rule that can't be saved says why, for example "rm can run or delete anything, so it can't be always allowed."
+- **Shorter Settings text** (Finn: fewer words and examples). Modes: "Asks before every command.", "Read-only commands run. Others ask.", "Nothing asks. Dangerous commands stay blocked.", "Reads and plans. Changes nothing." and "Can edit files and run commands." The Modes subtitle is gone. The rules group is now "Always allowed · These commands run without asking, with any extra arguments." The empty state reads "None yet.", and errors are one short line ("rm can't be always allowed.").
+- **Modes are always one click away** (composer). A chip next to the mic always shows the current modes, for example "Build · Ask". Before, it was hidden in the default mode and couldn't be clicked. Clicking it opens a small panel above it with both switches, Work (Plan / Build, Ctrl Tab) and Approval (Ask / Auto / Full access, Shift Tab). The panel closes on a click outside or Escape and closes the + menu if it was open.
+- **Shift+Tab fix.** Shift+Tab changes Approval wherever focus is in the chat. Before, it only worked with focus in the message box: after clicking a button, the browser moved focus instead and highlighted the + button. It still moves focus as normal in another text field or a dialog.
+- Test: `ci/modes.test.js`, 13 checks. The chip is visible and opens the panel. Plan and Auto clicks switch the modes. A click outside and Escape close the panel. Shift+Tab with focus on +, on nothing, or in the message box changes Approval and doesn't move focus. Shift+Tab in another field moves focus. Ctrl+Tab switches Work. `ci/mock.js` now keeps Ask as Ask (it turned Ask into Auto, a leftover from before 0.31.0).
+- The system line and tool schemas are unchanged. No prompt text was added.
+- VERSION and wails.json go to 0.33.0.
+- Tests: `allowrules_test.go`
+  - `TestCmdRule`: the rule each command offers, or none.
+  - `TestRuleCovers`: what a rule covers and never covers.
+  - `TestNormRule`: Settings input.
+  - `TestAlwaysAllowFlow`: card → saved → the next similar command runs without a card in Ask and Auto → a chained one still asks → saved in prefs.json → removing a rule makes it ask again → Plan mode still wins.
+  
+  Every 0.32.x test passes unchanged.
+
+## v0.32.2 (one no holds for the turn)
+One change on top of 0.32.1. In 0.32.1's live run, after the user declined `echo hi > hello.txt`, the model tried again as `sh -c 'echo hi > hello.txt'` and a second card came up.
+
+- **A declined command holds for the rest of the turn** (`pureRun`, `withDeclines` in pure_tools.go). After the user says no to a command card, any later command that would show a card in the same turn doesn't run and shows no card. The model gets the fact "Not run: the user declined a command earlier in this turn (…). No card was shown for this one." Matching the exact command wouldn't work, because `sh -c`, `bash -lc`, `tee` and `python -c` can rewrite it endlessly, so the whole turn is held. File reads still run, and so do commands Auto runs without asking, since they only read. The next message starts fresh and asks again. Full access shows no cards, so nothing changes there.
+- The guard is code only: no prompt text changed, and the system line is the same as 0.32.1.
+- VERSION and wails.json go to 0.32.2 (Finn, 2026-12-02).
+- Tests: `pure_files_test.go` `TestPureDeclineHoldsForTheTurn` (decline once, the model's `sh -c` retry gets no card and doesn't run, a file read still runs, the next turn asks again). Every 0.32.1 and 0.31.0 test passes unchanged.
+
 ## v0.32.1 (Stage 2, Argus can read files)
 Stage 2 of `docs/PURE-MODELS.md`: three tools that only read, beside run_shell, on the pure path. Nothing else changes: the old agent loop, find_tools and the memory and skill passes stay off, and VERSION and wails.json move from 0.30.0 to 0.32.1 (Finn, 2026-12-02).
 

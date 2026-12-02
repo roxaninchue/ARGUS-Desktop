@@ -351,20 +351,39 @@ func pureAsk(mode, cmd string) bool {
 }
 
 // pureConfirm shows the approval card and waits for the user, or for Stop.
+//
+// 0.33.0: the card offers "Always allow <rule>" when the command has one (allowrules.go); choosing it saves the rule
+// and runs this command.
 func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	why := ""
 	if tools.Risky(cmd) {
 		why = "This command can change or delete things, or reach the internet."
 	}
-	return a.pureConfirmCard(ctx, "Run this command?", cmd, why)
+	rule := cmdRule(cmd)
+	v := a.pureChoice(ctx, "Run this command?", cmd, why, rule)
+	if v == 2 && rule != "" {
+		a.addRule(rule)
+	}
+	return v > 0
 }
 
 // pureConfirmCard shows one approval card (a command, or a file tool's path) and waits for the user, or for Stop.
 // 0.32.0: a card that Stop ends leaves the screen's waiting state ("confirm_gone"), so it can't be answered after
 // the turn is over.
 func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bool {
+	return a.pureChoice(ctx, title, detail, why, "") > 0
+}
+
+// pureChoice shows the card and returns 0 (no, or Stop), 1 (once) or 2 (always allow rule; only when rule != "").
+func (a *App) pureChoice(ctx context.Context, title, detail, why, rule string) int {
+	if pureAlwaysHook != nil && rule != "" {
+		return pureAlwaysHook(detail, rule)
+	}
 	if pureConfirmHook != nil {
-		return pureConfirmHook(detail)
+		if pureConfirmHook(detail) {
+			return 1
+		}
+		return 0
 	}
 	id := newID()
 	ch := make(chan int, 1)
@@ -376,6 +395,10 @@ func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bo
 	if why != "" {
 		payload["why"] = why
 	}
+	if rule != "" {
+		payload["always"] = true
+		payload["always_rule"] = rule
+	}
 	emit(a.ctx, "confirm", payload)
 	done := context.Background().Done()
 	if a.ctx != nil {
@@ -383,14 +406,20 @@ func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bo
 	}
 	select {
 	case v := <-ch:
-		return v > 0
+		if v == 2 && rule == "" {
+			v = 1
+		}
+		return v
 	case <-ctx.Done():
 		emit(a.ctx, "confirm_gone", map[string]any{"id": id})
-		return false
+		return 0
 	case <-done:
-		return false
+		return 0
 	}
 }
+
+// pureAlwaysHook answers a card that offers "Always allow" in tests: 0, 1 or 2 (nil = pureConfirmHook, or the card).
+var pureAlwaysHook func(cmd, rule string) int
 
 // pureConfirmHook answers approval cards in tests (nil = show the card).
 var pureConfirmHook func(cmd string) bool
@@ -419,11 +448,21 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if a.workMode() == "plan" && !(readOnlyCmd(cmd) || versionCheck.MatchString(cmd)) {
 		return "Not run: the chat is in Plan mode, where only commands that read run. Nothing was changed."
 	}
-	if pureAsk(a.approval(), cmd) && !a.pureConfirm(ctx, cmd) {
-		if ctx.Err() != nil {
-			return "Not run: the turn was stopped."
+	if pureAsk(a.approval(), cmd) && a.allowedBy(cmd) == "" { // 0.33.0: a saved "Always allow" rule runs it
+		d := turnDeclines(ctx)
+		if d != nil && d.declined != "" {
+			// 0.32.2: one no holds for the turn. A retry in another form (sh -c '…', bash -lc, tee) gets no second card.
+			return "Not run: the user declined a command earlier in this turn (" + d.declined + "). No card was shown for this one."
 		}
-		return "Not run: the user declined this command."
+		if !a.pureConfirm(ctx, cmd) {
+			if ctx.Err() != nil {
+				return "Not run: the turn was stopped."
+			}
+			if d != nil {
+				d.declined = cmd
+			}
+			return "Not run: the user declined this command."
+		}
 	}
 	env := *a.tenv(s)
 	env.Yolo = true // asked above (or Full access); tools.Blocked still refuses inside run_shell
@@ -604,4 +643,20 @@ func toolSent(sent []llm.Tool, name string) bool {
 		}
 	}
 	return false
+}
+
+// declines is one turn's memory of a command the user declined (0.32.2). It lives in the turn's context, so it ends
+// with the turn: the next message starts with no decline. Only commands that would show a card are held back; a
+// command Auto runs without asking (it only reads) and the file tools still run.
+type declines struct{ declined string }
+
+type declinesKey struct{}
+
+func withDeclines(ctx context.Context) context.Context {
+	return context.WithValue(ctx, declinesKey{}, &declines{})
+}
+
+func turnDeclines(ctx context.Context) *declines {
+	d, _ := ctx.Value(declinesKey{}).(*declines)
+	return d
 }

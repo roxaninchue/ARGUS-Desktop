@@ -77,6 +77,10 @@ Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. Th
 
 Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search) → write files with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
 
+## Shipped in 0.32.2 (one no holds for the turn)
+
+After the user declines a command card, later commands in that turn that would ask get the fact "declined earlier in this turn" and no card. Reads still run. The next message asks again.
+
 ## Shipped in 0.32.1 (Stage 2: reading files)
 
 file_read, file_list and file_search beside run_shell, under the Stage 1 rules. They only read, so they run without asking in every mode (Ask included) and in Plan mode. The system line names all four, one clause each. Other agents' names (read_file, cat, view, ls, glob, grep …) and argument shapes are mapped in code. Results are facts: a long file is cut at a line with the next offset stated. `pureFilesOn = false` is 0.31.0. A Stop now folds a waiting approval card to "Stopped".
@@ -104,3 +108,6 @@ reply-rewriting regexes, gateway-side system text, gateway-side normalizers.
 - The gateway serves models; it never writes to a request or a reply. A client that wants something says so itself.
 - One place per behaviour: if the app does it, the gateway does not, and the reverse.
 - Every add-back names the failure it fixes and the eval line that proves it.
+
+## 0.33.0: "Always allow" for similar commands
+A command card can save a rule: the program plus its subcommand (`npm test`), or the program alone (`ls`). A rule covers any command that starts with those words. Rules apply everywhere, in Ask and Auto, and Settings › Behaviour lists them with add and remove. Code guards: a rule never covers chains, pipes, redirects, `$(…)`, multi-line or blocked commands. Shells, interpreters, sudo, deleters and fetchers never get a rule. Plan mode still wins. No prompt text changed. See `allowrules.go` and `allowrules_test.go`.

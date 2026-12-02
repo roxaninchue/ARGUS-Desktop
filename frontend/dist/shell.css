@@ -35,7 +35,7 @@ body.shell .work.live, body.shell .work.done { border: 1px solid var(--hair2); b
 /* Composer: + on the left, Send on the right. Voice, Plan/Build, Auto/Autopilot and the
    model live in the + menu; a chip shows the mode only when it isn't the default; the
    shortcut strip is a ? tooltip (the line still flashes for messages). */
-body.shell #mic:not(.on):not(.rec), body.shell #modes { display: none; }
+body.shell #mic:not(.on):not(.rec) { display: none; }
 .modechip { font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--hair2); padding: 2px 7px; margin-left: 6px; white-space: nowrap; }
 .modechip.pilot { color: var(--accent); border-color: var(--accent); }
 body.shell .hintline { visibility: hidden; height: 0; overflow: hidden; }

@@ -410,3 +410,30 @@ body { font-size: 14px; color: var(--body); }
 
 /* 0.24.4: the words around an answer card sit on the page like the rest of the reply (no faint box). */
 .msg.argus .md.hascards > .short, .msg.argus .md .abody.md { background: transparent; }
+
+/* 0.33.0: Settings › Behaviour › Always allowed commands: one rule per row, its Remove at the end. */
+.allowrules .r { display: flex; align-items: center; gap: 10px; }
+.allowrules .r .main { flex: 1; min-width: 0; }
+.allowrules .r .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.allowrules + .keyrow .field { flex: 1; }
+
+/* 0.33.0: the mode chip is always in the composer and opens both switches above it. */
+.irow #modeChip { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 26px; background: transparent; }
+.irow #modeChip:hover, .irow #modeChip.open { border-color: var(--ink); }
+.irow #modeChip.pilot:hover, .irow #modeChip.pilot.open { border-color: var(--brand); }
+#modeChip .mcaret { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.modepop { position: fixed; z-index: 60; padding: 10px 12px; border: 1px solid var(--hair2); border-radius: 16px; background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.18); backdrop-filter: blur(18px); }
+.modepop .modes { flex-direction: column; align-items: stretch; gap: 8px; }
+.modepop .mdrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.modepop .mlab { font-size: 12px; color: var(--sub); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.modepop .mlab .kbd { font-size: 10px; }
+.chatpane.narrow .modepop .mseg button:not(.on) { display: inline-block; }
+.modepop .mseg button + button { border-left: 0; }
+
+
+/* 0.33.1: a step waiting on your OK, and a step that didn't run, in one quiet voice (never the red of a failure). */
+.msg.argus .step.wait .sum { color: var(--accent, #7aa2ff); }
+.msg.argus .step.wait .ph .po { color: var(--ink); }
+.msg.argus .step.skip .sum, .msg.argus .step.skip .ph .pv { color: var(--weak); }
+.msg.argus .step.skip .ph .po { color: var(--sub); text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1px; }
+.msg.argus .step.wait .sum:not(:empty)::before, .msg.argus .step.skip .sum:not(:empty)::before { content: "·"; margin: 0 6px 0 2px; color: var(--weak); }
