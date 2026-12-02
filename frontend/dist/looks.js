@@ -1,0 +1,96 @@
+// Looks (Settings › Appearance › Look): five full styles over Classic. Each keeps the glass panels and an Earth
+// behind them and sets its own fonts, colours and corners, in a light and a dark version. Saved in localStorage ("argus.look").
+// Also runs the looks' motion layer: new messages, pages, panels and cards ease in. Reduce motion turns it off.
+const ArgusLooks = (() => {
+  const KEY = "argus.look";
+  const LOOKS = [
+    { id: "", name: "Classic", fonts: "Inter · Inter Tight", img: "" },
+    { id: "graphite", name: "Night Lights", fonts: "IBM Plex Sans · Plex Mono", img: "looks/img/earth-graphite.jpg" },
+    { id: "aurora", name: "Aurora", fonts: "Manrope · Space Grotesk", img: "looks/img/earth-aurora.jpg" },
+    { id: "dawn", name: "Dawn Editorial", fonts: "Instrument Serif · DM Sans", img: "looks/img/earth-dawn.jpg" },
+    { id: "mission", name: "Mission Control", fonts: "Space Grotesk · JetBrains Mono", img: "looks/img/earth-wire.jpg" },
+    { id: "daylight", name: "Daylight", fonts: "Geist", img: "looks/img/earth-day.jpg" },
+  ];
+  const find = id => LOOKS.find(l => l.id === id) || LOOKS[0];
+  function get() { try { return find(localStorage.getItem(KEY) || "").id; } catch (e) { return ""; } }
+  function current() { return find(get()); }
+  function apply() {
+    const l = current(), r = document.documentElement;
+    if (l.id) r.dataset.look = l.id; else delete r.dataset.look;
+    paintStrips();
+  }
+  function set(id) {
+    try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {}
+    const r = document.documentElement; r.classList.add("themefade");
+    apply();
+    setTimeout(() => r.classList.remove("themefade"), 320);
+  }
+  function paintStrips() {
+    const id = get();
+    document.querySelectorAll(".lk-strip button").forEach(b => { const on = b.dataset.look === (id || "classic"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+  }
+  apply();
+
+  // Life tab: the same looks as a row of small swatches beside the greeting.
+  function strip() {
+    const s = h("div", "lk-strip"); s.setAttribute("role", "group"); s.setAttribute("aria-label", "Look");
+    LOOKS.forEach(l => {
+      const b = h("button", "", `<span class="lk-sw"${l.img ? ` style="background-image:url(${l.img})"` : ""}></span>`);
+      b.type = "button"; b.dataset.look = l.id || "classic"; b.title = l.name; b.setAttribute("aria-label", l.name);
+      b.onclick = () => set(l.id);
+      s.append(b);
+    });
+    return s;
+  }
+  function mountStrip() { document.querySelectorAll(".hhero:not([data-lk])").forEach(hh => { hh.dataset.lk = "1"; hh.append(strip()); }); paintStrips(); }
+
+  function renderGroup(redraw) {
+    const g = group("Look");
+    const grid = h("div", "lk-grid");
+    const cur = get();
+    LOOKS.forEach(l => {
+      const b = h("button", "lk-tile" + (l.id === cur ? " on" : ""), `<span class="lk-img"${l.img ? ` style="background-image:url(${l.img})"` : ""}></span><span class="lk-name">${l.name}</span>`);
+      b.type = "button"; b.dataset.look = l.id || "classic"; b.setAttribute("aria-pressed", l.id === cur ? "true" : "false");
+      b.onclick = () => { set(l.id); redraw && redraw(); };
+      grid.append(b);
+    });
+    g.append(grid);
+    return g;
+  }
+
+  // Motion: animate what is added, never what is updated in place (streaming text keeps its node).
+  const calm = () => !document.documentElement.dataset.look || document.documentElement.classList.contains("reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE = "cubic-bezier(.22, 1, .36, 1)";
+  function enter(el, dy, dur, delay) {
+    if (!el || !el.animate || calm()) return;
+    el.animate([{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: "none" }], { duration: dur, delay: delay || 0, easing: EASE, fill: "backwards" });
+  }
+  const WATCH = [
+    ["#log", n => n.classList && (n.classList.contains("msg") || n.classList.contains("card")), 8, 260],
+    ["#view", n => n.nodeType === 1, 6, 280],
+  ];
+  function watch() {
+    WATCH.forEach(([sel, pick, dy, dur]) => {
+      const root = document.querySelector(sel);
+      if (!root || root.dataset.lkw) return; root.dataset.lkw = "1";
+      new MutationObserver(ms => {
+        let i = 0;
+        ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && pick(n)) enter(n, dy, dur, Math.min(i++, 6) * 35); }));
+      }).observe(root, { childList: true });
+    });
+  }
+  // Panels and Home cards stagger in when they appear anywhere.
+  new MutationObserver(ms => {
+    watch(); mountStrip();
+    let i = 0;
+    ms.forEach(m => m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1) return;
+      const hits = n.matches && n.matches(".rt-inner, .ov-card, .hcard, .suggest button, .menu, .pop") ? [n] : (n.querySelectorAll ? [...n.querySelectorAll(".hcard, .suggest button")] : []);
+      hits.forEach(el => enter(el, 6, 300, Math.min(i++, 8) * 40));
+    }));
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  watch(); mountStrip();
+
+  return { LOOKS, get, set, apply, renderGroup };
+})();
+window.ArgusLooks = ArgusLooks;

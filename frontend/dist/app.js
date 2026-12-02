@@ -333,34 +333,19 @@ async function refreshSide() {
 
   $("#chatsLabel").textContent = "Chats";
   $("#chatsCtx").textContent = "· " + (S.project ? S.project.name : "General");
-  const nb = $("#newChat"); if (nb) nb.style.display = pid ? "" : "none"; // one mind: no new chats in Chat mode
-  if (!pid) { // one mind: the one conversation, plus the read-only archive of old chats
-    $("#chatsLabel").textContent = "Conversation";
-    $("#chatsCtx").textContent = "· one mind";
-    const nav = $("#chats"); nav.innerHTML = "";
-    const m = h("button", "chat main" + ((view === "work" || view === "design") && (convId === "main" || !convId) ? " on" : ""), `<span class="t">${BrandName.NAME}</span><span class="when">${esc(S.version || "")}</span>`);
-    m.title = "Your one continuous conversation. /clear starts a fresh context.";
-    m.onclick = () => openChat("main");
-    nav.append(m);
-    const arch = API().ArchivedConversations ? await API().ArchivedConversations() || [] : [];
-    if (arch.length) {
-      const a = h("button", "chat arch", `<span class="t">Archive</span><span class="when">${arch.length}</span>`);
-      a.title = "Chats from before one mind (read-only)"; a.onclick = () => show("archive");
-      nav.append(a);
-    }
-    return;
-  }
+  const nb = $("#newChat"); if (nb) nb.style.display = ""; // 0.30.1: Chat mode has separate chats too
   const list = await API().Conversations(pid) || [];
   if (API().Live) LIVE = new Set(await API().Live() || []);
   const nav = $("#chats"); nav.innerHTML = "";
   if (!list.length) nav.append(h("div", "none", "No chats yet"));
   list.forEach(c => {
-    const b = h("button", "chat" + (c.id === convId && (view === "work" || view === "design") ? " on" : "") + (LIVE.has(c.id) ? " live" : ""), `<span class="t">${esc(c.title)}</span><span class="when">${esc(c.updated || "")}</span><span class="x" title="Delete">${icon("x", "i sm")}</span>`);
+    const isOn = c.id === convId || (convId === "main" && window.OneChat && OneChat.state.conv === c.id);
+    const b = h("button", "chat" + (isOn && (view === "work" || view === "design") ? " on" : "") + (LIVE.has(c.id) ? " live" : ""), `<span class="t">${esc(c.title)}</span><span class="when">${esc(c.updated || "")}</span><span class="x" title="Delete">${icon("x", "i sm")}</span>`);
     b.dataset.id = c.id;
     b.onclick = async e => {
       if (e.target.closest("input")) return; // renaming
-      if (e.target.closest(".x")) { await API().DeleteConversation(c.id); if (c.id === convId) { convId = ""; hero(); } refreshSide(); return; }
-      if (c.id === convId && b.classList.contains("on")) return;
+      if (e.target.closest(".x")) { await API().DeleteConversation(c.id); if (isOn) { if (convId === "main" && window.OneChat) await OneChat.openMain(); else { convId = ""; hero(); } } refreshSide(); if (window.Chats) Chats.refresh(); return; }
+      if (isOn && b.classList.contains("on")) return;
       openChat(c.id);
     };
     if (window.Polish) Polish.decorate(b, c); // AI titles: animate, double-click to rename (polish.js)
@@ -369,6 +354,8 @@ async function refreshSide() {
 }
 
 async function openChat(id) {
+  // 0.30.1: a Chat-mode chat (chat-…) opens as "main", the Chat tab's own view (onechat.js).
+  if (id && id.startsWith("chat-") && window.OneChat && OneChat.openConv) { await OneChat.openConv(id); refreshSide(); return; }
   leaveTurn();
   const conv = await API().OpenConversation(id);
   convId = id;
@@ -921,6 +908,19 @@ function summary(result) {
 
 function finishStep(turn, s, result) {
   if (!s) return;
+  s.classList.remove("wait");
+  // 0.33.1: a call Go didn't run (declined, stopped, held after a no, Plan mode, blocked) is neither done nor failed:
+  // its row says what didn't happen and why, in a quiet tone ("Didn't write hello.txt · Declined").
+  if (STEPS.notRun(result)) {
+    s.classList.remove("run", "ok", "bad"); s.classList.add("skip");
+    s.dataset.err = "";
+    s.querySelector(".sum").textContent = STEPS.notRunWhy(result);
+    s.querySelector(".dur").textContent = "";
+    s.querySelector(".res").textContent = String(result || "").trim();
+    const n = STEPS.notDone(s.dataset.tool, s._args);
+    s.querySelector(".ph").innerHTML = `<span class="pv">${esc(n.verb)}</span> <span class="po">${esc(n.obj)}</span>`;
+    return;
+  }
   const bad = isBad(result);
   const declined = /did NOT approve|declined/i.test(result || "");
   s.classList.remove("run"); s.classList.add(bad ? "bad" : "ok");
@@ -979,6 +979,13 @@ function continueBtn(cls = "accent") {
   b.onclick = e => { e.stopPropagation(); continueReply(); };
   return b;
 }
+// 0.31.0: a reply that says it ran or changed something on a turn where no command ran gets this tag. It states a
+// fact (nothing ran this turn); it doesn't say the reply is wrong.
+function noRunTag(target) {
+  if (!target || $(".noruntag", target)) return;
+  target.append(h("div", "noruntag", `<span class="label">No command ran this turn</span>`));
+}
+
 function cutRow(target, why) {
   if (!target || $(".cutrow", target)) return;
   const row = h("div", "cutrow", `<span class="label">${esc(why)}</span><span class="grow"></span>`);
@@ -1073,21 +1080,33 @@ on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
   if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
   thinking(false);
+  // 0.33.1: the step that asked waits visibly ("Needs your OK"). The status line keeps its words (Finn, 2026-12-02).
+  const step = current ? [...current.order].reverse().find(x => x.classList.contains("run")) : null;
+  if (step) {
+    step.classList.add("wait");
+    step.querySelector(".sum").textContent = "Needs your OK";
+  }
   const btns = c.always
-    ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
+    ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
   const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
     <div class="actions">${btns}</div>`);
   const done = choice => {
+    delete openConfirms[c.id];
     API().AnswerChoice(c.id, choice);
     card.classList.add("done");
-    card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? "Always allowed" : choice === "once" ? "Approved" : "Declined"}</span>`;
+    card.querySelector(".actions").innerHTML = `<span class="label">${choice === "always" ? (c.always_rule ? "Always allowed · " + esc(c.always_rule) : "Always allowed") : choice === "once" ? "Approved" : "Declined"}</span>`;
     foldConfirm(card, c, choice);
+    if (step) {
+      step.classList.remove("wait");
+      step.querySelector(".sum").textContent = "";
+    }
     thinking(true);
   };
   card.querySelector(".yes").onclick = () => done("once");
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
+  openConfirms[c.id] = { card, c };
   // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
   // 0.24.5: and it stays where it appeared, right after the step that asked. The words so far are frozen above
   // it and the step group is closed, so later steps and words start below the card instead of piling up above
@@ -1099,6 +1118,19 @@ on("confirm", c => {
   }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
+});
+// 0.32.0: Stop ended a waiting approval (the turn is over, nothing ran): the card folds to "✕ Stopped" and its buttons
+// go, so it can't be answered after the turn. Before, it stayed on screen waiting.
+const openConfirms = {};
+on("confirm_gone", d => {
+  const o = d && openConfirms[d.id];
+  if (!o) return;
+  delete openConfirms[d.id];
+  if (o.card.classList.contains("done")) return;
+  o.card.classList.add("done", "gone");
+  const acts = o.card.querySelector(".actions");
+  if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
+  foldConfirm(o.card, o.c, "no");
 });
 // v0.24.1: an answered approval folds to one line ("✓ Approved · Run a risky command · rm -rf …") that opens on a
 // click, so a run with many approvals doesn't push its reply off screen.
@@ -1121,7 +1153,7 @@ on("done", d => {
   const turnEl = current && current.el;
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
-  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); }
+  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unbacked) noRunTag(current.el); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
   // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.
@@ -1402,8 +1434,9 @@ const COMMANDS = [
   { name: "skills", desc: "Use one of your skills", sub: skillMenuItems },
   { name: "plan", desc: "Plan mode: read and scout only, then a plan (Ctrl+Tab)", run: () => setWorkMode("plan") },
   { name: "build", desc: "Build mode: every tool (Ctrl+Tab)", run: () => setWorkMode("build") },
-  { name: "autopilot", desc: "Work until done; decide instead of asking (Shift+Tab)", run: () => setApproval("autopilot") },
-  { name: "auto", desc: "Ask before risky actions (Shift+Tab)", run: () => setApproval("auto") },
+  { name: "ask", desc: "Every command asks first (Shift+Tab)", run: () => setApproval("ask") },
+  { name: "auto", desc: "Read-only commands run; the rest ask (Shift+Tab)", run: () => setApproval("auto") },
+  { name: "full", desc: "Full access: every command runs without asking (Shift+Tab)", run: () => setApproval("autopilot") },
   { name: "image", desc: "Attach images", run: () => pick("image") },
   { name: "voice", desc: "Speak instead of typing (local Whisper)", run: () => micClick() },
   { name: "theme", desc: "System, light or dark", sub: async () => ["system", "light", "dark"].map(t => ({ name: t, desc: t === S.prefs.theme ? "current" : "", run: async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); } })) },
@@ -2369,11 +2402,12 @@ async function setUsage(col, redraw) {
 }
 
 async function setBehaviour(col, redraw) {
-  const g1 = group("Modes", "Both show in the composer and are remembered.");
+  const g1 = group("Modes");
   const bx = h("div", "box pad formgrid");
-  bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Read and scout only, then a plan. Enforced: tools that change things aren't offered."], ["build", "Build", "Every tool: write code, run commands, install."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
-  bx.append(modeSetting("Approval", "Shift+Tab", [["auto", "Auto", "Risky commands, deletes and installs ask you first."], ["autopilot", "Autopilot", "Works until done. Questions get “you’re away, decide by best practice”. Disk-wiping commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
+  bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Reads and plans. Changes nothing."], ["build", "Build", "Can edit files and run commands."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
+  bx.append(modeSetting("Approval", "Shift+Tab", [["ask", "Ask", "Asks before every command."], ["auto", "Auto", "Read-only commands run. Others ask."], ["autopilot", "Full access", "Nothing asks. Dangerous commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
   g1.append(bx);
+  const gR = allowGroup();
   const gA = group("Chat");
   const bxA = h("div", "box pad formgrid"); gA.append(bxA);
   const g2 = group("Design tab", ("When " + BrandName.NAME + " makes something visual, open it in Design:"));
@@ -2394,7 +2428,41 @@ async function setBehaviour(col, redraw) {
   const t4 = h("label", "toggle", `<input type="checkbox" ${S.prefs.auto_titles !== false ? "checked" : ""}><span><span class="tt">Name chats by their topic</span><span class="td">A tiny call on your cheapest model titles each chat by what it's mostly about, and updates it as the chat moves on. Double-click a chat to rename it yourself.</span></span>`);
   $("input", t4).onchange = e => { API().SetAutoTitles(e.target.checked); S.prefs.auto_titles = e.target.checked; };
   bxA.append(t4);
-  col.append(g1, gA, voiceGroup(redraw), backgroundGroup(redraw), agentsGroup(redraw), g2, Polish.personalityGroup(redraw), g3);
+  col.append(g1, gR, gA, voiceGroup(redraw), backgroundGroup(redraw), agentsGroup(redraw), g2, Polish.personalityGroup(redraw), g3);
+}
+
+// 0.33.0: Settings › Behaviour › Always allowed commands. Each rule (a program and its subcommand, like npm test)
+// runs without a card in Ask and Auto. The list is the user's: remove a rule and its commands ask again, or add one.
+function allowGroup() {
+  const g = group("Always allowed", "These commands run without asking, with any extra arguments.");
+  const bx = h("div", "box pad"); g.append(bx);
+  const list = h("div", "rows allowrules");
+  const err = h("div", "td"); err.style.display = "none";
+  const draw = async () => {
+    let rules = []; try { rules = await API().AllowedCommands() || []; } catch (e) {}
+    list.innerHTML = "";
+    if (!rules.length) list.append(h("div", "empty", "None yet."));
+    rules.forEach(r => {
+      const row = h("div", "r", `<div class="main"><div class="t mono">${esc(r)}</div></div>`);
+      const rm = h("button", "btn ghost xs", "Remove");
+      rm.onclick = async () => { await API().RemoveAllowedCommand(r); draw(); };
+      row.append(rm); list.append(row);
+    });
+  };
+  const add = h("div", "keyrow"); add.style.marginTop = "10px";
+  const inp = h("input", "field mono"); inp.placeholder = "npm test";
+  const btn = h("button", "btn line sm", "Add");
+  const go = async () => {
+    const why = await API().AddAllowedCommand(inp.value);
+    if (why) { err.textContent = why; err.style.display = ""; return; }
+    err.style.display = "none"; inp.value = ""; draw();
+  };
+  btn.onclick = go;
+  inp.onkeydown = e => { if (e.key === "Enter") go(); };
+  add.append(inp, btn);
+  bx.append(list, add, err);
+  draw();
+  return g;
 }
 
 function modeSetting(title, key, opts, cur, pick) {
@@ -2474,20 +2542,28 @@ function backgroundGroup(redraw) {
 }
 
 async function setAppearance(col, redraw) {
-  const g = group("Theme");
+  // Kept short: Look, Mode, Text size, then two switches. Nothing to read, everything one click.
+  const mode = group("Mode");
   const seg = h("div", "seg");
-  [["system", "Match system"], ["dark", "Dark"], ["light", "Light"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
-  g.append(seg);
-  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span><span class="td">Turns off the glass shimmer and animated effects.</span></span>`);
+  [["system", "System"], ["light", "Light"], ["dark", "Dark"]].forEach(([t, n]) => { const b = h("button", S.prefs.theme === t ? "on" : "", n); b.onclick = async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); redraw(); }; seg.append(b); });
+  mode.append(seg);
+  const size = group("Text size");
+  const sseg = h("div", "seg");
+  const sc = window.ArgusScale;
+  if (sc) sc.PRESETS.forEach(pr => { const b = h("button", Math.abs(sc.get() - pr.value) < 0.015 ? "on" : "", pr.label); b.type = "button"; b.onclick = () => { sc.set(pr.value); redraw(); }; sseg.append(b); });
+  size.append(sseg);
+  const more = group("Options"); const bx = h("div", "box pad formgrid");
+  const compact = h("label", "toggle", `<input id="compactSpacingToggle" type="checkbox" ${sc && sc.isCompact() ? "checked" : ""}><span><span class="tt">Compact spacing</span></span>`);
+  $("input", compact).onchange = e => { sc && sc.setCompact(e.target.checked); };
+  const motion = h("label", "toggle", `<input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('argus.reduceMotion') === '1' ? 'checked' : ''}><span><span class="tt">Reduce motion</span></span>`);
   $("input", motion).onchange = e => {
     localStorage.setItem('argus.reduceMotion', e.target.checked ? '1' : '0');
     if (window.ArgusMotion && typeof window.ArgusMotion.sync === 'function') window.ArgusMotion.sync();
     else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
-  // Mobile's Appearance: the theme as a segmented control, Size card, and Reduced motion as a row in its own card.
-  const g2 = group("Motion"); const bx = h("div", "box pad formgrid"); bx.append(motion); g2.append(bx);
-  col.append(g, ...(window.ArgusScale ? [ArgusScale.renderGroup(redraw)] : []), g2);
+  bx.append(compact, motion); more.append(bx);
+  col.append(...(window.ArgusLooks ? [ArgusLooks.renderGroup(redraw)] : []), mode, ...(sc ? [size] : []), more);
 }
 
 async function setMemory(col) {

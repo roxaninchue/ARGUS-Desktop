@@ -29,8 +29,9 @@ import (
 // ComposerPrefs live in desktop.json under "composer".
 type ComposerPrefs struct {
 	WorkMode  string `json:"work_mode"`         // build (default) | plan
-	Approval  string `json:"approval"`          // auto (default) | autopilot
+	Approval  string `json:"approval"`          // ask (default, 0.31.0) | auto | autopilot (shown as Full access)
 	Migrated  bool   `json:"migrated"`          // the old auto_approve switch was read once
+	Ask0310   bool   `json:"ask_0310"`          // 0.31.0: Auto became Ask once, when the terminal came back
 	KeyWork   string `json:"key_work"`          // default ctrl+tab (cycles Plan/Build while typing)
 	KeyAppr   string `json:"key_approval"`      // default shift+tab (toggles Auto/Autopilot while typing)
 	KeyMic    string `json:"key_mic"`           // default ctrl+shift+m (voice input)
@@ -57,8 +58,8 @@ func (c *ComposerPrefs) defaults() {
 	if c.WorkMode != "plan" {
 		c.WorkMode = "build"
 	}
-	if c.Approval != "autopilot" {
-		c.Approval = "auto"
+	if c.Approval != "autopilot" && c.Approval != "auto" {
+		c.Approval = "ask"
 	}
 	if c.KeyWork == "" {
 		c.KeyWork = "ctrl+tab"
@@ -92,9 +93,21 @@ func (c *ComposerPrefs) defaults() {
 func (a *App) migrateComposer() {
 	c := &a.prefs.Composer
 	if !c.Migrated {
-		c.Approval = "auto"
+		c.Approval = "ask"
 		c.WorkMode = "build"
 		c.Migrated = true
+		c.Ask0310 = true
+		c.defaults()
+		a.savePrefs()
+		return
+	}
+	if !c.Ask0310 {
+		// 0.31.0 (Finn, 2 Dec 2026): the terminal comes back asking before every command. Auto (the old default) becomes
+		// Ask once; Full access, an explicit choice, stays.
+		if c.Approval != "autopilot" {
+			c.Approval = "ask"
+		}
+		c.Ask0310 = true
 		c.defaults()
 		a.savePrefs()
 		return
@@ -135,10 +148,10 @@ func (a *App) SetWorkMode(m string) ModeView {
 	return ModeView{a.workMode(), a.approval()}
 }
 
-// SetApprovalMode switches Auto / Autopilot (takes effect immediately, also mid-run).
+// SetApprovalMode switches Ask / Auto / Full access (autopilot) (takes effect immediately, also mid-run).
 func (a *App) SetApprovalMode(m string) ModeView {
-	if m != "autopilot" {
-		m = "auto"
+	if m != "autopilot" && m != "auto" {
+		m = "ask" // 0.31.0: Ask, Auto, Full access
 	}
 	a.mu.Lock()
 	a.prefs.Composer.Approval = m

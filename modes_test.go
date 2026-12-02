@@ -230,7 +230,7 @@ func TestModesPersist(t *testing.T) {
 	// Junk values fall back to the safe defaults.
 	a.SetWorkMode("yolo")
 	a.SetApprovalMode("whatever")
-	if a.workMode() != "build" || a.approval() != "auto" {
+	if a.workMode() != "build" || a.approval() != "ask" { // 0.31.0: Ask is the safe default
 		t.Fatalf("junk modes: %s / %s", a.workMode(), a.approval())
 	}
 }
@@ -240,10 +240,38 @@ func TestFirstRunStartsSafe(t *testing.T) {
 	a := NewApp()
 	a.prefs.Composer.Approval = "autopilot" // whatever was there before the migration
 	a.migrateComposer()
-	if a.approval() != "auto" || a.workMode() != "build" || a.prefs.Composer.KeyWork != "ctrl+tab" || a.prefs.Composer.KeyAppr != "shift+tab" {
+	if a.approval() != "ask" || a.workMode() != "build" || a.prefs.Composer.KeyWork != "ctrl+tab" || a.prefs.Composer.KeyAppr != "shift+tab" {
 		t.Fatalf("first run: %+v", a.prefs.Composer)
 	}
 	if normKey("Alt + Tab") != "ctrl+tab" {
 		t.Fatal("Alt+Tab must never be the work-mode key")
+	}
+}
+
+// 0.31.0: the terminal comes back asking first. An install that was on Auto moves to Ask once; Full access stays;
+// after that, Auto is a choice that sticks.
+func TestApprovalBecomesAskOnce(t *testing.T) {
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	a := NewApp()
+	a.prefs.Composer = ComposerPrefs{Migrated: true, Approval: "auto"}
+	a.migrateComposer()
+	if a.approval() != "ask" || !a.prefs.Composer.Ask0310 {
+		t.Fatalf("auto → %q", a.approval())
+	}
+	a.SetApprovalMode("auto")
+	a.migrateComposer()
+	if a.approval() != "auto" {
+		t.Fatalf("Auto chosen after 0.31.0 was reset: %q", a.approval())
+	}
+	b := NewApp()
+	b.prefs.Composer = ComposerPrefs{Migrated: true, Approval: "autopilot"}
+	b.migrateComposer()
+	if b.approval() != "autopilot" {
+		t.Fatalf("Full access dropped: %q", b.approval())
+	}
+	for _, m := range []string{"ask", "auto", "autopilot"} {
+		if got := a.SetApprovalMode(m).Approval; got != m {
+			t.Fatalf("SetApprovalMode(%q) = %q", m, got)
+		}
 	}
 }

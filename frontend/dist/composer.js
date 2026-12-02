@@ -1,9 +1,13 @@
 // Argus composer (v0.5): + menu attachments (images, files, folders), drag-and-drop and
 // paste, the mic (local Whisper), and the two modes: Work (Plan / Build, Ctrl+Tab) and
-// Approval (Auto / Autopilot, Shift+Tab). Loaded before app.js; uses its helpers at call time.
+// Approval (Ask / Auto / Full access, Shift+Tab; 0.31.0). Loaded before app.js; uses its helpers at call time.
 
 let ATT = [];            // attachments from +, drop and paste: {kind, path, name, size, count, thumb, note}
-let MODES = { work_mode: "build", approval: "auto" };
+let MODES = { work_mode: "build", approval: "ask" };
+// 0.31.0: the approval switch has three positions. "autopilot" is the stored name of Full access.
+const APPR = ["ask", "auto", "autopilot"];
+const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto" : "Ask";
+const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
 
@@ -31,10 +35,12 @@ function composerLead() {
 }
 function composerTail() {
   return `<span id="recline" class="recline" style="display:none"><span class="rdot"></span><span class="rtime label ink">0:00</span><button class="btn ghost xs rcancel" title="Discard">${icon("x", "i sm")}</button></span>
-    <span id="modeChip" class="modechip label" title="Not the default mode · Ctrl+Tab / Shift+Tab" style="display:none"></span>
-    <div id="modes" class="modes">
-      <div class="mseg" id="mWork" title="Work mode · Ctrl+Tab"><button data-m="plan">Plan</button><button data-m="build">Build</button></div>
-      <div class="mseg" id="mAppr" title="Approval mode · Shift+Tab"><button data-a="auto">Auto</button><button data-a="autopilot">Autopilot</button></div>
+    <button type="button" id="modeChip" class="modechip label" title="Modes · Ctrl+Tab / Shift+Tab" aria-haspopup="true" aria-expanded="false"></button>
+    <div id="modePop" class="modepop" style="display:none">
+      <div id="modes" class="modes">
+        <div class="mdrow"><span class="mlab">Work <span class="kbd">Ctrl Tab</span></span><div class="mseg" id="mWork"><button data-m="plan" title="Reads and plans. Changes nothing.">Plan</button><button data-m="build" title="Can edit files and run commands.">Build</button></div></div>
+        <div class="mdrow"><span class="mlab">Approval <span class="kbd">Shift Tab</span></span><div class="mseg" id="mAppr"><button data-a="ask" title="Asks before every command.">Ask</button><button data-a="auto" title="Read-only commands run. Others ask.">Auto</button><button data-a="autopilot" title="Nothing asks. Dangerous commands stay blocked.">Full access</button></div></div>
+      </div>
     </div>
     <button id="mic" class="plusbtn mic" title="Voice input · Ctrl+Shift+M (local Whisper)" aria-label="Talk">${cmIcon("mic")}</button>`;
 }
@@ -122,6 +128,21 @@ function initComposer(p) {
   $$("#mWork button", p).forEach(b => b.onclick = () => setWorkMode(b.dataset.m));
   $$("#mAppr button", p).forEach(b => b.onclick = () => setApproval(b.dataset.a));
   $("#mic", p).onclick = () => micClick();
+  // 0.33.0: the mode chip is always shown and opens a small panel with both switches above it.
+  const chip = $("#modeChip", p), mpop = $("#modePop", p);
+  const closeModes = () => { mpop.style.display = "none"; chip.classList.remove("open"); chip.setAttribute("aria-expanded", "false"); };
+  chip.onclick = e => {
+    e.stopPropagation();
+    if (mpop.style.display !== "none") { closeModes(); return; }
+    if (typeof menuOpen === "function" && menuOpen()) closeMenu();
+    mpop.style.display = ""; chip.classList.add("open"); chip.setAttribute("aria-expanded", "true");
+    const r = chip.getBoundingClientRect();
+    mpop.style.bottom = (innerHeight - r.top + 8) + "px";
+    mpop.style.right = Math.max(8, innerWidth - r.right) + "px";
+  };
+  mpop.addEventListener("click", e => e.stopPropagation());
+  addEventListener("click", () => { if (mpop.style.display !== "none") closeModes(); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && mpop.style.display !== "none") closeModes(); });
   $(".rcancel", p).onclick = () => stopRec(true);
   const input = $("#input", p);
   input.addEventListener("paste", onPaste);
@@ -165,35 +186,38 @@ function drawModes(p = pane) {
   const ib = $(".inbox", p);
   if (ib) { ib.classList.toggle("plan", MODES.work_mode === "plan"); ib.classList.toggle("pilot", MODES.approval === "autopilot"); }
   const i = $("#input", p);
-  if (i) i.placeholder = MODES.work_mode === "plan" ? ("Plan mode: " + BrandName.NAME + " reads and scouts, then proposes a plan. It changes nothing.") : (MODES.approval === "autopilot" ? ("Autopilot: " + BrandName.NAME + " works until it's done and decides on its own.") : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || ("Ask " + BrandName.NAME + " to do something…"));
+  if (i) i.placeholder = MODES.work_mode === "plan" ? ("Plan mode: " + BrandName.NAME + " reads and scouts, then proposes a plan. It changes nothing.") : (MODES.approval === "autopilot" ? ("Full access: commands run without asking.") : (Hints.list[0] && $(".phint", p) && $(".phint", p).textContent) || ("Ask " + BrandName.NAME + " to do something…"));
   if (typeof Hints !== "undefined") { const ib2 = $(".inbox", p); if (ib2) ib2.classList.toggle("hinting", MODES.work_mode !== "plan" && MODES.approval !== "autopilot" && !!($(".phint", p) || {}).textContent); }
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
   if (chip) {
-    const off = MODES.work_mode !== "build" || MODES.approval !== "auto";
-    chip.style.display = off ? "" : "none";
-    chip.textContent = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"}`;
+    chip.innerHTML = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
     chip.classList.toggle("pilot", MODES.approval === "autopilot");
   }
   hintText(p);
 }
 function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval }; drawModes(); } }
 async function setWorkMode(m) { MODES.work_mode = m === "plan" ? "plan" : "build"; drawModes(); try { applyModes(await API().SetWorkMode(MODES.work_mode)); } catch (e) {} flashMode(MODES.work_mode); }
-async function setApproval(m) { MODES.approval = m === "autopilot" ? "autopilot" : "auto"; drawModes(); try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) {} flashMode(MODES.approval); }
+async function setApproval(m) { MODES.approval = APPR.includes(m) ? m : "ask"; drawModes(); try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) {} flashMode(MODES.approval); }
 function flashMode(m) {
   const el = $(`#modes [data-m="${m}"], #modes [data-a="${m}"]`, pane); if (!el) return;
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
 
-// Ctrl+Tab cycles Plan/Build, Shift+Tab toggles Auto/Autopilot (Alt+Tab belongs to the OS).
+// Ctrl+Tab cycles Plan/Build, Shift+Tab cycles Ask → Auto → Full access (Alt+Tab belongs to the OS).
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); micClick(); return true; }
   if (e.key !== "Tab" || e.altKey || e.metaKey) return false;
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
-    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest("#composer")) return false;
-    e.preventDefault(); setApproval(MODES.approval === "autopilot" ? "auto" : "autopilot"); return true;
+    // 0.33.0: Shift+Tab changes Approval wherever focus is in the chat (a button, the + menu, the log). Before, it
+    // only worked with focus in the composer, so after a click it moved focus instead (the + button lit up). It
+    // still moves focus in another text field or a dialog, where typing people expect that.
+    const a = document.activeElement;
+    const typing = a && a !== document.body && !a.closest("#composer") && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (typing || (a && a.closest && a.closest("dialog, .modal, .overlay, .pop"))) return false;
+    e.preventDefault(); setApproval(nextAppr(MODES.approval)); return true;
   }
   return false;
 }
@@ -201,9 +225,9 @@ addEventListener("keydown", e => { if (!e.defaultPrevented) modeKeys(e); }, true
 
 function hintText(p = pane) {
   const el = p && $("#hint", p); if (!el) return;
-  if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Autopilot is working…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
+  if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Working with full access…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
   el.closest(".hintline") && el.closest(".hintline").classList.remove("flash");
-  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${MODES.approval === "autopilot" ? "Autopilot" : "Auto"}</span>`;
+  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
 }
 
 // ---------- attachments ----------
@@ -283,7 +307,7 @@ function plusItems() {
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },
     { name: MODES.work_mode === "plan" ? "Build mode" : "Plan mode", icon: "plan", desc: (MODES.work_mode === "plan" ? "switch back to every tool (now Plan)" : "read and scout only, then a plan") + " · Ctrl+Tab", run: () => setWorkMode(MODES.work_mode === "plan" ? "build" : "plan") },
-    { name: MODES.approval === "autopilot" ? "Auto mode" : "Autopilot", icon: "pilot", desc: (MODES.approval === "autopilot" ? "ask before risky actions again (now Autopilot)" : "work until done, decide instead of asking") + " · Shift+Tab", run: () => setApproval(MODES.approval === "autopilot" ? "auto" : "autopilot") },
+    { name: apprLabel(nextAppr(MODES.approval)), icon: "pilot", desc: "approval is " + apprLabel(MODES.approval) + " now · Shift+Tab", run: () => setApproval(nextAppr(MODES.approval)) },
     { name: "Model", icon: "model", desc: (($("#routeText") || {}).textContent || "") + (window.CloudModels && CloudModels.on() ? "" : " · Custom"), run: () => { const r = $("#route"); modelPopover($("#plus") || r); } },
     { name: "Views", icon: "views", desc: "Memory, Jobs, Schedule, Accounts, Doctor…", sub: async () => window.ArgusViews ? ArgusViews.items() : [] },
     { name: "Commands", icon: "slash", desc: "type / in the box", sub: async () => COMMANDS.map(c => ({ ...c, slash: true })) },

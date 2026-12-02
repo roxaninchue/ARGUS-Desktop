@@ -194,6 +194,7 @@ func (a *App) SelectModel(provider, model string) string {
 	}
 	_ = a.cfg.Save()
 	a.emitModel()
+	a.checkChatModel() // 0.31.0: the tool check (toolcheck.go)
 	return a.modelName()
 }
 
@@ -351,6 +352,7 @@ func (a *App) AddProvider(id, key string) KeyResult {
 	_ = a.cfg.Save()
 	llm.ClearHealth(id)
 	a.emitModel()
+	a.checkChatModel() // 0.31.0: the tool check for the model that now answers (toolcheck.go)
 	return KeyResult{OK: true, Model: model, Where: where, Note: note, Models: len(ls)}
 }
 
