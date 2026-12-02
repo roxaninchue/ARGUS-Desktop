@@ -333,34 +333,19 @@ async function refreshSide() {
 
   $("#chatsLabel").textContent = "Chats";
   $("#chatsCtx").textContent = "· " + (S.project ? S.project.name : "General");
-  const nb = $("#newChat"); if (nb) nb.style.display = pid ? "" : "none"; // one mind: no new chats in Chat mode
-  if (!pid) { // one mind: the one conversation, plus the read-only archive of old chats
-    $("#chatsLabel").textContent = "Conversation";
-    $("#chatsCtx").textContent = "· one mind";
-    const nav = $("#chats"); nav.innerHTML = "";
-    const m = h("button", "chat main" + ((view === "work" || view === "design") && (convId === "main" || !convId) ? " on" : ""), `<span class="t">${BrandName.NAME}</span><span class="when">${esc(S.version || "")}</span>`);
-    m.title = "Your one continuous conversation. /clear starts a fresh context.";
-    m.onclick = () => openChat("main");
-    nav.append(m);
-    const arch = API().ArchivedConversations ? await API().ArchivedConversations() || [] : [];
-    if (arch.length) {
-      const a = h("button", "chat arch", `<span class="t">Archive</span><span class="when">${arch.length}</span>`);
-      a.title = "Chats from before one mind (read-only)"; a.onclick = () => show("archive");
-      nav.append(a);
-    }
-    return;
-  }
+  const nb = $("#newChat"); if (nb) nb.style.display = ""; // 0.30.1: Chat mode has separate chats too
   const list = await API().Conversations(pid) || [];
   if (API().Live) LIVE = new Set(await API().Live() || []);
   const nav = $("#chats"); nav.innerHTML = "";
   if (!list.length) nav.append(h("div", "none", "No chats yet"));
   list.forEach(c => {
-    const b = h("button", "chat" + (c.id === convId && (view === "work" || view === "design") ? " on" : "") + (LIVE.has(c.id) ? " live" : ""), `<span class="t">${esc(c.title)}</span><span class="when">${esc(c.updated || "")}</span><span class="x" title="Delete">${icon("x", "i sm")}</span>`);
+    const isOn = c.id === convId || (convId === "main" && window.OneChat && OneChat.state.conv === c.id);
+    const b = h("button", "chat" + (isOn && (view === "work" || view === "design") ? " on" : "") + (LIVE.has(c.id) ? " live" : ""), `<span class="t">${esc(c.title)}</span><span class="when">${esc(c.updated || "")}</span><span class="x" title="Delete">${icon("x", "i sm")}</span>`);
     b.dataset.id = c.id;
     b.onclick = async e => {
       if (e.target.closest("input")) return; // renaming
-      if (e.target.closest(".x")) { await API().DeleteConversation(c.id); if (c.id === convId) { convId = ""; hero(); } refreshSide(); return; }
-      if (c.id === convId && b.classList.contains("on")) return;
+      if (e.target.closest(".x")) { await API().DeleteConversation(c.id); if (isOn) { if (convId === "main" && window.OneChat) await OneChat.openMain(); else { convId = ""; hero(); } } refreshSide(); if (window.Chats) Chats.refresh(); return; }
+      if (isOn && b.classList.contains("on")) return;
       openChat(c.id);
     };
     if (window.Polish) Polish.decorate(b, c); // AI titles: animate, double-click to rename (polish.js)
@@ -369,6 +354,8 @@ async function refreshSide() {
 }
 
 async function openChat(id) {
+  // 0.30.1: a Chat-mode chat (chat-…) opens as "main", the Chat tab's own view (onechat.js).
+  if (id && id.startsWith("chat-") && window.OneChat && OneChat.openConv) { await OneChat.openConv(id); refreshSide(); return; }
   leaveTurn();
   const conv = await API().OpenConversation(id);
   convId = id;

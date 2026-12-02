@@ -85,7 +85,7 @@ func Open(path string) (*DB, error) {
 		// file on every query and made a first turn take 1.3-2.8 s on the Windows runner.
 		s.SetConnMaxIdleTime(200 * time.Millisecond)
 	}
-	if _, err := s.Exec(schema + topicSchema); err != nil { // topicSchema: additive v0.19 tables (topics.go)
+	if _, err := s.Exec(schema); err != nil {
 		s.Close()
 		return nil, fmt.Errorf("longchat.db: %w", err)
 	}

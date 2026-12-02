@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,76 +9,46 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// The model, as mobile's ManagerChatsTest / ChatDrawerTest pin it.
+// 0.30.1: chats are separate conversations. The model in memory: new, open, dots, delete + Undo.
 func TestMainChatsModel(t *testing.T) {
-	m := mcFresh(1000)
-	if m.live() != 0 || m.readOnly() {
-		t.Fatal("fresh: one live chat on screen")
+	now := time.Date(2026, 12, 2, 11, 0, 0, 0, time.Local)
+	m := &mainChats{V: 2, Cur: -1}
+	g0 := m.newChat(now)
+	g1 := m.newChat(now.Add(time.Minute))
+	if g0 != 0 || g1 != 1 || m.Cur != 1 || m.List[0].Conv == m.List[1].Conv || !strings.HasPrefix(m.List[1].Conv, mainChatPre) {
+		t.Fatalf("new chats: %+v", m)
 	}
-	if g := m.newChat(2000, 0, true); g != -1 || len(m.List) != 1 {
-		t.Fatal("a blank newest chat stays put")
+	if !m.open(0) || m.Cur != 0 {
+		t.Fatal("any chat opens, older ones too")
 	}
-	if g := m.newChat(2000, 6, false); g != 1 || m.Cur != 1 || m.List[1].From != 6 {
-		t.Fatalf("new chat: %+v", m)
+	m.replied(1, true, now.Add(2*time.Minute).UnixMilli())
+	if !m.get(1).Unseen || !m.anyUnseen() || m.newest() != 1 {
+		t.Fatal("a reply in a chat you aren't looking at leaves a dot")
 	}
-	m.newChat(3000, 10, false) // chat 2 from 10
-	if m.chatOf(0) != 0 || m.chatOf(5) != 0 || m.chatOf(6) != 1 || m.chatOf(12) != 2 {
-		t.Fatal("chatOf windows")
-	}
-	if f, e, _ := m.window(1, 14); f != 6 || e != 10 {
-		t.Fatal("window", f, e)
-	}
-	if f, e, _ := m.window(2, 14); f != 10 || e != 14 {
-		t.Fatal("newest window runs to the end", f, e)
-	}
-	m.open(0)
-	if !m.readOnly() || m.live() != 2 {
-		t.Fatal("an older chat is read-only")
-	}
-	m.replied(2, true, 4000)
-	if !m.get(2).Unseen || !m.anyUnseen() {
-		t.Fatal("a reply in the newest chat while you look at an older one leaves a dot")
-	}
-	m.open(2)
-	if m.get(2).Unseen {
+	m.open(1)
+	if m.get(1).Unseen {
 		t.Fatal("opening clears the dot")
 	}
-	m.rename(1, "  Trip   to Lusaka  ")
-	if c := m.get(1); c.Title != "Trip to Lusaka" || !c.Named {
-		t.Fatal("rename", c)
-	}
-	m.rename(1, "")
-	if m.get(1).Named {
-		t.Fatal("a blank name goes back to automatic")
-	}
-
-	// Delete the newest (open) chat: a new empty one replaces it; Undo with it still blank takes it away.
-	d := m.delete(2, 5000, 14)
-	if d == nil || !d.WasLive || d.Replacement != 3 || m.Cur != 3 || m.List[3].From != 14 {
-		t.Fatalf("delete newest: %+v %+v", d, m)
-	}
-	if !m.hidden(12) || m.hidden(7) {
-		t.Fatal("a deleted chat's messages are hidden")
+	d := m.delete(1, now.Add(3*time.Minute))
+	if d == nil || !d.WasCur || m.Cur != 0 || d.Replacement != -1 {
+		t.Fatalf("delete open chat moves to the newest left: %+v %+v", d, m)
 	}
 	m.restore(d, true)
-	if m.get(3) != nil || m.Cur != 2 || m.get(2).gone() {
+	if m.Cur != 1 || m.get(1).gone() {
 		t.Fatalf("undo: %+v", m)
 	}
-	// Delete an older one, then the window closes: purged, its window stays.
-	d = m.delete(1, 6000, 14)
-	m.purge(d.G)
-	if !m.get(1).Purged || m.get(1).From != 6 || m.chatOf(8) != 1 || m.Cur != 2 {
-		t.Fatal("purge keeps the window")
+	m.delete(0, now)
+	d = m.delete(1, now)
+	if d.Replacement < 0 || m.Cur != d.Replacement || m.get(m.Cur).Conv == "" {
+		t.Fatalf("deleting the last chat opens a new empty one: %+v", m)
 	}
-	// repair: an interrupted delete finishes; Cur is valid.
-	m.get(0).Del = 7000
-	m.Cur = 0
-	m.repair(14, 8000)
-	if !m.get(0).Purged || m.Cur != 2 {
-		t.Fatalf("repair: %+v", m)
+	m.restore(d, true)
+	if m.get(d.Replacement) != nil || m.Cur != 1 {
+		t.Fatalf("undo drops the blank replacement: %+v", m)
 	}
 }
 
@@ -112,26 +83,6 @@ func TestMainChatsWords(t *testing.T) {
 	if _, ok = mcMatch(ChatEntry{Title: "Dinner"}, []string{"nothing"}, "zebra"); ok {
 		t.Fatal("no match")
 	}
-	// mobile titleDue: first exchange, +2, every 3 while young, then every 5.
-	ex := func(n int) []llm.Message {
-		var h []llm.Message
-		for i := 0; i < n; i++ {
-			h = append(h, llm.Message{Role: "user", Content: "q"}, llm.Message{Role: "assistant", Content: "a"})
-		}
-		return h
-	}
-	if !mcTitleDue(titleMeta{}, ex(1)) || mcTitleDue(titleMeta{}, ex(1)[:1]) {
-		t.Fatal("named after the first full exchange")
-	}
-	if mcTitleDue(titleMeta{Source: titleAuto, Turns: 1}, ex(2)) || !mcTitleDue(titleMeta{Source: titleAuto, Turns: 1}, ex(3)) {
-		t.Fatal("then after 2 more")
-	}
-	if mcTitleDue(titleMeta{Source: titleAuto, Turns: 3}, ex(5)) || !mcTitleDue(titleMeta{Source: titleAuto, Turns: 3}, ex(6)) {
-		t.Fatal("every 3 while young")
-	}
-	if !mcTitleDue(titleMeta{Source: titleAuto, Turns: 10}, ex(15)) || mcTitleDue(titleMeta{Source: titleAuto, Turns: 10}, ex(14)) {
-		t.Fatal("every 5 after")
-	}
 }
 
 func mcMsgs(pairs ...string) []llm.Message {
@@ -150,142 +101,194 @@ func resetMC() {
 	mcState.Lock()
 	mcState.m, mcState.path, mcState.deleted = nil, "", nil
 	mcState.Unlock()
+	mcCurConv.Store("")
 }
 
-// The app side: the existing conversation is the first chat; ✎ starts a new one with a fresh context; Chat
-// shows only the chat on screen; an older chat is read-only and a send goes to the newest; delete + Undo;
-// search and the list.
-func TestMainChatsInTheApp(t *testing.T) {
+// The old one conversation (main.json, 0.28 windows) is split into chats of their own, once.
+func TestMainChatsSplitTheOldConversation(t *testing.T) {
 	a := testApp(t)
 	resetMC()
 	t.Cleanup(resetMC)
-	clock := time.Date(2026, 12, 1, 15, 0, 0, 0, time.Local)
+	clock := time.Date(2026, 12, 2, 11, 0, 0, 0, time.Local)
 	mcNow = func() time.Time { return clock }
 	t.Cleanup(func() { mcNow = time.Now })
-	old := Conv{ID: mainConv, Title: "Chat", Updated: clock.AddDate(0, 0, -3),
-		Messages: mcMsgs("Plan my week in Lusaka", "Here is your week.", "Add a gym slot", "Added Tuesday 6 pm.")}
-	b, _ := json.Marshal(old)
-	if err := os.WriteFile(filepath.Join(convDir(), mainConv+".json"), b, 0o600); err != nil {
+	old := Conv{ID: mainConv, Title: "Chat", Folder: "/home/finn", Updated: clock.Add(-time.Hour), ContextFrom: 5,
+		Messages: mcMsgs("Plan my week in Lusaka", "Here is your week.", "Add a gym slot", "Added Tuesday 6 pm.", "Make a snake game", "Here it is.")}
+	writeChat(t, old)
+	legacy := mainChats{V: 1, Cur: 1, List: []mainChat{
+		{G: 0, From: 0, Start: clock.Add(-3 * time.Hour).UnixMilli(), Last: clock.Add(-2 * time.Hour).UnixMilli(), Auto: "Week in Lusaka", AutoN: 2},
+		{G: 1, From: 4, Start: clock.Add(-90 * time.Minute).UnixMilli(), Last: clock.Add(-time.Hour).UnixMilli(), Title: "Snake", Named: true},
+		{G: 2, From: 6, Start: clock.Add(-time.Hour).UnixMilli()}, // a blank newest chat: nothing to keep
+	}}
+	b, _ := json.Marshal(legacy)
+	if err := os.WriteFile(filepath.Join(convDir(), mcFile), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// a project chat and a chat from before one mind join the list
-	writeChat(t, Conv{ID: "20260101-old", Title: "Old pizza chat", Updated: clock.AddDate(0, -1, 0), Messages: mcMsgs("Best pizza?", "Try the wood oven place.")})
-
 	v := a.MainChats("")
-	if len(v.Sections) != 2 || v.Sections[0].Name != "Previous 7 days" || v.Sections[0].Entries[0].Title != "Plan my week in Lusaka" || !v.Sections[0].Entries[0].Current {
-		t.Fatalf("migrated list: %+v", v)
-	}
-	if v.Sections[1].Entries[0].Kind != "archived" || v.Sections[1].Entries[0].Title != "Old pizza chat" {
-		t.Fatalf("archived chat listed: %+v", v.Sections[1])
-	}
-	if _, err := os.Stat(filepath.Join(convDir(), mcFile)); err != nil {
-		t.Fatal("store saved")
-	}
-	for _, c := range a.allConvs() {
-		if c.ID == "" {
-			t.Fatal(".main_chats read as a chat")
+	var titles []string
+	for _, s := range v.Sections {
+		for _, e := range s.Entries {
+			if e.Kind != "main" {
+				t.Fatalf("only Chat-mode chats here: %+v", e)
+			}
+			titles = append(titles, e.Title)
 		}
 	}
+	if strings.Join(titles, "|") != "Snake|Week in Lusaka" {
+		t.Fatalf("split list: %v", titles)
+	}
+	mcState.Lock()
+	m := mcState.m
+	if m.V != 2 || len(m.List) != 2 || m.Cur != 1 {
+		mcState.Unlock()
+		t.Fatalf("store: %+v", m)
+	}
+	c0, c1 := readConvFile(m.get(0).Conv), readConvFile(m.get(1).Conv)
+	mcState.Unlock()
+	if len(c0.Messages) != 4 || c0.Messages[0].Content != "Plan my week in Lusaka" || c0.Title != "Week in Lusaka" || c0.TitleSource != titleAuto || c0.ContextFrom != 0 || c0.Folder != "/home/finn" {
+		t.Fatalf("first chat: %+v", c0)
+	}
+	if len(c1.Messages) != 2 || c1.Messages[0].Content != "Make a snake game" || c1.Title != "Snake" || c1.TitleSource != titleManual || c1.ContextFrom != 1 {
+		t.Fatalf("second chat (its /clear point moves with it): %+v", c1)
+	}
+	if _, err := os.Stat(filepath.Join(convDir(), mainConv+".json")); err == nil {
+		t.Fatal("main.json is put aside")
+	}
+	if _, err := os.Stat(filepath.Join(convDir(), mcLegacyMain)); err != nil {
+		t.Fatal("…and kept")
+	}
+	for _, c := range a.allConvs() {
+		if c.ID == mainConv {
+			t.Fatal("the old conversation is never read as a chat again")
+		}
+	}
+	// Once only: a second load splits nothing again.
+	resetMC()
+	if v2 := a.MainChats(""); len(v2.Sections) != len(v.Sections) {
+		t.Fatalf("second load: %+v", v2)
+	}
+	if len(a.ArchivedConversations()) != 0 {
+		t.Fatal("Chat-mode chats are not archived chats")
+	}
+}
 
-	pg := a.OpenMainPage(0)
-	if len(pg.Messages) != 4 || pg.Chat != 0 || pg.ReadOnly {
-		t.Fatalf("first chat page: %+v", pg)
+// Each chat has its own context: the model reads only the chat it is in, and an older chat can be picked up again.
+func TestMainChatsEachHasItsOwnContext(t *testing.T) {
+	pureChat = true
+	t.Cleanup(func() { pureChat = false })
+	a := testApp(t)
+	resetMC()
+	t.Cleanup(resetMC)
+	a.pv = &preview{}
+	a.prefs.Folder = t.TempDir()
+	a.newEnv()
+	var sent [][]llm.Message
+	oldC := completeTurn
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		sent = append(sent, msgs)
+		return &llm.Result{Text: "ok " + msgs[len(msgs)-1].Content, Finish: "stop"}, nil
 	}
-
-	// ✎ New chat
-	clock = clock.Add(time.Minute)
-	v = a.NewMainChat()
-	if v.Cur != 1 || v.Live != 1 || v.ReadOnly {
-		t.Fatalf("new chat: %+v", v)
+	t.Cleanup(func() { completeTurn = oldC })
+	say := func(text string) {
+		t.Helper()
+		s := a.screen()
+		a.mu.Lock()
+		a.nameSession(s)
+		s.hist = append(s.hist, llm.Message{Role: "user", Content: text})
+		a.mu.Unlock()
+		a.run(context.Background(), s)
+		a.saveConv(s)
+		a.mcAfterTurn(s.id)
 	}
-	if a.mainCtxFrom() != 4 {
-		t.Fatal("a new chat starts a fresh context at its first message, got", a.mainCtxFrom())
+	a.OpenMainPage(0)
+	say("pizza dough recipe")
+	first := a.curID()
+	if !strings.HasPrefix(first, mainChatPre) {
+		t.Fatalf("a Chat-mode chat has its own id: %q", first)
 	}
-	pg = a.OpenMainPage(0)
-	if len(pg.Messages) != 0 || pg.ChatFrom != 4 {
-		t.Fatalf("a new chat opens empty: %+v", pg)
+	a.NewMainChat()
+	second := a.curID()
+	if second == first || !strings.HasPrefix(second, mainChatPre) {
+		t.Fatalf("✎ makes a new chat: %q %q", first, second)
 	}
-	if v = a.NewMainChat(); v.Cur != 1 || len(mcState.m.List) != 2 {
-		t.Fatal("✎ on an empty chat stays put")
+	say("build a model rocket")
+	last := sent[len(sent)-1]
+	for _, m := range last {
+		if strings.Contains(m.Content, "pizza") {
+			t.Fatalf("the new chat's model saw the other chat: %+v", last)
+		}
 	}
-	// a turn in the new chat
-	a.mu.Lock()
-	a.cur.hist = append(a.cur.hist, mcMsgs("Find a pizza place for Friday", "Go to the wood oven place on Cairo Road.")...)
-	hist := append([]llm.Message(nil), a.cur.hist...)
-	s := a.cur
-	a.mu.Unlock()
-	a.saveConv(s)
-	a.mcAfterTurn(hist)
-	pg = a.OpenMainPage(0)
-	if len(pg.Messages) != 2 || pg.Messages[0].Content != "Find a pizza place for Friday" {
-		t.Fatalf("Chat shows only the chat on screen: %+v", pg.Messages)
-	}
-	if h := a.MainHistory(pg.Start, 12); len(h.Messages) != 0 {
-		t.Fatal("older turns stop at the chat's start")
-	}
-	v = a.MainChats("")
-	if v.Sections[0].Name != "Today" || v.Sections[0].Entries[0].G != 1 {
-		t.Fatalf("newest first under Today: %+v", v.Sections)
-	}
-
-	// an older chat opens read-only; a send from it goes to the newest
-	pg = a.OpenMainChat(0)
-	if !pg.ReadOnly || len(pg.Messages) != 4 {
+	// Back to the first chat: it takes messages, and only its own turns go to the model.
+	var g int
+	mcState.Lock()
+	g = mcState.m.byConv(first).G
+	mcState.Unlock()
+	pg := a.OpenMainChat(g)
+	if pg.ReadOnly || len(pg.Messages) != 2 || a.curID() != first {
 		t.Fatalf("older chat: %+v", pg)
 	}
-	if !a.mcBeforeSend() || a.MainChats("").ReadOnly {
-		t.Fatal("a send from an older chat moves to the newest")
+	say("make it thinner")
+	last = sent[len(sent)-1]
+	all := ""
+	for _, m := range last {
+		all += m.Content + "\n"
 	}
-
-	// search finds words with a snippet, and a hit in Chat names its chat
-	v = a.MainChats("cairo")
-	if len(v.Sections) != 1 || v.Sections[0].Entries[0].G != 1 || !strings.Contains(v.Sections[0].Entries[0].Snippet, "Cairo Road") {
-		t.Fatalf("search: %+v", v)
+	if !strings.Contains(all, "pizza dough recipe") || !strings.Contains(all, "make it thinner") || strings.Contains(all, "rocket") {
+		t.Fatalf("first chat's context: %s", all)
 	}
-	if v = a.MainChats("zebra"); v.Empty != mcNoMatch {
-		t.Fatal("no match line")
+	if n := len(readConvFile(first).Messages); n != 4 {
+		t.Fatalf("first chat saved %d messages", n)
 	}
-	hits := a.SearchHistory("gym slot")
-	if len(hits) == 0 || hits[0].Chat != 0 {
-		t.Fatalf("history hit names its chat: %+v", hits)
+	if n := len(readConvFile(second).Messages); n != 2 {
+		t.Fatalf("second chat untouched: %d", n)
 	}
-
-	// rename, copy
-	a.RenameMainChat(0, "My week")
-	if a.MainChats("").Sections[1].Entries[0].Title != "My week" {
-		t.Fatal("renamed")
+	// Search finds words in either chat and says which.
+	hits := a.SearchHistory("rocket")
+	if len(hits) == 0 || hits[0].Chat != a.MainChats("").Sections[0].Entries[0].G && hits[0].Chat == g {
+		t.Fatalf("search: %+v", hits)
 	}
-	if cp := a.CopyMainChat(1); !strings.HasPrefix(cp, "You: Find a pizza place") || !strings.Contains(cp, ": Go to the wood oven") {
-		t.Fatalf("copy %q", cp)
+	// Copy and rename are per chat.
+	if txt := a.CopyMainChat(g); !strings.Contains(txt, "You: pizza dough recipe") || strings.Contains(txt, "rocket") {
+		t.Fatalf("copy: %s", txt)
 	}
-
-	// delete the newest: a new empty chat with a fresh context; Undo brings it back with its context
-	v = a.DeleteMainChat(1)
-	if v.Deleted != 1 || v.Cur != 2 || a.mainCtxFrom() != 6 {
-		t.Fatalf("delete newest: %+v ctx %d", v, a.mainCtxFrom())
+	a.RenameMainChat(g, "Pizza")
+	if readConvFile(first).Title != "Pizza" {
+		t.Fatal("rename")
 	}
-	if hits := a.SearchHistory("Cairo"); len(hits) != 0 {
-		t.Fatal("a deleted chat's words are out of search")
+	// Delete with Undo, then for real: the file goes.
+	v := a.DeleteMainChat(g)
+	if v.Deleted != g || a.curID() == first {
+		t.Fatalf("delete: %+v", v)
 	}
-	v = a.RestoreMainChat()
-	if v.Cur != 1 || v.Live != 1 || v.Deleted != -1 || v.Note != "Chat restored" || a.mainCtxFrom() != 4 {
-		t.Fatalf("undo: %+v ctx %d", v, a.mainCtxFrom())
+	if v = a.RestoreMainChat(); v.Note != "Chat restored" || a.curID() != first {
+		t.Fatalf("undo: %+v cur %s", v, a.curID())
 	}
-	// delete an older chat; the Undo window closing purges it, and that survives a reload
-	a.DeleteMainChat(0)
+	a.DeleteMainChat(g)
 	mcState.Lock()
 	a.mcFinishUndo(mcState.m, true)
 	mcState.Unlock()
-	resetMC()
-	v = a.MainChats("")
-	for _, s := range v.Sections {
-		for _, e := range s.Entries {
-			if e.Kind == "main" && e.G == 0 {
-				t.Fatal("a purged chat stays gone")
-			}
-		}
+	if _, err := os.Stat(filepath.Join(convDir(), first+".json")); err == nil {
+		t.Fatal("purged chat's file is gone")
 	}
-	if v.Cur != 1 {
-		t.Fatal("reload keeps the chat on screen", v.Cur)
+}
+
+// A blank chat on screen stays put on ✎; a new blank session never takes a chat that has messages.
+func TestMainChatsNewStaysOnBlankAndNeverReusesAFullChat(t *testing.T) {
+	a := testApp(t)
+	resetMC()
+	t.Cleanup(resetMC)
+	a.OpenMainPage(0)
+	id := a.mainConvID()
+	a.NewMainChat()
+	if a.mainConvID() != id {
+		t.Fatal("✎ on an empty chat stays on it")
+	}
+	writeChat(t, Conv{ID: id, Updated: time.Now(), Messages: mcMsgs("hi", "hello")})
+	s := &session{}
+	a.mu.Lock()
+	a.nameSession(s)
+	a.mu.Unlock()
+	if s.id == id || !strings.HasPrefix(s.id, mainChatPre) {
+		t.Fatalf("a blank session took a chat with messages: %q", s.id)
 	}
 }

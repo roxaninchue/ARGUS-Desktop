@@ -32,6 +32,13 @@ func pureHistory(h []llm.Message) []llm.Message {
 		if m.Role == "user" && isAgentResult(m) {
 			continue
 		}
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			// 0.30.1: the narration of a step that called a tool ("Let me write it.", "Reading it back…") is left
+			// out with its call. Kept alone, the old turns read as the model doing work with nothing in between,
+			// and the model copied it: "All four checks pass. The game is ready at ~/Projects/snake-game"
+			// with no tool behind it (live, 2 Dec 2026). Each old turn keeps its final answer.
+			continue
+		}
 		c := m.Content
 		if m.Role == "user" && strings.HasPrefix(c, continueTag) {
 			continue // the old loop's own "[Continue]" message, not the user's words
@@ -57,7 +64,11 @@ func pureHistory(h []llm.Message) []llm.Message {
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	for shrink := 0; ; shrink++ {
 		a.mu.Lock()
-		msgs := pureHistory(s.hist)
+		from := s.ctxFrom // /clear: the model's context starts there (it was sent the whole chat before 0.30.1)
+		if from < 0 || from > len(s.hist) {
+			from = 0
+		}
+		msgs := pureHistory(s.hist[from:])
 		a.mu.Unlock()
 		if shrink > 0 {
 			msgs = llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1])
@@ -146,15 +157,20 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 // loopNote is the note on a reply that was cut because it kept repeating itself.
 const loopNote = "Stopped a reply that kept repeating itself"
 
-// pureSystem puts the one system line before the conversation: the app's name, then the current date and time.
-// Both are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
+// pureSystem puts the one system line before the conversation: the app's name, that the chat has no tools (0.30.1),
+// then the current date and time. All three are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
 // data ("the 2026 World Cup hasn't happened yet", live test 2 Dec 2026). The name (0.29.2): without it a new chat
 // asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
-// provider or model, and says nothing about tone, tools, length or refusals (docs/PURE-MODELS.md).
+// provider or model, and says nothing about tone, length or refusals (docs/PURE-MODELS.md).
 func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
-	line := pureIdentity + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	line := pureIdentity + " " + pureNoTools + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
 }
+
+// pureNoTools (0.30.1) says what the chat can't do, as a fact. Pure mode sends no tools, and models built to work as
+// agents wrote their steps anyway ("Let me write it… Reading it back… All four checks pass") and claimed a file
+// that was never written (live, 2 Dec 2026). It forbids nothing and asks nothing; it says what is there.
+const pureNoTools = "No tools are connected in this chat: you can't run commands, read or write files, open websites or see the user's screen."
 
 // pureIdentity is the identity sentence that leads the system line.
 const pureIdentity = "You are " + brand.NAME + ", an AI assistant in the " + brand.NAME + " app."

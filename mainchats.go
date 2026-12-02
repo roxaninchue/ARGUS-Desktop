@@ -1,66 +1,66 @@
 package main
 
-// 0.28.0 multiple chats in Chat mode, ported from Argus Mobile (P1-SH-04: agent/ManagerChats.kt,
-// ui/team/ChatDrawerModel.kt, ui/team/ChatDrawer.kt, after A-team talks.js).
+// Chats in Chat mode (0.28.0 list, 0.30.1 separate chats).
 //
-// A chat is a window of the one main conversation, as on mobile: from its From (a message index) to the
-// next chat's From. Nothing moves in ~/.argus: main.json stays the one conversation, the journal and memory
-// stay one mind. ✎ New chat starts a new window and a fresh context (ClearContext); it stays put while the
-// newest chat is still empty. Only the newest chat (live) takes new messages; an older one opens read-only
-// and what you send goes to the newest. Delete hides the window's messages from Chat and the list (5 s
-// Undo, then purged: the window stays so the chats after it keep theirs). Rename (≤ 80 characters, blank =
-// automatic title). Argus names a chat as it goes on (titles.go, the same rhythm as mobile's titleDue).
+// 0.30.1 (Finn, 2 Dec 2026): "remove the topic system … and have normal chat per chat context … essentially, just
+// remove the infinite chat." Each chat is now its own conversation (chat-….json in the chats folder), with its own
+// context, and every chat can be picked up again: no read-only older chats, no windows of one endless conversation.
+// ✎ New chat starts a new one (it stays put while the chat on screen is still empty). Rename and auto titles are the
+// conversation's own (titles.go). Delete has a 5 s Undo, then the file goes.
 //
-// Mobile keys windows by message time; desktop's llm.Message has no time, so windows are message indexes
-// and each chat keeps its own start and last-activity times for the Today / Yesterday / Previous 7 days /
-// Older sections.
+// The first time 0.30.1 starts, the windows of the old one conversation (main.json + .main_chats) are split into
+// chats of their own; main.json is kept, renamed .main-before-0.30.1.json, and is never read again.
 //
-// The list also holds the project chats (marked with their project) and the chats from before one mind
-// (read-only), like mobile's drawer over the Manager's chats and Projects.
+// The UI keeps calling a chat by its number (g) and the open Chat-mode chat "main": OpenConversation("main") and
+// everything else that names "main" mean the chat on screen (mainConvID).
 
 import (
 	"encoding/json"
-
 	"fmt"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/lacksonkapapahue/argus-desktop/internal/chatpage"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/longchat"
 )
 
 const (
-	mcFile     = ".main_chats" // no .json: never read as a chat (allConvs skips dot files)
-	mcTitleMax = 80
-	mcListMax  = 60 // a listed chat title (ChatDrawerModel.TITLE_MAX)
-	mcHayMax   = 8000
-	mcUndo     = 5 * time.Second
-	mcEmpty    = "No chats yet. Say something to start one."
-	mcNoMatch  = "No chats match."
-	mcNewTitle = "New chat"
+	mcFile       = ".main_chats" // no .json: never read as a chat (allConvs skips dot files)
+	mcLegacyMain = ".main-before-0.30.1.json"
+	mcListMax    = 60 // a listed chat title (ChatDrawerModel.TITLE_MAX)
+	mcHayMax     = 8000
+	mcUndo       = 5 * time.Second
+	mcEmpty      = "No chats yet. Say something to start one."
+	mcNoMatch    = "No chats match."
+	mcNewTitle   = "New chat"
+	mainChatPre  = "chat-"
 )
 
-// mainChat is one chat. G is its generation (never reused); From is the message index its window opens at.
+// mainChat is one chat: G is its number for the UI (never reused), Conv its conversation file.
+// From, Title, Named, Auto and AutoN are the 0.28 window fields, read once to split the old conversation.
 type mainChat struct {
 	G      int    `json:"g"`
-	From   int    `json:"from"`
+	Conv   string `json:"conv,omitempty"`
 	Start  int64  `json:"c"`              // ms, when it was started
 	Last   int64  `json:"last,omitempty"` // ms, its last activity
-	Title  string `json:"title,omitempty"`
-	Named  bool   `json:"named,omitempty"`
-	Auto   string `json:"auto,omitempty"`  // Argus's title as the chat goes on; a name you gave wins
-	AutoN  int    `json:"autoN,omitempty"` // your messages when Auto was given
 	Unseen bool   `json:"unseen,omitempty"`
 	Del    int64  `json:"del,omitempty"`
 	Purged bool   `json:"purged,omitempty"`
+
+	From  int    `json:"from,omitempty"`
+	Title string `json:"title,omitempty"`
+	Named bool   `json:"named,omitempty"`
+	Auto  string `json:"auto,omitempty"`
+	AutoN int    `json:"autoN,omitempty"`
 }
 
 func (c mainChat) gone() bool { return c.Del != 0 || c.Purged }
@@ -75,14 +75,15 @@ type mainChats struct {
 type mcDeleted struct {
 	G           int
 	WasCur      bool
-	WasLive     bool
 	Replacement int // -1 when none
-	CtxFrom     int // the main chat's context start before the delete
 	At          time.Time
 }
 
-func mcFresh(now int64) *mainChats {
-	return &mainChats{V: 1, List: []mainChat{{G: 0, From: 0, Start: now}}}
+// isMainChat: a Chat-mode chat ("main" is the UI's name for the one on screen).
+func isMainChat(id string) bool { return id == mainConv || strings.HasPrefix(id, mainChatPre) }
+
+func newMainChatID(now time.Time) string {
+	return mainChatPre + now.Format("20060102-150405") + "-" + newID()[:4]
 }
 
 func (m *mainChats) get(g int) *mainChat {
@@ -94,75 +95,46 @@ func (m *mainChats) get(g int) *mainChat {
 	return nil
 }
 
-// live is the newest chat that is not gone: where new messages land.
-func (m *mainChats) live() int {
-	for i := len(m.List) - 1; i >= 0; i-- {
-		if !m.List[i].gone() {
-			return m.List[i].G
+func (m *mainChats) byConv(id string) *mainChat {
+	for i := range m.List {
+		if m.List[i].Conv == id {
+			return &m.List[i]
 		}
 	}
-	return m.List[len(m.List)-1].G
+	return nil
 }
 
-func (m *mainChats) readOnly() bool { return m.Cur != m.live() }
+func (m *mainChats) cur() *mainChat { return m.get(m.Cur) }
 
-// window is chat g's [from, end) over a conversation of total messages.
-func (m *mainChats) window(g, total int) (int, int, bool) {
-	for i, c := range m.List {
-		if c.G != g {
+// newest is the chat with the latest activity that is not gone, or -1.
+func (m *mainChats) newest() int {
+	g, at := -1, int64(-1)
+	for _, c := range m.List {
+		if c.gone() {
 			continue
 		}
-		end := total
-		if i+1 < len(m.List) && m.List[i+1].From < end {
-			end = m.List[i+1].From
+		t := c.Last
+		if t == 0 {
+			t = c.Start
 		}
-		from := c.From
-		if from > end {
-			from = end
-		}
-		return from, end, true
-	}
-	return 0, 0, false
-}
-
-// chatOf is the chat message index i belongs to.
-func (m *mainChats) chatOf(i int) int {
-	g := m.List[0].G
-	for _, c := range m.List {
-		if c.From <= i {
-			g = c.G
+		if t >= at {
+			g, at = c.G, t
 		}
 	}
 	return g
 }
 
-func (m *mainChats) hidden(i int) bool {
-	c := m.get(m.chatOf(i))
-	return c != nil && c.gone()
-}
-
-// newChat (✎) at now over a conversation of total messages; liveBlank = the newest chat holds nothing you
-// or Argus wrote, so nothing changes but going back to it. Returns the new chat's g, or -1 when it stayed.
-func (m *mainChats) newChat(now int64, total int, liveBlank bool) int {
-	if liveBlank {
-		m.Cur = m.live()
-		m.seen(m.Cur)
-		return -1
-	}
-	g, from := -1, 0
+// newChat (✎) makes a new chat and opens it. Returns its g.
+func (m *mainChats) newChat(now time.Time) int {
+	g := -1
 	for _, c := range m.List {
 		if c.G > g {
 			g = c.G
 		}
-		if c.From > from {
-			from = c.From
-		}
-	}
-	if total > from {
-		from = total
 	}
 	g++
-	m.List = append(m.List, mainChat{G: g, From: from, Start: now, Last: now})
+	ms := now.UnixMilli()
+	m.List = append(m.List, mainChat{G: g, Conv: newMainChatID(now), Start: ms, Last: ms})
 	m.Cur = g
 	return g
 }
@@ -173,14 +145,8 @@ func (m *mainChats) open(g int) bool {
 		return false
 	}
 	m.Cur = g
-	m.seen(g)
+	c.Unseen = false
 	return true
-}
-
-func (m *mainChats) seen(g int) {
-	if c := m.get(g); c != nil {
-		c.Unseen = false
-	}
 }
 
 // replied: a turn ended in chat g; a dot unless you were looking at it.
@@ -204,42 +170,25 @@ func (m *mainChats) anyUnseen() bool {
 	return false
 }
 
-func (m *mainChats) rename(g int, title string) {
-	c := m.get(g)
-	if c == nil {
-		return
-	}
-	v := strings.Join(strings.Fields(title), " ")
-	if r := []rune(v); len(r) > mcTitleMax {
-		v = string(r[:mcTitleMax])
-	}
-	if v == "" {
-		c.Title, c.Named = "", false
-	} else {
-		c.Title, c.Named = v, true
-	}
-}
-
-// delete marks chat g deleted. Deleting the open chat moves to the newest left; deleting the newest opens
-// a new empty chat (the caller starts a fresh context). Nil when g is unknown or already gone.
-func (m *mainChats) delete(g int, now int64, total int) *mcDeleted {
+// delete marks chat g deleted. Deleting the open chat opens the newest one left, or a new empty chat.
+func (m *mainChats) delete(g int, now time.Time) *mcDeleted {
 	c := m.get(g)
 	if c == nil || c.gone() {
 		return nil
 	}
-	d := &mcDeleted{G: g, WasCur: m.Cur == g, WasLive: m.live() == g, Replacement: -1}
-	c.Del, c.Unseen = now, false
-	if d.WasLive {
-		d.Replacement = m.newChat(now, total, false)
-	}
-	if d.WasCur || d.WasLive {
-		m.Cur = m.live()
+	d := &mcDeleted{G: g, WasCur: m.Cur == g, Replacement: -1}
+	c.Del, c.Unseen = now.UnixMilli(), false
+	if d.WasCur {
+		if n := m.newest(); n >= 0 {
+			m.Cur = n
+		} else {
+			d.Replacement = m.newChat(now)
+		}
 	}
 	return d
 }
 
-// restore is Undo: the chat comes back; when it was the newest and its replacement is still blank, the
-// replacement goes away again.
+// restore is Undo: the chat comes back (and opens again if it was open); a blank replacement goes away.
 func (m *mainChats) restore(d *mcDeleted, replacementBlank bool) {
 	c := m.get(d.G)
 	if c == nil || c.Purged {
@@ -255,42 +204,8 @@ func (m *mainChats) restore(d *mcDeleted, replacementBlank bool) {
 		}
 		m.List = out
 	}
-	if d.WasCur && (m.Cur == d.Replacement || d.Replacement < 0) {
+	if d.WasCur {
 		m.Cur = d.G
-	}
-	if cc := m.get(m.Cur); cc == nil || cc.gone() {
-		m.Cur = m.live()
-	}
-}
-
-// purge: the Undo window closed. The chat never shows again; its window stays.
-func (m *mainChats) purge(g int) {
-	if c := m.get(g); c != nil {
-		*c = mainChat{G: c.G, From: c.From, Start: c.Start, Del: c.Del, Purged: true}
-	}
-}
-
-// repair, once per load: deletes an app close interrupted are finished, Cur points at a live chat, windows
-// never start past the conversation's end.
-func (m *mainChats) repair(total int, now int64) {
-	if len(m.List) == 0 {
-		*m = *mcFresh(now)
-	}
-	sort.SliceStable(m.List, func(i, j int) bool { return m.List[i].From < m.List[j].From })
-	for i := range m.List {
-		if m.List[i].Del != 0 && !m.List[i].Purged {
-			m.purge(m.List[i].G)
-		}
-	}
-	all := true
-	for _, c := range m.List {
-		all = all && c.gone()
-	}
-	if all {
-		m.newChat(now, total, false)
-	}
-	if c := m.get(m.Cur); c == nil || c.gone() {
-		m.Cur = m.live()
 	}
 }
 
@@ -304,32 +219,158 @@ var mcState = struct {
 	undo    *time.Timer
 }{}
 
+// mcCurConv is the conversation of the chat on screen, readable without mcState (nameSession holds a.mu).
+var mcCurConv atomic.Value
+
 var mcNow = func() time.Time { return time.Now() }
 
 func mcPath() string { return filepath.Join(convDir(), mcFile) }
 
-// mcLoad returns the chats (call with mcState held). The first time, the whole conversation so far is the
-// first chat (talks.js migrate).
-func (a *App) mcLoad(total int) *mainChats {
+// mcLoad returns the chats (call with mcState held; never takes a.mu). The first time 0.30.1 runs it splits the
+// old one conversation into chats; every time, a chat file the list doesn't know yet joins it.
+func (a *App) mcLoad() *mainChats {
 	p := mcPath()
 	if mcState.m != nil && mcState.path == p {
 		return mcState.m
 	}
 	m := &mainChats{}
 	b, err := os.ReadFile(p)
-	if err != nil || json.Unmarshal(b, m) != nil || len(m.List) == 0 {
-		m = mcFresh(mcNow().UnixMilli())
-		if c := readConvFile(mainConv); !c.Updated.IsZero() {
-			m.List[0].Start, m.List[0].Last = c.Updated.UnixMilli(), c.Updated.UnixMilli()
-		}
+	if err != nil || json.Unmarshal(b, m) != nil {
+		m = &mainChats{}
 	}
-	m.repair(total, mcNow().UnixMilli())
+	if m.V < 2 {
+		mcSplit(m)
+	}
 	mcState.path, mcState.m, mcState.deleted = p, m, nil
+	mcSync(m)
 	mcSave(m)
 	return m
 }
 
+// mcSplit (once, 0.28 → 0.30.1): each window of main.json becomes a chat of its own.
+func mcSplit(m *mainChats) {
+	old := readConvFile(mainConv)
+	h := old.Messages
+	if len(m.List) == 0 && len(h) > 0 {
+		at := old.Updated.UnixMilli()
+		m.List = []mainChat{{G: 0, Start: at, Last: at}}
+	}
+	sort.SliceStable(m.List, func(i, j int) bool { return m.List[i].From < m.List[j].From })
+	var keep []mainChat
+	for i, c := range m.List {
+		if c.Conv != "" {
+			keep = append(keep, c)
+			continue
+		}
+		if c.gone() {
+			continue
+		}
+		from, end := c.From, len(h)
+		if i+1 < len(m.List) && m.List[i+1].From < end {
+			end = m.List[i+1].From
+		}
+		if from > end {
+			from = end
+		}
+		win := h[from:end]
+		if mcBlank(win, 0, len(win)) {
+			continue
+		}
+		start := time.UnixMilli(c.Start)
+		if c.Start == 0 {
+			start = old.Updated
+		}
+		c.Conv = mainChatPre + start.Format("20060102-150405") + fmt.Sprintf("-%d", c.G)
+		title, src := promptTitle(win), ""
+		switch {
+		case c.Named && c.Title != "":
+			title, src = c.Title, titleManual
+		case c.Auto != "":
+			title, src = c.Auto, titleAuto
+		}
+		ctx := 0
+		if old.ContextFrom > from && old.ContextFrom < end {
+			ctx = old.ContextFrom - from
+		}
+		last := c.Last
+		if last == 0 {
+			last = c.Start
+		}
+		conv := Conv{ID: c.Conv, Title: title, Folder: old.Folder, Updated: time.UnixMilli(last), Messages: append([]llm.Message(nil), win...),
+			TitleSource: src, TitleTurns: c.AutoN, ContextFrom: ctx}
+		if b, err := json.Marshal(conv); err == nil {
+			convWriteMu.Lock()
+			err = os.WriteFile(filepath.Join(convDir(), c.Conv+".json"), b, 0o600)
+			convWriteMu.Unlock()
+			if err != nil {
+				continue
+			}
+		}
+		c.From, c.Title, c.Named, c.Auto, c.AutoN = 0, "", false, "", 0
+		keep = append(keep, c)
+	}
+	m.List = keep
+	if _, err := os.Stat(filepath.Join(convDir(), mainConv+".json")); err == nil {
+		_ = os.Rename(filepath.Join(convDir(), mainConv+".json"), filepath.Join(convDir(), mcLegacyMain))
+	}
+	if m.get(m.Cur) == nil {
+		m.Cur = -1
+	}
+	m.V = 2
+}
+
+// mcSync: chat files the list doesn't know join it; deletes an app close interrupted are finished; the chat on
+// screen is one that exists (a new empty chat when there is none).
+func mcSync(m *mainChats) {
+	files := map[string]Conv{}
+	for _, c := range allConvFiles() {
+		if strings.HasPrefix(c.ID, mainChatPre) {
+			files[c.ID] = c
+		}
+	}
+	var keep []mainChat
+	for _, c := range m.List {
+		if c.Del != 0 || c.Purged {
+			_ = os.Remove(filepath.Join(convDir(), c.Conv+".json"))
+			continue
+		}
+		if _, ok := files[c.Conv]; !ok && c.G != m.Cur {
+			continue // an empty new chat that was never written, or a file removed outside the app
+		}
+		keep = append(keep, c)
+	}
+	m.List = keep
+	ids := make([]string, 0, len(files))
+	for id := range files {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if m.byConv(id) != nil {
+			continue
+		}
+		g := -1
+		for _, c := range m.List {
+			if c.G > g {
+				g = c.G
+			}
+		}
+		at := files[id].Updated.UnixMilli()
+		m.List = append(m.List, mainChat{G: g + 1, Conv: id, Start: at, Last: at})
+	}
+	if c := m.get(m.Cur); c == nil || c.gone() {
+		if n := m.newest(); n >= 0 {
+			m.Cur = n
+		} else {
+			m.newChat(mcNow())
+		}
+	}
+}
+
 func mcSave(m *mainChats) {
+	if c := m.cur(); c != nil {
+		mcCurConv.Store(c.Conv)
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return
@@ -340,6 +381,22 @@ func mcSave(m *mainChats) {
 		_ = os.Rename(tmp, mcPath())
 	}
 }
+
+// mainConvID is the conversation of the Chat-mode chat on screen.
+func (a *App) mainConvID() string {
+	if v, _ := mcCurConv.Load().(string); v != "" {
+		return v
+	}
+	mcState.Lock()
+	defer mcState.Unlock()
+	if c := a.mcLoad().cur(); c != nil {
+		return c.Conv
+	}
+	return ""
+}
+
+// mainConvCached is mainConvID for callers holding a.mu (no mcState): empty until the chats were loaded.
+func mainConvCached() string { v, _ := mcCurConv.Load().(string); return v }
 
 func (a *App) mcChanged() {
 	if a.ctx != nil {
@@ -365,6 +422,30 @@ func mcBlank(h []llm.Message, from, end int) bool {
 		}
 	}
 	return true
+}
+
+// convHist is a chat's messages as they are now: its live or open session, else its file.
+func (a *App) convHist(id string) []llm.Message {
+	a.mu.Lock()
+	if s := a.live[id]; s != nil {
+		h := append([]llm.Message(nil), s.hist...)
+		a.mu.Unlock()
+		return h
+	}
+	if a.cur != nil && a.cur.id == id && id != "" {
+		h := append([]llm.Message(nil), a.cur.hist...)
+		a.mu.Unlock()
+		return h
+	}
+	a.mu.Unlock()
+	return readConvFile(id).Messages
+}
+
+func (a *App) convBusy(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.live[id]
+	return s != nil && s.running()
 }
 
 var mcCodeRe = regexp.MustCompile("(?s)```.*?```")
@@ -472,17 +553,12 @@ func mcMatch(e ChatEntry, hay []string, q string) (ChatEntry, bool) {
 	return e, false
 }
 
-func (a *App) mainBusy() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	s := a.live[mainConv]
-	return s != nil && s.running()
-}
+func (a *App) mainBusy() bool { return a.convBusy(a.mainConvID()) }
 
 // mcView builds the list (call with mcState held).
-func (a *App) mcView(m *mainChats, h []llm.Message, q string) ChatsView {
+func (a *App) mcView(m *mainChats, q string) ChatsView {
 	now := mcNow()
-	v := ChatsView{Cur: m.Cur, Live: m.live(), ReadOnly: m.readOnly(), Unseen: m.anyUnseen(), Deleted: -1}
+	v := ChatsView{Cur: m.Cur, Live: m.Cur, Unseen: m.anyUnseen(), Deleted: -1}
 	if mcState.deleted != nil {
 		v.Deleted = mcState.deleted.G
 	}
@@ -491,17 +567,16 @@ func (a *App) mcView(m *mainChats, h []llm.Message, q string) ChatsView {
 		hay []string
 	}
 	var rows []row
-	busy := a.mainBusy()
-	onMain := a.curID() == mainConv || a.curID() == ""
+	curID := a.curID()
+	onMain := curID == "" || isMainChat(curID)
 	for _, c := range m.List {
 		if c.gone() {
 			continue
 		}
-		from, end, _ := m.window(c.G, len(h))
+		h := a.convHist(c.Conv)
 		first, firstA, n, hl := "", "", 0, 0
 		var hay []string
-		for i := from; i < end; i++ {
-			x := h[i]
+		for _, x := range h {
 			if !mcListable(x) {
 				continue
 			}
@@ -519,16 +594,16 @@ func (a *App) mcView(m *mainChats, h []llm.Message, q string) ChatsView {
 				hl += len(t)
 			}
 		}
-		if n == 0 { // talks.js: only chats with something in them are listed
+		if n == 0 { // only chats with something in them are listed
 			continue
 		}
 		title := ""
-		switch {
-		case c.Named && c.Title != "":
-			title = c.Title
-		case c.Auto != "":
-			title = c.Auto
-		default:
+		if tm, ok := getTitle(c.Conv); ok && tm.Title != "" {
+			title = tm.Title
+		} else if f := readConvFile(c.Conv); f.Title != "" && f.TitleSource != "" {
+			title = f.Title
+		}
+		if title == "" {
 			if first == "" {
 				first = firstA
 			}
@@ -542,17 +617,16 @@ func (a *App) mcView(m *mainChats, h []llm.Message, q string) ChatsView {
 			at = c.Start
 		}
 		cur := onMain && c.G == m.Cur
-		rows = append(rows, row{ChatEntry{Kind: "main", G: c.G, Title: title, At: at, Current: cur,
-			Unseen: c.Unseen && !cur, Live: busy && c.G == m.live()}, hay})
+		rows = append(rows, row{ChatEntry{Kind: "main", G: c.G, Conv: c.Conv, Title: mcClean(title), At: at, Current: cur,
+			Unseen: c.Unseen && !cur, Live: a.convBusy(c.Conv)}, hay})
 	}
 	// Project chats and the chats from before one mind join the same list.
 	projName := map[string]string{}
 	for _, p := range a.projectsQuick() {
 		projName[p[0]] = p[1]
 	}
-	curID := a.curID()
 	for _, c := range a.allConvs() {
-		if c.ID == "" || c.ID == mainConv || isPrivate(c.ID) || isDesignConv(c.ID) || len(c.Messages) == 0 {
+		if c.ID == "" || isMainChat(c.ID) || isPrivate(c.ID) || isDesignConv(c.ID) || len(c.Messages) == 0 {
 			continue
 		}
 		var hay []string
@@ -630,72 +704,56 @@ func (a *App) projectsQuick() [][2]string {
 
 // MainChats is the chat list, filtered by q (titles, then the words of the chats).
 func (a *App) MainChats(q string) ChatsView {
-	h := a.mainHist()
 	mcState.Lock()
 	defer mcState.Unlock()
-	return a.mcView(a.mcLoad(len(h)), h, q)
+	return a.mcView(a.mcLoad(), q)
 }
 
-// NewMainChat (✎ New chat) starts a new chat with a fresh context, or goes back to the newest chat when it
-// is still empty. While Argus is answering in Chat it waits (Busy).
+// NewMainChat (✎ New chat) starts a new chat with its own context, or stays on the chat on screen when it is
+// still empty. A chat that is answering keeps going in the background.
 func (a *App) NewMainChat() ChatsView {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
-	from, end, _ := m.window(m.live(), len(h))
-	blank := mcBlank(h, from, end)
-	if !blank && a.mainBusy() {
-		v := a.mcView(m, h, "")
+	m := a.mcLoad()
+	c := m.cur()
+	if c != nil && mcBlank(a.convHist(c.Conv), 0, 1<<30) && !a.convBusy(c.Conv) {
 		mcState.Unlock()
-		v.Busy, v.Note = true, "Argus is still answering. Stop it or wait for it, then start a new chat."
-		return v
+		a.mcOpenSession()
+		a.mcChanged()
+		return a.MainChats("")
 	}
-	g := m.newChat(mcNow().UnixMilli(), len(h), blank)
+	m.newChat(mcNow())
 	mcSave(m)
 	mcState.Unlock()
-	if g >= 0 {
-		a.mcFreshContext(len(h))
-	}
+	a.mcOpenSession()
 	a.mcChanged()
 	return a.MainChats("")
 }
 
-// mcFreshContext makes the main conversation's model context start at message from (/clear, one mind).
-func (a *App) mcFreshContext(from int) {
-	a.mu.Lock()
-	var s *session
-	if a.cur != nil && a.cur.id == mainConv {
-		s = a.cur
-	} else if x := a.live[mainConv]; x != nil {
-		s = x
-	}
-	if s != nil {
-		if from > len(s.hist) {
-			from = len(s.hist)
-		}
-		s.ctxFrom = from
-	}
-	a.mu.Unlock()
-	if s != nil {
-		a.saveConv(s)
-	} else if c := readConvFile(mainConv); c.ID != "" {
-		c.ContextFrom = from
-		if b, err := json.MarshalIndent(c, "", " "); err == nil {
-			convWriteMu.Lock()
-			_ = os.WriteFile(filepath.Join(convDir(), mainConv+".json"), b, 0o600)
-			convWriteMu.Unlock()
-		}
+// mcOpenSession makes the chat on screen the open chat (a new chat starts as an empty session).
+func (a *App) mcOpenSession() {
+	id := a.mainConvID()
+	if _, err := os.Stat(filepath.Join(convDir(), id+".json")); err == nil || a.liveSession(id) {
+		a.OpenConversation(id)
+	} else {
+		a.mu.Lock()
+		a.cur, a.convID = &session{id: id}, id
+		a.mu.Unlock()
 	}
 	if a.conn != nil {
 		a.conn.ResetLoaded()
 	}
 }
 
-// OpenMainChat opens chat g on its last turns (an older chat is read-only).
+func (a *App) liveSession(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.live[id] != nil
+}
+
+// OpenMainChat opens chat g on its last turns.
 func (a *App) OpenMainChat(g int) ChatPage {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
+	m := a.mcLoad()
 	if m.open(g) {
 		mcSave(m)
 	}
@@ -704,59 +762,62 @@ func (a *App) OpenMainChat(g int) ChatPage {
 	return a.OpenMainPage(0)
 }
 
-// mcPage narrows a page of the main conversation to the chat on screen.
-func (a *App) mcPage(h []llm.Message, turns int) (start, end int, info ChatPage) {
+// mcPage is the chat on screen's number and title for a page.
+func (a *App) mcPage() ChatPage {
 	mcState.Lock()
 	defer mcState.Unlock()
-	m := a.mcLoad(len(h))
-	from, end, _ := m.window(m.Cur, len(h))
-	start = chatpage.Window(h[:end], end, turns, chatpage.MaxMsgs)
-	if start < from {
-		start = from
-	}
-	c := m.get(m.Cur)
-	info = ChatPage{Chat: m.Cur, ChatFrom: from, ReadOnly: m.readOnly()}
-	if c != nil {
-		info.ChatTitle = c.Title
-		if !c.Named {
-			info.ChatTitle = c.Auto
+	m := a.mcLoad()
+	info := ChatPage{Chat: m.Cur}
+	if c := m.cur(); c != nil {
+		if tm, ok := getTitle(c.Conv); ok {
+			info.ChatTitle = tm.Title
 		}
 	}
-	return start, end, info
+	return info
 }
 
 // RenameMainChat names chat g; a blank name hands it back to automatic titles.
 func (a *App) RenameMainChat(g int, title string) ChatsView {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
-	m.rename(g, title)
-	mcSave(m)
+	c := a.mcLoad().get(g)
+	id := ""
+	if c != nil {
+		id = c.Conv
+	}
 	mcState.Unlock()
+	if id != "" {
+		if strings.TrimSpace(title) == "" {
+			setTitle(id, titleMeta{})
+			if f := readConvFile(id); f.ID != "" {
+				f.Title, f.TitleSource, f.TitleTurns = promptTitle(f.Messages), "", 0
+				writeConvFile(f)
+			}
+		} else {
+			a.RenameConversation(id, title)
+		}
+	}
 	a.mcChanged()
 	return a.MainChats("")
 }
 
-// DeleteMainChat deletes chat g with Undo (RestoreMainChat) for 5 s. Deleting the newest starts a new one.
+// DeleteMainChat deletes chat g with Undo (RestoreMainChat) for 5 s; then its file goes.
 func (a *App) DeleteMainChat(g int) ChatsView {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
-	if g == m.live() && a.mainBusy() {
-		v := a.mcView(m, h, "")
+	m := a.mcLoad()
+	if c := m.get(g); c != nil && a.convBusy(c.Conv) {
+		v := a.mcView(m, "")
 		mcState.Unlock()
 		v.Busy, v.Note = true, "Argus is still answering in that chat. Stop it or wait for it, then delete it."
 		return v
 	}
 	a.mcFinishUndo(m, true)
-	ctx := a.mainCtxFrom()
-	d := m.delete(g, mcNow().UnixMilli(), len(h))
+	d := m.delete(g, mcNow())
 	if d == nil {
-		v := a.mcView(m, h, "")
+		v := a.mcView(m, "")
 		mcState.Unlock()
 		return v
 	}
-	d.CtxFrom, d.At = ctx, mcNow()
+	d.At = mcNow()
 	mcState.deleted = d
 	mcState.undo = time.AfterFunc(mcUndo, func() {
 		mcState.Lock()
@@ -768,14 +829,14 @@ func (a *App) DeleteMainChat(g int) ChatsView {
 	})
 	mcSave(m)
 	mcState.Unlock()
-	if d.Replacement >= 0 {
-		a.mcFreshContext(len(h))
+	if d.WasCur {
+		a.mcOpenSession()
 	}
 	a.mcChanged()
 	return a.MainChats("")
 }
 
-// mcFinishUndo closes the Undo window (call with mcState held); purge finishes the delete.
+// mcFinishUndo closes the Undo window (call with mcState held); purge finishes the delete: the file goes.
 func (a *App) mcFinishUndo(m *mainChats, purge bool) {
 	d := mcState.deleted
 	if d == nil {
@@ -786,35 +847,53 @@ func (a *App) mcFinishUndo(m *mainChats, purge bool) {
 		mcState.undo.Stop()
 		mcState.undo = nil
 	}
-	if purge {
-		m.purge(d.G)
-		mcSave(m)
+	if !purge {
+		return
 	}
+	out := m.List[:0]
+	for _, c := range m.List {
+		if c.G == d.G {
+			a.forgetConv(c.Conv)
+			continue
+		}
+		out = append(out, c)
+	}
+	m.List = out
+	mcSave(m)
+}
+
+// forgetConv removes a chat's file and what was kept about it (DeleteConversation without a.cur changes).
+func (a *App) forgetConv(id string) {
+	if id == "" {
+		return
+	}
+	titles.Lock()
+	delete(titles.m, id)
+	titles.Unlock()
+	_ = os.Remove(filepath.Join(convDir(), id+".json"))
+	forgetLongchat(id)
 }
 
 // RestoreMainChat is Undo for the last delete, while its 5 s last.
 func (a *App) RestoreMainChat() ChatsView {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
+	m := a.mcLoad()
 	d := mcState.deleted
 	if d == nil {
-		v := a.mcView(m, h, "")
+		v := a.mcView(m, "")
 		mcState.Unlock()
 		return v
 	}
 	a.mcFinishUndo(m, false)
 	blank := true
-	if d.Replacement >= 0 {
-		from, end, _ := m.window(d.Replacement, len(h))
-		blank = mcBlank(h, from, end)
+	if c := m.get(d.Replacement); c != nil {
+		blank = mcBlank(a.convHist(c.Conv), 0, 1<<30)
 	}
 	m.restore(d, blank)
 	mcSave(m)
-	restoreCtx := d.WasLive && blank && m.live() == d.G
 	mcState.Unlock()
-	if restoreCtx {
-		a.mcFreshContext(d.CtxFrom)
+	if d.WasCur {
+		a.mcOpenSession()
 	}
 	a.mcChanged()
 	v := a.MainChats("")
@@ -822,145 +901,90 @@ func (a *App) RestoreMainChat() ChatsView {
 	return v
 }
 
-func (a *App) mainCtxFrom() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cur != nil && a.cur.id == mainConv {
-		return a.cur.ctxFrom
-	}
-	if s := a.live[mainConv]; s != nil {
-		return s.ctxFrom
-	}
-	return readConvFile(mainConv).ContextFrom
-}
-
-// CopyMainChat is chat g as text (talks.js transcript): "You: …" / "Argus: …" lines.
+// CopyMainChat is chat g as text: "You: …" / "Argus: …" lines.
 func (a *App) CopyMainChat(g int) string {
-	h := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(h))
-	from, end, ok := m.window(g, len(h))
+	c := a.mcLoad().get(g)
 	mcState.Unlock()
-	if !ok {
+	if c == nil {
 		return ""
 	}
 	var out []string
-	for i := from; i < end; i++ {
-		if !mcListable(h[i]) {
+	for _, x := range a.convHist(c.Conv) {
+		if !mcListable(x) {
 			continue
 		}
 		who := "You"
-		if h[i].Role == "assistant" {
+		if x.Role == "assistant" {
 			who = brand.NAME
 		}
-		out = append(out, who+": "+strings.TrimSpace(stripAttached(h[i].Content)))
+		out = append(out, who+": "+strings.TrimSpace(stripAttached(x.Content)))
 	}
 	return strings.Join(out, "\n\n")
 }
 
-// mcBeforeSend: an older chat is read-only, so a message from Chat goes to the newest one. True when it
-// moved there.
-func (a *App) mcBeforeSend() bool {
-	h := a.mainHist()
-	mcState.Lock()
-	defer mcState.Unlock()
-	m := a.mcLoad(len(h))
-	if !m.readOnly() {
-		return false
-	}
-	m.open(m.live())
-	mcSave(m)
-	return true
-}
-
-// mcAfterTurn: a turn in the main conversation ended. The newest chat's activity time, a dot unless you
-// watched it, and its title as it goes on.
-func (a *App) mcAfterTurn(hist []llm.Message) {
+// mcAfterTurn: a turn ended in Chat-mode chat id. Its activity time, and a dot unless you watched it.
+// (Its title is the conversation's own: maybeRetitle.)
+func (a *App) mcAfterTurn(id string) {
 	a.sh.mu.Lock()
 	visible := a.sh.visible
 	a.sh.mu.Unlock()
 	mcState.Lock()
-	m := a.mcLoad(len(hist))
-	g := m.live()
-	m.replied(g, visible && m.Cur == g, mcNow().UnixMilli())
-	mcSave(m)
-	c := *m.get(g)
-	from, end, _ := m.window(g, len(hist))
+	m := a.mcLoad()
+	c := m.byConv(id)
+	if c == nil {
+		mcSync(m)
+		c = m.byConv(id)
+	}
+	if c != nil {
+		m.replied(c.G, visible && m.Cur == c.G && a.curID() == id, mcNow().UnixMilli())
+		mcSave(m)
+	}
 	mcState.Unlock()
 	a.mcChanged()
-	if c.Named || !a.autoTitlesOn() || a.ctx == nil || a.cfg == nil {
-		return
-	}
-	win := hist[from:end]
-	meta := titleMeta{Title: c.Auto, Turns: c.AutoN}
-	if c.Auto != "" {
-		meta.Source = titleAuto
-	}
-	if !mcTitleDue(meta, win) {
-		return
-	}
-	key := fmt.Sprintf("mainchat:%d", g)
-	titles.Lock()
-	if titles.inflight[key] {
-		titles.Unlock()
-		return
-	}
-	titles.inflight[key] = true
-	titles.Unlock()
-	go func() {
-		defer func() {
-			recover()
-			titles.Lock()
-			delete(titles.inflight, key)
-			titles.Unlock()
-		}()
-		cur := c.Auto
-		if cur == "" {
-			cur = promptTitle(win)
-		}
-		out, err := llm.Quick(a.ctx, a.cfg, titlePrompt(win, cur), 20*time.Second)
-		if err != nil {
-			return
-		}
-		t := cleanTitle(out)
-		if t == "" {
-			return
-		}
-		n, _ := userTurns(win)
-		mcState.Lock()
-		if x := mcState.m.get(g); x != nil && !x.gone() && !x.Named {
-			x.Auto, x.AutoN = t, n
-			mcSave(mcState.m)
-		}
-		mcState.Unlock()
-		a.mcChanged()
-	}()
 }
 
-// mcTitleDue (mobile ManagerChats.titleDue): named after the first exchange, then after 2 more of your
-// messages, every 3 while young (up to 9), then every 5; a long new message (over 600 characters) sooner.
-func mcTitleDue(m titleMeta, h []llm.Message) bool {
-	if len(h) == 0 {
-		return false
+// writeConvFile saves a chat that isn't open (a rename back to automatic titles).
+func writeConvFile(c Conv) {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return
 	}
-	end := h[len(h)-1]
-	if end.Role != "assistant" || strings.TrimSpace(end.Content) == "" {
-		return false
+	convWriteMu.Lock()
+	_ = os.WriteFile(filepath.Join(convDir(), c.ID+".json"), b, 0o600)
+	convWriteMu.Unlock()
+}
+
+// mcDropConv: a Chat-mode chat was deleted outside the list (DeleteConversation); the list forgets it and, when
+// it was on screen, moves to the newest chat or a new empty one.
+func (a *App) mcDropConv(id string) {
+	mcState.Lock()
+	m := a.mcLoad()
+	if c := m.byConv(id); c != nil {
+		wasCur := c.G == m.Cur
+		out := m.List[:0]
+		for _, x := range m.List {
+			if x.Conv != id {
+				out = append(out, x)
+			}
+		}
+		m.List = out
+		if wasCur {
+			if n := m.newest(); n >= 0 {
+				m.Cur = n
+			} else {
+				m.newChat(mcNow())
+			}
+		}
+		mcSave(m)
 	}
-	n, last := userTurns(h)
-	if n == 0 {
-		return false
+	mcState.Unlock()
+	a.mcChanged()
+}
+
+// forgetLongchat drops what the long-chat index kept about a chat.
+func forgetLongchat(id string) {
+	if d, err := longchat.Default(); err == nil {
+		d.Forget(id)
 	}
-	if m.Source != titleAuto {
-		return true
-	}
-	since := n - m.Turns
-	step := 5
-	switch {
-	case m.Turns <= 1:
-		step = 2
-	case m.Turns < 9:
-		step = 3
-	}
-	return since >= step || (since >= 2 && len(last) > 600)
 }

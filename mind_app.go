@@ -294,7 +294,6 @@ func (a *App) mindDelete(d *mind.DB, m mind.Memory) {
 		return
 	}
 	a.dropMirror(m)
-	forgetCarry(m.Text)
 	a.emit("learned", map[string]any{"kind": "memory", "action": "forgot", "text": m.Text, "auto": true})
 }
 
@@ -468,7 +467,6 @@ func init() {
 				gone = forgetMatches(d.Search(q, "", 40), q)
 			}
 			if len(gone) == 0 {
-				forgetCarry(q)
 				return "No saved memory matches " + q + ". Nothing to remove."
 			}
 			var b strings.Builder

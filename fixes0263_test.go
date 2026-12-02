@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
-	"github.com/lacksonkapapahue/argus-desktop/internal/topics"
 )
 
 func TestChatLeavesTheDesignFolder(t *testing.T) {
@@ -48,26 +47,9 @@ func TestChatLeavesTheDesignFolder(t *testing.T) {
 }
 
 func TestArgusClaimsStayArgus(t *testing.T) {
-	cs := topics.ExtractCarry("assistant", "I'll keep the three corrupt files you can decide on later.")
-	for _, c := range cs {
-		if c.Who != "argus" {
-			t.Fatalf("assistant line carried as %q", c.Who)
-		}
-		if !strings.Contains(c.Said(), "not the user's words") {
-			t.Fatal(c.Said())
-		}
-	}
-	if cs := topics.ExtractCarry("user", "Remember that I always keep my bills."); len(cs) == 0 || cs[0].Who != "user" {
-		t.Fatalf("user line: %+v", cs)
-	}
-	got := topics.ParseCarry(`[{"kind":"decision","who":"assistant","text":"three files are broken"}]`, 1, 2)
-	if len(got) != 1 || got[0].Who != "argus" {
-		t.Fatalf("parse: %+v", got)
-	}
-	for _, want := range []string{"Who said it matters", "never as something the user flagged"} {
-		if !strings.Contains(mind.MindRule+topics.CarryPrompt, want) {
-			t.Errorf("rules miss %q", want)
-		}
+	// 0.30.1: the topic carry-over went with the topic system; the memory rules keep who said it.
+	if !strings.Contains(mind.MindRule, "Who said it matters") {
+		t.Error("rules miss who said it")
 	}
 	if !strings.Contains(mind.ExtractPrompt, "Keep who said it") {
 		t.Error("extract prompt doesn't keep the speaker")

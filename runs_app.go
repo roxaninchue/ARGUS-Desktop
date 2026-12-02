@@ -468,7 +468,7 @@ func (a *App) runRequest(ctx context.Context, s *session) ([]llm.Message, []llm.
 	full := append([]llm.Message(nil), s.hist...)
 	id := s.id
 	a.mu.Unlock()
-	hist, longExtra := a.longContext(withSkipFold(ctx), s, full)
+	hist, longExtra := a.longContext(ctx, s, full)
 	if longchat.Tokens(hist) > longchat.Budget(a.contextWindow()) {
 		// 0.24.2: a Cloud run's request skips the fold (the ack waits on it), so the chat is compacted in
 		// the background instead, quietly; the user is never asked to start a fresh chat.
@@ -669,8 +669,8 @@ func (a *App) finishTurn(s *session) {
 	if a.ctx != nil && !isPrivate(id) {
 		a.maybeRetitle(id, hist)
 	}
-	if id == mainConv {
-		a.mcAfterTurn(hist) // 0.28.0 (mainchats.go)
+	if isMainChat(id) {
+		a.mcAfterTurn(id) // mainchats.go
 	}
 }
 

@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.30.1 (unreleased: separate chats, no topics; pure chat stops claiming work it can't do)
+Finn (2026-12-02, screenshot): "Why does Argus claim things rather than just admitting it has no tool for that? I suspect the gateway sending prompts." Not the gateway: 0.11.0 is live with PURE on and adds nothing.
+
+- **Old tool steps leave the history with their calls** (`pure.go` `pureHistory`): an assistant step that called a tool ("Let me write it.", "Reading it back to check it landed clean:") is no longer sent without its call and result. Kept alone, the old agent turns read as the model doing work with nothing in between, and it copied that ("All four checks pass. The game is ready at ~/Projects/snake-game/index.html", with nothing written). Each old turn keeps its final answer.
+- **The system line says there are no tools** (`pure.go` `pureNoTools`): "No tools are connected in this chat: you can't run commands, read or write files, open websites or see the user's screen." A fact like the name and the date, not an instruction. Still one system message.
+- Docs: `docs/PURE-MODELS.md` "Shipped in 0.30.1".
+- **Separate chats, no infinite chat** (Finn: "remove the topic system … have normal chat per chat context … just remove the infinite chat"). Each chat in Chat mode is its own conversation (`chat-….json`) with its own context, and any chat can be picked up again: no read-only older chats, no "Go to newest". ✎ New chat (rail, sidebar, Ctrl+N, `/new`) starts a new one, and stays put while the chat on screen is empty. A chat that is answering keeps going while you're in another one. Rename and automatic titles are the chat's own; Delete keeps its 5 s Undo, then the file goes (`mainchats.go`, `onechat_app.go`).
+- **Your chats so far are kept**: the first start splits the old one conversation (main.json and its 0.28 windows) into chats of their own, with their titles, folder and /clear point. main.json is renamed `.main-before-0.30.1.json` and never read again.
+- **The model reads only the chat it is in** (`pure.go`): a pure turn now honours /clear as well (it sent the whole conversation before).
+- **The topic system is gone**: the TOPIC chip over the composer (`topics.js`, `topics.css`), the topic view and its notes, judge and carry-over passes (`topics_app.go`, `internal/topics`, the `chat_topics` table code in `internal/longchat`). The table stays in existing databases, unused. The long-chat summary for very long chats and the search index stay.
+- The sidebar lists Chat mode's chats like a project's (with New chat and delete); a chat opened from it, the Chats rail, Ctrl+K or Home opens in the Chat view.
+- Tests: `pure_test.go` `TestPureHistoryDropsToolStepNarration`, `TestPureSystemSaysNoTools`; `TestPureSystem` and `TestRunPureSendsOnlyTheConversation` updated for the new sentence; `mainchats_test.go` rewritten for separate chats (`TestMainChatsModel`, `TestMainChatsSplitTheOldConversation`, `TestMainChatsEachHasItsOwnContext`, `TestMainChatsNewStaysOnBlankAndNeverReusesAFullChat`); `TestOneThreadAndClear` is now `TestChatModeChatAndClear`; `TestArgusClaimsStayArgus` keeps the memory-rule checks (the topic carry checks went with topics).
+
 ## v0.30.0 (Local providers only; Argus is a provider)
 
 - Models are local only: every call goes through your own providers and keys. Argus Cloud mode (blaze-auto as the app's backend, the Cloud / Custom switch, per-task overrides, the cloud model picker) is gone.

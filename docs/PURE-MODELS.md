@@ -49,8 +49,18 @@ them, then one at a time.
 - Why: with no system text a new chat asked "what's your name" answered with the provider's identity ("I'm GLM,
   trained by Z.ai"); older chats said Argus only because earlier replies in their history did. The name is a fact the
   model can't know and the user sees on every screen, so it is critical in the same way the date is.
-- It names no person, owner, developer, provider or model, and gives no instruction on tone, tools, length or
+- It names no person, owner, developer, provider or model, and gives no instruction on tone, length or
   refusals; `TestPureSystemNamesNoOneElse` keeps it that way. The gateway still adds nothing.
+
+## Shipped in 0.30.1 (claims with no tool behind them)
+- Live, 2 Dec 2026: in a chat with no tools a reply read "Let me write it… Reading it back… All four checks pass. The
+  game is ready at ~/Projects/snake-game/index.html", and nothing had been written. Not the gateway (0.11.0, PURE on).
+- Cause in the app: `pureHistory` dropped old tool calls and results but kept the narration around them, so earlier
+  agent turns read as the model doing work with nothing in between, and it copied that. Now an assistant step that
+  called a tool is left out with its call; each old turn keeps its final answer.
+- The system line says, as a fact, that the chat has no tools: "No tools are connected in this chat: you can't run
+  commands, read or write files, open websites or see the user's screen." It forbids nothing
+  (`TestPureSystemSaysNoTools` checks it has no never/don't/must/always/should).
 
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups

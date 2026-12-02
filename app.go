@@ -29,7 +29,6 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/connect"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
-	"github.com/lacksonkapapahue/argus-desktop/internal/longchat"
 	"github.com/lacksonkapapahue/argus-desktop/internal/sched"
 	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
@@ -402,19 +401,22 @@ func convDir() string {
 	return d
 }
 
-// Conversations lists the chats of one project. General ("") is the one main
-// conversation (one mind); its old separate chats are in ArchivedConversations.
+// Conversations lists the chats of one project. General ("") lists Chat mode's chats (0.30.1, mainchats.go);
+// the chats from before one mind are in ArchivedConversations.
 func (a *App) Conversations(project string) []ConvItem {
 	var out []ConvItem
 	for _, c := range a.allConvs() {
-		if c.Project == project && (project != "" || c.ID == mainConv) {
+		if c.Project == project && (project != "" || isMainChat(c.ID)) { // 0.30.1: Chat mode's own chats
 			out = append(out, ConvItem{ID: c.ID, Title: c.Title, Updated: c.Updated.Format("Jan 2"), Source: c.TitleSource})
 		}
 	}
 	return out
 }
 
-func (a *App) allConvs() []Conv {
+func (a *App) allConvs() []Conv { return allConvFiles() }
+
+// allConvFiles reads every chat file, newest first.
+func allConvFiles() []Conv {
 	ents, _ := os.ReadDir(convDir())
 	var convs []Conv
 	for _, e := range ents {
@@ -442,10 +444,16 @@ func (a *App) OpenConversation(id string) Conv {
 			return a.OpenDesign(d).Conv
 		}
 	}
+	if id == mainConv {
+		id = a.mainConvID() // 0.30.1: "main" is the Chat-mode chat on screen (mainchats.go)
+	}
 	var c Conv
 	b, err := os.ReadFile(filepath.Join(convDir(), id+".json"))
 	if err == nil {
 		_ = json.Unmarshal(b, &c)
+	}
+	if c.ID == "" && strings.HasPrefix(id, mainChatPre) {
+		c.ID = id // a new chat, not written yet
 	}
 	rememberTitle(c)
 	a.mu.Lock()
@@ -516,14 +524,10 @@ func (a *App) folderAfterDesign() string {
 	return h
 }
 
-// NewConversation starts a new chat in a project. In Chat mode there is one continuous
-// conversation (one mind), so it reopens it instead; /clear starts a fresh context.
+// NewConversation starts a new chat. In Chat mode it is ✎ New chat (0.30.1, mainchats.go).
 func (a *App) NewConversation() {
 	if a.prefs.Project == "" {
-		a.OpenConversation(mainConv)
-		if a.conn != nil {
-			a.conn.ResetLoaded()
-		}
+		a.NewMainChat()
 		return
 	}
 	a.mu.Lock()
@@ -532,7 +536,7 @@ func (a *App) NewConversation() {
 	a.conn.ResetLoaded()
 }
 
-// OpenMain opens the one continuous main conversation.
+// OpenMain opens the Chat-mode chat on screen.
 func (a *App) OpenMain() Conv { return a.OpenConversation(mainConv) }
 
 // ClearContext (/clear) starts a fresh context window in the current conversation:
@@ -561,7 +565,7 @@ func (a *App) ClearContext() int {
 func (a *App) ArchivedConversations() []ConvItem {
 	out := []ConvItem{}
 	for _, c := range a.allConvs() {
-		if c.Project == "" && c.ID != mainConv && !isDesignConv(c.ID) { // a design's chat lives with its design
+		if c.Project == "" && !isMainChat(c.ID) && !isDesignConv(c.ID) { // a design's chat lives with its design
 			out = append(out, ConvItem{ID: c.ID, Title: c.Title, Updated: c.Updated.Format("2 Jan 2006"), Source: c.TitleSource})
 		}
 	}
@@ -585,9 +589,9 @@ func (a *App) DeleteConversation(id string) {
 	delete(titles.m, id)
 	titles.Unlock()
 	_ = os.Remove(filepath.Join(convDir(), id+".json"))
-	if d, err := longchat.Default(); err == nil {
-		d.Forget(id)
-		d.ForgetTopics(id) // v0.19 topic state (topics_app.go)
+	forgetLongchat(id)
+	if strings.HasPrefix(id, mainChatPre) {
+		a.mcDropConv(id) // 0.30.1: out of the chat list too (mainchats.go)
 	}
 	a.mu.Lock()
 	if s := a.live[id]; s != nil && s.cancel != nil {
@@ -658,9 +662,6 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		s.detach = true // a Cloud run being waited on moves to the background (runs_app.go)
 		a.mu.Unlock()
 		a.Stop()
-	}
-	if s.id == mainConv && a.mcBeforeSend() { // 0.28.0: an older chat is read-only; this goes to the newest
-		a.mcChanged()
 	}
 	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
 	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
@@ -795,8 +796,8 @@ func (a *App) run(ctx context.Context, s *session) {
 			return
 		}
 		a.maybeRetitle(id, hist) // background, never blocks the turn
-		if id == mainConv {
-			a.mcAfterTurn(hist) // 0.28.0: the chat's dot, time and title (mainchats.go)
+		if isMainChat(id) {
+			a.mcAfterTurn(id) // the chat's dot and time (mainchats.go)
 		}
 		if !pureChat { // 0.29.0: no memory or skill passes (extra model calls) in pure mode (pure.go)
 			a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)

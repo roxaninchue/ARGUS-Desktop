@@ -1,14 +1,13 @@
 package main
 
-// v0.19 one infinite chat (like Argus Mobile): the Chat tab is the one main conversation, opened on its
+// 0.30.1: Chat mode's chats are separate conversations (mainchats.go); this pages the one on screen.
+// Before: v0.19 one infinite chat (like Argus Mobile): the Chat tab is the one main conversation, opened on its
 // last turns; older turns page in as the user scrolls up, then the archived chats from before one mind,
 // newest first. Only the UI side changes: OpenMainPage still opens the whole conversation for the model
 // (OpenConversation), it just sends the UI the tail. Nothing in ~/.argus is moved or deleted.
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
@@ -33,68 +32,49 @@ type ChatPage struct {
 	ChatFrom  int    `json:"chat_from"`
 	ChatTitle string `json:"chat_title,omitempty"`
 	ReadOnly  bool   `json:"read_only,omitempty"`
+	Conv      string `json:"conv,omitempty"` // 0.30.1: the chat's own conversation id (the UI calls it "main")
 }
 
-// OpenMainPage opens the main conversation (it becomes the current chat, as OpenMain did) and returns
-// its last turns (chatpage.Turns when turns <= 0).
+// OpenMainPage opens the Chat-mode chat on screen (it becomes the current chat) and returns its last turns
+// (chatpage.Turns when turns <= 0). Its ID stays "main" for the UI.
 func (a *App) OpenMainPage(turns int) ChatPage {
 	c := a.OpenConversation(mainConv)
-	start, end, info := a.mcPage(c.Messages, turns) // 0.28.0: only the chat on screen
+	info := a.mcPage()
+	end := len(c.Messages)
+	start := chatpage.Window(c.Messages, end, turns, chatpage.MaxMsgs)
 	ctx := 0
 	a.mu.Lock()
-	if a.cur != nil && a.cur.id == mainConv {
+	if a.cur != nil && isMainChat(a.cur.id) {
 		ctx = a.cur.ctxFrom
 	}
 	a.mu.Unlock()
-	running := c.Running && !info.ReadOnly
 	return ChatPage{ID: mainConv, Title: c.Title, Folder: c.Folder, Messages: c.Messages[start:end], Start: start, Total: end,
-		Agents: c.Agents, Running: running, ContextFrom: ctx, Chat: info.Chat, ChatFrom: info.ChatFrom, ChatTitle: info.ChatTitle, ReadOnly: info.ReadOnly}
+		Agents: c.Agents, Running: c.Running, ContextFrom: ctx, Chat: info.Chat, ChatTitle: info.ChatTitle, Conv: c.ID}
 }
 
-// mainHist is the main conversation as it is now: the live session's history when it is open or
-// running, else the saved file.
-func (a *App) mainHist() []llm.Message {
-	a.mu.Lock()
-	if s := a.live[mainConv]; s != nil {
-		h := append([]llm.Message(nil), s.hist...)
-		a.mu.Unlock()
-		return h
+// OpenMainConv opens the Chat-mode chat with conversation id on its last turns (a chat picked by its id).
+func (a *App) OpenMainConv(id string) ChatPage {
+	mcState.Lock()
+	m := a.mcLoad()
+	if c := m.byConv(id); c != nil && m.open(c.G) {
+		mcSave(m)
 	}
-	if a.cur != nil && a.cur.id == mainConv {
-		h := append([]llm.Message(nil), a.cur.hist...)
-		a.mu.Unlock()
-		return h
-	}
-	a.mu.Unlock()
-	var c Conv
-	if b, err := os.ReadFile(filepath.Join(convDir(), mainConv+".json")); err == nil {
-		_ = json.Unmarshal(b, &c)
-	}
-	return c.Messages
+	mcState.Unlock()
+	a.mcChanged()
+	return a.OpenMainPage(0)
 }
 
-// MainHistory returns the page of older turns that ends just before message index before. It doesn't
-// change the open chat.
+// mainHist is the Chat-mode chat on screen as it is now.
+func (a *App) mainHist() []llm.Message { return a.convHist(a.mainConvID()) }
+
+// MainHistory returns the page of older turns of the chat on screen that ends just before message index
+// before. It doesn't change the open chat.
 func (a *App) MainHistory(before, turns int) ChatPage {
 	h := a.mainHist()
 	if before > len(h) || before < 0 {
 		before = len(h)
 	}
 	start := chatpage.Window(h, before, turns, chatpage.MaxMsgs)
-	// 0.28.0: older turns stop where the chat that holds them begins.
-	if before > 0 {
-		mcState.Lock()
-		m := a.mcLoad(len(h))
-		// before is where the page on screen starts, inside the chat on screen: nothing older than its start
-		from, _, _ := m.window(m.chatOf(before), len(h))
-		mcState.Unlock()
-		if start < from {
-			start = from
-		}
-		if before < start {
-			before = start
-		}
-	}
 	return ChatPage{ID: mainConv, Messages: h[start:before], Start: start, Total: len(h)}
 }
 
@@ -109,24 +89,42 @@ type HistoryHit struct {
 	Chat    int    `json:"chat"` // 0.28.0: the chat of the main conversation it is in
 }
 
-// SearchHistory finds words in the one conversation (newest first) and then in the archived chats.
+// SearchHistory finds words in Chat mode's chats (the one on screen first, then newest first) and then in the
+// chats from before one mind. Chat is the chat a hit is in; Index is the message's index in that chat.
 func (a *App) SearchHistory(q string) []HistoryHit {
 	out := []HistoryHit{}
 	if strings.TrimSpace(q) == "" {
 		return out
 	}
-	mh := a.mainHist()
 	mcState.Lock()
-	m := a.mcLoad(len(mh))
-	for _, h := range chatpage.Search(mh, q, 60) {
-		if m.hidden(h.Index) { // 0.28.0: a deleted chat's words don't come back in search
-			continue
+	m := a.mcLoad()
+	type chat struct {
+		g    int
+		conv string
+		at   int64
+	}
+	var cs []chat
+	for _, c := range m.List {
+		if !c.gone() {
+			at := c.Last
+			if c.G == m.Cur {
+				at = 1 << 62
+			}
+			cs = append(cs, chat{c.G, c.Conv, at})
 		}
-		out = append(out, HistoryHit{Conv: mainConv, Title: "Chat", Index: h.Index, Role: h.Role, Snippet: h.Snippet, Chat: m.chatOf(h.Index)})
 	}
 	mcState.Unlock()
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].at > cs[j].at })
+	for _, c := range cs {
+		if len(out) >= 60 {
+			break
+		}
+		for _, h := range chatpage.Search(a.convHist(c.conv), q, 20) {
+			out = append(out, HistoryHit{Conv: mainConv, Title: "Chat", Index: h.Index, Role: h.Role, Snippet: h.Snippet, Chat: c.g})
+		}
+	}
 	for _, c := range a.allConvs() {
-		if c.Project != "" || c.ID == mainConv || len(out) >= 80 {
+		if c.Project != "" || isMainChat(c.ID) || len(out) >= 80 {
 			continue
 		}
 		for _, h := range chatpage.Search(c.Messages, q, 3) {
