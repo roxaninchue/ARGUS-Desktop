@@ -802,10 +802,16 @@ func (a *App) run(ctx context.Context, s *session) {
 		if id == mainConv {
 			a.mcAfterTurn(hist) // 0.28.0: the chat's dot, time and title (mainchats.go)
 		}
-		a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
-		a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		if !pureChat { // 0.29.0: no memory or skill passes (extra model calls) in pure mode (pure.go)
+			a.maybeReflect(id, hist)  // end-of-turn learning check (learn_app.go)
+			a.mindAfterTurn(id, hist) // journal + save-as-you-go (mind_app.go)
+		}
 		a.afterTurn(s, started)
 	}()
+	if pureChat {
+		a.runPure(ctx, s, tr) // 0.29.0: plain model replies, no tools (pure.go, docs/PURE-MODELS.md)
+		return
+	}
 	steps := a.cfg.MaxSteps
 	if steps <= 0 {
 		steps = 40

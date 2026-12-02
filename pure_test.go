@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+)
+
+// The agent-loop tests pin the full loop; pure mode is switched on only in the tests below.
+func init() { pureChat = false }
+
+func TestPureHistory(t *testing.T) {
+	h := []llm.Message{
+		{Role: "system", Content: "persona"},
+		{Role: "assistant", Content: "an earlier chat's last words"},
+		{Role: "user", Content: "hi"},
+		{Role: "assistant", Content: "", ToolCalls: []llm.ToolCall{{ID: "1"}}},
+		{Role: "tool", Content: "result", ToolCallID: "1"},
+		{Role: "assistant", Content: "hello"},
+		{Role: "user", Content: "one"},
+		{Role: "user", Content: "two"},
+	}
+	got := pureHistory(h)
+	if len(got) != 3 || got[0].Content != "hi" || got[1].Content != "hello" || got[2].Content != "one\n\ntwo" {
+		t.Fatalf("pureHistory = %+v", got)
+	}
+	for _, m := range got {
+		if len(m.ToolCalls) != 0 || m.Role == "system" || m.Role == "tool" {
+			t.Fatalf("left in: %+v", m)
+		}
+	}
+}
+
+// A pure turn: one call, no tools, no system text, the reply streamed and saved as it came.
+func TestRunPureSendsOnlyTheConversation(t *testing.T) {
+	pureChat = true
+	t.Cleanup(func() { pureChat = false })
+	a := testApp(t)
+	a.pv = &preview{}
+	a.prefs.Folder = t.TempDir()
+	a.newEnv()
+	n := 0
+	var gotMsgs []llm.Message
+	var gotTools []llm.Tool
+	oldC, oldT := completeTurn, eventTap
+	tp := &tap{}
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		gotMsgs, gotTools = msgs, tl
+		o.OnText("I don't know Muse Wonder.")
+		return &llm.Result{Text: "I don't know Muse Wonder.", Finish: "stop"}, nil
+	}
+	eventTap = tp.on
+	t.Cleanup(func() { completeTurn, eventTap = oldC, oldT })
+	s := a.screen()
+	s.id = privatePrefix + "pure"
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Which is stronger: Muse Spark 1.3 or Muse Wonder?"})
+	a.run(context.Background(), s)
+	if n != 1 || tp.has("done") == "" || tp.has("error") != "" {
+		t.Fatalf("calls %d evs %v", n, tp.evs)
+	}
+	if len(gotTools) != 0 || len(gotMsgs) != 1 || gotMsgs[0].Role != "user" {
+		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
+	}
+	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
+		t.Fatalf("saved %+v", last)
+	}
+}

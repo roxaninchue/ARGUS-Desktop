@@ -2,6 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## v0.29.0 (Pure model replies: no tools, nothing wrapped around the model)
+Finn (2026-12-02): "Strip everything Argus in gateway and in app, detail the full plan in the repo docs. Start now by removing all tools and leaving only the model replies, this includes whatever our gateway sends it." Plan: `docs/PURE-MODELS.md`.
+
+- **Chat is the model and the conversation** (`pure.go`, `pureChat = true`, called from `App.run`): the request is the user's messages (with attached files) and the model's earlier replies, nothing else: no system prompt, persona, tools, topic notes, memory lines or notes. One call; the reply streams and is saved as it came (no text guard, no continue/proof/verify retries, no owner-name rewrite).
+- **No after-turn model passes**: memory save-as-you-go and the skill reflection are off in pure mode (titles stay).
+- Kept: Stop, Retry, Continue on a cut reply, the context shrink when a chat is too long for the model, the model picker, the Direct lane and failover.
+- **Gateway 0.10.0 deployed** (pure: nothing added to a request or changed in a reply; routing, failover, quotas stay). Patch: `docs/gateway/gateway-0.10.0.patch` (source lives in argus-agent `gateway/`).
+- Not yet pure: bot teams, background agents, Cloud runs, Design (Phase 1 in the plan).
+- Tests: `pure_test.go` (`TestPureHistory`, `TestRunPureSendsOnlyTheConversation`: one call, zero tools, one user message, reply saved as sent). The agent-loop tests run with `pureChat` off and still pass.
+
 ## v0.28.0 (Several chats in Chat, and the side panels line up)
 Finn (2026-12-01, screenshot): "Look at Argus-Mobile on GitLab and reproduce adding multiple chats. Position all the side bar properly too." Ported from Argus Mobile's Chat mode history (P1-SH-04: `agent/ManagerChats.kt`, `ui/team/ChatDrawerModel.kt`, `ui/team/ChatDrawer.kt`, after A-team `talks.js`).
 
