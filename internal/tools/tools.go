@@ -1,6 +1,5 @@
 // Package tools is everything Argus can do on the PC: shell, files, code,
-// git, web, background jobs, package installs, memory, skills, schedules and
-// documents (PDFs, Word, Excel and images, in docs.go).
+// git, web, background jobs, package installs, memory, skills and schedules.
 package tools
 
 import (

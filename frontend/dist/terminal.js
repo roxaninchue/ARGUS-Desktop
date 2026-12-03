@@ -1167,34 +1167,18 @@ const ArgusTerminal = (() => {
   function themeOutside(ev) { if (themePop && !themePop.contains(ev.target) && !ev.target.closest(".tm-thbtn")) closeThemePop(); }
   function themeEsc(ev) { if (ev.key === "Escape") { ev.stopPropagation(); closeThemePop(); } }
   const swatch = t => `<span class="tm-sw" style="background:${esc(t.background)};color:${esc(t.foreground)}"><span class="tm-swaa">Aa</span>${["red", "green", "yellow", "blue", "magenta", "cyan"].map(k => `<i style="background:${esc(t[k])}"></i>`).join("")}</span>`;
-  let themeAnchor = null;
-  function placeThemePop() {
-    if (!themePop || !themeAnchor || !themeAnchor.isConnected) return;
-    const r = themeAnchor.getBoundingClientRect();
-    const w = themePop.offsetWidth || 300;
-    const h = themePop.offsetHeight || 360;
-    const spaceBelow = window.innerHeight - r.bottom - 16;
-    const spaceAbove = r.top - 16;
-    if (h <= spaceBelow || spaceBelow >= spaceAbove) {
-      themePop.style.top = Math.max(8, Math.round(r.bottom + 8)) + "px";
-      themePop.style.bottom = "auto";
-      themePop.style.maxHeight = Math.min(560, Math.max(160, Math.round(spaceBelow))) + "px";
-    } else {
-      themePop.style.top = "auto";
-      themePop.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 8)) + "px";
-      themePop.style.maxHeight = Math.min(560, Math.max(160, Math.round(spaceAbove))) + "px";
-    }
-    themePop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left))) + "px";
-  }
   function openThemePop(anchor) {
     if (themePop) { closeThemePop(); return; }
     if (!window.TermThemes) return;
-    themeAnchor = anchor;
     themePop = document.createElement("div");
     themePop.className = "tm-thpop";
     themePop.setAttribute("role", "dialog"); themePop.setAttribute("aria-label", "Terminal colours");
     document.body.append(themePop);
     paintThemePop(false);
+    const r = anchor.getBoundingClientRect();
+    const w = themePop.offsetWidth;
+    themePop.style.top = Math.round(r.bottom + 8) + "px";
+    themePop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left))) + "px";
     document.addEventListener("pointerdown", themeOutside, true);
     document.addEventListener("keydown", themeEsc, true);
   }
@@ -1213,7 +1197,6 @@ const ArgusTerminal = (() => {
         if (TT.id !== "custom") { const base = TT.id === "argus" ? (isDark() ? "argus-dark" : "argus-light") : TT.id; TT.resetCustom(base); TT.set("custom"); }
         paintThemePop(true);
       };
-      placeThemePop();
       return;
     }
     themePop.classList.add("editing");
@@ -1237,7 +1220,6 @@ const ArgusTerminal = (() => {
       const nt = TT.customTheme(), pv = $(".tm-thprev", themePop);
       if (pv) { pv.style.background = nt.background; pv.style.color = nt.foreground; }
     });
-    placeThemePop();
   }
 
   function buildScaffold() {

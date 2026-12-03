@@ -287,19 +287,7 @@
     suggest_connector: "Suggesting an account to connect",
     read_screen: "Reading your screen", see_screen: "Looking at your screen", notify: "Sending a notification", screenshot: "Taking a screenshot",
     click: "Clicking on screen", type_text: "Typing", press_key: "Pressing a key", scroll: "Scrolling", move_mouse: "Moving the mouse", focus_window: "Switching windows", list_windows: "Checking open windows",
-    remember: "Saving that to memory", memory_save: "Saving that to memory", memory_search: "Searching your memory", recall: "Searching your memory",
-    memory_update: "Updating memory", forget: "Updating memory",
-    schedule: "Setting up a schedule", use_skill: "Following a saved skill", load_skill: "Loading a saved skill", write_skill: "Saving a skill", system_info: "Checking your computer",
-    read_turn: "Reading an earlier message", read_artifact: "Reading a saved output", update_brief: "Updating the project brief",
-    about_argus: "Checking Argus details", csv_summary: "Updating the CSV report",
-    pdf_read: "Reading a PDF", docx_read: "Reading a Word document", xlsx_read: "Reading an Excel sheet", ocr: "Reading the text in an image",
-    docx_write: "Writing a Word document", xlsx_write: "Writing an Excel workbook", pdf_fill: "Filling a PDF form",
-    flashcards_add: "Saving flashcards", flashcards_due: "Checking due flashcards", flashcards_review: "Recording flashcard review",
-    music_ops: "Managing music library", video_ops: "Controlling video playback", media_download: "Downloading media", jamendo_setup: "Configuring Jamendo",
-    distro_desktop: "Controlling Linux desktop", distro_browser: "Using Linux browser",
-    schedule_bot: "Scheduling a bot routine",
-    dispatch_agent: "Starting a background agent", message_agent: "Messaging a background agent", cancel_agent: "Stopping a background agent", list_agents: "Checking background agents",
-    dispatch_specialist: "Starting a specialist", check_specialist: "Checking specialists", message_specialist: "Messaging a specialist", cancel_specialist: "Stopping a specialist", apply_specialist: "Applying specialist changes",
+    remember: "Saving that to memory", forget: "Updating memory", schedule: "Setting up a schedule", use_skill: "Following a saved skill", write_skill: "Saving a skill", system_info: "Checking your computer",
     job_log: "Checking a background job", job_input: "Sending input to a background job", job_stop: "Stopping a background job"
   };
   const isPlain = s => !!s && typeof s === "string" && s.length <= 70 && !/[{}<>$|;`\\=]|&&|\s--?\w|~\/|\/\w+\/|\bhttps?:|^\W/.test(s) && /^[A-Z]/i.test(s.trim());
@@ -336,19 +324,6 @@
       case "job_input": { const n = jobN(a); return n ? `Sending input to job ${n}` : CONN.job_input; }
       case "job_stop": { const n = jobN(a); return n ? `Stopping job ${n}` : CONN.job_stop; }
       case "file_read": return "Reading " + file();
-      case "pdf_read": {
-        const p = v("pages");
-        return "Reading " + file() + (p && p !== "all" ? " (pages " + clip(p, 12) + ")" : "");
-      }
-      case "docx_read": return "Reading " + file();
-      case "xlsx_read": return v("sheet") ? clip(`Reading sheet "${clip(v("sheet"), 24)}"`) : "Reading " + file();
-      case "ocr": return "Reading the text in " + file();
-      case "docx_write": return v("title") ? clip(`Writing "${clip(v("title"), 30)}"`) : "Writing a Word document";
-      case "xlsx_write": { const s = v("sheet"); return s ? clip(`Writing sheet "${clip(s, 30)}"`) : "Writing an Excel workbook"; }
-      case "pdf_fill": {
-        const lines = Array.isArray(a.values) ? a.values.slice(0, 3).map((x, i) => i ? ` and ` + x : `Filing ` + x).join("") : "";
-        return lines || "Filling a PDF form";
-      }
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
       case "file_delete": return "Moving " + file() + " to the Trash"; // 0.26.3: to the Trash, never "Deleted"
@@ -365,6 +340,10 @@
       case "ask_user": return "Asking you a question";
       case "web_search": return v("query") ? clip(`Searching the web for "${clip(v("query"), 36)}"`) : "Searching the web";
       case "fetch_page": return "Reading " + (host(v("url")) || "a web page");
+      // 0.38.0: the pure chat's memory tools.
+      case "recall": return v("query") ? clip(`Searching memory for "${clip(v("query"), 36)}"`) : "Checking your memory";
+      case "remember": return "Saving to memory";
+      case "forget": return "Deleting from memory";
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
@@ -372,76 +351,15 @@
       case "git": return describeShell("git " + (v("args") || v("command") || "status"));
       case "run_code": {
         const lang = v("language").toLowerCase();
-        const L = { python: "Python", py: "Python", node: "JavaScript", javascript: "JavaScript", js: "JavaScript", typescript: "TypeScript", ts: "TypeScript", bash: "a shell", sh: "a shell", powershell: "a PowerShell" };
+        const L = { python: "Python", py: "Python", python3: "Python", node: "JavaScript", nodejs: "JavaScript", javascript: "JavaScript", js: "JavaScript", typescript: "TypeScript", ts: "TypeScript", bash: "shell", sh: "shell", shell: "shell", powershell: "PowerShell", pwsh: "PowerShell", go: "Go", golang: "Go" };
         return summary || `Running a ${L[lang] || "quick"} script`;
       }
       case "update_argus": return "Checking for an Argus update";
-      case "install_tool": return "Installing " + (place(v("name")) || "a tool");
+      case "install_tool": { // 0.36.0: "Installing ripgrep", "Installing requests and rich", "Installing 3 packages"
+        const p = v("name").split(/\s+/).filter(Boolean).map(x => clip(x, 40));
+        return "Installing " + (p.length === 1 ? p[0] : p.length === 2 ? p[0] + " and " + p[1] : p.length ? p.length + " packages" : "a tool");
+      }
       case "connector_tools": { const g = v("group").replace(/^mcp:/, ""); return g ? `Getting ${cap(words(g))} ready` : "Getting your accounts ready"; }
-      case "find_tools": { const q = v("query"); return q ? clip(`Looking for "${clip(q, 30)}" tools`) : "Checking available tools"; }
-      case "browser": {
-        const act = v("action").toLowerCase() || (v("url") ? "open" : "read");
-        if (act === "open") return "Opening " + (host(v("url")) || "a web page");
-        if (act === "read") return "Reading the web page";
-        if (act === "click") return "Clicking on the web page";
-        if (act === "type") return "Typing on the web page";
-        if (act === "key") return "Pressing a key in the browser";
-        if (act === "scroll") return "Scrolling the web page";
-        if (act === "back") return "Going back in the browser";
-        if (act === "forward") return "Going forward in the browser";
-        if (act === "reload") return "Reloading the web page";
-        if (act === "tabs") return "Checking browser tabs";
-        if (act === "screenshot") return "Taking a browser screenshot";
-        return "Using the browser";
-      }
-      case "clipboard": {
-        const act = v("action").toLowerCase();
-        return (act === "write" || act === "set" || act === "copy" || (!act && v("text"))) ? "Copying to the clipboard" : "Reading the clipboard";
-      }
-      case "show_image": return "Showing " + file();
-      case "get_weather": { const p = v("place"); return p ? clip("Checking the weather in " + clip(p, 30)) : "Checking the weather"; }
-      case "open_view": { const vw = v("view"); return vw ? "Opening " + cap(vw) : "Switching views"; }
-      case "search_chat": { const q = v("query"); return q ? clip(`Searching earlier chats for "${clip(q, 28)}"`) : "Searching earlier chats"; }
-      case "csv_report": return "Analyzing " + file();
-      case "home_board": {
-        const act = v("action").toLowerCase() || "list";
-        if (act === "add") return "Adding a Home board card";
-        if (act === "remove" || act === "delete") return "Removing a Home board card";
-        if (act === "set_city") return "Updating Home weather city";
-        if (act === "refresh") return "Refreshing a Home board card";
-        return "Checking your Home board";
-      }
-      case "design_tool": {
-        const act = v("action").toLowerCase() || "status";
-        if (act === "new") return "Creating a new design";
-        if (act === "export") return "Exporting the design";
-        if (act === "formats") return "Checking design formats";
-        if (act === "brand") return "Checking your brand kit";
-        if (act === "set_brand") return "Updating your brand kit";
-        if (act === "versions") return "Checking design versions";
-        if (act === "restore") return "Restoring a design version";
-        return "Checking the design";
-      }
-      case "project_tool": {
-        const act = v("action").toLowerCase() || "list";
-        if (act === "create") return "Creating a project";
-        if (act === "open") return "Switching projects";
-        if (act === "info") return "Checking project details";
-        return "Checking your projects";
-      }
-      case "terminal_env": {
-        const act = v("action").toLowerCase() || "list";
-        return act === "list" ? "Checking Linux workspaces" : "Managing Linux workspace";
-      }
-      case "music_play": {
-        const act = v("action").toLowerCase() || "now";
-        if (act === "play") return v("query") ? clip("Playing " + clip(v("query"), 36)) : "Playing music";
-        if (act === "pause") return "Pausing music";
-        if (act === "resume") return "Resuming music";
-        if (act === "stop") return "Stopping music";
-        if (act === "now") return "Checking what's playing";
-        return "Controlling music";
-      }
     }
     if (CONN[name]) return CONN[name];
     // MCP tools are mcp__<server>__<tool> (v0.8.1; mcp_<server>_<tool> before): "Using Linear: list issues".
@@ -492,17 +410,11 @@
   // Antigravity-style finished rows (0.21.0): the live phrase in the past tense, the verb quiet and what it
   // touched in ink. "Reading vite.config.ts" → Analyzed + vite.config.ts #L1-40; "Running the tests" → Ran the tests.
   const PAST = [["Reading", "Analyzed"], ["Running", "Ran"], ["Searching", "Searched"], ["Editing", "Edited"], ["Writing", "Wrote"],
-    ["Looking through", "Looked through"], ["Looking for", "Looked for"], ["Calling", "Called"], ["Opening", "Opened"], ["Installing", "Installed"], ["Downloading", "Downloaded"],
+    ["Looking through", "Looked through"], ["Calling", "Called"], ["Opening", "Opened"], ["Installing", "Installed"], ["Downloading", "Downloaded"],
     ["Checking", "Checked"], ["Starting", "Started"], ["Using", "Used"], ["Asking", "Asked"], ["Getting", "Got"], ["Deleting", "Deleted"],
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
-    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"],
-    ["Updating", "Updated"], ["Controlling", "Controlled"], ["Managing", "Managed"], ["Showing", "Showed"], ["Exporting", "Exported"],
-    ["Restoring", "Restored"], ["Recording", "Recorded"], ["Adding", "Added"], ["Removing", "Removed"], ["Refreshing", "Refreshed"],
-    ["Loading", "Loaded"], ["Switching", "Switched"], ["Scrolling", "Scrolled"], ["Reloading", "Reloaded"], ["Clicking", "Clicked"],
-    ["Typing", "Typed"], ["Pressing", "Pressed"], ["Taking", "Took"], ["Analyzing", "Analyzed"], ["Playing", "Played"],
-    ["Pausing", "Paused"], ["Resuming", "Resumed"], ["Configuring", "Configured"], ["Going", "Went"], ["Messaging", "Messaged"],
-    ["Scheduling", "Scheduled"], ["Applying", "Applied"]];
+    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
   function past(phrase) {
@@ -528,6 +440,24 @@
       if (/had already/.test(String(result || ""))) return { verb: "Found", obj: n ? `job ${n} already ended` : "the job already ended", file: false, range: "", shell: false };
       return { verb: "Stopped", obj: n ? `job ${n}` : "a job", file: false, range: "", shell: false };
     }
+    // 0.38.0: memory rows say what happened to the line: "Saved to memory · [12]", "Saved to memory · [13] · supersedes
+    // [7]", "Confirmed memory · [12]", "Merged into memory · [12]", "Deleted 2 lines from memory",
+    // "Searched memory for "home"".
+    if (name === "remember") {
+      const r = String(result || "");
+      let m;
+      if ((m = /^Saved memory (\d+)\b[\s\S]*Superseded memory (\d+)/.exec(r))) return { verb: "Saved", obj: "to memory", file: false, range: `[${m[1]}] · supersedes [${m[2]}]`, shell: false };
+      if ((m = /^Confirmed memory (\d+)/.exec(r))) return { verb: "Confirmed", obj: "memory", file: false, range: `[${m[1]}]`, shell: false };
+      if ((m = /^Merged into memory (\d+)/.exec(r))) return { verb: "Merged", obj: "into memory", file: false, range: `[${m[1]}]`, shell: false };
+      m = /^Saved memory (\d+)/.exec(r);
+      return { verb: "Saved", obj: "to memory", file: false, range: m ? `[${m[1]}]` : "", shell: false };
+    }
+    if (name === "forget") {
+      const n = +((/^Deleted (\d+) line/.exec(String(result || "")) || [])[1] || 0);
+      return { verb: "Deleted", obj: n === 1 ? "1 line from memory" : n ? `${n} lines from memory` : "lines from memory", file: false, range: "", shell: false };
+    }
+    // 0.36.0: an install that ran and failed reads "Couldn't install ripgrep", never "Installed".
+    if (name === "install_tool" && /^.+ wasn't installed: /.test(String(result || ""))) return { verb: "Couldn't install", obj: p.rest, file: false, range: "", shell: false };
     const started = shell && /^Job (\d+) started: /.exec(String(result || ""));
     if (started) {
       const desc = describe(name, args);
@@ -544,17 +474,11 @@
   // what did: "Writing hello.txt" → { verb: "Didn't", obj: "write hello.txt" }. Before, a declined `echo hi >
   // hello.txt` showed "Wrote hello.txt" under its own "Declined" card.
   const BASE = { "Reading": "read", "Running": "run", "Searching": "search", "Editing": "edit", "Writing": "write",
-    "Looking through": "look through", "Looking for": "look for", "Calling": "call", "Opening": "open", "Installing": "install", "Downloading": "download",
+    "Looking through": "look through", "Calling": "call", "Opening": "open", "Installing": "install", "Downloading": "download",
     "Checking": "check", "Starting": "start", "Using": "use", "Asking": "ask", "Getting": "get", "Deleting": "delete",
     "Setting up": "set up", "Stopping": "stop", "Sending": "send", "Building": "build", "Testing": "test", "Fetching": "fetch",
     "Listing": "list", "Making": "make", "Creating": "create", "Cloning": "clone", "Pushing": "push", "Pulling": "pull",
-    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save",
-    "Updating": "update", "Controlling": "control", "Managing": "manage", "Showing": "show", "Exporting": "export",
-    "Restoring": "restore", "Recording": "record", "Adding": "add", "Removing": "remove", "Refreshing": "refresh",
-    "Loading": "load", "Switching": "switch", "Scrolling": "scroll", "Reloading": "reload", "Clicking": "click",
-    "Typing": "type", "Pressing": "press", "Taking": "take", "Analyzing": "analyze", "Playing": "play",
-    "Pausing": "pause", "Resuming": "resume", "Configuring": "configure", "Going": "go", "Messaging": "message",
-    "Scheduling": "schedule", "Applying": "apply" };
+    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove" };
   function notDone(name, args) {
     const t = String(describe(name, args) || "").trim();
     for (const k of Object.keys(BASE).sort((a, b) => b.length - a.length)) {
@@ -566,13 +490,24 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined .+ earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/private chat/.test(r)) return "Private chat";
+    if (/^Not removed: (nothing in memory matches|there is no memory|memory has no )/.test(r)) return "No match";
+    if (/^Not saved: it holds what looks like/.test(r)) return "Sensitive";
+    if (/^Not saved: it (reads as instructions|describes the task)/.test(r)) return "Not kept";
+    if (/^Not saved: memory \d+ \(\w+\) says otherwise/.test(r)) return "Conflict";
+    if (/^Not saved: (memory \d+ was already superseded|there is no memory)/.test(r)) return "No such line";
+    if (/^Not saved: the line is \d+ characters/.test(r)) return "Too long";
+    if (/^Not saved: memory holds \d+ current lines/.test(r)) return "Memory full";
+    if (/^Not saved: expires /.test(r)) return "Bad date";
     if (/^No job \d+ in this chat/.test(r)) return "No such job";
+    if (/shell operator/.test(r)) return "Shell operator";
+    if (/isn't installed on this computer|isn't on this computer|no package manager was found/i.test(r)) return "Not on this computer";
+    if (/isn't a package (name|manager)/.test(r)) return "Unknown package";
     if (/^Not sent: job \d+ (exited|was stopped)/.test(r)) return "Job ended";
     if (/matches \d+ earlier calls? this turn/i.test(r)) return "Loop guard";
     if (/old_text not found/i.test(r)) return "No match";
     if (/old_text matches \d+ places/i.test(r)) return "Several matches";
-    if (/private chat/i.test(r)) return "Private chat";
     if (/declined|did NOT approve/i.test(r)) return "Declined";
     if (/turn was stopped/i.test(r)) return "Stopped";
     if (/Plan mode/i.test(r)) return "Plan mode";
@@ -582,7 +517,9 @@
   }
   // 0.34.0: a write that wrote nothing says "Not written: …" (Plan mode, declined, no match).
   // 0.35.0: input that wasn't sent says "Not sent: …", and an id this chat doesn't have "No job 7 in this chat.".
-  const notRun = result => /^(Not (run|written|sent|removed|scheduled):|Refused:)/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // 0.36.0: an install that didn't happen says "Not installed: …".
+  // 0.37.0/0.38.0: "Not fetched: …", "Not searched: …", and memory's "Not saved: …" / "Not removed: …".
+  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
 
   // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
   // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."

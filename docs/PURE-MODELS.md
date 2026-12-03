@@ -75,7 +75,7 @@ Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. Th
 7. Every model gets one tool check when it becomes the chat model (native / text / chat only).
 8. Every turn with tools is logged locally (`tool-usage.jsonl`): the data for tool picking later.
 
-Next stages, one release each, only after the last has run cleanly in real chats: read files (file_read, file_list, file_search, shipped 0.32.1) → write files (shipped as the 0.34.0 candidate) with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop, shipped as the 0.35.0 candidate) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
+Next stages, one release each, only after the last has run cleanly in real chats (memory shipped as the 0.38.0 candidate): read files (file_read, file_list, file_search, shipped 0.32.1) → write files (shipped as the 0.34.0 candidate) with a diff to approve (file_write, file_edit) → long jobs (job_log, job_input, job_stop, shipped as the 0.35.0 candidate) → git, run_code, install_tool → web and memory. find_tools or a small tool-picking model comes back only past about 15 to 20 tools, as a soft filter on top of an always-loaded core, measured against the usage log first (right tool in the top 5 at least 95% of the time).
 
 ## Shipped in 0.32.2 (one no holds for the turn)
 
@@ -110,53 +110,16 @@ job_log, job_input and job_stop join the Stage 3 set under the Stage 1 rules (`p
 
 VERSION stays 0.33.0 until Finn says.
 
-## Shipped in 0.36.0 candidate (Complete Pure Toolset)
+## Shipped in 0.36.0 candidate (Stage 5: git, run_code, install_tool)
+See `pure_stage5.go`'s header and the CHANGELOG.
 
-Every Argus Desktop tool — plus five newly added desktop tools (`clipboard`, `show_image`, `home_board`, `design_tool`, `project_tool`) — is now available inside the pure turn (`pure_catalog.go`, `pure_exec.go`, `pure_newtools.go`, `internal/tools/clipboard.go`; `pureMoreOn = false` restores the 0.35.0 9-tool `pureJobSet()`):
+## Shipped in 0.37.0 candidate (Stage 6: web)
+web_search and fetch_page (`pure_web.go`, `pureWebOn`). Both only read, so they never ask, Plan included, except a fetch of a page on this computer or its network, which asks like a command. Results are facts. See the CHANGELOG.
 
-- **Tier 1 (always sent in `pureSet()`, 22 tools):** Stage 1–4 (`run_shell`, `file_read`, `file_list`, `file_search`, `file_write`, `file_edit`, `job_log`, `job_input`, `job_stop`) plus `git`, `run_code`, `install_tool`, `web_search`, `fetch_page`, `browser`, `memory_search`, `memory_save`, `forget`, `read_screen`, `see_screen`, `clipboard`, and `find_tools`.
-- **Tier 2 (full Argus catalog, 56+ tools + dynamic OAuth/MCP connectors):** enabled on demand by `find_tools` (available on the very next step of the same turn) or called directly by name/alias. Active isolated Linux workspaces auto-expose `terminal_env`, and connected accounts/MCP servers auto-expose `connector_tools`.
-- **Facts only, strict safety:** Every schema description and `pureToolsLine` clause states only facts (no instructions). Plan mode allows only read-only actions, private chats omit and refuse persistent tools, Ask / Auto / Full access + `turnDeclines` govern every side-effecting tool, and `tools.ImageSink` delivers tool screenshots to the next step.
+## Shipped in 0.38.0 candidate (Stage 7: memory)
+recall, remember and forget (`pure_memory.go`, `pureMemoryOn`) on mind.db, now typed records with a source, dates, expiry and status (`internal/mind/records.go`) and a write policy in code (`internal/mind/policy.go`). Nothing from memory is injected; the model reads it only through recall, whose lines come labelled as stored data. recall never asks; remember and forget ask like writes (Ask and Auto), Full access writes, Plan writes nothing. remember confirms, merges or supersedes (history kept) and says which; forget deletes a line with its history. See the CHANGELOG for how each of Finn's four memory goals is met, and what is not in this stage.
 
-## Shipped in 0.37.0 candidate (Clerk documents, part 1: reading them)
-
-The first batch of the tools Argus still needed: the Clerk (admin) domain's documents. `internal/docs` reads
-them with the standard library only, and `internal/tools/docs.go` registers the tools; no prompt text and no
-gateway change.
-
-- **`pdf_read`**: a PDF's text page by page from its content streams (zlib/deflate or plain), `pages` for a
-  range; a scan says it is a picture and a custom font encoding is flagged in a Note. `docx_read`: Word body
-  text with tab-separated table cells. `xlsx_read`: sheet names, then rows with stored values and styled dates
-  as dates. `ocr`: an image's text through `internal/ocr`, with its size and main colours.
-- All four are Tier 2 (on demand via `find_tools` or a direct call), read-only for Plan mode (`pure_exec.go`
-  `pureCatalogReadOnly`), and never ask: they run in Ask, Auto, Full access and Plan, private chats included.
-
-## Shipped in 0.38.0 candidate (Clerk documents, part 2: writing them)
-
-The writing side of the Clerk (admin) documents. `internal/docs/write.go` builds new Word and Excel files and
-refills a PDF's form fields, all with the standard library only; `internal/tools/docs_write.go` registers them.
-
-- **`docx_write`** — create or replace a Word document: each line of text is a paragraph (blank lines keep the
-  spacing) and `title` is a heading at the top. Returns the path and how many paragraphs it wrote. Replacing an
-  existing file asks first with the text change as a unified diff on the card.
-- **`xlsx_write`** — create or replace an Excel workbook with one sheet: `rows` is the sheet as lines of
-  tab-separated cells, a cell that is a number is stored as a number. Returns the path, sheet name and how many
-  rows it wrote. Asking is the same way as `docx_write`.
-- **`pdf_fill`** — fill a PDF's text form fields and save the file, with `/NeedAppearances` set so a viewer draws
-  the new values. `values` is one field per line as `name=value` or `name: value`; it returns the fields it set and
-  the names the form doesn't have. It asks first with the current vs new field values as a unified diff.
-- **Safety.** All three change a file, so each asks in Ask and Auto with a unified diff on the approval card, Full
-  access writes without asking, and Plan mode answers "Not run: Plan mode." A declined write or fill holds for the
-  rest of the turn. No prompt text was added anywhere, and the gateway is unchanged.
-- **Wiring.** All three are in the tool table (`internal/tools/docs_write.go`), in `find_tools` groups (`select.go`),
-  in the pure catalog's Tier 2 (`pure_catalog.go`), and counted as read-only for Plan when they don't apply
-  (Plan answers "Not run: Plan mode." for them), with step labels in `frontend/dist/steps.js`. Deleting the result
-  of `docx_write` falls back to the file page's after-save scan because the product is indistinguishable from the
-  user's view.
-- **Tests.** `internal/tools/docs_write_test.go` checks the tool table, the `find_tools` placement and a `.docx`,
-  `.xlsx` and a filled PDF through `Run`; `pure_catalog_test.go` checks the three are in the pure catalog and do not
-  run in Plan. The `write.go` code is covered by explicit object-stream and layout checks in `internal/docs` on the
-  real fixtures in `/tmp/pdftest`.
+Next stage: per the plan, topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
 
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups

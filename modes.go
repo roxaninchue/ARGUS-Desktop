@@ -209,252 +209,75 @@ var planTools = map[string]bool{
 }
 
 var gitReadOnly = map[string]bool{
-	"status": true, "diff": true, "log": true, "show": true, "blame": true, "annotate": true, "shortlog": true, "describe": true,
-	"rev-parse": true, "rev-list": true, "ls-files": true, "ls-tree": true, "ls-remote": true, "cat-file": true, "grep": true,
-	"show-ref": true, "show-branch": true, "name-rev": true, "merge-base": true, "for-each-ref": true, "count-objects": true,
-	"whatchanged": true, "version": true, "cherry": true, "range-diff": true, "check-ignore": true, "check-attr": true,
-	"diff-tree": true, "diff-files": true, "diff-index": true, "verify-commit": true, "verify-tag": true, "fsck": true,
-	"--version": true,
-}
-
-// gitClass is what a git call does, from its arguments (after "git"), and a short why for the card. Anything it
-// doesn't know (an alias, a new subcommand) is a change.
-func gitClass(argv []string) (class, why string) {
-	i := 0
-	forced := false // -c and the like can make any subcommand run a program
-	for i < len(argv) && strings.HasPrefix(argv[i], "-") {
-		a := argv[i]
-		switch {
-		case a == "-C" || a == "--git-dir" || a == "--work-tree" || a == "--namespace":
-			i += 2
-			continue
-		case a == "--no-pager" || a == "-P" || a == "--paginate" || a == "-p" || a == "--bare" || a == "--no-replace-objects" ||
-			strings.HasPrefix(a, "--git-dir=") || strings.HasPrefix(a, "--work-tree=") || strings.HasPrefix(a, "--namespace="):
-		case a == "--version":
-			return gitRead, ""
-		default: // -c key=value, --exec-path, --config-env …
-			forced = true
-			if a == "-c" || a == "--config-env" {
-				i++
-			}
-		}
-		i++
-	}
-	if i >= len(argv) {
-		if forced {
-			return gitChange, ""
-		}
-		return gitRead, "" // "git" alone prints its help
-	}
-	sub, rest := strings.ToLower(argv[i]), argv[i+1:]
-	read := func() (string, string) {
-		if forced {
-			return gitChange, ""
-		}
-		return gitRead, ""
-	}
-	pos := positional(rest)
-	switch sub {
-	case "diff", "log", "show", "whatchanged", "range-diff":
-		if hasFlag(rest, "--output", "--ext-diff", "--no-index") { // --no-index compares any two paths on the disk
-			return gitChange, ""
-		}
-		return read()
-	case "grep":
-		// -O / --open-files-in-pager runs the program it names (or the configured pager) on the matching files.
-		for _, a := range rest {
-			if strings.HasPrefix(a, "-O") || a == "--open-files-in-pager" || strings.HasPrefix(a, "--open-files-in-pager=") || a == "--no-index" {
-				return gitChange, ""
-			}
-		}
-		return read()
-	case "fsck":
-		if hasFlag(rest, "--lost-found") { // writes .git/lost-found
-			return gitChange, ""
-		}
-		return read()
-	case "pull", "fetch", "clone":
-		return gitRemote, "This talks to a remote; pull also merges into the current branch."
-	case "branch":
-		switch {
-		case hasFlag(rest, "-D", "-M", "-C", "--force", "-f") || (hasFlag(rest, "--delete", "-d") && hasFlag(rest, "-r", "--remotes")):
-			return gitDiscard, "This can delete a branch with commits that aren't merged anywhere."
-		case hasFlag(rest, "-d", "--delete", "-m", "--move", "-c", "--copy", "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track"):
-			return gitChange, ""
-		case hasFlag(rest, "--list", "-l", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at") || len(pos) == 0:
-			return read()
-		}
-		return gitChange, ""
-	case "tag":
-		if hasFlag(rest, "-d", "--delete") {
-			return gitChange, ""
-		}
-		if len(pos) == 0 || hasFlag(rest, "-l", "--list", "--contains", "--points-at", "--merged", "--no-merged", "-v", "--verify") {
-			return read()
-		}
-		return gitChange, ""
-	case "remote":
-		if len(pos) == 0 || pos[0] == "show" || pos[0] == "get-url" {
-			return read()
-		}
-		return gitRemote, "This changes the repository's remotes."
-	case "stash":
-		if len(pos) > 0 && (pos[0] == "list" || pos[0] == "show") {
-			return read()
-		}
-		if len(pos) > 0 && (pos[0] == "drop" || pos[0] == "clear") {
-			return gitDiscard, "Stashed changes that are dropped can't be got back."
-		}
-		return gitChange, ""
-	case "config":
-		if hasFlag(rest, "--get", "--get-all", "--get-regexp", "--list", "-l", "--get-urlmatch", "--show-origin", "--show-scope") && !hasFlag(rest, "--unset", "--unset-all", "--add", "--replace-all", "--remove-section", "--rename-section", "--edit", "-e") {
-			if strings.Contains(strings.ToLower(strings.Join(rest, " ")), "credential") {
-				return gitChange, ""
-			}
-			return read()
-		}
-		return gitChange, ""
-	case "worktree":
-		if len(pos) > 0 && pos[0] == "list" {
-			return read()
-		}
-		if hasFlag(rest, "--force", "-f") {
-			return gitDiscard, "This can remove a worktree with changes that aren't committed."
-		}
-		return gitChange, ""
-	case "reflog":
-		if len(pos) == 0 || pos[0] == "show" {
-			return read()
-		}
-		return gitDiscard, "This rewrites the reflog, the record that lets lost commits be found."
-	case "notes":
-		if len(pos) == 0 || pos[0] == "list" || pos[0] == "show" {
-			return read()
-		}
-		return gitChange, ""
-	case "submodule":
-		if len(pos) == 0 || pos[0] == "status" || pos[0] == "summary" {
-			return read()
-		}
-		if pos[0] == "deinit" && hasFlag(rest, "-f", "--force") {
-			return gitDiscard, "This removes a submodule's working tree with any changes in it."
-		}
-		return gitChange, ""
-	case "clean":
-		if hasFlag(rest, "-n", "--dry-run") && !hasFlag(rest, "-f", "--force") {
-			return read()
-		}
-		return gitDiscard, "This deletes files git doesn't track; they can't be got back."
-	case "reset":
-		if hasFlag(rest, "--hard", "--merge", "--keep") {
-			return gitDiscard, "This discards changes that aren't committed."
-		}
-		return gitChange, ""
-	case "checkout":
-		if hasFlag(rest, "-f", "--force", "--ours", "--theirs", "-B", "--overwrite-ignore", "--discard-changes") || hasFlag(rest, "--") || contains(pos, ".") || hasFlag(rest, "-p", "--patch") {
-			return gitDiscard, "This can overwrite changes in the working folder that aren't committed."
-		}
-		return gitChange, ""
-	case "switch":
-		if hasFlag(rest, "-f", "--force", "--discard-changes", "-C", "--force-create") {
-			return gitDiscard, "This can discard changes that aren't committed."
-		}
-		return gitChange, ""
-	case "restore":
-		if hasFlag(rest, "--staged", "-S") && !hasFlag(rest, "--worktree", "-W") {
-			return gitChange, ""
-		}
-		return gitDiscard, "This replaces files in the working folder; changes in them that aren't committed are lost."
-	case "rm":
-		if hasFlag(rest, "-f", "--force") {
-			return gitDiscard, "This deletes files with changes that aren't committed."
-		}
-		return gitChange, ""
-	case "push":
-		if hasFlag(rest, "-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror", "-d", "--delete", "--prune") {
-			return gitDiscard, "This can delete or overwrite commits on the remote."
-		}
-		for _, p := range pos {
-			if strings.HasPrefix(p, "+") || strings.HasPrefix(p, ":") {
-				return gitDiscard, "This can delete or overwrite commits on the remote."
-			}
-		}
-		return gitRemote, "This sends commits to a remote."
-	case "update-ref":
-		if hasFlag(rest, "-d") {
-			return gitDiscard, "This deletes a ref."
-		}
-		return gitChange, ""
-	case "gc", "prune":
-		if sub == "prune" || hasFlag(rest, "--prune", "--aggressive") {
-			return gitDiscard, "This deletes unreachable objects; lost commits can't be found after it."
-		}
-		return gitChange, ""
-	case "filter-branch", "filter-repo", "replace":
-		return gitDiscard, "This rewrites history."
-	case "send-email", "request-pull", "daemon", "instaweb", "svn", "p4", "cvsexportcommit", "archimport":
-		return gitRemote, "This talks to another system."
-	case "credential", "credential-store", "credential-cache", "help":
-		return gitChange, ""
-	}
-	if strings.HasPrefix(sub, "credential") {
-		return gitChange, ""
-	}
-	if hasFlag(rest, "--output", "-o") && (sub == "diff" || sub == "log" || sub == "show") {
-		return gitChange, ""
-	}
-	if gitReadOnly[sub] {
-		return read()
-	}
-	return gitChange, ""
-}
-
-// hasFlag is true for a flag in rest ("-l", "--list", "--list=x", or a bundled -fl).
-func hasFlag(rest []string, flags ...string) bool {
-	for _, a := range rest {
-		for _, f := range flags {
-			if a == f || (strings.HasPrefix(f, "--") && strings.HasPrefix(a, f+"=")) {
-				return true
-			}
-			// short flags bundled: -fd has f and d
-			if len(f) == 2 && f[0] == '-' && f[1] != '-' && len(a) > 2 && a[0] == '-' && a[1] != '-' && strings.ContainsRune(a[1:], rune(f[1])) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// positional is the arguments that aren't flags.
-func positional(rest []string) []string {
-	var out []string
-	for _, a := range rest {
-		if !strings.HasPrefix(a, "-") {
-			out = append(out, a)
-		}
-	}
-	return out
+	"status": true, "diff": true, "log": true, "show": true, "blame": true, "ls-files": true,
+	"rev-parse": true, "describe": true, "shortlog": true, "grep": true, "whatchanged": true,
+	"ls-tree": true, "cat-file": true, "rev-list": true, "show-ref": true, "for-each-ref": true,
+	"branch": true, "tag": true, "remote": true, "reflog": true, "stash": true, "config": true,
 }
 
 // planGit is "" when a git argument string only reads.
 func planGit(raw string) string {
-	class, why := gitClass(strings.Fields(raw))
-	if class == gitRead {
+	f := strings.Fields(raw)
+	for len(f) > 0 && (f[0] == "git" || strings.HasPrefix(f[0], "-C") || strings.HasPrefix(f[0], "--no-pager")) {
+		if f[0] == "-C" && len(f) > 1 {
+			f = f[1:]
+		}
+		f = f[1:]
+	}
+	if len(f) == 0 {
 		return ""
 	}
-	if why != "" {
-		return why
+	sub, rest := f[0], f[1:]
+	if !gitReadOnly[sub] {
+		return "git " + sub + " changes the repository"
 	}
-	return "git changes the repository"
+	has := func(xs ...string) bool {
+		for _, a := range rest {
+			for _, x := range xs {
+				if a == x || strings.HasPrefix(a, x+"=") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch sub {
+	case "branch":
+		for _, a := range rest {
+			if !strings.HasPrefix(a, "-") || has("-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy", "--set-upstream-to", "-u", "--unset-upstream", "--edit-description", "-f", "--force") {
+				return "git branch with those arguments changes branches"
+			}
+		}
+	case "tag":
+		for _, a := range rest {
+			if !strings.HasPrefix(a, "-") || has("-d", "--delete", "-a", "-s", "-f", "-m") {
+				if !has("-l", "--list") {
+					return "git tag with those arguments changes tags"
+				}
+			}
+		}
+	case "remote":
+		if len(rest) > 0 && rest[0] != "-v" && rest[0] != "show" && rest[0] != "get-url" {
+			return "git remote " + rest[0] + " changes remotes"
+		}
+	case "reflog":
+		if len(rest) > 0 && (rest[0] == "expire" || rest[0] == "delete") {
+			return "git reflog " + rest[0] + " changes history"
+		}
+	case "stash":
+		if len(rest) == 0 || (rest[0] != "list" && rest[0] != "show") {
+			return "git stash changes the working tree"
+		}
+	case "config":
+		if !has("--get", "--get-all", "--list", "-l", "--get-regexp") {
+			return "git config without --get/--list changes settings"
+		}
+	}
+	if has("--output", "-o") && (sub == "diff" || sub == "log" || sub == "show") {
+		return "writing git output to a file"
+	}
+	return ""
 }
-
-// The classes gitClass sorts a call into: read only, a change, a remote call, or one that can lose work.
-const (
-	gitRead    = "read"
-	gitChange  = "change"
-	gitRemote  = "remote"
-	gitDiscard = "discard"
-)
 
 // modeTools filters the tool list for the current work mode.
 func (a *App) modeTools(all []llm.Tool) []llm.Tool {

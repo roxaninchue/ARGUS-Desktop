@@ -37,21 +37,6 @@ const (
 	pureNudgeStep    = 8    // 0.37.0: the step whose last result carries pureNudgeLine
 	pureShellTimeout = 60   // seconds a command may run
 	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
-	pureWrapTries    = 2    // wrap-up calls after the ceiling
-)
-
-// 0.37.0 (Finn's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
-// steps." and no answer). Finn's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
-// result carries pureNudgeLine (Finn asked for this nudge in the tool result; it is not in a tool description), and
-// the model chooses: answer, say nothing useful turned up, or keep going. The ceiling is pureMaxSteps: that step's
-// last result says nothing more runs, and the model is called with no tools sent so it answers from what it found.
-// A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
-// steps." as before.
-var (
-	pureNudgeLine = fmt.Sprintf("That was tool step %d of at most %d this turn. If what you have answers the question, answer now. "+
-		"If nothing useful turned up, say so plainly with what you did find. If the question really needs more, keep going.", pureNudgeStep, pureMaxSteps)
-	pureLastStepLine = fmt.Sprintf("That was this turn's last tool step (%d of %d): no more tool calls run this turn.", pureMaxSteps, pureMaxSteps)
-	pureLimitNotRun  = fmt.Sprintf("Not run: this turn has used its %d tool steps.", pureMaxSteps)
 )
 
 // pureShellTool is the one tool Stage 1 sends: a command and nothing else (no background jobs yet: Stage 3).
@@ -97,19 +82,38 @@ func (a *App) pureTools() []llm.Tool {
 	return pureSet()
 }
 
-// pureSet is every tool a turn sends by default to a model that can call tools: Stage 1-4 (pureJobSet), plus the
-// Stage 5+ core tools (pure_catalog.go: git, run_code, install_tool, web_search, fetch_page, browser, memory,
-// screen, clipboard and find_tools for the full app catalog).
+// pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
+// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
+// long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job, then git,
+// run_code and install_tool (0.36.0 candidate, pure_stage5.go), then web_search and fetch_page (0.37.0 candidate,
+// pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go).
 func pureSet() []llm.Tool {
-	out := pureJobSet()
-	if pureFilesOn && pureWritesOn && pureJobsOn && pureMoreOn {
-		out = append(out, pureCoreMoreTools()...)
+	out := pureWebSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn {
+		out = append(out, pureMemoryTools()...)
 	}
 	return out
 }
 
-// pureJobSet is the 0.35.0 candidate set: run_shell (0.31.0), the three file readers (0.32.0), the two file writers
-// (0.34.0 candidate) and, with pureJobsOn, the three job tools (0.35.0 candidate).
+// pureWebSet is the 0.37.0 candidate set: the 0.36.0 set and, with pureWebOn, web_search and fetch_page.
+func pureWebSet() []llm.Tool {
+	out := pureStage5Set()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn {
+		out = append(out, pureWebTools()...)
+	}
+	return out
+}
+
+// pureStage5Set is the 0.36.0 candidate set: the 0.35.0 set and, with pureStage5On, git, run_code and install_tool.
+func pureStage5Set() []llm.Tool {
+	out := pureJobSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On {
+		out = append(out, pureStage5Tools()...)
+	}
+	return out
+}
+
+// pureJobSet is the 0.35.0 candidate set: the 0.34.0 set and, with pureJobsOn, the three job tools.
 func pureJobSet() []llm.Tool {
 	out := pureWriteSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn {
@@ -283,6 +287,45 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			out = append(out, c)
 			continue
 		}
+		if isPureMemory(n) && (alias == "memory" || pureMemoryResolve(alias) != "") {
+			n = pureMemoryAction(n, alias, c.Function.Arguments) // 0.38.0: {"action":"delete"} on a "memory" tool
+		}
+		if isPureMemory(n) && toolNamed(sent, n) { // 0.38.0: memory_search, save_memory, delete_memory …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureMemoryArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureWeb(n) && toolNamed(sent, n) { // 0.37.0: google_search, fetch_url, browse …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureWebArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureStage5(n) && toolNamed(sent, n) { // 0.36.0: git_status, execute_code, pip_install …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureStage5ArgsFor(n, alias, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
 		if isPureJob(n) && toolNamed(sent, n) { // 0.35.0: bash_output, kill_shell, send_input …
 			if c.Function.Name != n {
 				repairs = append(repairs, c.Function.Name+" → "+n)
@@ -301,18 +344,6 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			}
 			c.Function.Name = n
 			if a := pureFileArgsFor(n, alias, c.Function.Arguments); a != c.Function.Arguments {
-				c.Function.Arguments = a
-				repairs = append(repairs, "arguments → "+n)
-			}
-			out = append(out, c)
-			continue
-		}
-		if n != "" && n != pureShellName && !isPureFile(n) && !isPureWrite(n) && !isPureJob(n) {
-			if c.Function.Name != n {
-				repairs = append(repairs, c.Function.Name+" → "+n)
-			}
-			c.Function.Name = n
-			if a := pureFixCatalogArgs(n, alias, c.Function.Arguments); a != c.Function.Arguments {
 				c.Function.Arguments = a
 				repairs = append(repairs, "arguments → "+n)
 			}
@@ -525,7 +556,16 @@ var pureConfirmHook func(cmd string) bool
 
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
-	sent := a.pureToolsFor(s)
+	sent := a.pureTools()
+	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureMemoryRun(ctx, s, c)
+	}
+	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureWebRun(ctx, s, c)
+	}
+	if isPureStage5(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureStage5Run(ctx, s, c)
+	}
 	if isPureJob(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureJobRun(ctx, s, c)
 	}
@@ -534,9 +574,6 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
-	}
-	if a.pureCatalogHandles(sent, c.Function.Name) {
-		return a.pureCatalogRun(ctx, s, c)
 	}
 	if c.Function.Name != pureShellName {
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
@@ -659,10 +696,17 @@ func logToolUse(u toolUse) {
 // ---------------- the system line ----------------
 
 // pureTerm is what the system line says about the terminal: facts the model needs to write a command that works.
-type pureTerm struct{ Shell, OS, Dir string }
+type pureTerm struct{ Shell, OS, Dir, PM string }
 
 func (a *App) pureTermFor(s *session) pureTerm {
 	t := pureTerm{OS: osName(a.info.OS), Shell: "sh"}
+	if pmHook != nil {
+		if l := pmHook(); len(l) > 0 {
+			t.PM = l[0]
+		}
+	} else if len(a.info.PkgManagers) > 0 {
+		t.PM = a.info.PkgManagers[0]
+	}
 	if e := a.tenv(s); e != nil && e.Shell != nil {
 		t.Shell = e.Shell.Kind()
 		t.Dir = e.Shell.Cwd()
@@ -728,10 +772,26 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureInputName+", which writes a line to a running job's stdin")
 		case pureStopName:
 			parts = append(parts, pureStopName+", which stops a job this chat started")
-		default:
-			if cl := pureCatalogClause(n); cl != "" {
-				parts = append(parts, n+", which "+cl)
+		case pureGitName:
+			parts = append(parts, pureGitName+", which runs git with the given arguments in a repository and returns its exit code and output")
+		case pureCodeName:
+			parts = append(parts, pureCodeName+", which runs a Python, Node.js, Go or shell snippet from a temporary file in the working folder and returns its exit code and output, or the id of the job it keeps running as after "+fmt.Sprint(pureShellTimeout)+" seconds")
+		case pureInstallName:
+			with := "with npm, pip, pipx, go or cargo"
+			if t.PM != "" {
+				with = "with this computer's package manager (" + t.PM + ") or " + with
 			}
+			parts = append(parts, pureInstallName+", which installs packages "+with)
+		case pureWebName:
+			parts = append(parts, pureWebName+", which searches the web and returns titles, links and snippets")
+		case pureFetchName:
+			parts = append(parts, pureFetchName+", which reads a web page as plain text")
+		case pureRecallName:
+			parts = append(parts, pureRecallName+", which searches the user's memory (lines kept across chats) and returns the matching lines with their ids")
+		case pureRememberName:
+			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
+		case pureForgetName:
+			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -743,17 +803,11 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	if len(parts) > 2 {
 		sep = "; "
 	}
-	tail := ". Nothing else is connected: you can't see the user's screen or open a browser window."
-	if toolNamed(names, pureFindToolsName) {
-		tail = ". Additional tools can be enabled with find_tools."
-	} else if toolNamed(names, pureBrowserName) || toolNamed(names, pureReadScreenName) || toolNamed(names, pureSeeScreenName) {
-		tail = ". Nothing else is connected."
-	}
-	return head + strings.Join(parts, sep) + tail
+	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
 }
 
 func numberWord(n int) string {
-	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"}
+	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"}
 	if n < len(w) {
 		return w[n]
 	}
@@ -782,11 +836,11 @@ func toolNamed(sent []string, name string) bool {
 }
 
 // pureNotRun is true for a result that says the call did nothing: "Not run: …", for a write "Not written: …", and for
-// a job (0.35.0) "Not sent: …" or "No job 7 in this chat.".
+// a job (0.35.0) "Not sent: …" or "No job 7 in this chat.", and for an install (0.36.0) "Not installed: …".
 func pureNotRun(res string) bool {
 	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:") || strings.HasPrefix(res, "Not sent:") ||
-		strings.HasPrefix(res, "Not removed.") || strings.HasPrefix(res, "Not scheduled.") ||
-		strings.HasPrefix(res, "Refused:") ||
+		strings.HasPrefix(res, "Not installed:") || strings.HasPrefix(res, "Not fetched:") || strings.HasPrefix(res, "Not searched:") ||
+		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 
@@ -823,3 +877,21 @@ func turnDeclines(ctx context.Context) *declines {
 	d, _ := ctx.Value(declinesKey{}).(*declines)
 	return d
 }
+
+// 0.37.0 (Finn's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
+// steps." and no answer). Finn's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
+// result carries pureNudgeLine (Finn asked for this nudge in the tool result; it is not in a tool description), and
+// the model chooses: answer, say nothing useful turned up, or keep going. The ceiling is pureMaxSteps: that step's
+// last result says nothing more runs, and the model is called with no tools sent so it answers from what it found.
+// A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
+// steps." as before.
+var (
+	pureNudgeLine = fmt.Sprintf("That was tool step %d of at most %d this turn. If what you have answers the question, answer now. "+
+		"If nothing useful turned up, say so plainly with what you did find. If the question really needs more, keep going.", pureNudgeStep, pureMaxSteps)
+	pureLastStepLine = fmt.Sprintf("That was this turn's last tool step (%d of %d): no more tool calls run this turn.", pureMaxSteps, pureMaxSteps)
+	pureLimitNotRun  = fmt.Sprintf("Not run: this turn has used its %d tool steps.", pureMaxSteps)
+)
+
+// pureWrapTries: wrap-up calls after the ceiling. With no tools sent argus-auto still wrote a call as text in 2 of 3
+// live runs; seeing pureLimitNotRun for it, the second call answered.
+const pureWrapTries = 2

@@ -253,10 +253,9 @@ const FileManager = (() => {
       prGrp.style.display = prCount ? "" : "none";
     }
 
-    async function navigate(dir, push = true, keepChanges = false) {
+    async function navigate(dir, push = true) {
       const seq = ++st.loadSeq;
-      st.renaming = false; st.confirmDel = false;
-      if (!keepChanges) st.changesMode = false;
+      st.renaming = false; st.confirmDel = false; st.changesMode = false;
       const res = await API().FMList(dir || "", showHidden);
       if (seq !== st.loadSeq || !root.isConnected) return;
       st.listing = res;
@@ -545,20 +544,19 @@ const FileManager = (() => {
     });
 
     loadPlaces();
-    if (opts.openChanges) st.changesMode = true;
-    navigate(st.dir, true, !!opts.openChanges);
+    navigate(st.dir);
     return { el: root, state: st, navigate };
   }
 
   // Full-page Files view (VIEWS.files)
-  function filesView(container, arg) {
+  function filesView(container) {
     const page = h("div", "fmpage");
     container.append(page);
     if (!hasBackend()) {
       page.append(h("div", "empty", "<b>File Manager unavailable</b><span>Restart Argus Desktop to load the file manager backend.</span>"));
       return;
     }
-    const br = buildBrowser({ mode: "manager", multiple: true, openChanges: arg === "changes" });
+    const br = buildBrowser({ mode: "manager", multiple: true });
     page.append(br.el);
   }
 

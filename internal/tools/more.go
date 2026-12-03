@@ -314,53 +314,9 @@ func installHint(e *Env, tool string) string {
 	return "Ask the user to install " + tool + " from its website."
 }
 
-// LangName is a language as run_code takes it ("" = not one of them).
-func LangName(l string) string {
-	switch strings.ToLower(strings.TrimSpace(l)) {
-	case "python", "py", "python3", "python2", "ipython":
-		return "python"
-	case "node", "nodejs", "node.js", "javascript", "js", "cjs", "mjs":
-		return "node"
-	case "bash", "sh", "shell", "zsh":
-		return "bash"
-	case "go", "golang":
-		return "go"
-	case "powershell", "pwsh", "ps", "ps1":
-		return "powershell"
-	}
-	return ""
-}
-
-// shellStart is a snippet whose first word is a common shell command (echo hi, ls -la, cd x && make).
-var shellStart = regexp.MustCompile(`^(echo|ls|cd|cat|grep|find|mkdir|rm|cp|mv|touch|curl|wget|chmod|pwd|which|uname|df|du|ps|head|tail|sed|awk|sort|wc|make|npm|git)(\s|$)`)
-
-// GuessLang is the language of a snippet sent with none.
-func GuessLang(code string) string {
-	t := strings.TrimSpace(code)
-	switch {
-	case strings.HasPrefix(t, "#!"):
-		first := strings.SplitN(t, "\n", 2)[0]
-		for _, k := range []string{"python", "node", "bash", "sh", "pwsh"} {
-			if strings.Contains(first, k) {
-				return LangName(k)
-			}
-		}
-	case regexp.MustCompile(`(?m)^package main\b`).MatchString(t):
-		return "go"
-	case shellStart.MatchString(t):
-		return "bash"
-	case regexp.MustCompile(`console\.log\(|\brequire\(|^\s*(const|let) \w+ =|=>`).MatchString(t):
-		return "node"
-	}
-	return "python"
-}
-
 func runCode(e *Env, a args) string {
 	lang := strings.ToLower(a.s("language"))
 	code := a.s("code")
-	if lang == "" {
-		lang = GuessLang(code) // 0.36.x: a snippet sent with no language runs as the language it looks like
-	}
 	var pkgs []string
 	if arr, ok := a["packages"].([]any); ok {
 		for _, x := range arr {
@@ -449,14 +405,6 @@ func runCode(e *Env, a args) string {
 			exe = "pwsh"
 		}
 		return e.Shell.RunCtx(e.ctx(), exe+" -NoProfile -ExecutionPolicy Bypass -File "+q(f), to)
-	case "go", "golang":
-		if _, ok := e.Info.Tools["go"]; !ok {
-			return "Go isn't installed. " + installHint(e, "go")
-		}
-		f := filepath.Join(tmp, fmt.Sprintf("argus-code-%d.go", time.Now().UnixNano()))
-		_ = os.WriteFile(f, []byte(code), 0o644)
-		e.status("Running Go")
-		return e.Shell.RunCtx(e.ctx(), "go run "+q(f), to)
 	default:
 		if isWindows() && !strings.Contains(e.Shell.Kind(), "sh") {
 			return "On this PC use language=powershell for shell scripts."

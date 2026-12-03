@@ -55,7 +55,7 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 			continue
 		}
 		s, bar := argSimilarity(e.args, c.args), loopSimilar
-		if c.name == pureWebSearchName {
+		if c.name == pureWebName {
 			s, bar = searchSimilarity(e.args, c.args), loopSearchSimilar
 		}
 		if s >= bar {

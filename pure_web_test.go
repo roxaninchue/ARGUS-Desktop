@@ -14,16 +14,18 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
+var stage6Sent = append(append([]string{}, stage5Sent...), "web_search", "fetch_page")
+
 func webCall(id, name string, m map[string]any) llm.ToolCall {
 	b, _ := json.Marshal(m)
 	return fileCall(id, name, string(b))
 }
 
-// pureWebApp is pureFullApp with the network replaced: searches answer from the hook, and every host is public
+// pureWebApp is pureStage5App with the network replaced: searches answer from the hook, and every host is public
 // unless the test says otherwise.
 func pureWebApp(t *testing.T, mode string) (*App, *session) {
 	t.Helper()
-	a, s, _ := pureFullApp(t, mode)
+	a, s, _ := pureStage5App(t, mode)
 	oldS, oldF, oldH := pureSearchHook, pureFetchHook, pureHostHook
 	t.Cleanup(func() { pureSearchHook, pureFetchHook, pureHostHook = oldS, oldF, oldH })
 	pureSearchHook = func(q string, n int) string { return fmt.Sprintf("%d results for %q", n, q) }
@@ -31,10 +33,76 @@ func pureWebApp(t *testing.T, mode string) (*App, *session) {
 	return a, s
 }
 
+// The set (0.38.0: pureWebSet, the 0.37.0 set; pureSet adds memory): fourteen tools on; pureWebOn = false is the 0.36.0 candidate set exactly; each flag turns one tool off.
+// The two schemas are short and give no instruction.
+func TestPureWebOffIs036Set(t *testing.T) {
+	var n []string
+	for _, tl := range pureWebSet() {
+		n = append(n, tl.Function.Name)
+	}
+	if strings.Join(n, ",") != strings.Join(stage6Sent, ",") {
+		t.Fatalf("on: %v", n)
+	}
+	s5, _ := json.Marshal(pureStage5Set())
+	pureWebOn = false
+	off, _ := json.Marshal(pureWebSet())
+	pureWebOn = true
+	if string(off) != string(s5) {
+		t.Fatal("off isn't the 0.36.0 set")
+	}
+	for _, f := range []*bool{&pureSearchOn, &pureFetchOn} {
+		*f = false
+		if len(pureWebSet()) != 13 {
+			t.Fatal("a flag off")
+		}
+		*f = true
+	}
+	w, _ := json.Marshal(pureWebTools())
+	if len(w) > 900 {
+		t.Fatalf("web schemas are %d bytes", len(w))
+	}
+	for _, tl := range pureWebTools() {
+		d := strings.ToLower(tl.Function.Description)
+		for _, x := range []string{"never", "must", "always", "should", "use this", "prefer", "when to", "don't", "try"} {
+			if strings.Contains(d, x) {
+				t.Fatalf("%s gives an instruction (%q)", tl.Function.Name, x)
+			}
+		}
+	}
+	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, stage6Sent...)
+	for _, want := range []string{"Fourteen tools are connected", "web_search, which searches the web and returns titles, links and snippets", "and fetch_page, which reads a web page as plain text."} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("missing %q: %q", want, line)
+		}
+	}
+}
+
+// Other agents' names and shapes land on the two tools.
+func TestPureWebAliases(t *testing.T) {
+	for in, want := range map[string]string{
+		`google_search|{"q":"go 1.26"}`:                    `web_search|{"query":"go 1.26"}`,
+		`brave_web_search|{"query":"x","count":3}`:         `web_search|{"query":"x","count":3}`,
+		`search_web|{"queries":["a b"],"max_results":"4"}`: `web_search|{"count":4,"query":"a b"}`,
+		`fetch_url|{"url":"https://go.dev"}`:               `fetch_page|{"url":"https://go.dev"}`,
+		`web_fetch|{"link":"go.dev","start":100}`:          `fetch_page|{"offset":100,"url":"go.dev"}`,
+		`browse|{"urls":["https://a.b"],"maxLength":500}`:  `fetch_page|{"max_chars":500,"url":"https://a.b"}`,
+		`web_search|{"query":"plain"}`:                     `web_search|{"query":"plain"}`,
+	} {
+		p := strings.SplitN(in, "|", 2)
+		c := fileCall("1", p[0], p[1])
+		out, _ := pureFixCalls([]llm.ToolCall{c}, stage6Sent...)
+		if got := out[0].Function.Name + "|" + out[0].Function.Arguments; got != want {
+			t.Errorf("%s → %s, want %s", in, got, want)
+		}
+	}
+	// "search" stays file_search.
+	if n, _ := pureResolveIn("search", stage6Sent); n != pureSearchName {
+		t.Fatalf("search → %s", n)
+	}
+}
+
 // web_search runs in every mode, Plan included, with no card, and its result is the facts.
 func TestPureWebSearchNeverAsks(t *testing.T) {
-	old := pureConfirmHook
-	t.Cleanup(func() { pureConfirmHook = old })
 	for _, mode := range []string{"ask", "auto", "autopilot"} {
 		a, s := pureWebApp(t, mode)
 		pureConfirmHook = func(string) bool { t.Fatal("a card"); return false }
@@ -63,8 +131,6 @@ func TestPureFetchPublicPage(t *testing.T) {
 	pureFetchHook = func(u string, p bool) (int, string, string, string, error) {
 		return tools.FetchText(context.Background(), u, true)
 	}
-	old := pureConfirmHook
-	t.Cleanup(func() { pureConfirmHook = old })
 	pureConfirmHook = func(string) bool { t.Fatal("a card"); return false }
 	a.prefs.Composer.WorkMode = "plan"
 	res := a.pureRun(withDeclines(context.Background()), s, webCall("1", "fetch_page", map[string]any{"url": srv.URL, "max_chars": 50}))
@@ -97,7 +163,6 @@ func TestPureFetchPrivateAsks(t *testing.T) {
 		a, s := pureWebApp(t, c.mode)
 		a.prefs.Composer.WorkMode = c.wm
 		cards := 0
-		old := pureConfirmHook
 		pureConfirmHook = func(string) bool { cards++; return c.yes }
 		pureFetchHook = func(u string, p bool) (int, string, string, string, error) {
 			if !p {
@@ -115,11 +180,10 @@ func TestPureFetchPrivateAsks(t *testing.T) {
 			if res := a.pureRun(ctx, s, webCall("2", "fetch_page", map[string]any{"url": "http://localhost:8080"})); !strings.HasPrefix(res, "Not fetched: the user declined a page on this network earlier in this turn") || cards != 1 {
 				t.Fatalf("held: %q", res)
 			}
-			if res := a.pureRun(ctx, s, gitCall("3", "add -A")); !strings.HasPrefix(res, "Not run: the user declined a page on this network") {
+			if res := a.pureRun(ctx, s, gitCall("3", gitArgs("add -A"))); !strings.HasPrefix(res, "Not run: the user declined a page on this network") {
 				t.Fatalf("held git: %q", res)
 			}
 		}
-		pureConfirmHook = old
 	}
 	if fetched != 2 {
 		t.Fatalf("fetched %d", fetched)
@@ -144,7 +208,7 @@ func TestPureFetchRefusals(t *testing.T) {
 }
 
 // The real client: a public-looking name is refused when its connection lands on a private address (here a test
-// server on 127.0.0.1), and allowed when the user said yes.
+// server on 127.0.0.1 reached through a redirect), and allowed when the user said yes.
 func TestFetchTextPrivateAtConnect(t *testing.T) {
 	inner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "secret") }))
 	defer inner.Close()

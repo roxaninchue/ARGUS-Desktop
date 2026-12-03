@@ -182,13 +182,14 @@ func TestLoopGuardTextHasNoInstructions(t *testing.T) {
 	}
 }
 
+// 0.37.0: web_search rewordings count as repeats; different subjects don't (Finn: "moderate and fair").
 func TestLoopGuardSearchRewordings(t *testing.T) {
 	q := func(s string) string { b, _ := json.Marshal(map[string]any{"query": s, "count": 10}); return string(b) }
 	run := func(qs ...string) []string {
 		g := &loopGuard{}
 		var v []string
 		for _, s := range qs {
-			n, _ := g.see(pureWebSearchName, q(s))
+			n, _ := g.see(pureWebName, q(s))
 			v = append(v, loopVerdict(n))
 		}
 		return v
@@ -207,7 +208,7 @@ func TestLoopGuardSearchRewordings(t *testing.T) {
 	}
 	// The counting is per tool: a fetch_page isn't compared with searches.
 	g := &loopGuard{}
-	g.see(pureWebSearchName, q("go release"))
+	g.see(pureWebName, q("go release"))
 	if n, _ := g.see("fetch_page", q("go release")); n != 0 {
 		t.Fatal("fetch counted against a search")
 	}

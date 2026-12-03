@@ -18,19 +18,39 @@ type TextGuard struct {
 	fenceB  strings.Builder
 	rest    bool // holding everything from here on
 	held    strings.Builder
+	batch   bool            // inside Write: emit gathers into pend
+	pend    strings.Builder // what this Write passes on, sent once at its end
 }
 
 var toolTags = []string{"<tool_call", "<toolcall", "<tool_use", "<function=", "<function_call", "<|tool", "<|python_tag|>", "<invoke"}
 
 // Write takes a streamed chunk.
 func (g *TextGuard) Write(s string) {
+	g.batch = true
 	for _, r := range s {
 		g.put(r)
 	}
+	g.batch = false
+	g.flush()
 }
 
+// emit passes text on. Within one Write it is gathered and passed on once at the end (0.36.0): passing prose rune by
+// rune sent one screen event per character.
 func (g *TextGuard) emit(s string) {
-	if s != "" && g.Out != nil {
+	if s == "" || g.Out == nil {
+		return
+	}
+	if g.batch {
+		g.pend.WriteString(s)
+		return
+	}
+	g.Out(s)
+}
+
+func (g *TextGuard) flush() {
+	if g.pend.Len() > 0 && g.Out != nil {
+		s := g.pend.String()
+		g.pend.Reset()
 		g.Out(s)
 	}
 }

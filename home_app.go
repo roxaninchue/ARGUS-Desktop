@@ -41,7 +41,11 @@ func memoryTexts() []string {
 		return nil
 	}
 	var out []string
+	now := time.Now()
 	for _, m := range d.All() {
+		if !m.IsActive(now) {
+			continue // 0.38.0: only current lines
+		}
 		out = append(out, m.Text)
 	}
 	return out

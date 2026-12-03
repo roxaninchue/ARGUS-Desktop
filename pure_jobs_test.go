@@ -16,7 +16,8 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// pureJobApp is pureToolApp with the Stage 4 set sent (pureJobSet: the 0.34.0 candidate set and the three job tools),
+// pureJobApp is pureToolApp with the Stage 4 set sent (pureJobSet: the 0.34.0 candidate set and the three job tools;
+// 0.36.0 adds Stage 5 on top in pureSet),
 // and commands kept as jobs after 1 second instead of 60. Its jobs are stopped when the test ends.
 func pureJobApp(t *testing.T, mode string) (*App, *session, *tap) {
 	t.Helper()

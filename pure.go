@@ -16,7 +16,6 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
-	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // pureChat switches the main chat to plain model replies. Tests of the full agent loop switch it off (pure_test.go).
@@ -47,7 +46,7 @@ func pureHistory(h []llm.Message, keep ...string) []llm.Message {
 		if m.Role != "user" && m.Role != "assistant" {
 			continue
 		}
-		if m.Role == "user" && isAgentResult(m) && !kept[pureFindToolsName] && !kept["dispatch_agent"] && !kept["ask_bot"] && !kept["dispatch_specialist"] {
+		if m.Role == "user" && isAgentResult(m) {
 			continue
 		}
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
@@ -144,15 +143,22 @@ func pairCalls(in []llm.Message) []llm.Message {
 // pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
+	sent := a.pureTools()
+	if isPrivate(s.id) {
+		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
+	}
+	names := make([]string, 0, len(sent))
+	for _, t := range sent {
+		names = append(names, t.Function.Name)
+	}
 	a.mu.Lock()
-	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist)}
+	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
 	a.mu.Unlock()
-	ran := 0 // commands that ran this turn
+	ran := 0     // commands that ran this turn
+	changed := 0 // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
 	guard := &loopGuard{}
-	var view []tools.Image
 	defer func() {
-		dropViews(view)
-		if len(use.Sent) > 0 {
+		if len(sent) > 0 {
 			logToolUse(use)
 		}
 	}()
@@ -160,9 +166,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	shrink := 0
 	for step := 0; ; step++ {
 		if step > pureMaxSteps+pureWrapTries-1 {
+			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
 			// 0.37.0: steps pureMaxSteps on are the wrap-up calls (pureLastStepLine); only a wrap-up that still calls a
 			// tool gets here.
-			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
 			line := fmt.Sprintf("Stopped after %d steps.", pureMaxSteps)
 			a.temit(s, "delta", "\n\n"+line)
 			a.mu.Lock()
@@ -170,14 +176,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Unlock()
 			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true})
 			return
-		}
-		sent := a.pureToolsFor(s)
-		names := make([]string, 0, len(sent))
-		for _, t := range sent {
-			names = append(names, t.Function.Name)
-		}
-		if len(names) > 0 {
-			use.Sent = names
 		}
 		a.mu.Lock()
 		from := s.ctxFrom // /clear: the model's context starts there (it was sent the whole chat before 0.30.1)
@@ -196,7 +194,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if len(msgs) == 0 {
 			return
 		}
-		msgs = withViews(msgs, view)
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
@@ -333,12 +330,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		a.mu.Lock()
 		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text, ToolCalls: calls})
 		a.mu.Unlock()
-		var sink *tools.ImageSink
-		callCtx := ctx
-		if a.cfg == nil || !a.cfg.PrivateVision {
-			sink = &tools.ImageSink{}
-			callCtx = tools.WithImageSink(ctx, sink)
-		}
 		for ci, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
@@ -352,6 +343,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			state := ""
 			if c.Function.Name == pureLogName {
 				state = a.pureJobFingerprint(s, c.Function.Arguments) // 0.35.0: a poll whose result moved isn't a repeat
+			} else if c.Function.Name == pureGitName && pureGitReads(c.Function.Arguments) {
+				state = fmt.Sprint(changed) // 0.36.0: git status after a change isn't a repeat of the one before it
+			} else if c.Function.Name == pureRecallName {
+				state = fmt.Sprint(changed) // 0.38.0: recall after a remember or forget isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			var res string
@@ -368,26 +363,29 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
-				res = a.pureRun(callCtx, s, c)
+				res = a.pureRun(ctx, s, c)
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
-				res = a.pureRun(callCtx, s, c)
+				res = a.pureRun(ctx, s, c)
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
 			}
 			if !pureNotRun(res) {
+				if pureChanges(c.Function.Name, c.Function.Arguments) {
+					changed++
+				}
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
 			}
 			if ci == len(calls)-1 {
 				switch step {
 				case pureNudgeStep - 1:
-					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine
+					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine // 0.37.0: answer, report, or keep going
 				case pureMaxSteps - 1:
-					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine
+					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine // 0.37.0: the ceiling, before the wrap-up
 				}
 			}
 			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
@@ -395,13 +393,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
 			a.mu.Unlock()
-		}
-		if sink != nil {
-			if imgs := sink.Take(); len(imgs) > 0 {
-				dropViews(view)
-				view = imgs[len(imgs)-1:]
-				dropViews(imgs[:len(imgs)-1])
-			}
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {
