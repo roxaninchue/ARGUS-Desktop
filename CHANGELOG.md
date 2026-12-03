@@ -2,6 +2,13 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: movable, dockable panels
+
+- Side panels (Chats / Team, Review, the Files · Terminal · Browser pane, Overview) can be moved and docked. Panels on the same side share one column and switch with a tab header instead of squeezing the chat. Drag a panel by its header or tab: drop on the left or right edge to dock, on another column to join it, anywhere else to float it as a window. Right-click a header or tab for Dock left, Dock right, Float and Reset layout. Columns resize from their chat-side edge (double-click resets); floating windows from their corner and always stay on screen; Esc cancels a drag. The layout is remembered. When the window is too narrow for a column and 440px of chat, the column floats over the chat's edge. (panels.js, panels.css)
+- The + menu works with the mouse: clicking Views no longer closes its own list, and clicking a view opens it.
+- Terminal has its icon in the Views list.
+- Checks: ci/panels_shots.py (19 checks, also in the ux job).
+
 ## Unreleased: model picker, shorter Models page, easier custom services
 On top of MR !57 (0.39.0 candidate). Finn (2026-12-03): "a proper model picker in settings and in chat … better custom provider addition … don't be too verbose in settings".
 

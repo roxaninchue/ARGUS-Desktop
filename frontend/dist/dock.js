@@ -44,7 +44,7 @@ const Dock = (() => {
   function maxW() {
     const ws = document.getElementById("workspace");
     const total = ws ? ws.getBoundingClientRect().width : window.innerWidth;
-    const others = [...(ws ? ws.children : [])].filter(c => c !== pane && c.id !== "view" && !c.hidden).reduce((s, c) => s + c.getBoundingClientRect().width, 0);
+    const others = [...(ws ? ws.children : [])].filter(c => c !== pane && !c.contains(pane) && c.id !== "view" && !c.hidden && !c.classList.contains("pg-over") && c.dataset.place !== "float").reduce((s, c) => s + c.getBoundingClientRect().width, 0);
     return Math.max(MIN_W, total - others - MIN_CHAT);
   }
   function applyWidth(w) {
