@@ -217,8 +217,13 @@ document.addEventListener("click", e => {
   }
   const st = e.target.closest(".step .head");
   if (st) st.setAttribute("aria-expanded", st.parentElement.classList.toggle("open"));
-  if (!e.target.closest("#menu") && !e.target.closest("#plus")) closeMenu();
-  if (!e.target.closest(".pop") && !e.target.closest("#route") && !e.target.closest("[data-pop]")) closePop();
+  // 0.40 (Finn: "clicking views doesn't open views"): a menu row's click can redraw the menu before this runs (Views
+  // opens its list in a microtask), which detaches the clicked row, so closest() found nothing and the new list closed at
+  // once. The event's path is fixed when it is dispatched, so test that instead.
+  const path = e.composedPath ? e.composedPath() : [];
+  const inside = sel => path.some(n => n && n.matches && n.matches(sel)) || !!(e.target.closest && e.target.closest(sel));
+  if (!inside("#menu") && !inside("#plus")) closeMenu();
+  if (!inside(".pop") && !inside("#route") && !inside("[data-pop]")) closePop();
 });
 
 document.addEventListener("keydown", e => {
