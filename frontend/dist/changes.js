@@ -150,7 +150,7 @@ const Changes = (() => {
   function ensureDrawer() {
     const viewEl = document.getElementById("view");
     if (!viewEl || !viewEl.querySelector(".chatpane")) return null;
-    let d = viewEl.querySelector(".diff-drawer");
+    let d = document.querySelector(".diff-drawer"); // 0.40: it may be docked or floating outside #view (panels.js)
     if (!d) {
       d = document.createElement("aside");
       d.className = "diff-drawer";
@@ -189,7 +189,7 @@ const Changes = (() => {
     const viewEl = document.getElementById("view");
     if (!viewEl) return;
     if (!drawerOpen || !viewEl.querySelector(".chatpane")) {
-      const old = viewEl.querySelector(".diff-drawer");
+      const old = document.querySelector(".diff-drawer");
       if (old) old.remove();
       viewEl.classList.remove("has-diff");
       return;
@@ -281,7 +281,7 @@ const Changes = (() => {
       const v = document.getElementById("view");
       if (v && !v.querySelector(".chatpane") && v.classList.contains("has-diff")) {
         v.classList.remove("has-diff");
-      } else if (drawerOpen && v && v.querySelector(".chatpane") && !v.querySelector(".diff-drawer")) {
+      } else if (drawerOpen && v && v.querySelector(".chatpane") && !document.querySelector(".diff-drawer")) {
         paintDrawer();
       }
     };

@@ -32,6 +32,9 @@ jobs:
           code=$?
           if [ -f shots/UX-ERRORS.txt ]; then while IFS= read -r l; do [ -n "$l" ] && echo "::error title=UX::$l"; done < shots/UX-ERRORS.txt; fi
           exit $code
+      - name: Panel checks
+        # 0.40: movable, dockable panels and the + menu by mouse (ci/panels_shots.py).
+        run: python -u ci/panels_shots.py shots/panels
       - name: Keep the UX shots
         if: always()
         uses: actions/upload-artifact@v4
