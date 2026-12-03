@@ -28,6 +28,12 @@ const (
 	loopNoteAt   = 3    // the similar call that gets the "Same as" line (this one included)
 	loopBlockAt  = 6    // the similar call that doesn't run (this one included)
 	loopLevenMax = 2000 // canonical arguments longer than this are compared by their words instead
+
+	// 0.37.0: web_search queries are compared by their words (searchSimilarity), at least this alike. Tuned on the
+	// live runs (3 Dec 2026): the passport turn's 19 rewordings of "Zambia passport fee" get the "Same as" line from
+	// the 4th and two don't run; per-restaurant searches ("Mike's Kitchen Lusaka opening hours", "Ocean Basket Lusaka
+	// trading hours") and the Ndola research are never counted past one.
+	loopSearchSimilar = 2.0 / 3
 )
 
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
@@ -48,7 +54,11 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 		if e.name != c.name || e.state != c.state {
 			continue
 		}
-		if s := argSimilarity(e.args, c.args); s >= loopSimilar {
+		s, bar := argSimilarity(e.args, c.args), loopSimilar
+		if c.name == pureWebSearchName {
+			s, bar = searchSimilarity(e.args, c.args), loopSearchSimilar
+		}
+		if s >= bar {
 			n++
 			total += s
 		}
@@ -164,4 +174,78 @@ func tokenBagRatio(a, b string) float64 {
 		return 1
 	}
 	return float64(both) / float64(all)
+}
+
+// searchSimilarity compares two web_search calls by the words of their queries (Finn, 3 Dec 2026: count near-duplicate
+// searches, "moderate and fair"). Word order, quotes, operators, years and amounts (2024, K500) don't make a new
+// search; cost, price and fee are one word; plurals and "Zambian"/"Zambia" are one word. The score is shared words
+// over all words. Calls whose query can't be read are compared as before.
+func searchSimilarity(a, b string) float64 {
+	wa, wb := searchWords(a), searchWords(b)
+	if wa == nil || wb == nil {
+		return argSimilarity(a, b)
+	}
+	both, all := 0, len(wa)
+	for w := range wb {
+		if wa[w] {
+			both++
+		} else {
+			all++
+		}
+	}
+	if all == 0 {
+		return 1
+	}
+	return float64(both) / float64(all)
+}
+
+var searchStop = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields("a an the of in on for and or to is are what how much does do current latest best site with from by at") {
+		searchStop[w] = true
+	}
+}
+
+var searchSame = map[string]string{"cost": "fee", "price": "fee", "charge": "fee"}
+
+// searchWords is the set of a web_search call's query words, normalised; nil when the arguments hold no query.
+func searchWords(canon string) map[string]bool {
+	var v struct {
+		Query string `json:"query"`
+	}
+	if json.Unmarshal([]byte(canon), &v) != nil || strings.TrimSpace(v.Query) == "" {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(v.Query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if searchStop[w] || isAmount(w) {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(w, "ian"):
+			w = strings.TrimSuffix(w, "n")
+		case len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss"):
+			w = strings.TrimSuffix(w, "s")
+		}
+		if t, ok := searchSame[w]; ok {
+			w = t
+		}
+		out[w] = true
+	}
+	return out
+}
+
+// isAmount: a number or a kwacha-style amount (2024, 500, k500).
+func isAmount(w string) bool {
+	w = strings.TrimPrefix(w, "k")
+	if w == "" {
+		return false
+	}
+	for _, r := range w {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
 }

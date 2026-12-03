@@ -36,6 +36,16 @@ and wails.json stay 0.33.0 until Finn says.
   both tools are repaired to ours. No prompt text and no gateway change; VERSION and wails.json stay
   0.33.0 until Finn says.
 
+- **Steps past 8 (from the newer 0.37.0 candidate).** Some research needs more than 8 steps. Step 8's last result
+  now ends with the nudge ("That was tool step 8 of at most 20 this turn. …"), the tools stay on, and the ceiling
+  is 20 steps: step 20's result says no more tool calls run, and the model is called with no tools sent so it
+  answers from what it found. A call it writes as text there gets "Not run: this turn has used its 20 tool
+  steps." and one more wrap-up; only if that is also empty or a call does the turn end "Stopped after 20
+  steps.". The loop guard compares web_search calls by their query words, not their raw text: word order,
+  quotes, years and amounts don't make a new search, so the passport turn's reworded searches get the "Same
+  as" line instead of running every time. Tests: TestPureNudgeAtEight, TestPureStepCapWrapUp,
+  TestPureStepCapEmptyWrapUp, TestPureStepCapSecondWrapUp, TestLoopGuardSearchRewordings.
+
 - **Stage 5 review fixes (from the 0.36.0 candidate).** `git` tells a read from a change by its own
   arguments: `grep -O`/`--open-files-in-pager`, `--no-index` on `diff`/`log`/`show` and `fsck
   `--lost-found` are changes; `pull`, `fetch`, `clone`, `push`, `reset --hard`, `clean -fdx` and

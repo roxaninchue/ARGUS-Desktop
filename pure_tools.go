@@ -33,9 +33,25 @@ var pureToolsOn = true
 
 const (
 	pureShellName    = "run_shell"
-	pureMaxSteps     = 8    // model calls in one turn, tool steps included
+	pureMaxSteps     = 20   // tool steps in one turn (the ceiling); then the wrap-up call answers from what they found
+	pureNudgeStep    = 8    // 0.37.0: the step whose last result carries pureNudgeLine
 	pureShellTimeout = 60   // seconds a command may run
 	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
+	pureWrapTries    = 2    // wrap-up calls after the ceiling
+)
+
+// 0.37.0 (Finn's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
+// steps." and no answer). Finn's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
+// result carries pureNudgeLine (Finn asked for this nudge in the tool result; it is not in a tool description), and
+// the model chooses: answer, say nothing useful turned up, or keep going. The ceiling is pureMaxSteps: that step's
+// last result says nothing more runs, and the model is called with no tools sent so it answers from what it found.
+// A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
+// steps." as before.
+var (
+	pureNudgeLine = fmt.Sprintf("That was tool step %d of at most %d this turn. If what you have answers the question, answer now. "+
+		"If nothing useful turned up, say so plainly with what you did find. If the question really needs more, keep going.", pureNudgeStep, pureMaxSteps)
+	pureLastStepLine = fmt.Sprintf("That was this turn's last tool step (%d of %d): no more tool calls run this turn.", pureMaxSteps, pureMaxSteps)
+	pureLimitNotRun  = fmt.Sprintf("Not run: this turn has used its %d tool steps.", pureMaxSteps)
 )
 
 // pureShellTool is the one tool Stage 1 sends: a command and nothing else (no background jobs yet: Stage 3).

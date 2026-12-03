@@ -159,7 +159,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	started := time.Now()
 	shrink := 0
 	for step := 0; ; step++ {
-		if step >= pureMaxSteps {
+		if step > pureMaxSteps+pureWrapTries-1 {
+			// 0.37.0: steps pureMaxSteps on are the wrap-up calls (pureLastStepLine); only a wrap-up that still calls a
+			// tool gets here.
 			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
 			line := fmt.Sprintf("Stopped after %d steps.", pureMaxSteps)
 			a.temit(s, "delta", "\n\n"+line)
@@ -221,7 +223,13 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if len(sent) > 0 {
 			tg = &llm.TextGuard{Known: pureTextNames(names), Out: out}
 		}
-		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
+		offer := sent
+		if step >= pureMaxSteps {
+			// 0.37.0: the wrap-up call is sent no tools. With them sent, argus-auto kept calling after the fact line
+			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
+			offer = nil
+		}
+		r, err := completeTurn(cctx, a.cfg, msgs, offer, llm.Opts{
 			OnText: func(t string) {
 				if loop != "" {
 					return
@@ -295,6 +303,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			text = partial.String()
 		}
 		if len(calls) == 0 {
+			if strings.TrimSpace(text) == "" && step >= pureMaxSteps {
+				continue // 0.37.0: an empty wrap-up ends the turn with the "Stopped after" line, as before
+			}
 			if strings.TrimSpace(text) == "" {
 				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
 				return
@@ -328,7 +339,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			sink = &tools.ImageSink{}
 			callCtx = tools.WithImageSink(ctx, sink)
 		}
-		for _, c := range calls {
+		for ci, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: "Not run: the turn was stopped."})
@@ -344,6 +355,15 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			var res string
+			if step >= pureMaxSteps { // 0.37.0: the wrap-up call called a tool anyway
+				res = pureLimitNotRun
+				tr.tool(step+1, c.Function.Name, t0, res, true)
+				a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
+				a.mu.Lock()
+				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
+				a.mu.Unlock()
+				continue
+			}
 			switch loopVerdict(same) {
 			case "block":
 				res = loopBlockLine(same)
@@ -361,6 +381,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			if !pureNotRun(res) {
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
+			}
+			if ci == len(calls)-1 {
+				switch step {
+				case pureNudgeStep - 1:
+					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine
+				case pureMaxSteps - 1:
+					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine
+				}
 			}
 			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
 			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})

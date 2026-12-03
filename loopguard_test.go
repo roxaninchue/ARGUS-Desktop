@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -178,5 +179,36 @@ func TestLoopGuardTextHasNoInstructions(t *testing.T) {
 	}
 	if loopNoteAt != 3 || loopBlockAt != 6 || loopSimilar != 0.85 {
 		t.Fatal("thresholds changed")
+	}
+}
+
+func TestLoopGuardSearchRewordings(t *testing.T) {
+	q := func(s string) string { b, _ := json.Marshal(map[string]any{"query": s, "count": 10}); return string(b) }
+	run := func(qs ...string) []string {
+		g := &loopGuard{}
+		var v []string
+		for _, s := range qs {
+			n, _ := g.see(pureWebSearchName, q(s))
+			v = append(v, loopVerdict(n))
+		}
+		return v
+	}
+	same := run("Zambia passport cost 2024", "Zambia passport cost 2023", "Zambian passport fee", "Zambia passport price", "\"Zambia\" passport \"K500\" cost", "Zambia passports fees")
+	if want := []string{"", "", "note", "note", "note", "block"}; fmt.Sprint(same) != fmt.Sprint(want) {
+		t.Fatalf("rewordings %q", same)
+	}
+	fair := run("Mike's Kitchen Lusaka opening hours menu prices", "Ocean Basket Lusaka trading hours menu prices",
+		"Flame restaurant Lusaka Zambia opening hours menu prices", "Latitude 15 Lusaka restaurant opening hours menu prices",
+		"Marble restaurant Lusaka opening hours", "Piatto Lusaka menu price")
+	for i, v := range fair {
+		if v != "" {
+			t.Fatalf("search %d about a different restaurant counted: %q", i, fair)
+		}
+	}
+	// The counting is per tool: a fetch_page isn't compared with searches.
+	g := &loopGuard{}
+	g.see(pureWebSearchName, q("go release"))
+	if n, _ := g.see("fetch_page", q("go release")); n != 0 {
+		t.Fatal("fetch counted against a search")
 	}
 }
