@@ -80,12 +80,13 @@ type Prefs struct {
 }
 
 type App struct {
-	conv  atomic.Value // the current chat id, for convKey (read without a.mu)
-	ctx   context.Context
-	cfg   *config.Config
-	info  sysinfo.Info
-	prefs Prefs
-	env   *tools.Env
+	deltas deltaBatch   // 0.39.0: streamed words joined per 33 ms (sessions.go)
+	conv   atomic.Value // the current chat id, for convKey (read without a.mu)
+	ctx    context.Context
+	cfg    *config.Config
+	info   sysinfo.Info
+	prefs  Prefs
+	env    *tools.Env
 
 	mu      sync.Mutex
 	busy    bool                // a turn is running in some chat (open or in the background)

@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -69,5 +73,37 @@ func TestPerfKeychainCallsPerUICall(t *testing.T) {
 	again := measure("State again", func() { _ = a.State() })
 	if limit := int64(4); again > limit || rs > limit {
 		t.Fatalf("State/RouterStatus read the keychain %d / %d times on a warm call (first State %d): each read is a D-Bus round trip on Linux; want ≤ %d", again, rs, st, limit)
+	}
+}
+
+// TestDeltasBatched: a fast model's chunks reach the webview as a few joined events, in order, and
+// everything streamed before another event (a tool row, done) lands before it.
+func TestDeltasBatched(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	emitHook = func(ev string, d any) { mu.Lock(); got = append(got, ev+":"+fmt.Sprint(d)); mu.Unlock() }
+	defer func() { emitHook = nil }()
+	a := NewApp()
+	a.ctx = context.Background()
+	s := a.cur
+	want := ""
+	for i := 0; i < 1000; i++ {
+		w := fmt.Sprintf("w%d ", i)
+		want += w
+		a.temit(s, "delta", w)
+	}
+	a.temit(s, "done", map[string]any{"seconds": 1.0})
+	a.temit(s, "delta", "late")
+	time.Sleep(3 * deltaEvery)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 3 {
+		t.Fatalf("1,000 chunks + done + 1 chunk reached the webview as %d events, want 3", len(got))
+	}
+	if got[0] != "delta:"+want || !strings.HasPrefix(got[1], "done:") || got[2] != "delta:late" {
+		t.Fatalf("order or text lost: %q…", got[0][:40])
+	}
+	if os.Getenv("ARGUS_PERF") != "" {
+		t.Logf("PERF 1000 streamed chunks -> %d webview events", len(got))
 	}
 }
