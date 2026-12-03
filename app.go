@@ -132,7 +132,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	cleanupOldBinary()
 	a.cfg = config.Load()
-	a.info = sysinfo.Detect()
+	a.info, _ = sysinfo.DetectCached(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
 	b, _ := os.ReadFile(prefsFile())
 	_ = json.Unmarshal(b, &a.prefs)
 	if a.prefs.Theme == "" {

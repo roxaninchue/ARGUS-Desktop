@@ -30,8 +30,18 @@ func (k *slowKeychain) Get(a string) (string, error) {
 	}
 	return "", errNoItem
 }
-func (k *slowKeychain) Set(a, v string) error { k.calls.Add(1); time.Sleep(k.delay); k.m[a] = v; return nil }
-func (k *slowKeychain) Delete(a string) error { k.calls.Add(1); time.Sleep(k.delay); delete(k.m, a); return nil }
+func (k *slowKeychain) Set(a, v string) error {
+	k.calls.Add(1)
+	time.Sleep(k.delay)
+	k.m[a] = v
+	return nil
+}
+func (k *slowKeychain) Delete(a string) error {
+	k.calls.Add(1)
+	time.Sleep(k.delay)
+	delete(k.m, a)
+	return nil
+}
 
 // TestPerfKeychainCallsPerUICall measures how many keychain reads the calls the UI makes
 // on every Settings page (State, RouterStatus) cost. Run with ARGUS_PERF=1 to print timings.
