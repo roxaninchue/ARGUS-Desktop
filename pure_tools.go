@@ -81,10 +81,20 @@ func (a *App) pureTools() []llm.Tool {
 	return pureSet()
 }
 
-// pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
-// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
-// long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job.
+// pureSet is every tool a turn sends by default to a model that can call tools: Stage 1-4 (pureJobSet), plus the
+// Stage 5+ core tools (pure_catalog.go: git, run_code, install_tool, web_search, fetch_page, browser, memory,
+// screen, clipboard and find_tools for the full app catalog).
 func pureSet() []llm.Tool {
+	out := pureJobSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureMoreOn {
+		out = append(out, pureCoreMoreTools()...)
+	}
+	return out
+}
+
+// pureJobSet is the 0.35.0 candidate set: run_shell (0.31.0), the three file readers (0.32.0), the two file writers
+// (0.34.0 candidate) and, with pureJobsOn, the three job tools (0.35.0 candidate).
+func pureJobSet() []llm.Tool {
 	out := pureWriteSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn {
 		out[0] = pureShellJobTool()
@@ -275,6 +285,18 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			}
 			c.Function.Name = n
 			if a := pureFileArgsFor(n, alias, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if n != "" && n != pureShellName && !isPureFile(n) && !isPureWrite(n) && !isPureJob(n) {
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureFixCatalogArgs(n, alias, c.Function.Arguments); a != c.Function.Arguments {
 				c.Function.Arguments = a
 				repairs = append(repairs, "arguments → "+n)
 			}
@@ -487,7 +509,7 @@ var pureConfirmHook func(cmd string) bool
 
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
-	sent := a.pureTools()
+	sent := a.pureToolsFor(s)
 	if isPureJob(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureJobRun(ctx, s, c)
 	}
@@ -496,6 +518,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
+	}
+	if a.pureCatalogHandles(sent, c.Function.Name) {
+		return a.pureCatalogRun(ctx, s, c)
 	}
 	if c.Function.Name != pureShellName {
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
@@ -687,6 +712,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureInputName+", which writes a line to a running job's stdin")
 		case pureStopName:
 			parts = append(parts, pureStopName+", which stops a job this chat started")
+		default:
+			if cl := pureCatalogClause(n); cl != "" {
+				parts = append(parts, n+", which "+cl)
+			}
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -698,7 +727,13 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	if len(parts) > 2 {
 		sep = "; "
 	}
-	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
+	tail := ". Nothing else is connected: you can't see the user's screen or open a browser window."
+	if toolNamed(names, pureFindToolsName) {
+		tail = ". Additional tools can be enabled with find_tools."
+	} else if toolNamed(names, pureBrowserName) || toolNamed(names, pureReadScreenName) || toolNamed(names, pureSeeScreenName) {
+		tail = ". Nothing else is connected."
+	}
+	return head + strings.Join(parts, sep) + tail
 }
 
 func numberWord(n int) string {
@@ -734,6 +769,8 @@ func toolNamed(sent []string, name string) bool {
 // a job (0.35.0) "Not sent: …" or "No job 7 in this chat.".
 func pureNotRun(res string) bool {
 	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:") || strings.HasPrefix(res, "Not sent:") ||
+		strings.HasPrefix(res, "Not removed.") || strings.HasPrefix(res, "Not scheduled.") ||
+		strings.HasPrefix(res, "Refused:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 

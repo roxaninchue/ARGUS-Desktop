@@ -16,12 +16,12 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// pureJobApp is pureToolApp with the Stage 4 set sent (pureSet: the 0.34.0 candidate set and the three job tools),
+// pureJobApp is pureToolApp with the Stage 4 set sent (pureJobSet: the 0.34.0 candidate set and the three job tools),
 // and commands kept as jobs after 1 second instead of 60. Its jobs are stopped when the test ends.
 func pureJobApp(t *testing.T, mode string) (*App, *session, *tap) {
 	t.Helper()
 	a, s, tp := pureToolApp(t, mode)
-	pureToolsHook = func() []llm.Tool { return pureSet() }
+	pureToolsHook = func() []llm.Tool { return pureJobSet() }
 	old := pureJobAfter
 	pureJobAfter = time.Second
 	t.Cleanup(func() { pureJobAfter = old; a.env.Jobs.StopAll() })
@@ -314,7 +314,7 @@ func TestPureJobAliases(t *testing.T) {
 func TestPureJobsOffIs034Set(t *testing.T) {
 	names := func() string {
 		var n []string
-		for _, t := range pureSet() {
+		for _, t := range pureJobSet() {
 			n = append(n, t.Function.Name)
 		}
 		return strings.Join(n, ",")
@@ -322,20 +322,20 @@ func TestPureJobsOffIs034Set(t *testing.T) {
 	if got := names(); got != "run_shell,file_read,file_list,file_search,file_write,file_edit,job_log,job_input,job_stop" {
 		t.Fatalf("on: %s", got)
 	}
-	on, _ := json.Marshal(pureSet())
+	on, _ := json.Marshal(pureJobSet())
 	old := pureJobsOn
 	pureJobsOn = false
 	defer func() { pureJobsOn = old }()
 	if got := names(); got != "run_shell,file_read,file_list,file_search,file_write,file_edit" {
 		t.Fatalf("off: %s", got)
 	}
-	offB, _ := json.Marshal(pureSet())
+	offB, _ := json.Marshal(pureJobSet())
 	w, _ := json.Marshal(pureWriteSet())
-	if string(offB) != string(w) || pureSet()[0].Function.Description != pureShellTool().Function.Description {
+	if string(offB) != string(w) || pureJobSet()[0].Function.Description != pureShellTool().Function.Description {
 		t.Fatal("off isn't the 0.34.0 set")
 	}
 	a, s, _ := pureToolApp(t, "autopilot")
-	pureToolsHook = func() []llm.Tool { return pureSet() }
+	pureToolsHook = func() []llm.Tool { return pureJobSet() }
 	if res := a.pureRun(withDeclines(context.Background()), s, shellCall("1", `{"command":"npm run dev"}`)); !strings.HasPrefix(res, "Not run: this looks like a server") {
 		t.Fatalf("off server: %q", res)
 	}

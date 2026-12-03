@@ -16,6 +16,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // pureChat switches the main chat to plain model replies. Tests of the full agent loop switch it off (pure_test.go).
@@ -46,7 +47,7 @@ func pureHistory(h []llm.Message, keep ...string) []llm.Message {
 		if m.Role != "user" && m.Role != "assistant" {
 			continue
 		}
-		if m.Role == "user" && isAgentResult(m) {
+		if m.Role == "user" && isAgentResult(m) && !kept[pureFindToolsName] && !kept["dispatch_agent"] && !kept["ask_bot"] && !kept["dispatch_specialist"] {
 			continue
 		}
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
@@ -143,18 +144,15 @@ func pairCalls(in []llm.Message) []llm.Message {
 // pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
-	sent := a.pureTools()
-	names := make([]string, 0, len(sent))
-	for _, t := range sent {
-		names = append(names, t.Function.Name)
-	}
 	a.mu.Lock()
-	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
+	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist)}
 	a.mu.Unlock()
 	ran := 0 // commands that ran this turn
 	guard := &loopGuard{}
+	var view []tools.Image
 	defer func() {
-		if len(sent) > 0 {
+		dropViews(view)
+		if len(use.Sent) > 0 {
 			logToolUse(use)
 		}
 	}()
@@ -170,6 +168,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Unlock()
 			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true})
 			return
+		}
+		sent := a.pureToolsFor(s)
+		names := make([]string, 0, len(sent))
+		for _, t := range sent {
+			names = append(names, t.Function.Name)
+		}
+		if len(names) > 0 {
+			use.Sent = names
 		}
 		a.mu.Lock()
 		from := s.ctxFrom // /clear: the model's context starts there (it was sent the whole chat before 0.30.1)
@@ -188,6 +194,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if len(msgs) == 0 {
 			return
 		}
+		msgs = withViews(msgs, view)
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
@@ -315,6 +322,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		a.mu.Lock()
 		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text, ToolCalls: calls})
 		a.mu.Unlock()
+		var sink *tools.ImageSink
+		callCtx := ctx
+		if a.cfg == nil || !a.cfg.PrivateVision {
+			sink = &tools.ImageSink{}
+			callCtx = tools.WithImageSink(ctx, sink)
+		}
 		for _, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
@@ -335,12 +348,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
-				res = a.pureRun(ctx, s, c)
+				res = a.pureRun(callCtx, s, c)
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
-				res = a.pureRun(ctx, s, c)
+				res = a.pureRun(callCtx, s, c)
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
@@ -354,6 +367,13 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
 			a.mu.Unlock()
+		}
+		if sink != nil {
+			if imgs := sink.Take(); len(imgs) > 0 {
+				dropViews(view)
+				view = imgs[len(imgs)-1:]
+				dropViews(imgs[:len(imgs)-1])
+			}
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {

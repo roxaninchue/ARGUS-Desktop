@@ -2,6 +2,29 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.36.0 candidate (Complete Pure Turn Toolset)
+Brings every Argus Desktop capability plus newly added desktop tools into the pure chat turn (`runPure`) under the Pure Models rules (factual schemas only, zero prompt instructions, approval modes Ask / Auto / Full access / Plan, single-decline turn hold, private-chat protection, loop guard, and dynamic per-step tool activation).
+
+- **13 core everyday tools added directly to `pureSet()`** (`pure_catalog.go`, `pure_exec.go`; `pureMoreOn = false` restores the 0.35.0 9-tool set `pureJobSet()`):
+  - Dev & system: `git`, `run_code`, `install_tool`
+  - Web & built-in native browser: `web_search`, `fetch_page`, `browser`
+  - Memory: `memory_search`, `memory_save`, `forget` (mutating memory tools automatically omitted and refused in private chats)
+  - Screen & desktop: `read_screen`, `see_screen`, `clipboard`
+  - Discovery: `find_tools`
+- **5 brand-new desktop tools added for missing app features** (`internal/tools/clipboard.go`, `pure_newtools.go`):
+  - `clipboard` — cross-platform read/write for the OS clipboard (Linux Wayland/X11, macOS, Windows; zero CGO).
+  - `show_image` — register a local image (`png`, `jpg`, `gif`, `webp`, `svg`) for inline rendering in chat.
+  - `home_board` — list, add, remove, update city, and refresh cards on the Life / Home board.
+  - `design_tool` — inspect artboard formats/state/versions/brand kit, create new artboards, export PNG/PDF, update brand kit, and restore versions.
+  - `project_tool` — list, inspect, create, and switch Argus Projects.
+- **Full Argus app catalog available in every turn via `find_tools` or direct invocation**:
+  - Safe file cleanup (`file_delete`, `file_move`, `file_trash`, `file_undo`, `file_inventory`, `file_plan`), web/APIs (`http_request`, `download_file`, `open_url`, `show_image`), system/desktop (`system_info`, `schedule`, `notify`, `open_view`, `get_weather`, `home_board`, `design_tool`, `project_tool`), memory/history/skills (`memory_update`, `search_chat`, `read_turn`, `read_artifact`, `update_brief`, `load_skill`, `write_skill`), media/CSV/study/phone (`music_play`, `music_ops`, `video_ops`, `media_download`, `jamendo_setup`, `csv_report`, `csv_summary`, `flashcards_add`, `flashcards_due`, `flashcards_review`, `phone_ask`), Linux sandboxes (`terminal_env`, `distro_desktop`, `distro_browser`), connected OAuth accounts & MCP servers (`connector_tools`, `suggest_connector`, and loaded account/MCP tools), Bot Team (`team_list`, `ask_bot`, `create_bot`, `schedule_bot`), background agents & parallel specialists (`dispatch_agent`, `message_agent`, `cancel_agent`, `list_agents`, `dispatch_specialist`, `check_specialist`, `message_specialist`, `cancel_specialist`, `apply_specialist`), and app self-knowledge/updates (`about_argus`, `update_argus`).
+- **Dynamic per-step turn loop & vision images** (`pure.go`, `sessions.go`):
+  - `runPure` re-evaluates `pureToolsFor(s)` on each step so tools enabled by `find_tools` or `connector_tools` are immediately available on the very next step of the same turn.
+  - Wired `tools.ImageSink` + `withViews` + `dropViews` into `runPure` so screenshots taken by vision/browser/desktop tools attach cleanly to the next step.
+  - Active isolated Linux workspaces automatically expose `terminal_env`, and connected accounts/MCP servers automatically expose `connector_tools`.
+- **Steps UI** (`frontend/dist/steps.js`): added present/past/not-done phrasing and `"Private chat"` refusal labels for all new and newly wired tools (`ci/puretools.test.js`).
+
 ## Unreleased 0.35.0 candidate (Stage 4: long jobs)
 On top of the 0.34.0 candidate. Finn (2026-12-02) asked to start the next tools in the staged plan. This is Stage 4 of `docs/PURE-MODELS.md`. No prompt instructions were added, nothing in the gateway changed and no model calls were added. VERSION and wails.json stay 0.33.0 until Finn says.
 

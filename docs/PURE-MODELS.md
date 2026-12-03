@@ -110,7 +110,13 @@ job_log, job_input and job_stop join the Stage 3 set under the Stage 1 rules (`p
 
 VERSION stays 0.33.0 until Finn says.
 
-Next stage: git, run_code, install_tool.
+## Shipped in 0.36.0 candidate (Complete Pure Toolset)
+
+Every Argus Desktop tool — plus five newly added desktop tools (`clipboard`, `show_image`, `home_board`, `design_tool`, `project_tool`) — is now available inside the pure turn (`pure_catalog.go`, `pure_exec.go`, `pure_newtools.go`, `internal/tools/clipboard.go`; `pureMoreOn = false` restores the 0.35.0 9-tool `pureJobSet()`):
+
+- **Tier 1 (always sent in `pureSet()`, 22 tools):** Stage 1–4 (`run_shell`, `file_read`, `file_list`, `file_search`, `file_write`, `file_edit`, `job_log`, `job_input`, `job_stop`) plus `git`, `run_code`, `install_tool`, `web_search`, `fetch_page`, `browser`, `memory_search`, `memory_save`, `forget`, `read_screen`, `see_screen`, `clipboard`, and `find_tools`.
+- **Tier 2 (full Argus catalog, 56+ tools + dynamic OAuth/MCP connectors):** enabled on demand by `find_tools` (available on the very next step of the same turn) or called directly by name/alias. Active isolated Linux workspaces auto-expose `terminal_env`, and connected accounts/MCP servers auto-expose `connector_tools`.
+- **Facts only, strict safety:** Every schema description and `pureToolsLine` clause states only facts (no instructions). Plan mode allows only read-only actions, private chats omit and refuse persistent tools, Ask / Auto / Full access + `turnDeclines` govern every side-effecting tool, and `tools.ImageSink` delivers tool screenshots to the next step.
 
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups

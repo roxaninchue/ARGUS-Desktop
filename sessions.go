@@ -33,7 +33,8 @@ type session struct {
 	bg      *bgSink // v0.19.14: a background shadow of a chat (runs_app.go): events go here, never to the screen
 	pin     string  // 0.29.1: the model (route token) that answers this chat; every pure turn asks for it first
 	wmu     sync.Mutex
-	writes  *chatWrites // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
+	writes  *chatWrites     // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
+	extra   map[string]bool // extra pure-turn tools enabled in this chat via find_tools or direct call
 }
 
 // tenv is the env this chat's tools run in.

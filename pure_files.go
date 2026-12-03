@@ -252,6 +252,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 	if t, ok := pureWriteAliases[n]; ok && has(t) { // 0.34.0: write_file, str_replace, edit_file …
 		return t, n
 	}
+	if t, a := pureResolveCatalog(name, sent); t != "" {
+		return t, a
+	}
 	if has(pureShellName) {
 		if r := pureResolve(name); r == pureShellName {
 			return r, n
@@ -419,6 +422,7 @@ func pureTextNames(sent []string) []string {
 			break
 		}
 	}
+	out = append(out, pureCatalogTextNames(sent)...)
 	for _, n := range sent {
 		if isPureFile(n) {
 			return append(out, "read_file", "list_files", "list_dir", "grep", "glob", "search_files")
