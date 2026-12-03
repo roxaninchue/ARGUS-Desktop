@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,7 @@ type session struct {
 	ctxFrom int     // /clear: the model's context starts at this message (the transcript keeps everything)
 	detach  bool    // v0.19.14: a new message came in mid-turn: a Cloud run moves to the background
 	bg      *bgSink // v0.19.14: a background shadow of a chat (runs_app.go): events go here, never to the screen
+	pick    string  // 0.39.0: a model picked for this chat before it had an id ("provider|model", modelpick_app.go)
 	pin     string  // 0.29.1: the model (route token) that answers this chat; every pure turn asks for it first
 	wmu     sync.Mutex
 	writes  *chatWrites // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
@@ -177,8 +179,75 @@ func (a *App) temit(s *session, ev string, d any) {
 	a.mu.Lock()
 	on := a.cur == s
 	a.mu.Unlock()
-	if on {
-		wr.EventsEmit(a.ctx, ev, privacy.Event(ev, d)) // never a provider or model in the chrome (0.19.16)
+	if !on {
+		return
+	}
+	if t, ok := d.(string); ok && ev == "delta" {
+		a.deltas.add(a, s, t)
+		return
+	}
+	a.deltas.flush(a)                   // the words streamed so far land before what follows them (a tool row, done, retract…)
+	a.emitNow(ev, privacy.Event(ev, d)) // never a provider or model in the chrome (0.19.16)
+}
+
+// emitHook lets tests see what reaches the webview; nil in the app.
+var emitHook func(ev string, d any)
+
+func (a *App) emitNow(ev string, d any) {
+	if emitHook != nil {
+		emitHook(ev, d)
+		return
+	}
+	wr.EventsEmit(a.ctx, ev, d)
+}
+
+// deltaEvery is how often streamed words are sent to the screen.
+const deltaEvery = 33 * time.Millisecond
+
+// deltaBatch joins streamed words before they go to the webview (0.39.0). Every EventsEmit is a script run queued on
+// the GTK main thread (WebKitGTK's ExecJS), and a fast model (Groq, Cerebras) streams hundreds of chunks a second,
+// so each chunk was its own main-thread hop and JSON parse: the window stopped answering input while it streamed.
+// The screen draws at most once a frame anyway (app.js renders the reply per animation frame since 0.23.1).
+type deltaBatch struct {
+	mu    sync.Mutex
+	s     *session
+	buf   strings.Builder
+	timer *time.Timer
+}
+
+func (b *deltaBatch) add(a *App, s *session, t string) {
+	b.mu.Lock()
+	if b.s != s && b.buf.Len() > 0 {
+		b.mu.Unlock()
+		b.flush(a)
+		b.mu.Lock()
+	}
+	b.s = s
+	b.buf.WriteString(t)
+	if b.timer == nil {
+		b.timer = time.AfterFunc(deltaEvery, func() { b.flush(a) })
+	}
+	b.mu.Unlock()
+}
+
+func (b *deltaBatch) flush(a *App) {
+	b.mu.Lock()
+	if b.timer != nil {
+		b.timer.Stop()
+		b.timer = nil
+	}
+	t, s := b.buf.String(), b.s
+	b.buf.Reset()
+	b.s = nil
+	b.mu.Unlock()
+	if t == "" {
+		return
+	}
+	a.mu.Lock()
+	on := a.cur == s
+	a.mu.Unlock()
+	if on { // a chat switched away from keeps its words (saved with the turn), as before
+		a.emitNow("delta", privacy.Event("delta", t))
 	}
 }
 

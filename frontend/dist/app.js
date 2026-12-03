@@ -267,7 +267,7 @@ async function modelPopover(anchor) {
     const body = $(".pbody", p);
     const sel = st.selection || { auto: true };
     if (window.Router) Router.pickerTop(body, closePop, rpicks); // ArgusRouter presets first (router.js)
-    const auto = h("button", "opt" + (sel.auto ? " sel" : ""), `<span class="on-mark">${sel.auto ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">Auto (free routing)</span><span class="od">Fastest healthy model in your chain; skips ones that are resting</span></span>`);
+    const auto = h("button", "opt" + (sel.auto ? " sel" : ""), `<span class="on-mark">${sel.auto ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">Auto</span><span class="od">Picks the fastest working model</span></span>`);
     auto.onclick = async () => { const l = await API().SelectModel("auto", ""); setModel(l); closePop(); };
     body.append(auto);
     const ready = (st.providers || []).filter(x => x.ready && x.id !== "pollinations");
@@ -2151,7 +2151,7 @@ function providerRows(redraw, opts = {}) {
   const wrap = h("div");
   const rows = h("div", "rows prov");
   const free = ["argus", "gemini", "anthropic", "groq", "cerebras", "openrouter", "nvidia", "mistral"];
-  let list = (S.providers || []).filter(p => p.id !== "pollinations");
+  let list = opts.only || (S.providers || []).filter(p => p.id !== "pollinations");
   let rest = [];
   if (opts.setup) { rest = list.filter(p => !free.includes(p.id) && !p.ready); list = list.filter(p => free.includes(p.id) || p.ready); }
   const draw = (target, items) => items.forEach(p => target.append(...providerRow(p, redraw)));
@@ -2339,103 +2339,105 @@ function settingsView(el, focus) {
 }
 
 async function setModels(col, redraw) {
+  // 0.39.x: one picker button per job (the same menu as the chat's model pill); the rest tucked under More.
   const sel = S.selection || { auto: true };
-  col.append(h("p", "lead", "Choose what answers your messages. Only models that can call tools are used for work and Design; the keyless model is never used for them."));
-  col.lastChild.style.marginBottom = "20px";
-  // 01 default
-  const g1 = group("Default model");
-  const ch = h("div", "choice");
-  const a = h("button", sel.auto ? "on" : "", `<span class="radio"></span><span><span class="ct">Auto (free routing)</span><span class="cd" style="display:block">Uses your chain below: the fastest healthy model goes first, and it moves on when one is rate limited, out of quota or failing.</span></span>`);
-  const f = h("button", sel.auto ? "" : "on", `<span class="radio"></span><span><span class="ct">One model</span><span class="cd" style="display:block">${sel.auto ? "Always start with a model you pick." : `Using <span class="mono">${esc(sel.label)}</span>.`}</span></span>`);
-  ch.append(a, f); g1.append(ch);
+  col.classList.add("mset");
   const ready = (S.providers || []).filter(p => p.ready && p.id !== "pollinations");
-  const pk = h("div", "picker2");
-  const ps = h("select", "field"); ps.innerHTML = ready.map(p => `<option value="${p.id}" ${!sel.auto && sel.provider === p.id ? "selected" : ""}>${esc(p.short)}</option>`).join("") || `<option value="">No provider yet</option>`;
-  const msel = h("div", "field mono", ""); msel.style.cssText = "display:flex;align-items:center;cursor:pointer;overflow:hidden;white-space:nowrap"; msel.tabIndex = 0;
-  const box = h("div", "modelbox"); box.style.display = "none";
-  const fill = async () => {
-    const pid = ps.value; if (!pid) { msel.textContent = "Add a provider first"; return; }
-    const pv = ready.find(p => p.id === pid);
-    const curModel = !sel.auto && sel.provider === pid ? sel.model : pv.model;
-    msel.textContent = curModel || "Choose a model";
-    box.innerHTML = `<div class="mlist"><div class="pnote">${BrandProgress.skeleton(3)}</div></div>`;
-    const l = await API().ModelOptions(pid, false);
-    drawModelRows($(".mlist", box), pv, l, curModel, async m => {
-      if (m.tools === "no") { msel.textContent = `${m.id} can't call tools; pick one marked Tools`; return; }
-      setModel(await API().SelectModel(pid, m.id)); redraw();
-    });
-  };
-  msel.onclick = () => { box.style.display = box.style.display ? "" : "none"; };
-  ps.onchange = () => { fill(); box.style.display = ""; };
-  const use = h("button", "btn accent", "Use this model");
-  use.onclick = async () => { if (!ps.value) { addModels(); return; } const m = msel.textContent.trim(); setModel(await API().SelectModel(ps.value, /\s/.test(m) ? "" : m)); redraw(); };
-  pk.append(ps, msel, use);
-  const fixedArea = h("div"); fixedArea.append(pk, box);
-  fixedArea.style.display = sel.auto ? "none" : "";
-  a.onclick = async () => { setModel(await API().SelectModel("auto", "")); redraw(); };
-  f.onclick = () => { a.classList.remove("on"); f.classList.add("on"); fixedArea.style.display = ""; fill(); };
-  if (!sel.auto) fill();
-  g1.append(fixedArea);
-  const rt = S.routing || {};
-  const fb = h("label", "toggle", `<input type="checkbox" ${rt.fallback ? "checked" : ""}><span><span class="tt">When the chosen model fails, continue with the chain</span><span class="td">Rate limits, outages and timeouts hand the turn to the next healthy model instead of stopping.</span></span>`);
-  fb.style.marginTop = "12px"; fb.style.display = sel.auto ? "none" : "flex";
-  $("input", fb).onchange = e => { rt.fallback = e.target.checked; API().SetRouting(rt); };
-  g1.append(fb);
+  const shortOf = id => ((S.providers || []).find(p => p.id === id) || { short: id }).short;
+  const mbtn = (text, title) => { const b = h("button", "mbtn", `<span class="mbt">${esc(text)}</span>${icon("down", "i xs")}`); b.type = "button"; b.title = title || ""; b.setAttribute("aria-haspopup", "listbox"); return b; };
+  const pick = (b, opts) => { b.onclick = e => { e.stopPropagation(); if (window.ModelPill) ModelPill.pickFor(b, opts); }; };
 
-  // 02 chain
-  const fs = h("button", "btn ghost xs", "Use my free stack"); fs.title = "Every free-tier provider with a key, in the recommended order";
-  const g2 = group("Auto chain", "Tried top to bottom. Health updates live: resting models wait out their limit, then come back.", fs);
+  // 01 default
+  const g1 = group("Default model", "New chats answer with this. Any chat can pick its own from the button by the message box.");
+  const curText = sel.auto ? "Auto" : (sel.model || sel.label || "Choose");
+  const line = h("div", "mdl", `<div class="mdlt"><b>${sel.auto ? "Auto" : esc(shortOf(sel.provider))}</b><span>${sel.auto ? "Picks the fastest working model from Auto's list." : `<span class="mono">${esc(sel.model || sel.label || "")}</span>`}</span></div>`);
+  const db = mbtn(ready.length ? curText : "Add a model", "Change the default model");
+  if (ready.length) pick(db, { mode: "default", current: sel.auto ? { auto: true } : { provider: sel.provider, model: sel.model },
+    onPick: async (prov, model) => { setModel(await API().SelectModel(prov, model)); await refreshState(); redraw(); if (window.ModelPill) ModelPill.sync(); } });
+  else db.onclick = () => addModels();
+  line.append(db); g1.append(line);
+  const rt = S.routing || {};
+  if (!sel.auto) {
+    const fb = h("label", "toggle", `<input type="checkbox" ${rt.fallback ? "checked" : ""}><span><span class="tt">If it doesn't answer, use Auto</span></span>`);
+    fb.style.marginTop = "10px";
+    $("input", fb).onchange = e => { rt.fallback = e.target.checked; API().SetRouting(rt); };
+    g1.append(fb);
+  }
+
+  // 02 Auto's list
+  const fs = h("button", "btn ghost xs", "Use the free ones"); fs.title = "Every free provider you have a key for, in the recommended order";
+  const g2 = group("Auto's list", "Tried from the top. A resting model comes back by itself.", fs);
   const rows = h("div", "rows");
   const status = await API().RouterStatus() || [];
   const stat = {}; status.forEach(s => stat[s.provider + "|" + s.model] = s);
   const chain = (S.chain || []).slice();
-  const save = async c => { await API().SetChain(c); redraw(); };
-  fs.onclick = async () => { await API().UseFreeStack(); redraw(); };
+  const save = async c => { await API().SetChain(c); await refreshState(); redraw(); };
+  fs.onclick = async () => { await API().UseFreeStack(); await refreshState(); redraw(); };
   chain.forEach((e, i) => {
     const pv = (S.providers || []).find(p => p.id === e.provider) || { short: e.provider };
     const st = stat[e.provider + "|" + e.model];
-    const health = !pv.ready ? "No key" : st ? (st.cooling ? `Resting ${st.cooling}s${st.resting ? " · " + st.resting : ""}` : st.ok ? `${st.avg_ms} ms avg · ${st.ok} ok` : st.fails ? "Failing" : "Ready") : "Not tried yet";
     const noTools = st && !st.can_tools;
-    const r = h("div", "r chainrow", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(pv.short)} <span class="dot ${!pv.ready || noTools ? "off" : st && st.cooling ? "warn" : ""}"></span>${noTools ? '<span class="pill">No tools · skipped</span>' : ""}</div><div class="s"><span class="mono">${esc(e.model)}</span> · ${esc(health)}${st && st.last_error ? ` · <span title="${esc(st.last_error)}">last error</span>` : ""}</div></div>`);
+    const health = !pv.ready ? "No key" : noTools ? "Chat only" : st ? (st.cooling ? "Resting" : st.ok && st.fails > st.ok ? "Shaky" : st.ok ? "Working" : st.fails ? "Not answering" : "Ready") : "Ready";
+    const why = st ? (st.cooling ? `Back in about ${st.cooling} s${st.resting ? " · " + st.resting : ""}` : st.ok ? `About ${st.avg_ms} ms` : "") + (st.last_error ? (st.ok || st.cooling ? " · " : "") + "Last error: " + st.last_error : "") : "";
+    const r = h("div", "r chainrow", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(e.model || pv.model || "its usual model")} <span class="dot ${!pv.ready || noTools || (st && !st.ok && st.fails) ? "off" : st && st.cooling ? "warn" : ""}"></span></div><div class="s">${esc(pv.short)} · <span title="${esc(why)}">${esc(health)}</span></div></div>`);
     const ac = h("div", "acts");
     const up = h("button", "btn ghost xs icon", icon("up", "i sm")); up.disabled = i === 0; up.title = "Move up";
     const dn = h("button", "btn ghost xs icon", icon("down", "i sm")); dn.disabled = i === chain.length - 1; dn.title = "Move down";
-    const rm = h("button", "btn ghost xs icon", icon("x", "i sm")); rm.title = "Remove from chain";
+    const rm = h("button", "btn ghost xs icon", icon("x", "i sm")); rm.title = "Take off the list";
     up.onclick = () => { const c = chain.slice(); [c[i - 1], c[i]] = [c[i], c[i - 1]]; save(c); };
     dn.onclick = () => { const c = chain.slice(); [c[i + 1], c[i]] = [c[i], c[i + 1]]; save(c); };
     rm.onclick = () => save(chain.filter((_, j) => j !== i));
     ac.append(up, dn, rm); r.append(ac); rows.append(r);
   });
-  if (!chain.length) rows.append(h("div", "empty", "<b>The chain is empty</b>Add a provider's key and it joins here, or use your free stack."));
+  if (!chain.length) rows.append(h("div", "empty", "<b>Nothing here yet</b>Add a provider and it joins this list."));
   g2.append(rows);
-  // add to chain
-  const addRow = h("div", "keyrow"); addRow.style.marginTop = "8px";
-  const ap = h("select", "field"); ap.style.maxWidth = "200px"; ap.innerHTML = ready.map(p => `<option value="${p.id}">${esc(p.short)}</option>`).join("");
-  const am = h("input", "field mono"); am.placeholder = "model id (blank = provider's model)";
-  const ab = h("button", "btn line sm", `${icon("plus", "i sm")}Add to chain`);
-  ab.onclick = () => { if (!ap.value) return; save(chain.concat([{ provider: ap.value, model: am.value.trim() }])); };
-  if (ready.length) { addRow.append(ap, am, ab); g2.append(addRow); }
+  const addRow = h("div", "chainhd");
+  if (ready.length) {
+    const ab = h("button", "btn line sm", `${icon("plus", "i sm")}Add a model`); ab.type = "button";
+    pick(ab, { mode: "chain", onPick: async (prov, model) => {
+      if (chain.some(e => e.provider === prov && e.model === model)) return { error: "It's already on the list." };
+      await save(chain.concat([{ provider: prov, model }]));
+    } });
+    addRow.append(ab);
+  }
+  const ap = h("button", "btn ghost sm", `${icon("key", "i sm")}Add a provider`); ap.type = "button"; ap.onclick = () => addModels(); addRow.append(ap);
+  g2.append(addRow);
 
-  // 03 routing
-  const g3 = group("Routing");
+  // 03 the rest, folded
+  const more = h("details", "mfold", `<summary>${icon("down", "i xs")}More options</summary>`);
   const bx = h("div", "box pad formgrid");
   const tg = (on, title, desc, fn) => { const l = h("label", "toggle", `<input type="checkbox" ${on ? "checked" : ""}><span><span class="tt">${title}</span><span class="td">${desc}</span></span>`); $("input", l).onchange = e => fn(e.target.checked); return l; };
   bx.append(
-    tg(rt.fastest_first, "Fastest healthy model first", "Among equally healthy models, Auto tries the one that has been answering fastest.", v => { rt.fastest_first = v; API().SetRouting(rt); }),
-    tg(rt.keyless, "Keyless fallback for plain chat", "When no model is set up at all, Pollinations may answer questions in Work, without tools. It is never used for actions or Design.", v => { rt.keyless = v; API().SetRouting(rt); }),
+    tg(rt.fastest_first, "Fastest healthy model first", "Auto tries whichever has been answering fastest.", v => { rt.fastest_first = v; API().SetRouting(rt); }),
+    tg(rt.keyless, "Keyless fallback for plain chat", "With no model set up, Pollinations may answer questions, without tools.", v => { rt.keyless = v; API().SetRouting(rt); }),
   );
-  const cap = h("div", "keyrow", `<span class="tt" style="color:var(--ink);flex:1">Daily spend cap (USD) <span class="td sub small" style="display:block">Past it, a paid default model hands over to the free Auto chain until tomorrow. Today so far: $${(rt.today_cost || 0).toFixed(4)}.</span></span><input class="field mono" style="max-width:110px" placeholder="none" value="${rt.daily_cap || ""}">`);
+  const cap = h("div", "keyrow", `<span class="tt" style="color:var(--ink);flex:1">Daily spend cap (USD) <span class="td sub small" style="display:block">Past it, paid models hand over to free ones until tomorrow. Today: $${(rt.today_cost || 0).toFixed(4)}.</span></span><input class="field mono" style="max-width:110px" placeholder="none" value="${rt.daily_cap || ""}">`);
   $("input", cap).onchange = e => { rt.daily_cap = parseFloat(e.target.value) || 0; API().SetRouting(rt); };
-  bx.append(cap); g3.append(bx);
-  col.append(g1, g2, g3);
+  bx.append(cap); more.append(bx);
+  col.append(g1, g2, more);
 }
 
 async function setProviders(col, redraw) {
-  col.append(h("p", "lead", ("Add keys for the AI services you use. A second key for the same service joins its key ring: when one runs out of quota, " + BrandName.NAME + " carries on with the next. Keys are stored in your system keychain.")));
+  // 0.39.0: adding a provider is one short flow (addprov.js); below it, only the ones you have.
+  col.append(h("p", "lead", "Add the AI services you use. Keys stay in your system keychain. Add a second key to the same service and " + BrandName.NAME + " switches to it when the first runs out."));
   col.lastChild.style.marginBottom = "20px";
-  const g = group("Providers");
-  g.append(providerRows(redraw));
+  const flow = h("div");
+  const addBtn = h("button", "btn accent", `${icon("plus", "i sm")}Add a provider`);
+  addBtn.type = "button";
+  const openFlow = () => {
+    addBtn.style.display = "none";
+    window.AddProv.mount(flow, { done: async () => { await refreshState(); redraw(); }, cancel: () => { flow.innerHTML = ""; addBtn.style.display = ""; } });
+    flow.scrollIntoView && flow.scrollIntoView({ block: "nearest" });
+  };
+  addBtn.onclick = openFlow;
+  const top = h("div"); top.style.marginBottom = "22px"; top.append(addBtn, flow);
+  col.append(top);
+  const mine = (S.providers || []).filter(p => p.ready && p.id !== "pollinations");
+  const g = group("Your providers");
+  if (mine.length) g.append(providerRows(redraw, { only: mine }));
+  else g.append(h("div", "empty", "<b>Nothing added yet</b>Add a provider above. Gemini, Groq and Cerebras have free keys."));
   col.append(g);
+  if (window.__openAddProvider || !mine.length) { window.__openAddProvider = false; if (window.AddProv) openFlow(); }
 }
 
 async function setUsage(col, redraw) {

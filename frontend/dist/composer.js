@@ -35,6 +35,7 @@ function composerLead() {
 }
 function composerTail() {
   return `<span id="recline" class="recline" style="display:none"><span class="rdot"></span><span class="rtime label ink">0:00</span><button class="btn ghost xs rcancel" title="Discard">${icon("x", "i sm")}</button></span>
+    <button type="button" id="mpill" class="mpill" title="Model for this chat" aria-haspopup="listbox" aria-expanded="false"><span class="mpt">Auto</span><svg class="i xs mpcar" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button type="button" id="modeChip" class="modechip label" title="Modes · Ctrl+Tab / Shift+Tab" aria-haspopup="true" aria-expanded="false"></button>
     <div id="modePop" class="modepop" style="display:none">
       <div id="modes" class="modes">
