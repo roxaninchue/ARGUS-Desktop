@@ -195,6 +195,10 @@
 .lk-strip button:hover { transform: translateY(-1px); border-color: var(--glb2, var(--hair2)); }
 .lk-strip button.on { border-color: var(--brand, var(--ink)); }
 .lk-sw { display: block; width: 100%; height: 100%; border-radius: 2px; background: radial-gradient(70% 90% at 20% 10%, var(--blob-a, #446), transparent 70%), var(--ground, #111); background-size: cover; background-position: center; }
+/* Every swatch keeps a visible edge, so a pale look (Classic light) never melts into the strip. */
+.lk-sw, .lk-img { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #000) 30%, transparent); }
+.lk-strip button { border-color: color-mix(in srgb, var(--ink, #000) 14%, transparent); }
+.lk-strip button.on { border-color: var(--brand, var(--ink)); }
 @media (max-width: 760px) { .lk-strip { position: static; transform: none; margin-top: 10px; width: max-content; } }
 
 /* Small text that sits straight on the Earth (shortcut keys, links beside headers) gets a glass chip so it never disappears into the picture. */

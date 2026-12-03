@@ -280,3 +280,16 @@ body.biolocked > :not(.biolock):not(script) { visibility: hidden; }
 .biooffer h2 { font: 600 16px var(--display); color: var(--ink); }
 .biorow { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--hair); }
 .devcode { margin-top: 14px; padding: 14px 18px; border: 1px solid var(--hair2); border-radius: var(--r-md, 12px); background: var(--faint2); font: 600 28px/1 var(--mono); letter-spacing: .14em; text-align: center; color: var(--ink); user-select: all; }
+
+/* The sign-in gate (Dec 2026): signed-out users stay here; nothing behind it is visible or usable. */
+body.signwait > :not(script):not(#toasts) { visibility: hidden; }
+body.signgated > :not(.signgate):not(#toasts):not(script) { visibility: hidden; }
+body.signgated { overflow: hidden; }
+.signgate { position: fixed; inset: 0; z-index: 9100; display: grid; place-items: center; overflow: auto; padding: 32px 16px; --wails-draggable: drag; background: var(--ground); background-image: radial-gradient(circle at 50% 110%, var(--glow-a), transparent 55%), linear-gradient(180deg, var(--ground-top), var(--ground)); }
+.signgate .sgcol { display: grid; gap: 14px; width: min(420px, 100%); --wails-draggable: no-drag; }
+.signgate .sgbrand { display: grid; justify-items: center; gap: 8px; }
+.signgate .logo.big { width: 56px; height: 56px; border-radius: 24%; }
+.signgate .bname { font: 500 12px var(--sans); letter-spacing: .35em; color: var(--sub); }
+.signgate .signbox { background: var(--gl, var(--raised)); border: 1px solid var(--glb, var(--hair2)); border-radius: var(--r-md, 6px); box-shadow: none; padding: 22px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+#toasts { z-index: 9200; }
+:root[data-look] .signgate { background: transparent; } /* each look's Earth (body::before) shows behind the glass card */

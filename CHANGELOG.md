@@ -2,6 +2,11 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: sign-in required
+
+- Argus can't be used signed out. Until you sign in, a full-screen sign in / sign up page covers the app with no skip, back or Esc, and keyboard focus stays on it. Signing out or deleting your account brings it straight back. Google, GitHub, code and two-factor sign-ins all finish on it. If the sign-in service can't be reached it stays locked and says so. A sealed session still opens with Windows Hello / Touch ID. Check: ci/signgate_shots.py.
+- Look swatches (Life tab and Settings › Appearance) have a visible edge, so a pale look no longer disappears into the strip.
+
 ## Unreleased: movable, dockable panels
 
 - Side panels (Chats / Team, Review, the Files · Terminal · Browser pane, Overview) can be moved and docked. Panels on the same side share one column and switch with a tab header instead of squeezing the chat. Drag a panel by its header or tab: drop on the left or right edge to dock, on another column to join it, anywhere else to float it as a window. Right-click a header or tab for Dock left, Dock right, Float and Reset layout. Columns resize from their chat-side edge (double-click resets); floating windows from their corner and always stay on screen; Esc cancels a drag. The layout is remembered. When the window is too narrow for a column and 440px of chat, the column floats over the chat's edge. (panels.js, panels.css)

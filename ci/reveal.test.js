@@ -20,6 +20,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};
+      w.__startSignedOut = true; // the sign-in gate has the password field
       w.eval(mock);
     },
   });
