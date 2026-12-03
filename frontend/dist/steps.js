@@ -292,6 +292,7 @@
     schedule: "Setting up a schedule", use_skill: "Following a saved skill", load_skill: "Loading a saved skill", write_skill: "Saving a skill", system_info: "Checking your computer",
     read_turn: "Reading an earlier message", read_artifact: "Reading a saved output", update_brief: "Updating the project brief",
     about_argus: "Checking Argus details", csv_summary: "Updating the CSV report",
+    pdf_read: "Reading a PDF", docx_read: "Reading a Word document", xlsx_read: "Reading an Excel sheet", ocr: "Reading the text in an image",
     flashcards_add: "Saving flashcards", flashcards_due: "Checking due flashcards", flashcards_review: "Recording flashcard review",
     music_ops: "Managing music library", video_ops: "Controlling video playback", media_download: "Downloading media", jamendo_setup: "Configuring Jamendo",
     distro_desktop: "Controlling Linux desktop", distro_browser: "Using Linux browser",
@@ -334,6 +335,13 @@
       case "job_input": { const n = jobN(a); return n ? `Sending input to job ${n}` : CONN.job_input; }
       case "job_stop": { const n = jobN(a); return n ? `Stopping job ${n}` : CONN.job_stop; }
       case "file_read": return "Reading " + file();
+      case "pdf_read": {
+        const p = v("pages");
+        return "Reading " + file() + (p && p !== "all" ? " (pages " + clip(p, 12) + ")" : "");
+      }
+      case "docx_read": return "Reading " + file();
+      case "xlsx_read": return v("sheet") ? clip(`Reading sheet "${clip(v("sheet"), 24)}"`) : "Reading " + file();
+      case "ocr": return "Reading the text in " + file();
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
       case "file_delete": return "Moving " + file() + " to the Trash"; // 0.26.3: to the Trash, never "Deleted"

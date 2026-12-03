@@ -319,3 +319,20 @@ func TestPureImageSinkAttachesToNextStep(t *testing.T) {
 	_ = a
 	_ = s
 }
+
+// The four document readers (0.37.0 candidate) are in the pure catalog's Tier 2
+// and only read, so Plan mode runs them and a private chat keeps them.
+func TestPureDocumentToolsAreReadOnly(t *testing.T) {
+	a := &App{}
+	for _, n := range []string{"pdf_read", "docx_read", "xlsx_read", "ocr"} {
+		if !pureCatalogHas(n) {
+			t.Errorf("%s is not in the pure catalog", n)
+		}
+		if !a.pureCatalogReadOnly(n, map[string]any{"path": "report.pdf"}) {
+			t.Errorf("%s should run in Plan mode", n)
+		}
+		if purePrivateBlocked(n) {
+			t.Errorf("%s should stay in a private chat", n)
+		}
+	}
+}

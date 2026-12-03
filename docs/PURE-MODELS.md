@@ -118,6 +118,19 @@ Every Argus Desktop tool — plus five newly added desktop tools (`clipboard`, `
 - **Tier 2 (full Argus catalog, 56+ tools + dynamic OAuth/MCP connectors):** enabled on demand by `find_tools` (available on the very next step of the same turn) or called directly by name/alias. Active isolated Linux workspaces auto-expose `terminal_env`, and connected accounts/MCP servers auto-expose `connector_tools`.
 - **Facts only, strict safety:** Every schema description and `pureToolsLine` clause states only facts (no instructions). Plan mode allows only read-only actions, private chats omit and refuse persistent tools, Ask / Auto / Full access + `turnDeclines` govern every side-effecting tool, and `tools.ImageSink` delivers tool screenshots to the next step.
 
+## Shipped in 0.37.0 candidate (Clerk documents, part 1: reading them)
+
+The first batch of the tools Argus still needed: the Clerk (admin) domain's documents. `internal/docs` reads
+them with the standard library only, and `internal/tools/docs.go` registers the tools; no prompt text and no
+gateway change.
+
+- **`pdf_read`**: a PDF's text page by page from its content streams (zlib/deflate or plain), `pages` for a
+  range; a scan says it is a picture and a custom font encoding is flagged in a Note. `docx_read`: Word body
+  text with tab-separated table cells. `xlsx_read`: sheet names, then rows with stored values and styled dates
+  as dates. `ocr`: an image's text through `internal/ocr`, with its size and main colours.
+- All four are Tier 2 (on demand via `find_tools` or a direct call), read-only for Plan mode (`pure_exec.go`
+  `pureCatalogReadOnly`), and never ask: they run in Ask, Auto, Full access and Plan, private chats included.
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.

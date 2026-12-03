@@ -820,6 +820,43 @@ func buildPureExtraSpecs() []pureToolSpec {
 			clause: "checks for and installs updates to this app",
 			tags:   "update upgrade argus app version release",
 		},
+
+		// ---- Documents: PDFs, Word, Excel and images ----
+		{
+			tool: pTool("pdf_read", "Read the text of a PDF page by page (pages=\"2-5\" for a range), with its page count.",
+				map[string]any{
+					"path":      pStr("Path to the PDF"),
+					"pages":     pStr("all, 3 or 2-5"),
+					"max_chars": pInt("Most characters returned, default 20000"),
+				}, "path"),
+			clause: "reads a PDF's text page by page",
+			tags:   "pdf document contract report receipt form slides scan pages read",
+		},
+		{
+			tool: pTool("docx_read", "Read a Word (.docx) document's text: paragraphs as lines and table rows with tab-separated cells.",
+				map[string]any{
+					"path":      pStr("Path to the .docx"),
+					"max_chars": pInt("Most characters returned, default 16000"),
+				}, "path"),
+			clause: "reads a Word document's text, tables included",
+			tags:   "docx word document letter report cv plan contract read",
+		},
+		{
+			tool: pTool("xlsx_read", "Read an Excel (.xlsx) workbook: its sheet names, or a sheet's rows with tab-separated cells and real dates.",
+				map[string]any{
+					"path":  pStr("Path to the .xlsx"),
+					"sheet": pStr("Sheet name; empty reads the first sheet"),
+					"rows":  pInt("Most rows returned, default 60"),
+				}, "path"),
+			clause: "reads rows of an Excel workbook",
+			tags:   "xlsx excel spreadsheet sheet cells rows sales stock budget data read",
+		},
+		{
+			tool: pTool("ocr", "Read the text in an image (screenshot, scan, photo) with the OS's own recognition, and return its size and main colours.",
+				map[string]any{"path": pStr("Path to the image")}, "path"),
+			clause: "reads the text in an image with the OS's own recognition",
+			tags:   "ocr image screenshot scan photo text recognition read",
+		},
 	}
 }
 
@@ -994,13 +1031,13 @@ var pureCatalogAliases = map[string]string{
 	"recall": pureMemSearchName, "searchmemory": pureMemSearchName, "getmemory": pureMemSearchName,
 	"memoryget": pureMemSearchName, "findmemory": pureMemSearchName,
 	"remember": pureMemSaveName, "savememory": pureMemSaveName, "addmemory": pureMemSaveName,
-	"storememory": pureMemSaveName,
+	"storememory":  pureMemSaveName,
 	"memorydelete": pureForgetName, "deletememory": pureForgetName, "removememory": pureForgetName,
 	"memoryforget": pureForgetName, "forgetmemory": pureForgetName,
 	// screen
 	"screenread": pureReadScreenName, "getscreen": pureReadScreenName, "screentext": pureReadScreenName,
 	"accessibilitytree": pureReadScreenName,
-	"screenshot": pureSeeScreenName, "takescreenshot": pureSeeScreenName, "capturescreen": pureSeeScreenName,
+	"screenshot":        pureSeeScreenName, "takescreenshot": pureSeeScreenName, "capturescreen": pureSeeScreenName,
 	"lookscreen": pureSeeScreenName, "viewscreen": pureSeeScreenName, "screenvision": pureSeeScreenName,
 	// clipboard
 	"readclipboard": pureClipboardName, "getclipboard": pureClipboardName, "clipboardread": pureClipboardName,

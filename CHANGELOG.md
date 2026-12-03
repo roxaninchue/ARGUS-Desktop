@@ -2,6 +2,32 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.37.0 candidate (Clerk documents, part 1: reading them)
+On top of the 0.36.0 candidate. The first batch of the tools Argus still needed: the Clerk (admin) domain's
+documents, which had a feature page in the docs and an OCR engine in `internal/ocr` but no tools. Nothing is
+sent anywhere, no prompt text was added, and VERSION and wails.json stay 0.33.0 until Finn says.
+
+- **`pdf_read`** — a PDF's text page by page, built in `internal/docs` from the standard library only: each
+  page's content stream, inflated (zlib, then raw deflate) or read as it is, with literal and hex strings
+  unescaped, `TJ` gaps of 0.1 em or more as spaces and a line break at `Td`/`TD`/`T*`/`'`. `pages="2-5"` reads
+  a range, and a page that is a picture (a scan) says so instead of looking empty. A PDF whose fonts carry a
+  custom encoding is flagged in a Note rather than handed over as noise.
+- **`docx_read`** — Word text from `word/document.xml`: paragraphs as lines, table rows with tab-separated
+  cells and line breaks kept. A `.doc`, `.xls` or `.ppt` file gets the fact that Argus reads `.docx`/`.xlsx`.
+- **`xlsx_read`** — an Excel workbook's sheet names, or a sheet's rows with tab-separated cells using the
+  stored values (shared, inline and formula-result strings, booleans) and styled dates shown as real dates
+  (`xl/styles.xml`, Excel's 1900 serial with its phantom 29 Feb). `rows` caps what comes back.
+- **`ocr`** — the text in an image (screenshot, scan, photo) from the OS's own recognition (`internal/ocr`:
+  Windows.Media.Ocr, macOS Vision, Tesseract on Linux), plus the image's size and main colours; a computer with
+  no engine says how to install one. Nothing is uploaded.
+- **Wiring.** All four are in the tool table (`internal/tools/docs.go`), in `find_tools` groups (`pdf_read`,
+  `docx_read`, `xlsx_read`, `ocr`), in the pure catalog's Tier 2 (`pure_catalog.go`) and counted as read-only
+  by Plan mode (`pure_exec.go`), with step labels in `frontend/dist/steps.js`. They only read, so they run in
+  Ask, Auto, Full access and Plan without a card, and in a private chat.
+- **Tests.** `internal/docs/docs_test.go` builds a two-page PDF (plain and zlib), a `.docx` and a `.xlsx` in the
+  test and reads them; `internal/tools/docs_test.go` checks the tool table, the `find_tools` placement and a
+  `.docx` read through `Run`; `pure_catalog_test.go` checks the four are in the pure catalog and run in Plan.
+
 ## Unreleased 0.36.0 candidate (Complete Pure Turn Toolset)
 Brings every Argus Desktop capability plus newly added desktop tools into the pure chat turn (`runPure`) under the Pure Models rules (factual schemas only, zero prompt instructions, approval modes Ask / Auto / Full access / Plan, single-decline turn hold, private-chat protection, loop guard, and dynamic per-step tool activation).
 

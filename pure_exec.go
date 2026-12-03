@@ -457,6 +457,7 @@ func (a *App) pureCatalogReadOnly(name string, m map[string]any) bool {
 	switch name {
 	case pureWebSearchName, pureFetchPageName, pureMemSearchName, pureReadScreenName, pureSeeScreenName,
 		pureFindToolsName, "file_inventory", "file_plan", "show_image", "system_info", "notify",
+		"pdf_read", "docx_read", "xlsx_read", "ocr",
 		"get_weather", "search_chat", "read_turn", "read_artifact", "load_skill", "flashcards_due",
 		"team_list", "list_agents", "check_specialist", "dispatch_specialist", "message_specialist",
 		"cancel_specialist", pureConnectorLoad, pureConnectorSuggest, "about_argus":
