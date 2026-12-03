@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: model picker, shorter Models page, easier custom services
+On top of MR !57 (0.39.0 candidate). Finn (2026-12-03): "a proper model picker in settings and in chat … better custom provider addition … don't be too verbose in settings".
+
+- **One picker everywhere.** Settings › Models uses the chat's model menu (search, health dot, one word) for the default model and for adding to Auto's list. No more provider select + free-text model box.
+- **Settings › Models is three short parts:** Default model (one row and one button), Auto's list (rows, Add a model, Add a provider), and More options (fastest first, keyless fallback, daily spend cap), folded.
+- **Chat menu:** "Use my default" when the chat has its own model, and Manage opens Settings › Models.
+- **Custom services:** one-tap addresses for Ollama, LM Studio, llama.cpp, vLLM, Together, DeepInfra and Fireworks. A bare address that answers 404 is retried with /v1, and the field shows the fixed address (`withV1`, tested).
+- Screenshots: `ci/modelpick_shots.py`.
+
 ## Unreleased 0.38.0 candidate (Stage 7: memory)
 On top of the 0.37.0 candidate. Finn (2026-12-03): "Please continue with the next set of tools and then build and test them." Stage 7 of `docs/PURE-MODELS.md` (Phase 2 item 4): memory as tools the model calls, not lines injected every turn. Finn's goal for it: "A good memory system for an agent does four things: it decides what is worth keeping, stores it in a structure that can be searched and updated, retrieves only what's relevant to the current task, and forgets or corrects what goes stale." Design in `pure_memory.go`'s header and `internal/mind/records.go` / `policy.go`. No prompt instructions were added, no model calls were added, and nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
 

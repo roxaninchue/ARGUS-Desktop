@@ -146,3 +146,19 @@ func TestCleanBase(t *testing.T) {
 		}
 	}
 }
+
+func TestWithV1(t *testing.T) {
+	cases := map[string]string{
+		"http://localhost:11434":              "http://localhost:11434/v1",
+		"https://api.example.com/":            "https://api.example.com/v1",
+		"https://api.example.com/v1":          "",
+		"https://x.ai/api/v1beta":             "",
+		"https://api.deepinfra.com/v1/openai": "",
+		"":                                    "",
+	}
+	for in, want := range cases {
+		if got := withV1(in); got != want {
+			t.Errorf("withV1(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

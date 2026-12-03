@@ -46,6 +46,7 @@ type ProviderCheck struct {
 	Error  string       `json:"error,omitempty"` // plain words: "That key didn't work."
 	Hint   string       `json:"hint,omitempty"`  // a next step for the error
 	Note   string       `json:"note,omitempty"`  // shown with a working check
+	Base   string       `json:"base,omitempty"`  // custom: the address that worked, when the check had to fix it (added /v1)
 	Models []FoundModel `json:"models"`
 }
 
@@ -157,6 +158,14 @@ func (a *App) CheckProvider(d ProviderDraft) ProviderCheck {
 	defer cancel()
 	ls, err := llm.ListModelsWith(ctx, p, key, cleanHeaders(d.Headers))
 	out := ProviderCheck{OK: true}
+	if fixed := withV1(p.BaseURL); custom && err != nil && fixed != "" && is404(err) {
+		// Most OpenAI-compatible services live under /v1; people often paste the bare host.
+		p2 := p
+		p2.BaseURL = fixed
+		if ls2, err2 := llm.ListModelsWith(ctx, p2, key, cleanHeaders(d.Headers)); err2 == nil {
+			ls, err, out.Base = ls2, nil, fixed
+		}
+	}
 	if err != nil {
 		var he *llm.HTTPError
 		listless := custom && errors.As(err, &he) && he.Code != 401 && he.Code != 403 && he.Code != 429 && he.Code < 500
@@ -172,6 +181,20 @@ func (a *App) CheckProvider(d ProviderDraft) ProviderCheck {
 		out.Note = "The key works, but no chat models came back. Type a model name under More options."
 	}
 	return out
+}
+
+// withV1 is the address with /v1 added, or "" when it already ends in a version path.
+func withV1(base string) string {
+	b := strings.TrimRight(strings.TrimSpace(base), "/")
+	if b == "" || regexp.MustCompile(`/v\d+[a-z]*$`).MatchString(b) || strings.HasSuffix(b, "/openai") {
+		return ""
+	}
+	return b + "/v1"
+}
+
+func is404(err error) bool {
+	var he *llm.HTTPError
+	return errors.As(err, &he) && he.Code == 404
 }
 
 // foundModels keeps the chat models, tool-capable first, and ticks a sensible few to start with.
