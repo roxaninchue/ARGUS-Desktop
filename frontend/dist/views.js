@@ -7,7 +7,7 @@ const ArgusViews = (() => {
     { id: "bots", name: "Bots", icon: "bot", desc: "Your bot team: custom SOULs, friendly orbs and dedicated chats", open: () => show("bots") },
     { id: "files", name: "Files", icon: "folder", desc: "Inbuilt file manager: browse, preview, rename and attach", open: () => show("files") },
     { id: "browser", name: "Browser", icon: "globe", desc: "Built-in browser Argus can use: watch it live, take over any time", open: () => show("browser") },
-    { id: "terminal", name: "Terminal", icon: "square-terminal", desc: "Real shell, downloadable Linux distros, checkpoints and rollback", open: () => show("terminal") },
+    { id: "terminal", name: "Terminal", icon: "terminal", desc: "Real shell, downloadable Linux distros, checkpoints and rollback", open: () => show("terminal") },
     { id: "memory", name: "Memory", icon: "brain", desc: "What Argus remembers: graph and timeline", open: () => show("memory") },
     { id: "jobs", name: "Jobs", icon: "sliders", desc: "Background jobs and their logs", open: () => show("jobs"), badge: badge("#jobCount") },
     { id: "schedule", name: "Schedule", icon: "clock", desc: "Timed jobs and reminders", open: () => show("schedule") },
@@ -27,7 +27,9 @@ const ArgusViews = (() => {
   // Rows for the composer picker (app.js openMenu): icon, name, description, badge.
   const items = () => LIST.map(v => {
     const b = v.badge ? v.badge() : "";
-    if (typeof CIC !== "undefined" && IC[v.icon]) CIC["v_" + v.icon] = IC[v.icon];
+    // 0.40: fall back to the Lucide glyph by name, so a view never shows an empty icon (Terminal did).
+    const g = IC[v.icon] || (window.Lucide && Lucide.has(v.icon) ? Lucide.inner(v.icon) : "");
+    if (typeof CIC !== "undefined" && g) CIC["v_" + v.icon] = g;
     return { name: v.name, icon: "v_" + v.icon, desc: v.desc + (b ? " · " + b : ""), run: () => v.open() };
   });
 

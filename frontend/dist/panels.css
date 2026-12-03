@@ -1,0 +1,85 @@
+/* 0.40 Movable, dockable panels (panels.js). A column per docked side holds its panels and shows one at a time under a
+   tab strip (the superheader) when it holds more than one; a floating group is a glass window over the chat. */
+.pg-col { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 6px 0 14px; }
+.pg-col[hidden] { display: none !important; }
+.pg-col[data-place="left"] { padding-left: 14px; padding-right: 6px; }
+.pg-col[data-place="right"] { padding-right: 14px; padding-left: 6px; }
+.pg-stack { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; }
+.pg-stack > .pg-off { display: none !important; }
+
+/* Panels inside a column drop their old outer gutters; the column gives them. */
+.pg-stack > .rail-team, .pg-stack > .rail-overview, .pg-stack > .dock { padding: 0 !important; position: relative !important; inset: auto !important; max-height: none !important; z-index: auto !important; }
+.pg-stack > .rail-team[data-state="expanded"] { width: 248px; }
+.pg-stack > .rail-team[data-state="compact"] { width: 56px; }
+.pg-stack > .rail-overview { width: 254px; }
+.pg-stack > .rail-overview .ov-card { max-height: 100%; }
+.pg-stack > .diff-drawer { flex: none; margin: 0; width: min(46vw, 680px); max-width: none; min-width: 300px; position: relative; inset: auto; z-index: auto; }
+.pg-stack > .dock .dk-edge { display: none; }
+.pg-col.pg-sized > .pg-stack > * { width: 100% !important; min-width: 0 !important; flex: 1 1 auto; }
+.pg-col[data-place="float"] > .pg-stack > * { width: 100% !important; min-width: 0 !important; flex: 1 1 auto; }
+
+/* The superheader: one tab per open panel in the column. */
+.pg-super { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; margin-bottom: 6px; border-radius: var(--r-md, 10px);
+  background: var(--chrome); border: 1px solid var(--glb, var(--hair)); box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(255,255,255,.06));
+  backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); cursor: grab; touch-action: none; overflow: hidden; }
+.pg-super[hidden] { display: none; }
+.pg-tab { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 10px; border: 0; border-radius: calc(var(--r-md, 10px) - 2px);
+  background: transparent; color: var(--sub); font: 520 12.5px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.pg-tab span { overflow: hidden; text-overflow: ellipsis; }
+.pg-tab:hover { color: var(--ink); background: var(--faint2, rgba(127,127,127,.08)); }
+.pg-tab.on { background: var(--raised, var(--bg)); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.14), inset 0 0 0 1px var(--hair); }
+.pg-tab:focus-visible, .pg-ib:focus-visible { outline: 2px solid var(--accent, #4b7bec); outline-offset: 1px; }
+.pg-grow { flex: 1; }
+.pg-ib { width: 28px; height: 28px; border: 0; border-radius: calc(var(--r-md, 10px) - 2px); display: inline-grid; place-items: center; background: transparent; color: var(--sub); cursor: pointer; }
+.pg-ib:hover { color: var(--ink); background: var(--faint2, rgba(127,127,127,.08)); }
+.pg-col[data-place="left"] .pg-super .pg-tab, .pg-col[data-place="right"] .pg-super .pg-tab { flex: 1 1 0; justify-content: center; }
+/* Three or more tabs in a column: the others show just their icon (the name is in the tooltip), the open one its name. */
+.pg-col:not([data-place="float"]) .pg-super:not([data-n="1"]):not([data-n="2"]) .pg-tab:not(.on) { flex: 0 0 auto; padding: 0 9px; }
+.pg-col:not([data-place="float"]) .pg-super:not([data-n="1"]):not([data-n="2"]) .pg-tab:not(.on) span { display: none; }
+
+/* Resize edge on the chat side of a docked column; a corner on a floating window. */
+.pg-edge { position: absolute; top: 18px; bottom: 28px; width: 10px; cursor: col-resize; z-index: 4; touch-action: none; }
+.pg-col[data-place="left"] > .pg-edge { right: -2px; }
+.pg-col[data-place="right"] > .pg-edge { left: -2px; }
+.pg-edge::after { content: ""; position: absolute; left: 4px; top: 50%; height: 44px; margin-top: -22px; width: 3px; border-radius: 3px; background: var(--hair2, var(--hair)); opacity: 0; transition: opacity .15s; }
+.pg-col:hover > .pg-edge::after, body.pg-sizing .pg-edge::after { opacity: 1; }
+.pg-col[data-place="float"] > .pg-edge { top: auto; left: auto; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.pg-col[data-place="float"] > .pg-edge::after { left: auto; top: auto; right: 4px; bottom: 4px; margin: 0; width: 7px; height: 7px; border-radius: 0; background: none; border-right: 2px solid var(--weak, var(--hair2)); border-bottom: 2px solid var(--weak, var(--hair2)); opacity: .7; }
+body.pg-sizing, body.pg-sizing * { cursor: col-resize !important; user-select: none !important; }
+body.pg-sizing2, body.pg-sizing2 * { cursor: nwse-resize !important; user-select: none !important; }
+body.pg-sizing .pg-stack, body.pg-sizing2 .pg-stack, body.pg-dragging .pg-stack, body.pg-dragging #view { pointer-events: none; }
+body.pg-dragging, body.pg-dragging * { cursor: grabbing !important; user-select: none !important; }
+
+/* Floating window. */
+.pg-col[data-place="float"] { position: absolute; z-index: 36; padding: 6px; border-radius: var(--r-card, 14px);
+  background: color-mix(in srgb, var(--chrome) 72%, transparent); border: 1px solid var(--glb, var(--hair));
+  box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(255,255,255,.06)), 0 18px 48px rgba(0,0,0,.28);
+  backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); }
+.pg-col[data-place="float"] .pg-super { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 4px; margin: 0; }
+.pg-col[data-place="float"] .pg-stack > * { height: 100%; }
+
+/* No room beside the chat: the column floats over the chat's edge instead of squashing it. */
+.pg-col.pg-over { position: absolute; top: 0; bottom: 0; z-index: 34; }
+.pg-col.pg-over[data-place="right"] { right: 0; }
+.pg-col.pg-over[data-place="left"] { left: 0; }
+.pg-col.pg-over .pg-stack > * { box-shadow: 0 18px 48px rgba(0,0,0,.3); }
+
+/* Dragging: a tag under the pointer and the spot it will land. */
+.pg-ghost { position: fixed; z-index: 9999; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--r-md, 10px);
+  background: var(--raised, var(--chrome)); color: var(--ink); border: 1px solid var(--hair); font: 560 12.5px/1 var(--sans); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.pg-hint { position: fixed; z-index: 9998; pointer-events: none; border-radius: var(--r-card, 14px); border: 2px solid var(--accent, #4b7bec);
+  background: color-mix(in srgb, var(--accent, #4b7bec) 12%, transparent); transition: left .08s, top .08s, width .08s, height .08s; }
+.pg-hint[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .pg-hint { transition: none; } }
+:root[data-reduce-motion] .pg-hint { transition: none; }
+
+/* Right-click menu. */
+.pg-menu { position: fixed; z-index: 10000; min-width: 170px; padding: 4px; border-radius: var(--r-md, 10px); background: var(--raised, var(--chrome)); border: 1px solid var(--hair);
+  box-shadow: 0 12px 32px rgba(0,0,0,.25); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.pg-menu .pg-mhd { padding: 6px 10px 4px; font: 600 11px/1 var(--sans); color: var(--weak, var(--sub)); text-transform: uppercase; letter-spacing: .04em; }
+.pg-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: calc(var(--r-md, 10px) - 3px); background: transparent; color: var(--ink); font: 500 13px/1 var(--sans); cursor: pointer; text-align: left; }
+.pg-menu button:hover, .pg-menu button:focus-visible { background: var(--faint2, rgba(127,127,127,.1)); outline: none; }
+.pg-menu .pg-msep { height: 1px; margin: 4px 6px; background: var(--hair); }
+
+/* Panel headers are drag handles. */
+.pg-stack > [data-panel] .rt-hd, .pg-stack > [data-panel] .ov-hd, .pg-stack > [data-panel] .diff-dhd, .pg-stack > [data-panel] .dk-hd { cursor: grab; touch-action: none; }
