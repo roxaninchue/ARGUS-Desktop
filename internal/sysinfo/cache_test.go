@@ -10,7 +10,9 @@ import (
 // 0.39.0: the second start uses the saved profile (no version probes), with tool presence checked live.
 func TestDetectCached(t *testing.T) {
 	dir := t.TempDir()
+	t1 := time.Now()
 	first, ok := DetectCached(dir)
+	t.Logf("full Detect %v", time.Since(t1).Round(time.Millisecond))
 	if ok {
 		t.Fatal("no saved profile yet, want a full Detect")
 	}
@@ -20,6 +22,7 @@ func TestDetectCached(t *testing.T) {
 	t0 := time.Now()
 	second, ok := DetectCached(dir)
 	took := time.Since(t0)
+	t.Logf("cached start %v", took.Round(time.Microsecond))
 	if !ok {
 		t.Fatal("saved profile not used")
 	}
