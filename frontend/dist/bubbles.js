@@ -149,13 +149,19 @@ const Bubbles = (() => {
   const actSvg = name => (window.Lucide && Lucide.svg ? Lucide.svg(name, "i sm") : "");
   const ACT_ICON = { copy: "copy", quote: "quote", retry: "rotate-ccw" };
 
+  function gmActs(side, isLastArgus) {
+    const acts = [["copy", "Copy"]];
+    if (side === "argus") { acts.push(["quote", "Quote"]); if (isLastArgus) acts.push(["retry", "Retry"]); }
+    return acts;
+  }
+  // 0.39.0: the key alone, so an unchanged meta line is never rebuilt (building one parses three SVG icons).
+  const gmKey = (el, side, isLastArgus) => time(+el.dataset.at || 0) + "|" + gmActs(side, isLastArgus).map(a => a[0]).join(",");
   function gmFor(el, side, isLastArgus) {
     const gm = document.createElement("span"); gm.className = "gm";
     const t = time(+el.dataset.at || 0);
     const parts = [];
     if (t) parts.push(`<span class="gt">${t}</span>`);
-    const acts = [["copy", "Copy"]];
-    if (side === "argus") { acts.push(["quote", "Quote"]); if (isLastArgus) acts.push(["retry", "Retry"]); }
+    const acts = gmActs(side, isLastArgus);
     acts.forEach(([k, l]) => parts.push(`<button type="button" class="ga" data-a="${k}" title="${l}" aria-label="${l}">${actSvg(ACT_ICON[k])}</button>`));
     gm.innerHTML = parts.join("");
     gm.dataset.key = t + "|" + acts.map(a => a[0]).join(",");
@@ -188,7 +194,7 @@ const Bubbles = (() => {
         metas.filter(m => m.classList.contains("gmeta") && !m.children.length).forEach(m => m.remove());
         return;
       }
-      const fresh = gmFor(el, sides[i], newest);
+      const key = gmKey(el, sides[i], newest);
       // Prefer the last real meta (route, Stopped); otherwise our own line at the end.
       let target = metas.filter(m => !m.classList.contains("gmeta")).pop();
       if (!target) {
@@ -196,16 +202,29 @@ const Bubbles = (() => {
         if (!target) { target = document.createElement("div"); target.className = "meta gmeta"; el.append(target); }
         else if (el.lastElementChild !== target && !el.lastElementChild.classList.contains("fups")) el.append(target);
       }
-      if (!gm || gm.dataset.key !== fresh.dataset.key || gm.parentElement !== target) { if (gm) gm.remove(); target.prepend(fresh); }
+      if (!gm || gm.dataset.key !== key || gm.parentElement !== target) { if (gm) gm.remove(); target.prepend(gmFor(el, sides[i], newest)); }
       metas.filter(m => m !== target && m.classList.contains("gmeta")).forEach(m => m.remove());
       const fu = el.querySelector(":scope > .fups"); if (fu && fu !== el.lastElementChild) el.append(fu);
     });
   }
 
-  let mo = null, watched = null;
+  let mo = null, watched = null, regroupQueued = 0, regroupLater = 0;
+  function regroupNow() {
+    regroupQueued = 0;
+    if (!watched) return;
+    mo.disconnect(); try { regroup(watched); } finally { mo.observe(watched, { childList: true, subtree: true }); }
+  }
   function watch(col) {
     if (typeof MutationObserver !== "function" || !col) return;
-    if (!mo) mo = new MutationObserver(() => { if (!watched) return; mo.disconnect(); try { regroup(watched); } finally { mo.observe(watched, { childList: true, subtree: true }); } });
+    // 0.39.0: it used to walk the whole thread and rebuild every meta line on each streamed frame (2 s of a 9 s reply
+    // in a long chat). Now a change to the rows or a row's own children (its .meta lines) regroups once per frame, and
+    // changes deeper down (the streaming answer re-rendered every frame) at most every 300 ms, so a finished answer
+    // still gets its Copy · Quote · Retry line.
+    if (!mo) mo = new MutationObserver(ms => {
+      if (!watched || regroupQueued) return;
+      if (ms.some(m => m.target === watched || m.target.parentElement === watched)) { clearTimeout(regroupLater); regroupLater = 0; regroupQueued = requestAnimationFrame(regroupNow); }
+      else if (!regroupLater) regroupLater = setTimeout(() => { regroupLater = 0; if (!regroupQueued) regroupQueued = requestAnimationFrame(regroupNow); }, 300);
+    });
     if (watched === col) return;
     mo.disconnect(); watched = col; regroup(col);
     mo.observe(col, { childList: true, subtree: true });
