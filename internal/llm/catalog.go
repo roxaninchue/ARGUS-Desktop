@@ -155,7 +155,7 @@ func Info(provider, model string) ModelInfo {
 		mi.Tools = No
 	} else if noToolsRe.MatchString(model) {
 		mi.Tools = No
-	} else if provider != "ollama" && provider != config.Custom && IsChat(model) {
+	} else if provider != "ollama" && !config.IsCustom(provider) && IsChat(model) {
 		mi.Tools = Unknown
 	}
 	mi.Vision = visionRe.MatchString(model)
@@ -340,11 +340,22 @@ func rank(id string) int {
 
 // ListModels asks the provider which models the key can see (chat models only).
 func ListModels(ctx context.Context, p config.Provider, key string) ([]ModelInfo, error) {
+	return ListModelsWith(ctx, p, key, nil)
+}
+
+// ListModelsWith is ListModels with extra request headers (a service the user is still adding, 0.39.0).
+func ListModelsWith(ctx context.Context, p config.Provider, key string, headers map[string]string) ([]ModelInfo, error) {
 	if p.ID == "gemini" {
 		return listGemini(ctx, key)
 	}
 	u := strings.TrimRight(p.BaseURL, "/") + "/models"
-	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	for k, v := range AuthHeaders(p.ID, key) {
 		req.Header.Set(k, v)
 	}
@@ -763,6 +774,15 @@ func PickModel(provider string, ids []string) string {
 		best = ids[0]
 	}
 	return best
+}
+
+// RememberModels keeps a list just fetched for a key, so the chat's model menu shows it without the network.
+func RememberModels(p config.Provider, key string, models []ModelInfo) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	loadCache()
+	cache[p.ID] = cacheEntry{At: time.Now(), Tag: keyTag(p, key), Models: models}
+	saveCache()
 }
 
 // SetCacheForTest puts a live list in the cache for a provider's current key, as if it had been fetched (tests).

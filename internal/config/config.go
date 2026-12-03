@@ -93,11 +93,42 @@ func Register(ps ...Provider) {
 	}
 }
 
-// All is every provider: the built-in list, then the registered ones.
+// All is every provider: the built-in list, the registered ones, then the user's own services.
 func All() []Provider {
 	cmu.RLock()
 	defer cmu.RUnlock()
-	return append(append([]Provider(nil), Providers...), extra...)
+	out := append(append([]Provider(nil), Providers...), extra...)
+	for _, s := range services {
+		out = append(out, Provider{ID: s.ID, Name: s.Name, BaseURL: s.Base, KeyHint: "Your key"})
+	}
+	return out
+}
+
+// Service is one of the user's own OpenAI-compatible services (0.39.0): any number of them, each with its
+// own id ("custom-<name>"), address, optional extra headers, and key ring.
+type Service struct {
+	ID      string            `json:"id"`
+	Name    string            `json:"name"`
+	Base    string            `json:"base"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// services mirrors Config.Services for ProviderByID and the request headers.
+var services []Service
+
+// IsCustom is true for the single legacy custom provider and every user service.
+func IsCustom(id string) bool { return id == Custom || strings.HasPrefix(id, Custom+"-") }
+
+// ServiceHeaders are the extra request headers of a user service (nil for every other provider).
+func ServiceHeaders(id string) map[string]string {
+	cmu.RLock()
+	defer cmu.RUnlock()
+	for _, s := range services {
+		if s.ID == id {
+			return s.Headers
+		}
+	}
+	return nil
 }
 
 // SetBase overrides a provider's service address ("" removes the override).
@@ -161,6 +192,7 @@ type Config struct {
 	DailyCap   float64           `json:"daily_cap,omitempty"`   // USD; past it a paid default switches to Auto
 	CustomBase string            `json:"custom_base,omitempty"` // base URL of the custom provider
 	CustomName string            `json:"custom_name,omitempty"` // label for it
+	Services   []Service         `json:"custom_services,omitempty"` // 0.39.0: the user's own OpenAI-compatible services
 
 	// Private vision (desktop v0.8.3, shared with Argus CLI): pictures never leave the
 	// computer. The OS's own OCR and a local colour/size readout turn each image into
@@ -195,6 +227,7 @@ func Load() *Config {
 func (c *Config) applyCustom() {
 	cmu.Lock()
 	customBase = strings.TrimSpace(c.CustomBase)
+	services = append([]Service(nil), c.Services...)
 	cmu.Unlock()
 }
 

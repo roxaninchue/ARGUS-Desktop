@@ -64,17 +64,21 @@ func (a *App) providerViews() []ProviderView {
 		inChain[e.Provider] = true
 	}
 	var out []ProviderView
-	for _, p := range config.Providers {
+	for _, p := range config.All() {
+		if p.ID == config.Custom && strings.TrimSpace(a.cfg.CustomBase) == "" && len(a.cfg.Services) > 0 {
+			continue // 0.39.0: the old single custom slot only shows while it's in use; new services have their own rows
+		}
 		keys := a.cfg.AllKeys(p.ID)
 		v := ProviderView{ID: p.ID, Name: p.Name, Short: config.Name(p.ID), KeyHint: p.KeyHint, KeyPage: p.KeyPage, QuotaPage: p.QuotaPage,
 			Free: p.Free, HasKey: len(keys) > 0, Keys: len(keys), Keyless: config.Keyless(p.ID), Model: a.cfg.Model(p.ID), InChain: inChain[p.ID]}
+		v.Base = p.BaseURL
 		if p.ID == config.Custom {
 			v.Base = a.cfg.CustomBase
 			if a.cfg.CustomName != "" {
 				v.Short = a.cfg.CustomName
 			}
 		}
-		v.Ready = v.HasKey || p.ID == "ollama" && v.InChain || p.ID == config.Custom && a.cfg.CustomBase != ""
+		v.Ready = v.HasKey || p.ID == "ollama" && v.InChain || p.ID == config.Custom && a.cfg.CustomBase != "" || config.IsCustom(p.ID) && p.ID != config.Custom && p.BaseURL != ""
 		out = append(out, v)
 	}
 	return out
@@ -415,7 +419,13 @@ func (a *App) RemoveProvider(id string) {
 		a.cfg.Default = nil
 	}
 	a.cfg.DeleteKey(id)
+	if config.IsCustom(id) && id != config.Custom {
+		a.dropService(id)
+	}
 	_ = a.cfg.Save()
+	if _, ok := a.prefs.UseModels[id]; ok {
+		a.SetUseModels(id, nil)
+	}
 	a.emitModel()
 }
 

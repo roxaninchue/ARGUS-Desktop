@@ -174,7 +174,7 @@ func usable(cfg *config.Config, provider string) bool {
 	if !ok || p.BaseURL == "" {
 		return false
 	}
-	return provider == "ollama" || provider == config.Custom || cfg.Key(provider) != ""
+	return provider == "ollama" || config.IsCustom(provider) || cfg.Key(provider) != ""
 }
 
 // Entries is the Auto chain: the saved chain, or (when it's empty) every free-tier

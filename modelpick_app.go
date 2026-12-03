@@ -99,7 +99,7 @@ func (a *App) usableChoice(e config.Entry) bool {
 	if !known || p.ID == config.KeylessID || !llm.CanUseTools(e.Provider, e.Model) {
 		return false
 	}
-	return len(a.cfg.AllKeys(p.ID)) > 0 || config.Keyless(p.ID) || p.ID == config.Custom && p.BaseURL != ""
+	return len(a.cfg.AllKeys(p.ID)) > 0 || config.Keyless(p.ID) || config.IsCustom(p.ID) && p.BaseURL != ""
 }
 
 // turnCfg is the config a chat's turn routes with: the saved config, with the chat's own model (or Auto) as
@@ -346,8 +346,25 @@ func (a *App) ModelMenu() ModelMenuView {
 				add(llm.ModelInfo{ID: pv.Model})
 			}
 		}
-		for _, mi := range ml.Models {
-			add(mi)
+		chatModelMu.Lock()
+		only := a.prefs.UseModels[pv.ID]
+		chatModelMu.Unlock()
+		if len(only) > 0 { // the models ticked when it was added, in that order
+			info := map[string]llm.ModelInfo{}
+			for _, mi := range ml.Models {
+				info[mi.ID] = mi
+			}
+			for _, id := range only {
+				if mi, ok := info[id]; ok {
+					add(mi)
+				} else {
+					add(llm.Info(pv.ID, id))
+				}
+			}
+		} else {
+			for _, mi := range ml.Models {
+				add(mi)
+			}
 		}
 		// Tool-capable models before the rest; otherwise keep the catalog's order.
 		sort.SliceStable(g.Models, func(i, j int) bool { return g.Models[i].Tools && !g.Models[j].Tools })

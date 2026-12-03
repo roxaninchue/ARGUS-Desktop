@@ -80,6 +80,7 @@ type Prefs struct {
 
 	ChatModels   map[string]config.Entry `json:"chat_models,omitempty"`   // 0.39.0: a chat's own model or Auto, by chat id (modelpick_app.go)
 	RecentModels []config.Entry          `json:"recent_models,omitempty"` // 0.39.0: the last models picked in the composer, newest first
+	UseModels    map[string][]string     `json:"use_models,omitempty"`    // 0.39.0: the models ticked per provider in the add flow (the menu shows these)
 }
 
 type App struct {
