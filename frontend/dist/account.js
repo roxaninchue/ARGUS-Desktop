@@ -1,5 +1,5 @@
 // Argus account: sign in / create an account (Google, GitHub, email + password)
-// through Argus's sign-in service, and Settings › Account. Optional: connectors,
+// through Argus's sign-in service, and Settings › Account. Required (Dec 2026, signGate): connectors,
 // chats stay on this computer either way; model keys sync with the account while
 // signed in (keysync.go). Loaded after accounts.js.
 
@@ -9,7 +9,56 @@ IC.mail = IC.mail || '<rect x="1.5" y="3.5" width="13" height="9"/><path d="m1.5
 let ACCT = null; // last AccountState()
 let signMode = "signin"; // signin | signup
 
-async function loadAccount() { ACCT = await API().AccountState() || { signed_in: false, login: {} }; topAvatar(); return ACCT; }
+async function loadAccount() { ACCT = await API().AccountState() || { signed_in: false, login: {} }; topAvatar(); signGate(ACCT); return ACCT; }
+
+// The sign-in gate (Dec 2026): nobody uses the app signed out. Until the account says signed_in,
+// a full-screen sign in / sign up page covers everything and there is no way past it (no skip,
+// no back, Esc does nothing). Signing out or deleting the account brings it straight back.
+// While the first account state is loading the app stays hidden (body.signwait in index.html).
+let signGateEl = null, signGateKey = "";
+// The field to start on: email, else the first visible field or button (code / MFA / pending steps).
+const sgFirst = () => signGateEl && (signGateEl.querySelector("input[name=email]") || [...signGateEl.querySelectorAll("input, button:not([disabled])")].find(x => x.offsetParent !== null));
+function signGate(st) {
+  document.body.classList.remove("signwait");
+  const out = !st || !st.signed_in;
+  const locked = !!(st && st.locked); // the lock screen (Windows Hello / Touch ID) handles a sealed session
+  const show = out && !locked;
+  document.body.classList.toggle("signgated", show);
+  if (!show) { if (signGateEl) { signGateEl.remove(); signGateEl = null; } signGateKey = ""; return; }
+  const key = [st && st.pending, st && st.code && st.code.code, st && st.online, !!MFA].join("|");
+  if (signGateEl && key === signGateKey) return; // keep what the user is typing
+  signGateKey = key;
+  if (!signGateEl) {
+    signGateEl = h("div", "signgate");
+    signGateEl.setAttribute("role", "dialog"); signGateEl.setAttribute("aria-modal", "true"); signGateEl.setAttribute("aria-label", "Sign in to " + BrandName.NAME);
+    document.body.append(signGateEl);
+  }
+  signGateEl.innerHTML = "";
+  const col = h("div", "sgcol");
+  col.append(h("div", "sgbrand", `<img class="logo big" src="logo.svg" alt=""><div class="bname">${BrandName.UPPER}</div>`));
+  const f = signinForm(async () => { await loadAccount(); });
+  col.append(f); signGateEl.append(col);
+  const first = sgFirst();
+  if (first && !signGateEl.contains(document.activeElement)) { try { first.focus(); } catch (e) {} setTimeout(() => { if (signGateEl && !signGateEl.contains(document.activeElement)) try { first.focus(); } catch (e) {} }, 400); }
+}
+// Nothing behind the gate keeps focus (the chat input grabs it on load).
+document.addEventListener("focusin", e => {
+  if (!signGateEl || !document.body.classList.contains("signgated") || signGateEl.contains(e.target)) return;
+  const f = sgFirst(); if (f) f.focus();
+}, true);
+// Keep keyboard focus inside the gate and swallow Esc so nothing behind it opens.
+document.addEventListener("keydown", e => {
+  if (!signGateEl || !document.body.classList.contains("signgated")) return;
+  if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); return; }
+  if (!signGateEl.contains(e.target) && e.key !== "Tab") { e.stopImmediatePropagation(); e.preventDefault(); }
+  if (e.key === "Tab") {
+    const fs = [...signGateEl.querySelectorAll("button:not([disabled]), input, a[href]")].filter(x => x.offsetParent !== null);
+    if (!fs.length) return;
+    const i = fs.indexOf(document.activeElement);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); fs[fs.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === fs.length - 1)) { e.preventDefault(); fs[0].focus(); }
+  }
+}, true);
 
 // Profile pictures (blaze-auth 0.9.3): avatar_url is "" (letter avatar) or an https image.
 // The letter is the first character of the name (else the email) on a colour hashed from it,
@@ -189,7 +238,7 @@ function signinForm(onDone) {
   }
   const up = signMode === "signup";
   box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>${up ? ("Create your " + BrandName.NAME + " account") : ("Sign in to " + BrandName.NAME)}</h2>
-    <p class="sub small">Optional. Your chats, connectors and keys stay on this computer either way.</p>
+    <p class="sub small">${up ? "You need an account to use " + BrandName.NAME + "." : "Sign in to use " + BrandName.NAME + "."} Your chats, connectors and keys stay on this computer.</p>
     <div class="oauthbtns"></div>
     <div class="ordiv"><span class="label weak">or with email</span></div>
     <form class="formgrid signform" autocomplete="on">
@@ -276,7 +325,7 @@ function accountCard(compact, redraw) {
 }
 
 function signedOutCard() {
-  const card = h("div", "ucard compact out click", `<span class="uav off">${icon("user")}</span><div class="um"><div class="label">${BrandName.NAME} account</div><div class="un">Not signed in</div><div class="ue">Sign in with Google, GitHub or email. Optional.</div></div>`);
+  const card = h("div", "ucard compact out click", `<span class="uav off">${icon("user")}</span><div class="um"><div class="label">${BrandName.NAME} account</div><div class="un">Not signed in</div><div class="ue">Sign in with Google, GitHub or email.</div></div>`);
   const b = h("button", "btn line sm", "Sign in");
   b.onclick = e => { e.stopPropagation(); show("signin"); };
   card.onclick = () => show("signin");
@@ -290,8 +339,7 @@ async function signinView(el, mode) {
   await loadAccount();
   const pg = h("div", "page signpage"); const col = h("div", "col"); pg.append(col); el.append(pg);
   if (ACCT.signed_in) { show("settings", "account"); return; }
-  const back = h("button", "btn ghost xs back", `${Lucide.svg("chevron-left", "i sm")}Back`); back.onclick = () => show("work");
-  col.append(back, signinForm(() => show("settings", "account")));
+  col.append(signinForm(() => show("settings", "account")));
 }
 
 window.VIEWS = window.VIEWS || {};
@@ -458,11 +506,11 @@ function bioOffer(st) {
 }
 
 // A Google/GitHub sign-in that needs a second factor comes back here.
-on("account_mfa", m => { MFA = m; if (document.body.classList.contains("onboarding") && window.Onboard) Onboard.redraw(); else show("signin"); }); // v0.19.14: setup signs in in place
+on("account_mfa", m => { MFA = m; if (signGateEl) { signGateKey = ""; signGate(ACCT); return; } if (document.body.classList.contains("onboarding") && window.Onboard) Onboard.redraw(); else show("signin"); }); // v0.19.14: setup signs in in place
 
 on("account", async st => {
   ACCT = st || await loadAccount();
-  topAvatar();
+  topAvatar(); signGate(ACCT);
   bioLockScreen(ACCT); bioOffer(ACCT);
   if (document.body.classList.contains("onboarding") && window.Onboard) { if (window.CloudModels) await CloudModels.load(); Onboard.redraw(); return; } // setup's sign-in step
   if (view === "signin") { if (ACCT.signed_in) show("settings", "account"); else show("signin"); }
@@ -474,5 +522,5 @@ COMMANDS.splice(COMMANDS.findIndex(c => c.name === "accounts"), 0, { name: "acco
 
 // Show the account's picture in the top bar once the app is up (the service is optional).
 // The lock screen must be up before anything else is usable, so ask at once (the avatar call stays).
-loadAccount().then(st => bioLockScreen(st)).catch(() => {});
+loadAccount().then(st => bioLockScreen(st)).catch(() => { ACCT = { signed_in: false, online: false, login: {} }; signGate(ACCT); }); // can't ask: stay locked, say why
 setTimeout(() => { loadAccount().then(st => { bioLockScreen(st); bioOffer(st); }).catch(() => {}); }, 1500);
