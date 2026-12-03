@@ -275,3 +275,30 @@ func TestApprovalBecomesAskOnce(t *testing.T) {
 		}
 	}
 }
+
+// 0.36.0 Stage 5 review: git tells a read from a change by its own arguments. -O/--open-files-in-pager runs a
+// program, --no-index compares any two paths on the disk, and fsck --lost-found writes .git/lost-found.
+func TestGitClassReviewFixes(t *testing.T) {
+	change := []string{"grep --open-files-in-pager=less one", "grep -Oless one", "grep --no-index one", "diff --no-index a b",
+		"log --no-index a b", "show --no-index a b", "fsck --lost-found", "reset --hard", "push --force origin main"}
+	for _, raw := range change {
+		if planGit(raw) == "" {
+			t.Errorf("%q should change something", raw)
+		}
+	}
+	read := []string{"grep one", "fsck", "log --oneline", "diff --stat", "ls-remote origin", "status"}
+	for _, raw := range read {
+		if why := planGit(raw); why != "" {
+			t.Errorf("%q reads: %q", raw, why)
+		}
+	}
+	if got, _ := gitClass([]string{"pull", "--rebase"}); got != gitRemote {
+		t.Errorf("pull: %q", got)
+	}
+	if got, _ := gitClass([]string{"push", "origin", "main"}); got != gitRemote {
+		t.Errorf("push: %q", got)
+	}
+	if got, why := gitClass([]string{"push", "--force"}); got != gitDiscard || why == "" {
+		t.Errorf("forced push: %q %q", got, why)
+	}
+}

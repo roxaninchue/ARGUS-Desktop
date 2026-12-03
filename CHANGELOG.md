@@ -25,6 +25,13 @@ and wails.json stay 0.33.0 until Finn says.
   `.xlsx` and a filled PDF through `Run`; `pure_catalog_test.go` checks the three are in the pure catalog and do not
   run in Plan.
 
+- **Stage 5 review fixes (from the 0.36.0 candidate).** `git` tells a read from a change by its own
+  arguments: `grep -O`/`--open-files-in-pager`, `--no-index` on `diff`/`log`/`show` and `fsck
+  `--lost-found` are changes; `pull`, `fetch`, `clone`, `push`, `reset --hard`, `clean -fdx` and
+  `checkout --` ask with their why line, and no "Always allow" rule covers them. `run_code` guesses the
+  language of a snippet sent with none (a shell-looking one runs as bash) and runs Go; its no names the
+  code it declined. npm, pip and apt installers never get a rule, the same as `install_tool`.
+
 ## Unreleased 0.37.0 candidate (Clerk documents, part 1: reading them)
 On top of the 0.36.0 candidate. The first batch of the tools Argus still needed: the Clerk (admin) domain's
 documents, which had a feature page in the docs and an OCR engine in `internal/ocr` but no tools. Nothing is

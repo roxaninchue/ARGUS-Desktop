@@ -36,6 +36,43 @@ var noRulePrograms = map[string]bool{
 	"shutdown": true, "reboot": true, "curl": true, "wget": true, "ssh": true, "scp": true,
 }
 
+// installCmd is true for a command that installs software (0.36.0, Stage 5: installers never get a rule, the same as
+// install_tool, which asks every time): npm install, pip install, cargo install, go install, brew install, pacman -S,
+// yay and the like. A rule for one would let any package in without a card.
+func installCmd(cmd string) bool {
+	f := strings.Fields(cmd)
+	for len(f) > 0 && (progName(f[0]) == "sudo" || progName(f[0]) == "doas" || progName(f[0]) == "pkexec") {
+		f = f[1:]
+	}
+	if len(f) == 0 {
+		return false
+	}
+	p := progName(f[0])
+	sub := ""
+	if len(f) > 1 {
+		sub = strings.ToLower(f[1])
+	}
+	switch p {
+	case "yay", "paru", "pikaur", "trizen", "nix-env", "pipx", "easy_install", "rustup", "sdk", "asdf", "mise":
+		return true
+	case "pacman":
+		return strings.HasPrefix(sub, "-s") || strings.HasPrefix(sub, "-u")
+	case "npm", "pnpm", "yarn", "bun", "cnpm":
+		return sub == "install" || sub == "i" || sub == "add" || sub == "ci" || sub == "global" || sub == "in" || sub == "isntall"
+	case "pip", "pip3", "uv", "poetry", "conda", "mamba", "micromamba", "gem", "cargo", "brew", "port", "apt", "apt-get",
+		"aptitude", "dnf", "yum", "zypper", "apk", "snap", "flatpak", "winget", "choco", "scoop", "composer", "dotnet", "deno", "pdm", "rye", "stack", "cabal", "opam", "luarocks", "cpan", "cpanm":
+		switch sub {
+		case "install", "add", "get", "in", "reinstall", "upgrade", "update", "require", "tool", "pip", "sync", "global":
+			return true
+		}
+	case "go":
+		return sub == "install" || sub == "get"
+	case "python", "python3", "py":
+		return strings.Contains(" "+strings.Join(f[1:], " ")+" ", " -m pip ")
+	}
+	return false
+}
+
 var ruleWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_:@+-]*$`)
 
 // cmdUnsafeForRule is true for a command no rule may cover: chains, pipes, redirects, a command inside a command,
@@ -62,7 +99,7 @@ func cmdRule(cmd string) string {
 	if len(f) == 0 || strings.Contains(f[0], "=") || noRulePrograms[progName(f[0])] || !ruleWord.MatchString(progName(f[0])) {
 		return ""
 	}
-	if tools.LooksLikeServer(cmd) {
+	if tools.LooksLikeServer(cmd) || installCmd(cmd) {
 		return ""
 	}
 	rule := progName(f[0])
@@ -88,6 +125,9 @@ func normRule(s string) (string, string) {
 	if noRulePrograms[p] {
 		return "", p + " can't be always allowed."
 	}
+	if installCmd(s) {
+		return "", strings.ToLower(strings.Join(f, " ")) + " installs software, so it can't be always allowed."
+	}
 	if !ruleWord.MatchString(f[0]) || (len(f) == 2 && (!ruleWord.MatchString(f[1]) || strings.HasPrefix(f[1], "-"))) {
 		return "", "Plain words only."
 	}
@@ -105,7 +145,7 @@ func ruleCovers(rule, cmd string) bool {
 	}
 	r := strings.Fields(rule)
 	f := strings.Fields(cmd)
-	if len(r) == 0 || len(f) < len(r) || noRulePrograms[r[0]] {
+	if len(r) == 0 || len(f) < len(r) || noRulePrograms[r[0]] || installCmd(cmd) {
 		return false
 	}
 	if progName(f[0]) != r[0] {

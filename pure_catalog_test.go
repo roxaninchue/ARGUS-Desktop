@@ -336,3 +336,62 @@ func TestPureDocumentToolsAreReadOnly(t *testing.T) {
 		}
 	}
 }
+
+// A remote or discarding git call asks with its why line and no saved "Always allow" rule covers it (0.36.0 Stage 5
+// review): only an ordinary change may be covered.
+func TestPureGitRemoteNeverCoveredByARule(t *testing.T) {
+	oldConfirm, oldAlways := pureConfirmHook, pureAlwaysHook
+	t.Cleanup(func() { pureConfirmHook, pureAlwaysHook = oldConfirm, oldAlways })
+	a, s, _ := pureFullApp(t, "ask")
+	a.prefs.Composer.Approval = "auto"
+	a.prefs.AllowCmds = []string{"git push", "git pull", "git fetch", "git clone", "git reset", "git clean"}
+	pureAlwaysHook = func(cmd, rule string) int { t.Error("a remote or discarding git call offered a rule"); return 0 }
+	var cards []string
+	pureConfirmHook = func(detail string) bool { cards = append(cards, detail); return false }
+	for _, args := range []string{"push origin main", "pull --rebase", "fetch origin", "clone https://example.invalid/x.git", "reset --hard", "clean -fdx"} {
+		cards = nil
+		if res := a.pureRun(withDeclines(context.Background()), s, gitCall("1", args)); res != "Not run: the user declined this git command." || len(cards) != 1 {
+			t.Fatalf("%s: %q %v", args, res, cards)
+		}
+	}
+	// An ordinary change is still covered by its saved rule.
+	if !ruleCovers("git commit", "git commit --allow-empty -m x") {
+		t.Fatal("an ordinary commit is no longer covered")
+	}
+}
+
+// run_code with no language runs the snippet as the language it looks like, and a no is named as code, not a command
+// (0.36.0 Stage 5 review).
+func TestPureRunCodeNoLanguageAndDeclineName(t *testing.T) {
+	oldConfirm, oldAlways := pureConfirmHook, pureAlwaysHook
+	t.Cleanup(func() { pureConfirmHook, pureAlwaysHook = oldConfirm, oldAlways })
+	a, s, _ := pureFullApp(t, "autopilot")
+	if res := a.pureRun(withDeclines(context.Background()), s, fileCall("1", "run_code", `{"code":"echo pure-guessed-42"}`)); !strings.Contains(res, "pure-guessed-42") {
+		t.Fatalf("guessed shell: %q", res)
+	}
+	if res := a.pureRun(withDeclines(context.Background()), s, fileCall("2", "run_code", `{"language":"cobol","code":"x"}`)); res != "Not run: run_code runs python, node, bash, go or powershell, not cobol." {
+		t.Fatalf("cobol: %q", res)
+	}
+	a.prefs.Composer.WorkMode = "build"
+	a.prefs.Composer.Approval = "ask"
+	pureConfirmHook = func(string) bool { return false }
+	dk := withDeclines(context.Background())
+	if res := a.pureRun(dk, s, fileCall("3", "run_code", `{"language":"python","code":"print(1)"}`)); res != "Not run: the user declined this code." {
+		t.Fatalf("decline: %q", res)
+	}
+	if res := a.pureRun(dk, s, gitCall("4", "add -A")); !strings.HasPrefix(res, "Not run: the user declined code earlier in this turn") {
+		t.Fatalf("held: %q", res)
+	}
+	dk = withDeclines(context.Background())
+	if res := a.pureRun(dk, s, fileCall("5", "install_tool", `{"name":"jq"}`)); res != "Not run: the user declined installing jq." {
+		t.Fatalf("install decline: %q", res)
+	}
+	if res := a.pureRun(dk, s, gitCall("6", "commit -m x")); !strings.HasPrefix(res, "Not run: the user declined an install earlier in this turn") {
+		t.Fatalf("held install: %q", res)
+	}
+}
+
+func gitCall(id, args string) llm.ToolCall {
+	b, _ := json.Marshal(map[string]string{"args": args})
+	return fileCall(id, "git", string(b))
+}

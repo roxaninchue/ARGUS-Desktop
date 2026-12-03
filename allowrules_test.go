@@ -169,3 +169,30 @@ func TestAlwaysAllowFlow(t *testing.T) {
 		t.Fatal("a rule beat Plan mode")
 	}
 }
+
+// Installers never get a rule (0.36.0 review): a rule for npm install, pip install or apt install would let any
+// package in without a card, so none is offered, none is saved, and a hand-edited one covers nothing.
+func TestInstallersNeverGetARule(t *testing.T) {
+	for _, c := range []string{"npm install left-pad", "npm i -g x", "pnpm add x", "yarn add x", "pip install requests", "pip3 install x",
+		"python3 -m pip install x", "pipx install x", "cargo install ripgrep", "go install x@latest", "go get x", "brew install jq",
+		"sudo pacman -S jq", "yay -S x", "apt-get install jq", "gem install x", "uv pip install x", "uv tool install x", "winget install x"} {
+		if r := cmdRule(c); r != "" {
+			t.Errorf("cmdRule(%q) = %q", c, r)
+		}
+	}
+	for _, c := range [][2]string{{"npm", "npm install x"}, {"pip", "pip install x"}, {"cargo", "cargo install x"}, {"go", "go install x"}, {"brew", "brew install jq"}} {
+		if ruleCovers(c[0], c[1]) {
+			t.Errorf("%q covers %q", c[0], c[1])
+		}
+	}
+	for _, c := range []string{"npm install", "pip install", "cargo install", "brew install", "yay"} {
+		if r, why := normRule(c); r != "" || why == "" {
+			t.Errorf("normRule(%q) = %q", c, r)
+		}
+	}
+	for c, want := range map[string]string{"npm test": "npm test", "go test ./...": "go test", "cargo build": "cargo build", "go tool pprof x": "go tool", "pip list": "pip list"} {
+		if r := cmdRule(c); r != want {
+			t.Errorf("cmdRule(%q) = %q, want %q", c, r, want)
+		}
+	}
+}

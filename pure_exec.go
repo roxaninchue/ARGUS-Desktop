@@ -84,26 +84,47 @@ func (a *App) pureCatalogRun(ctx context.Context, s *session, c llm.ToolCall) st
 		if why := tools.Blocked(fullCmd); why != "" {
 			return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 		}
-		readOnly := pureGitReadOnly(gargs)
+		class, why := gitClass(strings.Fields(gargs))
+		readOnly := class == gitRead
 		needAsk := a.approval() == "ask" || (a.approval() == "auto" && !readOnly)
-		if needAsk && a.allowedBy(fullCmd) == "" {
-			if held := pureCheckDeclined(ctx, "Not run"); held != "" {
-				return held
-			}
-			if !a.pureConfirm(ctx, fullCmd) {
-				if ctx.Err() != nil {
-					return "Not run: the turn was stopped."
+		if needAsk {
+			// A remote or discarding call always asks with its why line: no saved "Always allow" rule covers it.
+			if class == gitRemote || class == gitDiscard {
+				if held := pureCheckDeclined(ctx, "Not run"); held != "" {
+					return held
 				}
-				pureRecordDecline(ctx, fullCmd, "a command")
-				return "Not run: the user declined this command."
+				if a.pureChoiceWith(ctx, "Run this git command?", fullCmd, why, "", map[string]any{"kind": "git"}) == 0 {
+					if ctx.Err() != nil {
+						return "Not run: the turn was stopped."
+					}
+					pureRecordDecline(ctx, fullCmd, "a command")
+					return "Not run: the user declined this git command."
+				}
+			} else if a.allowedBy(fullCmd) == "" {
+				if held := pureCheckDeclined(ctx, "Not run"); held != "" {
+					return held
+				}
+				if !a.pureConfirm(ctx, fullCmd) {
+					if ctx.Err() != nil {
+						return "Not run: the turn was stopped."
+					}
+					pureRecordDecline(ctx, fullCmd, "a command")
+					return "Not run: the user declined this command."
+				}
 			}
 		}
 
 	case pureRunCodeName:
-		lang := strArg("language")
 		code := strArg("code")
-		if lang == "" || code == "" {
-			return `Not run: run_code takes {"language": "python", "code": "…"}.`
+		if code == "" {
+			return `Not run: the call had no code. run_code takes {"language": "python", "code": "…"}.`
+		}
+		asked := strArg("language")
+		lang := tools.LangName(asked)
+		if strings.TrimSpace(asked) == "" {
+			lang = tools.GuessLang(code) // 0.36.x: no language runs a shell-looking snippet as bash, not Python
+		} else if lang == "" {
+			return "Not run: run_code runs python, node, bash, go or powershell, not " + strings.TrimSpace(asked) + "."
 		}
 		guarded := code
 		if arr, ok := argMap["packages"].([]any); ok && len(arr) > 0 {
@@ -124,11 +145,11 @@ func (a *App) pureCatalogRun(ctx context.Context, s *session, c llm.ToolCall) st
 			if len(preview) > 500 {
 				preview = preview[:500] + "\n…"
 			}
-			if !a.pureConfirmCard(ctx, "Run "+lang+" code?", preview, "") {
+			if !a.pureConfirmCard(ctx, "Run "+langLabel[lang]+" code?", preview, "") {
 				if ctx.Err() != nil {
 					return "Not run: the turn was stopped."
 				}
-				pureRecordDecline(ctx, lang+" snippet", "a command")
+				pureRecordDecline(ctx, code, "code")
 				return "Not run: the user declined this code."
 			}
 		}
@@ -447,6 +468,8 @@ func pureFileOpCard(name string, m map[string]any) (string, string) {
 func pureGitReadOnly(gargs string) bool {
 	return planGit(gargs) == "" || versionCheck.MatchString("git "+strings.TrimSpace(gargs))
 }
+
+var langLabel = map[string]string{"python": "Python", "node": "Node.js", "bash": "Shell", "go": "Go", "powershell": "PowerShell"}
 
 // pureCatalogReadOnly reports whether a tool call only reads (allowed in Plan mode).
 func (a *App) pureCatalogReadOnly(name string, m map[string]any) bool {
