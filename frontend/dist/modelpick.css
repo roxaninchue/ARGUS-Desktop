@@ -1,0 +1,82 @@
+/* 0.39.0 model pill + menu (modelpick.js) and the one-step "Add a provider" flow (addprov.js).
+   Built from the app's own tokens, so every Look and light/dark follow. */
+
+/* ---- the pill, beside BUILD · ASK ---- */
+.irow .mpill { align-self: center; display: inline-flex; align-items: center; gap: 3px; height: 26px; max-width: 168px; padding: 0 7px 0 10px;
+  border: 1px solid var(--hair2); border-radius: var(--r-pill); background: transparent; color: var(--sub);
+  font: 500 12px/1 var(--sans); white-space: nowrap; cursor: pointer; flex: 0 0 auto; transition: color .15s, border-color .15s, background .15s; }
+.irow .mpill .mpt { overflow: hidden; text-overflow: ellipsis; }
+.irow .mpill .mpcar { width: 12px; height: 12px; opacity: .7; flex: 0 0 auto; }
+.irow .mpill:hover, .irow .mpill[aria-expanded=true] { color: var(--ink); background: var(--faint2); }
+.irow .mpill.own { color: var(--ink); }
+.irow .mpill:focus-visible { outline: 2px solid var(--unread); outline-offset: 2px; }
+@media (max-width: 720px) { .irow .mpill { max-width: 104px; } }
+
+/* ---- the menu ---- */
+.pop.mpmenu { position: fixed; z-index: 60; display: flex; flex-direction: column; padding: 0; overflow: hidden; min-width: 0;
+  background: linear-gradient(var(--gl2), var(--gl2)), var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none; } /* solid: rows stay readable over the chat on every Look */
+.mpmenu .mphead { padding: 8px 8px 4px; }
+.mpmenu .mpsearch { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: var(--r-pill); background: var(--faint2); color: var(--weak); }
+.mpmenu .mpsearch input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; color: var(--ink); font: 13px var(--sans); }
+.mpmenu .mpsearch input::placeholder { color: var(--weak); }
+.mpmenu .mpbody { overflow-y: auto; padding: 2px 6px 6px; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+.mpmenu .mphd { padding: 10px 10px 3px; font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); }
+.mpmenu .mprow { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px; padding: 5px 10px; border-radius: var(--r-sm); text-align: left; color: var(--ink); font: 13px/1.25 var(--sans); background: transparent; cursor: pointer; }
+.mpmenu .mprow[hidden], .mpmenu .mphd[hidden] { display: none; }
+.mpmenu .mprow:hover, .mpmenu .mprow.kb { background: var(--faint2); }
+.mpmenu .mprow.sel { background: var(--accent-soft); }
+.mpmenu .mprow.off { cursor: default; color: var(--weak); }
+.mpmenu .mprow.off:hover { background: transparent; }
+.mpmenu .mpn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.mpmenu .mpname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpmenu .mpfree { flex: 0 0 auto; font-size: 10.5px; padding: 1px 6px; border-radius: var(--r-pill); border: 1px solid var(--hair2); color: var(--sub); }
+.mpmenu .mpword { flex: 0 0 auto; font-size: 11.5px; color: var(--sub); white-space: nowrap; }
+.mpmenu .mprow.auto .mpword { color: var(--weak); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+.mpmenu .mpck { flex: 0 0 16px; display: inline-flex; color: var(--ink); }
+.mpmenu .mpdot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--hair2); }
+.mpmenu .mpdot.na { background: var(--hair2); }
+.mpmenu .mpdot.ok { background: var(--success-fill); }
+.mpmenu .mpdot.resting { background: var(--waiting); }
+.mpmenu .mpdot.failing { background: var(--danger); }
+.mpmenu .mpdot.off { background: transparent; border: 1px solid var(--hair2); box-sizing: border-box; }
+.mpmenu .mpdot.auto, .mpmenu .mpdot.plus { flex: 0 0 16px; width: 16px; height: 16px; background: transparent; display: inline-flex; align-items: center; justify-content: center; color: var(--sub); margin: 0 -4px; }
+.mpmenu .mpdot .i { width: 13px; height: 13px; }
+.mpmenu .mprow.add { margin-top: 4px; color: var(--sub); border-top: 1px solid var(--hair); border-radius: 0 0 var(--r-sm) var(--r-sm); }
+.mpmenu .mprow.add:hover { color: var(--ink); }
+.mpmenu .mpempty { padding: 12px 10px; color: var(--sub); font-size: 12.5px; }
+.mpmenu .mpnote { margin: 2px 12px 4px; padding: 7px 10px; border-radius: var(--r-sm); background: var(--faint2); color: var(--ink); font-size: 12px; line-height: 1.35; }
+.mpmenu .mpnote[hidden] { display: none; }
+.mpmenu .mpfoot { padding: 7px 14px 9px; border-top: 1px solid var(--hair); color: var(--weak); font-size: 11px; }
+
+/* ---- Add a provider ---- */
+.addprov { margin-bottom: 18px; }
+.addprov .apcard { border: 1px solid var(--hair2); border-radius: var(--r-card); padding: 18px; background: var(--gl, transparent); }
+.addprov .apstep { font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin: 0 0 8px; }
+.addprov .apgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.addprov .aptile { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: 13.5px/1.2 var(--sans); }
+.addprov .aptile small { color: var(--sub); font-size: 11.5px; }
+.addprov .aptile:hover { border-color: var(--hair2); background: var(--faint2); }
+.addprov .aptile.on { border-color: var(--ink); background: var(--accent-soft); }
+.addprov .aptile.has small { color: var(--success); }
+.addprov .apform { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.addprov .aprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.addprov .aprow .field { flex: 1 1 220px; min-width: 0; }
+.addprov .aplab { font-size: 12.5px; color: var(--sub); }
+.addprov .apmsg { font-size: 13px; line-height: 1.4; }
+.addprov .apmsg .bad { color: var(--error); font-weight: 500; }
+.addprov .apmsg .ok { color: var(--success); font-weight: 500; }
+.addprov .apmsg .hint { color: var(--sub); display: block; }
+.addprov .apmore { align-self: flex-start; color: var(--sub); font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
+.addprov .apmore:hover { color: var(--ink); }
+.addprov .apadv { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--faint); }
+.addprov .apadv[hidden] { display: none; }
+.addprov .apmodels { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--hair); border-radius: var(--r-sm); }
+.addprov .apm { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--hair); font-size: 13px; cursor: pointer; }
+.addprov .apm:first-child { border-top: 0; }
+.addprov .apm input { accent-color: var(--ink); width: 15px; height: 15px; margin: 0; }
+.addprov .apm .apn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addprov .apm .apid { color: var(--weak); font: 11.5px var(--mono); margin-left: 6px; }
+.addprov .apm .apw { font-size: 11.5px; color: var(--sub); white-space: nowrap; }
+.addprov .apm.off { color: var(--weak); cursor: default; }
+.addprov .apacts { display: flex; gap: 8px; align-items: center; }
+.addprov .apacts .grow { flex: 1; }
