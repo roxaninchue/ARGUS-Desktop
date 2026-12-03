@@ -7,11 +7,25 @@ On top of the 0.36.0 candidate. The first batch of the tools Argus still needed:
 documents, which had a feature page in the docs and an OCR engine in `internal/ocr` but no tools. Nothing is
 sent anywhere, no prompt text was added, and VERSION and wails.json stay 0.33.0 until Finn says.
 
-- **`pdf_read`** — a PDF's text page by page, built in `internal/docs` from the standard library only: each
-  page's content stream, inflated (zlib, then raw deflate) or read as it is, with literal and hex strings
-  unescaped, `TJ` gaps of 0.1 em or more as spaces and a line break at `Td`/`TD`/`T*`/`'`. `pages="2-5"` reads
-  a range, and a page that is a picture (a scan) says so instead of looking empty. A PDF whose fonts carry a
-  custom encoding is flagged in a Note rather than handed over as noise.
+- **`pdf_read`** — a PDF's text page by page, built in `internal/docs` from the standard library only. The page
+  order follows the page tree from the trailer's `/Root` through `/Pages` and `/Kids`, including pages packed in
+  compressed object streams (PDF 1.5's `/ObjStm`, with `/N` and `/First`), and each page's `/Contents` streams
+  (one or a list) plus the Form XObjects it draws. Streams are inflated (zlib, then raw deflate, with a PNG
+  predictor when asked) using the `/Length` object even when it is indirect, so a compressed stream's bytes are
+  never mistaken for objects. Text comes through each font's `ToUnicode` CMap (one- and two-byte codes) and
+  `/Differences` (following an indirect `/Encoding`), with literal and hex strings unescaped, `Tj`/`TJ` runs
+  joined by their real `Td`/`Tm`/`cm` positions (a word placed on its own still reads as one line) and larger
+  moves as line breaks; an inline image is skipped whole. `pages="2-5"` reads a range, and a page that is a
+  picture (a scan) says so instead of looking empty. A PDF whose embedded fonts carry no character map at all
+  is flagged in a Note rather than handed over as noise.
+- **Checked against real PDFs.** The reader was run on Ghostscript's own 477-page manual (plain and with
+  `qpdf --object-streams=generate`), its 42-page colour-management manual, the 26-page Magick++ introduction,
+  the 12-page IJS protocol, a 1-page qhull chart and two Chromium print-to-PDF files, comparing every page and
+  word with `pdftotext -layout`: page counts match exactly (477, 42, 26, 12, 1, 1) and 94–100% of each
+  document's distinct words come back. Fixing what read wrong meant the object-stream offsets (the first
+  packed object starts at offset 0), a font name containing "stream" being cut as if it were a stream, a
+  stream's last byte being trimmed before inflate, number-and-name runs in a Differences list (`65/fi`), and
+  text placed glyph by glyph coming out one character per line.
 - **`docx_read`** — Word text from `word/document.xml`: paragraphs as lines, table rows with tab-separated
   cells and line breaks kept. A `.doc`, `.xls` or `.ppt` file gets the fact that Argus reads `.docx`/`.xlsx`.
 - **`xlsx_read`** — an Excel workbook's sheet names, or a sheet's rows with tab-separated cells using the
@@ -25,8 +39,12 @@ sent anywhere, no prompt text was added, and VERSION and wails.json stay 0.33.0 
   by Plan mode (`pure_exec.go`), with step labels in `frontend/dist/steps.js`. They only read, so they run in
   Ask, Auto, Full access and Plan without a card, and in a private chat.
 - **Tests.** `internal/docs/docs_test.go` builds a two-page PDF (plain and zlib), a `.docx` and a `.xlsx` in the
-  test and reads them; `internal/tools/docs_test.go` checks the tool table, the `find_tools` placement and a
-  `.docx` read through `Run`; `pure_catalog_test.go` checks the four are in the pure catalog and run in Plan.
+  test and reads them; `internal/docs/pdf_test.go` builds a PDF whose page tree lives in a compressed object
+  stream (first object at offset 0), an Identity-H font read through its `ToUnicode`, an indirect `/Encoding`
+  with a run-together `Differences` entry, a stream with an indirect `/Length`, a Form XObject beside an inline
+  image, and words placed one by one on a line; `internal/tools/docs_test.go` checks the tool table, the
+  `find_tools` placement and a `.docx` read through `Run`; `pure_catalog_test.go` checks the four are in the
+  pure catalog and run in Plan.
 
 ## Unreleased 0.36.0 candidate (Complete Pure Turn Toolset)
 Brings every Argus Desktop capability plus newly added desktop tools into the pure chat turn (`runPure`) under the Pure Models rules (factual schemas only, zero prompt instructions, approval modes Ask / Auto / Full access / Plan, single-decline turn hold, private-chat protection, loop guard, and dynamic per-step tool activation).

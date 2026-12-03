@@ -39,11 +39,13 @@ func pdfFile(t *testing.T, compressed bool) string {
 	for i, o := range objects {
 		f.WriteString(itoa(i+1) + " 0 obj\n" + o + "\nendobj\n")
 	}
-	f.WriteString("5 0 obj\n<< /Length 40 /Filter /FlateDecode >>\n")
-	f.Write(stream("BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET"))
+	first := stream("BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET")
+	f.WriteString("5 0 obj\n<< /Length " + itoa(len(first)) + " /Filter /FlateDecode >>\n")
+	f.Write(first)
 	f.WriteString("\nendobj\n")
-	f.WriteString("6 0 obj\n<< /Length 40 >>\n")
-	f.Write(stream("BT /F1 12 Tf 72 720 Td (Second page: total 120) Tj T* (Less \\(12\\)) Tj ET"))
+	second := stream("BT /F1 12 Tf 72 720 Td (Second page: total 120) Tj T* (Less \\(12\\)) Tj ET")
+	f.WriteString("6 0 obj\n<< /Length " + itoa(len(second)) + " >>\n")
+	f.Write(second)
 	f.WriteString("\nendobj\n%%EOF\n")
 	p := filepath.Join(t.TempDir(), "report.pdf")
 	if err := os.WriteFile(p, f.Bytes(), 0o644); err != nil {
