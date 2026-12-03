@@ -89,19 +89,21 @@ var hostBrowser = &hostBrowserT{castW: 1280, castH: 800, castDPR: 1}
 
 // BrowserView is what the Browser view draws besides the picture.
 type BrowserView struct {
-	OK      bool         `json:"ok"`
-	Native  bool         `json:"native,omitempty"` // true when rendered directly by the OS native webview
-	Error   string       `json:"error,omitempty"`
-	Missing bool         `json:"missing,omitempty"` // no Chrome-family browser on this computer
-	Name    string       `json:"name,omitempty"`    // which browser runs it (WebKit, WebView2, Chrome…)
-	URL     string       `json:"url"`
-	Title   string       `json:"title"`
-	Loading bool         `json:"loading"`
-	Tabs    []BrowserTab `json:"tabs"`
-	Current string       `json:"current"`
-	Driving bool         `json:"driving"`
-	Action  string       `json:"action,omitempty"`
-	Taken   bool         `json:"taken"`
+	OK       bool         `json:"ok"`
+	Native   bool         `json:"native,omitempty"` // true when rendered directly by the OS native webview
+	Error    string       `json:"error,omitempty"`
+	Notice   string       `json:"notice,omitempty"`    // shown once: a page crashed and was reloaded (native WebKit)
+	NoticeID int          `json:"notice_id,omitempty"` // changes with each new notice
+	Missing  bool         `json:"missing,omitempty"`   // no Chrome-family browser on this computer
+	Name     string       `json:"name,omitempty"`      // which browser runs it (WebKit, WebView2, Chrome…)
+	URL      string       `json:"url"`
+	Title    string       `json:"title"`
+	Loading  bool         `json:"loading"`
+	Tabs     []BrowserTab `json:"tabs"`
+	Current  string       `json:"current"`
+	Driving  bool         `json:"driving"`
+	Action   string       `json:"action,omitempty"`
+	Taken    bool         `json:"taken"`
 }
 
 type BrowserTab struct {
@@ -692,7 +694,7 @@ func (b *hostBrowserT) view() BrowserView {
 				break
 			}
 		}
-		return BrowserView{
+		nv := BrowserView{
 			OK:      true,
 			Native:  true,
 			Name:    nb.Name(),
@@ -705,6 +707,10 @@ func (b *hostBrowserT) view() BrowserView {
 			Action:  action,
 			Taken:   taken,
 		}
+		if n, ok := nb.(noticer); ok {
+			nv.Notice, nv.NoticeID = n.Notice()
+		}
+		return nv
 	}
 	if base != "" {
 		if pages, err := webTargets(base); err == nil {

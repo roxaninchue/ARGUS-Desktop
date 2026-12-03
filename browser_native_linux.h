@@ -19,6 +19,7 @@ void  argus_wk_nav(void *wv, int op);
 void  argus_wk_eval(void *wv, const char *script, uintptr_t reqId);
 void  argus_wk_snapshot(void *wv, uintptr_t reqId);
 void  argus_wk_stop(void);
+void  argus_wk_set_safe(int on);
 int   argus_wk_test_gtk_start(void);
 void  argus_wk_test_gtk_main(void);
 void  argus_wk_test_gtk_stop(void);
