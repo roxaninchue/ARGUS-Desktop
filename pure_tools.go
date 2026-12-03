@@ -33,7 +33,8 @@ var pureToolsOn = true
 
 const (
 	pureShellName    = "run_shell"
-	pureMaxSteps     = 8    // model calls in one turn, tool steps included
+	pureMaxSteps     = 20   // tool steps in one turn (the ceiling); then the wrap-up call answers from what they found
+	pureNudgeStep    = 8    // 0.37.0: the step whose last result carries pureNudgeLine
 	pureShellTimeout = 60   // seconds a command may run
 	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
 )
@@ -82,8 +83,57 @@ func (a *App) pureTools() []llm.Tool {
 }
 
 // pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
-// files (0.32.0, pure_files.go).
+// files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
+// long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job, then git,
+// run_code and install_tool (0.36.0 candidate, pure_stage5.go), then web_search and fetch_page (0.37.0 candidate,
+// pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go).
 func pureSet() []llm.Tool {
+	out := pureWebSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn {
+		out = append(out, pureMemoryTools()...)
+	}
+	return out
+}
+
+// pureWebSet is the 0.37.0 candidate set: the 0.36.0 set and, with pureWebOn, web_search and fetch_page.
+func pureWebSet() []llm.Tool {
+	out := pureStage5Set()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn {
+		out = append(out, pureWebTools()...)
+	}
+	return out
+}
+
+// pureStage5Set is the 0.36.0 candidate set: the 0.35.0 set and, with pureStage5On, git, run_code and install_tool.
+func pureStage5Set() []llm.Tool {
+	out := pureJobSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On {
+		out = append(out, pureStage5Tools()...)
+	}
+	return out
+}
+
+// pureJobSet is the 0.35.0 candidate set: the 0.34.0 set and, with pureJobsOn, the three job tools.
+func pureJobSet() []llm.Tool {
+	out := pureWriteSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn {
+		out[0] = pureShellJobTool()
+		out = append(out, pureJobTools()...)
+	}
+	return out
+}
+
+// pureWriteSet is the 0.34.0 candidate set: the 0.32.x set and, with pureWritesOn, the two writers.
+func pureWriteSet() []llm.Tool {
+	out := pureReadSet()
+	if pureFilesOn && pureWritesOn {
+		out = append(out, pureWriteTools()...)
+	}
+	return out
+}
+
+// pureReadSet is the 0.32.x set: run_shell and, with pureFilesOn, the three readers.
+func pureReadSet() []llm.Tool {
 	out := []llm.Tool{pureShellTool()}
 	if pureFilesOn {
 		out = append(out, pureFileTools()...)
@@ -222,6 +272,72 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 		}
 		c.Type = "function"
 		n, alias := pureResolveIn(c.Function.Name, sent)
+		if isPureWrite(n) || alias == "strreplaceeditor" || alias == "strreplacebasededittool" {
+			n = pureWriteResolve(n, alias, c.Function.Arguments)
+		}
+		if isPureWrite(n) && toolNamed(sent, n) {
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureWriteArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureMemory(n) && (alias == "memory" || pureMemoryResolve(alias) != "") {
+			n = pureMemoryAction(n, alias, c.Function.Arguments) // 0.38.0: {"action":"delete"} on a "memory" tool
+		}
+		if isPureMemory(n) && toolNamed(sent, n) { // 0.38.0: memory_search, save_memory, delete_memory …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureMemoryArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureWeb(n) && toolNamed(sent, n) { // 0.37.0: google_search, fetch_url, browse …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureWebArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureStage5(n) && toolNamed(sent, n) { // 0.36.0: git_status, execute_code, pip_install …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureStage5ArgsFor(n, alias, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if isPureJob(n) && toolNamed(sent, n) { // 0.35.0: bash_output, kill_shell, send_input …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureJobArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
 		if isPureFile(n) {
 			if c.Function.Name != n {
 				repairs = append(repairs, c.Function.Name+" → "+n)
@@ -240,7 +356,11 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			}
 			c.Function.Name = n
 			cmd := pureCommand(c.Function.Arguments)
-			b, _ := json.Marshal(map[string]string{"command": cmd})
+			fixed := map[string]any{"command": cmd}
+			if toolNamed(sent, pureLogName) && pureShellBackground(c.Function.Arguments) {
+				fixed["background"] = true // 0.35.0: run_in_background and the like start a job at once
+			}
+			b, _ := json.Marshal(fixed)
 			if string(b) != c.Function.Arguments {
 				repairs = append(repairs, "arguments → command")
 			}
@@ -376,6 +496,11 @@ func (a *App) pureConfirmCard(ctx context.Context, title, detail, why string) bo
 
 // pureChoice shows the card and returns 0 (no, or Stop), 1 (once) or 2 (always allow rule; only when rule != "").
 func (a *App) pureChoice(ctx context.Context, title, detail, why, rule string) int {
+	return a.pureChoiceWith(ctx, title, detail, why, rule, nil)
+}
+
+// pureChoiceWith is pureChoice with more fields on the card's payload (0.34.0: a file card's "diff").
+func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule string, extra map[string]any) int {
 	if pureAlwaysHook != nil && rule != "" {
 		return pureAlwaysHook(detail, rule)
 	}
@@ -392,6 +517,9 @@ func (a *App) pureChoice(ctx context.Context, title, detail, why, rule string) i
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	payload := map[string]any{"id": id, "title": title, "detail": detail}
+	for k, v := range extra {
+		payload[k] = v
+	}
 	if why != "" {
 		payload["why"] = why
 	}
@@ -429,6 +557,21 @@ var pureConfirmHook func(cmd string) bool
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
+	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureMemoryRun(ctx, s, c)
+	}
+	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureWebRun(ctx, s, c)
+	}
+	if isPureStage5(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureStage5Run(ctx, s, c)
+	}
+	if isPureJob(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureJobRun(ctx, s, c)
+	}
+	if isPureWrite(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureWriteRun(ctx, s, c)
+	}
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
 	}
@@ -442,7 +585,8 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if why := tools.Blocked(cmd); why != "" {
 		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 	}
-	if tools.LooksLikeServer(cmd) {
+	jobs := pureJobsSent(sent) // 0.35.0: a command that keeps running becomes a job
+	if tools.LooksLikeServer(cmd) && !jobs {
 		return "Not run: this looks like a server or another command that keeps running. Commands that keep running aren't available in this chat yet; each command stops after " + fmt.Sprint(pureShellTimeout) + " seconds."
 	}
 	if a.workMode() == "plan" && !(readOnlyCmd(cmd) || versionCheck.MatchString(cmd)) {
@@ -452,20 +596,25 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		d := turnDeclines(ctx)
 		if d != nil && d.declined != "" {
 			// 0.32.2: one no holds for the turn. A retry in another form (sh -c '…', bash -lc, tee) gets no second card.
-			return "Not run: the user declined a command earlier in this turn (" + d.declined + "). No card was shown for this one."
+			return "Not run: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
 		}
 		if !a.pureConfirm(ctx, cmd) {
 			if ctx.Err() != nil {
 				return "Not run: the turn was stopped."
 			}
 			if d != nil {
-				d.declined = cmd
+				d.declined, d.what = cmd, "a command"
 			}
 			return "Not run: the user declined this command."
 		}
 	}
 	env := *a.tenv(s)
 	env.Yolo = true // asked above (or Full access); tools.Blocked still refuses inside run_shell
+	if ws := a.activeWorkspace(); jobs && env.Jobs != nil && env.Shell != nil && (ws == "" || ws == "host") {
+		// On this computer. A selected Linux instance (ExecOverride) keeps 0.34.0's path, where the old handler
+		// starts a server as that instance's job.
+		return a.pureShellJob(ctx, s, &env, cmd, pureShellBackground(c.Function.Arguments))
+	}
 	b, _ := json.Marshal(map[string]any{"command": cmd, "timeout_s": pureShellTimeout})
 	return capOutput(tools.RunCtx(ctx, &env, pureShellName, string(b)), pureOutCap)
 }
@@ -547,10 +696,17 @@ func logToolUse(u toolUse) {
 // ---------------- the system line ----------------
 
 // pureTerm is what the system line says about the terminal: facts the model needs to write a command that works.
-type pureTerm struct{ Shell, OS, Dir string }
+type pureTerm struct{ Shell, OS, Dir, PM string }
 
 func (a *App) pureTermFor(s *session) pureTerm {
 	t := pureTerm{OS: osName(a.info.OS), Shell: "sh"}
+	if pmHook != nil {
+		if l := pmHook(); len(l) > 0 {
+			t.PM = l[0]
+		}
+	} else if len(a.info.PkgManagers) > 0 {
+		t.PM = a.info.PkgManagers[0]
+	}
 	if e := a.tenv(s); e != nil && e.Shell != nil {
 		t.Shell = e.Shell.Kind()
 		t.Dir = e.Shell.Cwd()
@@ -595,13 +751,47 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	for _, n := range names {
 		switch n {
 		case pureShellName:
-			parts = append(parts, pureShellName+", which runs a command in a terminal on this computer ("+where+") and returns its exit code and output")
+			shell := pureShellName + ", which runs a command in a terminal on this computer (" + where + ") and returns its exit code and output"
+			if toolNamed(names, pureLogName) {
+				shell += ", or the id of the job it keeps running as when it is a server or still runs after " + fmt.Sprint(pureShellTimeout) + " seconds"
+			}
+			parts = append(parts, shell)
 		case pureReadName:
 			parts = append(parts, pureReadName+", which returns a text file's lines with line numbers")
 		case pureListName:
 			parts = append(parts, pureListName+", which lists a folder as a tree")
 		case pureSearchName:
 			parts = append(parts, pureSearchName+", which searches the text of files under a folder")
+		case pureWriteName:
+			parts = append(parts, pureWriteName+", which creates or replaces a text file")
+		case pureEditName:
+			parts = append(parts, pureEditName+", which replaces one exact piece of text in a file")
+		case pureLogName:
+			parts = append(parts, pureLogName+", which returns a job's recent output and whether it is running or exited with its code")
+		case pureInputName:
+			parts = append(parts, pureInputName+", which writes a line to a running job's stdin")
+		case pureStopName:
+			parts = append(parts, pureStopName+", which stops a job this chat started")
+		case pureGitName:
+			parts = append(parts, pureGitName+", which runs git with the given arguments in a repository and returns its exit code and output")
+		case pureCodeName:
+			parts = append(parts, pureCodeName+", which runs a Python, Node.js, Go or shell snippet from a temporary file in the working folder and returns its exit code and output, or the id of the job it keeps running as after "+fmt.Sprint(pureShellTimeout)+" seconds")
+		case pureInstallName:
+			with := "with npm, pip, pipx, go or cargo"
+			if t.PM != "" {
+				with = "with this computer's package manager (" + t.PM + ") or " + with
+			}
+			parts = append(parts, pureInstallName+", which installs packages "+with)
+		case pureWebName:
+			parts = append(parts, pureWebName+", which searches the web and returns titles, links and snippets")
+		case pureFetchName:
+			parts = append(parts, pureFetchName+", which reads a web page as plain text")
+		case pureRecallName:
+			parts = append(parts, pureRecallName+", which searches the user's memory (lines kept across chats) and returns the matching lines with their ids")
+		case pureRememberName:
+			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
+		case pureForgetName:
+			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -617,7 +807,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 }
 
 func numberWord(n int) string {
-	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"}
+	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"}
 	if n < len(w) {
 		return w[n]
 	}
@@ -636,6 +826,24 @@ func pureConnected(sent []llm.Tool) string {
 	return "The tools connected are " + strings.Join(names, ", ") + "."
 }
 
+func toolNamed(sent []string, name string) bool {
+	for _, n := range sent {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// pureNotRun is true for a result that says the call did nothing: "Not run: …", for a write "Not written: …", and for
+// a job (0.35.0) "Not sent: …" or "No job 7 in this chat.", and for an install (0.36.0) "Not installed: …".
+func pureNotRun(res string) bool {
+	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:") || strings.HasPrefix(res, "Not sent:") ||
+		strings.HasPrefix(res, "Not installed:") || strings.HasPrefix(res, "Not fetched:") || strings.HasPrefix(res, "Not searched:") ||
+		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
+		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
+}
+
 func toolSent(sent []llm.Tool, name string) bool {
 	for _, t := range sent {
 		if t.Function.Name == name {
@@ -648,7 +856,16 @@ func toolSent(sent []llm.Tool, name string) bool {
 // declines is one turn's memory of a command the user declined (0.32.2). It lives in the turn's context, so it ends
 // with the turn: the next message starts with no decline. Only commands that would show a card are held back; a
 // command Auto runs without asking (it only reads) and the file tools still run.
-type declines struct{ declined string }
+//
+// 0.34.0: what says what was declined ("a command" or "a file change"), so the held result names it.
+type declines struct{ declined, what string }
+
+func (d *declines) whatOr() string {
+	if d.what == "" {
+		return "a command"
+	}
+	return d.what
+}
 
 type declinesKey struct{}
 
@@ -660,3 +877,21 @@ func turnDeclines(ctx context.Context) *declines {
 	d, _ := ctx.Value(declinesKey{}).(*declines)
 	return d
 }
+
+// 0.37.0 (Finn's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
+// steps." and no answer). Finn's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
+// result carries pureNudgeLine (Finn asked for this nudge in the tool result; it is not in a tool description), and
+// the model chooses: answer, say nothing useful turned up, or keep going. The ceiling is pureMaxSteps: that step's
+// last result says nothing more runs, and the model is called with no tools sent so it answers from what it found.
+// A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
+// steps." as before.
+var (
+	pureNudgeLine = fmt.Sprintf("That was tool step %d of at most %d this turn. If what you have answers the question, answer now. "+
+		"If nothing useful turned up, say so plainly with what you did find. If the question really needs more, keep going.", pureNudgeStep, pureMaxSteps)
+	pureLastStepLine = fmt.Sprintf("That was this turn's last tool step (%d of %d): no more tool calls run this turn.", pureMaxSteps, pureMaxSteps)
+	pureLimitNotRun  = fmt.Sprintf("Not run: this turn has used its %d tool steps.", pureMaxSteps)
+)
+
+// pureWrapTries: wrap-up calls after the ceiling. With no tools sent argus-auto still wrote a call as text in 2 of 3
+// live runs; seeing pureLimitNotRun for it, the second call answered.
+const pureWrapTries = 2

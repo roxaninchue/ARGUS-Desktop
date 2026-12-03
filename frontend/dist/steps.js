@@ -297,6 +297,15 @@
     try { const o = JSON.parse(args || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
   }
 
+  // A job's number from a call's arguments (Go maps job_id, shell_id … to id; the rest is for older calls).
+  function jobN(a) {
+    for (const k of ["id", "job_id", "shell_id", "bash_id", "pid"]) {
+      const m = /\d+/.exec(String(a[k] ?? ""));
+      if (m) return +m[0];
+    }
+    return 0;
+  }
+
   function describe(name, args) {
     const a = parseArgs(args);
     const v = k => String(a[k] ?? "").split("\n")[0].trim();
@@ -310,6 +319,10 @@
         if (s === "Running a command" && summary) s = summary;
         else if (s === "Running a command" && a.background) s = "Starting a background job";
         return s;
+      // 0.35.0: the pure chat's job tools name the job ("Reading job 2's output").
+      case "job_log": { const n = jobN(a); return n ? `Reading job ${n}'s output` : "Checking this chat's jobs"; }
+      case "job_input": { const n = jobN(a); return n ? `Sending input to job ${n}` : CONN.job_input; }
+      case "job_stop": { const n = jobN(a); return n ? `Stopping job ${n}` : CONN.job_stop; }
       case "file_read": return "Reading " + file();
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
@@ -327,6 +340,10 @@
       case "ask_user": return "Asking you a question";
       case "web_search": return v("query") ? clip(`Searching the web for "${clip(v("query"), 36)}"`) : "Searching the web";
       case "fetch_page": return "Reading " + (host(v("url")) || "a web page");
+      // 0.38.0: the pure chat's memory tools.
+      case "recall": return v("query") ? clip(`Searching memory for "${clip(v("query"), 36)}"`) : "Checking your memory";
+      case "remember": return "Saving to memory";
+      case "forget": return "Deleting from memory";
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
@@ -334,11 +351,14 @@
       case "git": return describeShell("git " + (v("args") || v("command") || "status"));
       case "run_code": {
         const lang = v("language").toLowerCase();
-        const L = { python: "Python", py: "Python", node: "JavaScript", javascript: "JavaScript", js: "JavaScript", typescript: "TypeScript", ts: "TypeScript", bash: "a shell", sh: "a shell", powershell: "a PowerShell" };
+        const L = { python: "Python", py: "Python", python3: "Python", node: "JavaScript", nodejs: "JavaScript", javascript: "JavaScript", js: "JavaScript", typescript: "TypeScript", ts: "TypeScript", bash: "shell", sh: "shell", shell: "shell", powershell: "PowerShell", pwsh: "PowerShell", go: "Go", golang: "Go" };
         return summary || `Running a ${L[lang] || "quick"} script`;
       }
       case "update_argus": return "Checking for an Argus update";
-      case "install_tool": return "Installing " + (place(v("name")) || "a tool");
+      case "install_tool": { // 0.36.0: "Installing ripgrep", "Installing requests and rich", "Installing 3 packages"
+        const p = v("name").split(/\s+/).filter(Boolean).map(x => clip(x, 40));
+        return "Installing " + (p.length === 1 ? p[0] : p.length === 2 ? p[0] + " and " + p[1] : p.length ? p.length + " packages" : "a tool");
+      }
       case "connector_tools": { const g = v("group").replace(/^mcp:/, ""); return g ? `Getting ${cap(words(g))} ready` : "Getting your accounts ready"; }
     }
     if (CONN[name]) return CONN[name];
@@ -394,7 +414,7 @@
     ["Checking", "Checked"], ["Starting", "Started"], ["Using", "Used"], ["Asking", "Asked"], ["Getting", "Got"], ["Deleting", "Deleted"],
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
-    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"]];
+    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
   function past(phrase) {
@@ -411,6 +431,39 @@
   function row(name, args, result) {
     const p = past(describe(name, args));
     const shell = SHELL.test(name || "");
+    // 0.35.0: job rows read in the past tense with the job's number: "Read job 2's output", "Sent input to job 2",
+    // "Stopped job 2". A command that went on as a job reads "Started the dev server · job 2" or "Started job 3".
+    if (/^job_(log|input|stop)$/.test(name || "")) {
+      const n = jobN(parseArgs(args));
+      if (name === "job_log") return n ? { verb: "Read", obj: `job ${n}'s output`, file: false, range: "", shell: false } : { verb: "Checked", obj: "this chat's jobs", file: false, range: "", shell: false };
+      if (name === "job_input") return { verb: "Sent", obj: n ? `input to job ${n}` : "input to a job", file: false, range: "", shell: false };
+      if (/had already/.test(String(result || ""))) return { verb: "Found", obj: n ? `job ${n} already ended` : "the job already ended", file: false, range: "", shell: false };
+      return { verb: "Stopped", obj: n ? `job ${n}` : "a job", file: false, range: "", shell: false };
+    }
+    // 0.38.0: memory rows say what happened to the line: "Saved to memory · [12]", "Saved to memory · [13] · supersedes
+    // [7]", "Confirmed memory · [12]", "Merged into memory · [12]", "Deleted 2 lines from memory",
+    // "Searched memory for "home"".
+    if (name === "remember") {
+      const r = String(result || "");
+      let m;
+      if ((m = /^Saved memory (\d+)\b[\s\S]*Superseded memory (\d+)/.exec(r))) return { verb: "Saved", obj: "to memory", file: false, range: `[${m[1]}] · supersedes [${m[2]}]`, shell: false };
+      if ((m = /^Confirmed memory (\d+)/.exec(r))) return { verb: "Confirmed", obj: "memory", file: false, range: `[${m[1]}]`, shell: false };
+      if ((m = /^Merged into memory (\d+)/.exec(r))) return { verb: "Merged", obj: "into memory", file: false, range: `[${m[1]}]`, shell: false };
+      m = /^Saved memory (\d+)/.exec(r);
+      return { verb: "Saved", obj: "to memory", file: false, range: m ? `[${m[1]}]` : "", shell: false };
+    }
+    if (name === "forget") {
+      const n = +((/^Deleted (\d+) line/.exec(String(result || "")) || [])[1] || 0);
+      return { verb: "Deleted", obj: n === 1 ? "1 line from memory" : n ? `${n} lines from memory` : "lines from memory", file: false, range: "", shell: false };
+    }
+    // 0.36.0: an install that ran and failed reads "Couldn't install ripgrep", never "Installed".
+    if (name === "install_tool" && /^.+ wasn't installed: /.test(String(result || ""))) return { verb: "Couldn't install", obj: p.rest, file: false, range: "", shell: false };
+    const started = shell && /^Job (\d+) started: /.exec(String(result || ""));
+    if (started) {
+      const desc = describe(name, args);
+      if (/^Starting /.test(desc)) return { verb: "Started", obj: desc.slice(9), file: false, range: "job " + started[1], shell: true };
+      return { verb: "Started", obj: "job " + started[1], file: false, range: "", shell: true };
+    }
     if (name === "file_read" || name === "file_edit" || name === "file_write") {
       const a = parseArgs(args), f = String(a.path || a.file || "").split(/[\\/]/).pop() || p.rest;
       return { verb: name === "file_read" ? "Analyzed" : p.verb, obj: f, file: true, range: name === "file_read" ? lines(result) : "", shell: false };
@@ -425,7 +478,7 @@
     "Checking": "check", "Starting": "start", "Using": "use", "Asking": "ask", "Getting": "get", "Deleting": "delete",
     "Setting up": "set up", "Stopping": "stop", "Sending": "send", "Building": "build", "Testing": "test", "Fetching": "fetch",
     "Listing": "list", "Making": "make", "Creating": "create", "Cloning": "clone", "Pushing": "push", "Pulling": "pull",
-    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save" };
+    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove" };
   function notDone(name, args) {
     const t = String(describe(name, args) || "").trim();
     for (const k of Object.keys(BASE).sort((a, b) => b.length - a.length)) {
@@ -437,7 +490,24 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined a command earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/private chat/.test(r)) return "Private chat";
+    if (/^Not removed: (nothing in memory matches|there is no memory|memory has no )/.test(r)) return "No match";
+    if (/^Not saved: it holds what looks like/.test(r)) return "Sensitive";
+    if (/^Not saved: it (reads as instructions|describes the task)/.test(r)) return "Not kept";
+    if (/^Not saved: memory \d+ \(\w+\) says otherwise/.test(r)) return "Conflict";
+    if (/^Not saved: (memory \d+ was already superseded|there is no memory)/.test(r)) return "No such line";
+    if (/^Not saved: the line is \d+ characters/.test(r)) return "Too long";
+    if (/^Not saved: memory holds \d+ current lines/.test(r)) return "Memory full";
+    if (/^Not saved: expires /.test(r)) return "Bad date";
+    if (/^No job \d+ in this chat/.test(r)) return "No such job";
+    if (/shell operator/.test(r)) return "Shell operator";
+    if (/isn't installed on this computer|isn't on this computer|no package manager was found/i.test(r)) return "Not on this computer";
+    if (/isn't a package (name|manager)/.test(r)) return "Unknown package";
+    if (/^Not sent: job \d+ (exited|was stopped)/.test(r)) return "Job ended";
+    if (/matches \d+ earlier calls? this turn/i.test(r)) return "Loop guard";
+    if (/old_text not found/i.test(r)) return "No match";
+    if (/old_text matches \d+ places/i.test(r)) return "Several matches";
     if (/declined|did NOT approve/i.test(r)) return "Declined";
     if (/turn was stopped/i.test(r)) return "Stopped";
     if (/Plan mode/i.test(r)) return "Plan mode";
@@ -445,7 +515,22 @@
     if (/no tool called/i.test(r)) return "Not available";
     return "Not run";
   }
-  const notRun = result => /^Not run:/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // 0.34.0: a write that wrote nothing says "Not written: …" (Plan mode, declined, no match).
+  // 0.35.0: input that wasn't sent says "Not sent: …", and an id this chat doesn't have "No job 7 in this chat.".
+  // 0.36.0: an install that didn't happen says "Not installed: …".
+  // 0.37.0/0.38.0: "Not fetched: …", "Not searched: …", and memory's "Not saved: …" / "Not removed: …".
+  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+
+  // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
+  // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."
+  function loopGuard(d) {
+    d = d || {};
+    const sim = Math.round(+d.sim || 0);
+    return {
+      title: `Loop guard · near-identical calls ×${+d.count || 0} (${d.name || "tool"})`,
+      sub: `Argument similarity ${sim >= 100 ? "" : "~"}${sim}%. ${d.ran ? "Ran; result noted as a repeat." : "Not run."}`,
+    };
+  }
 
   // "Worked for 14s" / "Worked for 2m" / "Worked for 2m 5s".
   function workedFor(secs) {
@@ -455,7 +540,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun };
+  const api = { jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -185,7 +185,10 @@ func Entries(cfg *config.Config) []config.Entry {
 		return ch
 	}
 	var out []config.Entry
-	for _, id := range config.FreeOrder {
+	// 0.36.0: Argus first when it has a key. Since 0.30 Argus is the first provider, but it isn't in FreeOrder, so an
+	// Argus key that came from ARGUS_API_KEY (shown as Connected, never saved through Test & save) left Auto with no
+	// model and the chat on the keyless fallback, with no tools (found in the 0.36.0 end-to-end run).
+	for _, id := range append([]string{config.ArgusID}, config.FreeOrder...) {
 		if cfg.Key(id) != "" {
 			out = append(out, config.Entry{Provider: id, Model: cfg.Model(id)})
 		}

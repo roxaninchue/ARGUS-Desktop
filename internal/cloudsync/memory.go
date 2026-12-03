@@ -118,7 +118,11 @@ type MindStore struct {
 
 func (s *MindStore) All() []MemLine {
 	var out []MemLine
+	now := time.Now()
 	for _, m := range s.Mind.All() {
+		if !m.IsActive(now) {
+			continue // 0.38.0: superseded, archived and expired lines stay on this device as history
+		}
 		out = append(out, MemLine{Kind: m.Kind, Subject: m.Subject, Text: m.Text, Related: m.Related, Updated: m.Updated * 1000})
 	}
 	return out

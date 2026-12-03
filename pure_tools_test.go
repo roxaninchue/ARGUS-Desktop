@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -241,10 +242,10 @@ func TestPureStepCap(t *testing.T) {
 	}
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "loop"})
 	a.run(context.Background(), s)
-	if n != pureMaxSteps || !strings.Contains(tp.has("done"), "steps_cap") {
+	if n != pureMaxSteps+pureWrapTries || !strings.Contains(tp.has("done"), "steps_cap") {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
-	if last := s.hist[len(s.hist)-1]; last.Content != "Stopped after 8 steps." {
+	if last := s.hist[len(s.hist)-1]; last.Content != fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) {
 		t.Fatalf("last %+v", last)
 	}
 	calls, results := 0, 0
@@ -254,8 +255,44 @@ func TestPureStepCap(t *testing.T) {
 			results++
 		}
 	}
-	if calls != pureMaxSteps || results != pureMaxSteps {
+	if calls != pureMaxSteps+pureWrapTries || results != pureMaxSteps+pureWrapTries {
 		t.Fatalf("calls %d results %d", calls, results)
+	}
+	ran := 0
+	for _, m := range s.hist {
+		if m.Role == "tool" && m.Content != pureLimitNotRun {
+			ran++
+		}
+	}
+	if ran != pureMaxSteps {
+		t.Fatalf("ran %d", ran)
+	}
+}
+
+// 0.37.0: after the eighth tool step the model is told nothing more runs and is called once more; its answer is the
+// turn's answer (Finn's Ndola screenshot ended fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) with four searches and four reads behind it).
+func TestPureStepCapWrapUp(t *testing.T) {
+	a, s, tp := pureToolApp(t, "autopilot")
+	n := 0
+	var lastSeen string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if n <= pureMaxSteps {
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo step%d"}`, n))}, Finish: "tool_calls"}, nil
+		}
+		lastSeen = msgs[len(msgs)-1].Content
+		if len(tl) != 0 {
+			t.Fatal("the wrap-up call was sent tools")
+		}
+		return &llm.Result{Text: "Here is what I found."}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "find things"})
+	a.run(context.Background(), s)
+	if n != pureMaxSteps+1 || !strings.HasSuffix(lastSeen, pureLastStepLine) {
+		t.Fatalf("calls %d, last result %q", n, lastSeen)
+	}
+	if last := s.hist[len(s.hist)-1]; last.Content != "Here is what I found." || strings.Contains(tp.has("done"), "steps_cap") {
+		t.Fatalf("last %+v", last)
 	}
 }
 
@@ -474,5 +511,80 @@ func TestCapOutputKeepsTheEnd(t *testing.T) {
 	}
 	if capOutput("short", 500) != "short" {
 		t.Fatal("short output changed")
+	}
+}
+
+// 0.37.0: an empty wrap-up reply ends the turn with the "Stopped after" line, not an empty-reply error.
+func TestPureStepCapEmptyWrapUp(t *testing.T) {
+	a, s, tp := pureToolApp(t, "autopilot")
+	n := 0
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if n <= pureMaxSteps {
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+		}
+		return &llm.Result{}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "x"})
+	a.run(context.Background(), s)
+	if last := s.hist[len(s.hist)-1]; last.Content != fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) || strings.Contains(tp.has("error"), "empty") {
+		t.Fatalf("last %+v, error %q", last, tp.has("error"))
+	}
+}
+
+// 0.37.0: a wrap-up that writes a call as text gets pureLimitNotRun, and the second wrap-up answers.
+func TestPureStepCapSecondWrapUp(t *testing.T) {
+	a, s, _ := pureToolApp(t, "autopilot")
+	n := 0
+	var seen string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		switch {
+		case n <= pureMaxSteps:
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+		case n == pureMaxSteps+1:
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", `{"command":"echo more"}`)}, Finish: "tool_calls"}, nil
+		}
+		seen = msgs[len(msgs)-1].Content
+		return &llm.Result{Text: "Answer."}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "x"})
+	a.run(context.Background(), s)
+	if seen != pureLimitNotRun || s.hist[len(s.hist)-1].Content != "Answer." {
+		t.Fatalf("seen %q last %+v", seen, s.hist[len(s.hist)-1])
+	}
+}
+
+// 0.37.0: step 8's last result carries the nudge and the turn goes on; the model that answers then ends the turn.
+func TestPureNudgeAtEight(t *testing.T) {
+	a, s, tp := pureToolApp(t, "autopilot")
+	n := 0
+	var seen string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if n <= pureNudgeStep+2 {
+			if len(tl) == 0 {
+				t.Fatal("tools withheld before the ceiling")
+			}
+			if n == pureNudgeStep+1 {
+				seen = msgs[len(msgs)-1].Content
+			}
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+		}
+		return &llm.Result{Text: "Found it."}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "research"})
+	a.run(context.Background(), s)
+	if !strings.HasSuffix(seen, pureNudgeLine) || n != pureNudgeStep+3 || s.hist[len(s.hist)-1].Content != "Found it." || strings.Contains(tp.has("done"), "steps_cap") {
+		t.Fatalf("n %d seen %q last %+v", n, seen, s.hist[len(s.hist)-1])
+	}
+	nudges := 0
+	for _, m := range s.hist {
+		if m.Role == "tool" && strings.Contains(m.Content, pureNudgeLine) {
+			nudges++
+		}
+	}
+	if nudges != 1 {
+		t.Fatalf("nudges %d", nudges)
 	}
 }

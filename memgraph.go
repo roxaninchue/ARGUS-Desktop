@@ -241,7 +241,11 @@ func (a *App) MemoryGraph() MemGraph {
 	// argus.db line it mirrors (kept for Argus CLI) isn't shown twice.
 	mirrored := map[string]bool{}
 	if md := mindDB(); md != nil {
+		now := time.Now()
 		for _, m := range md.All() {
+			if !m.IsActive(now) {
+				continue // 0.38.0: superseded, archived and expired lines are history, not shown here yet
+			}
 			if m.Mirror != 0 {
 				mirrored[tools.FactID(m.Mirror)] = true
 			}

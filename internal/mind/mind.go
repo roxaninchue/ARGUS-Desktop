@@ -55,7 +55,12 @@ CREATE TABLE IF NOT EXISTS memories(
   source_turn INTEGER NOT NULL DEFAULT 0, -- journal.id it came from (0 = typed or imported)
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL,
-  mirror INTEGER NOT NULL DEFAULT 0 -- argus.db memories.id kept in step for ` + brand.NAME + ` CLI
+  mirror INTEGER NOT NULL DEFAULT 0, -- argus.db memories.id kept in step for ` + brand.NAME + ` CLI
+  source TEXT NOT NULL DEFAULT '',    -- 0.38.0: user_stated | user_confirmed | agent_inferred | tool_observed
+  last_confirmed INTEGER NOT NULL DEFAULT 0, -- 0.38.0: unix seconds the line was last stated or confirmed
+  expires INTEGER NOT NULL DEFAULT 0,  -- 0.38.0: unix seconds it stops being true (0 = never)
+  status TEXT NOT NULL DEFAULT 'active', -- 0.38.0: active | superseded | archived
+  superseded_by INTEGER NOT NULL DEFAULT 0 -- 0.38.0: the line that replaced it (status superseded)
 );
 CREATE INDEX IF NOT EXISTS memories_subject ON memories(kind, subject);
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(subject, text, content='memories', content_rowid='id', tokenize='porter unicode61');
@@ -132,6 +137,10 @@ func Open(path string) (*DB, error) {
 		s.SetConnMaxIdleTime(200 * time.Millisecond)
 	}
 	if _, err := s.Exec(Schema); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("mind.db: %w", err)
+	}
+	if err := migrateRecords(s); err != nil {
 		s.Close()
 		return nil, fmt.Errorf("mind.db: %w", err)
 	}
@@ -341,6 +350,13 @@ type Memory struct {
 	Created    int64  `json:"created"`
 	Updated    int64  `json:"updated"`
 	Mirror     int64  `json:"mirror,omitempty"`
+	// 0.38.0 candidate (records.go): where the line came from, when it was last stated or confirmed, when it stops
+	// being true, and whether it is still the current line.
+	Source        string `json:"source,omitempty"`
+	LastConfirmed int64  `json:"last_confirmed,omitempty"`
+	Expires       int64  `json:"expires,omitempty"`
+	Status        string `json:"status,omitempty"`
+	SupersededBy  int64  `json:"superseded_by,omitempty"`
 	// Replaces is a memory id this line supersedes (the after-turn pass saw it change);
 	// Forget marks an id to delete instead of a line to save. Neither is stored. 0.27.2.
 	Replaces int64 `json:"-"`
@@ -369,7 +385,10 @@ func NormKind(k string) string {
 
 func clean(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-const memCols = `id, kind, subject, text, related, source_turn, created, updated, mirror`
+const memCols = `id, kind, subject, text, related, source_turn, created, updated, mirror, source, last_confirmed, expires, status, superseded_by`
+
+// mCols is memCols for a query that joins memories as m.
+const mCols = `m.id, m.kind, m.subject, m.text, m.related, m.source_turn, m.created, m.updated, m.mirror, m.source, m.last_confirmed, m.expires, m.status, m.superseded_by`
 
 func scan(rows *sql.Rows, err error) []Memory {
 	if err != nil {
@@ -379,7 +398,7 @@ func scan(rows *sql.Rows, err error) []Memory {
 	var out []Memory
 	for rows.Next() {
 		var m Memory
-		if rows.Scan(&m.ID, &m.Kind, &m.Subject, &m.Text, &m.Related, &m.SourceTurn, &m.Created, &m.Updated, &m.Mirror) == nil {
+		if rows.Scan(&m.ID, &m.Kind, &m.Subject, &m.Text, &m.Related, &m.SourceTurn, &m.Created, &m.Updated, &m.Mirror, &m.Source, &m.LastConfirmed, &m.Expires, &m.Status, &m.SupersededBy) == nil {
 			out = append(out, m)
 		}
 	}
@@ -538,30 +557,88 @@ type Saved struct {
 // Save adds a memory, or rewrites the line it repeats or supersedes (same kind and
 // subject and mostly the same words), so there are no duplicates and the newest wins.
 func (d *DB) Save(m Memory) (Saved, error) {
-	m.Kind, m.Subject, m.Text, m.Related = NormKind(m.Kind), normSubject(clean(m.Subject)), clean(m.Text), clean(m.Related)
+	m = normMemory(m)
 	if m.Text == "" {
 		return Saved{}, fmt.Errorf("empty memory")
-	}
-	if m.Subject == "" {
-		m.Subject = "general"
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := Now().Unix()
-	// 0.27.2: a line the caller says supersedes one (a correction: "Lina moved to Kitwe") rewrites it.
-	if m.Replaces > 0 {
-		if old := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id=?`, m.Replaces)); len(old) == 1 {
-			if _, err := d.sql.Exec(`UPDATE memories SET kind=?, subject=?, text=?, updated=? WHERE id=?`, m.Kind, m.Subject, m.Text, now, old[0].ID); err != nil {
+	target, plan := d.pick(m)
+	switch plan.Action {
+	case "same":
+		return plan, nil
+	case "updated":
+		if target.ID == m.Replaces {
+			// 0.27.2: a line the caller says supersedes one (a correction: "Lina moved to Kitwe") rewrites it.
+			if _, err := d.sql.Exec(`UPDATE memories SET kind=?, subject=?, text=?, updated=?, last_confirmed=? WHERE id=?`, m.Kind, m.Subject, m.Text, now, now, target.ID); err != nil {
 				return Saved{}, err
 			}
-			d.dropSimilar(old[0].ID, m.Text)
-			return Saved{ID: old[0].ID, Action: "updated", Old: old[0].Text}, nil
+			d.dropSimilar(target.ID, m.Text)
+			return plan, nil
+		}
+		rel := target.Related
+		if m.Related != "" {
+			rel = m.Related
+		}
+		src := target.SourceTurn
+		if m.SourceTurn != 0 {
+			src = m.SourceTurn
+		}
+		if _, err := d.sql.Exec(`UPDATE memories SET text=?, related=?, source_turn=?, updated=?, last_confirmed=? WHERE id=?`, m.Text, rel, src, now, now, target.ID); err != nil {
+			return Saved{}, err
+		}
+		d.dropSimilar(target.ID, m.Text)
+		return plan, nil
+	}
+	created := m.Created
+	if created == 0 {
+		created = now
+	}
+	r, err := d.sql.Exec(`INSERT INTO memories(kind, subject, text, related, source_turn, created, updated, mirror, source, last_confirmed, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		m.Kind, m.Subject, m.Text, m.Related, m.SourceTurn, created, now, m.Mirror, sourceFor(m), now, m.Expires)
+	if err != nil {
+		return Saved{}, err
+	}
+	id, _ := r.LastInsertId()
+	return Saved{ID: id, Action: "added"}, nil
+}
+
+// Plan says what Save(m) would do, without writing anything: "added", "updated" (with the id and the line it would
+// replace) or "same" (with the id of the line that already says it). Action "" = an empty line, which Save refuses.
+// 0.38.0 candidate: the pure chat's remember tool shows this on its approval card before anything is written.
+func (d *DB) Plan(m Memory) Saved {
+	m = normMemory(m)
+	if m.Text == "" {
+		return Saved{}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	_, plan := d.pick(m)
+	return plan
+}
+
+// normMemory is a memory as Save stores it: a known kind, the user's one subject, single-spaced text.
+func normMemory(m Memory) Memory {
+	m.Kind, m.Subject, m.Text, m.Related = NormKind(m.Kind), normSubject(clean(m.Subject)), clean(m.Text), clean(m.Related)
+	if m.Subject == "" {
+		m.Subject = "general"
+	}
+	return m
+}
+
+// pick finds the line a normalised memory lands on (called with d.mu held): the line it replaces by id, else the
+// line that says the same thing, else none ("added").
+func (d *DB) pick(m Memory) (Memory, Saved) {
+	if m.Replaces > 0 {
+		if old := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id=?`, m.Replaces)); len(old) == 1 {
+			return old[0], Saved{ID: old[0].ID, Action: "updated", Old: old[0].Text}
 		}
 	}
 	// Any line that says the same thing is the same memory, whatever kind or subject the model
 	// gave it this time (0.27.2: "Roxan — diet", "food", "User" and "Livingstone trip" all held
 	// "vegetarian"). Same-subject lines still match on the looser word overlap.
-	cands := scan(d.sql.Query(`SELECT ` + memCols + ` FROM memories`))
+	cands := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE `+activeWhere(""), Now().Unix()))
 	best, bestS := Memory{}, 0.0
 	for _, c := range cands {
 		s := similar(c.Text, m.Text)
@@ -574,33 +651,11 @@ func (d *DB) Save(m Memory) (Saved, error) {
 	}
 	if bestS >= SameScore {
 		if strings.EqualFold(best.Text, m.Text) {
-			return Saved{ID: best.ID, Action: "same"}, nil
+			return best, Saved{ID: best.ID, Action: "same"}
 		}
-		rel := best.Related
-		if m.Related != "" {
-			rel = m.Related
-		}
-		src := best.SourceTurn
-		if m.SourceTurn != 0 {
-			src = m.SourceTurn
-		}
-		if _, err := d.sql.Exec(`UPDATE memories SET text=?, related=?, source_turn=?, updated=? WHERE id=?`, m.Text, rel, src, now, best.ID); err != nil {
-			return Saved{}, err
-		}
-		d.dropSimilar(best.ID, m.Text)
-		return Saved{ID: best.ID, Action: "updated", Old: best.Text}, nil
+		return best, Saved{ID: best.ID, Action: "updated", Old: best.Text}
 	}
-	created := m.Created
-	if created == 0 {
-		created = now
-	}
-	r, err := d.sql.Exec(`INSERT INTO memories(kind, subject, text, related, source_turn, created, updated, mirror) VALUES (?,?,?,?,?,?,?,?)`,
-		m.Kind, m.Subject, m.Text, m.Related, m.SourceTurn, created, now, m.Mirror)
-	if err != nil {
-		return Saved{}, err
-	}
-	id, _ := r.LastInsertId()
-	return Saved{ID: id, Action: "added"}, nil
+	return Memory{}, Saved{Action: "added"}
 }
 
 // Dropped lists memories Save removed as copies of the line it kept (their argus.db
@@ -619,7 +674,7 @@ func (d *DB) TakeDropped() []Memory {
 // dropSimilar deletes other lines that say the same as the line kept (a store that already
 // holds copies heals as it is used). Called with d.mu held.
 func (d *DB) dropSimilar(keep int64, text string) {
-	for _, c := range scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id<>?`, keep)) {
+	for _, c := range scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE id<>? AND `+activeWhere(""), keep, Now().Unix())) {
 		if similar(c.Text, text) >= SameScore+0.1 {
 			if _, err := d.sql.Exec(`DELETE FROM memories WHERE id=?`, c.ID); err == nil {
 				dropped = append(dropped, c)
@@ -649,8 +704,8 @@ func (d *DB) Insert(m Memory) (int64, error) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	r, err := d.sql.Exec(`INSERT INTO memories(kind, subject, text, related, source_turn, created, updated, mirror) VALUES (?,?,?,?,?,?,?,?)`,
-		m.Kind, m.Subject, m.Text, m.Related, m.SourceTurn, m.Created, m.Updated, m.Mirror)
+	r, err := d.sql.Exec(`INSERT INTO memories(kind, subject, text, related, source_turn, created, updated, mirror, source, last_confirmed, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		m.Kind, m.Subject, m.Text, m.Related, m.SourceTurn, m.Created, m.Updated, m.Mirror, sourceFor(m), m.Updated, m.Expires)
 	if err != nil {
 		return 0, err
 	}
@@ -700,8 +755,47 @@ func (d *DB) Search(q, kind string, limit int) []Memory {
 	if fq == "" {
 		return nil
 	}
-	query := `SELECT m.id, m.kind, m.subject, m.text, m.related, m.source_turn, m.created, m.updated, m.mirror FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid WHERE memories_fts MATCH ?`
-	args := []any{fq}
+	query := `SELECT ` + mCols + ` FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid WHERE memories_fts MATCH ? AND ` + activeWhere("m.")
+	args := []any{fq, Now().Unix()}
+	if kind != "" {
+		query += ` AND m.kind = ?`
+		args = append(args, NormKind(kind))
+	}
+	query += ` ORDER BY bm25(memories_fts, 2.0, 1.0) LIMIT ?`
+	args = append(args, limit)
+	return scan(d.sql.Query(query, args...))
+}
+
+// RelevantQuery is q's meaning words as an FTS5 OR query: words of 3+ letters that aren't filler (memStop: "where",
+// "does", "the", "user" …). When q has none, it is FTSQuery(q). 0.38.0 candidate: "where do I live" searches "live",
+// so a line that only shares "do" or "where" with the question isn't returned.
+func RelevantQuery(q string) string {
+	var ws []string
+	seen := map[string]bool{}
+	for _, w := range nonWord.Split(strings.ToLower(q), -1) {
+		if len([]rune(w)) >= 3 && !memStop[w] && !seen[w] {
+			seen[w] = true
+			ws = append(ws, `"`+w+`"`)
+		}
+	}
+	if len(ws) == 0 {
+		return FTSQuery(q)
+	}
+	return strings.Join(ws, " OR ")
+}
+
+// SearchRelevant is Search on q's meaning words (RelevantQuery), best first (bm25, subject weighted 2:1), at most
+// limit lines (1 to 40, default 10).
+func (d *DB) SearchRelevant(q, kind string, limit int) []Memory {
+	if limit <= 0 || limit > 40 {
+		limit = 10
+	}
+	fq := RelevantQuery(q)
+	if fq == "" {
+		return nil
+	}
+	query := `SELECT ` + mCols + ` FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid WHERE memories_fts MATCH ? AND ` + activeWhere("m.")
+	args := []any{fq, Now().Unix()}
 	if kind != "" {
 		query += ` AND m.kind = ?`
 		args = append(args, NormKind(kind))
@@ -725,8 +819,9 @@ func (d *DB) Core(maxChars int) []Memory {
 			out = append(out, m)
 		}
 	}
-	add(scan(d.sql.Query(`SELECT ` + memCols + ` FROM memories WHERE kind='profile' ORDER BY updated DESC LIMIT 20`)))
-	add(scan(d.sql.Query(`SELECT ` + memCols + ` FROM memories WHERE kind='preference' ORDER BY updated DESC LIMIT 12`)))
+	now := Now().Unix()
+	add(scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE kind='profile' AND `+activeWhere("")+` ORDER BY updated DESC LIMIT 20`, now)))
+	add(scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE kind='preference' AND `+activeWhere("")+` ORDER BY updated DESC LIMIT 12`, now)))
 	return out
 }
 
@@ -778,7 +873,7 @@ func SubjectIn(subject, query string) bool {
 
 // Index lists the subjects Argus knows about, per kind with counts ("person: Gloria (3), Mutale (1)").
 func (d *DB) Index(maxPerKind int) map[string][]string {
-	rows, err := d.sql.Query(`SELECT kind, subject, count(*), max(updated) FROM memories GROUP BY kind, lower(subject) ORDER BY max(updated) DESC`)
+	rows, err := d.sql.Query(`SELECT kind, subject, count(*), max(updated) FROM memories WHERE `+activeWhere("")+` GROUP BY kind, lower(subject) ORDER BY max(updated) DESC`, Now().Unix())
 	if err != nil {
 		return nil
 	}

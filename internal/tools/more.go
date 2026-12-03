@@ -24,12 +24,21 @@ var httpc = &http.Client{Timeout: 40 * time.Second}
 const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 " + brand.NAME + "CLI"
 
 var (
-	reScript = regexp.MustCompile(`(?is)<(script|style|noscript|svg|head)[^>]*>.*?</(script|style|noscript|svg|head)>`)
-	reBlock  = regexp.MustCompile(`(?i)</?(p|div|br|li|h[1-6]|tr|section|article|header|footer|pre)[^>]*>`)
-	reTag    = regexp.MustCompile(`(?s)<[^>]+>`)
-	reSpace  = regexp.MustCompile(`[ \t\r\f\v]+`)
-	reLines  = regexp.MustCompile(`\n\s*\n+`)
-	reTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	// 0.37.0: one pattern per element, each ending at its own closing tag. The single pattern let "<head" match
+	// <header> and end at any of the five closing tags, so a page's whole body could go (go.dev read as 216
+	// characters in the Stage 6 live test).
+	reScripts = func() []*regexp.Regexp {
+		var out []*regexp.Regexp
+		for _, t := range []string{"script", "style", "noscript", "svg", "head", "template"} {
+			out = append(out, regexp.MustCompile(`(?is)<`+t+`\b[^>]*>.*?</`+t+`\s*>`))
+		}
+		return out
+	}()
+	reBlock = regexp.MustCompile(`(?i)</?(p|div|br|li|h[1-6]|tr|section|article|header|footer|pre)[^>]*>`)
+	reTag   = regexp.MustCompile(`(?s)<[^>]+>`)
+	reSpace = regexp.MustCompile(`[ \t\r\f\v]+`)
+	reLines = regexp.MustCompile(`\n\s*\n+`)
+	reTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 )
 
 func htmlText(s string) string {
@@ -37,7 +46,9 @@ func htmlText(s string) string {
 	if m := reTitle.FindStringSubmatch(s); m != nil {
 		t = strings.TrimSpace(html.UnescapeString(m[1])) + "\n\n"
 	}
-	s = reScript.ReplaceAllString(s, " ")
+	for _, re := range reScripts {
+		s = re.ReplaceAllString(s, " ")
+	}
 	s = reBlock.ReplaceAllString(s, "\n")
 	s = reTag.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
