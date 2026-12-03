@@ -46,7 +46,10 @@
 .mpmenu .mpempty { padding: 12px 10px; color: var(--sub); font-size: 12.5px; }
 .mpmenu .mpnote { margin: 2px 12px 4px; padding: 7px 10px; border-radius: var(--r-sm); background: var(--faint2); color: var(--ink); font-size: 12px; line-height: 1.35; }
 .mpmenu .mpnote[hidden] { display: none; }
-.mpmenu .mpfoot { padding: 7px 14px 9px; border-top: 1px solid var(--hair); color: var(--weak); font-size: 11px; }
+.mpmenu .mpfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px 8px 14px; border-top: 1px solid var(--hair); color: var(--weak); font-size: 11px; }
+.mpmenu .mpmanage { border: 0; background: transparent; color: var(--sub); font: 500 11.5px var(--sans); padding: 3px 6px; border-radius: var(--r-sm); cursor: pointer; }
+.mpmenu .mpmanage:hover { color: var(--ink); background: var(--faint2); }
+.mpmenu .mprow.dflt .mpword { color: var(--weak); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 
 /* ---- Add a provider ---- */
 .addprov { margin-bottom: 18px; }
@@ -80,3 +83,23 @@
 .addprov .apm.off { color: var(--weak); cursor: default; }
 .addprov .apacts { display: flex; gap: 8px; align-items: center; }
 .addprov .apacts .grow { flex: 1; }
+
+/* ---- Settings › Models (0.39.x): one picker button per job, details tucked away ---- */
+.mset .mdl { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--faint); }
+.mset .mdl .mdlt { flex: 1; min-width: 0; }
+.mset .mdl .mdlt b { display: block; font: 500 13.5px var(--sans); color: var(--ink); }
+.mset .mdl .mdlt span { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
+.mset .mbtn { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--hair2); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: 500 13px var(--sans); cursor: pointer; white-space: nowrap; }
+.mset .mbtn .mbt { overflow: hidden; text-overflow: ellipsis; }
+.mset .mbtn:hover, .mset .mbtn[aria-expanded=true] { background: var(--faint2); }
+.mset .mbtn:focus-visible { outline: 2px solid var(--unread); outline-offset: 2px; }
+.mset .mfold { margin-top: 18px; }
+.mset .mfold > summary { cursor: pointer; list-style: none; color: var(--sub); font: 500 12.5px var(--sans); display: inline-flex; align-items: center; gap: 6px; }
+.mset .mfold > summary::-webkit-details-marker { display: none; }
+.mset .mfold > summary:hover { color: var(--ink); }
+.mset .mfold[open] > summary { margin-bottom: 10px; }
+.mset .chainhd { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+/* custom service presets in "Add a provider" */
+.addprov .appre { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.addprov .appre button { height: 26px; padding: 0 10px; border: 1px solid var(--hair2); border-radius: var(--r-pill); background: transparent; color: var(--sub); font: 12px var(--sans); cursor: pointer; }
+.addprov .appre button:hover, .addprov .appre button.on { color: var(--ink); background: var(--faint2); }

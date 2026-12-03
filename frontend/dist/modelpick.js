@@ -54,13 +54,24 @@
     return b;
   }
 
+  // opts.mode: "chat" (this chat's model), "default" (Settings › Models default), "chain" (add to Auto's list).
+  let mode = { mode: "chat" };
+  function curFor(m) {
+    if (mode.mode === "chat") return (m && m.current) || { auto: true };
+    return mode.current || { auto: mode.mode === "default" };
+  }
   function draw(p, m) {
     const body = p.querySelector(".mpbody"), q = p.querySelector(".mpq");
-    const cur = (m && m.current) || { auto: true };
+    const cur = curFor(m);
     body.innerHTML = "";
+    if (mode.mode === "chat" && m && m.current && m.current.own) {
+      const d = el("button", "mprow dflt", `<span class="mpdot plus" aria-hidden="true">${ic("retry", "i xs")}</span><span class="mpn"><span class="mpname">Use my default</span></span><span class="mpword">${E(m.def || "Settings › Models")}</span><span class="mpck"></span>`);
+      d.type = "button"; d.dataset.p = ""; d.dataset.def = "1"; d.dataset.q = "default";
+      body.append(d);
+    }
     const auto = el("button", "mprow auto" + (cur.auto ? " sel" : ""), `<span class="mpdot auto" aria-hidden="true">${ic("sparks", "i xs")}</span><span class="mpn"><span class="mpname">Auto</span></span><span class="mpword">Picks the fastest working model</span><span class="mpck">${cur.auto ? ic("check") : ""}</span>`);
     auto.type = "button"; auto.dataset.p = "auto"; auto.dataset.q = "auto";
-    body.append(auto);
+    if (mode.mode !== "chain") body.append(auto);
     const recent = (m && m.recent) || [];
     if (recent.length) {
       body.append(el("div", "mphd", "Recent"));
@@ -105,22 +116,28 @@
     if (b.dataset.add) { close(); openAdd(); return; }
     if (b.classList.contains("off")) { note(p, b.title); return; }
     const prov = b.dataset.p, model = b.dataset.m || "";
+    if (mode.mode !== "chat") { // Settings: the caller saves it
+      const r = mode.onPick ? await mode.onPick(prov, model, b.querySelector(".mpname").textContent) : null;
+      if (r && r.error) { note(p, r.error); return; }
+      close(); return;
+    }
     let v = null;
     try { v = await api().SetChatModel(prov, model); } catch (e) { v = { error: String(e) }; }
     if (v && v.error) { note(p, v.error); return; }
-    paint(v); close(); load();
-    if (typeof toast === "function") try { toast(prov === "auto" ? "This chat uses Auto" : "This chat uses " + (v.short || model), "ok"); } catch (e) {}
+    paint(v); close(); menu = null; load();
+    if (typeof toast === "function") try { toast(prov === "auto" ? "This chat uses Auto" : !prov ? "This chat follows your default" : "This chat uses " + (v.short || model), "ok"); } catch (e) {}
   }
 
   function close() { const p = document.getElementById("mpmenu"); if (p) p.remove(); const b = document.getElementById("mpill"); if (b) b.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); }
   function outside(e) { const p = document.getElementById("mpmenu"); if (p && !p.contains(e.target) && !e.target.closest("#mpill")) close(); }
 
-  function open(anchor) {
+  function open(anchor, opts) {
     if (document.getElementById("mpmenu")) { close(); return; }
-    if (cloud() && typeof modelPopover === "function") { modelPopover(anchor); return; }
+    mode = Object.assign({ mode: "chat" }, opts || {});
+    if (mode.mode === "chat" && cloud() && typeof modelPopover === "function") { modelPopover(anchor); return; }
     const p = el("div", "pop mpmenu");
     p.id = "mpmenu"; p.setAttribute("role", "listbox"); p.setAttribute("aria-label", "Model for this chat");
-    p.innerHTML = `<div class="mphead"><span class="mpsearch"><svg class="i sm" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="mpq" type="text" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"></span></div><div class="mpbody"></div><div class="mpfoot">Applies to this chat</div>`;
+    p.innerHTML = `<div class="mphead"><span class="mpsearch"><svg class="i sm" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="mpq" type="text" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"></span></div><div class="mpbody"></div><div class="mpfoot"><span>${mode.mode === "chat" ? "Applies to this chat" : mode.mode === "chain" ? "Adds to the end of Auto's list" : "New chats use this"}</span>${mode.mode === "chat" ? '<button type="button" class="mpmanage">Manage</button>' : ""}</div>`;
     document.body.append(p);
     draw(p, menu); // the last list, right away
     place(p, anchor);
@@ -137,7 +154,10 @@
       } else if (e.key === "Enter") { e.preventDefault(); const r = vis[i >= 0 ? i : 0]; if (r) choose(p, r); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); const inp = document.getElementById("input"); if (inp) inp.focus(); }
     };
-    p.addEventListener("click", e => { const b = e.target.closest(".mprow"); if (b) choose(p, b); });
+    p.addEventListener("click", e => {
+      if (e.target.closest(".mpmanage")) { close(); if (typeof show === "function") show("settings", "models"); return; }
+      const b = e.target.closest(".mprow"); if (b) choose(p, b);
+    });
     setTimeout(() => { q.focus(); document.addEventListener("pointerdown", outside, true); }, 0);
     load().then(m => { if (document.getElementById("mpmenu") === p && m) { const v = q.value; draw(p, m); q.value = v; filter(p, v); } });
   }
@@ -160,6 +180,8 @@
   }
 
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#mpill"); if (b) { e.stopPropagation(); open(b); } });
+  // A model button anywhere else (Settings): the same menu, saving through opts.onPick.
+  function pickFor(anchor, opts) { return open(anchor, opts); }
   document.addEventListener("pointerenter", e => { if (e.target && e.target.id === "mpill") load(); }, true);
 
   // A chat switch or a model change elsewhere repaints the pill.
@@ -175,5 +197,5 @@
   }
   if (document.readyState === "complete") setTimeout(boot, 0); else addEventListener("load", () => setTimeout(boot, 0));
 
-  window.ModelPill = { open, close, sync, paint, load, openAdd, _menu: () => menu };
+  window.ModelPill = { open, close, sync, paint, load, openAdd, pickFor, _menu: () => menu };
 })();

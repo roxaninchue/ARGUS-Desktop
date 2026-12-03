@@ -48,6 +48,7 @@ type MenuGroup struct {
 // ModelMenuView is the whole menu: the chat's choice, recent picks, then every ready provider's models.
 type ModelMenuView struct {
 	Current ChatModelView `json:"current"`
+	Def     string        `json:"def,omitempty"` // what "Use my default" means: "Auto" or the default model's short name
 	Recent  []MenuModel   `json:"recent"`
 	Groups  []MenuGroup   `json:"groups"`
 }
@@ -289,7 +290,7 @@ func (a *App) ModelMenu() ModelMenuView {
 	a.waitReady()
 	s, id := a.modelChat()
 	cur := a.chatModelView(s, id)
-	out := ModelMenuView{Current: cur}
+	out := ModelMenuView{Current: cur, Def: a.defaultShort()}
 	health := map[string]llm.TargetStatus{}
 	for _, st := range llm.Status(a.cfg) {
 		health[st.Provider+"|"+st.Model] = st
@@ -379,4 +380,16 @@ func (a *App) ModelMenu() ModelMenuView {
 		}
 	}
 	return out
+}
+
+// defaultShort names the default from Settings › Models in a word or two.
+func (a *App) defaultShort() string {
+	if a.cfg == nil || a.cfg.IsAuto() || a.cfg.Default == nil {
+		return "Auto"
+	}
+	m := a.cfg.Default.Model
+	if m == "" {
+		m = a.cfg.Model(a.cfg.Default.Provider)
+	}
+	return shortModel(m)
 }

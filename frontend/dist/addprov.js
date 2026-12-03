@@ -56,7 +56,17 @@
         const r1 = el("div", "aprow");
         name = el("input", "field"); name.placeholder = "Name, like Work server"; name.setAttribute("aria-label", "Name");
         base = el("input", "field mono"); base.placeholder = "https://api.example.com/v1"; base.setAttribute("aria-label", "Address");
-        r1.append(base, name); form.append(r1);
+        r1.append(base, name);
+        // One tap fills the usual address of a common OpenAI-compatible service.
+        const pre = el("div", "appre");
+        [["Ollama", "http://localhost:11434/v1", false], ["LM Studio", "http://localhost:1234/v1", false], ["llama.cpp", "http://localhost:8080/v1", false],
+         ["vLLM", "http://localhost:8000/v1", false], ["Together", "https://api.together.xyz/v1", true], ["DeepInfra", "https://api.deepinfra.com/v1/openai", true],
+         ["Fireworks", "https://api.fireworks.ai/inference/v1", true]].forEach(([n, u, k]) => {
+          const b = el("button", "", E(n)); b.type = "button";
+          b.onclick = () => { base.value = u; name.value = n; pre.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); (k ? key : check).focus(); };
+          pre.append(b);
+        });
+        form.append(pre, r1);
       }
       const r2 = el("div", "aprow");
       let key = null;
@@ -91,6 +101,7 @@
         let c;
         try { c = await api().CheckProvider(draft()); } catch (e) { c = { ok: false, error: "Couldn't check that key.", hint: "Try again." }; }
         check.disabled = false; check.textContent = was;
+        if (c && c.base && base) base.value = c.base; // the check fixed the address (added /v1)
         if (!c || !c.ok) { msg.innerHTML = `<span class="bad">${E(c && c.error || "That didn't work.")}</span>${c && c.hint ? `<span class="hint">${E(c.hint)}</span>` : ""}`; return; }
         showModels(c);
       };
