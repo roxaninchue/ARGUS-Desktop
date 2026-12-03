@@ -63,7 +63,7 @@ document.addEventListener("keydown", e => {
 // Profile pictures (blaze-auth 0.9.3): avatar_url is "" (letter avatar) or an https image.
 // The letter is the first character of the name (else the email) on a colour hashed from it,
 // the same colours and hash as the website.
-const AV_COLORS = ["#0071e3", "#34a853", "#af52de", "#ff9500", "#ff2d55", "#5856d6", "#00a2b8", "#a2845e"];
+const AV_COLORS = ["#0071e3", "#34a853", "#af52de", "#c76b00", "#ff2d55", "#5856d6", "#00a2b8", "#a2845e"]; // orange darkened (Dec 2026): white letters on #ff9500 were 2.2:1
 function avLetter(u) { return ((u.name || u.email || "?").trim()[0] || "?").toUpperCase(); }
 function avColor(u) { const s = (u.name || u.email || ""); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return AV_COLORS[h % AV_COLORS.length]; }
 

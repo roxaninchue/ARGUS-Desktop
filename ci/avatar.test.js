@@ -35,7 +35,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(av && av.classList.contains("hasav") && av.textContent.trim() === "A", "top-bar avatar shows the initial");
   // The website's hash: h = h*31 + charCode over "Ananya", colour list index h % 8.
   let h = 0; for (const c of "Ananya") h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const want = ["#0071e3", "#34a853", "#af52de", "#ff9500", "#ff2d55", "#5856d6", "#00a2b8", "#a2845e"][h % 8];
+  const want = ["#0071e3", "#34a853", "#af52de", "#c76b00", "#ff2d55", "#5856d6", "#00a2b8", "#a2845e"][h % 8];
   const rgb = x => { const v = parseInt(x.slice(1), 16); return `rgb(${v >> 16}, ${(v >> 8) & 255}, ${v & 255})`; };
   ok(av && (av.style.background === want || av.style.background === rgb(want) || av.style.backgroundColor === rgb(want)), "colour matches the website's hash (" + (av && av.style.background) + ")");
   for (let i = 0; i < 40 && !d.querySelector(".avwrap .avplan"); i++) await tick(40);

@@ -72,7 +72,9 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape")
     # persist
     lay = places(pg); pg.reload(); pg.wait_for_timeout(1500); pg.evaluate("show('work')"); pg.wait_for_timeout(300)
-    ok(places(pg) == lay, "layout survives reload")
+    _n = places(pg)
+    if _n != lay: print("before", lay, "after", _n)
+    ok(_n == lay, "layout survives reload")
     # a closed panel leaves its tabs
     pg.evaluate("Rails.setOverview(false)"); pg.wait_for_timeout(200)
     ok("overview" not in pg.evaluate("[...document.querySelectorAll('.pg-tab')].map(t=>t.dataset.p)"), "closed panel drops its tab")
