@@ -2,6 +2,29 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.38.0 candidate (Clerk documents, part 2: writing them)
+On top of the 0.37.0 candidate. The writing side of the Clerk (admin) documents: create or replace a Word
+document, create or replace an Excel workbook with one sheet, and fill a PDF's text form fields and save the
+file, all from `internal/docs` with the standard library only. They change a file, so each asks first with the
+change as a unified diff on an approval card (Ask, Auto and Full access alike); Plan mode answers "Not run: Plan
+mode." and a declined write or fill holds for the rest of the turn. No prompt text and no gateway change; VERSION
+and wails.json stay 0.33.0 until Finn says.
+
+- **`docx_write`** — create or replace a Word (.docx) document: each line of text is a paragraph (blank lines
+  keep the spacing) and `title` is a heading at the top. Returns the path and how many paragraphs it wrote.
+- **`xlsx_write`** — create or replace an Excel (.xlsx) workbook with one sheet: `rows` is the sheet as lines of
+  tab-separated cells, a cell that is a number is stored as a number. Returns the path, sheet name and how many
+  rows it wrote.
+- **`pdf_fill`** — fill a PDF's text form fields and save the file, with `/NeedAppearances` set so a viewer draws
+  the new values. `values` is one field per line as `name=value` or `name: value`; it returns the fields it set and
+  the names the form doesn't have.
+- **Wiring.** All three are in the tool table (`internal/tools/docs_write.go`), in `find_tools` groups
+  (`internal/tools/select.go`), in the pure catalog's Tier 2 (`pure_catalog.go`), and reflected in the steps UI
+  (`frontend/dist/steps.js`); deleting the result of `docx_write` falls back to the file page's after-save scan.
+- **Tests.** `internal/tools/docs_write_test.go` checks the tool table, the `find_tools` placement and a `.docx`,
+  `.xlsx` and a filled PDF through `Run`; `pure_catalog_test.go` checks the three are in the pure catalog and do not
+  run in Plan.
+
 ## Unreleased 0.37.0 candidate (Clerk documents, part 1: reading them)
 On top of the 0.36.0 candidate. The first batch of the tools Argus still needed: the Clerk (admin) domain's
 documents, which had a feature page in the docs and an OCR engine in `internal/ocr` but no tools. Nothing is

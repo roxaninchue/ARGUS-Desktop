@@ -857,6 +857,35 @@ func buildPureExtraSpecs() []pureToolSpec {
 			clause: "reads the text in an image with the OS's own recognition",
 			tags:   "ocr image screenshot scan photo text recognition read",
 		},
+		{
+			tool: pTool("docx_write", "Create or replace a Word (.docx) document: each line of text is a paragraph, blank lines keep the spacing, and title is a heading at the top. Returns the path and how many paragraphs it wrote. It asks first with the text change as a unified diff.",
+				map[string]any{
+					"path":  pStr("Path for the .docx"),
+					"title": pStr("Heading for the top of the document (optional)"),
+					"text":  pStr("The document's text: one paragraph per line"),
+				}, "path", "text"),
+			clause: "creates a Word document, one paragraph per line, from text",
+			tags:   "docx word document letter report cv plan contract write create",
+		},
+		{
+			tool: pTool("xlsx_write", "Create or replace an Excel (.xlsx) workbook with one sheet: rows is the sheet's cells as lines with tab-separated cells, and a cell that is a number is stored as a number. Returns the path, sheet and how many rows it wrote. It asks first with the change as a unified diff.",
+				map[string]any{
+					"path":  pStr("Path for the .xlsx"),
+					"sheet": pStr("Sheet name, default Sheet1"),
+					"rows":  pStr("The sheet as lines of tab-separated cells"),
+				}, "path", "rows"),
+			clause: "creates an Excel workbook from rows of tab-separated cells",
+			tags:   "xlsx excel spreadsheet sheet cells rows sales stock budget data write create",
+		},
+		{
+			tool: pTool("pdf_fill", "Fill a PDF's text form fields and save the file, with the new values drawn by the viewer (/NeedAppearances). values is one field per line as name=value; it returns the fields it set and any names the form doesn't have. It asks first with the change as a unified diff.",
+				map[string]any{
+					"path":   pStr("Path to the PDF form"),
+					"values": pStr("Field values, one per line as name=value"),
+				}, "path", "values"),
+			clause: "fills a PDF's text form fields and saves the file",
+			tags:   "pdf form field fill value clerk admin",
+		},
 	}
 }
 
@@ -1304,6 +1333,10 @@ func pureFixCatalogArgs(name, alias, raw string) string {
 	case "open_url":
 		if t := strFirst("target", "url", "path", "file"); t != "" {
 			m["target"] = t
+		}
+	case "docx_write", "xlsx_write", "pdf_fill":
+		if p := strFirst("path", "file"); p != "" {
+			m["path"] = p
 		}
 	case "get_weather":
 		if p := strFirst("place", "city", "location", "query"); p != "" {

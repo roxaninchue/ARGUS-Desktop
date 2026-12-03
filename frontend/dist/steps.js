@@ -293,6 +293,7 @@
     read_turn: "Reading an earlier message", read_artifact: "Reading a saved output", update_brief: "Updating the project brief",
     about_argus: "Checking Argus details", csv_summary: "Updating the CSV report",
     pdf_read: "Reading a PDF", docx_read: "Reading a Word document", xlsx_read: "Reading an Excel sheet", ocr: "Reading the text in an image",
+    docx_write: "Writing a Word document", xlsx_write: "Writing an Excel workbook", pdf_fill: "Filling a PDF form",
     flashcards_add: "Saving flashcards", flashcards_due: "Checking due flashcards", flashcards_review: "Recording flashcard review",
     music_ops: "Managing music library", video_ops: "Controlling video playback", media_download: "Downloading media", jamendo_setup: "Configuring Jamendo",
     distro_desktop: "Controlling Linux desktop", distro_browser: "Using Linux browser",
@@ -342,6 +343,12 @@
       case "docx_read": return "Reading " + file();
       case "xlsx_read": return v("sheet") ? clip(`Reading sheet "${clip(v("sheet"), 24)}"`) : "Reading " + file();
       case "ocr": return "Reading the text in " + file();
+      case "docx_write": return v("title") ? clip(`Writing "${clip(v("title"), 30)}"`) : "Writing a Word document";
+      case "xlsx_write": { const s = v("sheet"); return s ? clip(`Writing sheet "${clip(s, 30)}"`) : "Writing an Excel workbook"; }
+      case "pdf_fill": {
+        const lines = Array.isArray(a.values) ? a.values.slice(0, 3).map((x, i) => i ? ` and ` + x : `Filing ` + x).join("") : "";
+        return lines || "Filling a PDF form";
+      }
       case "file_edit": return "Editing " + file();
       case "file_write": return "Writing " + file();
       case "file_delete": return "Moving " + file() + " to the Trash"; // 0.26.3: to the Trash, never "Deleted"

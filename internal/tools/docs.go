@@ -5,6 +5,11 @@ package tools
 // without asking in Ask, Auto, Full access and Plan, and nothing leaves the
 // computer (a PDF's text comes from its content streams, a .docx/.xlsx is a zip
 // of XML, and a scan's text comes from the OS's own recognition in internal/ocr).
+//
+// The write side lives in docs_write.go (create a Word document, an Excel
+// workbook, or fill a PDF's form fields). Each one changes a file, so each asks
+// first with the change as a unified diff on the card, like every other write
+// tool, and Plan mode refuses them.
 
 import (
 	"errors"

@@ -131,6 +131,33 @@ gateway change.
 - All four are Tier 2 (on demand via `find_tools` or a direct call), read-only for Plan mode (`pure_exec.go`
   `pureCatalogReadOnly`), and never ask: they run in Ask, Auto, Full access and Plan, private chats included.
 
+## Shipped in 0.38.0 candidate (Clerk documents, part 2: writing them)
+
+The writing side of the Clerk (admin) documents. `internal/docs/write.go` builds new Word and Excel files and
+refills a PDF's form fields, all with the standard library only; `internal/tools/docs_write.go` registers them.
+
+- **`docx_write`** — create or replace a Word document: each line of text is a paragraph (blank lines keep the
+  spacing) and `title` is a heading at the top. Returns the path and how many paragraphs it wrote. Replacing an
+  existing file asks first with the text change as a unified diff on the card.
+- **`xlsx_write`** — create or replace an Excel workbook with one sheet: `rows` is the sheet as lines of
+  tab-separated cells, a cell that is a number is stored as a number. Returns the path, sheet name and how many
+  rows it wrote. Asking is the same way as `docx_write`.
+- **`pdf_fill`** — fill a PDF's text form fields and save the file, with `/NeedAppearances` set so a viewer draws
+  the new values. `values` is one field per line as `name=value` or `name: value`; it returns the fields it set and
+  the names the form doesn't have. It asks first with the current vs new field values as a unified diff.
+- **Safety.** All three change a file, so each asks in Ask and Auto with a unified diff on the approval card, Full
+  access writes without asking, and Plan mode answers "Not run: Plan mode." A declined write or fill holds for the
+  rest of the turn. No prompt text was added anywhere, and the gateway is unchanged.
+- **Wiring.** All three are in the tool table (`internal/tools/docs_write.go`), in `find_tools` groups (`select.go`),
+  in the pure catalog's Tier 2 (`pure_catalog.go`), and counted as read-only for Plan when they don't apply
+  (Plan answers "Not run: Plan mode." for them), with step labels in `frontend/dist/steps.js`. Deleting the result
+  of `docx_write` falls back to the file page's after-save scan because the product is indistinguishable from the
+  user's view.
+- **Tests.** `internal/tools/docs_write_test.go` checks the tool table, the `find_tools` placement and a `.docx`,
+  `.xlsx` and a filled PDF through `Run`; `pure_catalog_test.go` checks the three are in the pure catalog and do not
+  run in Plan. The `write.go` code is covered by explicit object-stream and layout checks in `internal/docs` on the
+  real fixtures in `/tmp/pdftest`.
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.

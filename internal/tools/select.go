@@ -48,6 +48,9 @@ var groups = map[string]string{
 	"docx_read":      "documents docx word letter report cv plan contract read clerk admin",
 	"xlsx_read":      "documents xlsx excel spreadsheet sheet cells rows sales stock budget data read clerk admin",
 	"ocr":            "documents ocr image screenshot scan photo text recognition read clerk admin",
+	"docx_write":     "documents docx word letter report cv plan contract write create clerk admin",
+	"xlsx_write":     "documents xlsx excel spreadsheet sheet cells rows sales stock budget data write create clerk admin",
+	"pdf_fill":       "documents pdf form fill field value clerk admin",
 }
 
 // IsCore says whether a tool is always sent.
