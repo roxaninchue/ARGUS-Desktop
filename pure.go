@@ -226,7 +226,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
 			offer = nil
 		}
-		r, err := completeTurn(cctx, a.cfg, msgs, offer, llm.Opts{
+		r, err := completeTurn(cctx, a.turnCfg(s), msgs, offer, llm.Opts{
 			OnText: func(t string) {
 				if loop != "" {
 					return

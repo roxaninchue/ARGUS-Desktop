@@ -77,6 +77,9 @@ type Prefs struct {
 	Workspace  string        `json:"workspace,omitempty"`   // "host" or isolated Linux instance ID (term_app.go)
 
 	AllowCmds []string `json:"allow_cmds,omitempty"` // 0.33.0: "Always allow" rules for commands (allowrules.go)
+
+	ChatModels   map[string]config.Entry `json:"chat_models,omitempty"`   // 0.39.0: a chat's own model or Auto, by chat id (modelpick_app.go)
+	RecentModels []config.Entry          `json:"recent_models,omitempty"` // 0.39.0: the last models picked in the composer, newest first
 }
 
 type App struct {
@@ -931,7 +934,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		// claims work no tool did is still sent back once (the proof check below).
 		cctx := ctx
 		stepStart, ttft := time.Now(), time.Duration(0)
-		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
+		r, err := completeTurn(cctx, a.turnCfg(s), msgs, sent, llm.Opts{
 			OnText: func(t string) {
 				if ttft == 0 {
 					ttft = time.Since(stepStart)

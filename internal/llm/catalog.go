@@ -242,6 +242,16 @@ type ModelList struct {
 // Options merges the built-in catalog with the provider's live list (cached for 12 h,
 // or fetched now when refresh is set). Non-chat models are left out.
 func Options(ctx context.Context, p config.Provider, key string, refresh bool) ModelList {
+	return options(ctx, p, key, refresh, true)
+}
+
+// OptionsCached is Options without the network (0.39.0, the chat's model menu): the built-in table
+// plus the last live list this key fetched, however old.
+func OptionsCached(p config.Provider, key string) ModelList {
+	return options(context.Background(), p, key, false, false)
+}
+
+func options(ctx context.Context, p config.Provider, key string, refresh, fetch bool) ModelList {
 	out := ModelList{Provider: p.ID}
 	var live []ModelInfo
 	cacheMu.Lock()
@@ -251,10 +261,10 @@ func Options(ctx context.Context, p config.Provider, key string, refresh bool) M
 	tag := keyTag(p, key)
 	fresh := ok && ce.Tag == tag && time.Since(ce.At) < 12*time.Hour
 	needKey := !config.Keyless(p.ID) && p.ID != "openrouter"
-	if fresh && !refresh {
+	if (fresh && !refresh) || (!fetch && ok && ce.Tag == tag) {
 		live, out.Plan = ce.Models, ce.Plan
 		out.Fetched = ce.At.Format("Jan 2 15:04")
-	} else if p.ID != config.KeylessID && (key != "" || !needKey) && p.BaseURL != "" {
+	} else if fetch && p.ID != config.KeylessID && (key != "" || !needKey) && p.BaseURL != "" {
 		ls, err := ListModels(ctx, p, key)
 		if err != nil {
 			out.Error = err.Error()
@@ -753,4 +763,17 @@ func PickModel(provider string, ids []string) string {
 		best = ids[0]
 	}
 	return best
+}
+
+// SetCacheForTest puts a live list in the cache for a provider's current key, as if it had been fetched (tests).
+func SetCacheForTest(providerID string, models []ModelInfo) {
+	p, _ := config.ProviderByID(providerID)
+	key := ""
+	if p.Env != "" {
+		key = strings.TrimSpace(os.Getenv(p.Env))
+	}
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	loadCache()
+	cache[p.ID] = cacheEntry{At: time.Now(), Tag: keyTag(p, key), Models: models}
 }
