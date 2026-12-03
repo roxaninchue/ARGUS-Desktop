@@ -77,15 +77,20 @@ type Prefs struct {
 	Workspace  string        `json:"workspace,omitempty"`   // "host" or isolated Linux instance ID (term_app.go)
 
 	AllowCmds []string `json:"allow_cmds,omitempty"` // 0.33.0: "Always allow" rules for commands (allowrules.go)
+
+	ChatModels   map[string]config.Entry `json:"chat_models,omitempty"`   // 0.39.0: a chat's own model or Auto, by chat id (modelpick_app.go)
+	RecentModels []config.Entry          `json:"recent_models,omitempty"` // 0.39.0: the last models picked in the composer, newest first
+	UseModels    map[string][]string     `json:"use_models,omitempty"`    // 0.39.0: the models ticked per provider in the add flow (the menu shows these)
 }
 
 type App struct {
-	conv  atomic.Value // the current chat id, for convKey (read without a.mu)
-	ctx   context.Context
-	cfg   *config.Config
-	info  sysinfo.Info
-	prefs Prefs
-	env   *tools.Env
+	deltas deltaBatch   // 0.39.0: streamed words joined per 33 ms (sessions.go)
+	conv   atomic.Value // the current chat id, for convKey (read without a.mu)
+	ctx    context.Context
+	cfg    *config.Config
+	info   sysinfo.Info
+	prefs  Prefs
+	env    *tools.Env
 
 	mu      sync.Mutex
 	busy    bool                // a turn is running in some chat (open or in the background)
@@ -132,7 +137,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	cleanupOldBinary()
 	a.cfg = config.Load()
-	a.info = sysinfo.Detect()
+	a.info, _ = sysinfo.DetectCached(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
 	b, _ := os.ReadFile(prefsFile())
 	_ = json.Unmarshal(b, &a.prefs)
 	if a.prefs.Theme == "" {
@@ -930,7 +935,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		// claims work no tool did is still sent back once (the proof check below).
 		cctx := ctx
 		stepStart, ttft := time.Now(), time.Duration(0)
-		r, err := completeTurn(cctx, a.cfg, msgs, sent, llm.Opts{
+		r, err := completeTurn(cctx, a.turnCfg(s), msgs, sent, llm.Opts{
 			OnText: func(t string) {
 				if ttft == 0 {
 					ttft = time.Since(stepStart)

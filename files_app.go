@@ -440,6 +440,7 @@ type FMChangesResult struct {
 	TotalAdded   int            `json:"total_added"`
 	TotalRemoved int            `json:"total_removed"`
 	Files        []FMChangeFile `json:"files"`
+	ChatFiles    int            `json:"chat_files,omitempty"` // 0.35.0: files in Files that this chat wrote (outside git's view)
 	Error        string         `json:"error,omitempty"`
 }
 
@@ -594,11 +595,10 @@ func (a *App) FMChanges(dir string) FMChangesResult {
 		target = filepath.Dir(target)
 	}
 	rootRaw, err := runGit(target, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return res
-	}
 	root := strings.TrimSpace(rootRaw)
-	if root == "" {
+	if err != nil || root == "" {
+		// 0.35.0: not a git repository: the files this chat wrote are its changes.
+		a.addChatChanges(&res, target, 80, 400)
 		return res
 	}
 	res.IsRepo = true
@@ -648,6 +648,8 @@ func (a *App) FMChanges(dir string) FMChangesResult {
 		res.TotalRemoved += cf.Removed
 		res.Files = append(res.Files, cf)
 	}
+	// 0.35.0: files this chat wrote outside the repository (git can't see them).
+	a.addChatChanges(&res, target, maxFiles, maxLinesPerFile)
 	return res
 }
 

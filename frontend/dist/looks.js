@@ -14,11 +14,20 @@ const ArgusLooks = (() => {
   const find = id => LOOKS.find(l => l.id === id) || LOOKS[0];
   function get() { try { return find(localStorage.getItem(KEY) || "").id; } catch (e) { return ""; } }
   function current() { return find(get()); }
+  // 0.39.0 Lighter glass: "on", "off", or unset (auto: on under Linux's WebKitGTK and when the system asks for less
+  // transparency). looks.css drops the blur from the many small surfaces; the big chrome stays frosted.
+  const GLASS = "argus.liteGlass";
+  const linux = /Linux|X11/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
+  const lessGlass = () => { try { return matchMedia("(prefers-reduced-transparency: reduce)").matches; } catch (e) { return false; } };
+  function liteGlass() { let v = ""; try { v = localStorage.getItem(GLASS) || ""; } catch (e) {} return v === "on" ? true : v === "off" ? false : (linux || lessGlass()); }
+  function setLiteGlass(on) { try { localStorage.setItem(GLASS, on ? "on" : "off"); } catch (e) {} apply(); }
   function apply() {
     const l = current(), r = document.documentElement;
     if (l.id) r.dataset.look = l.id; else delete r.dataset.look;
+    r.classList.toggle("lite-glass", liteGlass());
     paintStrips();
   }
+  try { matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", apply); } catch (e) {}
   function set(id) {
     try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {}
     const r = document.documentElement; r.classList.add("themefade");
@@ -55,6 +64,10 @@ const ArgusLooks = (() => {
       grid.append(b);
     });
     g.append(grid);
+    const lg = h("label", "toggle", `<input type="checkbox" ${liteGlass() ? "checked" : ""}><span><span class="tt">Lighter glass</span><span class="td">Frost only the big panels, so scrolling and replies stay smooth.${linux ? " On by default on Linux." : ""}</span></span>`);
+    lg.style.marginTop = "12px";
+    lg.querySelector("input").onchange = e => setLiteGlass(e.target.checked);
+    g.append(lg);
     return g;
   }
 
@@ -91,6 +104,6 @@ const ArgusLooks = (() => {
   }).observe(document.documentElement, { childList: true, subtree: true });
   watch(); mountStrip();
 
-  return { LOOKS, get, set, apply, renderGroup };
+  return { LOOKS, get, set, apply, renderGroup, liteGlass, setLiteGlass };
 })();
 window.ArgusLooks = ArgusLooks;

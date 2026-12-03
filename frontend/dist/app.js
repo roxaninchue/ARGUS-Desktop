@@ -267,7 +267,7 @@ async function modelPopover(anchor) {
     const body = $(".pbody", p);
     const sel = st.selection || { auto: true };
     if (window.Router) Router.pickerTop(body, closePop, rpicks); // ArgusRouter presets first (router.js)
-    const auto = h("button", "opt" + (sel.auto ? " sel" : ""), `<span class="on-mark">${sel.auto ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">Auto (free routing)</span><span class="od">Fastest healthy model in your chain; skips ones that are resting</span></span>`);
+    const auto = h("button", "opt" + (sel.auto ? " sel" : ""), `<span class="on-mark">${sel.auto ? icon("check", "i sm") : ""}</span><span class="col2"><span class="ot">Auto</span><span class="od">Picks the fastest working model</span></span>`);
     auto.onclick = async () => { const l = await API().SelectModel("auto", ""); setModel(l); closePop(); };
     body.append(auto);
     const ready = (st.providers || []).filter(x => x.ready && x.id !== "pollinations");
@@ -1060,8 +1060,11 @@ on("tool_done", t => {
 });
 on("repair", r => {
   if (!current) return;
+  // 0.36.0: only dropped calls make a note. The pure chat's repairs (a name or argument shape mapped to ours, a call
+  // recovered from text) dropped nothing, and read "Skipped 0 malformed tool call…".
+  const n = (r && r.dropped || []).length;
+  if (!n) return;
   if (showSteps() || current.open) current.stepsEl.style.display = "";
-  const n = (r.dropped || []).length;
   let fx = $(".fixnote", current.stepsEl);
   if (!fx) { fx = h("div", "fixnote"); current.stepsEl.append(fx); }
   fx.dataset.n = (+fx.dataset.n || 0) + n;
@@ -1089,8 +1092,16 @@ on("confirm", c => {
   const btns = c.always
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
-  const card = h("div", "card confirm", `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>
-    <div class="actions">${btns}</div>`);
+  // 0.34.0: a file card shows its change as a unified diff under the path.
+  // 0.35.0: an input card (job_input) names the job it goes to under the text: "Job 2 · npm run dev".
+  // 0.36.0: a code card (run_code) names its language, an install card (install_tool) its packages and manager, and a
+  // card's "why" (a git push, a change that discards work, admin rights) sits under them.
+  const jobLine = (c.kind === "input" && c.job ? `<div class="cf-job"><span class="cf-jn">Job ${esc(String(c.job))}</span>${c.job_cmd ? ` · <span class="mono">${esc(c.job_cmd)}</span>` : ""}</div>` : "")
+    + (c.kind === "code" && c.lang ? `<div class="cf-job"><span class="cf-jn">${esc(c.lang)}</span> · runs from a temporary file in the working folder</div>` : "")
+    + (c.kind === "install" && c.pkgs ? `<div class="cf-job"><span class="cf-jn">${esc(c.pkgs)}</span>${c.manager ? ` · with ${esc(c.manager)}` : ""}</div>` : "")
+    + (c.why && /^(git|code|install|fetch|memory)$/.test(c.kind || "") ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : "");
+  const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : "") + (c.kind === "code" ? " codecard" : "") + (c.kind === "install" ? " installcard" : "") + (c.kind === "memory" ? " memcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>${jobLine}
+    ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
     delete openConfirms[c.id];
     API().AnswerChoice(c.id, choice);
@@ -1118,6 +1129,32 @@ on("confirm", c => {
   }
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
+});
+// 0.34.0: a unified diff as lines coloured by kind (+ added, - removed, @@ hunk, ---/+++ file names).
+function diffHTML(d) {
+  return String(d || "").split("\n").map(l => {
+    const k = /^(\+\+\+|---)( |$)/.test(l) ? "head" : l[0] === "+" ? "add" : l[0] === "-" ? "del" : /^@@/.test(l) ? "hunk" : /^… \d+ more lines$/.test(l) ? "rest" : "ctx";
+    return `<span class="dl d-${k}">${esc(l) || " "}</span>`;
+  }).join("");
+}
+// 0.34.0: the loop guard (Go, loopguard.go) counted near-identical calls this turn. One quiet row per tool, under
+// the latest such step: "Loop guard · near-identical calls ×5 (file_read)" / "Argument similarity ~89%. Not run."
+on("loopguard", d => {
+  if (!current || !d) return;
+  const t = STEPS.loopGuard(d);
+  current.loopRows = current.loopRows || {};
+  let row = current.loopRows[d.name];
+  if (!row) {
+    row = h("div", "loopg", `<div class="lg-t">${Lucide.svg("repeat", "i sm lg-ic")}<span></span></div><div class="lg-s"></div>`);
+    row.setAttribute("role", "note");
+    current.loopRows[d.name] = row;
+  }
+  row.classList.toggle("held", !d.ran);
+  $(".lg-t span", row).textContent = t.title;
+  $(".lg-s", row).textContent = t.sub;
+  const s = current.steps[d.id];
+  if (s && s.parentNode) s.after(row);
+  else (current.inline ? inlineGroup(current) : current.stepsEl).append(row);
 });
 // 0.32.0: Stop ended a waiting approval (the turn is over, nothing ran): the card folds to "✕ Stopped" and its buttons
 // go, so it can't be answered after the turn. Before, it stayed on screen waiting.
@@ -1474,7 +1511,7 @@ async function openMenu(kind, items, title, opts = {}) {
   const input = $("#input");
   menu = { items: items || [], all: pickers ? (items || []) : null, idx: 0, kind, title, q: "",
     base: opts.base != null ? opts.base : (input ? input.value : ""), cmd: opts.cmd || "" };
-  if (pickers && opts.q) filterMenu(opts.q); else drawMenu();
+  if (pickers && opts.q) filterMenu(opts.q); else drawMenu({ reveal: true });
   const pl = $("#plus"); if (pl) pl.classList.toggle("open", kind === "plus");
 }
 
@@ -1484,11 +1521,36 @@ function filterMenu(q) {
   menu.q = q || "";
   menu.items = menu.q.trim() ? PickFilter.rank(menu.all, menu.q) : menu.all.map(it => ({ ...it, _pos: null, _dpos: null }));
   menu.idx = 0;
-  drawMenu();
+  drawMenu({ reveal: true });
 }
 
-function drawMenu() {
+// 0.35.0 (Finn: "model selection highlighting forces me down when I try to scroll"): the list scrolls to the
+// selected row only when it opens, when the filter changes, and on ↑/↓, never on hover or a plain redraw. Hover
+// highlights a row only when the pointer itself moves (a wheel scroll slides rows under a still pointer, and WebKit
+// fires mouseenter for each), and a redraw keeps the list where the user scrolled it.
+const menuWheel = { at: 0, x: -1, y: -1 };
+function menuUserScrolled() { return Date.now() - menuWheel.at < 600; }
+function menuHover(m, b) {
+  menu.idx = +b.dataset.i;
+  m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b));
+}
+function wireMenuScroll(m) {
+  if (m.__wheelWired) return; m.__wheelWired = true;
+  const mark = () => { menuWheel.at = Date.now(); };
+  m.addEventListener("wheel", mark, { passive: true });
+  m.addEventListener("touchmove", mark, { passive: true });
+  m.addEventListener("mousemove", e => {
+    if (e.clientX === menuWheel.x && e.clientY === menuWheel.y) return; // rows moved under a still pointer
+    menuWheel.x = e.clientX; menuWheel.y = e.clientY;
+    const b = e.target && e.target.closest && e.target.closest(".mi");
+    if (b && m.contains(b) && !b.classList.contains("on")) menuHover(m, b);
+  });
+}
+
+function drawMenu(opts = {}) {
   const m = $("#menu"); if (!m) return;
+  wireMenuScroll(m);
+  const keepTop = m.scrollTop;
   if (!menu.items.length && !(menu.all && menu.q.trim())) { closeMenu(); return; }
   const filtering = menu.all && menu.q.trim();
   const isFile = menu.kind === "file";
@@ -1514,14 +1576,15 @@ function drawMenu() {
   m.style.display = "";
   const ib = m.closest(".inbox"); if (ib) ib.classList.add("has-menu");
   m.querySelectorAll(".mi").forEach(b => {
-    b.onmouseenter = () => { menu.idx = +b.dataset.i; m.querySelectorAll(".mi").forEach(x => x.classList.toggle("on", x === b)); };
     b.onclick = e => {
       const att = e.target.closest(".fattach");
       if (att) { e.stopPropagation(); attachFolderItem(menu.items[+att.dataset.att]); return; }
       pickMenu(+b.dataset.i);
     };
   });
-  const sel = m.querySelector(".mi.on"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  if (opts.key || (opts.reveal && !menuUserScrolled())) {
+    const sel = m.querySelector(".mi.on"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  } else if (m.scrollTop !== keepTop) m.scrollTop = keepTop;
 }
 
 async function attachFolderItem(it) {
@@ -1637,8 +1700,8 @@ async function onType() {
 function onKey(e) {
   if (menuOpen() && menu.items.length) {
     const n = Math.min(menu.items.length, 60);
-    if (e.key === "ArrowDown") { e.preventDefault(); menu.idx = (menu.idx + 1) % n; drawMenu(); return; }
-    if (e.key === "ArrowUp") { e.preventDefault(); menu.idx = (menu.idx - 1 + n) % n; drawMenu(); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); menu.idx = (menu.idx + 1) % n; drawMenu({ key: true }); return; }
+    if (e.key === "ArrowUp") { e.preventDefault(); menu.idx = (menu.idx - 1 + n) % n; drawMenu({ key: true }); return; }
     if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey && !e.ctrlKey)) { e.preventDefault(); pickMenu(menu.idx); return; }
   }
   // A picker filtered down to nothing: Enter/Tab don't send the filter text as a message
@@ -2088,7 +2151,7 @@ function providerRows(redraw, opts = {}) {
   const wrap = h("div");
   const rows = h("div", "rows prov");
   const free = ["argus", "gemini", "anthropic", "groq", "cerebras", "openrouter", "nvidia", "mistral"];
-  let list = (S.providers || []).filter(p => p.id !== "pollinations");
+  let list = opts.only || (S.providers || []).filter(p => p.id !== "pollinations");
   let rest = [];
   if (opts.setup) { rest = list.filter(p => !free.includes(p.id) && !p.ready); list = list.filter(p => free.includes(p.id) || p.ready); }
   const draw = (target, items) => items.forEach(p => target.append(...providerRow(p, redraw)));
@@ -2277,13 +2340,13 @@ function settingsView(el, focus) {
 
 async function setModels(col, redraw) {
   const sel = S.selection || { auto: true };
-  col.append(h("p", "lead", "Choose what answers your messages. Only models that can call tools are used for work and Design; the keyless model is never used for them."));
+  col.append(h("p", "lead", "Choose what answers your chats. Each chat can also pick its own model from the button next to the message box."));
   col.lastChild.style.marginBottom = "20px";
   // 01 default
   const g1 = group("Default model");
   const ch = h("div", "choice");
-  const a = h("button", sel.auto ? "on" : "", `<span class="radio"></span><span><span class="ct">Auto (free routing)</span><span class="cd" style="display:block">Uses your chain below: the fastest healthy model goes first, and it moves on when one is rate limited, out of quota or failing.</span></span>`);
-  const f = h("button", sel.auto ? "" : "on", `<span class="radio"></span><span><span class="ct">One model</span><span class="cd" style="display:block">${sel.auto ? "Always start with a model you pick." : `Using <span class="mono">${esc(sel.label)}</span>.`}</span></span>`);
+  const a = h("button", sel.auto ? "on" : "", `<span class="radio"></span><span><span class="ct">Auto</span><span class="cd" style="display:block">Picks the fastest working model from your list below, and moves on when one is busy or out of free requests.</span></span>`);
+  const f = h("button", sel.auto ? "" : "on", `<span class="radio"></span><span><span class="ct">One model</span><span class="cd" style="display:block">${sel.auto ? "Always use a model you pick." : `Using <span class="mono">${esc(sel.label)}</span>.`}</span></span>`);
   ch.append(a, f); g1.append(ch);
   const ready = (S.providers || []).filter(p => p.ready && p.id !== "pollinations");
   const pk = h("div", "picker2");
@@ -2314,14 +2377,14 @@ async function setModels(col, redraw) {
   if (!sel.auto) fill();
   g1.append(fixedArea);
   const rt = S.routing || {};
-  const fb = h("label", "toggle", `<input type="checkbox" ${rt.fallback ? "checked" : ""}><span><span class="tt">When the chosen model fails, continue with the chain</span><span class="td">Rate limits, outages and timeouts hand the turn to the next healthy model instead of stopping.</span></span>`);
+  const fb = h("label", "toggle", `<input type="checkbox" ${rt.fallback ? "checked" : ""}><span><span class="tt">If it doesn't answer, try the next one</span><span class="td">When your model is busy or down, Auto's list takes over instead of stopping.</span></span>`);
   fb.style.marginTop = "12px"; fb.style.display = sel.auto ? "none" : "flex";
   $("input", fb).onchange = e => { rt.fallback = e.target.checked; API().SetRouting(rt); };
   g1.append(fb);
 
   // 02 chain
-  const fs = h("button", "btn ghost xs", "Use my free stack"); fs.title = "Every free-tier provider with a key, in the recommended order";
-  const g2 = group("Auto chain", "Tried top to bottom. Health updates live: resting models wait out their limit, then come back.", fs);
+  const fs = h("button", "btn ghost xs", "Use the free ones"); fs.title = "Every free provider you have a key for, in the recommended order";
+  const g2 = group("Auto's list", "Auto tries these from the top. One that's resting comes back by itself.", fs);
   const rows = h("div", "rows");
   const status = await API().RouterStatus() || [];
   const stat = {}; status.forEach(s => stat[s.provider + "|" + s.model] = s);
@@ -2331,25 +2394,27 @@ async function setModels(col, redraw) {
   chain.forEach((e, i) => {
     const pv = (S.providers || []).find(p => p.id === e.provider) || { short: e.provider };
     const st = stat[e.provider + "|" + e.model];
-    const health = !pv.ready ? "No key" : st ? (st.cooling ? `Resting ${st.cooling}s${st.resting ? " · " + st.resting : ""}` : st.ok ? `${st.avg_ms} ms avg · ${st.ok} ok` : st.fails ? "Failing" : "Ready") : "Not tried yet";
+    // 0.39.0: one plain word, the same ones the chat's model menu uses.
     const noTools = st && !st.can_tools;
-    const r = h("div", "r chainrow", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(pv.short)} <span class="dot ${!pv.ready || noTools ? "off" : st && st.cooling ? "warn" : ""}"></span>${noTools ? '<span class="pill">No tools · skipped</span>' : ""}</div><div class="s"><span class="mono">${esc(e.model)}</span> · ${esc(health)}${st && st.last_error ? ` · <span title="${esc(st.last_error)}">last error</span>` : ""}</div></div>`);
+    const health = !pv.ready ? "No key" : noTools ? "Chat only" : st ? (st.cooling ? "Resting" : st.ok && st.fails > st.ok ? "Shaky" : st.ok ? "Working" : st.fails ? "Not answering" : "Ready") : "Ready";
+    const why = st ? (st.cooling ? `Back in about ${st.cooling} s${st.resting ? " · " + st.resting : ""}` : st.ok ? `About ${st.avg_ms} ms` : "") + (st.last_error ? (st.ok || st.cooling ? " · " : "") + "Last error: " + st.last_error : "") : "";
+    const r = h("div", "r chainrow", `<span class="n">${pad(i + 1)}</span><div class="main"><div class="t">${esc(pv.short)} <span class="dot ${!pv.ready || noTools || (st && !st.ok && st.fails) ? "off" : st && st.cooling ? "warn" : ""}"></span></div><div class="s"><span class="mono">${esc(e.model)}</span> · <span title="${esc(why)}">${esc(health)}</span></div></div>`);
     const ac = h("div", "acts");
     const up = h("button", "btn ghost xs icon", icon("up", "i sm")); up.disabled = i === 0; up.title = "Move up";
     const dn = h("button", "btn ghost xs icon", icon("down", "i sm")); dn.disabled = i === chain.length - 1; dn.title = "Move down";
-    const rm = h("button", "btn ghost xs icon", icon("x", "i sm")); rm.title = "Remove from chain";
+    const rm = h("button", "btn ghost xs icon", icon("x", "i sm")); rm.title = "Take off the list";
     up.onclick = () => { const c = chain.slice(); [c[i - 1], c[i]] = [c[i], c[i - 1]]; save(c); };
     dn.onclick = () => { const c = chain.slice(); [c[i + 1], c[i]] = [c[i], c[i + 1]]; save(c); };
     rm.onclick = () => save(chain.filter((_, j) => j !== i));
     ac.append(up, dn, rm); r.append(ac); rows.append(r);
   });
-  if (!chain.length) rows.append(h("div", "empty", "<b>The chain is empty</b>Add a provider's key and it joins here, or use your free stack."));
+  if (!chain.length) rows.append(h("div", "empty", "<b>Nothing here yet</b>Add a provider and it joins this list."));
   g2.append(rows);
   // add to chain
   const addRow = h("div", "keyrow"); addRow.style.marginTop = "8px";
   const ap = h("select", "field"); ap.style.maxWidth = "200px"; ap.innerHTML = ready.map(p => `<option value="${p.id}">${esc(p.short)}</option>`).join("");
-  const am = h("input", "field mono"); am.placeholder = "model id (blank = provider's model)";
-  const ab = h("button", "btn line sm", `${icon("plus", "i sm")}Add to chain`);
+  const am = h("input", "field mono"); am.placeholder = "model (blank = its usual one)";
+  const ab = h("button", "btn line sm", `${icon("plus", "i sm")}Add to list`);
   ab.onclick = () => { if (!ap.value) return; save(chain.concat([{ provider: ap.value, model: am.value.trim() }])); };
   if (ready.length) { addRow.append(ap, am, ab); g2.append(addRow); }
 
@@ -2368,11 +2433,26 @@ async function setModels(col, redraw) {
 }
 
 async function setProviders(col, redraw) {
-  col.append(h("p", "lead", ("Add keys for the AI services you use. A second key for the same service joins its key ring: when one runs out of quota, " + BrandName.NAME + " carries on with the next. Keys are stored in your system keychain.")));
+  // 0.39.0: adding a provider is one short flow (addprov.js); below it, only the ones you have.
+  col.append(h("p", "lead", "Add the AI services you use. Keys stay in your system keychain. Add a second key to the same service and " + BrandName.NAME + " switches to it when the first runs out."));
   col.lastChild.style.marginBottom = "20px";
-  const g = group("Providers");
-  g.append(providerRows(redraw));
+  const flow = h("div");
+  const addBtn = h("button", "btn accent", `${icon("plus", "i sm")}Add a provider`);
+  addBtn.type = "button";
+  const openFlow = () => {
+    addBtn.style.display = "none";
+    window.AddProv.mount(flow, { done: async () => { await refreshState(); redraw(); }, cancel: () => { flow.innerHTML = ""; addBtn.style.display = ""; } });
+    flow.scrollIntoView && flow.scrollIntoView({ block: "nearest" });
+  };
+  addBtn.onclick = openFlow;
+  const top = h("div"); top.style.marginBottom = "22px"; top.append(addBtn, flow);
+  col.append(top);
+  const mine = (S.providers || []).filter(p => p.ready && p.id !== "pollinations");
+  const g = group("Your providers");
+  if (mine.length) g.append(providerRows(redraw, { only: mine }));
+  else g.append(h("div", "empty", "<b>Nothing added yet</b>Add a provider above. Gemini, Groq and Cerebras have free keys."));
   col.append(g);
+  if (window.__openAddProvider || !mine.length) { window.__openAddProvider = false; if (window.AddProv) openFlow(); }
 }
 
 async function setUsage(col, redraw) {

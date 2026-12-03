@@ -38,6 +38,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(pop.style.display === "none", "mode panel starts closed");
   chip.click(); await tick();
   ok(pop.style.display !== "none", "chip click opens the mode panel");
+  ok(!pop.closest(".inbox"), "the panel sits outside the composer box, so a Look's clipped glass box can't hide it");
   d.querySelector('#mWork [data-m="plan"]').click(); await tick(60);
   ok(work() === "plan" && /plan/i.test(chip.textContent), "Plan button switches work mode and the chip says so");
   d.querySelector('#mAppr [data-a="auto"]').click(); await tick(60);

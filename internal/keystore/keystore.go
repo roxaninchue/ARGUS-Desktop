@@ -71,6 +71,54 @@ type Store struct {
 	dir string
 	kc  Backend
 	mu  sync.Mutex
+
+	cmu   sync.Mutex
+	cache map[string]kcRead // 0.39.0: recent keychain reads (see kcGet)
+	seen  os.FileInfo       // keys.meta.json when the cache was filled
+}
+
+type kcRead struct {
+	v   string
+	err error
+	at  time.Time
+}
+
+// KeychainTTL is how long a keychain read is reused. 0.39.0: on Linux every read is several D-Bus round trips to
+// the Secret Service (gnome-keyring, KWallet, KeePassXC), and the UI's State() alone read the keychain 36 times
+// (two reads per provider, then again per chain entry). Writes through this store drop their entry at once; a key
+// changed by another process through this package (Argus CLI, a second window) stamps keys.meta.json, which drops
+// the whole cache on the next read; anything else is seen within the TTL.
+var KeychainTTL = 30 * time.Second
+
+func (s *Store) kcGet(account string) (string, error) {
+	s.cmu.Lock()
+	if fi, err := os.Stat(s.metaPath()); err == nil {
+		if s.seen == nil || !os.SameFile(fi, s.seen) || !fi.ModTime().Equal(s.seen.ModTime()) || fi.Size() != s.seen.Size() {
+			s.cache, s.seen = nil, fi
+		}
+	} else if s.seen != nil {
+		s.cache, s.seen = nil, nil
+	}
+	if r, ok := s.cache[account]; ok && time.Since(r.at) < KeychainTTL {
+		s.cmu.Unlock()
+		return r.v, r.err
+	}
+	s.cmu.Unlock()
+	v, err := s.kc.Get(account)
+	s.cmu.Lock()
+	if s.cache == nil {
+		s.cache = map[string]kcRead{}
+	}
+	s.cache[account] = kcRead{v: v, err: err, at: time.Now()}
+	s.cmu.Unlock()
+	return v, err
+}
+
+// forget drops cached keychain reads for an account (after a write or delete).
+func (s *Store) forget(account string) {
+	s.cmu.Lock()
+	delete(s.cache, account)
+	s.cmu.Unlock()
 }
 
 var (
@@ -255,7 +303,7 @@ func (s *Store) migrate() {
 
 // Get returns an account's value: keychain, then keys.json, then legacy config.json.
 func (s *Store) Get(account string) string {
-	if v, err := s.kc.Get(account); err == nil && v != "" {
+	if v, err := s.kcGet(account); err == nil && v != "" {
 		return v
 	}
 	if v := readMap(s.fallbackPath())[account]; v != "" {
@@ -266,7 +314,7 @@ func (s *Store) Get(account string) string {
 
 // InKeychain reports whether the account currently lives in the OS keychain.
 func (s *Store) InKeychain(account string) bool {
-	v, err := s.kc.Get(account)
+	v, err := s.kcGet(account)
 	return err == nil && v != ""
 }
 
@@ -298,6 +346,7 @@ func (s *Store) set(account, value string, at int64) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.forget(account)
 	where := ""
 	fb := readMap(s.fallbackPath())
 	if err := s.kc.Set(account, value); err == nil {
@@ -329,6 +378,7 @@ func (s *Store) Delete(account string) error { return s.del(account, time.Now().
 func (s *Store) del(account string, at int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.forget(account)
 	_ = s.kc.Delete(account) // not found is fine; the other copies still have to go
 	fb := readMap(s.fallbackPath())
 	if _, ok := fb[account]; ok {

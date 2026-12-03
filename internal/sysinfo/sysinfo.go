@@ -6,6 +6,7 @@ package sysinfo
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"os"
@@ -375,4 +376,77 @@ func short(v string) string {
 		return v[:20]
 	}
 	return v
+}
+
+// ---------------- 0.39.0: a cached profile for startup ----------------
+
+// cacheFile is the last full Detect, kept so the app can start without waiting for it.
+const cacheFile = "pcinfo.json"
+
+type cached struct {
+	Key  string `json:"key"`
+	Info Info   `json:"info"`
+}
+
+// cacheKey changes when anything that decides the profile's shape changes (machine, user, PATH, shell).
+func cacheKey() string {
+	h, _ := os.Hostname()
+	home, _ := os.UserHomeDir()
+	return strings.Join([]string{runtime.GOOS, runtime.GOARCH, h, home, os.Getenv("PATH"), os.Getenv("SHELL")}, "\x00")
+}
+
+// DetectCached returns the PC profile without waiting on version probes. Detect runs every tool's
+// --version (VS Code's, Java's and nvidia-smi alone can take a second or more each, up to their 4-5 s
+// timeouts) and the app's startup waited for it before the window could show anything: 345 ms here
+// with few tools installed. With a saved profile for this machine and PATH, this returns it at once
+// with which tools exist, the package managers, the shell and the disk checked live (no programs run),
+// and refreshes the saved profile in the background for next time. ok is false when there was no
+// usable saved profile and a full Detect ran instead.
+func DetectCached(dir string) (in Info, ok bool) {
+	path := filepath.Join(dir, cacheFile)
+	var c cached
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == cacheKey() && c.Info.OS == runtime.GOOS {
+		in = c.Info
+		in.Hostname, _ = os.Hostname()
+		in.Home, _ = os.UserHomeDir()
+		in.Cores = runtime.NumCPU()
+		tools := map[string]string{}
+		for _, t := range toolList {
+			p, err := exec.LookPath(t[0])
+			if err != nil || MacStub(p) {
+				continue
+			}
+			if v := c.Info.Tools[t[0]]; v != "" {
+				tools[t[0]] = v
+			} else {
+				tools[t[0]] = "installed"
+			}
+		}
+		in.Tools = tools
+		in.PkgManagers = nil
+		for _, p := range pkgList {
+			if _, err := exec.LookPath(p); err == nil {
+				in.PkgManagers = append(in.PkgManagers, p)
+			}
+		}
+		in.Shell, in.ShellPath = shell()
+		in.DiskFreeGB = diskFree(in.Home)
+		go func() { saveCache(path, Detect()) }()
+		return in, true
+	}
+	in = Detect()
+	saveCache(path, in)
+	return in, false
+}
+
+func saveCache(path string, in Info) {
+	b, err := json.Marshal(cached{Key: cacheKey(), Info: in})
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, path)
+	}
 }

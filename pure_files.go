@@ -243,7 +243,22 @@ func pureResolveIn(name string, sent []string) (string, string) {
 			return t, n
 		}
 	}
+	if t := pureMemoryResolve(n); t != "" && has(t) { // 0.38.0: memory_search, save_memory, delete_memory …
+		return t, n
+	}
+	if t := pureWebResolve(n); t != "" && has(t) { // 0.37.0: google_search, fetch_url, browse …
+		return t, n
+	}
+	if t := pureStage5Resolve(n); t != "" && has(t) { // 0.36.0: git_status, execute_code, pip_install …
+		return t, n
+	}
+	if t, ok := pureJobAliases[n]; ok && has(t) { // 0.35.0: bash_output, kill_shell, send_input …
+		return t, n
+	}
 	if t, ok := pureFileAliases[n]; ok && has(t) {
+		return t, n
+	}
+	if t, ok := pureWriteAliases[n]; ok && has(t) { // 0.34.0: write_file, str_replace, edit_file …
 		return t, n
 	}
 	if has(pureShellName) {
@@ -401,6 +416,36 @@ func globRe(g string) *regexp.Regexp {
 // for the file tools (a text call to read_file is recovered as read_file, then pureFixCalls maps it to file_read).
 func pureTextNames(sent []string) []string {
 	out := append([]string{}, sent...)
+	for _, n := range sent {
+		if isPureMemory(n) {
+			out = append(out, "memory_search", "search_memory", "save_memory", "add_memory", "memory_save", "memorize", "delete_memory", "forget_memory")
+			break
+		}
+	}
+	for _, n := range sent {
+		if isPureWeb(n) {
+			out = append(out, "google_search", "search_web", "brave_web_search", "fetch_url", "web_fetch", "read_url", "browse")
+			break
+		}
+	}
+	for _, n := range sent {
+		if isPureStage5(n) {
+			out = append(out, "git_status", "git_diff", "git_log", "git_commit", "git_add", "execute_code", "code_interpreter", "run_python", "install_package", "pip_install", "npm_install")
+			break
+		}
+	}
+	for _, n := range sent {
+		if isPureJob(n) {
+			out = append(out, "bash_output", "kill_shell", "send_input", "write_stdin")
+			break
+		}
+	}
+	for _, n := range sent {
+		if isPureWrite(n) {
+			out = append(out, "write_file", "create_file", "edit_file", "str_replace", "str_replace_editor")
+			break
+		}
+	}
 	for _, n := range sent {
 		if isPureFile(n) {
 			return append(out, "read_file", "list_files", "list_dir", "grep", "glob", "search_files")

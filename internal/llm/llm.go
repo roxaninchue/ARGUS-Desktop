@@ -98,6 +98,9 @@ var stallTimeout = 120 * time.Second
 // AuthHeaders for a provider's key.
 func AuthHeaders(pid, key string) map[string]string {
 	h := map[string]string{}
+	for k, v := range config.ServiceHeaders(pid) { // 0.39.0: a user service's own headers
+		h[k] = v
+	}
 	if key == "" {
 		return h
 	}
@@ -117,7 +120,7 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	if model == "" {
 		return nil, &HTTPError{Code: 404, Body: "no model chosen for " + p.Name}
 	}
-	if owner := KeyOwner(key); owner != "" && owner != p.ID && p.ID != config.Custom && !config.Keyless(p.ID) {
+	if owner := KeyOwner(key); owner != "" && owner != p.ID && !config.IsCustom(p.ID) && !config.Keyless(p.ID) {
 		return nil, &HTTPError{Code: 401, Body: fmt.Sprintf("the key saved under %s is a %s key", p.Name, config.Name(owner))}
 	}
 	body := map[string]any{"model": model, "messages": wire(KeepRecentImages(msgs, 3), Info(p.ID, model).Vision, IsLocal(p)), "stream": true}

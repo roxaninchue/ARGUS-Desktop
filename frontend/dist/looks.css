@@ -134,7 +134,10 @@
   --panel-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 12px 30px rgba(40,40,90,.10);
 }
 
-:root[data-look], :root[data-look] body { background: var(--earth-tint), var(--earth) center/cover no-repeat fixed, var(--ground) !important; }
+/* 0.39.0: the Earth is painted once, by body::before (a fixed layer below). It used to be painted twice more as a
+   background-attachment: fixed background on html and body, which WebKit (WebKitGTK on Linux) repaints in full on every
+   scroll and every streamed frame. Measured in WebKit: a streamed reply drew at 81 ms a frame instead of 120. */
+:root[data-look], :root[data-look] body { background: var(--ground) !important; }
 :root[data-look] body { font-family: var(--sans) !important; font-size: var(--fs, 13.5px); font-feature-settings: var(--feat, normal); }
 :root[data-look] .rt-inner, :root[data-look] .ov-card, :root[data-look] .inbox, :root[data-look] .card.confirm, :root[data-look] .acard, :root[data-look] .hcard, :root[data-look] .group, :root[data-look] .sgroup, :root[data-look] .menu, :root[data-look] .pop, :root[data-look] #tabs, :root[data-look] .shicon, :root[data-look] .chip, :root[data-look] .msg.argus .step .body, :root[data-look] .md pre, :root[data-look] .page .group > *:not(.gh):not(.gd) {
   backdrop-filter: blur(var(--blur, 22px)) saturate(var(--sat, 130%)) !important; -webkit-backdrop-filter: blur(var(--blur, 22px)) saturate(var(--sat,130%)) !important; }
@@ -152,6 +155,15 @@
 :root[data-look] #tabs button.on { background: var(--tab-on, var(--gl2)) !important; color: var(--ink) !important; }
 :root[data-look] .card.confirm, :root[data-look] .acard, :root[data-look] .hcard { background: var(--panel) !important; border-color: var(--glb) !important; }
 :root[data-look] #log .col { text-shadow: 0 1px 12px rgba(0,0,0,var(--lane-shadow, .55)); }
+
+/* 0.39.0 Lighter glass (html.lite-glass; Settings › Appearance › Look, on by default on Linux and when the system asks
+   for less transparency). WebKitGTK blurs each backdrop-filter element separately and is far slower at it than Chromium,
+   so the many small or repeated surfaces (rows, chips, cards, code blocks, steps) keep their translucent fill without the
+   blur; the big chrome (rails, tab bar, menus) stays frosted. Settings scrolling went from 64 ms to 30 ms a frame. */
+:root[data-look].lite-glass .ov-card, :root[data-look].lite-glass .inbox, :root[data-look].lite-glass .card.confirm, :root[data-look].lite-glass .acard,
+:root[data-look].lite-glass .hcard, :root[data-look].lite-glass .group, :root[data-look].lite-glass .sgroup, :root[data-look].lite-glass .shicon,
+:root[data-look].lite-glass .chip, :root[data-look].lite-glass .msg.argus .step .body, :root[data-look].lite-glass .md pre,
+:root[data-look].lite-glass .page .group > *:not(.gh):not(.gd) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 /* Motion layer for looks: short, eased, small distances. html.reduce-motion (motion.css) turns it all off. */
 :root[data-look] { --lk-ease: cubic-bezier(.22, 1, .36, 1); --lk-fast: 160ms; --lk-med: 260ms; }

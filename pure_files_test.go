@@ -15,11 +15,12 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// pureFileApp is pureToolApp with the Stage 2 set sent: run_shell and the three file tools.
+// pureFileApp is pureToolApp with the Stage 2 set sent: run_shell and the three file tools. (0.34.0: pureSet now
+// adds the two write tools, so the Stage 2 set is pureReadSet.)
 func pureFileApp(t *testing.T, mode string) (*App, *session, *tap) {
 	t.Helper()
 	a, s, tp := pureToolApp(t, mode)
-	pureToolsHook = func() []llm.Tool { return pureSet() }
+	pureToolsHook = func() []llm.Tool { return pureReadSet() }
 	return a, s, tp
 }
 
@@ -287,7 +288,7 @@ func TestPureSystemListsFileTools(t *testing.T) {
 		}
 	}
 	// The schemas stay short: every word is sent on every call.
-	b, _ := json.Marshal(pureSet())
+	b, _ := json.Marshal(pureReadSet())
 	if len(b) > 1800 {
 		t.Fatalf("tool schemas are %d bytes", len(b))
 	}
