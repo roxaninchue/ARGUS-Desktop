@@ -290,5 +290,6 @@ body.signgated { overflow: hidden; }
 .signgate .sgbrand { display: grid; justify-items: center; gap: 8px; }
 .signgate .logo.big { width: 56px; height: 56px; border-radius: 24%; }
 .signgate .bname { font: 500 12px var(--sans); letter-spacing: .35em; color: var(--sub); }
-.signgate .signbox { background: var(--gl, var(--paper)); border: 1px solid var(--glb, var(--hair)); border-radius: var(--r-sheet, 8px); padding: 22px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.signgate .signbox { background: var(--gl, var(--raised)); border: 1px solid var(--glb, var(--hair2)); border-radius: var(--r-md, 6px); box-shadow: none; padding: 22px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 #toasts { z-index: 9200; }
+:root[data-look] .signgate { background: transparent; } /* each look's Earth (body::before) shows behind the glass card */

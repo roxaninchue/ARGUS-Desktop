@@ -102,6 +102,10 @@ with sync_playwright() as p:
     # dark
     pg.close(); pg, errs = page(b, "window.__startSignedOut=true; localStorage.setItem('argus.theme','dark');"); allerr.append(errs)
     pg.screenshot(path=str(out/"6-dark.png"))
+    # a look keeps its Earth behind the gate
+    pg.close(); pg, errs = page(b, "window.__startSignedOut=true; localStorage.setItem('argus.look','aurora'); window.__theme='dark';"); allerr.append(errs)
+    ok(pg.evaluate("getComputedStyle(document.querySelector('.signgate')).backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent"), "look: gate is see-through so the Earth shows")
+    pg.screenshot(path=str(out/"7-look.png"))
     b.close()
     for e in allerr:
         for x in e: ok(False, "page error: " + x)
