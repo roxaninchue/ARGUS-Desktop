@@ -25,6 +25,17 @@ and wails.json stay 0.33.0 until Finn says.
   `.xlsx` and a filled PDF through `Run`; `pure_catalog_test.go` checks the three are in the pure catalog and do not
   run in Plan.
 
+- **Stage 6: web (from the 0.37.0 candidate).** `web_search` and `fetch_page` run in the pure chat's own
+  turn, read-only, so neither asks in Ask or Auto, and Plan reads public pages too. Search answers from the
+  first source as facts (`N results for "q"`, titles, links and snippets) with no dates or instruction line
+  added; a binary page says `Not text (type), so nothing of it is shown.` A page on this computer or its
+  network asks first in Ask and Auto, is refused in Plan, and a decline holds the rest of the turn. The
+  address is checked when the connection is made, so a redirect or a DNS name that lands on a private
+  address is refused rather than read. `htmlText` strips each element to its own closing tag, so a
+  `<header>` body is kept instead of swallowing the page; other agents' tool names and argument shapes for
+  both tools are repaired to ours. No prompt text and no gateway change; VERSION and wails.json stay
+  0.33.0 until Finn says.
+
 - **Stage 5 review fixes (from the 0.36.0 candidate).** `git` tells a read from a change by its own
   arguments: `grep -O`/`--open-files-in-pager`, `--no-index` on `diff`/`log`/`show` and `fsck
   `--lost-found` are changes; `pull`, `fetch`, `clone`, `push`, `reset --hard`, `clean -fdx` and

@@ -305,6 +305,11 @@ func (a *App) pureCatalogRun(ctx context.Context, s *session, c llm.ToolCall) st
 			}
 		}
 
+	case pureWebSearchName:
+		return a.pureWebSearchRun(ctx, argMap)
+	case pureFetchPageName:
+		return a.pureFetchPageRun(ctx, argMap)
+
 	case "update_argus", "media_download", "write_skill":
 		if a.approval() != "autopilot" {
 			if held := pureCheckDeclined(ctx, "Not run"); held != "" {

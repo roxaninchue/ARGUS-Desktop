@@ -128,12 +128,13 @@ var pureCoreMoreSpecs = []pureToolSpec{
 	},
 	{
 		tool: pTool(pureFetchPageName,
-			"Fetch a web page or local HTML file and return its plain text.",
+			"Read a web page as plain text. A long page is cut, and the result gives the offset to read on from.",
 			map[string]any{
-				"url":       pStr("Web URL or local file path"),
-				"max_chars": pInt("Maximum characters returned, default 12000"),
+				"url":       pStr("http or https address"),
+				"offset":    pInt("Character to start from, default 0"),
+				"max_chars": pInt("Default 12000, at most 40000"),
 			}, "url"),
-		clause: "fetches a web page or local HTML file and returns its plain text",
+		clause: "reads a web page as plain text",
 		tags:   "web fetch page url article read html",
 	},
 	{
@@ -1047,11 +1048,23 @@ var pureCatalogAliases = map[string]string{
 	// install_tool
 	"installpackage": pureInstallName, "pkginstall": pureInstallName, "install": pureInstallName,
 	// web_search
-	"searchweb": pureWebSearchName, "googlesearch": pureWebSearchName, "internetsearch": pureWebSearchName,
-	"ddgsearch": pureWebSearchName, "webquery": pureWebSearchName,
+	"searchweb": pureWebSearchName, "websearch": pureWebSearchName, "searchtheweb": pureWebSearchName,
+	"googlesearch": pureWebSearchName, "google": pureWebSearchName, "internetsearch": pureWebSearchName,
+	"searchinternet": pureWebSearchName, "bingsearch": pureWebSearchName, "bravewebsearch": pureWebSearchName,
+	"bravesearch": pureWebSearchName, "duckduckgosearch": pureWebSearchName, "ddgsearch": pureWebSearchName,
+	"tavilysearch": pureWebSearchName, "exasearch": pureWebSearchName, "searchonline": pureWebSearchName,
+	"onlinesearch": pureWebSearchName, "browsersearch": pureWebSearchName, "searchquery": pureWebSearchName,
+	"webquery": pureWebSearchName,
 	// fetch_page
-	"webfetch": pureFetchPageName, "fetchurl": pureFetchPageName, "readurl": pureFetchPageName,
-	"getpage": pureFetchPageName, "browseurl": pureFetchPageName, "fetch": pureFetchPageName,
+	"webfetch": pureFetchPageName, "fetchurl": pureFetchPageName, "fetchpage": pureFetchPageName,
+	"fetchwebpage": pureFetchPageName, "fetchwebsite": pureFetchPageName, "urlfetch": pureFetchPageName,
+	"readurl": pureFetchPageName, "readpage": pureFetchPageName, "readwebpage": pureFetchPageName,
+	"getpage": pureFetchPageName, "getwebpage": pureFetchPageName, "geturl": pureFetchPageName,
+	"openpage": pureFetchPageName, "browseurl": pureFetchPageName, "fetch": pureFetchPageName,
+	"visit": pureFetchPageName, "visitpage": pureFetchPageName, "scrape": pureFetchPageName,
+	"scrapeurl": pureFetchPageName, "scrapepage": pureFetchPageName, "httpget": pureFetchPageName,
+	"webread": pureFetchPageName, "readwebsite": pureFetchPageName, "fetchcontent": pureFetchPageName,
+	"getcontents": pureFetchPageName,
 	// browser
 	"webbrowser": pureBrowserName, "openbrowser": pureBrowserName, "browse": pureBrowserName,
 	"browseropen": pureBrowserName, "browserread": pureBrowserName, "browserclick": pureBrowserName,
@@ -1193,6 +1206,19 @@ func pureFixCatalogArgs(name, alias, raw string) string {
 		}
 		return ""
 	}
+	strFirstList := func(keys ...string) string {
+		if v := strFirst(keys...); v != "" {
+			return v
+		}
+		for _, k := range keys {
+			if l, ok := m[k].([]any); ok && len(l) > 0 {
+				if v, ok := l[0].(string); ok && strings.TrimSpace(v) != "" {
+					return strings.TrimSpace(v)
+				}
+			}
+		}
+		return ""
+	}
 	switch name {
 	case pureGitName:
 		if a := strFirst("args", "command", "cmd", "subcommand"); a != "" {
@@ -1224,20 +1250,25 @@ func pureFixCatalogArgs(name, alias, raw string) string {
 			m["name"] = n
 		}
 	case pureWebSearchName:
-		if q := strFirst("query", "q", "search_query", "text"); q != "" {
+		if q := strFirstList("query", "q", "search_query", "searchQuery", "search", "queries", "text", "keywords", "term", "search_term", "input", "prompt", "question"); q != "" {
 			m["query"] = q
 		}
 		if m["count"] == nil {
-			if l, ok := firstInt(m, []string{"limit", "num_results", "max_results"}); ok && l > 0 {
+			if l, ok := firstInt(m, []string{"count", "num", "num_results", "numResults", "max_results", "maxResults", "limit", "n", "k", "top_k"}); ok && l > 0 {
 				m["count"] = l
 			}
 		}
 	case pureFetchPageName:
-		if u := strFirst("url", "uri", "link", "href"); u != "" {
+		if u := strFirstList("url", "uri", "link", "href", "page", "address", "website", "site", "target", "urls"); u != "" {
 			m["url"] = u
 		}
+		if m["offset"] == nil {
+			if l, ok := firstInt(m, []string{"offset", "start", "start_index", "startIndex", "from"}); ok && l >= 0 {
+				m["offset"] = l
+			}
+		}
 		if m["max_chars"] == nil {
-			if l, ok := firstInt(m, []string{"limit", "max_length"}); ok && l > 0 {
+			if l, ok := firstInt(m, []string{"max_chars", "maxChars", "max_length", "maxLength", "limit", "length", "max"}); ok && l > 0 {
 				m["max_chars"] = l
 			}
 		}
