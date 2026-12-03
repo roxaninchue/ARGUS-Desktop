@@ -293,9 +293,10 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     { handle: "contrast-tests", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/contrast-tests", path: "/home/luke/.argus/desktop/worktrees/contrast-tests-51c0aa", conv: "c10",
       task: "Write vitest tests in tests/contrast.test.ts that check text/background contrast is at least 4.5:1 in both themes, reading the variables from assets/base.css.", plan: "" }];
   window.__specChanges = [{ path: "assets/base.css", op: "modified" }, { path: "assets/product.css", op: "modified" }, { path: "assets/cart.css", op: "modified" }, { path: "assets/theme-dark.css", op: "added" }];
-  // v0.5.0: Argus account through blaze-auth (signed out until a shot signs in).
+  // v0.5.0: Argus account through blaze-auth. Dec 2026: the app is locked on the sign-in gate while
+  // signed out, so shots start signed in; set window.__startSignedOut before the mock to see the gate.
   const acctUser = { id: "u_demo", email: "kapapaluckson75@gmail.com", name: "Lackson Kapapa", avatar_url: "", email_verified: true, has_password: true, providers: ["google"], created_at: 1791720000 };
-  window.__acct = { signed_in: false, user: null, login: { email: true, google: true, github: false }, online: true, pending: "", service: "https://blaze-auth.blaze-app.workers.dev" };
+  window.__acct = { signed_in: !window.__startSignedOut, user: window.__startSignedOut ? null : acctUser, login: { email: true, google: true, github: false }, online: true, pending: "", service: "https://blaze-auth.blaze-app.workers.dev" };
   window.__signIn = () => { Object.assign(window.__acct, { signed_in: true, user: acctUser, pending: "" }); };
   Object.assign(A, {
     AccountState: async () => ({ ...window.__acct }),

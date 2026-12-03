@@ -35,6 +35,9 @@ jobs:
       - name: Panel checks
         # 0.40: movable, dockable panels and the + menu by mouse (ci/panels_shots.py).
         run: python -u ci/panels_shots.py shots/panels
+      - name: Sign-in gate checks
+        # Signed-out users are locked on the sign in / sign up page (ci/signgate_shots.py).
+        run: python -u ci/signgate_shots.py shots/signgate
       - name: Keep the UX shots
         if: always()
         uses: actions/upload-artifact@v4
