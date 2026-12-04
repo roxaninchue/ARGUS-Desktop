@@ -155,8 +155,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	a.mu.Lock()
 	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
 	a.mu.Unlock()
-	ran := 0     // commands that ran this turn
-	changed := 0 // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
+	ran := 0                  // commands that ran this turn
+	var receipt []receiptItem // Unreleased (plan step 4): each call as it happened, shown under the reply
+	changed := 0              // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
 	guard := &loopGuard{}
 	var view []tools.Image // 0.39.0: the browser's picture, for the next request only (never saved)
 	defer func() {
@@ -177,7 +178,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
 			a.mu.Unlock()
-			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true})
+			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
 			return
 		}
 		a.mu.Lock()
@@ -329,6 +330,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				done["unbacked"] = true // the "No command ran" tag (pure_tools.go)
 				use.Claim = true
 			}
+			if len(sent) > 0 {
+				// Unreleased (plan step 4): the receipt and the claim check, facts for the user (pure_receipt.go).
+				if len(receipt) > 0 {
+					done["receipt"] = receipt
+					done["receipt_line"] = receiptLine(receipt)
+				}
+				if u := unproven(text, receipt); len(u) > 0 {
+					done["unproven"] = u
+					use.Claim = true
+					use.Unproven = u
+				}
+			}
 			use.Steps = step + 1
 			a.temit(s, "done", done)
 			return
@@ -367,6 +380,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			var res string
 			if step >= pureMaxSteps { // 0.37.0: the wrap-up call called a tool anyway
 				res = pureLimitNotRun
+				receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
 				tr.tool(step+1, c.Function.Name, t0, res, true)
 				a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 				a.mu.Lock()
@@ -403,6 +417,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine // 0.37.0: the ceiling, before the wrap-up
 				}
 			}
+			receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
 			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
 			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 			a.mu.Lock()
@@ -416,7 +431,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {
-			a.temit(s, "stopped", map[string]any{"resumable": true})
+			a.temit(s, "stopped", map[string]any{"resumable": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
 			return
 		}
 	}

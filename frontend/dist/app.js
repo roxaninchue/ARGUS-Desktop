@@ -1009,6 +1009,21 @@ function noRunTag(target) {
   target.append(h("div", "noruntag", `<span class="label">No command ran this turn</span>`));
 }
 
+// Unreleased (plan step 4): proof of work. The receipt is every tool call the turn made, built from the calls
+// (never the reply's words); "Not backed by a tool" lists each claim in the reply no call backs.
+function receiptRow(target, d) {
+  if (!target || !d || !d.receipt || !d.receipt.length || $(".receipt", target)) return;
+  const rows = d.receipt.map(it => `<li class="${it.ok ? "ok" : "bad"}"><span class="tool">${esc(it.tool)}</span>` +
+    (it.on ? ` <span class="on">${esc(it.on)}</span>` : "") +
+    ` <span class="out">${esc(it.outcome)}</span> <span class="sec">${(it.seconds || 0).toFixed(1)}s</span></li>`).join("");
+  const el = h("details", "receipt", `<summary>${esc(d.receipt_line || "")}</summary><ul>${rows}</ul>`);
+  target.append(el);
+}
+function unprovenTag(target, list) {
+  if (!target || !list || !list.length || $(".unproven", target)) return;
+  target.append(h("div", "unproven", `<span class="label">Not backed by a tool this turn</span><ul>${list.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`));
+}
+
 function cutRow(target, why) {
   if (!target || $(".cutrow", target)) return;
   const row = h("div", "cutrow", `<span class="label">${esc(why)}</span><span class="grow"></span>`);
@@ -1213,7 +1228,7 @@ on("done", d => {
   const turnEl = current && current.el;
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
-  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unbacked) noRunTag(current.el); }
+  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unproven && d.unproven.length) unprovenTag(current.el, d.unproven); else if (d && d.unbacked) noRunTag(current.el); receiptRow(current.el, d); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
   // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.
@@ -1267,6 +1282,7 @@ on("stopped", d => {
     const m = h("div", "meta", `<span class="route">Stopped</span><span class="grow"></span>`);
     if ((d && d.resumable) || current.text) m.append(continueBtn("ghost xs"));
     current.el.append(m);
+    receiptRow(current.el, d);
   }
   window.__lastReply = current && current.el; current = null; setBusy(false); refreshSide();
 });

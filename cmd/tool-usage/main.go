@@ -30,6 +30,8 @@ type use struct {
 	Called  []string `json:"called"`
 	Steps   int      `json:"steps"`
 	Claim   bool     `json:"claim_without_tool"`
+	// Unproven: the reply's claims no call backed (the app's claim check, Unreleased).
+	Unproven []string `json:"unproven"`
 }
 
 func defaultPath() string {
@@ -102,6 +104,7 @@ func main() {
 		return
 	}
 	sentAll, called, firstCall, models, modelCalled, claims := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, 0
+	var unprovenList []string
 	maxSent, sumSent, withCall, sumSteps := 0, 0, 0, 0
 	for _, u := range turns {
 		sumSent += len(u.Sent)
@@ -131,13 +134,24 @@ func main() {
 		if u.Claim {
 			claims++
 		}
+		for _, c := range u.Unproven {
+			unprovenList = append(unprovenList, u.At+"  "+c)
+		}
 		sumSteps += u.Steps
 	}
 	n := len(turns)
 	fmt.Printf("Turns: %d (%d unreadable lines)  from %s to %s\n", n, bad, turns[0].At, turns[n-1].At)
 	fmt.Printf("Tools sent per turn: %.1f on average, %d at most\n", float64(sumSent)/float64(n), maxSent)
 	fmt.Printf("Turns that called a tool: %d (%.0f%%); model steps per turn: %.1f\n", withCall, 100*float64(withCall)/float64(n), float64(sumSteps)/float64(n))
-	fmt.Printf("Replies that claimed work with no tool behind them: %d (%.1f%%)\n\n", claims, 100*float64(claims)/float64(n))
+	fmt.Printf("Replies that claimed work with no tool behind them: %d (%.1f%%)\n", claims, 100*float64(claims)/float64(n))
+	if len(unprovenList) > 0 {
+		fmt.Println("Unproven claims (newest last):")
+		from := max(0, len(unprovenList)-10)
+		for _, l := range unprovenList[from:] {
+			fmt.Println("  " + l)
+		}
+	}
+	fmt.Println()
 	fmt.Println("Per model (turns, turns with a call):")
 	for _, x := range sorted(models) {
 		fmt.Printf("  %-28s %5d  %5d (%.0f%%)\n", x.k, x.n, modelCalled[x.k], 100*float64(modelCalled[x.k])/float64(x.n))

@@ -761,6 +761,8 @@ type toolUse struct {
 	Called  []string `json:"called"`
 	Steps   int      `json:"steps"`
 	Claim   bool     `json:"claim_without_tool,omitempty"`
+	// Unproven: the reply's claims no call backed (pure_receipt.go), for cmd/tool-usage and the eval.
+	Unproven []string `json:"unproven,omitempty"`
 }
 
 func usageLogPath() string { return filepath.Join(config.Dir(), "tool-usage.jsonl") }

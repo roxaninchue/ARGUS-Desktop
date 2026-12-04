@@ -68,12 +68,16 @@ chain, each provider with a key and every place it is stored now (system keychai
 extra keys, when each last changed, providers with no key (and when one was removed), and the last key sync. Key
 values are never in the result (tested).
 
-### 4. Proof of work in every reply (next)
+### 4. Proof of work in every reply (done)
 
 - Each reply ends with a compact receipt: commands run, exit codes, files changed.
 - A claim check before the reply goes out: "I ran it", "it's fixed", "the file says" must match a tool call in the
   turn; when one doesn't, Argus does the work or marks the claim unverified. `cmd/tool-usage` already counts these
   claims after the fact; this moves the check into the turn.
+
+Built (`pure_receipt.go`): the receipt rides on the turn's done (and stopped) event and opens under the reply; the
+claim check lists each unbacked claim with what was missing. It marks rather than retries: a second model call to
+"do the work" would be a prompt rule, and the pure-models rules keep those out. Neither is sent to the model.
 
 ### 5. The eval is the gate (every change)
 
@@ -94,5 +98,5 @@ values are never in the result (tested).
 | 1. Route by evidence | Done (Unreleased) |
 | 2. Bounded, stoppable tools | Done (Unreleased); real-browser Stop test still owed |
 | 3. argus_status | Done (Unreleased) |
-| 4. Proof of work | Not started |
+| 4. Proof of work | Done (Unreleased) |
 | 5. Eval gate | Not started |

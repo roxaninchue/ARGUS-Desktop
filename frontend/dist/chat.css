@@ -304,3 +304,14 @@ html.reduce-motion .msg.user > .dstat .dd i { animation: none; }
 /* 0.31.0: "No command ran this turn" under a reply that says it did work (pure_tools.go claimsWork). */
 .noruntag { margin-top: 8px; width: fit-content; padding: 3px 10px; border-radius: var(--r-pill); background: var(--faint2); font-size: 12px; }
 .noruntag .label { color: var(--sub); }
+.receipt { margin-top: 6px; font-size: 12px; color: var(--sub); }
+.receipt summary { cursor: pointer; width: fit-content; list-style: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--faint2); }
+.receipt summary::-webkit-details-marker { display: none; }
+.receipt ul { margin: 6px 0 0; padding-left: 16px; }
+.receipt li { margin: 2px 0; overflow-wrap: anywhere; }
+.receipt .tool { font-family: var(--mono, monospace); }
+.receipt .on { color: var(--text); }
+.receipt li.bad .out { color: var(--danger, #c0392b); }
+.unproven { margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: var(--faint2); font-size: 12px; }
+.unproven .label { color: var(--sub); font-weight: 600; }
+.unproven ul { margin: 4px 0 0; padding-left: 16px; color: var(--sub); }
