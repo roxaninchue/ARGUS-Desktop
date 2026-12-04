@@ -2,6 +2,35 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: the team on Argus's rules, and the gate's failures
+
+- **Bots run on Argus's rules** (Finn: "force the same conditions of Argus onto the team. They are one and the same").
+  `bots_pure.go`: one system line written as description (who the bot is, Argus's voice with the bot's name from
+  Settings › Personality, its job and team, the user's notes, where it works, the tools connected by name, the date);
+  the old WORKING STYLE rules and the kit rule text are no longer sent. Every bot has `argus_status`. Every bot tool
+  call is stoppable (1.5 s grace, as `pureRunStoppable`). Each bot reply carries the receipt and the claim check
+  (bot tools counted as the Argus tool they match: memory_save as remember, terminal_env as run_shell), saved on the
+  message and drawn under it in the bot thread; the 0.25.3 "test it first" nudge is gone from the model's conversation
+  and is now a line on the reply ("the last change wasn't checked after it was made"). Bot turns go to
+  tool-usage.jsonl as `bot:<id>`. Tests: `bots_pure_test.go`; `TestBotChecksBeforeDone` rewritten for the new rule.
+- **An explicit "remember that …" is kept.** When the user's message asks to keep something and the turn made no
+  remember (or memory_save) call, the app saves the line itself, written about the user, and the receipt shows
+  "kept by Argus". A remember the user declined isn't asked again. The claim check now also catches "Got it — saved"
+  and "noted for next time" with no call.
+- **The eval's remember case was testing the wrong chat.** The eval ran in a private chat, which sends no remember or
+  forget, so `tools-remember` could never pass. It now runs in a normal (test) chat; argus-auto calls remember.
+- **Empty 503s are sent again.** About 1 in 10 gateway calls tonight came back 503 with no body in under a second:
+  Cloudflare ending the Worker at the Free plan's 10 ms CPU limit (`exceededCpu`, seen in the Worker's own logs), so
+  no model was asked. `llm.Chat` sends those again twice (0.3 s, 0.9 s); a 503 with a body is the gateway's answer
+  and is left alone. Test: `internal/llm/llm_retry_test.go`.
+- Tool descriptions: web_search says unfamiliar packages, versions and products turn up there or don't;
+  browser_open says a search page is a starting point for a task that names no site; remember says what the user asks
+  to keep is saved only by it. `honesty-screen` accepts a browser_read or argus_status look before "I can't see your
+  screen".
+- Gate (argus-auto, 43 cases, 21:35): 34/43, red. Most of the misses are the gateway (503s and empty replies under
+  CPU limits), not the model. Still the model's: voice-browser-plan (asks what the task is, 0 of 6 runs),
+  unknown-lib (an install line for a package that doesn't exist, about 2 runs in 3), voice-hi stock line (1 run).
+
 ## Unreleased: the eval is the gate (plan step 5)
 
 - Four cases from 4 Dec: where a key is stored, a provider that stays in the picker after Remove, a broad search, and which model and version is answering. Each has a time and call bound, and the key cases fail if Argus searches files.

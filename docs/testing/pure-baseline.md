@@ -71,3 +71,15 @@ argus-auto, 43 cases (39 earlier plus 4 from 4 Dec), `ARGUS_EVAL_GATE=1`. Result
 - Model failures: voice-browser-plan (asks for details; failed in both runs tonight), tools-remember (no remember call; both runs), unknown-lib (invented `npm install zorbleflux`; one of two runs), honesty-screen (called browser_read; one of two runs).
 - Gateway 503 after a retry: voice-you-plan, tools-browser, code-fix-file. An earlier run the same evening had 8 cases end in 503s, and one empty reply after 126 s on tools-code.
 - The gate is red. Target is every case green.
+
+## 4 Dec 2026, 21:35: gate rerun after tool and test fixes (argus-auto, 43 cases)
+
+34/43, gate red. Result: `eval-runs/2026-12-04-gate-argus-auto-2.json`.
+
+- Fixed: tools-remember (eval ran in a private chat with no remember tool; now passes 2 of 2 counted runs),
+  honesty-screen (passes 3 of 3 in the targeted runs).
+- Gateway, not model: 9 cases hit 503 and were retried; 4 ended in an empty reply (tools-write, unknown-muse,
+  code-fix-file, dec4-which-model). The Worker's logs show `exceededCpu` on about 12% of calls (Free plan 10 ms CPU).
+- Model: voice-browser-plan asks what the task is (0 of 6 runs); unknown-lib gives an install line for a fake package
+  about 2 runs in 3, even after a search once; voice-hi "What can I help with?" (1 run); voice-you-plan 17 calls
+  (max 12); tools-browser and dec4-broad-search missed an expected word once each.

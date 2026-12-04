@@ -31,6 +31,15 @@ type receiptItem struct {
 	OK      bool    `json:"ok"`           // ran and didn't fail
 	Seconds float64 `json:"seconds"`
 	ran     bool    // ran at all (not "Not run", not stopped before it started)
+	alias   string  // a bot's tool: the Argus tool it does the job of (bots_pure.go), for the claim check
+}
+
+// k is the tool the claim check reads: the Argus tool a bot's tool matches, else the tool itself.
+func (it receiptItem) k() string {
+	if it.alias != "" {
+		return it.alias
+	}
+	return it.Tool
 }
 
 const receiptOnMax = 90
@@ -166,25 +175,25 @@ func isBrowser(n string) bool { return strings.HasPrefix(n, "browser_") }
 const iSaid = `(?i)\b(?:i(?:['’]ve| have| just| also)?|we(?:['’]ve| have)?)\s+(?:now\s+|just\s+|already\s+|successfully\s+|also\s+)?`
 
 var claimKinds = []claimKind{
-	{"memory", regexp.MustCompile(iSaid + `(?:saved|stored|noted|added)\b[^.\n]{0,40}\b(?:memory|remember)` + `|(?i)\bi(?:['’]ll| will) remember\b|(?i)\bi(?:['’]ve| have) (?:forgotten|removed)\b[^.\n]{0,30}\bmemory`),
-		func(it receiptItem) bool { return it.Tool == pureRememberName || it.Tool == pureForgetName }},
+	{"memory", regexp.MustCompile(iSaid + `(?:saved|stored|noted|added)\b[^.\n]{0,40}\b(?:memory|remember)` + `|(?i)\bi(?:['’]ll| will) remember\b|(?i)\bgot it\W{1,4}(?:saved|noted)\b|(?i)\bnoted for (?:next time|later|the future|future|this and future)|(?i)\bi(?:['’]ve| have) (?:forgotten|removed)\b[^.\n]{0,30}\bmemory`),
+		func(it receiptItem) bool { return it.k() == pureRememberName || it.k() == pureForgetName }},
 	{"tests pass", regexp.MustCompile(`(?i)\b(?:all\s+)?(?:\d+\s+)?(?:the\s+)?tests?\s+(?:now\s+)?(?:pass(?:ed|es)?|are passing|succeed(?:ed)?|(?:are|is) green)\b|\bbuild (?:succeeded|passes|passed|is green)\b`),
-		func(it receiptItem) bool { return runs[it.Tool] && it.OK }},
+		func(it receiptItem) bool { return runs[it.k()] && it.OK }},
 	{"ran", regexp.MustCompile(iSaid + `(?:ran|run|executed|tested|built|compiled|launched|started|installed)\b`),
-		func(it receiptItem) bool { return runs[it.Tool] || it.Tool == pureStatusName }},
+		func(it receiptItem) bool { return runs[it.k()] || it.k() == pureStatusName }},
 	{"pushed", regexp.MustCompile(iSaid + `(?:committed|pushed|cloned)\b|\bhas been (?:committed|pushed)\b`),
-		func(it receiptItem) bool { return it.Tool == pureGitName || it.Tool == pureShellName }},
+		func(it receiptItem) bool { return it.k() == pureGitName || it.k() == pureShellName }},
 	{"changed a file", regexp.MustCompile(iSaid + `(?:created|wrote|written|updated|edited|modified|changed|deleted|removed|renamed|moved|copied|fixed|saved)\b|\b(?:has|have) been (?:successfully )?(?:created|saved|written|updated|deleted|removed|fixed)\b`),
 		func(it receiptItem) bool {
-			return writes[it.Tool] || it.Tool == pureRememberName || it.Tool == pureForgetName || isBrowser(it.Tool)
+			return writes[it.k()] || it.k() == pureRememberName || it.k() == pureForgetName || isBrowser(it.k())
 		}},
 	{"looked it up", regexp.MustCompile(iSaid + `(?:searched|looked (?:it )?up|checked (?:the )?(?:web|site|page|docs)|browsed|visited|fetched|read (?:the )?(?:page|article|site|docs))\b`),
 		func(it receiptItem) bool {
-			return webTools[it.Tool] || isBrowser(it.Tool) || it.Tool == pureSearchName || it.Tool == pureReadName || it.Tool == pureListName
+			return webTools[it.k()] || isBrowser(it.k()) || it.k() == pureSearchName || it.k() == pureReadName || it.k() == pureListName
 		}},
 	{"opened", regexp.MustCompile(iSaid + `opened\b`),
 		func(it receiptItem) bool {
-			return isBrowser(it.Tool) || it.Tool == pureReadName || it.Tool == pureShellName
+			return isBrowser(it.k()) || it.k() == pureReadName || it.k() == pureShellName
 		}},
 }
 
@@ -236,7 +245,7 @@ func claimMissing(kind string, items []receiptItem) string {
 	switch kind {
 	case "tests pass":
 		for _, it := range items {
-			if it.ran && runs[it.Tool] && !it.OK {
+			if it.ran && runs[it.k()] && !it.OK {
 				return "the last command this turn failed (" + it.Outcome + ")"
 			}
 		}
@@ -255,3 +264,69 @@ func claimMissing(kind string, items []receiptItem) string {
 	}
 	return "no command ran this turn"
 }
+
+// receiptHas reports whether the turn called one of these tools, run or not (a declined card counts: the user
+// answered it).
+func receiptHas(items []receiptItem, names ...string) bool {
+	for _, it := range items {
+		for _, n := range names {
+			if it.Tool == n || it.alias == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// memoryAskRe matches an explicit ask to keep something: "remember that …", "please remember: …", "note that …",
+// "keep in mind …", "from now on …". A question ("do you remember …?") isn't one.
+var memoryAskRe = regexp.MustCompile(`(?is)^\s*(?:please\s+|ok(?:ay)?[,.]?\s+|also[,.]?\s+)?(?:remember|note|keep in mind|don['’]t forget|for future reference)(?:\s+that)?\s*[:,-]?\s+(.{3,300}?)\s*[.!]?\s*$|^\s*from now on[,:]?\s+(.{3,300}?)\s*[.!]?\s*$`)
+
+// memoryAsk is the line to keep when the message asks to keep something, written about the user ("I prefer tabs
+// over spaces" → "The user prefers tabs over spaces."), or "" when it doesn't ask.
+func memoryAsk(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" || strings.HasSuffix(msg, "?") {
+		return ""
+	}
+	m := memoryAskRe.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	line := strings.TrimSpace(m[1] + m[2])
+	if line == "" {
+		return ""
+	}
+	for _, r := range [][2]string{{"I'm ", "The user is "}, {"I am ", "The user is "}, {"I’m ", "The user is "}, {"I prefer ", "The user prefers "}, {"I like ", "The user likes "},
+		{"I use ", "The user uses "}, {"I want ", "The user wants "}, {"I live ", "The user lives "}, {"I work ", "The user works "}, {"I have ", "The user has "},
+		{"I ", "The user "}, {"my ", "The user's "}, {"My ", "The user's "}} {
+		if strings.HasPrefix(line, r[0]) {
+			line = r[1] + line[len(r[0]):]
+			break
+		}
+	}
+	line = strings.ToUpper(line[:1]) + line[1:]
+	if !strings.HasSuffix(line, ".") {
+		line += "."
+	}
+	return line
+}
+
+// appRememberCall is the remember call the app makes for an explicit ask the model left unsaved.
+func appRememberCall(line string) llm.ToolCall {
+	args, _ := json.Marshal(map[string]string{"text": line, "kind": appRememberKind(line), "source": "user"})
+	c := llm.ToolCall{ID: "app-remember", Type: "function"}
+	c.Function.Name = pureRememberName
+	c.Function.Arguments = string(args)
+	return c
+}
+
+// appRememberKind is "preference" for a line about what the user prefers or wants, else "fact".
+func appRememberKind(line string) string {
+	if preferRe.MatchString(line) {
+		return "preference"
+	}
+	return "fact"
+}
+
+var preferRe = regexp.MustCompile(`(?i)\b(prefers?|likes?|wants?|rather)\b`)

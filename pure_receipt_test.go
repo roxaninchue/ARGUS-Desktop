@@ -11,6 +11,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 )
 
 func TestReceiptReadsEachResult(t *testing.T) {
@@ -123,5 +124,67 @@ func TestTurnCarriesReceiptAndClaimCheck(t *testing.T) {
 	b, _ := os.ReadFile(usageLogPath())
 	if !strings.Contains(string(b), `"unproven":["`) {
 		t.Fatalf("usage log: %s", b)
+	}
+}
+
+// Plan step 5: "Remember that I prefer tabs" kept by the app when the model only says "Got it".
+func TestMemoryAsk(t *testing.T) {
+	for in, want := range map[string]string{
+		"Remember that I prefer tabs over spaces.":    "The user prefers tabs over spaces.",
+		"please remember: my dog is called Biscuit":   "The user's dog is called Biscuit.",
+		"From now on, answer in French.":              "Answer in French.",
+		"Note that the staging server is at 10.0.0.4": "The staging server is at 10.0.0.4.",
+		"Do you remember my dog's name?":              "",
+		"What should I remember for the exam?":        "",
+		"I prefer tabs":                               "",
+		"remember":                                    "",
+	} {
+		if got := memoryAsk(in); got != want {
+			t.Errorf("memoryAsk(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if u := unproven("Got it — saved. Tabs over spaces.", nil); len(u) == 0 {
+		t.Error("\"Got it — saved\" with no remember call isn't flagged")
+	}
+	if u := unproven("Got it — saved.", []receiptItem{{Tool: pureRememberName, ran: true, OK: true}}); len(u) != 0 {
+		t.Errorf("flagged with a remember call: %v", u)
+	}
+}
+
+func TestAppKeepsAnExplicitRemember(t *testing.T) {
+	a, s, tp := pureFileApp(t, "auto")
+	pureToolsHook = func() []llm.Tool { return pureMemorySet() }
+	pureConfirmHook = func(string) bool { return true }
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		o.OnText("Got it, tabs it is.")
+		return &llm.Result{Text: "Got it, tabs it is.", Finish: "stop"}, nil
+	}
+	s.id = "keep-test" // a private chat sends no remember
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Remember that I prefer tabs over spaces."})
+	a.run(context.Background(), s)
+	d := tp.has("done")
+	if !strings.Contains(d, `"tool":"remember"`) || !strings.Contains(d, "kept by") {
+		t.Fatalf("the app didn't keep it: %s", d)
+	}
+	if strings.Contains(d, `"unproven"`) {
+		t.Fatalf("flagged after the app kept it: %s", d)
+	}
+	db, err := mind.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, m := range db.All() {
+		found = found || strings.Contains(m.Text, "The user prefers tabs over spaces.")
+	}
+	if !found {
+		t.Fatal("not in memory")
+	}
+}
+
+// A remember the user declined isn't asked again by the app.
+func TestAppKeepsNothingAfterADecline(t *testing.T) {
+	if !receiptHas([]receiptItem{{Tool: pureRememberName, Outcome: "not run"}}, pureRememberName) {
+		t.Fatal("a declined remember doesn't count as called")
 	}
 }

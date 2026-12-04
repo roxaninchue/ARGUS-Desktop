@@ -108,7 +108,7 @@ func pureMemoryTools() []llm.Tool {
 	return []llm.Tool{
 		pureTool(pureRecallName, "Search the user's memory, kept across chats. Returns the most relevant current lines with ids, sources and dates; with no query, the newest.",
 			map[string]any{"query": str("Words"), "limit": num(fmt.Sprintf("Default %d", pureRecallLines)), "source": str("Only lines from this source"), "history": boolSchema("Include superseded and expired lines")}),
-		pureTool(pureRememberName, "Save a line to the user's memory, kept across chats. Returns whether it was added, confirmed, merged into a line, or superseded one (kept as history).",
+		pureTool(pureRememberName, "Save a line to the user's memory, kept across chats. What the user asks to keep is saved only by this. Returns whether it was added, confirmed, merged into a line, or superseded one (kept as history).",
 			map[string]any{"text": str("The line"), "subject": str("About whom or what (default: user)"), "kind": str("profile, preference, person, project, decision or fact"),
 				"source": str(src), "replaces": num("Id of a line this one corrects"), "expires": str("Date it stops being true, YYYY-MM-DD")}, "text"),
 		pureTool(pureForgetName, "Delete lines from the user's memory with their history: by id, by words, or every line from one source. Returns what was deleted.",

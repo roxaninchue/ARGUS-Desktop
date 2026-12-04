@@ -330,6 +330,19 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				done["unbacked"] = true // the "No command ran" tag (pure_tools.go)
 				use.Claim = true
 			}
+			// Unreleased (plan step 5, Finn 2026-12-04): "Remember that I prefer tabs" answered "Got it" with no remember
+			// call in 3 of 3 runs. An explicit ask to keep something is kept by the app when the model didn't call
+			// remember; the receipt shows the app did it.
+			if toolSent(sent, pureRememberName) && !receiptHas(receipt, pureRememberName, pureForgetName) {
+				if line := memoryAsk(lastUserText(s.hist)); line != "" {
+					c := appRememberCall(line)
+					t0 := time.Now()
+					res := a.pureRun(ctx, s, c)
+					it := receiptFor(c, res, time.Since(t0))
+					it.On = "kept by " + brand.NAME + ": " + it.On
+					receipt = append(receipt, it)
+				}
+			}
 			if len(sent) > 0 {
 				// Unreleased (plan step 4): the receipt and the claim check, facts for the user (pure_receipt.go).
 				if len(receipt) > 0 {
