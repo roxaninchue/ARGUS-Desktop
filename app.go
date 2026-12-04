@@ -229,7 +229,8 @@ func (a *App) newEnv() {
 	if a.pair != nil {
 		a.env.Phone = a.pair.askPhone
 	}
-	a.env.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	a.env.Approve = a.confirm                                      // a real yes on screen, even in Autopilot (messages sent through the phone)
+	a.env.Agent, a.env.Secrets = vaultAgentArgus, a.secretFiller() // 0.40.0: saved secrets (secrets_app.go)
 }
 
 // confirm shows the in-app confirm card and blocks the agent until the user answers.

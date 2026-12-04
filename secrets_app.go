@@ -1,0 +1,277 @@
+package main
+
+// 0.40.0 Secure forms (internal/vault). Argus asks for a credential with an inline form card; the card posts the
+// values straight here (SecretFormSubmit), they go to the OS keychain, and the agent only ever gets the secret's id
+// and a safe preview. Tools use a secret by reference ({{secret:<id>.<field>}} or ARGUS_SECRET_<ID>_<FIELD>), filled
+// in inside the executor (tools.Run, pureCall) and scrubbed from every result. Settings › Secrets and the Bots view
+// list them (metadata only) and manage them: rename, replace the value through a fresh form, delete, and choose who
+// may use each one. Design and data flow: HANDOFF-secure-forms.md.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
+)
+
+var (
+	vaultOnce  sync.Once
+	vaultStore *vault.Vault
+	vaultForms *vault.Forms
+	// vaultHook replaces the vault in tests (nil = ~/.argus/desktop/secrets.json and the OS keychain).
+	vaultHook func() *vault.Vault
+)
+
+// secrets is the vault: metadata in ~/.argus/desktop/secrets.json, values in the keychain via internal/keystore.
+func (a *App) secrets() *vault.Vault {
+	if vaultHook != nil {
+		v := vaultHook()
+		if vaultForms == nil || vaultForms.V != v {
+			vaultForms = &vault.Forms{V: v}
+		}
+		return v
+	}
+	vaultOnce.Do(func() {
+		vaultStore = vault.Open(filepath.Join(config.Dir(), "desktop"), config.Keys())
+		vaultStore.Locked = func() bool { return a != nil && a.cloud != nil && a.cloud.lock != nil && a.cloud.lock.Locked() }
+		vaultStore.Changed = func() { emit(a.ctx, "secrets_changed", nil) }
+		vaultForms = &vault.Forms{V: vaultStore}
+	})
+	return vaultStore
+}
+
+func (a *App) forms() *vault.Forms { a.secrets(); return vaultForms }
+
+// vaultFiller is tools.SecretFiller over the vault (every tools.Env the app makes gets one).
+type vaultFiller struct{ a *App }
+
+func (f vaultFiller) FillCall(agent, tool, raw, shell string) (string, []string, func(string) string, error) {
+	v := f.a.secrets()
+	r := vault.Request{Agent: agent, Tool: tool, Args: raw, Shell: shell}
+	if tool == "browser" {
+		r.Host = browserHost()
+	}
+	got, err := v.Fill(r)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return got.Args, got.Env, func(s string) string { return got.Scrub(nil, s) }, nil
+}
+
+func (f vaultFiller) ScrubAll(s string) string { return f.a.secrets().Scrub(s) }
+
+func (a *App) secretFiller() tools.SecretFiller { return vaultFiller{a} }
+
+// browserHostHook decides the built-in browser's page in tests.
+var browserHostHook func() string
+
+// browserHost is the host of the page the built-in browser shows (a secret bound to hosts is only typed there).
+func browserHost() string {
+	if browserHostHook != nil {
+		return browserHostHook()
+	}
+	u, err := url.Parse(hostBrowser.view().URL)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
+// scrubSecrets hides every stored value in s (chat results, bot steps, traces).
+func (a *App) scrubSecrets(s string) string {
+	if s == "" || !strings.ContainsAny(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") {
+		return s
+	}
+	return a.secrets().Scrub(s)
+}
+
+// ---------------- the form, from an agent ----------------
+
+// secretFormWait is how long a form waits for the user before the tool call gives up.
+var secretFormWait = 15 * time.Minute
+
+// askSecret shows a form card and waits for it. Only metadata comes back.
+func (a *App) askSecret(ctx context.Context, spec vault.Secret, replace, agent, conv string) (vault.Outcome, error) {
+	fs := a.forms()
+	f, err := fs.NewForm(spec, replace)
+	if err != nil {
+		return vault.Outcome{}, err
+	}
+	f.Agent, f.Conv = agent, conv
+	if a.secrets().Locked != nil && a.secrets().Locked() {
+		return vault.Outcome{}, vault.ErrLocked
+	}
+	fs.Open(f)
+	emit(a.ctx, "secret_form", f)
+	o, err := fs.Wait(ctx, f.ID, secretFormWait)
+	if err != nil {
+		emit(a.ctx, "secret_form_gone", map[string]any{"id": f.ID})
+		return o, err
+	}
+	done := map[string]any{"id": f.ID, "saved": o.Saved, "cancelled": o.Cancelled}
+	if o.Saved {
+		done["secret"] = secretView(o.Secret)
+	}
+	emit(a.ctx, "secret_form_done", done)
+	return o, nil
+}
+
+// ---------------- Wails bindings (the form card, Settings › Secrets, Bots) ----------------
+
+// SecretView is one row in Settings › Secrets and the Bots view. Never a value.
+type SecretView struct {
+	vault.Secret
+	Where  string   `json:"where"`  // "your system keychain" or the fallback file
+	Env    []string `json:"env"`    // each field's environment variable
+	Refs   []string `json:"refs"`   // each field's placeholder
+	Agents []string `json:"agents"` // who may use it, by name ("Argus", "Nova")
+}
+
+func secretView(s vault.Secret) SecretView {
+	v := SecretView{Secret: s}
+	for _, f := range s.Fields {
+		v.Env = append(v.Env, vault.EnvName(s.ID, f.Name))
+		v.Refs = append(v.Refs, "{{secret:"+s.ID+"."+f.Name+"}}")
+	}
+	v.Agents = []string{"Argus"}
+	if s.Scope == vault.ScopePrivate {
+		return v
+	}
+	for _, b := range loadBotsStore().Bots {
+		if b.ID == botManagerID {
+			continue
+		}
+		if vault.Allowed(s, "bot:"+b.ID) {
+			v.Agents = append(v.Agents, b.Name)
+		}
+	}
+	return v
+}
+
+// Secrets lists every saved secret (metadata only).
+func (a *App) Secrets() []SecretView {
+	out := []SecretView{}
+	for _, s := range a.secrets().List() {
+		sv := secretView(s)
+		sv.Where = config.Keys().Where(vault.AccountPrefix + s.ID)
+		out = append(out, sv)
+	}
+	return out
+}
+
+// SecretAgent is someone a secret can be shared with.
+type SecretAgent struct {
+	ID    string `json:"id"` // "argus" | "bot:<id>"
+	Name  string `json:"name"`
+	Label string `json:"label,omitempty"`
+}
+
+// SecretAgents is everyone on the team, for the "who may use it" list.
+func (a *App) SecretAgents() []SecretAgent {
+	out := []SecretAgent{{ID: vault.AgentArgus, Name: "Argus", Label: "Lead"}}
+	for _, b := range loadBotsStore().Bots {
+		if b.ID == botManagerID {
+			continue
+		}
+		out = append(out, SecretAgent{ID: "bot:" + b.ID, Name: b.Name, Label: b.Label})
+	}
+	return out
+}
+
+// SecretFormSubmit is the card's Save: the values go from the form to the keychain, never through the model.
+func (a *App) SecretFormSubmit(id string, values map[string]string) vault.SubmitResult {
+	r := a.forms().Submit(id, values)
+	for k := range values { // drop the copies the binding made as soon as we can
+		values[k] = ""
+	}
+	return r
+}
+
+// SecretFormCancel closes a form without saving.
+func (a *App) SecretFormCancel(id string) { a.forms().Cancel(id) }
+
+// SecretNew opens a form from Settings or the Bots view (no agent is waiting). It returns the card to show.
+func (a *App) SecretNew(kind, title, purpose string, custom []vault.Field) (vault.Form, string) {
+	f, err := a.forms().NewForm(vault.Secret{Kind: kind, Title: title, Purpose: purpose, Fields: custom}, "")
+	if err != nil {
+		return vault.Form{}, err.Error()
+	}
+	f.Agent = "user"
+	a.forms().Open(f)
+	return f, ""
+}
+
+// SecretReplace opens a fresh form for an existing secret's value. The old value stays until the form is saved.
+func (a *App) SecretReplace(id string) (vault.Form, string) {
+	f, err := a.forms().NewForm(vault.Secret{}, id)
+	if err != nil {
+		return vault.Form{}, err.Error()
+	}
+	f.Agent = "user"
+	a.forms().Open(f)
+	return f, ""
+}
+
+// SecretUpdate renames a secret, changes its purpose, scope or who may use it ("" = saved).
+func (a *App) SecretUpdate(id string, p vault.Patch) string {
+	_, err := a.secrets().Update(id, p)
+	return errText(err)
+}
+
+// SecretDelete removes a secret from the keychain and the list ("" = done).
+func (a *App) SecretDelete(id string) string {
+	err := a.secrets().Delete(id)
+	if errors.Is(err, vault.ErrNotFound) {
+		return ""
+	}
+	return errText(err)
+}
+
+// ---------------- bots ----------------
+
+const vaultAgentArgus = vault.AgentArgus
+
+// botSecretTool is list_secrets for a bot: the secrets shared with it, metadata only.
+func botSecretTool() llm.Tool {
+	return teamTool(pureListSecretName, "List the saved secrets (API keys, logins, cards…) the user shared with you: id, type, title, purpose, fields with their placeholders and environment variables. Values are not included.", map[string]any{})
+}
+
+// botSecretsBlock tells a bot which secrets it may use and how (names and ids only).
+func botSecretsBlock(b Bot) string {
+	l := theSecrets().ListFor("bot:" + b.ID)
+	if len(l) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("\nSAVED SECRETS YOU CAN USE (the user saved them in a secure form; you never see the values)\n")
+	for i, s := range l {
+		if i == 12 {
+			fmt.Fprintf(&sb, "- and %d more (list_secrets)\n", len(l)-12)
+			break
+		}
+		fmt.Fprintf(&sb, "- %s (%s), id %s", s.Title, s.Kind, s.ID)
+		if s.Purpose != "" {
+			sb.WriteString(": " + s.Purpose)
+		}
+		sb.WriteString("\n")
+	}
+	sb.WriteString("Use one as {{secret:<id>.<field>}} in run_shell or http_request (it is filled in when the tool runs), or read its environment variable ARGUS_SECRET_<ID>_<FIELD> in run_code. Never ask the user to paste a secret into the chat.\n")
+	return sb.String()
+}
+
+// theSecrets is the vault outside a method (prompts built before the App is handy).
+func theSecrets() *vault.Vault {
+	if theApp != nil {
+		return theApp.secrets()
+	}
+	return (&App{}).secrets()
+}

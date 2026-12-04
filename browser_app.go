@@ -1238,8 +1238,8 @@ func init() {
 		"Argus's built-in web browser on This Computer (the Browser view in Overview): a real native browser with its own profile, so sign-ins made in it stay in it. "+
 			"The page comes back as text with numbered elements; click or type by number (no screenshots, no pixel guessing). The user watches it live and can take over; when they do, your next step waits until they hand it back. "+
 			"Use it when the user asks you to use a website, sign in somewhere, fill a form, compare pages, or check something that needs a real browser (a page web_search or fetch_page can't read). "+
-			"Actions: open (url), read (full=true for the whole page), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
-			"Never type passwords or card numbers you were not given in this chat; for a sign-in, open the page and ask the user to take over and sign in. If a page says BLOCKED, the site refused this browser: it is not proof the site doesn't exist.",
+			"Actions: open (url), read (full=true for the whole page), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough), eval (script: JavaScript run in the page, returns its value as JSON; it can read or change the page, e.g. document.title = 'x'). "+
+			"A saved secret typed as text ({{secret:<id>.<field>}}) is filled in without you seeing it. Never type passwords or card numbers you were not given; for a sign-in with no saved secret, open the page and ask the user to take over and sign in. If a page says BLOCKED, the site refused this browser: it is not proof the site doesn't exist.",
 		[][3]string{
 			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
 			{"url", "string", "Web address for action=open (e.g. github.com)"},
@@ -1251,6 +1251,7 @@ func init() {
 			{"direction", "string", "For action=scroll: down (default), up, top, bottom"},
 			{"full", "boolean", "Return the whole page (more elements and text) instead of what's around the screen"},
 			{"question", "string", "Also take a picture and answer this about it (only when the text can't)"},
+			{"script", "string", "JavaScript for action=eval, e.g. document.title or document.querySelector('h1').textContent = 'Hi'"},
 		},
 		[]string{"action"},
 		browserTool,
@@ -1270,8 +1271,11 @@ func browserTool(e *tools.Env, args map[string]any) string {
 			act = "read"
 		}
 	}
-	if !webActions[act] {
-		return "Error: unknown action " + act + " (open, read, click, type, key, scroll, back, forward, reload, screenshot, tabs)."
+	if act == "js" || act == "evaluate" || act == "execute_script" || act == "run_js" {
+		act = "eval"
+	}
+	if !webActions[act] && act != "eval" {
+		return "Error: unknown action " + act + " (open, read, click, type, key, scroll, back, forward, reload, screenshot, tabs, eval)."
 	}
 	ctx := e.Ctx
 	if ctx == nil {
@@ -1305,6 +1309,9 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		interactive := b.taken
 		b.mu.Unlock()
 		nb.SetInteractive(interactive)
+		if act == "eval" { // 0.40.0: JavaScript in the page (the native webviews have no DevTools protocol, but run JS)
+			return browserEval(started, args, func(js string, out *string) error { return nativeEvalJSON(ctx, nb, js, out) })
+		}
 		out, _, err := nativeWebDo(ctx, nb, act, args)
 		b.emitState()
 		if err != nil {
@@ -1329,6 +1336,9 @@ func browserTool(e *tools.Env, args map[string]any) string {
 	b.prepTarget(ctx, s.conn)
 	s.mu.Unlock()
 	_ = b.syncCast(ctx)
+	if act == "eval" { // 0.40.0: Runtime.evaluate over CDP
+		return browserEval(started, args, func(js string, out *string) error { return s.conn.eval(ctx, js, out) })
+	}
 	out, _, err := webDo(ctx, s, act, args)
 	if err != nil && strings.Contains(err.Error(), "connection closed") {
 		webForget(hostWebID)
@@ -1347,6 +1357,28 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		out += webLookImage(ctx, a, s, q)
 	}
 	return fmt.Sprintf("OK (%.1fs) · %s", time.Since(started).Seconds(), out)
+}
+
+// browserEvalJS wraps a script so any value (or a thrown error) comes back as one JSON string.
+const browserEvalJS = `(function(){try{var r=(0,eval)(%s);if(r&&typeof r.then==='function')return 'A promise: return a value instead, or read the page again after it settles.';if(typeof r==='undefined')return 'undefined';if(r instanceof Element)return r.outerHTML.slice(0,2000);return JSON.stringify(r)}catch(e){return 'Error: '+(e&&e.message||e)}})()`
+
+// browserEval runs action=eval: the result is a fact line, an "Error: …" the model can act on.
+func browserEval(started time.Time, args map[string]any, run func(js string, out *string) error) string {
+	script := strings.TrimSpace(firstNonEmpty(firstNonEmpty(tools.ArgS(args, "script"), tools.ArgS(args, "code")), firstNonEmpty(tools.ArgS(args, "text"), tools.ArgS(args, "expression"))))
+	if script == "" {
+		return "Error: eval needs script, e.g. {\"action\":\"eval\",\"script\":\"document.title\"}."
+	}
+	var out string
+	if err := run(fmt.Sprintf(browserEvalJS, strconvQuote(script)), &out); err != nil {
+		return "Error: the script didn't run: " + err.Error()
+	}
+	if strings.HasPrefix(out, "Error: ") {
+		return "Error: the script threw: " + strings.TrimPrefix(out, "Error: ")
+	}
+	if len(out) > 6000 {
+		out = out[:6000] + "…"
+	}
+	return fmt.Sprintf("OK (%.1fs) · eval → %s", time.Since(started).Seconds(), out)
 }
 
 func browserActWords(act string, args map[string]any) string {

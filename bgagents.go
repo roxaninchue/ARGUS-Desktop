@@ -200,6 +200,7 @@ func (a *App) agentEnv(ag *agents.Agent) *tools.Env {
 	e.Status = func(s string) { a.agents.Status(h, s) }
 	e.Phone = a.env.Phone
 	e.Approve = func(title, detail string) bool { return a.confirm(title, detail) }
+	e.Agent, e.Secrets = vaultAgentArgus, a.secretFiller() // 0.40.0: Argus's own helpers use Argus's secrets
 	a.envs[h] = e
 	return e
 }
@@ -215,7 +216,7 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 		return why
 	}
 	if a.conn.Handles(name) {
-		return a.conn.Run(ctx, name, args)
+		return a.scrubSecrets(a.conn.Run(ctx, name, args))
 	}
 	return tools.RunCtx(ctx, a.agentEnv(ag), name, args)
 }

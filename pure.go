@@ -363,12 +363,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
-				res = a.pureRun(ctx, s, c)
+				res = a.pureCall(ctx, s, c) // 0.40.0: saved secrets filled in, every result scrubbed (pure_secrets.go)
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
-				res = a.pureRun(ctx, s, c)
+				res = a.pureCall(ctx, s, c) // 0.40.0: saved secrets filled in, every result scrubbed (pure_secrets.go)
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})

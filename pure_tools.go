@@ -101,6 +101,20 @@ var pureAppsOn = true
 // run_code and install_tool (0.36.0 candidate, pure_stage5.go), then web_search and fetch_page (0.37.0 candidate,
 // pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go).
 func pureSet() []llm.Tool {
+	out := pureMemorySet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn {
+		if pureBrowserOn { // 0.40.0: the built-in browser (pure_browser.go)
+			out = append(out, pureBrowserTool())
+		}
+		if pureSecretsOn { // 0.40.0: secure forms (pure_secrets.go)
+			out = append(out, pureSecretTools()...)
+		}
+	}
+	return out
+}
+
+// pureMemorySet is the 0.38.0 candidate set: the 0.37.0 set and, with pureMemoryOn, recall, remember and forget.
+func pureMemorySet() []llm.Tool {
 	out := pureWebSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn {
 		out = append(out, pureMemoryTools()...)
@@ -321,6 +335,17 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			if a := pureMemoryArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
 				c.Function.Arguments = a
 				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
+		if n == pureBrowserName && toolNamed(sent, n) { // 0.40.0: browser_navigate {url}, browser_click {ref} …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureBrowserArgsFor(alias, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
 			}
 			out = append(out, c)
 			continue
@@ -586,6 +611,12 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}
+	if c.Function.Name == pureBrowserName && toolSent(sent, c.Function.Name) {
+		return a.pureBrowserRun(ctx, s, c)
+	}
+	if isPureSecret(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureSecretRun(ctx, s, c)
+	}
 	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWebRun(ctx, s, c)
 	}
@@ -818,6 +849,16 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
 		case pureForgetName:
 			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
+		case pureBrowserName:
+			parts = append(parts, pureBrowserName+", which drives "+brand.NAME+"'s built-in web browser (open, read, click, type, keys, scroll, tabs, screenshots and JavaScript in the page) while the user watches")
+		case pureReqSecretName:
+			parts = append(parts, pureReqSecretName+", which shows the user a secure form for a credential and returns its id, never its value")
+		case pureListSecretName:
+			parts = append(parts, pureListSecretName+", which lists saved credentials without their values")
+		case pureUpdSecretName:
+			parts = append(parts, pureUpdSecretName+", which renames a saved credential, changes who may use it or asks for a new value")
+		case pureRmSecretName:
+			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
 		case connect.AppToolsName:
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:
@@ -833,7 +874,12 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	if len(parts) > 2 {
 		sep = "; "
 	}
-	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
+	tail := " Nothing else is connected: you can't see the user's screen or open a browser window."
+	if toolNamed(names, pureBrowserName) {
+		// 0.40.0: a plan is carried out with these tools; the browser is one of them.
+		tail = " Nothing else is connected: you can't see the user's screen outside the built-in browser. Plans you make are carried out with these tools."
+	}
+	return head + strings.Join(parts, sep) + "." + tail
 }
 
 func numberWord(n int) string {

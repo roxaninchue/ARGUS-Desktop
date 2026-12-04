@@ -386,6 +386,7 @@ func (a *App) botSystemPrompt(b Bot, soul string, team []Bot) string {
 			}
 		}
 	}
+	sb.WriteString(botSecretsBlock(b))
 	sb.WriteString("\nWORKING STYLE\n- Do the task with your tools; never pretend you ran something you didn't.\n" + tools.VerifyRule + "- Several independent reads can go in one reply.\n- If you truly can't continue without the user, use ask_user (one clear question).\n- End with a short report: what you did, the result (paths, links, numbers), anything for the user to decide.\n")
 	switch b.Effort {
 	case "low":
@@ -409,6 +410,7 @@ func botTools(b Bot) []llm.Tool {
 		}
 	}
 	out = append(out, agents.AskTool())
+	out = append(out, botSecretTool()) // 0.40.0
 	if reps := botReports(b.ID); len(reps) > 0 {
 		var names []string
 		for _, r := range reps {
@@ -677,6 +679,7 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 	e.Status = func(s string) { a.botEmit("bot_status", map[string]any{"id": id, "line": s}) }
 	e.JobOwner = "bot:" + id
 	e.OnJob = func(jid int, cmd string) { a.botEmitJobs(id) }
+	e.Agent, e.Secrets = "bot:"+id, a.secretFiller() // 0.40.0: the team's saved secrets this bot may use
 	if botPlace(b) == "sandbox" {
 		e.ExecOverride = func(ctx context.Context, cmd string, to time.Duration) (string, bool) {
 			inst, err := x.instance(ctx)
@@ -714,6 +717,9 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 	}
 	if name == "ask_teammate" {
 		return a.botAskTeammate(ctx, x.bot, args)
+	}
+	if name == pureListSecretName { // 0.40.0: metadata of the secrets shared with this bot
+		return secretList(a.secrets().ListFor("bot:" + x.bot.ID))
 	}
 	if !allowed[name] {
 		return fmt.Sprintf("Refused: %s isn't one of your tools (your kits give you: %s). Do what you can with those, and tell the user which skill this needs.", name, strings.Join(botToolNames(x.bot), ", "))
@@ -759,7 +765,7 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 		args = string(raw)
 	}
 	if a.conn != nil && a.conn.Handles(name) {
-		return a.conn.Run(ctx, name, args)
+		return a.scrubSecrets(a.conn.Run(ctx, name, args))
 	}
 	return tools.RunCtx(ctx, x.envFor(ctx), name, args)
 }
