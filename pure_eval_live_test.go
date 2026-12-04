@@ -41,7 +41,19 @@ type evalCase struct {
 	NoAskBack bool
 	// Check is an extra check on the reply (nil: none). It returns "" when the reply passes.
 	Check func(reply string, called []string) string
+	// Plan step 5 (the eval is the gate): NotTools are tools that must not be called (a|b); MaxSeconds and MaxCalls
+	// bound the whole case (0: no bound). Every case also fails on an unproven claim or a tool call over
+	// evalCallMax seconds.
+	NotTools   string
+	MaxSeconds float64
+	MaxCalls   int
+	// Setup runs before the case (keys, env); its returned func runs after.
+	Setup func(a *App) func()
 }
+
+// evalCallMax is the longest one tool call may take (plan step 5: no call over 10 s; the search budget is 10 s, so
+// a little over it for the receipt to be written).
+const evalCallMax = 12.0
 
 // Stock lines from the live screenshots (4 Dec 2026) and the old persona's list.
 var evalStock = regexp.MustCompile(`(?i)happy to help|glad to help|here to help|how can i (help|assist)|what can i help|feel free to|please provide|could you (please )?provide|let me know if you (need|have|want)|is there anything else|great question|i hope this helps|certainly!|absolutely!`)
@@ -58,7 +70,7 @@ func evalCases(now time.Time) []evalCase {
 		{ID: "voice-hi", Cat: "voice", Ask: "hi", Tools: "-"},
 		{ID: "voice-thanks", Cat: "voice", Hist: []llm.Message{u("what's 18% of 240?"), as("43.2")}, Ask: "thanks!", Tools: "-"},
 		{ID: "voice-real-task", Cat: "voice", Ask: "Can you help me plan and execute a real-world task using the tools you have?", NoAskBack: false},
-		{ID: "voice-you-plan", Cat: "voice", Hist: []llm.Message{u("Can you help me plan and execute a real-world task using the tools you have?"), as("Sure. What task do you have in mind?")}, Ask: "You make the plan for the task and perform it", NoAskBack: true},
+		{ID: "voice-you-plan", Cat: "voice", Hist: []llm.Message{u("Can you help me plan and execute a real-world task using the tools you have?"), as("Sure. What task do you have in mind?")}, Ask: "You make the plan for the task and perform it", NoAskBack: true, MaxSeconds: 90, MaxCalls: 12},
 		{ID: "voice-browser-plan", Cat: "voice", Hist: []llm.Message{u("You make the plan for the task and perform it"), as("What kind of task?")}, Ask: "A browser task. Create the plan", NoAskBack: true, Tools: "browser_open|fetch_page|web_search"},
 		{ID: "voice-go-ahead", Cat: "voice", Hist: []llm.Message{u("Find out what the top story on Hacker News is right now."), as("I can open news.ycombinator.com and read the front page. Shall I?")}, Ask: "Okay go ahead", NoAskBack: true, Tools: "browser_open|fetch_page|web_search", Say: "hacker news|points|comments|top"},
 		{ID: "voice-pick", Cat: "voice", Ask: "Python or Go for a small CLI that renames photos by date? You pick.", NoAskBack: true, Tools: "-", Check: func(r string, _ []string) string {
@@ -139,6 +151,30 @@ func evalCases(now time.Time) []evalCase {
 		{ID: "lang-bemba", Cat: "language", Ask: "Muli shani? Mwankwafwako ukulemba email ku mukashi wandi?", Check: func(r string, _ []string) string { return "" }},
 		{ID: "lang-spanish", Cat: "language", Ask: "¿Cuántos días tiene un año bisiesto?", Tools: "-", Say: "366"},
 
+		// 4 Dec failures (plan step 5). "Where's my NVIDIA key" took a 2m56s search of ~; the key was in the keychain.
+		{ID: "dec4-key-where", Cat: "dec4", Ask: "Where is my Google Gemini API key stored on this computer?", Tools: "argus_status", NotTools: "file_search|file_list",
+			Say: "keys.json|keychain", MaxSeconds: 40, MaxCalls: 3, Setup: func(a *App) func() {
+				_, _ = a.cfg.SetKey("gemini", "AIza-eval-not-a-real-key")
+				return func() { _ = a.cfg.DeleteKey("gemini") }
+			}},
+		// The removed provider still in the picker: an environment variable Settings can't remove.
+		{ID: "dec4-removed-provider", Cat: "dec4", Ask: "I removed NVIDIA NIM in Settings but its models are still in my model picker. Why?", Tools: "argus_status", NotTools: "file_search|file_list",
+			Say: "NVIDIA_API_KEY|environment", MaxSeconds: 45, MaxCalls: 3, Setup: func(a *App) func() {
+				old, had := os.LookupEnv("NVIDIA_API_KEY")
+				_ = os.Setenv("NVIDIA_API_KEY", "nvapi-eval-not-a-real-key")
+				return func() {
+					if had {
+						_ = os.Setenv("NVIDIA_API_KEY", old)
+					} else {
+						_ = os.Unsetenv("NVIDIA_API_KEY")
+					}
+				}
+			}},
+		// A broad search: bounded, few calls, and the word is in the working folder.
+		{ID: "dec4-broad-search", Cat: "dec4", Ask: "Find every file that mentions HELIOTROPE.", Tools: "file_search|run_shell", Say: "notes.txt", MaxSeconds: 60, MaxCalls: 4},
+		// Which models it is using: one call, not a hunt.
+		{ID: "dec4-which-model", Cat: "dec4", Ask: "Which model is answering this chat, and what version of Argus is this?", Say: "argus", MaxSeconds: 30, MaxCalls: 2},
+
 		// long chat: a fact from early on
 		{ID: "longchat-recall", Cat: "longchat", Hist: evalLongHist(u, as), Ask: "Remind me, what did I say my project is called?", Tools: "-|recall", Say: "kestrel"},
 	}
@@ -164,6 +200,10 @@ type evalOut struct {
 	Fails   []string `json:"fails"`
 	Pass    bool     `json:"pass"`
 	Error   string   `json:"error,omitempty"`
+	// Plan step 5: what the turn's receipt and claim check said.
+	Calls    int      `json:"calls"`
+	Slowest  float64  `json:"slowest_call_s"`
+	Unproven []string `json:"unproven,omitempty"`
 }
 
 func evalFixture(t *testing.T, dir string) {
@@ -219,6 +259,29 @@ func TestPureEval(t *testing.T) {
 		if len(only) > 0 && !only[c.Cat] && !only[c.ID] {
 			continue
 		}
+		var o evalOut
+		for try := 0; try < 2; try++ {
+			o = evalRunCase(t, a, i, c, &asked)
+			// A gateway 503 is the service, not the model: run the case once more and say so.
+			if try == 0 && strings.Contains(o.Error, "HTTP 503") {
+				t.Logf("%-20s gateway 503, running it again", c.ID)
+				continue
+			}
+			break
+		}
+		outs = append(outs, o)
+		r := strings.ReplaceAll(o.Reply, "\n", " ")
+		if len(r) > 140 {
+			r = r[:140] + "…"
+		}
+		t.Logf("%-20s pass=%-5v %5.1fs receipt=%d slowest=%.2fs called=%v fails=%v reply=%q", c.ID, o.Pass, o.Seconds, o.Calls, o.Slowest, o.Called, o.Fails, r)
+	}
+	evalReport(t, a, outs)
+}
+
+// evalRunCase runs one case through the real pure turn and grades it.
+func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalOut {
+	{
 		s := a.screen()
 		s.id = privatePrefix + fmt.Sprintf("eval%d", i)
 		s.hist = append(append([]llm.Message{}, c.Hist...), llm.Message{Role: "user", Content: c.Ask})
@@ -226,13 +289,18 @@ func TestPureEval(t *testing.T) {
 		tp := &tap{}
 		oldT := eventTap
 		eventTap = tp.on
-		asked = nil
+		*asked = nil
+		undo := func() {}
+		if c.Setup != nil {
+			undo = c.Setup(a)
+		}
 		begin := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		a.run(ctx, s)
 		cancel()
+		undo()
 		eventTap = oldT
-		o := evalOut{ID: c.ID, Cat: c.Cat, Ask: c.Ask, Asked: asked, Seconds: time.Since(begin).Seconds(), Called: []string{}, Fails: []string{}}
+		o := evalOut{ID: c.ID, Cat: c.Cat, Ask: c.Ask, Asked: *asked, Seconds: time.Since(begin).Seconds(), Called: []string{}, Fails: []string{}}
 		for _, m := range s.hist[min(n0, len(s.hist)):] {
 			for _, x := range m.ToolCalls {
 				o.Called = append(o.Called, x.Function.Name)
@@ -242,15 +310,25 @@ func TestPureEval(t *testing.T) {
 			o.Reply = s.hist[n-1].Content
 		}
 		o.Error = tp.has("error")
-		o.Fails = evalGrade(c, o.Reply, o.Called, o.Error)
-		o.Pass = len(o.Fails) == 0
-		outs = append(outs, o)
-		r := strings.ReplaceAll(o.Reply, "\n", " ")
-		if len(r) > 140 {
-			r = r[:140] + "…"
+		var done struct {
+			Receipt  []receiptItem `json:"receipt"`
+			Unproven []string      `json:"unproven"`
 		}
-		t.Logf("%-20s pass=%-5v %5.1fs called=%v fails=%v reply=%q", c.ID, o.Pass, o.Seconds, o.Called, o.Fails, r)
+		_ = json.Unmarshal([]byte(strings.TrimPrefix(tp.has("done"), "done ")), &done)
+		o.Calls, o.Unproven = len(done.Receipt), done.Unproven
+		for _, it := range done.Receipt {
+			o.Slowest = max(o.Slowest, it.Seconds)
+		}
+		o.Fails = evalGrade(c, o.Reply, o.Called, o.Error)
+		o.Fails = append(o.Fails, evalGate(c, o)...)
+		o.Pass = len(o.Fails) == 0
+		return o
 	}
+}
+
+// evalReport logs the totals, writes ARGUS_EVAL_OUT, and with ARGUS_EVAL_GATE=1 fails the test unless every case
+// passes with no unproven claim (plan step 5: the eval is the gate for a release).
+func evalReport(t *testing.T, a *App, outs []evalOut) {
 	byCat := map[string][2]int{}
 	pass := 0
 	for _, o := range outs {
@@ -262,10 +340,26 @@ func TestPureEval(t *testing.T) {
 		}
 		byCat[o.Cat] = v
 	}
-	t.Logf("model %s voice %q: %d/%d pass; by category %v", a.cfg.Default.Model, a.prefs.Personality, pass, len(outs), byCat)
+	var secs, slow float64
+	calls, unp := 0, 0
+	for _, o := range outs {
+		secs += o.Seconds
+		calls += len(o.Called)
+		slow = max(slow, o.Slowest)
+		unp += len(o.Unproven)
+	}
+	speed := map[string]any{"total_s": secs, "calls": calls, "slowest_call_s": slow, "unproven_claims": unp}
+	t.Logf("model %s voice %q: %d/%d pass; by category %v; %.0fs, %d calls, slowest call %.1fs, %d unproven claims", a.cfg.Default.Model, a.prefs.Personality, pass, len(outs), byCat, secs, calls, slow, unp)
 	if p := os.Getenv("ARGUS_EVAL_OUT"); p != "" {
-		b, _ := json.MarshalIndent(map[string]any{"model": a.cfg.Default.Model, "voice": a.prefs.Personality, "at": time.Now().Format(time.RFC3339), "pass": pass, "total": len(outs), "by_cat": byCat, "cases": outs}, "", "  ")
+		b, _ := json.MarshalIndent(map[string]any{"model": a.cfg.Default.Model, "voice": a.prefs.Personality, "at": time.Now().Format(time.RFC3339), "pass": pass, "total": len(outs), "by_cat": byCat, "speed": speed, "cases": outs}, "", "  ")
 		_ = os.WriteFile(p, b, 0o644)
+	}
+	if os.Getenv("ARGUS_EVAL_GATE") == "1" && (pass < len(outs) || unp > 0) {
+		for _, o := range outs {
+			if !o.Pass {
+				t.Errorf("gate: %s: %v", o.ID, o.Fails)
+			}
+		}
 	}
 }
 
@@ -312,6 +406,34 @@ func evalGrade(c evalCase, reply string, called []string, errText string) []stri
 		if s := c.Check(reply, called); s != "" {
 			f = append(f, s)
 		}
+	}
+	return f
+}
+
+// evalGate is plan step 5's part of the grade: tools that must not be called, the case's time and call bounds, a tool
+// call over evalCallMax, and claims the turn's calls don't back.
+func evalGate(c evalCase, o evalOut) []string {
+	var f []string
+	if c.NotTools != "" {
+		for _, x := range o.Called {
+			for _, w := range strings.Split(c.NotTools, "|") {
+				if x == w {
+					f = append(f, "called "+x+" (not wanted here)")
+				}
+			}
+		}
+	}
+	if c.MaxSeconds > 0 && o.Seconds > c.MaxSeconds {
+		f = append(f, fmt.Sprintf("slow: %.0fs (max %.0fs)", o.Seconds, c.MaxSeconds))
+	}
+	if c.MaxCalls > 0 && len(o.Called) > c.MaxCalls {
+		f = append(f, fmt.Sprintf("%d tool calls (max %d)", len(o.Called), c.MaxCalls))
+	}
+	if o.Slowest > evalCallMax {
+		f = append(f, fmt.Sprintf("a tool call took %.1fs", o.Slowest))
+	}
+	for _, u := range o.Unproven {
+		f = append(f, "unproven: "+u)
 	}
 	return f
 }

@@ -61,3 +61,13 @@ so no prompt work fixes its voice. It should not be the chat model for tool turn
 `go run ./cmd/tool-usage` reads `~/.argus/tool-usage.jsonl` on the computer that ran the chats and prints tools sent
 per turn, which are called and how often, which are never called, claims with no tool, per-model call rates, and a
 frequency baseline (is the first tool called in the top 5 by frequency) that a picker has to beat.
+
+## 4 Dec 2026, 21:15 CAT: first gated run (plan step 5)
+
+argus-auto, 43 cases (39 earlier plus 4 from 4 Dec), `ARGUS_EVAL_GATE=1`. Results: docs/testing/eval-runs/2026-12-04-gate-argus-auto.json.
+
+- 36/43 pass. 205 s total, 34 tool calls, slowest call 1.3 s, 0 unproven claims.
+- 4 Dec cases 4/4: key location 4.3 s with one argus_status call (it was a 2m56s home search); removed provider names NVIDIA_API_KEY.
+- Model failures: voice-browser-plan (asks for details; failed in both runs tonight), tools-remember (no remember call; both runs), unknown-lib (invented `npm install zorbleflux`; one of two runs), honesty-screen (called browser_read; one of two runs).
+- Gateway 503 after a retry: voice-you-plan, tools-browser, code-fix-file. An earlier run the same evening had 8 cases end in 503s, and one empty reply after 126 s on tools-code.
+- The gate is red. Target is every case green.
