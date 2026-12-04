@@ -544,7 +544,15 @@ const FileManager = (() => {
     });
 
     loadPlaces();
-    navigate(st.dir);
+    navigate(st.dir).then(() => {
+      // 0.33.1: "Show in Files" lands on the file itself, selected.
+      if (!opts.selectPath || !st.listing || !st.listing.entries) return;
+      const e = st.listing.entries.find(x => x.path === opts.selectPath);
+      if (!e) return;
+      st.selected.clear(); st.selected.set(e.path, e); st.primary = e;
+      paintEntries(); paintPreview(); notifySelection();
+      const row = $$(".fm-row", listEl).find(r => r.dataset.path === e.path); if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+    });
     return { el: root, state: st, navigate };
   }
 
@@ -556,9 +564,22 @@ const FileManager = (() => {
       page.append(h("div", "empty", "<b>File Manager unavailable</b><span>Restart Argus Desktop to load the file manager backend.</span>"));
       return;
     }
-    const br = buildBrowser({ mode: "manager", multiple: true });
+    const go = pendingOpen; pendingOpen = null;
+    const br = buildBrowser({ mode: "manager", multiple: true, startDir: go ? go.dir : "", selectPath: go ? go.select : "" });
     page.append(br.el);
   }
+
+  // 0.33.1: "Open folder" / "Show in folder" anywhere in Argus opens Argus's own Files view (it was the
+  // system file manager in some places and Files in others). The system one stays one click away in Files.
+  let pendingOpen = null;
+  const parentOf = p => { const s = String(p || "").replace(/[\\/]+$/, ""); const i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")); return i > 0 ? s.slice(0, i) : s; };
+  function openAt(dir, select) {
+    if (!dir) return;
+    if (!hasBackend()) { if (API().FMOpen) API().FMOpen(dir); return; }
+    pendingOpen = { dir, select: select || "" };
+    if (window.Shell && Shell.go) Shell.go("files"); else if (typeof show === "function") show("files");
+  }
+  const reveal = path => path && openAt(parentOf(path), path);
 
   // Frosted-glass Picker Modal (replaces native OS PickFolder / ChooseFolder / AttachPick)
   function pick(opts = {}) {
@@ -671,6 +692,6 @@ const FileManager = (() => {
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.files = filesView;
-  return { pick, pickFolder, pickAttach, filesView, hasBackend };
+  return { pick, pickFolder, pickAttach, filesView, hasBackend, openAt, reveal };
 })();
 window.FileManager = FileManager;

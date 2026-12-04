@@ -81,7 +81,7 @@ const CSVKit = (() => {
       run(q);
     });
     sheet.querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { const m = await api().CSVOpen(b.dataset.open); if (m && typeof toastLine === "function") toastLine(m); });
-    sheet.querySelector(".csvk-rev").onclick = () => api().RevealFile(f.cleaned);
+    sheet.querySelector(".csvk-rev").onclick = () => (window.FileManager && FileManager.reveal ? FileManager.reveal(f.cleaned) : api().RevealFile(f.cleaned));
   }
 
   // A CSV chip in the composer gets a "Table" button.

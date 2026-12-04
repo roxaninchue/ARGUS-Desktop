@@ -105,7 +105,7 @@ const Onboard = (() => {
     const box = h("div", "obfolder" + (chosen ? " set" : ""));
     box.innerHTML = chosen ? `<span class="sq2 ok">${icon("check", "i sm")}</span><span class="mono obpath">${esc(shown)}</span><span class="grow"></span>` : `<span class="obpath sub">No folder yet. ${BrandName.NAME} starts in your home folder.</span><span class="grow"></span>`;
     const pick = h("button", chosen ? "btn line sm" : "btn accent sm", chosen ? "Change" : "Choose a folder");
-    pick.onclick = async () => { pick.disabled = true; const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose your folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); } S = await API().State(); draw(); };
+    pick.onclick = async () => { pick.disabled = true; await pickWorkingFolder("Choose your folder"); S = await API().State(); draw(); };
     box.append(pick); body.append(box);
     if (step > 0) { const b = h("button", "btn line", `${Lucide.svg("chevron-left", "i sm")}Back`); b.onclick = () => go(step - 1); nav.append(b); }
     nav.append(h("span", "grow"));
