@@ -8,6 +8,7 @@ Finn (2026-12-04): "the two different dir above chat and at the top, they disagr
 - The top bar, the composer's This Computer chip, Home's folder chip and Files all show the same working folder and change together (the backend sends a `folder` event whenever it changes, including when Argus switches folder itself). The agent's prompt names the working folder when its shell has cd'd somewhere else.
 - Choosing a folder always opens Argus's own file manager: the composer chip, its menu's folder button, onboarding, and a bot's folder picker. Show in folder (Artboard, CSV) and a bot's Files button open Argus's Files view with the file selected instead of the system file manager.
 - The This Computer / instances menu is near-opaque, so the chat behind no longer shows through its rows.
+- The blue writing effect on a streaming reply is smaller and about a third as strong, so the words being written stay readable.
 
 ## Unreleased: built-in browser stops going black on Linux
 

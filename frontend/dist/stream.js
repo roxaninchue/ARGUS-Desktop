@@ -13,7 +13,8 @@
   const R = 5.5;                    // drop radius in CSS px (desktop text is 14 px)
   const BOX = Math.ceil(R * 10);    // drop canvas side: room for glow, stretch and splash
   const GAP = 9;                    // between the last character and the drop's centre
-  const REACH = 150, BAND = 22, SWEEP_HALF = 90;
+  // 0.33.1 (Finn, 2026-12-04 "reduce that effect"): a smaller, fainter tint so the words being written stay readable.
+  const REACH = 80, BAND = 14, SWEEP_HALF = 70, FX = .38;
   const RICH = "pre, .code, table, .acard, img, svg.mermaid, .mermaid, .card";
   const FALL_PX = 28;
   const fallMs = dy => Math.min(560, Math.max(220, Math.sqrt(Math.max(0, dy)) * 38));
@@ -254,12 +255,12 @@
     if (g > .01 && s.line) {
       const L = s.line, cx = L.right, cy = (L.top + L.bottom) / 2;
       const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, REACH);
-      rg.addColorStop(0, `rgba(${b.main},${.95 * g})`); rg.addColorStop(.5, `rgba(${b.main},${.55 * g})`); rg.addColorStop(1, `rgba(${b.main},0)`);
+      rg.addColorStop(0, `rgba(${b.main},${.95 * FX * g})`); rg.addColorStop(.5, `rgba(${b.main},${.4 * FX * g})`); rg.addColorStop(1, `rgba(${b.main},0)`);
       ctx.fillStyle = rg; ctx.fillRect(cx - REACH, cy - REACH, REACH * 2, REACH * 2);
       // a glint that runs back over the last line, again and again
       const bx = cx - REACH * ((s.t * .85) % 1);
       const lg = ctx.createLinearGradient(bx - BAND, 0, bx + BAND, 0);
-      lg.addColorStop(0, `rgba(${b.light},0)`); lg.addColorStop(.5, `rgba(${b.light},${.85 * g})`); lg.addColorStop(1, `rgba(${b.light},0)`);
+      lg.addColorStop(0, `rgba(${b.light},0)`); lg.addColorStop(.5, `rgba(${b.light},${.6 * FX * g})`); lg.addColorStop(1, `rgba(${b.light},0)`);
       ctx.fillStyle = lg; ctx.fillRect(Math.max(left, bx - BAND), L.top, BAND * 2, L.bottom - L.top);
     }
     if (sw >= 0 && sw <= 1) {
@@ -269,8 +270,8 @@
       const x = left - W * .35 + W * 1.7 * e;
       const a = (1 - e) * (e < .1 ? e / .1 : 1);
       const lg = ctx.createLinearGradient(x - SWEEP_HALF, top0, x + SWEEP_HALF, top0 + Math.min(H, SWEEP_HALF));
-      lg.addColorStop(0, `rgba(${b.main},0)`); lg.addColorStop(.25, `rgba(${b.main},${.9 * a})`); lg.addColorStop(.5, `rgba(${b.light},${.9 * a})`);
-      lg.addColorStop(.75, `rgba(${b.main},${.9 * a})`); lg.addColorStop(1, `rgba(${b.main},0)`);
+      lg.addColorStop(0, `rgba(${b.main},0)`); lg.addColorStop(.25, `rgba(${b.main},${.9 * FX * a})`); lg.addColorStop(.5, `rgba(${b.light},${.9 * FX * a})`);
+      lg.addColorStop(.75, `rgba(${b.main},${.9 * FX * a})`); lg.addColorStop(1, `rgba(${b.main},0)`);
       ctx.fillStyle = lg; ctx.fillRect(left, top, w, hgt);
     }
   }
