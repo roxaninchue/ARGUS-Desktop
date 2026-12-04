@@ -14,6 +14,7 @@ extern void argusWKTabChanged(int tabId, const char *uri, const char *title, int
 extern int  argusWKRegisterPopupTab(void *wv);
 extern void argusWKEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
 extern void argusWKSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
+extern void argusWKCrashed(int tabId, int reason, int retried);
 
 typedef struct {
     GtkWindow        *win;
@@ -26,6 +27,11 @@ typedef struct {
 } ArgusWKState;
 
 static ArgusWKState g_wk = {0};
+
+/* Safe graphics (Dec 2026): after a WebKitWebProcess crash (often the GPU / video path on some Linux
+ * drivers) every tab runs with hardware acceleration off. Go turns it on at start when an earlier run
+ * crashed (browser-webkit/safe-graphics). */
+static int g_wk_safe = 0;
 
 static gboolean argus_wk_idle_cb(gpointer data) {
     argusWKRunTask((uintptr_t)data);
@@ -139,7 +145,8 @@ static void argus_wk_configure_view(WebKitWebView *wv) {
         webkit_settings_set_enable_javascript(s, TRUE);
         webkit_settings_set_enable_smooth_scrolling(s, TRUE);
         webkit_settings_set_enable_developer_extras(s, TRUE);
-        webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_ALWAYS);
+        /* WebKit's own default unless a page crashed the web process; then software rendering. */
+        if (g_wk_safe) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
         webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
     }
 }
@@ -166,6 +173,49 @@ static void argus_wk_on_load_changed(WebKitWebView *wv, WebKitLoadEvent ev, gpoi
 
 static GtkWidget *argus_wk_on_create(WebKitWebView *parent, WebKitNavigationAction *action, gpointer data);
 
+void argus_wk_set_safe(int on) {
+    g_wk_safe = on ? 1 : 0;
+    if (!g_wk_safe || !g_wk.stack) return;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(g_wk.stack));
+    for (GList *l = kids; l != NULL; l = l->next) {
+        if (!WEBKIT_IS_WEB_VIEW(l->data)) continue;
+        WebKitSettings *s = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(l->data));
+        if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    }
+    g_list_free(kids);
+}
+
+static gboolean argus_wk_reload_later(gpointer data) {
+    GObject *obj = G_OBJECT(data);
+    if (WEBKIT_IS_WEB_VIEW(obj) && gtk_widget_get_parent(GTK_WIDGET(obj)) != NULL) {
+        webkit_web_view_reload(WEBKIT_WEB_VIEW(obj));
+    }
+    g_object_unref(obj);
+    return G_SOURCE_REMOVE;
+}
+
+/* The page's web process died: a crash (black page) or the memory limit. Switch to safe graphics,
+ * reload the page (at most twice a minute per tab, so a page that always crashes doesn't loop) and
+ * tell Go so the view can say what happened. */
+static void argus_wk_on_terminated(WebKitWebView *wv, WebKitWebProcessTerminationReason reason, gpointer data) {
+    (void)data;
+#if WEBKIT_CHECK_VERSION(2, 34, 0)
+    if (reason == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;
+#endif
+    int tabId = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-tab-id"));
+    int nowS = (int)(g_get_monotonic_time() / G_USEC_PER_SEC);
+    int lastS = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-crash-at"));
+    int n = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-crash-n"));
+    if (lastS == 0 || nowS - lastS > 60) n = 0;
+    n++;
+    g_object_set_data(G_OBJECT(wv), "argus-crash-at", GINT_TO_POINTER(nowS > 0 ? nowS : 1));
+    g_object_set_data(G_OBJECT(wv), "argus-crash-n", GINT_TO_POINTER(n));
+    argus_wk_set_safe(1);
+    int retry = n <= 2;
+    if (retry) g_timeout_add(400, argus_wk_reload_later, g_object_ref(wv));
+    if (tabId > 0) argusWKCrashed(tabId, (int)reason, retry);
+}
+
 static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_object_set_data(G_OBJECT(wv), "argus-tab-id", GINT_TO_POINTER(tabId));
     argus_wk_configure_view(wv);
@@ -174,6 +224,7 @@ static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_signal_connect(wv, "notify::is-loading", G_CALLBACK(argus_wk_on_notify), NULL);
     g_signal_connect(wv, "load-changed", G_CALLBACK(argus_wk_on_load_changed), NULL);
     g_signal_connect(wv, "create", G_CALLBACK(argus_wk_on_create), NULL);
+    g_signal_connect(wv, "web-process-terminated", G_CALLBACK(argus_wk_on_terminated), NULL);
     char name[32];
     snprintf(name, sizeof(name), "t%d", tabId);
     gtk_stack_add_named(GTK_STACK(g_wk.stack), GTK_WIDGET(wv), name);

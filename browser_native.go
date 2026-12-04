@@ -43,6 +43,12 @@ type viewportAware interface {
 	SetViewport(vw, vh int)
 }
 
+// noticer is a native browser with something to tell the user once (a page crashed its renderer): the
+// message and a number that changes with each new one.
+type noticer interface {
+	Notice() (string, int)
+}
+
 // platformNativeBrowser is populated by the OS-specific init() on Linux, macOS, and Windows.
 var platformNativeBrowser nativeBrowser
 

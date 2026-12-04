@@ -62,6 +62,9 @@ type linuxWebKitBrowser struct {
 	nextTask uintptr
 	tasks    map[uintptr]func()
 
+	notice   string // the last thing worth telling the user (a page crashed), with noticeID bumped each time
+	noticeID int
+
 	reqMu   sync.Mutex
 	nextReq uintptr
 	evalCh  map[uintptr]chan wkEvalRes
@@ -76,6 +79,56 @@ var linuxWK = &linuxWebKitBrowser{
 
 func init() {
 	platformNativeBrowser = linuxWK
+	// An earlier run's page crashed WebKit's web process: start with WebKit's DMA-BUF renderer off too
+	// (the usual cause on some GPU drivers / Wayland setups). Read before GTK and WebKit start; an
+	// explicit setting by the user wins.
+	if wkSafeGraphics() && os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") == "" {
+		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+	}
+}
+
+// wkSafeFile marks that a page crashed the built-in browser's web process on this computer.
+func wkSafeFile() string { return filepath.Join(config.Dir(), "browser-webkit", "safe-graphics") }
+
+func wkSafeGraphics() bool { _, err := os.Stat(wkSafeFile()); return err == nil }
+
+// wkCrashNotice is what the Browser view says after the web process died (reason: 0 crash, 1 memory).
+func wkCrashNotice(reason int, retried bool) string {
+	switch {
+	case !retried:
+		return "This page keeps crashing the built-in browser. Open it in your own browser with the button beside the address."
+	case reason == 1:
+		return "The page used too much memory and was reloaded."
+	default:
+		return "The page crashed, so I reloaded it with graphics acceleration off. It stays off on this computer."
+	}
+}
+
+// Notice is the last crash message and its number, for the Browser view to show once.
+func (b *linuxWebKitBrowser) Notice() (string, int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.notice, b.noticeID
+}
+
+//export argusWKCrashed
+func argusWKCrashed(tabID, reason, retried C.int) {
+	_ = os.MkdirAll(filepath.Dir(wkSafeFile()), 0o700)
+	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600)
+	b := linuxWK
+	b.mu.Lock()
+	b.notice = wkCrashNotice(int(reason), retried != 0)
+	b.noticeID++
+	for _, t := range b.tabs {
+		if t.id == int(tabID) {
+			t.loading = retried != 0
+		}
+	}
+	cb := b.onChange
+	b.mu.Unlock()
+	if cb != nil {
+		go cb()
+	}
 }
 
 func (b *linuxWebKitBrowser) Name() string { return "WebKit" }
@@ -260,6 +313,9 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		if C.argus_wk_init_host(cData, cCache, cCookies) == 0 {
 			initErr = errors.New("could not attach native WebKit view to window")
 			return
+		}
+		if wkSafeGraphics() {
+			C.argus_wk_set_safe(1)
 		}
 		b.mu.Lock()
 		b.inited = true

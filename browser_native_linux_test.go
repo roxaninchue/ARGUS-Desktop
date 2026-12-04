@@ -140,3 +140,26 @@ func TestNativeWebKitLinux(t *testing.T) {
 		t.Fatal("BrowserClose returned false")
 	}
 }
+
+func TestWKCrashNotice(t *testing.T) {
+	if m := wkCrashNotice(0, true); !strings.Contains(m, "reloaded") || !strings.Contains(m, "acceleration off") {
+		t.Fatalf("crash notice: %q", m)
+	}
+	if m := wkCrashNotice(1, true); !strings.Contains(m, "memory") {
+		t.Fatalf("memory notice: %q", m)
+	}
+	if m := wkCrashNotice(0, false); !strings.Contains(m, "keeps crashing") {
+		t.Fatalf("loop notice: %q", m)
+	}
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	if wkSafeGraphics() {
+		t.Fatal("safe graphics on with no crash recorded")
+	}
+	argusWKCrashed(0, 0, 1)
+	if !wkSafeGraphics() {
+		t.Fatal("a crash didn't record safe graphics")
+	}
+	if n, id := linuxWK.Notice(); id == 0 || n == "" {
+		t.Fatalf("no notice after a crash: %q %d", n, id)
+	}
+}
