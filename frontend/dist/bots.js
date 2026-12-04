@@ -685,7 +685,8 @@ const Bots = (() => {
   }
   function placeLine(b) {
     if (b.work_place === "sandbox") return `${Lucide.svg("cpu", "i xs")}<span>Own computer${b.distro ? " · " + esc(b.distro[0].toUpperCase() + b.distro.slice(1)) : ""}</span>`;
-    if ((b.kits || []).some(k => ["files", "terminal", "data"].includes(k))) return `${Lucide.svg("folder", "i xs")}<span>Folder on this PC</span>`;
+    // Agent chat (bots_wall.go): a bot without its own computer reaches one folder here and runs no commands.
+    if ((b.kits || []).some(k => ["files", "data"].includes(k))) return `${Lucide.svg("folder", "i xs")}<span>Own folder · no access to your PC</span>`;
     return "";
   }
 
@@ -756,7 +757,7 @@ const Bots = (() => {
         ${b.label ? `<span class="pill acc">${esc(b.label)}</span>` : ""}
         ${b.portfolio ? `<p class="bot-iport">${esc(b.portfolio)}</p>` : ""}
         ${can.length ? `<div class="bot-ican">${can.map(k => `<div class="bot-icanrow">${Lucide.svg(k.icon, "i sm")}<div><b>${esc(k.name)}</b><span>${esc(k.desc)}</span></div></div>`).join("")}</div>` : `<p class="bot-iport">No skills yet: it answers from what it knows. Add skills in its settings.</p>`}
-        ${b.work_place === "sandbox" ? `<p class="bot-inote">${Lucide.svg("shield-check", "i xs")} Works in its own Linux computer, so nothing it does touches your files. It's set up the first time it needs it.</p>` : ""}
+        ${b.work_place === "sandbox" ? `<p class="bot-inote">${Lucide.svg("shield-check", "i xs")} Works in its own Linux computer. Your PC, your network and other agents' computers are out of its reach. It's set up the first time it needs it.</p>` : `<p class="bot-inote">${Lucide.svg("shield-check", "i xs")} Your PC, your network and other agents' computers are out of its reach${(b.kits || []).some(k => ["files", "data"].includes(k)) ? "; it works in its own folder only" : ""}.</p>`}
         <div class="bot-itry">Try</div>
         <div class="bot-istarters">${tries.map(s => `<button type="button" class="fup">${esc(s)}</button>`).join("")}</div>
         <p class="bot-itip">${Lucide.svg("sparkles", "i xs")} In Chat you can also say "ask ${esc(b.name)} to…" and ${esc(BrandName.NAME)} hands it over.</p>
@@ -1099,7 +1100,7 @@ const Bots = (() => {
           <div class="bot-flab">Works in</div>
           <div class="seg bf-seg">
             <button type="button" data-place="sandbox" class="${placeOf(draft) === "sandbox" ? "on" : ""}" ${kitsInfo.sandbox ? "" : "disabled"}>Its own Linux computer</button>
-            <button type="button" data-place="computer" class="${placeOf(draft) === "computer" ? "on" : ""}">A folder on this computer</button>
+            <button type="button" data-place="computer" class="${placeOf(draft) === "computer" ? "on" : ""}">Its own folder here (no terminal)</button>
           </div>
           <div class="bf-whereline">${placeOf(draft) === "sandbox"
             ? `${Lucide.svg("shield-check", "i xs")} Isolated: its commands and files never touch yours. <select class="field bf-distro">${(kitsInfo.distros || ["alpine"]).map(d => `<option value="${d}"${(draft.distro || "alpine") === d ? " selected" : ""}>${d[0].toUpperCase() + d.slice(1)}</option>`).join("")}</select>`

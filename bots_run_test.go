@@ -43,7 +43,7 @@ func TestBotKitsScopeTools(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	b := Bot{ID: "w", Name: "Wren", Kits: []string{"web", "files", "memory"}, Place: "computer"}
 	got := strings.Join(botToolNames(b), ",")
-	for _, want := range []string{"web_search", "fetch_page", "file_write", "memory_search"} {
+	for _, want := range []string{"web_search", "fetch_page", "file_write", "remember", "recall"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %s in %s", want, got)
 		}

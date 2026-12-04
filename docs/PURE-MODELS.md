@@ -201,3 +201,11 @@ descriptions (memory_update: "never an old and a new version"); those are shared
 
 An explicit "remember that …" the model left unsaved is kept by the app and shown on the receipt (`memoryAsk`,
 `pure_receipt.go`). This is app behaviour, not prompt: nothing is added to what the model reads.
+
+
+## Agent chat (Unreleased)
+
+Bots in the Agents tab run on the same tools as the main chat: Argus's schemas and runners, the same repairs, the
+receipt and claim check. What a bot reaches is fixed in code (`bots_wall.go`): its own Linux computer or its own
+workspace folder, and the public web. The user's computer, the local network and other bots' computers are outside
+its reach; the system line says so as a fact.

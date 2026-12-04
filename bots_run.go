@@ -335,8 +335,16 @@ func botTools(b Bot) []llm.Tool {
 		want[n] = true
 	}
 	var out []llm.Tool
+	pure := botPureSchemas() // agent chat is Argus chat (bots_wall.go): Argus's own schema wherever the name is Argus's
+	seen := map[string]bool{}
+	for _, n := range botToolNames(b) {
+		if t, ok := pure[n]; ok && n != pureStatusName {
+			out = append(out, t)
+			seen[n] = true
+		}
+	}
 	for _, t := range tools.All() {
-		if want[t.Function.Name] {
+		if want[t.Function.Name] && !seen[t.Function.Name] {
 			out = append(out, botNarrowSchema(b, t))
 		}
 	}
@@ -520,6 +528,9 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			}
 		}
 		n := llm.NormalizeCalls(r.ToolCalls, known)
+		if len(n.Calls) > 0 { // the main chat's repairs: read_file → file_read, {"cmd": …} → {"command": …}
+			n.Calls, _ = pureFixCalls(n.Calls, known...)
+		}
 		if len(n.Calls) == 0 {
 			if len(n.Dropped) > 0 && step < max-1 {
 				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: brand.NAME + " couldn't run " + strings.Join(n.Dropped, "; ") + ". Call the tool again with its exact name and a complete JSON object."})
@@ -580,6 +591,7 @@ type botBox struct {
 	bot  Bot
 	mu   sync.Mutex
 	env  *tools.Env
+	sess *session // bots_wall.go: its stand-in chat for the main chat's runners
 	inst string
 	err  error
 }
@@ -665,6 +677,15 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 	}
 	if strings.TrimSpace(args) == "" {
 		args = "{}"
+	}
+	if why := a.botWall(ctx, x, name, args); why != "" { // bots_wall.go: the user's computer and the other bots' are out of reach
+		return why
+	}
+	if name == pureShellName {
+		return a.botShell(ctx, x, args)
+	}
+	if botRunsPure(name) {
+		return a.botPureRun(ctx, x, name, args)
 	}
 	if name == "notify" { // 0.25.1: titled with the bot's name; a click opens its thread
 		var m struct{ Title, Body string }

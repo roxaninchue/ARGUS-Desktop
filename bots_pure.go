@@ -15,7 +15,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -69,18 +68,14 @@ func (a *App) botSystemLine(b Bot, soul string, team []Bot, now time.Time) strin
 	} else {
 		sb.WriteString(" ")
 	}
-	switch botPlace(b) {
-	case "sandbox":
+	if botPlace(b) == "sandbox" {
 		distro := b.Distro
 		if distro == "" {
 			distro = "alpine"
 		}
-		fmt.Fprintf(&sb, "%s works on its own isolated Linux computer (%s, home /root), separate from the user's computer; what it makes there reaches the user through its reply.", b.Name, distro)
-	default:
-		if botWantsComputer(b.Kits) {
-			fmt.Fprintf(&sb, "%s works on the user's computer, in its workspace folder %s; anything outside it asks the user first.", b.Name, botFolder(b))
-		}
+		fmt.Fprintf(&sb, "%s works on its own isolated Linux computer (%s, home /root), separate from the user's computer; what it makes there reaches the user through its reply. ", b.Name, distro)
 	}
+	sb.WriteString(botWallLine(b))
 	if botCanUseFiles(b) {
 		sb.WriteString(" Files the user hands over land in inbox/ in that workspace, and their message names each path.")
 	}
@@ -160,16 +155,14 @@ var botExecHook func(ctx context.Context, x *botBox, allowed map[string]bool, na
 
 // botKeep keeps an explicit "remember that …" the model left unsaved, when the bot has a memory tool.
 func (a *App) botKeep(ctx context.Context, x *botBox, allowed map[string]bool, ask string, receipt []receiptItem) []receiptItem {
-	if !allowed["memory_save"] || receiptHas(receipt, "memory_save", "memory_update", "remember") {
+	if !allowed[pureRememberName] || receiptHas(receipt, "memory_save", "memory_update", pureRememberName) {
 		return receipt
 	}
 	line := memoryAsk(ask)
 	if line == "" {
 		return receipt
 	}
-	args, _ := json.Marshal(map[string]string{"text": line, "subject": "user", "kind": appRememberKind(line)})
-	c := llm.ToolCall{ID: "app-remember", Type: "function"}
-	c.Function.Name, c.Function.Arguments = "memory_save", string(args)
+	c := appRememberCall(line) // the same call the main chat makes (pure_receipt.go)
 	t0 := time.Now()
 	res := a.botExecStoppable(ctx, x, allowed, c.Function.Name, c.Function.Arguments)
 	it := botReceiptFor(c, res, time.Since(t0))

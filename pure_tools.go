@@ -569,6 +569,12 @@ func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule strin
 		}
 		return 0
 	}
+	if f := askerFrom(ctx); f != nil { // agent chat (bots_wall.go): the card lands on the bot's own thread
+		if f(ctx, title, detail) {
+			return 1
+		}
+		return 0
+	}
 	id := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
