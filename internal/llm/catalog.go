@@ -53,6 +53,10 @@ func m(id, name string, tools Cap, vision bool, ctx int, free bool, note string)
 var Catalog = map[string][]ModelInfo{
 	config.ArgusID: {
 		m("argus-auto", "Argus Auto", Yes, true, 0, false, "Argus picks the best working model and fails over"),
+		// Unreleased (Finn, 2026-12-04): chat only. In the Phase 1 eval it scored 27/39 to argus-auto's 36/39, answered
+		// a system line asking for one word with a stock greeting, wrote Python when asked for Go and ran run_shell for
+		// a screenshot. docs/testing/pure-baseline.md has the runs. It comes back to tool turns when an eval run says so.
+		m("argus-packet", "argus-packet", No, false, 0, false, "chat only: failed the tools eval (27/39)"),
 	},
 	"gemini": {
 		m("gemini-3.8-flash", "Gemini 3.8 Flash", Yes, true, 1048576, true, brand.NAME+"'s default"),

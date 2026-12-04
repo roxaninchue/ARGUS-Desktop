@@ -604,6 +604,36 @@ var pureConfirmHook func(cmd string) bool
 
 // ---------------- running a call ----------------
 
+// pureStopGrace is how long Stop waits for a tool to notice before the turn moves on without it.
+var pureStopGrace = 1500 * time.Millisecond
+
+// pureRunHook replaces pureRun in tests of pureRunStoppable.
+var pureRunHook func(ctx context.Context, s *session, c llm.ToolCall) string
+
+// pureRunStoppable is pureRun with a guarantee: Stop ends the turn even when a tool doesn't look at ctx (Finn,
+// 2026-12-04: "Hitting stop didn't stop the command or the agent"). The tool gets pureStopGrace to finish on its
+// own (commands are killed through ctx); after that the turn records it as stopped and the tool's late result
+// is dropped.
+func (a *App) pureRunStoppable(ctx context.Context, s *session, c llm.ToolCall) string {
+	done := make(chan string, 1)
+	run := a.pureRun
+	if pureRunHook != nil {
+		run = pureRunHook
+	}
+	go func() { done <- run(ctx, s, c) }()
+	select {
+	case res := <-done:
+		return res
+	case <-ctx.Done():
+	}
+	select {
+	case res := <-done:
+		return res
+	case <-time.After(pureStopGrace):
+		return "Stopped by the user while " + c.Function.Name + " was running; its result was dropped."
+	}
+}
+
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
@@ -920,7 +950,7 @@ func pureNotRun(res string) bool {
 		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
 		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
 		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
-		strings.HasPrefix(res, "Not closed:") ||
+		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Stopped by the user") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 
