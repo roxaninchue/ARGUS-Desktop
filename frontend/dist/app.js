@@ -132,12 +132,30 @@ async function installUpdate(box) {
 }
 
 // ---------- top bar ----------
-function setFolder(path) {
-  const home = S.info.home;
+// 0.33.1: one way to write the working folder (~/Projects) and one place that paints it. The top bar,
+// the composer's folder chip, Home's chip and the Files view all show the same words, and they all
+// follow the backend's "folder" event, so a change made anywhere shows everywhere.
+function folderShort(path) {
+  const home = S && S.info ? S.info.home : "";
   let p = path || "";
-  if (home && p.startsWith(home)) p = "~" + p.slice(home.length);
-  $("#folderName").textContent = p || "~";
+  if (home && (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\"))) p = "~" + p.slice(home.length);
+  return p || "~";
 }
+function setFolder(path) {
+  if (path && S && S.prefs) S.prefs.folder = path;
+  const full = (S && S.prefs && S.prefs.folder) || path || "";
+  const el = $("#folderName"); if (el) el.textContent = folderShort(full);
+  const btn = $("#folder"); if (btn) btn.title = (full || "~") + " · change the folder " + BrandName.NAME + " works in";
+  if (window.ComputerUse && ComputerUse.folderChanged) ComputerUse.folderChanged(full);
+  document.dispatchEvent(new CustomEvent("argus:folder", { detail: full }));
+}
+// The one folder picker: Argus's own file manager (the native dialog stays a button inside it).
+async function pickWorkingFolder(title) {
+  const d = window.FileManager ? await FileManager.pickFolder({ title: title || "Open a project folder" }) : await API().PickFolder();
+  if (d) { setFolder(d); filesCache = null; filesAt = 0; }
+  return d || "";
+}
+on("folder", d => { if (d && S && S.prefs) { const moved = S.prefs.folder !== d; setFolder(d); if (moved) { filesCache = null; filesAt = 0; } } });
 // The chip shows the model that answered last, or the default before any answer.
 function setModel(label, sel) {
   if (sel) S.selection = sel;
@@ -149,7 +167,7 @@ function setModel(label, sel) {
   $("#route").title = (S.selection && S.selection.auto ? "Auto (free routing)" : "Default: " + (window.PRIVACY ? PRIVACY.route(S.selection?.label || "") : (S.selection?.label || ""))) + " · click to switch";
 }
 
-$("#folder").onclick = async () => { const d = window.FileManager ? await FileManager.pickFolder({ title: "Open a project folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); filesCache = null; filesAt = 0; } };
+$("#folder").onclick = () => pickWorkingFolder("Open a project folder");
 $("#route").onclick = e => { e.stopPropagation(); modelPopover($("#route")); };
 [["#newChat", () => newChat()], ["#newProject", () => newProject()]].forEach(([s, f]) => { const b = $(s); if (b) b.onclick = f; }); // v0.19: no sidebar
 $$(".nav").forEach(b => b.onclick = () => show(b.dataset.view));
@@ -1689,8 +1707,7 @@ async function onType() {
         meta: "Workspace", action: async () => {
           input.value = input.value.replace(/(^|\s)@[^\s]*$/, "$1");
           closeMenu();
-          const d = window.FileManager ? await FileManager.pickFolder({ title: "Switch working folder" }) : (API().PickFolder ? await API().PickFolder() : "");
-          if (d) { S.prefs.folder = d; setFolder(d); filesCache = null; filesAt = 0; }
+          await pickWorkingFolder("Switch working folder");
           input.focus();
         },
       });

@@ -162,4 +162,13 @@ func TestWKCrashNotice(t *testing.T) {
 	if n, id := linuxWK.Notice(); id == 0 || n == "" {
 		t.Fatalf("no notice after a crash: %q %d", n, id)
 	}
+	if b, _ := os.ReadFile(wkSafeFile()); !strings.Contains(string(b), "audio-sink=") {
+		t.Fatalf("safe-graphics mark doesn't say whether an audio sink was there: %q", b)
+	}
+}
+
+func TestWKNoAudioNotice(t *testing.T) {
+	if m := wkNoAudioNotice(); !strings.Contains(m, "Video and sound are off") || !strings.Contains(m, "restart") {
+		t.Fatalf("no-audio notice: %q", m)
+	}
 }

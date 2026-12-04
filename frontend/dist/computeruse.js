@@ -57,6 +57,20 @@ const ComputerUse = (() => {
   let cuInlineKey = "";
   let cuFloatKey = "";
 
+  // 0.33.1: the composer shows the same folder, in the same words, as the top bar (app.js folderShort);
+  // the app's own folder (S.prefs.folder, kept current by the backend's "folder" event) wins over the
+  // copy this file last fetched, which went stale and showed the home folder.
+  const curFolder = () => (typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || wsState.folder || "";
+  const showFolder = p => (typeof folderShort === "function" ? folderShort(p) : baseFolder(p));
+  const pickFolder = async () => {
+    if (typeof pickWorkingFolder === "function") await pickWorkingFolder("Open a project folder");
+    else if (window.FileManager) { const d = await FileManager.pickFolder({ title: "Open a project folder" }); if (d && typeof setFolder === "function") setFolder(d); }
+  };
+  function folderChanged(p) {
+    if (p) wsState.folder = p;
+    paintWorkspaceBar();
+    if (wsMenu) paintWsMenu();
+  }
   const fmtMB = kb => kb <= 0 ? "0 MB" : (kb < 1024 ? Math.max(1, Math.round(kb)) + " KB" : Math.round(kb / 1024) + " MB");
   const baseFolder = p => {
     const s = String(p || "").replace(/[\\/]+$/, "");
@@ -143,7 +157,7 @@ const ComputerUse = (() => {
     const insts = wsState.instances || [];
     const curWs = wsState.workspace || "host";
     const forTab = !!wsMenuOpts.forTab;
-    const folder = wsState.folder || ((typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "");
+    const folder = curFolder();
     const distros = (wsState.distros || []).filter(d => !d.built_in);
     const canIso = !!wsState.can_isolate && distros.some(d => d.available);
 
@@ -152,7 +166,7 @@ const ComputerUse = (() => {
       <div class="ws-mrow">
         <button type="button" class="ws-mopt${curWs === "host" && !forTab ? " on" : ""}" data-ws="host">
           <span class="ws-mico">${ic("monitor", "i sm")}</span>
-          <span class="ws-mtxt"><b>This Computer</b><span>${folder ? "Your files · " + esc(baseFolder(folder)) : "Your own files and apps"}</span></span>
+          <span class="ws-mtxt"><b>This Computer</b><span>${folder ? "Your files · " + esc(showFolder(folder)) : "Your own files and apps"}</span></span>
           <span class="ws-mck">${curWs === "host" && !forTab ? ic("check", "i xs") : ""}</span>
         </button>
         ${!forTab ? `<button type="button" class="ws-mpwr" data-folder title="Change folder">${ic("folder", "i xs")}</button>` : ""}
@@ -216,11 +230,9 @@ const ComputerUse = (() => {
     const fb = $("[data-folder]", menu);
     if (fb) fb.onclick = async () => {
       closeWsMenu();
-      if (typeof API === "function" && API().PickFolder) {
-        const d = await API().PickFolder();
-        if (d && typeof setFolder === "function") setFolder(d);
-        await selectWorkspace("host");
-      }
+      // 0.33.1: Argus's own file manager, like the top bar (was the system's folder dialog).
+      await pickFolder();
+      await selectWorkspace("host");
     };
     $$("[data-stop]", menu).forEach(b => b.onclick = () => setInstanceState(b.dataset.stop, "stopped"));
     $$("[data-resume]", menu).forEach(b => b.onclick = () => setInstanceState(b.dataset.resume, "running"));
@@ -251,8 +263,8 @@ const ComputerUse = (() => {
 
     const inst = wsState.instance;
     const isHost = !wsState.workspace || wsState.workspace === "host" || !inst;
-    const folderPath = wsState.folder || ((typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "");
-    const where = isHost ? (folderPath ? baseFolder(folderPath) : "") : stateWord(inst.state);
+    const folderPath = curFolder();
+    const where = isHost ? showFolder(folderPath) : stateWord(inst.state);
     const inTerminal = typeof view !== "undefined" && view === "terminal";
     const key = [isHost ? "host" : inst.id, isHost ? "" : inst.state, where, creating ? creating.status + creating.percent : "", inTerminal].join("|");
     if (bar.__key === key) return;   // v0.23.1: repaint only when something shown changed
@@ -262,9 +274,12 @@ const ComputerUse = (() => {
       <button type="button" class="ws-btn ws-env${isHost ? "" : " iso"}" aria-haspopup="menu" title="Choose where Argus works: This Computer or a Linux instance">
         ${isHost ? ic("monitor", "i xs") : `<span class="ws-dot ${esc(inst.state)}" style="--acc:${esc(inst.accent || "#3ECF8E")}"></span>`}
         <span class="ws-lbl">${esc(isHost ? "This Computer" : inst.name)}</span>
-        ${where ? `<span class="ws-sub">${esc(where)}</span>` : ""}
+        ${!isHost && where ? `<span class="ws-sub">${esc(where)}</span>` : ""}
         ${ic("chevron-down", "i xs")}
       </button>
+      ${isHost ? `<button type="button" class="ws-btn ws-folder" title="${esc(folderPath || "~")} · change the folder ${esc(typeof BrandName !== "undefined" ? BrandName.NAME : "Argus")} works in">
+        ${ic("folder", "i xs")}<span class="ws-sub mono">${esc(where)}</span>
+      </button>` : ""}
       ${creating ? `<span class="ws-busy">${ic("loader", "i xs spin")}<span>Setting up ${esc(creating.name)}…</span></span>` : ""}
       <span class="ws-grow"></span>
       <button type="button" class="ws-btn ws-open" data-mode="terminal" title="Open the terminal on ${esc(isHost ? "This Computer" : inst.name)}">
@@ -276,6 +291,7 @@ const ComputerUse = (() => {
     `;
 
     $(".ws-env", bar).onclick = e => { e.stopPropagation(); openWsMenu(e.currentTarget); };
+    const wf = $(".ws-folder", bar); if (wf) wf.onclick = e => { e.stopPropagation(); pickFolder(); };
     $$(".ws-open", bar).forEach(b => b.onclick = () => openTerminalFor(isHost ? "host" : inst.id, b.dataset.mode));
   }
 
@@ -1049,6 +1065,7 @@ const ComputerUse = (() => {
     createInstance,
     get target() { return wsState.workspace || "host"; },
     paintWorkspaceBar,
+    folderChanged,
     showWatchPreview,
     openFloatingPreview,
     setFloating,

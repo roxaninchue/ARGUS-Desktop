@@ -69,7 +69,7 @@
           const r = await call("ExportDesign", k);
           if (!r || r.error) { note((r && r.error) || "Export failed", "error"); return; }
           note(`Saved ${r.path.split(/[\\/]/).slice(-2).join("/")}`, "ok");
-          call("RevealFile", r.path);
+          if (window.FileManager && FileManager.reveal) FileManager.reveal(r.path); else call("RevealFile", r.path);
         };
         body.append(o);
       });

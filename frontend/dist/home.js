@@ -105,7 +105,7 @@ const Home = (() => {
   const folderChosen = () => !!(S && S.prefs && S.prefs.folder && S.info && S.prefs.folder !== S.info.home);
   function folderLabel() {
     if (S && S.project) return S.project.name;
-    return folderChosen() ? base(S.prefs.folder) : "Choose a folder";
+    return folderChosen() ? (typeof folderShort === "function" ? folderShort(S.prefs.folder) : base(S.prefs.folder)) : "Choose a folder";
   }
 
   // The big input: Enter sends, Shift+Enter is a new line. Sends to the one conversation.
@@ -116,7 +116,10 @@ const Home = (() => {
     const ta = $(".hinput", f), chip = $(".hfolder", f);
     const paintChip = () => { $("span", chip).textContent = folderLabel(); chip.classList.toggle("unset", !folderChosen() && !(S && S.project)); chip.title = folderChosen() ? S.prefs.folder : ("Pick the folder " + BrandName.NAME + " works in (optional)"); };
     paintChip();
-    chip.onclick = async () => { const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose a working folder" }) : await API().PickFolder(); if (d) { S.prefs.folder = d; setFolder(d); if (typeof filesCache !== "undefined") { filesCache = null; filesAt = 0; } } paintChip(); };
+    chip.onclick = async () => { await pickWorkingFolder("Choose a working folder"); paintChip(); };
+    // 0.33.1: follows the folder wherever it's changed (top bar, composer chip, a project, the agent).
+    const onFolder = () => { if (!chip.isConnected) { document.removeEventListener("argus:folder", onFolder); return; } paintChip(); };
+    document.addEventListener("argus:folder", onFolder);
     const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px"; };
     ta.addEventListener("input", fit);
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });

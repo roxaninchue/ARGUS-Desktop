@@ -2,8 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: one working folder, one file manager
+Finn (2026-12-04): "the two different dir above chat and at the top, they disagree … Make things consistent!"
+
+- The top bar, the composer's This Computer chip, Home's folder chip and Files all show the same working folder and change together (the backend sends a `folder` event whenever it changes, including when Argus switches folder itself). The agent's prompt names the working folder when its shell has cd'd somewhere else.
+- Choosing a folder always opens Argus's own file manager: the composer chip, its menu's folder button, onboarding, and a bot's folder picker. Show in folder (Artboard, CSV) and a bot's Files button open Argus's Files view with the file selected instead of the system file manager.
+- The This Computer / instances menu is near-opaque, so the chat behind no longer shows through its rows.
+
 ## Unreleased: built-in browser stops going black on Linux
 
+- **The real cause was audio, not graphics.** WebKitGTK aborts its web process (RELEASE_ASSERT in MediaPlayerPrivateGStreamer::createAudioSink) when GStreamer has no `autoaudiosink`, which ships in gst-plugins-good. Argus now checks for it before the browser starts. With none, video and Web Audio are off in the built-in browser so pages load instead of crashing, and the view names the package to install for your distro (Arch: gst-plugins-good). A safe-graphics mark left by those crashes is dropped, so acceleration comes back; new marks record whether a sink was there. The Arch package and the .deb now depend on gst-plugins-good / gstreamer1.0-plugins-good.
 - When a page crashes WebKit's web process (a black page and a "WebKitWebProcess crashed" notice, seen on YouTube), Argus now reloads it with graphics acceleration off and says so. A page that crashes again within a minute is reloaded once more, then left with a pointer to Open in your own browser instead of looping. After a crash, later starts also turn WebKit's DMA-BUF renderer off (WEBKIT_DISABLE_DMABUF_RENDERER, unless you set it yourself). The browser no longer forces hardware acceleration on; it uses WebKit's default.
 
 ## Unreleased: sign-in required

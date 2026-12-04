@@ -738,7 +738,11 @@ const Bots = (() => {
       $(".bot-kits-btn", caps).onclick = () => openEditor(b.id);
       const dk = $('[data-a="desk"]', caps); if (dk) dk.onclick = () => watchDesktop(b);
       const tm = $('[data-a="term"]', caps); if (tm) tm.onclick = () => openTerm(b);
-      const fo = $('[data-a="folder"]', caps); if (fo) fo.onclick = () => { if (typeof bapi().BotRevealWorkspace === "function") bapi().BotRevealWorkspace(b.id); };
+      const fo = $('[data-a="folder"]', caps); if (fo) fo.onclick = async () => {
+        // 0.33.1: a bot's files open in Argus's Files view, like every other folder (was the system file manager).
+        const p = window.FileManager && FileManager.openAt && typeof bapi().BotOpenWorkspace === "function" ? await bapi().BotOpenWorkspace(b.id) : "";
+        if (p) FileManager.openAt(p); else if (typeof bapi().BotRevealWorkspace === "function") bapi().BotRevealWorkspace(b.id);
+      };
       pane.append(caps);
     }
 
@@ -1169,7 +1173,11 @@ const Bots = (() => {
         drawForm();
       });
       const ds = $(".bf-distro", form); if (ds) ds.onchange = () => { draft.distro = ds.value; };
-      const pk = $(".bf-pick", form); if (pk) pk.onclick = async () => { if (typeof bapi().ChooseFolder === "function") { const d = await bapi().ChooseFolder(); if (d) { draft.folder = d; drawForm(); } } };
+      const pk = $(".bf-pick", form); if (pk) pk.onclick = async () => {
+        // 0.33.1: Argus's own folder picker, as everywhere else (was the system dialog). It doesn't move the chat's folder.
+        const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose the bot's folder", setWorking: false, startDir: draft.folder || "" }) : (typeof bapi().ChooseFolder === "function" ? await bapi().ChooseFolder() : "");
+        if (d) { draft.folder = d; drawForm(); }
+      };
       const up = $(".bf-unpick", form); if (up) up.onclick = () => { draft.folder = ""; drawForm(); };
       wireRoutines(form, draft, drawForm);
       $$(".bf-chip", form).forEach(b => b.onclick = () => {

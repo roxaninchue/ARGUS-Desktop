@@ -377,6 +377,11 @@ func (a *App) useFolder(d string, remember bool) {
 	if !keep {
 		a.pv.load(d)
 	}
+	// 0.33.1: every place that shows the folder (top bar, composer chip, Home, Files) follows this
+	// one event, so a change made anywhere (a project, a chat, a design, the agent) shows everywhere.
+	if a.ctx != nil {
+		wr.EventsEmit(a.ctx, "folder", d)
+	}
 }
 
 // ---------------- conversations ----------------
@@ -1571,6 +1576,11 @@ func (a *App) systemLive(query string) string {
 			ws.Instance.Name, ws.Instance.ID, ws.Instance.DistroName, ws.Instance.State, ws.Instance.SavedCwd)
 	} else {
 		b.WriteString("\nActive workspace: This Computer (host shell)\nCurrent folder: " + a.env.Shell.Cwd() + "\n")
+		// 0.33.1: after a `cd` the shell can sit elsewhere than the folder the app shows; say both, so
+		// "what folder are we in" gets the same answer the top bar gives.
+		if wf := a.prefs.Folder; wf != "" && filepath.Clean(wf) != filepath.Clean(a.env.Shell.Cwd()) {
+			b.WriteString("Working folder (shown in the app): " + wf + "\n")
+		}
 		// 0.24.4: the built-in browser (Overview › Browser) is how Argus uses websites here.
 		tools.Activate("chat:"+a.convKey(), "browser")
 		b.WriteString("Websites: use `browser` (the built-in browser the user watches in Overview › Browser; page as text, click/type by number). Never drive the user's own browser windows.\n")

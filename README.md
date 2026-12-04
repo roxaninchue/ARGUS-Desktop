@@ -8,7 +8,7 @@ tools, scheduler). Settings, keys, memory and skills live in `~/.argus` and are 
 ## Install (latest release)
 - **Windows**: `Argus-…-windows-amd64-setup.exe` (or the portable exe). SmartScreen: More info › Run anyway.
 - **macOS**: `Argus-…-macos-universal.dmg`, drag to Applications, then right-click › Open the first time.
-- **Arch**: `sudo pacman -U argus-desktop-*.pkg.tar.zst` (needs `webkit2gtk-4.1`).
+- **Arch**: `sudo pacman -U argus-desktop-*.pkg.tar.zst` (needs `webkit2gtk-4.1` and `gst-plugins-good`).
 - **Debian/Ubuntu**: `sudo apt install ./argus-desktop_*_amd64.deb`.
 - **Other Linux**: unpack the tar.gz and run `argus-desktop` (needs GTK 3 + WebKitGTK 4.1).
 
