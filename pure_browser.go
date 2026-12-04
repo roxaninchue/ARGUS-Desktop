@@ -607,7 +607,11 @@ func browserShortURL(raw string) string {
 	return clipShortCU(strings.TrimPrefix(u.Host, "www.")+strings.TrimRight(u.EscapedPath(), "/"), 80)
 }
 
-var pagePrefix = regexp.MustCompile(`(?m)^Page: "(?:[^"\\]|\\.)*" · (\S+)`)
+var (
+	pagePrefix = regexp.MustCompile(`(?m)(?:^|· )Page: "(?:[^"\\]|\\.)*" · (\S+)`)
+	okPrefix   = regexp.MustCompile(`^OK \([^)]*\) ·\s*`)
+	okOnly     = regexp.MustCompile(`^OK \([^)]*\)$`)
+)
 
 // pureBrowserShown is the result as the model gets it: a page on this computer or its network that the user hasn't
 // said yes to this turn is withheld, or asked for (the action has already happened; only the reading asks).
@@ -623,7 +627,10 @@ func (a *App) pureBrowserShown(ctx context.Context, out string) string {
 	if !pureIsPrivate(ctx, u.Hostname()) || pureHostOK(ctx, u.Hostname()) || (a.approval() == "autopilot" && a.workMode() != "plan") {
 		return out
 	}
-	did := strings.TrimSpace(out[:strings.Index(out, mm[0])])
+	did := strings.TrimSpace(okPrefix.ReplaceAllString(out[:strings.Index(out, mm[0])], ""))
+	if okOnly.MatchString(did) {
+		did = ""
+	}
 	head := "The browser is now on " + u.String() + ", which is on this computer or its network."
 	if did != "" {
 		head = did + "\n" + head

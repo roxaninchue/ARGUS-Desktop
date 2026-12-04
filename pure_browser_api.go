@@ -241,7 +241,7 @@ func shapeOf(v any, depth int) string {
 		if depth >= 2 {
 			return "[…]"
 		}
-		return "[" + shapeOf(x[0], depth+1) + "]"
+		return "[" + shapeOf(x[0], depth) + "]" // a list's items are at the list's own depth
 	case string:
 		return "string"
 	case float64:
