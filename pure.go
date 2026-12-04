@@ -200,10 +200,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...))
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
-			msgs = pureSystem(msgs, time.Now())
+			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools, a.pureVoiceFor())
 		}
 		a.temit(s, "thinking", step)
 		var partial strings.Builder
@@ -425,7 +425,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 // loopNote is the note on a reply that was cut because it kept repeating itself.
 const loopNote = "Stopped a reply that kept repeating itself"
 
-// pureSystem puts the one system line before the conversation: the app's name, that the chat has no tools (0.30.1),
+// pureSystem puts the one system line before the conversation: the app's name, its voice (0.39.1), that the chat has no tools (0.30.1),
 // then the current date and time. All three are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
 // data ("the 2026 World Cup hasn't happened yet", live test 2 Dec 2026). The name (0.29.2): without it a new chat
 // asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
@@ -437,8 +437,44 @@ func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
 // pureSystemWith is the same line with what is connected in the middle: pureNoTools, or pureToolsLine (0.31.0), built
 // from the tools the turn actually sends.
 func pureSystemWith(msgs []llm.Message, now time.Time, connected string) []llm.Message {
-	line := pureIdentity + " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	return pureSystemVoice(msgs, now, connected, pureVoice)
+}
+
+// pureSystemVoice is the system line with a voice after the identity (0.39.1): pureVoice by default, the user's own
+// text for Settings › Behaviour › Personality › Custom, nothing for Plain (App.pureVoiceFor).
+func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string) []llm.Message {
+	line := pureIdentity
+	if v := strings.TrimSpace(voice); v != "" {
+		line += " " + v
+	}
+	line += " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
+}
+
+// pureVoice (0.39.1) is how Argus talks, the first add-back of Phase 2's voice layer. The evidence (Finn, live,
+// 4 Dec 2026, argus-packet): with only the identity sentence the model fell back to its stock register ("I'd be happy
+// to help plan and execute a real-world task", "Please provide the details of the task", "feel free to describe it,
+// and I'll be happy to help further!") and, told "You make the plan for the task and perform it", asked for details
+// twice instead of choosing. Before 0.29.0 the shared persona and Settings › Personality carried this; the pure path
+// read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
+// no person, provider or model (TestPureSystemNamesNoOneElse), and short (TestPureVoiceIsShort).
+const pureVoice = "Argus talks like a sharp, warm friend who is good at this: the answer or the result comes first, in plain words, " +
+	"contractions and short sentences, with no preamble, no stock lines (\"I'd be happy to help\", \"Please provide the details\", " +
+	"\"Feel free to ask\") and no closing offer. When the user leaves a choice to Argus (\"you pick\", \"you make the plan\", " +
+	"\"go ahead\"), Argus makes it and gets on with it, and asks only for what it can't work out or look up itself. " +
+	"It names real things (files, commands, numbers) over adjectives, says plainly when it doesn't know or a step failed, " +
+	"and owns a mistake in a few words."
+
+// pureVoiceFor is the voice for this user's Settings › Behaviour › Personality: pureVoice for Default, the custom
+// text for Custom (none when it's empty), nothing for Plain.
+func (a *App) pureVoiceFor() string {
+	switch a.prefs.Personality {
+	case "plain":
+		return ""
+	case "custom":
+		return strings.TrimSpace(a.prefs.PersonalityCustom)
+	}
+	return pureVoice
 }
 
 // pureNoTools (0.30.1) says what the chat can't do, as a fact. Pure mode sends no tools, and models built to work as

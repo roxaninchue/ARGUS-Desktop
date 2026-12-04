@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: Argus sounds like Argus again
+Finn (2026-12-04): "Argus doesn't sound right … 'I'd be happy to help' and 'please provide the details'. Can you please fix this."
+
+- **Cause:** since 0.29.0 the pure chat's only system text was the identity sentence, the tools line and the date. The shared persona and Settings › Behaviour › Personality never reached the pure path, so models fell back to their stock voice, and with nothing saying a handed-over choice is Argus's to make, "You make the plan for the task and perform it" got "Please provide the details" twice (argus-packet, live).
+- **Fix:** the system line now carries one short voice paragraph after the identity (`pureVoice` in pure.go, about 600 characters): answer first, plain words, no stock lines or closing offers, and when the user leaves a choice to Argus it makes it and gets on with it, asking only for what it can't work out or look up. Written as a description, not rules (no never/don't/must/always/should), naming no person, provider or model.
+- It follows Settings › Behaviour › Personality again: Default sends the voice, Custom sends your own text instead, Plain sends none.
+- Still one system message, byte-identical between turns. Nothing in the gateway changed.
+- Tests: `TestPureSystem` (exact line), `TestPureVoiceIsShort`, `TestPureVoiceFollowsPersonality`, `TestRunPureSendsTheVoice`.
+
 ## Unreleased 0.39.x candidate (Stage 8: the built-in browser)
 On top of the 0.38.0 candidate. Finn (2026-12-04): "Okay let's continue with tools please", and the design: plain per-step browser tools (open, read, click, type, screenshot if vision, close) plus direct calls to the page's own API "only where possible and safe". Design in `pure_browser.go`'s and `pure_browser_api.go`'s headers and docs/PURE-MODELS.md. No prompt instructions added beyond one clause per tool; nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
 
