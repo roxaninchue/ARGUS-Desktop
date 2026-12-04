@@ -226,7 +226,7 @@ async function drawApps(body, redraw) {
     body.innerHTML = ""; body.append(list); return;
   }
   // search + filters
-  const bar = h("div", "hbar");
+  const bar = h("div", "hsbar");
   const q = h("input", "field hsearch"); q.type = "search"; q.placeholder = `Search ${apps.length} apps and their tools`; q.value = appsQuery;
   const seg = h("div", "seg hshow");
   const nConn = apps.filter(a => a.connected).length;

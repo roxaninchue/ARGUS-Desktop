@@ -72,9 +72,9 @@ const Rails = (() => {
       const btn = h("button", "chip shicon rail-toggle", ic("panel-left", "i sm"));
       btn.id = "teamRailBtn";
       btn.type = "button";
-      btn.title = "Toggle Team panel";
-      btn.setAttribute("aria-label", "Toggle Team panel");
-      btn.onclick = e => { e.stopPropagation(); toggleTeam(); };
+      btn.title = "Toggle the left panel";
+      btn.setAttribute("aria-label", "Toggle the left panel");
+      btn.onclick = e => { e.stopPropagation(); toggleSide("left"); };
       top.prepend(btn);
     }
 
@@ -82,9 +82,9 @@ const Rails = (() => {
       const btn = h("button", "chip shicon rail-toggle", `${ic("panel-right", "i sm")}<span class="rail-dot" hidden></span>`);
       btn.id = "overviewRailBtn";
       btn.type = "button";
-      btn.title = "Toggle Overview panel";
-      btn.setAttribute("aria-label", "Toggle Overview panel");
-      btn.onclick = e => { e.stopPropagation(); toggleOverview(); };
+      btn.title = "Toggle the right panel";
+      btn.setAttribute("aria-label", "Toggle the right panel");
+      btn.onclick = e => { e.stopPropagation(); toggleSide("right"); };
       const av = $("#avatar");
       if (av) av.before(btn);
       else top.append(btn);
@@ -122,10 +122,7 @@ const Rails = (() => {
       overEl.dataset.open = lastOver ? "1" : "0";
       overEl.hidden = !lastOver;
     }
-    const tb = $("#teamRailBtn");
-    if (tb) tb.classList.toggle("on", teamState !== "closed");
-    const ob = $("#overviewRailBtn");
-    if (ob) ob.classList.toggle("on", effOver());
+    syncToggles();
     document.body.classList.toggle("has-team-rail", teamState !== "closed");
     document.body.classList.toggle("has-overview-rail", effOver());
   }
@@ -137,6 +134,40 @@ const Rails = (() => {
     applyState();
     renderTeam();
   }
+
+  // 0.40.1 Finn: "Overview and team panel should switch based on where it is." The top bar's left toggle opens and
+  // closes whatever is docked on the left, the right toggle whatever is docked on the right (see panels.js). With the
+  // default layout that is still Team on the left and Overview on the right. A panel that floats, or a side with
+  // neither panel on it, falls back to that default.
+  const SIDE_DEFAULT = { team: "left", overview: "right" };
+  const placeOf = id => { const g = window.Panels && Panels.groupOf && Panels.groupOf(id); return g && (g.place === "left" || g.place === "right") ? g.place : null; };
+  const isOpen = id => id === "team" ? teamState !== "closed" : effOver();
+  function sideMembers(side) {
+    const docked = ["team", "overview"].filter(id => placeOf(id) === side);
+    if (docked.length) return docked;
+    return ["team", "overview"].filter(id => !placeOf(id) && SIDE_DEFAULT[id] === side);
+  }
+  function toggleSide(side) {
+    const mine = sideMembers(side);
+    if (!mine.length) return;
+    const anyOpen = mine.some(isOpen);
+    mine.forEach(id => {
+      if (isOpen(id) !== !anyOpen) id === "team" ? toggleTeam() : toggleOverview();
+    });
+  }
+  function syncToggles() {
+    [["left", "#teamRailBtn"], ["right", "#overviewRailBtn"]].forEach(([side, sel]) => {
+      const b = $(sel); if (!b) return;
+      const mine = sideMembers(side);
+      const names = mine.map(id => id === "team" ? "Team" : "Overview").join(" and ");
+      const t = names ? `Toggle ${names}` : `Nothing docked on the ${side}`;
+      b.title = t; b.setAttribute("aria-label", t);
+      b.disabled = !mine.length;
+      b.classList.toggle("on", mine.some(isOpen));
+    });
+  }
+  window.addEventListener("panels:layout", () => syncToggles());
+  window.addEventListener("load", () => setTimeout(syncToggles, 0));
 
   function toggleTeam() {
     if (teamState === "closed") setTeamState("expanded");
