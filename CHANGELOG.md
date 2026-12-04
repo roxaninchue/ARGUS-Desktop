@@ -2,6 +2,34 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: agent chat is Argus chat, behind a wall
+
+- **Agents use Argus's own tools** (Finn: "make agent chat also like Argus chat so everything is consistent").
+  `bots_wall.go`: a bot's file, web and memory tools are Argus's, by the same names and schemas (file_read,
+  file_list, file_search, file_write, file_edit, web_search, fetch_page, recall, remember, forget, run_shell,
+  argus_status), run by the main chat's own runners with the main chat's call repairs (pureFixCalls). memory_save,
+  memory_update, memory_search, http_request and download_file are gone from the kits. Approval cards those runners
+  show land on the bot's thread (`withAsker` in pure_tools.go), not the main chat.
+- **The wall** ("agents not being allowed to access my pc or other agent desktops"), in code, not prompt:
+  no terminal on the user's computer (the Terminal kit needs the bot's own Linux computer); a bot without one reaches
+  its workspace folder only, with no approval card to go round it (.., ~, absolute paths and symlinks are resolved
+  first); a bot with one reads and writes inside it only, and its file tools stop if the computer is unavailable
+  instead of falling back to this disk; no fetch to localhost, the LAN or link-local (redirects there are refused);
+  an argument naming another bot's computer or folder is refused. No kit carries Argus's browser or a screen view.
+  Writes inside the bot's own space need no card (the wall already confined them); remember and forget still ask.
+- The system line states what the bot reaches, as a fact (`botWallLine`). The thread's intro and place label say
+  the same in the UI; the editor's folder option reads "Its own folder here (no terminal)".
+- **The agent chat screen is Argus's chat screen** (Finn: "I meant also the interface for the chats"). `bots.js`
+  draws a bot's replies with the main chat's own pieces from app.js: the "Worked for …" line that folds the steps,
+  the same step rows (Analyzed / Searched / Wrote, the exact call and output inside), words and steps in the order
+  they happened, answer cards, the meta line, the receipt and the claim check. While a bot works, the main chat's
+  live line shimmers with its current step and clock. The composer is the main pill (round +, the field, a round
+  send that turns into Stop while the bot works, a hint line). Checked in headless Chromium against a mocked
+  backend: a saved reply, a live turn with a running step, and typing while it works.
+- Tests: `bots_wall_test.go` (Argus schemas word for word, no host terminal, workspace jail incl. symlink escape,
+  other bots' folders and computers, local network, cards routed to the bot, read_file repaired, real-bwrap
+  sandbox check with `BOT_SANDBOX_TEST=1`).
+
 ## Unreleased: the team on Argus's rules, and the gate's failures
 
 - **Bots run on Argus's rules** (Finn: "force the same conditions of Argus onto the team. They are one and the same").
