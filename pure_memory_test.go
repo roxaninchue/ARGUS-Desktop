@@ -22,6 +22,7 @@ func pureMemoryApp(t *testing.T, mode string) (*App, *session, *mind.DB) {
 	t.Helper()
 	a, s := pureWebApp(t, mode)
 	s.id = "memtest-1"
+	pureToolsHook = func() []llm.Tool { return pureMemorySet() } // 0.39.0: the 0.38.0 set; pure_browser_test.go adds the browser
 	d := mindDB()
 	if d == nil {
 		t.Fatal("mind.db didn't open")
@@ -52,7 +53,7 @@ func noInstruction(t *testing.T, res string) {
 // instruction, and the system line names each tool with one clause.
 func TestPureMemoryOffIs037Set(t *testing.T) {
 	var n []string
-	for _, tl := range pureSet() {
+	for _, tl := range pureMemorySet() { // 0.39.0: pureMemorySet is the 0.38.0 set; pureSet adds the browser
 		n = append(n, tl.Function.Name)
 	}
 	if strings.Join(n, ",") != strings.Join(stage7Sent, ",") {
@@ -60,7 +61,7 @@ func TestPureMemoryOffIs037Set(t *testing.T) {
 	}
 	s6, _ := json.Marshal(pureWebSet())
 	pureMemoryOn = false
-	off, _ := json.Marshal(pureSet())
+	off, _ := json.Marshal(pureMemorySet())
 	pureMemoryOn = true
 	if string(off) != string(s6) {
 		t.Fatal("off isn't the 0.37.0 set")

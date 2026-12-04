@@ -683,10 +683,13 @@ func pureGitReads(raw string) bool {
 // pureChanges is true for a call that may change something when it runs: everything but the read-only tools.
 func pureChanges(name, args string) bool {
 	switch name {
-	case pureReadName, pureListName, pureSearchName, pureLogName, pureWebName, pureFetchName, pureRecallName:
-		return false // 0.37.0: a private fetch asks, but only reads; 0.38.0: recall reads
+	case pureReadName, pureListName, pureSearchName, pureLogName, pureWebName, pureFetchName, pureRecallName, pureBReadName, pureBShotName:
+		return false // 0.37.0: a private fetch asks, but only reads; 0.38.0: recall reads; 0.39.0: the browser's reads
 	case pureGitName:
 		return !pureGitReads(args)
+	case pureBAPIName: // 0.39.0: a GET or a list reads
+		m := strings.ToUpper(strings.TrimSpace(fmt.Sprint(parseArgsMap(args)["method"])))
+		return !(m == "" || m == "<NIL>" || m == "GET" || m == "HEAD")
 	}
 	return true
 }
