@@ -35,6 +35,9 @@ argus-emblem.morb { display: block; flex: none; pointer-events: none; }
 .msg.argus { position: relative; }
 .msg.argus > .sdrop, .msg.argus > .sshim { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
 .msg.argus > .sdrop { will-change: transform; }
+/* 0.33.1: the shimmer sits behind the reply's words (isolation keeps it above the turn's own ground). */
+.msg.argus.streaming-host { isolation: isolate; }
+.msg.argus > .sshim { z-index: -1; }
 
 
 /* v0.23.1: the drifting edge particles (edge.js) are gone. The body stays the stacking context so the stream
