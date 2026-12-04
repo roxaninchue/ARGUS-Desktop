@@ -2,6 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased 0.39.x candidate (Stage 8: the built-in browser)
+On top of the 0.38.0 candidate. Finn (2026-12-04): "Okay let's continue with tools please", and the design: plain per-step browser tools (open, read, click, type, screenshot if vision, close) plus direct calls to the page's own API "only where possible and safe". Design in `pure_browser.go`'s and `pure_browser_api.go`'s headers and docs/PURE-MODELS.md. No prompt instructions added beyond one clause per tool; nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
+
+- **browser_open, browser_read, browser_click, browser_type, browser_close** drive the built-in browser (the one in Overview › Browser, its own profile). Reading and plain clicks never ask. A click or Enter that submits a POST or sign-in form, typing a password, Enter in a box that sends, or an element that reads as buy, pay, order, post, send, delete, subscribe, book or sign in asks first in Ask and Auto (decided from the element itself), runs in Full access, and doesn't run in Plan. Pages on this computer or its network ask like fetch_page.
+- **browser_screenshot** only for a model that sees pictures: the picture goes to it with the result, in that request only.
+- **browser_api** lists the page's XHR/fetch requests to its own site (with the Chrome-family backend, recorded over DevTools) and calls a same-origin endpoint from the page with its session. GETs never ask; other methods ask like a command; endpoints the page guards with a CSRF/signature/Authorization header, and 401/403 answers, come back with the fact that the page's own controls do it. On the native webviews it says DevTools isn't there.
+- A declined browser action holds the rest of the turn's changes (and the reverse), as for commands and writes.
+- Steps on screen: "Opened example.com in the browser", "Clicked [4] in the browser", "Typed into [2] in the browser", "Didn't click [4] in the browser · Declined" (`frontend/dist/steps.js`, `ci/browser.test.js`).
+- Tests: `pure_browser_test.go` (set and flag-off, aliases, risk table, approvals in every mode, private hosts, browser_api, a turn with a picture), the earlier stages' tests unchanged in substance.
+
 ## Unreleased: apps from Argus Connect
 Finn (2026-12-04): "Begin adding the connectors from the gateway to the app. Focus on ease of use and oauth for supported ones. Then add the tools for Argus to use."
 

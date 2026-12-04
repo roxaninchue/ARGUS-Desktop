@@ -16,6 +16,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // pureChat switches the main chat to plain model replies. Tests of the full agent loop switch it off (pure_test.go).
@@ -157,7 +158,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ran := 0     // commands that ran this turn
 	changed := 0 // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
 	guard := &loopGuard{}
+	var view []tools.Image // 0.39.0: the browser's picture, for the next request only (never saved)
 	defer func() {
+		dropViews(view)
 		if len(sent) > 0 {
 			logToolUse(use)
 		}
@@ -198,6 +201,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		if len(sent) > 0 {
 			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...))
+			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystem(msgs, time.Now())
 		}
@@ -257,6 +261,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			r, err = &llm.Result{Text: strings.TrimRight(all[:len(all)-len(loop)], " \t\r\n"), Note: loopNote}, nil
 		}
 		tr.step(step+1, r, err, time.Since(begin), ttft, len(sent), len(msgs))
+		if err == nil {
+			dropViews(view) // the model has seen it
+			view = nil
+		}
 		if err == nil && tg != nil {
 			held := tg.Held()
 			if r2, recovered, _ := recoverTextCalls(r, pureTextNames(names)); recovered {
@@ -330,6 +338,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		a.mu.Lock()
 		s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text, ToolCalls: calls})
 		a.mu.Unlock()
+		sink := a.pureBrowserSink(sent) // 0.39.0: nil unless the browser is sent and the model sees pictures
+		rctx := ctx
+		if sink != nil {
+			rctx = tools.WithImageSink(ctx, sink)
+		}
 		for ci, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
@@ -347,6 +360,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				state = fmt.Sprint(changed) // 0.36.0: git status after a change isn't a repeat of the one before it
 			} else if c.Function.Name == pureRecallName {
 				state = fmt.Sprint(changed) // 0.38.0: recall after a remember or forget isn't a repeat of the one before it
+			} else if c.Function.Name == pureBReadName || c.Function.Name == pureBShotName {
+				state = pureBrowserState(changed) // 0.39.0: a read after a click, a typed field or an open isn't a repeat
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			var res string
@@ -363,12 +378,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
-				res = a.pureRun(ctx, s, c)
+				res = a.pureRun(rctx, s, c)
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
-				res = a.pureRun(ctx, s, c)
+				res = a.pureRun(rctx, s, c)
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
@@ -393,6 +408,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: res})
 			a.mu.Unlock()
+		}
+		if imgs := sink.Take(); len(imgs) > 0 {
+			dropViews(view)
+			view = imgs[len(imgs)-1:] // the newest picture is the one that matters
+			dropViews(imgs[:len(imgs)-1])
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {

@@ -243,6 +243,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 			return t, n
 		}
 	}
+	if t := pureBrowserResolve(n); t != "" && has(t) { // 0.39.0: browser_navigate, browser_snapshot, take_screenshot …
+		return t, n
+	}
 	if t := pureMemoryResolve(n); t != "" && has(t) { // 0.38.0: memory_search, save_memory, delete_memory …
 		return t, n
 	}
@@ -416,6 +419,12 @@ func globRe(g string) *regexp.Regexp {
 // for the file tools (a text call to read_file is recovered as read_file, then pureFixCalls maps it to file_read).
 func pureTextNames(sent []string) []string {
 	out := append([]string{}, sent...)
+	for _, n := range sent {
+		if isPureBrowser(n) {
+			out = append(out, "browser_navigate", "browser_snapshot", "browser_take_screenshot", "browser_fill", "browser")
+			break
+		}
+	}
 	for _, n := range sent {
 		if isPureMemory(n) {
 			out = append(out, "memory_search", "search_memory", "save_memory", "add_memory", "memory_save", "memorize", "delete_memory", "forget_memory")

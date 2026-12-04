@@ -70,7 +70,7 @@ func (a *App) pureTools() []llm.Tool {
 		return pureToolsHook()
 	}
 	if llm.HasBackend() {
-		return a.withAppTools(pureSet()) // Argus Cloud: the gateway passes tools through to the model it picks
+		return a.withAppTools(a.pureSees(pureSet())) // Argus Cloud: the gateway passes tools through to the model it picks
 	}
 	list := llm.Targets(a.cfg, false)
 	if len(list) == 0 {
@@ -80,7 +80,7 @@ func (a *App) pureTools() []llm.Tool {
 	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
 		return nil
 	}
-	return a.withAppTools(pureSet())
+	return a.withAppTools(a.pureSees(pureSet()))
 }
 
 // withAppTools adds app_tools and app_run (0.34.0, internal/connect/hub.go) when the signed-in account has an app
@@ -99,8 +99,18 @@ var pureAppsOn = true
 // files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
 // long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job, then git,
 // run_code and install_tool (0.36.0 candidate, pure_stage5.go), then web_search and fetch_page (0.37.0 candidate,
-// pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go).
+// pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go), then the five browser tools
+// (0.39.0 candidate, pure_browser.go).
 func pureSet() []llm.Tool {
+	out := pureMemorySet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
+		out = append(out, pureBrowserTools()...)
+	}
+	return out
+}
+
+// pureMemorySet is the 0.38.0 candidate set: the 0.37.0 set and, with pureMemoryOn, recall, remember and forget.
+func pureMemorySet() []llm.Tool {
 	out := pureWebSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn {
 		out = append(out, pureMemoryTools()...)
@@ -295,6 +305,23 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			continue
 		}
 		n, alias := pureResolveIn(c.Function.Name, sent)
+		if browserBare[alias] && toolNamed(sent, pureBOpenName) {
+			if b := pureBrowserAction(c.Function.Arguments); b != "" {
+				n = b // 0.39.0: the old loop's browser tool, browser-use and the like, with {"action": "click"}
+			}
+		}
+		if isPureBrowser(n) && toolNamed(sent, n) { // 0.39.0: browser_navigate, browser_snapshot, take_screenshot …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureBrowserArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
+		}
 		if isPureWrite(n) || alias == "strreplaceeditor" || alias == "strreplacebasededittool" {
 			n = pureWriteResolve(n, alias, c.Function.Arguments)
 		}
@@ -583,6 +610,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
 	}
+	if isPureBrowser(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureBrowserRun(ctx, s, c)
+	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}
@@ -818,6 +848,20 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
 		case pureForgetName:
 			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
+		case pureBOpenName:
+			parts = append(parts, pureBOpenName+", which opens a web page in the app's built-in browser (a real browser with its own profile, which the user can watch and take over) and returns the page as text with numbered elements")
+		case pureBReadName:
+			parts = append(parts, pureBReadName+", which returns the browser's current page as text with numbered elements")
+		case pureBClickName:
+			parts = append(parts, pureBClickName+", which clicks a numbered element")
+		case pureBTypeName:
+			parts = append(parts, pureBTypeName+", which types into a numbered field and can press Enter")
+		case pureBShotName:
+			parts = append(parts, pureBShotName+", which takes a picture of the browser's page that you see with its result")
+		case pureBAPIName:
+			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
+		case pureBCloseName:
+			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
 		case connect.AppToolsName:
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:
@@ -832,6 +876,9 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	sep := ", "
 	if len(parts) > 2 {
 		sep = "; "
+	}
+	if toolNamed(names, pureBOpenName) {
+		return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen." // 0.39.0
 	}
 	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
 }
@@ -871,6 +918,9 @@ func pureNotRun(res string) bool {
 	return strings.HasPrefix(res, "Not run:") || strings.HasPrefix(res, "Not written:") || strings.HasPrefix(res, "Not sent:") ||
 		strings.HasPrefix(res, "Not installed:") || strings.HasPrefix(res, "Not fetched:") || strings.HasPrefix(res, "Not searched:") ||
 		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
+		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
+		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
+		strings.HasPrefix(res, "Not closed:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 
@@ -888,7 +938,12 @@ func toolSent(sent []llm.Tool, name string) bool {
 // command Auto runs without asking (it only reads) and the file tools still run.
 //
 // 0.34.0: what says what was declined ("a command" or "a file change"), so the held result names it.
-type declines struct{ declined, what string }
+//
+// 0.39.0: hosts are the pages on this computer or its network the user said yes to this turn (pure_browser.go).
+type declines struct {
+	declined, what string
+	hosts          map[string]bool
+}
 
 func (d *declines) whatOr() string {
 	if d.what == "" {
