@@ -3,7 +3,7 @@
 // the end of the newest text line. When a code block, table, card or image appears it falls onto that block's top
 // edge (gravity ease, stretched while falling, squash + splash on landing), then follows the text below. When the
 // reply ends it glides home and the pair rests, dimmed, beside the newest reply only.
-// The newest words glow Argus blue with an ice glint; on stream end one diagonal sweep crosses the reply and fades.
+// The newest words get a soft Argus-blue halo behind them with a running glint (0.33.1: behind the text, never over it).
 // Draw-only overlays: one drop canvas moved by transform, one shimmer canvas blended over the text. No layout
 // change, text stays selectable (pointer-events: none). Reduced motion: the drop just sits at the end and fades;
 // no fall, glow or sweep.
@@ -13,8 +13,7 @@
   const R = 5.5;                    // drop radius in CSS px (desktop text is 14 px)
   const BOX = Math.ceil(R * 10);    // drop canvas side: room for glow, stretch and splash
   const GAP = 9;                    // between the last character and the drop's centre
-  const REACH = 150, BAND = 22, SWEEP_HALF = 90;
-  const RICH = "pre, .code, table, .acard, img, svg.mermaid, .mermaid, .card";
+    const RICH = "pre, .code, table, .acard, img, svg.mermaid, .mermaid, .card";
   const FALL_PX = 28;
   const fallMs = dy => Math.min(560, Math.max(220, Math.sqrt(Math.max(0, dy)) * 38));
   const easeStd = t => { // cubic-bezier(.4,0,.2,1), solved numerically
@@ -222,56 +221,89 @@
     D().drawWaterOrb(ctx, half, half, R, mo ? s.t : 0, s.stretch, s.alpha);
   }
 
+  // 0.33.1 (Finn, 2026-12-04 "just make blue shimmer around new words rather than that overpowering word masking
+  // colour over my text"): the shimmer no longer blends a blue cloud over the reply. It is drawn BEHIND the text
+  // (normal blending, the canvas sits under the words), only around the newest words: a soft blue halo hugging
+  // their line boxes with a glint running along them. The text keeps its own colour; nothing paints over it.
+  const NEW_CHARS = 36;
+  function newestRects(md) {
+    const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => (!n.nodeValue.trim() || n.parentElement.closest(RICH + ", .afade, .amore, .ahead")) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    const nodes = []; let n;
+    while ((n = w.nextNode())) nodes.push(n);
+    if (!nodes.length) return [];
+    const last = nodes[nodes.length - 1];
+    let need = NEW_CHARS, i = nodes.length - 1, startNode = last, startOff = 0;
+    for (; i >= 0; i--) {
+      const len = nodes[i].nodeValue.length;
+      startNode = nodes[i];
+      if (len >= need) { startOff = len - need; break; }
+      need -= len; startOff = 0;
+    }
+    // start on a word boundary so a half word is never lit
+    const v = startNode.nodeValue;
+    while (startOff > 0 && startOff < v.length && !/\s/.test(v[startOff - 1])) startOff++;
+    const rg = document.createRange();
+    try { rg.setStart(startNode, Math.min(startOff, v.length)); rg.setEnd(last, last.nodeValue.length); } catch (_) { return []; }
+    return (typeof rg.getClientRects === "function" ? [...rg.getClientRects()] : []).filter(r => r.width > 1 && r.height > 1);
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, h / 2, w / 2);
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
   function drawShimmer(s) {
     const cv = s.shim, md = s.turn.mdEl;
-    // The lighten/darken blue shimmer assumes a pure monochrome page ground; over tinted seasonal
-    // backgrounds it bleeds into a huge blue blob and resizes a full-screen canvas every frame.
-    if (document.getElementById("season")) {
-      if (cv.width) { cv.width = 0; cv.height = 0; }
-      cv.style.display = "none";
-      s.glow = 0; s.sweep = -2;
-      return;
-    }
-    const g = s.glow, sw = s.sweep;
-    const on = g > .01 || (sw >= 0 && sw <= 1);
+    const g = s.glow;
+    const on = g > .01;
     if (!on) { if (cv.width) { cv.width = 0; cv.height = 0; } cv.style.display = "none"; return; }
+    const host = s.turn.el.getBoundingClientRect();
+    const rects = newestRects(md).map(r => ({ x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height }));
+    if (!rects.length) { cv.style.display = "none"; return; }
     cv.style.display = "";
-    const host = s.turn.el.getBoundingClientRect(), r = md.getBoundingClientRect();
-    const k = dpr();
-    // only the part of the reply on screen (long replies stay cheap)
-    const top = Math.max(r.top, 0) - host.top, bottom = Math.min(r.bottom, innerHeight) - host.top;
-    const w = Math.ceil(r.width), hgt = Math.max(0, Math.ceil(bottom - top));
-    const left = r.left - host.left;
+    const PAD = 14;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of rects) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+    x0 -= PAD; y0 -= PAD; x1 += PAD; y1 += PAD;
+    const k = dpr(), w = Math.ceil(x1 - x0), hgt = Math.ceil(y1 - y0);
     if (cv.width !== Math.round(w * k) || cv.height !== Math.round(hgt * k)) { cv.width = Math.round(w * k); cv.height = Math.round(hgt * k); }
     cv.style.width = w + "px"; cv.style.height = hgt + "px";
-    cv.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
-    const b = blueFor();
-    cv.style.mixBlendMode = b.blend;
+    cv.style.transform = `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)`;
+    cv.style.mixBlendMode = "normal";
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(k, 0, 0, k, -left * k, -top * k);   // draw in reply coordinates
-    ctx.clearRect(left, top, w, hgt);
-    if (g > .01 && s.line) {
-      const L = s.line, cx = L.right, cy = (L.top + L.bottom) / 2;
-      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, REACH);
-      rg.addColorStop(0, `rgba(${b.main},${.95 * g})`); rg.addColorStop(.5, `rgba(${b.main},${.55 * g})`); rg.addColorStop(1, `rgba(${b.main},0)`);
-      ctx.fillStyle = rg; ctx.fillRect(cx - REACH, cy - REACH, REACH * 2, REACH * 2);
-      // a glint that runs back over the last line, again and again
-      const bx = cx - REACH * ((s.t * .85) % 1);
-      const lg = ctx.createLinearGradient(bx - BAND, 0, bx + BAND, 0);
-      lg.addColorStop(0, `rgba(${b.light},0)`); lg.addColorStop(.5, `rgba(${b.light},${.85 * g})`); lg.addColorStop(1, `rgba(${b.light},0)`);
-      ctx.fillStyle = lg; ctx.fillRect(Math.max(left, bx - BAND), L.top, BAND * 2, L.bottom - L.top);
+    ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+    ctx.clearRect(x0, y0, w, hgt);
+    const b = blueFor(), light = D().isLight();
+    const base = (light ? .16 : .22) * g;
+    // the halo: soft blue around each line box of the newest words, strongest at the very newest end
+    const total = rects.reduce((t, r) => t + r.w, 0) || 1;
+    let run = 0;
+    for (const r of rects) {
+      const a0 = .35 + .65 * (run / total), a1 = .35 + .65 * ((run + r.w) / total);
+      run += r.w;
+      const lg = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
+      lg.addColorStop(0, `rgba(${b.main},${base * a0})`); lg.addColorStop(1, `rgba(${b.main},${base * a1})`);
+      ctx.save();
+      ctx.shadowColor = `rgba(${b.main},${Math.min(1, base * 2.2)})`; ctx.shadowBlur = 10;
+      ctx.fillStyle = lg; roundRect(ctx, r.x - 3, r.y + 1, r.w + 6, r.h - 2, 6); ctx.fill();
+      ctx.restore();
     }
-    if (sw >= 0 && sw <= 1) {
-      // the closing sweep: a diagonal band crossing the block, fading as it goes
-      const e = easeStd(sw);
-      const W = r.width, H = r.height, top0 = r.top - host.top;
-      const x = left - W * .35 + W * 1.7 * e;
-      const a = (1 - e) * (e < .1 ? e / .1 : 1);
-      const lg = ctx.createLinearGradient(x - SWEEP_HALF, top0, x + SWEEP_HALF, top0 + Math.min(H, SWEEP_HALF));
-      lg.addColorStop(0, `rgba(${b.main},0)`); lg.addColorStop(.25, `rgba(${b.main},${.9 * a})`); lg.addColorStop(.5, `rgba(${b.light},${.9 * a})`);
-      lg.addColorStop(.75, `rgba(${b.main},${.9 * a})`); lg.addColorStop(1, `rgba(${b.main},0)`);
-      ctx.fillStyle = lg; ctx.fillRect(left, top, w, hgt);
+    // the shimmer: a light glint running along the newest words, again and again
+    const p = (s.t * .7) % 1, pos = p * total;
+    run = 0;
+    for (const r of rects) {
+      if (pos >= run - 24 && pos <= run + r.w + 24) {
+        const gx = r.x + (pos - run);
+        const lg = ctx.createLinearGradient(gx - 22, 0, gx + 22, 0);
+        lg.addColorStop(0, `rgba(${b.light},0)`); lg.addColorStop(.5, `rgba(${b.light},${(light ? .28 : .34) * g})`); lg.addColorStop(1, `rgba(${b.light},0)`);
+        ctx.save(); roundRect(ctx, r.x - 3, r.y + 1, r.w + 6, r.h - 2, 6); ctx.clip();
+        ctx.fillStyle = lg; ctx.fillRect(gx - 22, r.y, 44, r.h);
+        ctx.restore();
+      }
+      run += r.w;
     }
   }
 
@@ -309,7 +341,7 @@
   function end() {
     const s = S; if (!s || !s.live) return;
     s.live = false;
-    s.sweep = motion() ? 0 : -2;
+    s.sweep = -2; // 0.33.1: no closing sweep over the reply
     const to = homeOf(s);
     s.fall = null; s.squash = null;
     s.homing = { from: s.pos ? { ...s.pos } : to, to, t0: performance.now(), ms: 700 };
