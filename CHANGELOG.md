@@ -2,6 +2,12 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: proof of work (plan step 4)
+- **Receipt under every tool turn:** a line such as "3 tool calls · 4.2s · 1 failed" that opens into each call: the tool, what it ran on (the command, file, query or page), how it came out (exit code, "wrote 12 lines to main.go", not run, stopped, job running) and its seconds. Built from the calls, never from the reply's words. Shown after a stopped turn too.
+- **Claim check in the turn:** each thing a reply says it did is matched against the calls that ran. "I've updated main.go" on a turn that only read it, "all tests pass" after a failed command, "saved to memory" with no remember call, "pushed" with no git, "searched the web" with no search: each is listed under the reply as "Not backed by a tool this turn", with what was missing. Quoted and fenced text isn't counted. It replaces the plain "No command ran" tag when there's something specific to say.
+- Unproven claims go to tool-usage.jsonl (`unproven`), and `cmd/tool-usage` prints the latest ten.
+- Checked against all 96 replies from the 4 Dec eval runs: no false alarm on a passing reply (`TestClaimCheckOnEvalReplies`). Known gap: "Got it, I'll use tabs" with no remember call isn't flagged, because it doesn't say it saved anything; the eval catches it as a missed tool call.
+
 ## Unreleased: Stop audit and argus_status (plan steps 2 and 3)
 - **Stop audit:** a test per long-running tool (run_shell, run_code, git, install_tool, fetch_page, web_search) starts it on a 30 s job, stops the turn 300 ms in, and checks the tool returned within a second and its process is gone. All pass at about 0.31 s. `http_request` and `download` on the older agent path now stop with the turn as well.
 - **argus_status:** a new read-only tool. One call answers "where's my key?", "which model is this?", "what's in my chain?": version, this chat's model, the chain, each provider's key and every place it is stored (system keychain, keys.json, old config.json, environment variable), when it last changed, removed providers, and the last key sync. Key values never appear. Replaces the 2m56s home-folder search from 4 Dec.

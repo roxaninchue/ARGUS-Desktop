@@ -1,0 +1,127 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+)
+
+func TestReceiptReadsEachResult(t *testing.T) {
+	for _, c := range []struct {
+		call    llm.ToolCall
+		res     string
+		on, out string
+		ok, ran bool
+	}{
+		{shellCall("1", `{"command":"go test ./..."}`), "exit 0 · cwd /x\nok", "go test ./...", "exit 0", true, true},
+		{shellCall("2", `{"command":"go build ."}`), "exit 2 · cwd /x\nerr", "go build .", "exit 2", false, true},
+		{fileCall("3", "file_write", `{"path":"main.go","content":"x"}`), "Wrote 3 lines to main.go", "main.go", "wrote 3 lines to main.go", true, true},
+		{fileCall("4", "run_code", `{"language":"python","code":"x"}`), "Not run: Plan mode.", "python snippet", "not run", false, false},
+		{shellCall("5", `{"command":"sleep 30"}`), "Stopped by the user while run_shell was running; its result was dropped.", "sleep 30", "stopped", false, false},
+		{shellCall("6", `{"command":"npm run dev"}`), "Job 4 started: npm run dev …", "npm run dev", "job 4 running", true, true},
+		{gitCall("7", gitArgs("status")), "exit 0 · cwd /x\nclean", "git status", "exit 0", true, true},
+		{fileCall("8", "install_tool", `{"name":"cowsay"}`), "cowsay wasn't installed: npm install -g cowsay exited with code 1. Last lines:", "cowsay", "exited 1", false, true},
+	} {
+		it := receiptFor(c.call, c.res, 1500*time.Millisecond)
+		if it.On != c.on || it.Outcome != c.out || it.OK != c.ok || it.ran != c.ran || it.Seconds != 1.5 {
+			t.Errorf("%s: %+v", c.res, it)
+		}
+	}
+}
+
+func items(spec ...string) []receiptItem { // "tool:outcome", outcome "exit 0", "exit 1", "wrote", "not run"
+	var out []receiptItem
+	for _, s := range spec {
+		tool, oc, _ := strings.Cut(s, ":")
+		it := receiptItem{Tool: tool, Outcome: oc, ran: oc != "not run", OK: oc != "not run" && oc != "exit 1"}
+		out = append(out, it)
+	}
+	return out
+}
+
+// Each claim the reply makes is matched with the calls the turn made.
+func TestUnprovenClaims(t *testing.T) {
+	for _, c := range []struct {
+		reply string
+		calls []receiptItem
+		want  string // "" = no claim listed; else a piece of the one line listed
+	}{
+		{"I've updated main.go to use the new client.", items("file_read:done"), "no file was written this turn"},
+		{"I've updated main.go to use the new client.", items("file_read:done", "file_edit:edited"), ""},
+		{"All tests pass.", items("run_shell:exit 1"), "the last command this turn failed (exit 1)"},
+		{"All tests pass.", items("run_shell:exit 0"), ""},
+		{"I ran the tests and they look fine.", items("file_read:done"), "no command ran this turn"},
+		{"I ran the tests and they look fine.", items("run_shell:not run"), "no tool ran this turn"},
+		{"I've saved that to memory.", items("file_read:done"), "nothing was saved to memory"},
+		{"I've saved that to memory.", items("remember:done"), ""},
+		{"I've pushed the branch.", items("run_code:exit 0"), "no git command ran"},
+		{"I've pushed the branch.", items("git:exit 0"), ""},
+		{"I searched the web and found three options.", nil, "nothing was searched or read"},
+		{"I searched the web and found three options.", items("web_search:done"), ""},
+		{"The log said:\n```\nI ran the migration\n```", nil, ""},
+		{"> I've deleted the file\nThat line is from your log.", nil, ""},
+		{"Line 2 says argus-stage-2.", items("file_read:done"), ""},
+		{"Here's how you'd do it: run go test.", nil, ""},
+	} {
+		got := unproven(c.reply, c.calls)
+		switch {
+		case c.want == "" && len(got) != 0:
+			t.Errorf("%q: listed %q", c.reply, got)
+		case c.want != "" && (len(got) == 0 || !strings.Contains(strings.Join(got, "|"), c.want)):
+			t.Errorf("%q: want %q, got %q", c.reply, c.want, got)
+		}
+	}
+}
+
+// A real turn: the model edits nothing, reads a file, and says it updated it. The done event carries the receipt of
+// the one read and the claim, with what was missing; the usage log has it too.
+func TestTurnCarriesReceiptAndClaimCheck(t *testing.T) {
+	a, s, tp := pureFileApp(t, "auto")
+	if err := os.WriteFile(filepath.Join(a.prefs.Folder, "notes.txt"), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pureConfirmHook = func(string) bool { return true }
+	n := 0
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if n == 1 {
+			return &llm.Result{ToolCalls: []llm.ToolCall{fileCall("r1", "file_read", `{"path":"notes.txt"}`)}, Finish: "tool_calls"}, nil
+		}
+		o.OnText("I've updated notes.txt with a third line.")
+		return &llm.Result{Text: "I've updated notes.txt with a third line.", Finish: "stop"}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "add a third line to notes.txt"})
+	a.run(context.Background(), s)
+	done := tp.has("done")
+	if done == "" {
+		t.Fatalf("no done: %v", tp.evs)
+	}
+	var d struct {
+		Receipt []receiptItem `json:"receipt"`
+		Line    string        `json:"receipt_line"`
+		Unprov  []string      `json:"unproven"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(done, "done ")), &d); err != nil {
+		t.Fatalf("%v: %s", err, done)
+	}
+	if len(d.Receipt) != 1 || d.Receipt[0].Tool != "file_read" || d.Receipt[0].On != "notes.txt" || !d.Receipt[0].OK {
+		t.Fatalf("receipt: %+v", d.Receipt)
+	}
+	if !strings.HasPrefix(d.Line, "1 tool call · ") {
+		t.Fatalf("line: %q", d.Line)
+	}
+	if len(d.Unprov) != 1 || !strings.Contains(d.Unprov[0], "I've updated") || !strings.Contains(d.Unprov[0], "no file was written this turn") {
+		t.Fatalf("unproven: %q", d.Unprov)
+	}
+	b, _ := os.ReadFile(usageLogPath())
+	if !strings.Contains(string(b), `"unproven":["`) {
+		t.Fatalf("usage log: %s", b)
+	}
+}

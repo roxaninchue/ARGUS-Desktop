@@ -183,3 +183,8 @@ One read-only tool, sent last in the set, that returns Argus's own state: versio
 provider's key and the places it is stored, removed providers, and the last key sync. No key value is in the result.
 Its system-line clause: "argus_status, which returns Argus's own state: version, models, and where each API key is
 stored". It adds a tool, not prompt text: questions about Argus get a fact to read instead of a file search.
+
+## Unreleased: receipt and claim check
+Every tool turn's reply carries a receipt of the calls it made and lists any claim in the reply that no call backs.
+Both are for the user and the usage log; neither is sent to the model or changes what it is sent. Facts on screen,
+not rules in the prompt.
