@@ -358,12 +358,88 @@ const Bots = (() => {
     return `Worked for ${t} · ${n} step${n > 1 ? "s" : ""}`;
   }
 
+  // ---------------- Agent chat looks like Argus chat (Unreleased) ----------------
+  // A bot's reply is drawn with the main chat's own pieces (app.js): the "Worked for …" line that folds the steps,
+  // the same step rows (plain words, the exact call and output inside), words and steps in the order they happened,
+  // answer cards, the receipt and the claim check. Only the name and the orb are the bot's.
+  const shared = () => typeof addStep === "function" && typeof finishStep === "function" && typeof paintAnswer === "function" && typeof finishWork === "function";
+  function botTurn(b) {
+    const el = h("div", "msg argus bot-msg");
+    el.append(h("div", "who", `<span class="mk has-orb">${orbSvg(b, 14)}</span><span class="label">${esc(b.name)}</span>`));
+    const workEl = h("button", "work", `<span class="sq"></span><span class="wt"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg>`);
+    workEl.style.display = "none";
+    const stepsEl = h("div", "steps"); stepsEl.style.display = "none";
+    const mdEl = h("div", "md");
+    el.append(workEl, stepsEl, mdEl);
+    const turn = { el, workEl, stepsEl, mdEl, text: "", seg: "", inline: typeof inlineSteps === "function" ? inlineSteps() : true, steps: {}, order: [], started: Date.now(), open: false };
+    el.__turn = turn;
+    if (turn.inline) { turn.open = true; workEl.classList.add("open"); }
+    workEl.onclick = () => {
+      turn.open = !turn.open;
+      if (turn.inline) { el.classList.toggle("hidesteps", !turn.open); workEl.classList.toggle("open", turn.open); workEl.setAttribute("aria-expanded", turn.open); return; }
+      workEl.classList.toggle("open", turn.open);
+      stepsEl.style.display = turn.open && turn.order.length ? "" : "none";
+      workEl.setAttribute("aria-expanded", turn.open);
+    };
+    return turn;
+  }
+  // fillTurn lays parts ({k:"t", s} words, {k:"s", step}) into a turn, as the main chat does while it streams.
+  function fillTurn(turn, parts, final) {
+    parts.forEach(p => {
+      if (p.k === "t") { if (p.s) turnText(turn, p.s); return; }
+      const st = p.step || {};
+      const row = addStep(turn, st.id || String(turn.order.length), st.name || "", st.args || "");
+      if (st.done) finishStep(turn, row, st.result || "");
+      else if (st.at) row._t0 = st.at;
+    });
+    const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
+    paintAnswer(turn.mdEl, turn, fu.text, final);
+  }
+  function stopTurn(turn) { if (turn && !turn.finished) { turn.finished = true; if (turn.tick) { clearInterval(turn.tick); turn.tick = 0; } } }
+  // savedTurn is a finished reply from the thread file.
+  function savedTurn(b, m) {
+    const turn = botTurn(b);
+    const parts = [];
+    (m.steps || []).forEach(st => parts.push(st.name === "_words" ? { k: "t", s: (st.plain || "") + "\n\n" } : { k: "s", step: st }));
+    if ((m.content || "").trim()) parts.push({ k: "t", s: m.content });
+    fillTurn(turn, parts, true);
+    finishWork(turn, m.seconds || 0);
+    const meta = h("div", "meta", `<span class="route"><span class="dot"></span>${[m.route || "", m.seconds ? `${(+m.seconds).toFixed(1)}s` : "", relTime(m.at)].filter(Boolean).map(esc).join(" · ")}</span><span class="grow"></span><span class="acts"><button class="btn ghost xs cp" title="Copy answer">${Lucide.svg("copy", "i sm")}</button></span>`);
+    $(".cp", meta).onclick = () => navigator.clipboard.writeText(m.content || "");
+    turn.el.append(meta);
+    if (m.unproven && m.unproven.length && typeof unprovenTag === "function") unprovenTag(turn.el, m.unproven);
+    if (m.receipt && m.receipt.length && typeof receiptRow === "function") receiptRow(turn.el, m);
+    return turn.el;
+  }
+  const liveTurns = {}; // botId -> the live turn on screen
+  // liveTurn draws what a working bot has done so far, with the main chat's live line ("Reading draft.md · 12s").
+  function liveTurn(b) {
+    stopTurn(liveTurns[b.id]);
+    const L = streaming[b.id] || { parts: [] };
+    if (!L.started) L.started = Date.now();
+    const turn = botTurn(b);
+    turn.started = L.started;
+    fillTurn(turn, L.parts, false);
+    const run = [...L.parts].reverse().find(p => p.k === "s" && !(p.step || {}).done);
+    const line = L.status || (run ? (run.step.plain || friendly(run.step.name, run.step.args || "")) : (L.parts.length ? "" : "Thinking"));
+    if (line && typeof setStatus === "function") setStatus(turn, line);
+    liveTurns[b.id] = turn;
+    return turn;
+  }
+
   function paintLive(id) {
     const live = hostEl && hostEl.querySelector(`.bot-live-stream[data-id="${id}"]`);
     if (!live) { if (activeBotId === id) render(); return; }
     const L = streaming[id] || { parts: [] };
-    const body = partsHTML(L.parts);
-    live.innerHTML = body + (L.status ? `<div class="bot-livestat">${esc(L.status)}</div>` : "") + (!body && !L.status ? `<span class="bot-typing"><i></i><i></i><i></i></span>` : "");
+    const b = (state.bots || []).find(x => x.id === id);
+    if (shared() && b) {
+      const turn = liveTurn(b);
+      live.replaceWith(turn.el);
+      turn.el.classList.add("bot-live-stream"); turn.el.dataset.id = id;
+    } else {
+      const body = partsHTML(L.parts);
+      live.innerHTML = body + (L.status ? `<div class="bot-livestat">${esc(L.status)}</div>` : "") + (!body && !L.status ? `<span class="bot-typing"><i></i><i></i><i></i></span>` : "");
+    }
     const log = hostEl.querySelector(".bot-tlog");
     if (log && log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
   }
@@ -770,7 +846,9 @@ const Bots = (() => {
           const lead = m.from === "lead", mate = String(m.from || "").startsWith("bot:"), rout = m.from === "routine";
           const words = m.files && m.files.length ? String(m.content || "").replace(/\n*\[Files from the user[\s\S]*\]\s*$/, "") : m.content;
           const chips = m.files && m.files.length ? `<div class="bot-files">${m.files.map(f => `<span class="bot-file">${Lucide.svg(/\.[a-z0-9]{1,5}$/i.test(f) ? "file" : "folder", "i xs")}<span>${esc(f)}</span></span>`).join("")}</div>` : "";
-          log.append(h("div", "msg user g-single" + (m.queued ? " queued" : "") + (lead || mate || rout ? " from-lead" : ""), `${lead ? `<div class="bot-from">${Lucide.svg("sparkles", "i xs")} Task from ${esc(BrandName.NAME)}</div>` : mate ? `<div class="bot-from">${Lucide.svg("users", "i xs")} Task from ${esc(m.from_name || "a teammate")}</div>` : rout ? `<div class="bot-from">${Lucide.svg("repeat", "i xs")} Routine${m.from_name ? " · " + esc(m.from_name) : ""}</div>` : ""}${chips}${String(words || "").trim() ? `<div class="bubble">${esc(words)}</div>` : ""}${m.queued ? `<div class="bot-qd">Queued · starts when ${esc(b.name)} finishes</div>` : ""}`));
+          log.append(h("div", "msg user bot-umsg" + (m.queued ? " queued" : "") + (lead || mate || rout ? " from-lead" : ""), `${lead ? `<div class="bot-from">${Lucide.svg("sparkles", "i xs")} Task from ${esc(BrandName.NAME)}</div>` : mate ? `<div class="bot-from">${Lucide.svg("users", "i xs")} Task from ${esc(m.from_name || "a teammate")}</div>` : rout ? `<div class="bot-from">${Lucide.svg("repeat", "i xs")} Routine${m.from_name ? " · " + esc(m.from_name) : ""}</div>` : ""}${chips}${String(words || "").trim() ? `<div class="bubble">${esc(words)}</div>` : ""}${m.queued ? `<div class="bot-qd">Queued · starts when ${esc(b.name)} finishes</div>` : ""}`));
+        } else if (shared()) {
+          log.append(savedTurn(b, m));
         } else {
           const wl = workedLine(m);
           const el = h("div", "msg argus g-single", `<div class="md">${partsHTML(savedParts(m))}</div><div class="meta">${wl ? `<span class="gt">${esc(wl)}</span>` : ""}<span class="gt">${esc(relTime(m.at))}</span>${m.route ? `<span class="route">${esc(m.route)}</span>` : ""}</div>`);
@@ -798,14 +876,19 @@ const Bots = (() => {
     pane.append(log);
     if (working) requestAnimationFrame(() => paintLive(b.id));
 
-    const comp = h("div", "bot-tcomp", `
+    // Agent chat looks like Argus chat: the main composer's pill (round + attach, the field, the round send / stop).
+    const stagedN = (staged[b.id] || []).length;
+    const comp = h("div", "bot-tcomp bot-composer", `
       <div class="bot-jobs" data-id="${esc(b.id)}" hidden></div>
-      <div class="bot-tstaged"${(staged[b.id] || []).length ? "" : " hidden"}>${(staged[b.id] || []).map((p, i) => `<span class="bot-file">${Lucide.svg("file", "i xs")}<span>${esc(String(p).split(/[\\/]/).pop())}</span><button type="button" data-unstage="${i}" aria-label="Remove">${Lucide.svg("x", "i xs")}</button></span>`).join("")}</div>
-      <div class="bot-tinbox">
-        <button type="button" class="bot-tattach" title="Hand ${esc(b.name)} files (or drop them here)" aria-label="Attach files">${Lucide.svg("paperclip", "i sm")}</button>
-        <textarea class="bot-tinput" rows="1" placeholder="${working ? `Add to what ${esc(b.name)} is doing…` : `Message ${esc(b.name)}…`}" aria-label="Message ${esc(b.name)}"></textarea>
-        <button type="button" class="bot-tsend${working ? " stop" : ""}" title="${working ? "Stop" : "Send (Enter)"}" aria-label="${working ? "Stop" : "Send"}">${Lucide.svg(working ? "square" : "arrow-up", "i sm")}</button>
+      <div class="cwrap"><div class="inbox bot-inbox${working ? " busy" : ""}${stagedN ? " has-text hasatt" : ""}">
+        <div class="attach bot-tstaged"${stagedN ? "" : " hidden"}><div class="chips achips">${(staged[b.id] || []).map((p, i) => `<span class="achip"><span class="ak">${Lucide.svg("file", "i xs")}</span><span class="an">${esc(String(p).split(/[\\/]/).pop())}</span><button type="button" class="ax" data-unstage="${i}" aria-label="Remove">${Lucide.svg("x", "i xs")}</button></span>`).join("")}</div></div>
+        <div class="irow">
+          <button type="button" class="plusbtn bot-tattach" title="Hand ${esc(b.name)} files (or drop them here)" aria-label="Attach files">${Lucide.svg("plus", "i sm")}</button>
+          <div class="ifield"><textarea class="bot-tinput" rows="1" placeholder="${working ? `Add to what ${esc(b.name)} is doing…` : `Ask ${esc(b.name)} to do something…`}" aria-label="Message ${esc(b.name)}"></textarea></div>
+          <button type="button" class="sendbtn bot-tsend${working ? " stop" : ""}" data-stop="${working}" title="${working ? "Stop" : "Send (Enter)"}" aria-label="${working ? "Stop" : "Send"}">${Lucide.svg(working ? "square" : "arrow-up", "i sm")}</button>
+        </div>
       </div>
+      <div class="hintline"><span class="label weak">Shift+Enter new line · ${esc(b.work_place === "sandbox" ? `${b.name} works in its own computer` : `${b.name} can't reach your PC`)}</span></div></div>
     `);
     const inp = $(".bot-tinput", comp);
     const sendBtn = $(".bot-tsend", comp);
@@ -818,7 +901,9 @@ const Bots = (() => {
     $$("[data-unstage]", comp).forEach(x => x.onclick = () => { (staged[b.id] || []).splice(+x.dataset.unstage, 1); render(); });
     const autoGrow = () => {
       inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 160) + "px";
-      if (working) { const has = !!inp.value.trim(); sendBtn.classList.toggle("stop", !has); sendBtn.innerHTML = Lucide.svg(has ? "arrow-up" : "square", "i sm"); sendBtn.title = has ? "Queue (Enter)" : "Stop"; }
+      const has = !!inp.value.trim();
+      const ib = comp.querySelector(".bot-inbox"); if (ib) ib.classList.toggle("has-text", has || (staged[b.id] || []).length > 0);
+      if (working) { sendBtn.classList.toggle("stop", !has); sendBtn.dataset.stop = String(!has); sendBtn.innerHTML = Lucide.svg(has ? "arrow-up" : "square", "i sm"); sendBtn.title = has ? "Queue (Enter)" : "Stop"; }
     };
     inp.addEventListener("input", autoGrow);
     inp.addEventListener("keydown", e => {

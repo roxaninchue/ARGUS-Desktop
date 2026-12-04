@@ -19,6 +19,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   Writes inside the bot's own space need no card (the wall already confined them); remember and forget still ask.
 - The system line states what the bot reaches, as a fact (`botWallLine`). The thread's intro and place label say
   the same in the UI; the editor's folder option reads "Its own folder here (no terminal)".
+- **The agent chat screen is Argus's chat screen** (Finn: "I meant also the interface for the chats"). `bots.js`
+  draws a bot's replies with the main chat's own pieces from app.js: the "Worked for …" line that folds the steps,
+  the same step rows (Analyzed / Searched / Wrote, the exact call and output inside), words and steps in the order
+  they happened, answer cards, the meta line, the receipt and the claim check. While a bot works, the main chat's
+  live line shimmers with its current step and clock. The composer is the main pill (round +, the field, a round
+  send that turns into Stop while the bot works, a hint line). Checked in headless Chromium against a mocked
+  backend: a saved reply, a live turn with a running step, and typing while it works.
 - Tests: `bots_wall_test.go` (Argus schemas word for word, no host terminal, workspace jail incl. symlink escape,
   other bots' folders and computers, local network, cards routed to the bot, read_file repaired, real-bwrap
   sandbox check with `BOT_SANDBOX_TEST=1`).

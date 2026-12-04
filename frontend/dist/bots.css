@@ -430,3 +430,18 @@
 .bot-job .grow { flex: 1; }
 .bot-job.stopping { opacity: .55; pointer-events: none; }
 .bot-tsend.stopping { opacity: .5; }
+
+/* Agent chat looks like Argus chat (Unreleased): the main composer's pill and the main chat's reply pieces. */
+.bot-tcomp.bot-composer { border-top: 0; padding: 6px 16px 12px; }
+.bot-composer .cwrap { position: relative; }
+.bot-composer .bot-tinput {
+  display: block; width: 100%; resize: none; border: 0; background: transparent; color: var(--ink);
+  padding: 11px 6px 11px 4px; min-height: 44px; max-height: 240px; font: 400 15px/22px var(--sans); outline: none; box-shadow: none;
+}
+.bot-composer .sendbtn { display: none; }
+.bot-inbox.has-text .sendbtn, .bot-inbox.busy .sendbtn { display: grid; }
+.bot-composer .sendbtn svg { width: 17px; height: 17px; stroke-width: 2; }
+.bot-composer .sendbtn[data-stop=true] svg { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.5; }
+.bot-composer .hintline { padding: 6px 4px 0; }
+.bot-tlog .msg.argus.bot-msg { max-width: 100%; }
+.bot-tlog .msg.user.bot-umsg { align-self: stretch; }
