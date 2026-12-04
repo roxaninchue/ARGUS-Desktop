@@ -2,6 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: built-in browser stops going black on Linux
+
+- When a page crashes WebKit's web process (a black page and a "WebKitWebProcess crashed" notice, seen on YouTube), Argus now reloads it with graphics acceleration off and says so. A page that crashes again within a minute is reloaded once more, then left with a pointer to Open in your own browser instead of looping. After a crash, later starts also turn WebKit's DMA-BUF renderer off (WEBKIT_DISABLE_DMABUF_RENDERER, unless you set it yourself). The browser no longer forces hardware acceleration on; it uses WebKit's default.
+
 ## Unreleased: sign-in required
 
 - Argus can't be used signed out. Until you sign in, a full-screen sign in / sign up page covers the app with no skip, back or Esc, and keyboard focus stays on it. Signing out or deleting your account brings it straight back. Google, GitHub, code and two-factor sign-ins all finish on it. If the sign-in service can't be reached it stays locked and says so. A sealed session still opens with Windows Hello / Touch ID. Check: ci/signgate_shots.py.

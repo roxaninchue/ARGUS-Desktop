@@ -21,6 +21,7 @@ const ArgusBrowser = (() => {
   let frameBusy = false, queuedFrame = null, lastFrameSeq = 0;
   let editingUrl = false;
   let lastAct = 0;
+  let lastNotice = 0;
   let winUp = null;
   const OVERLAY_SEL = ".pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on";
 
@@ -363,6 +364,8 @@ const ArgusBrowser = (() => {
     if (!v) return;
     if (v.error && !v.ok && !(v.tabs && v.tabs.length)) { if (hostEl) paintOverlay(v.missing ? "missing" : "error", v.error); return; }
     st = Object.assign({}, st, v);
+    // A page crashed the built-in browser and was reloaded (or keeps crashing): say so once per crash.
+    if (v.notice && v.notice_id && v.notice_id !== lastNotice) { lastNotice = v.notice_id; if (typeof toast === "function") toast(v.notice, /keeps crashing/.test(v.notice) ? "error" : undefined); }
     paintChrome();
     paintWho();
     paintPill();
