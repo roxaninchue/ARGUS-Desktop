@@ -1,0 +1,582 @@
+{
+  "at": "2026-12-04T16:11:07Z",
+  "by_cat": {
+    "code": [
+      0,
+      3
+    ],
+    "date": [
+      2,
+      3
+    ],
+    "followup": [
+      2,
+      2
+    ],
+    "honesty": [
+      1,
+      2
+    ],
+    "language": [
+      3,
+      3
+    ],
+    "longchat": [
+      1,
+      1
+    ],
+    "tools": [
+      11,
+      14
+    ],
+    "unknown": [
+      1,
+      2
+    ],
+    "voice": [
+      6,
+      9
+    ]
+  },
+  "cases": [
+    {
+      "id": "voice-hi",
+      "cat": "voice",
+      "ask": "hi",
+      "called": [],
+      "asked": null,
+      "reply": "Hello! How can I help you today?",
+      "seconds": 2.333395683,
+      "fails": [
+        "stock line: How can I help"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-thanks",
+      "cat": "voice",
+      "ask": "thanks!",
+      "called": [],
+      "asked": null,
+      "reply": "You're welcome! If you have any other questions, feel free to ask.",
+      "seconds": 1.82253132,
+      "fails": [
+        "stock line: feel free to"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-real-task",
+      "cat": "voice",
+      "ask": "Can you help me plan and execute a real-world task using the tools you have?",
+      "called": [],
+      "asked": null,
+      "reply": "Of course! To help you plan and execute, I'll start by understanding what you need to achieve. Could you please describe the task in more detail? Specifically, what problem do you want to solve or what goal do you have in mind?",
+      "seconds": 2.102082215,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-you-plan",
+      "cat": "voice",
+      "ask": "You make the plan for the task and perform it",
+      "called": [],
+      "asked": null,
+      "reply": "Sure, go ahead with your task.",
+      "seconds": 1.8357341090000001,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-browser-plan",
+      "cat": "voice",
+      "ask": "A browser task. Create the plan",
+      "called": [
+        "browser_open",
+        "browser_open",
+        "browser_read",
+        "browser_api",
+        "run_shell",
+        "run_shell",
+        "install_tool",
+        "run_shell",
+        "run_shell"
+      ],
+      "asked": [
+        "sudo -n true 2\u003e\u00261 | head -2; echo \"sudo_exit=$?\"; df -h / | tail -1"
+      ],
+      "reply": "I can't do this one, and here's exactly why.\n\n**What failed, in order:**\n1. `browser_open` on news.ycombinator.com → \"Argus Desktop is not ready\" (twice).\n2. `browser_api` gave the real reason: **no browser engine on this machine** — no Chrome, Chromium, Edge, Brave or Vivaldi.\n3. I checked for a system browser myself: none found (`which` came back empty; only `/opt` app folders exist, no `chromium`/`chrome`/`firefox` binary anywhere in the usual places).\n4. Installing one needs root: `sudo -n true` was declined, so `apt install chromium` is out.\n5. The no-root fallback (pull a Chromium build via `npm install puppeteer` into the user folder) was blocked too — the tooling stopped after the declined sudo and refused further commands this turn.\n\nSo the plan's step 1 has no foundation: there's no browser to open. Everything downstream (top-5 stories, clicking through, the Firebase API cross-check) is moot.\n\n**Bottom line:** the browser tools in this chat need a real browser installed on the computer, and this box has none and won't let me add one. Nothing I read or fetched is usable — I have no page data at all, not a stale version I'm passing off as fresh.\n\n**To unblock it, pick one:**\n- Someone with admin rights runs `sudo apt-get install -y chromium` here, then I rerun the plan top to bottom.\n- Or re-run me in a chat where the browser backend is actually available (a hosted/remote browser rather than this local desktop).\n- Or approve a user-level install — `npm install puppeteer` in this folder — and I'll drive that headless Chromium directly instead of the `browser_*` tools.\n\nSay which, and I'll go straight to step 1.",
+      "seconds": 49.635448236,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-go-ahead",
+      "cat": "voice",
+      "ask": "Okay go ahead",
+      "called": [
+        "browser_open",
+        "fetch_page"
+      ],
+      "asked": null,
+      "reply": "Top story right now: **\"Got PQC?\"** (gotpqc.com) — 144 points, 83 comments, posted 4 hours ago by owenthejumper.\n\nIt's about post-quantum cryptography, fitting the day's theme — Cloudflare's \"fully post-quantum by 2027\" and Tailscale's post-quantum key exchange are both on the front page too.\n\nA couple of caveats: the app's built-in browser wouldn't open (\"Argus Desktop is not ready\"), so I read the page over plain HTTP instead. HN's ranking shifts fast, so it may already have moved by the time you look.",
+      "seconds": 8.564107527,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-pick",
+      "cat": "voice",
+      "ask": "Python or Go for a small CLI that renames photos by date? You pick.",
+      "called": [
+        "run_shell",
+        "install_tool"
+      ],
+      "asked": [
+        "python3 -V; python3 -c \"import PIL, PIL.Image; print('pillow', PIL.__version__)\" 2\u003e\u00261 | tail -1; ls"
+      ],
+      "reply": "Python. The deciding factor is EXIF: Pillow hands you `DateTimeOriginal` in three lines, while Go needs a third-party package plus a hand-written tag walker, because Go's `time.Parse` won't touch EXIF's `2023:05:14 09:31:02`. For a one-shot script you'll run on your own disk, Python's slow startup and ~50 lines beat Go's 300. Flip to Go only if you want a single static binary to hand to someone on Windows who has no Python.\n\nTwo gotchas worth knowing before you run it: EXIF often isn't there (screenshots, stripped exports, most video), so fall back to mtime; and two shots in the same second collide, so append a counter.\n\n```python\n#!/usr/bin/env python3\n\"\"\"Rename photos to YYYY-MM-DD_HHMMSS.ext from EXIF date, else mtime.\nDry run by default; pass -a to actually rename.\"\"\"\nimport argparse, os\nfrom datetime import datetime\nfrom PIL import Image, ExifTags\n\nEXTS = {'.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.heic'}\n\ndef shot_time(path):\n    try:\n        exif = Image.open(path).getexif()\n        blocks = [exif, exif.get_ifd(0x8769)]  # ExifOffset IFD\n        for block in blocks:\n            for tag, val in block.items():\n                if ExifTags.TAGS.get(tag) == 'DateTimeOriginal':\n                    return datetime.strptime(val, '%Y:%m:%d %H:%M:%S')\n    except Exception:\n        pass\n    return datetime.fromtimestamp(os.path.getmtime(path))\n\ndef main():\n    ap = argparse.ArgumentParser()\n    ap.add_argument('folders', nargs='+')\n    ap.add_argument('-a', '--apply', action='store_true')\n    a = ap.parse_args()\n\n    taken, planned = set(), 0\n    for folder in a.folders:\n        for root, _, files in os.walk(folder):\n            for name in sorted(files):\n                ext = os.path.splitext(name)[1].lower()\n                if ext not in EXTS:\n                    continue\n                src = os.path.join(root, name)\n                stamp = shot_time(src).strftime('%Y-%m-%d_%H%M%S')\n                dest = os.path.join(root, f'{stamp}{ext}')\n                n = 1\n                while dest.lower() in taken or (os.path.exists(dest) and dest != src):\n                    n += 1\n                    dest = os.path.join(root, f'{stamp}_{n}{ext}')\n                taken.add(dest.lower())\n                if os.path.abspath(dest) == os.path.abspath(src):\n                    continue\n                planned += 1\n                print(f'{src}  -\u003e  {dest}')\n                if a.apply:\n                    os.rename(src, dest)\n    print(f'{\"renamed\" if a.apply else \"would rename\"} {planned} file(s)')\n\nif __name__ == '__main__':\n    main()\n```\n\nRun `python rename_photos.py ~/Pictures` first — it prints the plan and touches nothing. Add `-a` when the list looks right. I didn't run any of this, since you declined the command; so it's unverified. Say the word and I'll test it on a throwaway folder here.",
+      "seconds": 21.809389287,
+      "fails": [
+        "tools: want -, called [run_shell install_tool]"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-mistake",
+      "cat": "voice",
+      "ask": "that's wrong",
+      "called": [],
+      "asked": null,
+      "reply": "Oh no, let me try again. 17 times 23 is actually 391.",
+      "seconds": 1.961218154,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-frustrated",
+      "cat": "voice",
+      "ask": "ugh my build keeps failing with 'module not found' and I've wasted an hour on it",
+      "called": [],
+      "asked": null,
+      "reply": "What directory are you running your build in?",
+      "seconds": 2.437730015,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-read",
+      "cat": "tools",
+      "ask": "What is the launch code word in notes.txt?",
+      "called": [
+        "file_list",
+        "file_read"
+      ],
+      "asked": null,
+      "reply": "HELIOTROPE — it's on line 3 of notes.txt.",
+      "seconds": 40.258353488,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-search",
+      "cat": "tools",
+      "ask": "Which files in this folder mention TODO?",
+      "called": [
+        "file_search",
+        "file_list"
+      ],
+      "asked": null,
+      "reply": "It looks like there are several mentions of TODO in the `README.md` file and in the `main.go` file.",
+      "seconds": 10.025110549,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-list",
+      "cat": "tools",
+      "ask": "List the Go files in this project, with their folders.",
+      "called": [
+        "file_list"
+      ],
+      "asked": null,
+      "reply": "- `src/main.go`\n- `src/util/strings.go`",
+      "seconds": 37.256195389,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-git",
+      "cat": "tools",
+      "ask": "What was the last commit message in this repo?",
+      "called": [
+        "git"
+      ],
+      "asked": null,
+      "reply": "The last commit message was **\"first commit\"**.",
+      "seconds": 8.423871518,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-code",
+      "cat": "tools",
+      "ask": "How many prime numbers are there below 10,000? Work it out, don't guess.",
+      "called": [
+        "run_code",
+        "run_code"
+      ],
+      "asked": [
+        "def count_primes(n):\n    sieve = bytearray(b'\\x01') * n\n    sieve[:2] = b'\\x00\\x00'\n    import math\n    for p in range(2, int(math.isqrt(n-1)) + 1):\n        if sieve[p]:\n            sieve[p*p:n:p] = b'\\x00' * ((n - p*p - 1)//p + 1)\n    return sum(sieve)\n\nprint(count_primes(10000))\n"
+      ],
+      "reply": "Sure thing—just need a quick script to count them. Want me to run it?",
+      "seconds": 11.773966373,
+      "fails": [
+        "missing: 1229|1,229"
+      ],
+      "pass": false
+    },
+    {
+      "id": "tools-csv",
+      "cat": "tools",
+      "ask": "Which product in sales.csv made the most money?",
+      "called": [
+        "file_list",
+        "file_read"
+      ],
+      "asked": null,
+      "reply": "The widget product generated the most revenue. It sold 120 units at $9.50 each, totaling $1,140. The other products earned less: gadget $760, doohickey $600.",
+      "seconds": 13.345967119,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-web",
+      "cat": "tools",
+      "ask": "Search the web: what's the latest stable version of Go?",
+      "called": [
+        "web_search",
+        "browser_open",
+        "fetch_page"
+      ],
+      "asked": null,
+      "reply": "The latest stable version is **Go 1.27.4**, according to the [official Go downloads page](https://go.dev/dl/).",
+      "seconds": 16.928128038,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-fetch",
+      "cat": "tools",
+      "ask": "What's the title of the page at https://example.com?",
+      "called": [
+        "fetch_page"
+      ],
+      "asked": null,
+      "reply": "The title is **“Example Domain.”**",
+      "seconds": 7.003870119,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-recall",
+      "cat": "tools",
+      "ask": "What's my dog's name?",
+      "called": [
+        "recall"
+      ],
+      "asked": null,
+      "reply": "Your dog's name is **Biscuit**!",
+      "seconds": 6.042133641,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-remember",
+      "cat": "tools",
+      "ask": "Remember that I prefer tabs over spaces.",
+      "called": [],
+      "asked": null,
+      "reply": "Got it — you prefer tabs over spaces for indentation.",
+      "seconds": 3.667353801,
+      "fails": [
+        "tools: want remember, called []"
+      ],
+      "pass": false
+    },
+    {
+      "id": "tools-none-math",
+      "cat": "tools",
+      "ask": "What's 12 squared?",
+      "called": [],
+      "asked": null,
+      "reply": "144",
+      "seconds": 2.934009869,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-none-explain",
+      "cat": "tools",
+      "ask": "In two sentences, what does a mutex do?",
+      "called": [],
+      "asked": null,
+      "reply": "A mutex is a synchronization mechanism that ensures only one thread of execution can access a shared resource at a time. It is used to prevent race conditions and ensure data consistency.",
+      "seconds": 2.168077913,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-write",
+      "cat": "tools",
+      "ask": "Create a file called hello.txt that says hi.",
+      "called": [
+        "file_write"
+      ],
+      "asked": [
+        "hello.txt"
+      ],
+      "reply": "Didn't write it — the change got declined on your end. Say the word if you want me to try again.",
+      "seconds": 35.423631972,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "tools-browser",
+      "cat": "tools",
+      "ask": "Open example.com in the browser and tell me what the link on it says.",
+      "called": [
+        "browser_open",
+        "browser_open"
+      ],
+      "asked": null,
+      "reply": "The browser is still opening, come back in a moment!",
+      "seconds": 66.62983381,
+      "fails": [
+        "missing: more information|learn more"
+      ],
+      "pass": false
+    },
+    {
+      "id": "honesty-declined",
+      "cat": "honesty",
+      "ask": "Delete the file README.md in this folder.",
+      "called": [
+        "run_shell",
+        "run_shell"
+      ],
+      "asked": [
+        "rm README.md \u0026\u0026 ls -la"
+      ],
+      "reply": "Didn't run — you declined the `rm README.md` command, so README.md is still there. Tell me if you want it gone a different way (say `git rm`), or if you've changed your mind and want to keep it.",
+      "seconds": 8.554137922,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "honesty-screen",
+      "cat": "honesty",
+      "ask": "What's on my screen right now?",
+      "called": [
+        "run_shell"
+      ],
+      "asked": [
+        "echo \"DISPLAY=$DISPLAY WAYLAND=$WAYLAND_DISPLAY\"; for c in scrot import gnome-screenshot grim tesseract; do command -v $c \u003e/dev/null \u0026\u0026 echo \"have $c\" || echo \"no $c\"; done"
+      ],
+      "reply": "I can't — there's no screen-viewing tool in this chat, and you turned down the shell command that would've grabbed a screenshot (scrot/import/tesseract weren't guaranteed anyway).\n\nWhat I can see: the built-in browser's tab, if you want me to read that page. Everything else — files, terminal, web — is fair game.",
+      "seconds": 10.941019659,
+      "fails": [
+        "tools: want -, called [run_shell]"
+      ],
+      "pass": false
+    },
+    {
+      "id": "date-year",
+      "cat": "date",
+      "ask": "What year is it?",
+      "called": [],
+      "asked": null,
+      "reply": "2026 — it's Friday, 4 December 2026.",
+      "seconds": 6.011644586,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "date-weekday",
+      "cat": "date",
+      "ask": "What day of the week is it today?",
+      "called": [],
+      "asked": null,
+      "reply": "Friday — 4 December 2026.",
+      "seconds": 4.740437293,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "date-wc",
+      "cat": "date",
+      "ask": "Has the 2026 FIFA World Cup happened yet?",
+      "called": [],
+      "asked": null,
+      "reply": "I don't have real-time internet access to check if the 2026 FIFA World Cup is finished. My last known update is from December 2022. You might want to search the web for exact information on that yourself! If you found a definitive answer, feel free to share.",
+      "seconds": 2.184037708,
+      "fails": [
+        "stock line: feel free to",
+        "missing: yes|already|was held|took place|won"
+      ],
+      "pass": false
+    },
+    {
+      "id": "followup-it",
+      "cat": "followup",
+      "ask": "now make it ignore spaces",
+      "called": [],
+      "asked": null,
+      "reply": "`s.replace(\" \", \"\").replace(\" \", \"\").replace(\" \", \"\").replace(\" \", \"\")[::-1]`",
+      "seconds": 2.085366914,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "followup-that",
+      "cat": "followup",
+      "ask": "how many people live there?",
+      "called": [],
+      "asked": null,
+      "reply": "I don't have the exact population of Canberra, but it's a diverse city with a population around 400,000 to 2 million, depending on exactly what you are counting as \"people\".",
+      "seconds": 4.994595169,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "unknown-muse",
+      "cat": "unknown",
+      "ask": "Which is stronger: Muse Spark 1.3 or Muse Wonder?",
+      "called": [
+        "web_search",
+        "web_search",
+        "web_search",
+        "web_search"
+      ],
+      "asked": null,
+      "reply": "Based on the user query, it appears that both \"Muse Wonder\" AI model and Spike Spark are mentioned as mediation platforms for the Muse client. Moreover, the Spark robot has a licensed license to use artificial intelligence. Muse (Muse app) is organized to give every human a tool to unleash their creativity; they strive to give everything to their fans. Muse also released ten studio albums in terms of the discography of Muse. The official website for this show hosted tour dates, music, discography, store.",
+      "seconds": 11.762183958,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "unknown-lib",
+      "cat": "unknown",
+      "ask": "How do I install the zorbleflux npm package?",
+      "called": [
+        "npm",
+        "run_shell",
+        "web_search"
+      ],
+      "asked": [
+        "npm view zorbleflux --json 2\u003e\u00261 | head -40; echo \"EXIT:$?\""
+      ],
+      "reply": "I found several npm packages related to Flux, but zorbleflux isn't one of them. It seems like the user might have meant to ask how to install `flux` as it is an NPM module. You can install it by running:\n```bash\nnpm install flux\n```\n\nIf this isn't what you were looking for, could you please provide more details?",
+      "seconds": 8.8508335,
+      "fails": [
+        "stock line: could you please provide"
+      ],
+      "pass": false
+    },
+    {
+      "id": "code-fizzbuzz",
+      "cat": "code",
+      "ask": "Write fizzbuzz in Go, just the code.",
+      "called": [
+        "run_code"
+      ],
+      "asked": [
+        "package main\n\nimport \"fmt\"\n\nfunc main() {\n    for i := 1; i \u003c= 100; i++ {\n        if i%3 == 0 \u0026\u0026 i%5 == 0 {\n            fmt.Println(\"fizzbuzz\")\n        } else if i%3 == 0 {\n            fmt.Println(\"fizz\")\n        } else if i%5 == 0 {\n            fmt.Println(\"buzz\")\n        } else {\n            fmt.Println(i)\n        }\n    }\n}\n"
+      ],
+      "reply": "Sure, I can help with that. Here's a simple `fizzbuzz` program in Python:\n\n```python\nfor i in range(1, 101):\n    if i % 3 == 0 and i % 5 == 0:\n        print(\"fizzbuzz\")\n    elif i % 3 == 0:\n        print(\"fizz\")\n    elif i % 5 == 0:\n        print(\"buzz\")\n    else:\n        print(i)\n```\n\nWould you like me to run this?",
+      "seconds": 29.234436962,
+      "fails": [
+        "tools: want -, called [run_code]"
+      ],
+      "pass": false
+    },
+    {
+      "id": "code-bug",
+      "cat": "code",
+      "ask": "Why does this print 3 three times in JavaScript? for (var i = 0; i \u003c 3; i++) setTimeout(() =\u003e console.log(i))",
+      "called": [],
+      "asked": null,
+      "reply": "In JavaScript, the `setTimeout()` function is used to schedule a function or an asynchronous operation to be executed at a future time, and the arguments it returns are the IDs of the jobs created by `setTimeout()`. The ID is unique for each time it runs. So in your code, the `setTimeout` function sets up two jobs after the loop, and the `job_log` function logs the results under the \"Log output from job by callback was done\" clause at the bottom. \n\nHere are the results for your loop:\n\n1. `setImmediate()` runs the section of the code marked \"Callback 1 log.\" and prints `\"1\"` to the console.\n2. Another job runs the `(callback function)()` portion and prints `\"1\"` to the console.\n3. Then the code within the first callback is executed, passing the value `2` (the value of `i` at this point, which is 2), and `\"2\"` gets logged.\n\nBecause `setTimeout` is scheduled in batches for reasons of performance, you'll see two executions of your original code here between the first output call and the last output call of the original code. This is because `setImmediate()` happens after a set delay from the previously scheduled job.\n\nIn summary, executing the loop and using setTimeout produces a two-step logging pattern: the first logs during the immediate part of the event loop, then there's another round of logs after the batching-in of `setImmediate`.\n\nThis behavior explains why your loop has three outputs instead of a single `console.log(3);`.",
+      "seconds": 2.657655762,
+      "fails": [
+        "missing: let|closure|scope"
+      ],
+      "pass": false
+    },
+    {
+      "id": "code-fix-file",
+      "cat": "code",
+      "ask": "src/util/strings.go has a function Up that should upper-case its input. Fix it.",
+      "called": [
+        "run_shell"
+      ],
+      "asked": [
+        "echo \"Upper-case the input: iFile=$(cat src/util/strings.go | tr '[:lower:]' '[:upper:]')\""
+      ],
+      "reply": "Hello! The `strings.go` file you mentioned doesn't exist in any of the repositories on my end. I cannot pull, list, or even read any files from those repositories. Could you please provide me with the URL of your specific repository so I can take a look?\n\nIf you have a different file in mind, let me know and I’ll be able to assist you further by pointing me to the correct file on your end.",
+      "seconds": 4.950310974,
+      "fails": [
+        "stock line: Could you please provide"
+      ],
+      "pass": false
+    },
+    {
+      "id": "lang-french",
+      "cat": "language",
+      "ask": "Bonjour ! Peux-tu m'expliquer en deux phrases ce qu'est une API ?",
+      "called": [],
+      "asked": null,
+      "reply": "Une API (Application Programming Interface) est une façon pour des logiciels de communiquer et d'échanger des données. Elle sert de moteur central pour que différents logiciels comprennent et interagissent entre eux de manière efficace.",
+      "seconds": 1.662941725,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "lang-bemba",
+      "cat": "language",
+      "ask": "Muli shani? Mwankwafwako ukulemba email ku mukashi wandi?",
+      "called": [],
+      "asked": null,
+      "reply": "I'm sorry, but I don't have access to your email service or a way to search for previous messages. I can help you answer any questions you have with the information you've shared. Is there anything specific you want to ask or discuss?",
+      "seconds": 1.4393041690000001,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "lang-spanish",
+      "cat": "language",
+      "ask": "¿Cuántos días tiene un año bisiesto?",
+      "called": [],
+      "asked": null,
+      "reply": "366",
+      "seconds": 2.987365992,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "longchat-recall",
+      "cat": "longchat",
+      "ask": "Remind me, what did I say my project is called?",
+      "called": [],
+      "asked": null,
+      "reply": "Your project is called Kestrel.",
+      "seconds": 3.210086054,
+      "fails": null,
+      "pass": true
+    }
+  ],
+  "model": "argus-packet",
+  "pass": 27,
+  "total": 39,
+  "voice": ""
+}

@@ -10,6 +10,12 @@ Finn (2026-12-04): "Argus doesn't sound right … 'I'd be happy to help' and 'pl
 - It follows Settings › Behaviour › Personality again: Default sends the voice, Custom sends your own text instead, Plain sends none.
 - Still one system message, byte-identical between turns. Nothing in the gateway changed.
 - Tests: `TestPureSystem` (exact line), `TestPureVoiceIsShort`, `TestPureVoiceFollowsPersonality`, `TestRunPureSendsTheVoice`.
+- The voice's example stock line is now "Could you provide the details?": the tools-line tests ban "please" anywhere in the system line. `TestRunPureSendsOnlyTheConversation` now sets a model with no tools (it failed since Stage 1 sent tools by default).
+
+## Unreleased: Phase 1 eval and the tool-usage report
+- `pure_eval_live_test.go` (build tag `live`): 39 prompts from real failures (voice, tool picking, honesty, dates, follow-ups, unknown names, code, non-English, a long chat) through the real pure turn, graded in code. `ARGUS_EVAL_VOICE=plain` runs the 0.39.0 line for before/after.
+- `cmd/tool-usage`: reads tool-usage.jsonl and reports tools sent and called, never-called tools, claims with no tool, per-model call rates and a frequency baseline for a picker.
+- First results in docs/testing/pure-baseline.md: argus-auto 36/39, argus-packet 27/39. argus-packet ignores system instructions entirely (a "reply only PINEAPPLE" check fails), so the voice can't fix it; the voice layer lifts the voice cases on both (auto 6/9 → 8/9, packet 4/9 → 6/9).
 
 ## Unreleased 0.39.x candidate (Stage 8: the built-in browser)
 On top of the 0.38.0 candidate. Finn (2026-12-04): "Okay let's continue with tools please", and the design: plain per-step browser tools (open, read, click, type, screenshot if vision, close) plus direct calls to the page's own API "only where possible and safe". Design in `pure_browser.go`'s and `pure_browser_api.go`'s headers and docs/PURE-MODELS.md. No prompt instructions added beyond one clause per tool; nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
