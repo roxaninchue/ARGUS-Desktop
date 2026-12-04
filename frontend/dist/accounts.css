@@ -293,3 +293,30 @@ body.signgated { overflow: hidden; }
 .signgate .signbox { background: var(--gl, var(--raised)); border: 1px solid var(--glb, var(--hair2)); border-radius: var(--r-md, 6px); box-shadow: none; padding: 22px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 #toasts { z-index: 9200; }
 :root[data-look] .signgate { background: transparent; } /* each look's Earth (body::before) shows behind the glass card */
+
+/* ---------------- 0.34.0 Apps from the gateway (apps.js) ---------------- */
+.atabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hletter > span { font: 600 15px/1 var(--display); color: var(--ink); }
+.blogo.big.hletter > span { font-size: 20px; }
+.hbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.hbar .hsearch { flex: 1 1 240px; min-width: 0; height: 36px; padding: 0 12px; }
+.hbar .seg button { height: 28px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+.hcats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.hcats .chip { height: 26px; padding: 0 10px; font-size: 12px; border-radius: var(--r-pill); border: 1px solid var(--glb); background: var(--gl); color: var(--sub); cursor: pointer; }
+.hcats .chip:hover { color: var(--ink); }
+.hcats .chip.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.happ.open > .arow { background: var(--faint); }
+.hpanel { display: grid; gap: 12px; padding-top: 8px; }
+.hpanel .hdesc { color: var(--body); font-size: 13px; line-height: 1.5; }
+.hpanel .oneclick { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.hpanel .hkey .keyrow { align-items: center; gap: 10px; }
+.hpanel .out.ok { color: var(--ok, #1a7f37); } .hpanel .out.bad { color: var(--bad, #b42318); }
+.hsetup summary { cursor: pointer; } .hsetup summary:hover { color: var(--ink); } .hsetup > div { margin-top: 6px; white-space: pre-line; }
+.htools { border: 1px solid var(--hair2); background: var(--raised); }
+.htools > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer; color: var(--body); flex-wrap: wrap; }
+.htools > summary::-webkit-details-marker { display: none; }
+.htools[open] > summary svg.i { transform: rotate(90deg); }
+.htools > .rows { border-top: 1px solid var(--hair); }
+.hsignin { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.hsignin .t { font-weight: 600; color: var(--ink); } .hsignin .s { color: var(--sub); font-size: 12.5px; margin-top: 4px; }
+.keyrow .grow { flex: 1; }

@@ -4,7 +4,7 @@
 // the model providers. Sign-ins, tokens and keys live in the OS keychain.
 // Loaded after app.js and connectors.js.
 
-const ATABS = [["all", "All"], ["connections", "Connections"], ["logins", "Logins"], ["keys", "API Keys"]];
+const ATABS = [["all", "All"], ["apps", "Apps"], ["connections", "Connections"], ["logins", "Logins"], ["keys", "API Keys"]];
 let acctTab = "all";
 let acctFrom = "";   // "setup" when a row was opened from onboarding
 const acctReturn = () => { const r = acctFrom || "accounts"; acctFrom = ""; return r; };
@@ -80,6 +80,8 @@ function acctSection(title, n, right) {
 }
 
 async function drawAccounts(body, redraw) {
+  if (acctTab === "apps" && window.drawApps) { appsRedraw = redraw; await drawApps(body, redraw); return; } // 0.34.0 (apps.js)
+  appsRedraw = redraw;
   await loadConnectors(); refreshConnCount();
   const conns = CV.connectors || [], mcps = CV.mcp || [];
   const oauth = conns.filter(c => !isLogin(c)), logins = conns.filter(isLogin);
@@ -90,6 +92,7 @@ async function drawAccounts(body, redraw) {
     try { await loadAccount(); list.append(ACCT.signed_in ? accountCard(true) : signedOutCard()); } catch (e) { /* account service is optional */ }
   }
   const box = () => { const b = h("div", "abox"); list.append(b); return b; };
+  if (t === "all" && window.drawAppsSummary) await drawAppsSummary(list, redraw);
   if (t === "all" || t === "connections") {
     if (t === "all") list.append(acctSection("Connections", oauth.length));
     const b = box(); oauth.forEach(c => b.append(connectorRow(c, redraw)));

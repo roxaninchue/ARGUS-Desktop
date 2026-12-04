@@ -55,10 +55,19 @@ func (a *App) startCloud() {
 		}
 	}
 	a.conn.SetBroker(&broker{cs: a.cloud})
+	// 0.34.0: apps from the gateway (argus-connect) run on this account's session.
+	a.conn.SetHub(connect.HubBase(), func() string {
+		if a.cloud == nil || (a.cloud.lock != nil && a.cloud.lock.Locked()) {
+			return ""
+		}
+		tok, _ := a.cloud.sec.Get(sessionKey)
+		return tok
+	})
 	go func() {
 		a.cloud.refreshProviders(true)
 		a.conn.SetBroker(&broker{cs: a.cloud}) // redraw with what the service offers
 		a.checkSession()
+		a.refreshHub()
 		a.startKeySync()
 		a.startCloudSync() // Settings › Account › Sync across devices (cloudsync_app.go)
 	}()
@@ -142,6 +151,7 @@ func (a *App) setSession(s *cloud.Session) error {
 		cs.mu.Unlock()
 		a.saveUser(nil)
 		a.emitAccount()
+		go a.refreshHub()
 		return nil
 	}
 	if err := cs.sec.Set(sessionKey, s.Token); err != nil {
@@ -154,6 +164,7 @@ func (a *App) setSession(s *cloud.Session) error {
 	a.saveUser(&u)
 	a.emitAccount()
 	go func() { _, _ = a.syncKeys(false) }() // bring this account's model keys here, and ours there
+	go a.refreshHub()
 	return nil
 }
 

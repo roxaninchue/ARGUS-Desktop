@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: apps from Argus Connect
+Finn (2026-12-04): "Begin adding the connectors from the gateway to the app. Focus on ease of use and oauth for supported ones. Then add the tools for Argus to use."
+
+- **Accounts › Apps** lists every app the gateway offers (70 today) for your signed-in Argus account, grouped by category, with search across apps and their tools and filters for Connected and Ready to use. All shows what's connected and a Browse link.
+- **One tap where the gateway has OAuth** (GitHub, GitLab, Slack today): Connect opens the sign-in in your browser, argus-connect keeps the tokens on your account, and Argus notices within seconds, through a one-time page on 127.0.0.1 or by checking the account. Apps that use a key get one field (plus any extra fields they need), saved and checked with a test call in one step. Keyless apps (Wikipedia, weather, maps and the like) are ready with nothing to set up. OAuth apps whose provider isn't set up yet say so instead of asking for a key.
+- Each app has Let Argus use it, Test, Disconnect, and per-tool Ask / Always allow / Off. Reading tools run without asking; anything that sends, posts or changes things shows the approval card.
+- **Argus can use them.** In agent mode connected apps appear as connector groups (`app:github`), loaded with `connector_tools` like the built-in ones, and their tools (`app_<app>_<tool>`) run through argus-connect's `/v1/me/execute`. In the chat they are two tools, `app_tools` (find tools, with their arguments) and `app_run`, so the tool list stays short. When Argus needs an app that isn't connected or is off, the chat shows a Connect or Turn on card. Signed out, there are no app tools. `/apps` lists them in the command menu.
+- Keys and sign-ins live on the account in argus-connect, never on this computer. `ARGUS_CONNECT_URL` points Argus at another argus-connect.
+
 ## Unreleased: one working folder, one file manager
 Finn (2026-12-04): "the two different dir above chat and at the top, they disagree … Make things consistent!"
 
