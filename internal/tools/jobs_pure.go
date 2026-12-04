@@ -113,7 +113,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 	}
 	j := &job{Cmd: cmd, Owner: owner, Started: time.Now()}
 	c := sh.command(context.Background(), cmd, true)
-	c.Env = append(os.Environ(), brand.UPPER+"=1", "GIT_TERMINAL_PROMPT=0", "PAGER=cat", "GIT_PAGER=cat", "DEBIAN_FRONTEND=noninteractive", "PYTHONUNBUFFERED=1")
+	c.Env = append(append(os.Environ(), brand.UPPER+"=1", "GIT_TERMINAL_PROMPT=0", "PAGER=cat", "GIT_PAGER=cat", "DEBIAN_FRONTEND=noninteractive", "PYTHONUNBUFFERED=1"), EnvFrom(ctx)...)
 	c.Stdout = j
 	c.Stderr = j
 	in, _ := c.StdinPipe()
