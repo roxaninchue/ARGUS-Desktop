@@ -134,6 +134,9 @@ Finn, 2026-12-04: "Okay let's continue with tools please", then the design: "a s
 
 Next stage: Stage 9, the selected Linux instance's desktop (screen tools), then per the plan topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
 
+## Shipped in 0.39.1 candidate (the voice, Phase 2's first add-back)
+Evidence (Finn, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one short descriptive paragraph after the identity; Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.
