@@ -57,7 +57,7 @@ const Panels = (() => {
   }
   function load() { try { return valid(JSON.parse(localStorage.getItem(KEY) || "null")); } catch (e) { return null; } }
   let st = load() || valid(defaults());
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} try { dispatchEvent(new CustomEvent("panels:layout")); } catch (e) {} }
   const groupOf = id => st.groups.find(g => g.members.includes(id));
 
   // ---------- DOM ----------
