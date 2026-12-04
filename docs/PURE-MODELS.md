@@ -188,3 +188,5 @@ stored". It adds a tool, not prompt text: questions about Argus get a fact to re
 Every tool turn's reply carries a receipt of the calls it made and lists any claim in the reply that no call backs.
 Both are for the user and the usage log; neither is sent to the model or changes what it is sent. Facts on screen,
 not rules in the prompt.
+
+- 4 Dec 2026 (plan step 5): argus_status's tool description names the providers removed in Settings and that a key in any store keeps a provider's models in the picker. This shapes the tool, not the prompt. Eval case dec4-removed-provider: 0 of 1 before, 4 of 4 after.

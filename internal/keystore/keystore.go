@@ -492,4 +492,3 @@ func (s *Store) Sources(account string) []string {
 	}
 	return out
 }
-

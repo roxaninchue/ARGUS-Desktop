@@ -99,4 +99,4 @@ claim check lists each unbacked claim with what was missing. It marks rather tha
 | 2. Bounded, stoppable tools | Done (Unreleased); real-browser Stop test still owed |
 | 3. argus_status | Done (Unreleased) |
 | 4. Proof of work | Done (Unreleased) |
-| 5. Eval gate | Not started |
+| 5. Eval gate | Built (Unreleased); gate fails today: 36/43, see docs/testing/pure-baseline.md |

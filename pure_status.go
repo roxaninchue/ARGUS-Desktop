@@ -24,7 +24,7 @@ var pureStatusOn = true
 const pureStatusName = "argus_status"
 
 func pureStatusTools() []llm.Tool {
-	return []llm.Tool{pureTool(pureStatusName, brand.NAME+"'s own state: version, this chat's model, the model chain, each provider's API key and every place it is stored (system keychain, ~/.argus/keys.json, an environment variable), when each key last changed, and the last key sync. Key values are not shown.",
+	return []llm.Tool{pureTool(pureStatusName, brand.NAME+"'s own state: version, this chat's model, the model chain, each provider's API key and every place it is stored (system keychain, ~/.argus/keys.json, an environment variable), when each key last changed, the providers removed in Settings, and the last key sync. A key in any of these places keeps that provider's models in the model picker, so this is where a provider that stays listed after Remove shows why. Key values are not shown.",
 		map[string]any{})}
 }
 

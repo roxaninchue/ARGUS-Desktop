@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: the eval is the gate (plan step 5)
+
+- Four cases from 4 Dec: where a key is stored, a provider that stays in the picker after Remove, a broad search, and which model and version is answering. Each has a time and call bound, and the key cases fail if Argus searches files.
+- Every case now also fails on a tool call over 12 s or a claim the turn's calls don't back (from the step 4 receipt). The report adds total seconds, tool calls, the slowest call, and unproven claims.
+- A gateway 503 runs the case once more, so a service blip isn't scored as the model.
+- `ARGUS_EVAL_GATE=1` makes the eval fail unless every case passes with no unproven claims.
+- argus_status's description now says a key in any store keeps a provider in the picker. Before, asked why NVIDIA stayed listed, argus-auto made up a cache story without a call; after, it called argus_status and named NVIDIA_API_KEY 4 of 4 times.
+- First gated run on argus-auto: 36/43, 0 unproven claims, slowest call 1.3 s. Still failing: a browser plan it asks about instead of making, "remember tabs" with no remember call, and an invented npm install line (flaky). Gateway 503s were frequent.
+
 ## Unreleased: proof of work (plan step 4)
 - **Receipt under every tool turn:** a line such as "3 tool calls · 4.2s · 1 failed" that opens into each call: the tool, what it ran on (the command, file, query or page), how it came out (exit code, "wrote 12 lines to main.go", not run, stopped, job running) and its seconds. Built from the calls, never from the reply's words. Shown after a stopped turn too.
 - **Claim check in the turn:** each thing a reply says it did is matched against the calls that ran. "I've updated main.go" on a turn that only read it, "all tests pass" after a failed command, "saved to memory" with no remember call, "pushed" with no git, "searched the web" with no search: each is listed under the reply as "Not backed by a tool this turn", with what was missing. Quoted and fenced text isn't counted. It replaces the plain "No command ran" tag when there's something specific to say.
