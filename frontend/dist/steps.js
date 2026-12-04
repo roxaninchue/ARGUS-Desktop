@@ -344,6 +344,14 @@
       case "recall": return v("query") ? clip(`Searching memory for "${clip(v("query"), 36)}"`) : "Checking your memory";
       case "remember": return "Saving to memory";
       case "forget": return "Deleting from memory";
+      // 0.39.0: the pure chat's browser tools ("Opening example.com in the browser", "Clicking [4] in the browser").
+      case "browser_open": return "Opening " + (host(v("url")) || "a page") + " in the browser";
+      case "browser_read": return "Reading the browser's page";
+      case "browser_click": { const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return n ? `Clicking [${n}] in the browser` : "Clicking in the browser"; }
+      case "browser_type": { const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return (n ? `Typing into [${n}]` : "Typing") + " in the browser"; }
+      case "browser_screenshot": return "Looking at the browser's page";
+      case "browser_api": { const u = v("url"); if (!u) return "Checking the page's requests"; const m = (v("method") || "GET").toUpperCase(); return m === "GET" || m === "HEAD" ? "Reading " + clip(u, 40) + " from the page's site" : clip(`Sending ${m} ${clip(u, 36)}`); }
+      case "browser_close": return "Closing the browser tab";
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
@@ -414,7 +422,8 @@
     ["Checking", "Checked"], ["Starting", "Started"], ["Using", "Used"], ["Asking", "Asked"], ["Getting", "Got"], ["Deleting", "Deleted"],
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
-    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"]];
+    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"],
+    ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
   function past(phrase) {
@@ -478,7 +487,8 @@
     "Checking": "check", "Starting": "start", "Using": "use", "Asking": "ask", "Getting": "get", "Deleting": "delete",
     "Setting up": "set up", "Stopping": "stop", "Sending": "send", "Building": "build", "Testing": "test", "Fetching": "fetch",
     "Listing": "list", "Making": "make", "Creating": "create", "Cloning": "clone", "Pushing": "push", "Pulling": "pull",
-    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove" };
+    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove",
+    "Clicking": "click", "Typing": "type", "Looking at": "look at", "Closing": "close" };
   function notDone(name, args) {
     const t = String(describe(name, args) || "").trim();
     for (const k of Object.keys(BASE).sort((a, b) => b.length - a.length)) {
@@ -490,7 +500,10 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change|a browser action) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/^Not (clicked|typed): no element \[\d+\]/.test(r)) return "No such element";
+    if (/^Not called: .*(sends a [\w-]+ header|no DevTools|isn't the page's site)/.test(r)) return "Page only";
+    if (/^Not taken: /.test(r)) return "No pictures";
     if (/private chat/.test(r)) return "Private chat";
     if (/^Not removed: (nothing in memory matches|there is no memory|memory has no )/.test(r)) return "No match";
     if (/^Not saved: it holds what looks like/.test(r)) return "Sensitive";
@@ -519,7 +532,9 @@
   // 0.35.0: input that wasn't sent says "Not sent: …", and an id this chat doesn't have "No job 7 in this chat.".
   // 0.36.0: an install that didn't happen says "Not installed: …".
   // 0.37.0/0.38.0: "Not fetched: …", "Not searched: …", and memory's "Not saved: …" / "Not removed: …".
-  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // 0.39.0: the browser's "Not opened: …", "Not read: …", "Not clicked: …", "Not typed: …", "Not taken: …",
+  // "Not called: …" and "Not closed: …".
+  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed|opened|read|clicked|typed|taken|called|closed):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
 
   // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
   // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."

@@ -1,7 +1,10 @@
 package main
 
 // 0.39.0 candidate, Stage 8 (docs/PURE-MODELS.md): the built-in browser comes back to the pure chat as seven tools,
-// beside the Stage 7 set, under the Stage 1 rules. Finn (2026-12-04): "Okay let's continue with tools please."
+// beside the Stage 7 set, under the Stage 1 rules. Finn (2026-12-04): "Okay let's continue with tools please", then
+// (same day) "a small set of plain per-step browser tools (open, read page as text, click, type, screenshot if
+// vision, close — smallest useful set). ADD direct API calls only where possible and safe." A batched-steps tool
+// was designed and dropped on his word before it was written; nothing of it is on the branch.
 //
 // They drive the same browser as the old loop's `browser` tool (browser_app.go: the native webview on macOS, Windows
 // and Linux, or the headless Chrome-family browser with its live view; desk_cdp.go's numbered-element reader). The
@@ -24,11 +27,14 @@ package main
 //	                    presses Enter with submit=true. Typing into a password field asks (a sign-in), and so does
 //	                    Enter that would submit a POST form or a field outside any form (a chat box sends on Enter);
 //	                    Enter in a GET form or a search field doesn't. Plan answers "Not typed: Plan mode." for the
-//	                    ones that ask; the rest run.
-//	browser_screenshot: a picture of the page, sent to the model right after the result (tools.ImageSink, as the old
-//	                    loop's withViews: only in the next request, never saved). A model that can't see pictures, or
-//	                    pictures off in Settings, or Private vision, gets the fact instead ("Not taken: …"); no other
-//	                    model is asked to describe it.
+//	                    ones that ask; the rest run. A password is never shown on the card (its length is).
+//	browser_screenshot: sent only when the chat's model takes pictures (pureSees; not with pictures off in Settings
+//	                    or Private vision). The picture goes to the model right after the result (tools.ImageSink, as
+//	                    the old loop's withViews: in the next request only, never saved). No other model is asked to
+//	                    describe it; a call made without a picture sink answers "Not taken: …" with the reason.
+//	browser_api:        lists the page's recorded XHR/fetch requests to its own site, or calls one of its endpoints
+//	                    from the page with the page's session (pure_browser_api.go has the details and the rules).
+//	browser_close:      closes the browser's current tab. Never asks.
 //
 // Whether a click or Enter asks is decided in code from the element itself (browserElJS reads its tag, type, role,
 // name, form, form method and link; browserRisk decides), never from what the model says it is doing. Any page these
@@ -39,11 +45,11 @@ package main
 // One no holds: a declined browser action is "a browser action" in turnDeclines, so it holds the turn's later changes
 // (commands, writes, input, memory) as Finn's 2 Dec decision holds commands and writes, and a decline of any of those
 // holds browser actions that would ask. Reads still run. Not here (Stage 9): the selected Linux instance's desktop
-// (distro_desktop), keys other than Enter, scrolling, tabs, back/forward and closing tabs.
+// (distro_desktop / computer use), keys other than Enter, scrolling, tabs, and back/forward.
 //
 // Results are the browser's facts with the old tool's advice taken out (pureBrowserFacts). No prompt text was added
-// beyond one clause per tool in the system line, which now says the browser is connected. Off: pureBrowserOn = false
-// is the 0.38.0 candidate set exactly.
+// beyond one clause per tool in the system line, which now ends "Nothing else is connected: you can't see the user's
+// screen." Off: pureBrowserOn = false is the 0.38.0 candidate set exactly.
 
 import (
 	"context"
