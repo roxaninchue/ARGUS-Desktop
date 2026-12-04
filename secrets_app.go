@@ -199,26 +199,31 @@ func (a *App) SecretFormSubmit(id string, values map[string]string) vault.Submit
 // SecretFormCancel closes a form without saving.
 func (a *App) SecretFormCancel(id string) { a.forms().Cancel(id) }
 
+// SecretFormOpen is a card to show (or why there is none).
+type SecretFormOpen struct {
+	Form  *vault.Form `json:"form,omitempty"`
+	Error string      `json:"error,omitempty"`
+}
+
 // SecretNew opens a form from Settings or the Bots view (no agent is waiting). It returns the card to show.
-func (a *App) SecretNew(kind, title, purpose string, custom []vault.Field) (vault.Form, string) {
-	f, err := a.forms().NewForm(vault.Secret{Kind: kind, Title: title, Purpose: purpose, Fields: custom}, "")
-	if err != nil {
-		return vault.Form{}, err.Error()
-	}
-	f.Agent = "user"
-	a.forms().Open(f)
-	return f, ""
+func (a *App) SecretNew(kind, title, purpose string, custom []vault.Field) SecretFormOpen {
+	return a.openUserForm(vault.Secret{Kind: kind, Title: title, Purpose: purpose, Fields: custom}, "")
 }
 
 // SecretReplace opens a fresh form for an existing secret's value. The old value stays until the form is saved.
-func (a *App) SecretReplace(id string) (vault.Form, string) {
-	f, err := a.forms().NewForm(vault.Secret{}, id)
+func (a *App) SecretReplace(id string) SecretFormOpen { return a.openUserForm(vault.Secret{}, id) }
+
+func (a *App) openUserForm(spec vault.Secret, replace string) SecretFormOpen {
+	if a.secrets().Locked != nil && a.secrets().Locked() {
+		return SecretFormOpen{Error: vault.ErrLocked.Error() + "."}
+	}
+	f, err := a.forms().NewForm(spec, replace)
 	if err != nil {
-		return vault.Form{}, err.Error()
+		return SecretFormOpen{Error: err.Error()}
 	}
 	f.Agent = "user"
 	a.forms().Open(f)
-	return f, ""
+	return SecretFormOpen{Form: &f}
 }
 
 // SecretUpdate renames a secret, changes its purpose, scope or who may use it ("" = saved).

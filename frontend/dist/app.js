@@ -536,6 +536,9 @@ function loadConvInner(conv) {
           if (tc.function.name === "dispatch_agent" && hm) anchors[hm[1]] = turn.el;
           return;
         }
+        if (tc.function.name === "request_secret" && window.SecretForm) { // 0.40.0: a saved chat shows the pill, never a form
+          const p = SecretForm.fromResult(results[tc.id] || ""); if (p) { (turn.inline ? inlineGroup(turn) : turn.el).append(p); return; }
+        }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments); finishStep(turn, s, results[tc.id] || "");
       });
       // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined (above).
@@ -1068,6 +1071,7 @@ on("retract", d => {
 });
 on("tool", t => {
   if (!current) return;
+  if (t.name === "request_secret") { thinking(false); return; } // 0.40.0: its form card is the step (secret_form)
   if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
   thinking(false);
   if (current.text) current.text += "\n\n";
@@ -1078,6 +1082,7 @@ on("tool", t => {
 on("tool_done", t => {
   if (!current) return;
   const s = current.steps[t.id];
+  if (!s && /^(Saved|Replaced|Not saved)/.test(String(t.result || ""))) { thinking(true); return; } // request_secret's card already folded
   finishStep(current, s, t.result);
   if (view === "design" && s && /^file_(write|edit)$/.test(s.dataset.tool)) reloadPreview();
 });
@@ -1192,6 +1197,21 @@ on("confirm_gone", d => {
   if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
   foldConfirm(o.card, o.c, "no");
 });
+// 0.40.0 Secure forms (secretform.js): the card sits in the turn like an approval card, right after the step that
+// asked; the values go straight to Go and never through an event. Saved, it folds to a pill.
+on("secret_form", f => {
+  if (!f || !window.SecretForm) return;
+  thinking(false);
+  SecretForm.show(f, card => {
+    if (current && current.mdEl && current.mdEl.parentNode === current.el) {
+      if (current.inline) { freezeSeg(current); current.group = null; }
+      current.el.insertBefore(card, current.mdEl);
+    } else (current ? current.el : $("#log .col", pane)).append(card);
+    scrollDown(true);
+  });
+});
+on("secret_form_done", d => { if (window.SecretForm) SecretForm.done(d); thinking(true); });
+on("secret_form_gone", d => { if (window.SecretForm) SecretForm.gone(d); });
 // v0.24.1: an answered approval folds to one line ("✓ Approved · Run a risky command · rm -rf …") that opens on a
 // click, so a run with many approvals doesn't push its reply off screen.
 function foldConfirm(card, c, choice) {
@@ -2280,7 +2300,7 @@ async function buildProviderPanel(x, p, redraw) {
 
 // ---------- settings ----------
 const SECTIONS = [
-  ["models", "Models", "layers"], ["providers", "Providers & keys", "key"], ["usage", "Usage", "chart"],
+  ["models", "Models", "layers"], ["providers", "Providers & keys", "key"], ["secrets", "Secrets", "lock"], ["usage", "Usage", "chart"],
   ["behaviour", "Behaviour", "sliders"], ["appearance", "Appearance", "palette"], ["memory", "Memory", "brain"],
   ["skills", "Skills", "book"], ["computer", "This computer", "cpu"], ["updates", "Updates", "dl"],
 ];
@@ -2290,7 +2310,7 @@ let settingsSection = "models";
 // shows: one no group names lands in System, so a section added by a module is never dropped.
 const SETTINGS_GROUPS = [
   ["", ["usage", "memory"]],
-  [BrandName.NAME, ["models", "providers", "behaviour"]],
+  [BrandName.NAME, ["models", "providers", "secrets", "behaviour"]],
   ["Apps & skills", ["accounts", "mcp", "skills"]],
   ["You & this computer", ["notifications", "appearance", "computer"]],
   ["System", ["updates", "about"]],
@@ -2302,6 +2322,7 @@ function settingsValue(id) {
   if (id === "providers") return String((S.providers || []).filter(p => p.has_key).length || "");
   if (id === "appearance") return ({ light: "Light", dark: "Dark" })[S.prefs && S.prefs.theme] || "Match system";
   if (id === "updates") return S.version || "";
+  if (id === "secrets" && window.SecretForm) { const n = (SecretForm.cached || []).length; return n ? String(n) : ""; }
   return "";
 }
 function settingsNav(nav, onPick) {

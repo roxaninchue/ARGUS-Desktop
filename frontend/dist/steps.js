@@ -345,6 +345,18 @@
       case "remember": return "Saving to memory";
       case "forget": return "Deleting from memory";
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
+      // 0.40.0: secure forms and the built-in browser.
+      case "request_secret": return v("title") ? clip(`Asking for your ${clip(v("title"), 36)}`) : "Asking for a secret";
+      case "list_secrets": return "Checking your saved secrets";
+      case "update_secret": return "Updating a saved secret";
+      case "remove_secret": return "Deleting a saved secret";
+      case "browser": {
+        const act = v("action") || "read";
+        if (act === "open") return "Opening " + (host(v("url")) || v("url") || "a page");
+        if (act === "eval") return "Running a script in the page";
+        if (act === "type") return /\{\{\s*secret:/.test(v("text")) ? "Typing a saved secret" : "Typing into the page";
+        return ({ read: "Reading the page", click: "Clicking on the page", key: "Pressing " + (v("key") || "a key"), scroll: "Scrolling the page", back: "Going back", forward: "Going forward", reload: "Reloading the page", tabs: "Checking the tabs", screenshot: "Looking at the page" })[act] || "Using the browser";
+      }
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
       case "open_url": { const t = v("target") || v("url"); return "Opening " + (/^https?:/.test(t) ? host(t) : place(t) || "a page"); }
@@ -490,7 +502,7 @@
   // Why a step didn't run, from Go's "Not run: …" result, as the one word or two its row shows.
   function notRunWhy(result) {
     const r = String(result || "");
-    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change) earlier in this turn/i.test(r)) return "Skipped after your no";
+    if (/declined (a command|a file change|input to a job|code|an install|a page on this network|a memory change|a browser action) earlier in this turn/i.test(r)) return "Skipped after your no";
     if (/private chat/.test(r)) return "Private chat";
     if (/^Not removed: (nothing in memory matches|there is no memory|memory has no )/.test(r)) return "No match";
     if (/^Not saved: it holds what looks like/.test(r)) return "Sensitive";
