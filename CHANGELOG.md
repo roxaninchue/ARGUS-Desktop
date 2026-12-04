@@ -2,6 +2,11 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: Stop audit and argus_status (plan steps 2 and 3)
+- **Stop audit:** a test per long-running tool (run_shell, run_code, git, install_tool, fetch_page, web_search) starts it on a 30 s job, stops the turn 300 ms in, and checks the tool returned within a second and its process is gone. All pass at about 0.31 s. `http_request` and `download` on the older agent path now stop with the turn as well.
+- **argus_status:** a new read-only tool. One call answers "where's my key?", "which model is this?", "what's in my chain?": version, this chat's model, the chain, each provider's key and every place it is stored (system keychain, keys.json, old config.json, environment variable), when it last changed, removed providers, and the last key sync. Key values never appear. Replaces the 2m56s home-folder search from 4 Dec.
+- `keystore.Sources` lists every place an account is stored, reading the keychain past the cache. The Argus CLI shares this file and needs the same addition.
+
 ## Unreleased: quick, bounded tool calls (plan steps 1 and 2)
 Finn (2026-12-04): "quick targeted commands that aren't so random and so broad that it will take ages to run". Plan in `docs/plans/smarter-tools.md`.
 

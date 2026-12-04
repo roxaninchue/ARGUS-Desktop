@@ -102,6 +102,15 @@ var pureAppsOn = true
 // pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go), then the five browser tools
 // (0.39.0 candidate, pure_browser.go).
 func pureSet() []llm.Tool {
+	out := pureBrowserSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
+		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
+	}
+	return out
+}
+
+// pureBrowserSet is the 0.39.0 candidate set: the 0.38.0 set and, with pureBrowserOn, the browser tools.
+func pureBrowserSet() []llm.Tool {
 	out := pureMemorySet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
 		out = append(out, pureBrowserTools()...)
@@ -661,6 +670,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
 	}
+	if c.Function.Name == pureStatusName && toolSent(sent, c.Function.Name) {
+		return a.pureStatusRun(ctx, s)
+	}
 	if c.Function.Name != pureShellName {
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
 	}
@@ -892,6 +904,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
 		case pureBCloseName:
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
+		case pureStatusName:
+			parts = append(parts, pureStatusName+", which returns "+brand.NAME+"'s own state: version, models, and where each API key is stored")
 		case connect.AppToolsName:
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:

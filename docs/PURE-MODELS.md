@@ -177,3 +177,9 @@ reply-rewriting regexes, gateway-side system text, gateway-side normalizers.
 
 ## 0.33.0: "Always allow" for similar commands
 A command card can save a rule: the program plus its subcommand (`npm test`), or the program alone (`ls`). A rule covers any command that starts with those words. Rules apply everywhere, in Ask and Auto, and Settings › Behaviour lists them with add and remove. Code guards: a rule never covers chains, pipes, redirects, `$(…)`, multi-line or blocked commands. Shells, interpreters, sudo, deleters and fetchers never get a rule. Plan mode still wins. No prompt text changed. See `allowrules.go` and `allowrules_test.go`.
+
+## Unreleased: argus_status
+One read-only tool, sent last in the set, that returns Argus's own state: version, this chat's model, the chain, each
+provider's key and the places it is stored, removed providers, and the last key sync. No key value is in the result.
+Its system-line clause: "argus_status, which returns Argus's own state: version, models, and where each API key is
+stored". It adds a tool, not prompt text: questions about Argus get a fact to read instead of a file search.
