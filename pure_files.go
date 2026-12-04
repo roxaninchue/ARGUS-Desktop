@@ -294,7 +294,7 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	}
 	env := *a.tenv(s)
 	if g, _ := m["glob"].(string); name == pureListName && g != "" {
-		return capHead(pureGlob(&env, m), pureFileCap, name)
+		return capHead(pureGlob(ctx, &env, m), pureFileCap, name)
 	}
 	b, _ := json.Marshal(m)
 	out := tools.RunCtx(ctx, &env, name, string(b))
@@ -332,7 +332,7 @@ func capHead(s string, n int, name string) string {
 
 // pureGlob lists the files under path whose name (or path below it) matches a glob: what "glob" and "find files"
 // calls ask for. ** matches any folders.
-func pureGlob(e *tools.Env, m map[string]any) string {
+func pureGlob(ctx context.Context, e *tools.Env, m map[string]any) string {
 	root, _ := m["path"].(string)
 	g, _ := m["glob"].(string)
 	g = strings.TrimSpace(strings.ReplaceAll(g, "\\", "/"))
@@ -342,7 +342,12 @@ func pureGlob(e *tools.Env, m map[string]any) string {
 	}
 	re := globRe(g)
 	var hits []string
+	stopped := false
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if ctx != nil && ctx.Err() != nil { // Stop ends the walk (Finn, 2026-12-04)
+			stopped = true
+			return filepath.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -362,6 +367,9 @@ func pureGlob(e *tools.Env, m map[string]any) string {
 		}
 		return nil
 	})
+	if stopped && len(hits) == 0 {
+		return "Stopped by the user before any file matched."
+	}
 	if len(hits) == 0 {
 		return "No files match " + g + " under " + e.Shown(root) + "."
 	}

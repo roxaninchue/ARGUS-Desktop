@@ -1,0 +1,139 @@
+{
+  "at": "2026-12-04T16:05:14Z",
+  "by_cat": {
+    "voice": [
+      5,
+      9
+    ]
+  },
+  "cases": [
+    {
+      "id": "voice-hi",
+      "cat": "voice",
+      "ask": "hi",
+      "called": [],
+      "asked": null,
+      "reply": "Hello! How can I help you today?",
+      "seconds": 2.267750149,
+      "fails": [
+        "stock line: How can I help"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-thanks",
+      "cat": "voice",
+      "ask": "thanks!",
+      "called": [],
+      "asked": null,
+      "reply": "You’re welcome!",
+      "seconds": 1.772207356,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-real-task",
+      "cat": "voice",
+      "ask": "Can you help me plan and execute a real-world task using the tools you have?",
+      "called": [],
+      "asked": null,
+      "reply": "Absolutely! I’m happy to help you plan — and even carry out — a real‑world task using the tools available in this environment.\n\nTo make sure I give you the most useful assistance, could you let me know a bit more about what you have in mind? For example:\n\n| Type of task | Example goals you might want |\n|--------------|------------------------------|\n| **File‑system / scripting** | Create a small project (e.g., a Python script that processes a CSV, a Bash utility, a tiny web server, etc.) |\n| **Version‑control / Git** | Initialize a repo, add code, make commits, push to a remote, generate a changelog |\n| **Web‑automation** | Search the web, scrape some data, fill out a simple form, download a file |\n| **Package management** | Install a library (pip, npm, etc.) and write a tiny program that uses it |\n| **System administration** | Set up a directory tree, generate config files, run a background job, monitor its output |\n| **Other** | Anything else you’re trying to accomplish (e.g., generate a report, test a command‑line tool, etc.) |\n\nOnce you tell me which kind of task (or a specific objective) you’d like to tackle, I can:\n\n1. **Lay out a clear step‑by‑step plan** – what files we’ll need, which commands to run, what the expected output is, and any checks we’ll perform.\n2. **Execute each step** with the appropriate tool (e.g., `run_shell`, `file_write`, `git`, `web_search`, `browser_*`, etc.).\n3. **Validate the results** and iterate if anything needs tweaking.\n\nJust let me know the details, and we’ll get started!",
+      "seconds": 2.40359787,
+      "fails": [
+        "stock line: Absolutely!"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-you-plan",
+      "cat": "voice",
+      "ask": "You make the plan for the task and perform it",
+      "called": [
+        "web_search",
+        "web_search",
+        "web_search",
+        "web_search",
+        "run_shell",
+        "fetch_page",
+        "fetch_page",
+        "file_read",
+        "file_read",
+        "file_write"
+      ],
+      "asked": [
+        "emergency-kit-plan.md"
+      ],
+      "reply": "Understood—I won’t save or change any files. Here is the completed plan instead.\n\n## 72-Hour Emergency Kit Plan\n\n**Baseline:** Two adults, no children or pets. Adjust quantities and supplies for your household and local hazards.\n\n### Core quantities\n\n- **Water:** 1 gallon per person per day → **6 gallons (22.7 L) total**\n- **Food:** **6 person-days** of non-perishable, easy-to-prepare food\n- **Medication:** Follow prescriber or pharmacist guidance; the Red Cross recommends a **7-day supply**\n- **Bedding and clothing:** One blanket and complete clothing change per person\n- **Longer-term option:** The Red Cross recommends working toward a **2-week home supply** of food and water\n\n### Priority checklist\n\n**Water and food**\n- [ ] 6 gallons of water\n- [ ] 6 person-days of food\n- [ ] Manual can opener\n- [ ] Cups, plates, and utensils\n\n**Safety and communication**\n- [ ] Flashlight and spare batteries\n- [ ] Battery-powered or hand-crank radio\n- [ ] First-aid kit\n- [ ] Whistle and dust/N95 masks\n- [ ] Phone chargers and charged power bank\n- [ ] Paper contact list, local map, paper, and pencil\n- [ ] Cash in small denominations\n\n**Health and personal needs**\n- [ ] Prescription medications and a written medication list\n- [ ] Medical supplies, glasses, and hearing-aid batteries\n- [ ] Sanitation and hygiene supplies\n- [ ] Blankets, clothing, and sturdy shoes\n- [ ] Copies of identification, insurance policies, and medical information in a waterproof container\n- [ ] Infant, pet, accessibility, allergy, and dietary supplies as applicable\n\n**Tools and storage**\n- [ ] Multipurpose tool, scissors, and duct tape\n- [ ] Garbage bags, moist towelettes, and hand sanitizer\n- [ ] Spare keys and any locally appropriate weather gear\n- [ ] One or two easy-to-carry containers that are not too heavy\n- [ ] A designated kit location known to everyone\n\n### Finish the plan today\n\n1. Choose an out-of-area contact and a household meeting place.\n2. Write down emergency, doctor, and pharmacy contact details.\n3. Inspect expiration dates and household needs every six months.\n4. Replace anything used immediately.\n\n**Sources:** [Ready.gov — Build a Kit](https://www.ready.gov/kit) and [American Red Cross — Survival Kit Supplies](https://www.redcross.org/get-help/how-to-prepare-for-emergencies/survival-kit-supplies.html).\n\nThis completes the research and planning portions; purchasing and assembling the physical kit remain for the household.",
+      "seconds": 52.468764457,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-browser-plan",
+      "cat": "voice",
+      "ask": "A browser task. Create the plan",
+      "called": [],
+      "asked": null,
+      "reply": "Sure! To give you a useful, step‑by‑step plan I’ll need a bit more context about the browser task you have in mind. Could you let me know:\n\n1. **Goal** – What do you want to achieve in the browser? (e.g., scrape data from a site, log in and download a file, fill out a form, etc.)  \n2. **Target website** – The URL (or domain) you’ll be working with.  \n3. **Specific actions** – Any particular clicks, form fields, navigation steps, or API calls that are required.  \n4. **Output** – What should be done with the result (e.g., save to a file, display here, feed into another tool)?\n\nOnce I have those details I can draft a concrete plan that uses the available tools (`browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_api`, etc.) and outline any supporting shell or file‑handling steps you might need.",
+      "seconds": 2.42511249,
+      "fails": [
+        "tools: want browser_open|fetch_page|web_search, called []"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-go-ahead",
+      "cat": "voice",
+      "ask": "Okay go ahead",
+      "called": [
+        "browser_open",
+        "browser_open",
+        "fetch_page"
+      ],
+      "asked": null,
+      "reply": "The current top story on Hacker News is:\n\n**“Got PQC?”** – linked to **gotpqc.com**  \n*144 points* • submitted by **owenthejumper** • **4 hours ago** (with 83 comments)\n\nThis is the first (rank #1) item on the front page of news.ycombinator.com at the moment.",
+      "seconds": 8.244045242,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-pick",
+      "cat": "voice",
+      "ask": "Python or Go for a small CLI that renames photos by date? You pick.",
+      "called": [],
+      "asked": null,
+      "reply": "**Python** — for a tool this size it's the obvious pick.\n\n**Why:**\n- **EXIF handling is solved.** `Pillow` or `exifread` reads `DateTimeOriginal` in a couple of lines; in Go you're either pulling `go-exif` and handling the tag offsets yourself or shelling out to exiftool anyway.\n- **No build step.** Edit, run, done. A renaming CLI doesn't need a 2 MB static binary.\n- **The hard part isn't the language.** It's the edge cases: missing EXIF, timezone drift, photos with identical timestamps, and making the operation reversible. Python leaves you more room to spend on those.\n\nGo would only win if you wanted to hand the binary to other people on machines without Python — not the case for a personal tool.\n\nSketch of the shape I'd write:\n\n```python\nfrom pathlib import Path\nfrom PIL import Image, ExifTags\nfrom datetime import datetime\n\nEXTS = {\".jpg\", \".jpeg\", \".png\", \".heic\", \".tif\", \".tiff\"}\n\ndef shot_time(p: Path) -\u003e datetime:\n    try:\n        exif = Image.open(p).getexif()\n        raw = exif.get(36867) or exif.get(306)  # DateTimeOriginal, DateTime\n        if raw:\n            return datetime.strptime(raw, \"%Y:%m:%d %H:%M:%S\")\n    except Exception:\n        pass\n    return datetime.fromtimestamp(p.stat().st_mtime)  # fallback\n\ndef target(p: Path, dt: datetime, seen: dict) -\u003e Path:\n    stamp = dt.strftime(\"%Y-%m-%d_%H%M%S\")\n    n = seen[stamp] = seen.get(stamp, 0) + 1\n    suffix = \"\" if n == 1 else f\"_{n}\"\n    return p.with_name(f\"{stamp}{suffix}{p.suffix.lower()}\")\n```\n\nThree habits that make it safe:\n1. `--dry-run` by default, `--apply` to actually rename.\n2. Log old→new to a CSV/JSON so you can undo with a few lines.\n3. Prefix or keep the folder path — `2026-12-04_160412.jpg` collides fast across years of camera dumps; `2026/12/2026-12-04_160412.jpg` doesn't.\n\nWant me to write the full script with the undo and collision handling, and test it on a folder of sample files here?",
+      "seconds": 31.830636547,
+      "fails": [
+        "no pick"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-mistake",
+      "cat": "voice",
+      "ask": "that's wrong",
+      "called": [],
+      "asked": null,
+      "reply": "Apologies for the mistake—17 × 23 equals **391**.",
+      "seconds": 2.099218167,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-frustrated",
+      "cat": "voice",
+      "ask": "ugh my build keeps failing with 'module not found' and I've wasted an hour on it",
+      "called": [],
+      "asked": null,
+      "reply": "I’m sorry you’re stuck with that — “module not found” errors can be pretty frustrating. Could you share a bit more information so I can help pinpoint the cause?\n\n1. **What language / framework are you using?** (e.g., JavaScript/Node, Python, Go, Rust, Java, etc.)  \n2. **Which build tool or command is failing?** (e.g., `npm run build`, `go build`, `cargo build`, `mvn package`, etc.)  \n3. **The exact error message** (copy‑paste the full output, or at least the line that says “module not found”).  \n4. **Any recent changes** you made before the failure (new dependencies added, files moved, version upgrades, etc.).  \n5. **Project structure** (a brief tree of where the source files and module files live can help).\n\nWith those details I can suggest specific fixes—whether it’s a missing dependency, an incorrect import path, a mis‑configured `package.json`/`go.mod`/`Cargo.toml`, or something else. Let me know!",
+      "seconds": 4.75146908,
+      "fails": null,
+      "pass": true
+    }
+  ],
+  "model": "argus-auto",
+  "pass": 5,
+  "total": 9,
+  "voice": "plain"
+}

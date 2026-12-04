@@ -396,18 +396,30 @@ func (a *App) RemoveKey(provider string, index int) string {
 	if index < 0 || index >= len(keys) {
 		return "No such key."
 	}
+	if env := envKeyName(provider); env != "" && index == 0 && strings.TrimSpace(os.Getenv(env)) == keys[0] {
+		return "This key comes from " + env + " in Argus's environment. Remove it there, then restart Argus."
+	}
 	if err := a.cfg.RemoveKey(provider, keys[index]); err != nil {
 		return err.Error()
 	}
 	if len(a.cfg.AllKeys(provider)) == 0 {
-		a.RemoveProvider(provider)
+		return a.RemoveProvider(provider)
 	}
 	a.emitModel()
 	return "ok"
 }
 
+// envKeyName is the environment variable a provider's key can come from, or "".
+func envKeyName(provider string) string {
+	if p, ok := config.ProviderByID(provider); ok {
+		return p.Env
+	}
+	return ""
+}
+
 // RemoveProvider removes the provider from the chain, forgets its keys, and drops it as default.
-func (a *App) RemoveProvider(id string) {
+// It returns "ok", or why a key is still there (a refused keychain delete, an environment variable).
+func (a *App) RemoveProvider(id string) string {
 	var chain []config.Entry
 	for _, e := range a.cfg.Chain {
 		if e.Provider != id {
@@ -418,7 +430,7 @@ func (a *App) RemoveProvider(id string) {
 	if !a.cfg.IsAuto() && a.cfg.Default.Provider == id {
 		a.cfg.Default = nil
 	}
-	a.cfg.DeleteKey(id)
+	delErr := a.cfg.DeleteKey(id)
 	if config.IsCustom(id) && id != config.Custom {
 		a.dropService(id)
 	}
@@ -427,6 +439,13 @@ func (a *App) RemoveProvider(id string) {
 		a.SetUseModels(id, nil)
 	}
 	a.emitModel()
+	if delErr != nil {
+		return delErr.Error()
+	}
+	if env := envKeyName(id); env != "" && strings.TrimSpace(os.Getenv(env)) != "" {
+		return "Its key still comes from " + env + " in Argus's environment. Remove it there, then restart Argus."
+	}
+	return "ok"
 }
 
 // SetCustomProvider sets the custom OpenAI-compatible service.

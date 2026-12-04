@@ -46,6 +46,8 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	a.pv = &preview{}
 	a.prefs.Folder = t.TempDir()
 	a.newEnv()
+	pureToolsHook = func() []llm.Tool { return nil } // a model with no tools: this test is the plain-chat turn
+	t.Cleanup(func() { pureToolsHook = nil })
 	n := 0
 	var gotMsgs []llm.Message
 	var gotTools []llm.Tool
@@ -67,7 +69,7 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
 	// 0.29.2: the one thing added is a system line: the name, then the date and time.
-	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" "+pureNoTools+" Current date and time: ") || gotMsgs[1].Role != "user" {
+	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" "+pureVoice+" "+pureNoTools+" Current date and time: ") || gotMsgs[1].Role != "user" {
 		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
@@ -223,7 +225,7 @@ func TestPureVoiceIsShort(t *testing.T) {
 	if n := len(pureVoice); n > 800 {
 		t.Fatalf("pureVoice is %d chars, keep it under 800", n)
 	}
-	for _, w := range []string{"I'd be happy to help", "Please provide the details", "you make the plan", "asks only for what it can't work out"} {
+	for _, w := range []string{"I'd be happy to help", "Could you provide the details?", "you make the plan", "asks only for what it can't work out"} {
 		if !strings.Contains(pureVoice, w) {
 			t.Fatalf("voice lost %q", w)
 		}

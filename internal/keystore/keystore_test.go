@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -325,5 +326,45 @@ func TestSyncUnsupported(t *testing.T) {
 	s := newStore(t.TempDir(), &fakeKC{})
 	if _, err := s.Sync(context.Background(), nil, srv.URL, "tok"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// stuckKC is a keychain that refuses deletes (a locked Secret Service, another collection).
+type stuckKC struct{ fakeKC }
+
+func (s *stuckKC) Delete(string) error { return errors.New("the collection is locked") }
+
+// Finn, 2026-12-04: removed keys stayed in the model picker. A refused keychain delete must
+// say so, keep the key, and leave no deletion stamp for key sync to spread.
+func TestDeleteReportsAKeyTheKeychainKept(t *testing.T) {
+	dir := t.TempDir()
+	kc := &stuckKC{}
+	s := newStore(dir, kc)
+	if _, err := s.Set("nvidia", "nvapi-test"); err != nil {
+		t.Fatal(err)
+	}
+	before := s.readMeta().Changed["nvidia"]
+	err := s.SetAll("nvidia", nil)
+	if err == nil || !strings.Contains(err.Error(), "keychain") {
+		t.Fatalf("want a keychain error, got %v", err)
+	}
+	if s.Main("nvidia") != "nvapi-test" {
+		t.Fatal("the key should still read back, as it is still in the keychain")
+	}
+	if after := s.readMeta().Changed["nvidia"]; after != before {
+		t.Fatalf("a failed delete must not stamp the provider (before %d, after %d)", before, after)
+	}
+}
+
+func TestDeleteStillWorksWhenTheKeychainLetsGo(t *testing.T) {
+	s := newStore(t.TempDir(), &fakeKC{})
+	if _, err := s.Set("nvidia", "nvapi-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAll("nvidia", nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.Main("nvidia") != "" {
+		t.Fatal("key still there")
 	}
 }
