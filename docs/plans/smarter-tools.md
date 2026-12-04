@@ -100,3 +100,9 @@ claim check lists each unbacked claim with what was missing. It marks rather tha
 | 3. argus_status | Done (Unreleased) |
 | 4. Proof of work | Done (Unreleased) |
 | 5. Eval gate | Built (Unreleased); gate fails today: 36/43, see docs/testing/pure-baseline.md |
+
+## 4 Dec 2026, 21:40: bots on the same footing; gate still red
+
+Bots now use the pure rules (bots_pure.go). The gate's biggest cause of failure tonight is the gateway hitting
+Cloudflare's Free-plan CPU limit. Next: decide on Workers Paid (or cut the gateway's CPU per call), then rerun; then
+voice-browser-plan and unknown-lib, by tool shape only.

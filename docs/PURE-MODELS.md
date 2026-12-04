@@ -190,3 +190,14 @@ Both are for the user and the usage log; neither is sent to the model or changes
 not rules in the prompt.
 
 - 4 Dec 2026 (plan step 5): argus_status's tool description names the providers removed in Settings and that a key in any store keeps a provider's models in the picker. This shapes the tool, not the prompt. Eval case dec4-removed-provider: 0 of 1 before, 4 of 4 after.
+
+## The team on the same rules (Unreleased, 4 Dec 2026)
+
+Bots are Argus: one system line written as description (`botSystemLine`, `bots_pure.go`), Argus's voice with the
+bot's name, argus_status on every bot, stoppable tool calls, and the receipt and claim check on every reply (shown,
+logged, never sent to the model). The WORKING STYLE rules, kit rule text and the mid-turn "test it first" message are
+no longer sent. Known gap: the shared `internal/tools` schemas some bot tools carry still have rule words in their
+descriptions (memory_update: "never an old and a new version"); those are shared with Argus CLI.
+
+An explicit "remember that …" the model left unsaved is kept by the app and shown on the receipt (`memoryAsk`,
+`pure_receipt.go`). This is app behaviour, not prompt: nothing is added to what the model reads.

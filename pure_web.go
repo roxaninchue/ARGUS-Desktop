@@ -49,7 +49,7 @@ func isPureWeb(name string) bool { return name == pureWebName || name == pureFet
 func pureWebTools() []llm.Tool {
 	var out []llm.Tool
 	if pureSearchOn {
-		out = append(out, pureTool(pureWebName, "Search the web. Returns titles, links, dates and snippets.",
+		out = append(out, pureTool(pureWebName, "Search the web. Returns titles, links, dates and snippets. Unfamiliar packages, versions and products turn up here, or turn up nothing.",
 			map[string]any{"query": str("Search words"), "count": num("Results (default 8, at most 20)")}, "query"))
 	}
 	if pureFetchOn {

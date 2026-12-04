@@ -773,6 +773,9 @@ const Bots = (() => {
         } else {
           const wl = workedLine(m);
           const el = h("div", "msg argus g-single", `<div class="md">${partsHTML(savedParts(m))}</div><div class="meta">${wl ? `<span class="gt">${esc(wl)}</span>` : ""}<span class="gt">${esc(relTime(m.at))}</span>${m.route ? `<span class="route">${esc(m.route)}</span>` : ""}</div>`);
+          // Unreleased: the team's replies carry Argus's receipt and claim check (app.js receiptRow, unprovenTag).
+          if (m.unproven && m.unproven.length && typeof unprovenTag === "function") unprovenTag(el, m.unproven);
+          if (m.receipt && m.receipt.length && typeof receiptRow === "function") receiptRow(el, m);
           log.append(el);
         }
       });

@@ -141,7 +141,9 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	}
 }
 
-// 0.25.3: a bot that changed something and reports done without checking it is sent back to check.
+// 0.25.3, now on Argus's rules (bots_pure.go): a bot that changed something and reports without checking it isn't
+// sent a nudge (nothing is added to the model's conversation); the reply carries the fact for the user, with the
+// receipt.
 func TestBotChecksBeforeDone(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
@@ -149,23 +151,16 @@ func TestBotChecksBeforeDone(t *testing.T) {
 		t.Fatalf("save: %+v", r)
 	}
 	var mu sync.Mutex
-	var nudge string
 	n := 0
 	old := completeTurn
 	completeTurn = func(_ context.Context, _ *config.Config, msgs []llm.Message, _ []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		n++
-		switch n {
-		case 1:
+		if n == 1 {
 			return &llm.Result{ToolCalls: []llm.ToolCall{call("c1", "file_write", `{"path":"draft.md","content":"# Hello\n"}`)}}, nil
-		case 2:
-			return &llm.Result{Text: "Saved draft.md."}, nil
-		case 3:
-			nudge = msgs[len(msgs)-1].Content
-			return &llm.Result{ToolCalls: []llm.ToolCall{call("c2", "file_read", `{"path":"draft.md"}`)}}, nil
 		}
-		return &llm.Result{Text: "Saved draft.md and read it back: it starts with # Hello."}, nil
+		return &llm.Result{Text: "Saved draft.md."}, nil
 	}
 	t.Cleanup(func() { completeTurn = old })
 	if st := a.BotSend("wren", "Draft a hello note"); st != "ok" {
@@ -173,11 +168,14 @@ func TestBotChecksBeforeDone(t *testing.T) {
 	}
 	det := waitBotIdle(t, "wren", 2)
 	last := det.Messages[len(det.Messages)-1]
-	if n != 4 || !strings.Contains(nudge, "haven't checked the result") {
-		t.Fatalf("calls %d nudge %q", n, nudge)
+	if n != 2 || last.Content != "Saved draft.md." {
+		t.Fatalf("calls %d reply %q", n, last.Content)
 	}
-	if strings.Contains(last.Content, "Not tested") || !strings.Contains(last.Content, "read it back") {
-		t.Fatalf("reply = %q", last.Content)
+	if len(last.Receipt) != 1 || last.Receipt[0].Tool != "file_write" || last.ReceiptLine == "" {
+		t.Fatalf("receipt %+v %q", last.Receipt, last.ReceiptLine)
+	}
+	if len(last.Unproven) != 1 || !strings.Contains(last.Unproven[0], "wasn't checked") {
+		t.Fatalf("unproven %q", last.Unproven)
 	}
 }
 
