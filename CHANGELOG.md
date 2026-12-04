@@ -2,6 +2,16 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: quick, bounded tool calls (plan steps 1 and 2)
+Finn (2026-12-04): "quick targeted commands that aren't so random and so broad that it will take ages to run". Plan in `docs/plans/smarter-tools.md`.
+
+- **Step 1, route by evidence:** argus-packet is chat only (`Tools: No` in the catalog). It scored 27/39 in the Phase 1 eval to argus-auto's 36/39; it comes back to tool turns when an eval run says so.
+- **Step 2, bounded search:** `file_search` has a 10 s budget (`tools.SearchBudget`) and a 50,000-file budget (`tools.SearchMaxFiles`), uses ripgrep when installed (the Go walk otherwise), caps matches at 200, and ends every result with a receipt: folder, files read, seconds, engine, and whether it finished and why not.
+- A search, or a `file_list` glob, of a whole home folder or drive with no file filter isn't run: the answer comes back at once with the folders there, so the next call is targeted. A glob such as `*.env` makes it fine.
+- `file_list` globs have the same 10 s budget and say when the list isn't complete.
+- **Stop for every tool:** `pureRunStoppable` wraps each call. A tool that ignores Stop gets 1.5 s, then the turn records "Stopped by the user while <tool> was running" and ends.
+- Tests: `TestFileSearchFindsAndSaysWhatItDid`, `TestFileSearchHasATimeBudget`, `TestFileSearchHasAFileBudget`, `TestFileSearchRefusesTheWholeHomeFolder` (ripgrep and walk), `TestStopEndsATurnWhoseToolIgnoresIt`, `TestStoppableKeepsAToolThatFinishes`, `TestArgusPacketIsChatOnly`.
+
 ## Unreleased: removed keys go, and Stop stops a search
 Finn (2026-12-04): "I've removed the keys for all these other providers but the models are still here", then "Hitting stop didn't stop the command or the agent".
 

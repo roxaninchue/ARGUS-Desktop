@@ -1,0 +1,87 @@
+# Plan: smarter, faster, provable tool use
+
+Agreed with Finn, 4 Dec 2026. Status per step at the bottom.
+
+## Why
+
+Finn (4 Dec 2026, 20:15 CAT): "find a way to make this … work much smarter with proof of its work, with quick
+targeted commands that aren't so random and so broad that it will take ages to run. I need this thing just work and
+work well."
+
+What happened that day, live:
+
+- Asked where an NVIDIA key lives, Argus ran `file_search` for `NVIDIA_API_KEY` over every file in `~` (glob `*`).
+  It ran for 2m56s, and the key was in the system keychain, which no file search can see.
+- Stop didn't end it: the walk never looked at the turn, and the turn waited for the tool.
+- Removing a provider's key left its models in the picker: the keychain refused the delete and the error was
+  swallowed (fixed in ba94927a).
+- Phase 1 eval: argus-auto 36/39, argus-packet 27/39. argus-packet answered a system line asking for one word with a
+  stock greeting, wrote Python when asked for Go and ran `run_shell` for a screenshot.
+
+## The principle
+
+Shape the tools, not the prompt. A model reaches for a broad command because a broad command is allowed and costs
+it nothing to ask for. docs/PURE-MODELS.md keeps the system line to one short message with no rules in it, so the
+levers are:
+
+1. which model gets tool turns (by eval evidence),
+2. what each tool accepts and how long it may run,
+3. what each result says (facts the next call can narrow from),
+4. a check that every claim in a reply matches something that ran,
+5. an eval that gates every change.
+
+## Steps
+
+### 1. Route by evidence
+
+- argus-packet is chat only (`Tools: No` in `internal/llm/catalog.go`), so the picker shows it as "Chat only" and it
+  gets no tool turns. It comes back when an eval run says so.
+- Tool turns go to models that pass the eval; chat-only models stay for chat.
+
+### 2. Every tool is bounded and stoppable
+
+- `file_search`: a time budget (`tools.SearchBudget`, 10 s) and a file budget (`tools.SearchMaxFiles`, 50,000).
+  Hitting either returns what was found so far and says where and why it stopped.
+- A search or glob listing of a whole home folder or drive with no file filter isn't run. The result names the
+  folders that are there, so the next call is targeted (`tools.TooBroad`).
+- ripgrep when installed (much faster, skips binary files); the Go walk is the fallback. Same rules for both:
+  case-insensitive, hidden files included, `.git`/`node_modules`/build folders skipped, files over 2 MB skipped.
+- Every search result ends with a receipt: the folder, files read, seconds, engine, and whether it finished.
+- `file_list` with a glob: the same too-broad check and time budget.
+- Stop: `pureRunStoppable` wraps every tool call. A tool that looks at the turn ends at once; one that doesn't gets
+  1.5 s, then the turn records "Stopped by the user while <tool> was running" and moves on.
+
+### 3. Argus knows itself (next)
+
+One `argus_status` tool answering questions about Argus from Argus: which providers have keys and where each lives
+(keychain, keys.json, environment), the chain, the default model, versions, last key sync. "Where's my NVIDIA key?"
+becomes one call.
+
+### 4. Proof of work in every reply (next)
+
+- Each reply ends with a compact receipt: commands run, exit codes, files changed.
+- A claim check before the reply goes out: "I ran it", "it's fixed", "the file says" must match a tool call in the
+  turn; when one doesn't, Argus does the work or marks the claim unverified. `cmd/tool-usage` already counts these
+  claims after the fact; this moves the check into the turn.
+
+### 5. The eval is the gate (every change)
+
+- Add 4 Dec's failures as cases: find where a key lives, a broad search, Stop mid-search, a removed provider.
+- Grade speed: tool calls per task and seconds to answer, not only right or wrong.
+- Targets: argus-auto 39/39, no tool call over 10 s without saying so, zero unproven claims. Nothing ships that
+  lowers a score.
+
+## Needs Finn
+
+- `go run ./cmd/tool-usage` on his machine, so the budgets come from real usage.
+- Retry Remove on NVIDIA NIM with the ba94927a build and report the message.
+
+## Status
+
+| Step | State |
+|---|---|
+| 1. Route by evidence | Done (Unreleased) |
+| 2. Bounded, stoppable tools | file_search, file_list glob and the Stop guard done (Unreleased); per-tool Stop audit of web, browser, git, run_code, install_tool and memory next |
+| 3. argus_status | Not started |
+| 4. Proof of work | Not started |
+| 5. Eval gate | Not started |
