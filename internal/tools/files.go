@@ -191,7 +191,15 @@ func init() {
 			root := expand(e, a.s("path"))
 			glob := a.s("glob")
 			var hits []string
+			ctx := e.ctx()
+			stopped := false
 			_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+				// Unreleased (Finn, 2026-12-04): Stop didn't stop a search of the whole home folder; the walk
+				// never looked at the turn. It now ends at the next file once the turn is cancelled.
+				if ctx.Err() != nil {
+					stopped = true
+					return filepath.SkipAll
+				}
 				if err != nil {
 					return nil
 				}
@@ -219,6 +227,10 @@ func init() {
 				n := 0
 				for sc.Scan() {
 					n++
+					if n%4096 == 0 && ctx.Err() != nil {
+						stopped = true
+						return filepath.SkipAll
+					}
 					l := sc.Text()
 					if strings.ContainsRune(l, 0) {
 						return nil
@@ -235,6 +247,12 @@ func init() {
 				}
 				return nil
 			})
+			if stopped {
+				if len(hits) == 0 {
+					return "Stopped by the user before any match."
+				}
+				return strings.Join(hits, "\n") + "\n[stopped by the user; the search didn't finish]"
+			}
 			if len(hits) == 0 {
 				return "No matches."
 			}

@@ -20,6 +20,7 @@ package keystore
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -379,7 +380,18 @@ func (s *Store) del(account string, at int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.forget(account)
-	_ = s.kc.Delete(account) // not found is fine; the other copies still have to go
+	kcErr := s.kc.Delete(account) // not found is fine; the other copies still have to go
+	// Unreleased (Finn, 2026-12-04): a delete the keychain refused (locked Secret Service,
+	// another collection) used to pass silently. The key stayed, Settings and the model
+	// picker kept showing it, and the deletion stamp told the account it was gone. Read it
+	// back past the cache and fail without stamping when it is still there.
+	if v, err := s.kc.Get(account); err == nil && v != "" {
+		why := ""
+		if kcErr != nil {
+			why = " (" + kcErr.Error() + ")"
+		}
+		return fmt.Errorf("couldn't remove the key from your system keychain%s; unlock the keychain and try again", why)
+	}
 	fb := readMap(s.fallbackPath())
 	if _, ok := fb[account]; ok {
 		delete(fb, account)

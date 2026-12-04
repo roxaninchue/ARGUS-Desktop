@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: removed keys go, and Stop stops a search
+Finn (2026-12-04): "I've removed the keys for all these other providers but the models are still here", then "Hitting stop didn't stop the command or the agent".
+
+- **Removed keys:** a key delete the system keychain refused (locked Secret Service, another collection) passed silently. The key stayed, so Settings and the model picker kept the provider (NVIDIA NIM), and the deletion stamp told key sync it was gone. `keystore.del` now reads the key back past the cache and returns "couldn't remove the key from your system keychain…; unlock the keychain and try again" without stamping. `Config.DeleteKey` returns the error, `RemoveProvider` returns "ok" or the reason, and Settings shows it on the row instead of redrawing as if it worked.
+- A key that comes from an environment variable (NVIDIA_API_KEY etc.) can't be removed in Settings; Remove now says so instead of doing nothing.
+- `internal/keystore` is shared with Argus CLI; the same change goes there.
+- **Stop:** `file_search` and the `file_list` glob walk never looked at the turn, so a search of the whole home folder ran on after Stop (2m56s live). Both now end at the next file once the turn is cancelled and say "Stopped by the user".
+- Tests: `TestDeleteReportsAKeyTheKeychainKept`, `TestDeleteStillWorksWhenTheKeychainLetsGo`, `TestFileSearchEndsWhenTheTurnIsStopped`.
+
 ## Unreleased: Argus sounds like Argus again
 Finn (2026-12-04): "Argus doesn't sound right … 'I'd be happy to help' and 'please provide the details'. Can you please fix this."
 

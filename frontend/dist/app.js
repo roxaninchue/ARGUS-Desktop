@@ -2218,7 +2218,7 @@ async function buildProviderPanel(x, p, redraw) {
     const kl = h("div", "keylist");
     (await API().Keys(p.id) || []).forEach((k, i) => {
       const d = h("div", "", `<span>${esc(k.masked)}</span>${k.main ? '<span class="pill">Main</span>' : `<span class="pill">Key ${i + 1}</span>`}<span class="weak small">${esc(k.source)}</span><span class="grow"></span>`);
-      const rm = h("button", "btn ghost xs", "Remove"); rm.onclick = async () => { await API().RemoveKey(p.id, i); await refreshState(); redraw(); };
+      const rm = h("button", "btn ghost xs", "Remove"); rm.onclick = async () => { const r = await API().RemoveKey(p.id, i); if (r && r !== "ok") { d.append(h("div", "weak small", esc(r))); return; } await refreshState(); redraw(); };
       d.append(rm); kl.append(d);
     });
     x.append(kl);
@@ -2273,7 +2273,7 @@ async function buildProviderPanel(x, p, redraw) {
       if (q.page) { const o = h("button", "btn ghost xs", `Open ${esc(p.short)}'s usage page${icon("ext", "i sm")}`); o.style.marginTop = "6px"; o.onclick = () => API().OpenURL(q.page); qout.append(o); } };
     tb.onclick = async () => { tb.disabled = true; tb.textContent = "Testing…"; const c = await API().TestModel(p.id, ""); tb.disabled = false; tb.textContent = "Test"; qout.innerHTML = `<div class="small ${c.ok ? "ok" : "bad"}">${esc(c.detail)}</div>`; };
     mk.onclick = async () => { const l = await API().SelectModel(p.id, ""); setModel(l); await refreshState(); qout.innerHTML = `<div class="small ok">${esc(p.short)} is now the default.</div>`; };
-    rm.onclick = async () => { if (!rm.dataset.sure) { rm.dataset.sure = 1; rm.textContent = "Remove its keys too? Click again"; return; } await API().RemoveProvider(p.id); await refreshState(); redraw(); };
+    rm.onclick = async () => { if (!rm.dataset.sure) { rm.dataset.sure = 1; rm.textContent = "Remove its keys too? Click again"; return; } const r = await API().RemoveProvider(p.id); if (r && r !== "ok") { rm.textContent = r; delete rm.dataset.sure; await refreshState(); return; } await refreshState(); redraw(); };
     qa.append(tb, qb, mk, h("span", "grow"), rm); x.append(qa, qout);
   }
 }
