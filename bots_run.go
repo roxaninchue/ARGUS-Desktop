@@ -24,7 +24,6 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
-	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -267,7 +266,8 @@ func (a *App) botRunJob(ctx context.Context, id string, job botJob) {
 	a.botEmit("bot_start", map[string]any{"id": id, "from": job.From})
 	started := time.Now()
 
-	reply, steps, route, err := a.botRun(ctx, bot, team)
+	pf := &botTurnProof{}
+	reply, steps, route, err := a.botRun(ctx, bot, team, pf)
 	stopped := ctx.Err() != nil
 	reply = strings.TrimSpace(reply)
 	if err != nil && !stopped {
@@ -281,10 +281,16 @@ func (a *App) botRunJob(ctx context.Context, id string, job botJob) {
 	}
 	if reply != "" || len(steps) > 0 {
 		cur := loadBotThread(id)
-		cur = append(cur, BotMsg{Role: "assistant", Content: reply, At: time.Now().UnixMilli(), Route: route, Steps: steps, Seconds: time.Since(started).Seconds()})
+		cur = append(cur, BotMsg{Role: "assistant", Content: reply, At: time.Now().UnixMilli(), Route: route, Steps: steps, Seconds: time.Since(started).Seconds(),
+			Receipt: pf.Receipt, ReceiptLine: botReceiptLine(pf.Receipt), Unproven: pf.Unproven})
 		_ = saveBotThread(id, cur)
 	}
-	a.botEmit("bot_done", map[string]any{"id": id, "text": reply, "route": route, "stopped": stopped})
+	a.botEmit("bot_done", map[string]any{"id": id, "text": reply, "route": route, "stopped": stopped, "receipt": pf.Receipt, "receipt_line": botReceiptLine(pf.Receipt), "unproven": pf.Unproven})
+	called := make([]string, 0, len(pf.Receipt))
+	for _, it := range pf.Receipt {
+		called = append(called, it.Tool)
+	}
+	logToolUse(toolUse{Conv: "bot:" + bot.ID, Model: route, Request: clipStr(job.Text, 200), Called: called, Steps: len(steps), Claim: len(pf.Unproven) > 0, Unproven: pf.Unproven})
 	if job.Done != nil {
 		switch {
 		case stopped:
@@ -319,81 +325,7 @@ func botPromote(id string, job botJob) {
 
 // botSystemPrompt is the bot's whole brief: who it is, what it may use and where it works.
 func (a *App) botSystemPrompt(b Bot, soul string, team []Bot) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "You are %s", b.Name)
-	if b.Label != "" {
-		fmt.Fprintf(&sb, ", the user's %s bot", b.Label)
-	}
-	fmt.Fprintf(&sb, " on their %s team inside %s Desktop. %s is the team lead.\n", brand.NAME, brand.NAME, brand.NAME)
-	if b.Portfolio != "" {
-		fmt.Fprintf(&sb, "You own: %s\n", b.Portfolio)
-	}
-	if b.Mode == "teammate" {
-		sb.WriteString("Mode: Teammate. Take work end to end, and report like a colleague: what you did, the result, what's left.\n")
-	} else {
-		sb.WriteString("Mode: Personal. Focus on the user's request; short, direct answers.\n")
-	}
-	for _, other := range team {
-		if other.ID == b.ReportsTo && other.ID != botManagerID {
-			fmt.Fprintf(&sb, "You report to %s (%s).\n", other.Name, other.Label)
-		}
-	}
-	if reps := botReports(b.ID); len(reps) > 0 {
-		var names []string
-		for _, r := range reps {
-			names = append(names, r.Name+" ("+r.Label+")")
-		}
-		fmt.Fprintf(&sb, "You lead: %s. Hand them pieces that fit their job with ask_teammate, then put their reports together.\n", strings.Join(names, ", "))
-	}
-	if soul = strings.TrimSpace(soul); soul != "" {
-		sb.WriteString("\nYour instructions (SOUL):\n" + soul + "\n")
-	}
-
-	sb.WriteString("\nYOUR TOOLS\n")
-	names := botToolNames(b)
-	if len(names) == 0 {
-		sb.WriteString("You have no tools: you answer from what you know and say so when something needs checking.\n")
-	} else {
-		fmt.Fprintf(&sb, "You may use only these tools: %s. You can't use anything else (no other apps, no other agents). When a task needs something you don't have, do the part you can and say which skill is missing, so the user can add it in your settings or ask %s.\n", strings.Join(names, ", "), brand.NAME)
-		for _, id := range b.Kits {
-			if k := botKitByID(id); k != nil && !(k.NeedsSandbox && botPlace(b) != "sandbox") {
-				sb.WriteString("- " + k.Prompt + "\n")
-			}
-		}
-	}
-	switch botPlace(b) {
-	case "sandbox":
-		distro := b.Distro
-		if distro == "" {
-			distro = "alpine"
-		}
-		fmt.Fprintf(&sb, "\nWHERE YOU WORK\nYou have your own isolated Linux computer (%s), separate from the user's computer. Commands and files act inside it (home /root), so you can install and try things freely. Nothing you do there reaches the user's computer; to hand something over, put it in your reply (paste the text, or name the file path in your computer). Your computer's instance_id is filled in for you.\n", distro)
-	default:
-		if botWantsComputer(b.Kits) {
-			fmt.Fprintf(&sb, "\nWHERE YOU WORK\nOn the user's computer, in your workspace folder %s. Keep your files there. Anything outside it, or risky, asks the user first.\n", botFolder(b))
-		}
-	}
-	if botCanUseFiles(b) {
-		sb.WriteString("Files the user hands you land in inbox/ in your workspace (/root/inbox on your own computer); their message names each path.\n")
-	}
-	// 0.25.1: Memory is the user's one memory, shared with Argus. A bot with it starts knowing the basics.
-	for _, k := range b.Kits {
-		if k == "memory" {
-			if d := mindDB(); d != nil {
-				if blk := strings.TrimSpace(mind.Block(d.Core(coreChars/2), d.Index(indexPerKind))); blk != "" {
-					sb.WriteString("\nWHAT YOU KNOW ABOUT THE USER (their memory, shared with " + brand.NAME + "; search it for more)\n" + blk + "\n")
-				}
-			}
-		}
-	}
-	sb.WriteString("\nWORKING STYLE\n- Do the task with your tools; never pretend you ran something you didn't.\n" + tools.VerifyRule + "- Several independent reads can go in one reply.\n- If you truly can't continue without the user, use ask_user (one clear question).\n- End with a short report: what you did, the result (paths, links, numbers), anything for the user to decide.\n")
-	switch b.Effort {
-	case "low":
-		sb.WriteString("- Keep it brief and quick.\n")
-	case "high", "xhigh":
-		sb.WriteString("- Be thorough where it matters: get the details right and check the result before you report.\n")
-	}
-	return sb.String()
+	return a.botSystemLine(b, soul, team, time.Now()) // Unreleased: one system line on Argus's rules (bots_pure.go)
 }
 
 // botTools is the bot's tool schema list: its kits, plus ask_user.
@@ -403,12 +335,20 @@ func botTools(b Bot) []llm.Tool {
 		want[n] = true
 	}
 	var out []llm.Tool
+	pure := botPureSchemas() // agent chat is Argus chat (bots_wall.go): Argus's own schema wherever the name is Argus's
+	seen := map[string]bool{}
+	for _, n := range botToolNames(b) {
+		if t, ok := pure[n]; ok && n != pureStatusName {
+			out = append(out, t)
+			seen[n] = true
+		}
+	}
 	for _, t := range tools.All() {
-		if want[t.Function.Name] {
+		if want[t.Function.Name] && !seen[t.Function.Name] {
 			out = append(out, botNarrowSchema(b, t))
 		}
 	}
-	out = append(out, agents.AskTool())
+	out = append(out, agents.AskTool(), botStatusTool())
 	if reps := botReports(b.ID); len(reps) > 0 {
 		var names []string
 		for _, r := range reps {
@@ -497,9 +437,25 @@ func botNarrowSchema(b Bot, t llm.Tool) llm.Tool {
 }
 
 // botRun is the tool loop. It returns the final words, the steps taken and the model's route.
-func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep, string, error) {
+// botTurnProof is what a bot's turn did, for the user (bots_pure.go): never sent to the model.
+type botTurnProof struct {
+	Receipt  []receiptItem
+	Unproven []string
+}
+
+func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (string, []BotStep, string, error) {
+	if pf == nil {
+		pf = &botTurnProof{}
+	}
 	hist := loadBotThread(b.ID)
-	msgs := []llm.Message{{Role: "system", Content: a.botSystemPrompt(b, loadBotSoul(b.ID), team)}}
+	msgs := []llm.Message{{Role: "system", Content: a.botSystemLine(b, loadBotSoul(b.ID), team, time.Now())}}
+	ask := "" // the newest user message, for an explicit "remember that …"
+	for i := len(hist) - 1; i >= 0; i-- {
+		if hist[i].Role == "user" && !hist[i].Queued {
+			ask = hist[i].Content
+			break
+		}
+	}
 	start := 0
 	if len(hist) > 24 {
 		start = len(hist) - 24
@@ -538,19 +494,20 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 		tsArg = ts
 	}
 	box := &botBox{a: a, bot: b}
-	proof, verifies := &tools.Proof{}, 0 // 0.25.3: a bot never reports untested changes as done
+	proof := &tools.Proof{} // 0.25.3: an untested change is named on the reply (now as a fact for the user, bots_pure.go)
 	var steps []BotStep
 	route := ""
 	max := botMaxSteps(b.Effort)
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
+			pf.Unproven = botProof("", pf.Receipt, nil)
 			return "", steps, route, ctx.Err()
 		}
 		if c := a.cfg; c != nil && c.DailyCap > 0 && llm.TodayCost() >= c.DailyCap {
 			return fmt.Sprintf("Stopped: today's spend cap ($%.2f) is reached.", c.DailyCap), steps, route, nil
 		}
 		var text strings.Builder
-		r, err := completeTurn(ctx, a.cfg, msgs, tsArg, llm.Opts{
+		r, err := completeTurn(ctx, a.botTurnCfg(b.ID), msgs, tsArg, llm.Opts{
 			OnText: func(chunk string) {
 				text.WriteString(chunk)
 				a.botEmit("bot_delta", map[string]any{"id": b.ID, "chunk": chunk})
@@ -571,23 +528,16 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 			}
 		}
 		n := llm.NormalizeCalls(r.ToolCalls, known)
+		if len(n.Calls) > 0 { // the main chat's repairs: read_file → file_read, {"cmd": …} → {"command": …}
+			n.Calls, _ = pureFixCalls(n.Calls, known...)
+		}
 		if len(n.Calls) == 0 {
 			if len(n.Dropped) > 0 && step < max-1 {
 				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: brand.NAME + " couldn't run " + strings.Join(n.Dropped, "; ") + ". Call the tool again with its exact name and a complete JSON object."})
 				continue
 			}
-			if proof.Untested() && verifies < 2 && step < max-2 && ctx.Err() == nil {
-				verifies++
-				if words != "" {
-					steps = append(steps, BotStep{ID: fmt.Sprintf("w%d", step), Name: "_words", Plain: words, Done: true, At: time.Now().UnixMilli()})
-				}
-				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: "[" + brand.NAME + "] " + proof.VerifyNote()})
-				a.botEmit("bot_status", map[string]any{"id": b.ID, "line": "Testing it before saying it's done"})
-				continue
-			}
-			if proof.Untested() && words != "" {
-				words += tools.UntestedLine
-			}
+			pf.Receipt = a.botKeep(ctx, box, allowed, ask, pf.Receipt)
+			pf.Unproven = botProof(words, pf.Receipt, proof)
 			return botJoinWords(steps, words), steps, route, nil
 		}
 		if words != "" {
@@ -598,9 +548,11 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 			if ctx.Err() != nil {
 				return "", steps, route, ctx.Err()
 			}
+			t0 := time.Now()
 			s := BotStep{ID: tc.ID, Name: tc.Function.Name, Args: tc.Function.Arguments, Plain: friendlyTool(tc.Function.Name, tc.Function.Arguments), At: time.Now().UnixMilli()}
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
-			res := a.botExec(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
+			res := a.botExecStoppable(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
+			pf.Receipt = append(pf.Receipt, botReceiptFor(tc, res, time.Since(t0)))
 			s.Result, s.Done, s.Bad = clipStr(res, 1500), true, toolFailed(res)
 			proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
@@ -609,6 +561,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot) (string, []BotStep,
 		}
 		msgs = foldDeskResults(msgs)
 	}
+	pf.Unproven = botProof("", pf.Receipt, proof)
 	return botJoinWords(steps, fmt.Sprintf("I stopped after %d steps without finishing. Say \"continue\" and I'll pick it up.", max)), steps, route, nil
 }
 
@@ -638,6 +591,7 @@ type botBox struct {
 	bot  Bot
 	mu   sync.Mutex
 	env  *tools.Env
+	sess *session // bots_wall.go: its stand-in chat for the main chat's runners
 	inst string
 	err  error
 }
@@ -715,11 +669,23 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 	if name == "ask_teammate" {
 		return a.botAskTeammate(ctx, x.bot, args)
 	}
+	if name == pureStatusName { // bots_pure.go: Argus's own state, read-only, on every bot
+		return a.pureStatusRun(ctx, nil)
+	}
 	if !allowed[name] {
 		return fmt.Sprintf("Refused: %s isn't one of your tools (your kits give you: %s). Do what you can with those, and tell the user which skill this needs.", name, strings.Join(botToolNames(x.bot), ", "))
 	}
 	if strings.TrimSpace(args) == "" {
 		args = "{}"
+	}
+	if why := a.botWall(ctx, x, name, args); why != "" { // bots_wall.go: the user's computer and the other bots' are out of reach
+		return why
+	}
+	if name == pureShellName {
+		return a.botShell(ctx, x, args)
+	}
+	if botRunsPure(name) {
+		return a.botPureRun(ctx, x, name, args)
 	}
 	if name == "notify" { // 0.25.1: titled with the bot's name; a click opens its thread
 		var m struct{ Title, Body string }

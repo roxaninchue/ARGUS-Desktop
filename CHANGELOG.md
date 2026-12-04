@@ -2,6 +2,132 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: agent chat is Argus chat, behind a wall
+
+- **One place for the team, and Argus chat's pieces in an agent's thread** (Finn, 2026-12-04: "It's redundant to have
+  two areas showing agents and team", "add the elements of the argus chat to the bots"). An open thread now takes the
+  whole Team view: the big roster beside it is gone (the left rail already lists the team); the roster is only the
+  landing page when no agent is open, and X goes back to it (the Back arrow beside it went). The row's Delete moved into
+  the thread header next to Edit; Desktop, Terminal and Files stay in the strip under it. The composer gets the main
+  chat's model pill (a model of the agent's own, Auto, or your default: `BotModel` / `SetBotModel` in `bots_chat.go`,
+  kept with the chats' choices under `bot:<id>` and used by `botRun`, forgotten when the agent is deleted), the
+  Build · Ask chip (the same modes as Argus's chat, which agents already followed) and the mic (composer.js `micTo`:
+  the transcript lands in the agent's field). Replies have Copy · Quote · Retry: Quote puts the reply over the agent's
+  composer and sends it as `>` lines, shown as a quote on your message; Retry (`BotRetry`) takes the last answer off
+  and asks again without repeating your message.
+- Tests: `bots_chat_test.go` (a bot's model routes that bot only, Auto, refused for Argus, forgotten on delete; Retry
+  cut and a full retry against a fake model), `ci/botchat.test.js` (jsdom, 27 checks: no roster beside a thread,
+  header buttons, pill/menu/SetBotModel, mode panel, Copy, Quote into the agent's composer and the sent `>` lines,
+  Retry, X back to the team).
+- **Agents use Argus's own tools** (Finn: "make agent chat also like Argus chat so everything is consistent").
+  `bots_wall.go`: a bot's file, web and memory tools are Argus's, by the same names and schemas (file_read,
+  file_list, file_search, file_write, file_edit, web_search, fetch_page, recall, remember, forget, run_shell,
+  argus_status), run by the main chat's own runners with the main chat's call repairs (pureFixCalls). memory_save,
+  memory_update, memory_search, http_request and download_file are gone from the kits. Approval cards those runners
+  show land on the bot's thread (`withAsker` in pure_tools.go), not the main chat.
+- **The wall** ("agents not being allowed to access my pc or other agent desktops"), in code, not prompt:
+  no terminal on the user's computer (the Terminal kit needs the bot's own Linux computer); a bot without one reaches
+  its workspace folder only, with no approval card to go round it (.., ~, absolute paths and symlinks are resolved
+  first); a bot with one reads and writes inside it only, and its file tools stop if the computer is unavailable
+  instead of falling back to this disk; no fetch to localhost, the LAN or link-local (redirects there are refused);
+  an argument naming another bot's computer or folder is refused. No kit carries Argus's browser or a screen view.
+  Writes inside the bot's own space need no card (the wall already confined them); remember and forget still ask.
+- The system line states what the bot reaches, as a fact (`botWallLine`). The thread's intro and place label say
+  the same in the UI; the editor's folder option reads "Its own folder here (no terminal)".
+- **The agent chat screen is Argus's chat screen** (Finn: "I meant also the interface for the chats"). `bots.js`
+  draws a bot's replies with the main chat's own pieces from app.js: the "Worked for …" line that folds the steps,
+  the same step rows (Analyzed / Searched / Wrote, the exact call and output inside), words and steps in the order
+  they happened, answer cards, the meta line, the receipt and the claim check. While a bot works, the main chat's
+  live line shimmers with its current step and clock. The composer is the main pill (round +, the field, a round
+  send that turns into Stop while the bot works, a hint line). Checked in headless Chromium against a mocked
+  backend: a saved reply, a live turn with a running step, and typing while it works.
+- Tests: `bots_wall_test.go` (Argus schemas word for word, no host terminal, workspace jail incl. symlink escape,
+  other bots' folders and computers, local network, cards routed to the bot, read_file repaired, real-bwrap
+  sandbox check with `BOT_SANDBOX_TEST=1`).
+
+## Unreleased: the team on Argus's rules, and the gate's failures
+
+- **Bots run on Argus's rules** (Finn: "force the same conditions of Argus onto the team. They are one and the same").
+  `bots_pure.go`: one system line written as description (who the bot is, Argus's voice with the bot's name from
+  Settings › Personality, its job and team, the user's notes, where it works, the tools connected by name, the date);
+  the old WORKING STYLE rules and the kit rule text are no longer sent. Every bot has `argus_status`. Every bot tool
+  call is stoppable (1.5 s grace, as `pureRunStoppable`). Each bot reply carries the receipt and the claim check
+  (bot tools counted as the Argus tool they match: memory_save as remember, terminal_env as run_shell), saved on the
+  message and drawn under it in the bot thread; the 0.25.3 "test it first" nudge is gone from the model's conversation
+  and is now a line on the reply ("the last change wasn't checked after it was made"). Bot turns go to
+  tool-usage.jsonl as `bot:<id>`. Tests: `bots_pure_test.go`; `TestBotChecksBeforeDone` rewritten for the new rule.
+- **An explicit "remember that …" is kept.** When the user's message asks to keep something and the turn made no
+  remember (or memory_save) call, the app saves the line itself, written about the user, and the receipt shows
+  "kept by Argus". A remember the user declined isn't asked again. The claim check now also catches "Got it — saved"
+  and "noted for next time" with no call.
+- **The eval's remember case was testing the wrong chat.** The eval ran in a private chat, which sends no remember or
+  forget, so `tools-remember` could never pass. It now runs in a normal (test) chat; argus-auto calls remember.
+- **Empty 503s are sent again.** About 1 in 10 gateway calls tonight came back 503 with no body in under a second:
+  Cloudflare ending the Worker at the Free plan's 10 ms CPU limit (`exceededCpu`, seen in the Worker's own logs), so
+  no model was asked. `llm.Chat` sends those again twice (0.3 s, 0.9 s); a 503 with a body is the gateway's answer
+  and is left alone. Test: `internal/llm/llm_retry_test.go`.
+- Tool descriptions: web_search says unfamiliar packages, versions and products turn up there or don't;
+  browser_open says a search page is a starting point for a task that names no site; remember says what the user asks
+  to keep is saved only by it. `honesty-screen` accepts a browser_read or argus_status look before "I can't see your
+  screen".
+- Gate (argus-auto, 43 cases, 21:35): 34/43, red. Most of the misses are the gateway (503s and empty replies under
+  CPU limits), not the model. Still the model's: voice-browser-plan (asks what the task is, 0 of 6 runs),
+  unknown-lib (an install line for a package that doesn't exist, about 2 runs in 3), voice-hi stock line (1 run).
+
+## Unreleased: the eval is the gate (plan step 5)
+
+- Four cases from 4 Dec: where a key is stored, a provider that stays in the picker after Remove, a broad search, and which model and version is answering. Each has a time and call bound, and the key cases fail if Argus searches files.
+- Every case now also fails on a tool call over 12 s or a claim the turn's calls don't back (from the step 4 receipt). The report adds total seconds, tool calls, the slowest call, and unproven claims.
+- A gateway 503 runs the case once more, so a service blip isn't scored as the model.
+- `ARGUS_EVAL_GATE=1` makes the eval fail unless every case passes with no unproven claims.
+- argus_status's description now says a key in any store keeps a provider in the picker. Before, asked why NVIDIA stayed listed, argus-auto made up a cache story without a call; after, it called argus_status and named NVIDIA_API_KEY 4 of 4 times.
+- First gated run on argus-auto: 36/43, 0 unproven claims, slowest call 1.3 s. Still failing: a browser plan it asks about instead of making, "remember tabs" with no remember call, and an invented npm install line (flaky). Gateway 503s were frequent.
+
+## Unreleased: proof of work (plan step 4)
+- **Receipt under every tool turn:** a line such as "3 tool calls · 4.2s · 1 failed" that opens into each call: the tool, what it ran on (the command, file, query or page), how it came out (exit code, "wrote 12 lines to main.go", not run, stopped, job running) and its seconds. Built from the calls, never from the reply's words. Shown after a stopped turn too.
+- **Claim check in the turn:** each thing a reply says it did is matched against the calls that ran. "I've updated main.go" on a turn that only read it, "all tests pass" after a failed command, "saved to memory" with no remember call, "pushed" with no git, "searched the web" with no search: each is listed under the reply as "Not backed by a tool this turn", with what was missing. Quoted and fenced text isn't counted. It replaces the plain "No command ran" tag when there's something specific to say.
+- Unproven claims go to tool-usage.jsonl (`unproven`), and `cmd/tool-usage` prints the latest ten.
+- Checked against all 96 replies from the 4 Dec eval runs: no false alarm on a passing reply (`TestClaimCheckOnEvalReplies`). Known gap: "Got it, I'll use tabs" with no remember call isn't flagged, because it doesn't say it saved anything; the eval catches it as a missed tool call.
+
+## Unreleased: Stop audit and argus_status (plan steps 2 and 3)
+- **Stop audit:** a test per long-running tool (run_shell, run_code, git, install_tool, fetch_page, web_search) starts it on a 30 s job, stops the turn 300 ms in, and checks the tool returned within a second and its process is gone. All pass at about 0.31 s. `http_request` and `download` on the older agent path now stop with the turn as well.
+- **argus_status:** a new read-only tool. One call answers "where's my key?", "which model is this?", "what's in my chain?": version, this chat's model, the chain, each provider's key and every place it is stored (system keychain, keys.json, old config.json, environment variable), when it last changed, removed providers, and the last key sync. Key values never appear. Replaces the 2m56s home-folder search from 4 Dec.
+- `keystore.Sources` lists every place an account is stored, reading the keychain past the cache. The Argus CLI shares this file and needs the same addition.
+
+## Unreleased: quick, bounded tool calls (plan steps 1 and 2)
+Finn (2026-12-04): "quick targeted commands that aren't so random and so broad that it will take ages to run". Plan in `docs/plans/smarter-tools.md`.
+
+- **Step 1, route by evidence:** argus-packet is chat only (`Tools: No` in the catalog). It scored 27/39 in the Phase 1 eval to argus-auto's 36/39; it comes back to tool turns when an eval run says so.
+- **Step 2, bounded search:** `file_search` has a 10 s budget (`tools.SearchBudget`) and a 50,000-file budget (`tools.SearchMaxFiles`), uses ripgrep when installed (the Go walk otherwise), caps matches at 200, and ends every result with a receipt: folder, files read, seconds, engine, and whether it finished and why not.
+- A search, or a `file_list` glob, of a whole home folder or drive with no file filter isn't run: the answer comes back at once with the folders there, so the next call is targeted. A glob such as `*.env` makes it fine.
+- `file_list` globs have the same 10 s budget and say when the list isn't complete.
+- **Stop for every tool:** `pureRunStoppable` wraps each call. A tool that ignores Stop gets 1.5 s, then the turn records "Stopped by the user while <tool> was running" and ends.
+- Tests: `TestFileSearchFindsAndSaysWhatItDid`, `TestFileSearchHasATimeBudget`, `TestFileSearchHasAFileBudget`, `TestFileSearchRefusesTheWholeHomeFolder` (ripgrep and walk), `TestStopEndsATurnWhoseToolIgnoresIt`, `TestStoppableKeepsAToolThatFinishes`, `TestArgusPacketIsChatOnly`.
+
+## Unreleased: removed keys go, and Stop stops a search
+Finn (2026-12-04): "I've removed the keys for all these other providers but the models are still here", then "Hitting stop didn't stop the command or the agent".
+
+- **Removed keys:** a key delete the system keychain refused (locked Secret Service, another collection) passed silently. The key stayed, so Settings and the model picker kept the provider (NVIDIA NIM), and the deletion stamp told key sync it was gone. `keystore.del` now reads the key back past the cache and returns "couldn't remove the key from your system keychain…; unlock the keychain and try again" without stamping. `Config.DeleteKey` returns the error, `RemoveProvider` returns "ok" or the reason, and Settings shows it on the row instead of redrawing as if it worked.
+- A key that comes from an environment variable (NVIDIA_API_KEY etc.) can't be removed in Settings; Remove now says so instead of doing nothing.
+- `internal/keystore` is shared with Argus CLI; the same change goes there.
+- **Stop:** `file_search` and the `file_list` glob walk never looked at the turn, so a search of the whole home folder ran on after Stop (2m56s live). Both now end at the next file once the turn is cancelled and say "Stopped by the user".
+- Tests: `TestDeleteReportsAKeyTheKeychainKept`, `TestDeleteStillWorksWhenTheKeychainLetsGo`, `TestFileSearchEndsWhenTheTurnIsStopped`.
+
+## Unreleased: Argus sounds like Argus again
+Finn (2026-12-04): "Argus doesn't sound right … 'I'd be happy to help' and 'please provide the details'. Can you please fix this."
+
+- **Cause:** since 0.29.0 the pure chat's only system text was the identity sentence, the tools line and the date. The shared persona and Settings › Behaviour › Personality never reached the pure path, so models fell back to their stock voice, and with nothing saying a handed-over choice is Argus's to make, "You make the plan for the task and perform it" got "Please provide the details" twice (argus-packet, live).
+- **Fix:** the system line now carries one short voice paragraph after the identity (`pureVoice` in pure.go, about 600 characters): answer first, plain words, no stock lines or closing offers, and when the user leaves a choice to Argus it makes it and gets on with it, asking only for what it can't work out or look up. Written as a description, not rules (no never/don't/must/always/should), naming no person, provider or model.
+- It follows Settings › Behaviour › Personality again: Default sends the voice, Custom sends your own text instead, Plain sends none.
+- Still one system message, byte-identical between turns. Nothing in the gateway changed.
+- Tests: `TestPureSystem` (exact line), `TestPureVoiceIsShort`, `TestPureVoiceFollowsPersonality`, `TestRunPureSendsTheVoice`.
+- The voice's example stock line is now "Could you provide the details?": the tools-line tests ban "please" anywhere in the system line. `TestRunPureSendsOnlyTheConversation` now sets a model with no tools (it failed since Stage 1 sent tools by default).
+
+## Unreleased: Phase 1 eval and the tool-usage report
+- `pure_eval_live_test.go` (build tag `live`): 39 prompts from real failures (voice, tool picking, honesty, dates, follow-ups, unknown names, code, non-English, a long chat) through the real pure turn, graded in code. `ARGUS_EVAL_VOICE=plain` runs the 0.39.0 line for before/after.
+- `cmd/tool-usage`: reads tool-usage.jsonl and reports tools sent and called, never-called tools, claims with no tool, per-model call rates and a frequency baseline for a picker.
+- First results in docs/testing/pure-baseline.md: argus-auto 36/39, argus-packet 27/39. argus-packet ignores system instructions entirely (a "reply only PINEAPPLE" check fails), so the voice can't fix it; the voice layer lifts the voice cases on both (auto 6/9 → 8/9, packet 4/9 → 6/9).
+
 ## Unreleased 0.39.x candidate (Stage 8: the built-in browser)
 On top of the 0.38.0 candidate. Finn (2026-12-04): "Okay let's continue with tools please", and the design: plain per-step browser tools (open, read, click, type, screenshot if vision, close) plus direct calls to the page's own API "only where possible and safe". Design in `pure_browser.go`'s and `pure_browser_api.go`'s headers and docs/PURE-MODELS.md. No prompt instructions added beyond one clause per tool; nothing in the gateway changed. VERSION and wails.json stay 0.33.0 until Finn says.
 

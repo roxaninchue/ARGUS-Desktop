@@ -112,6 +112,9 @@ func AuthHeaders(pid, key string) map[string]string {
 	return h
 }
 
+// emptyRetry is how long Chat waits before sending again after an empty 503 (see Chat).
+var emptyRetry = []time.Duration{300 * time.Millisecond, 900 * time.Millisecond}
+
 // Chat does one streamed completion against one provider/model.
 func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Message, tools []Tool, onText func(string)) (*Result, error) {
 	if strings.TrimSpace(p.BaseURL) == "" {
@@ -131,22 +134,39 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	b, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.BaseURL, "/")+"/chat/completions", bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	for k, v := range AuthHeaders(p.ID, key) {
-		req.Header.Set(k, v)
-	}
-	if p.ID == "openrouter" {
-		req.Header.Set("HTTP-Referer", "https://blazeinchue.pages.dev")
-		req.Header.Set("X-Title", brand.NAME+" Desktop")
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
+	var resp *http.Response
+	var err error
+	for try := 0; ; try++ {
+		var req *http.Request
+		req, err = http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.BaseURL, "/")+"/chat/completions", bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+		for k, v := range AuthHeaders(p.ID, key) {
+			req.Header.Set(k, v)
+		}
+		if p.ID == "openrouter" {
+			req.Header.Set("HTTP-Referer", "https://blazeinchue.pages.dev")
+			req.Header.Set("X-Title", brand.NAME+" Desktop")
+		}
+		resp, err = client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		// Unreleased (plan step 5, 4 Dec 2026): about 1 in 10 gateway calls came back 503 with an empty body in under a
+		// second: Cloudflare ending the Worker at its CPU limit (exceededCpu) before the gateway answered, so no model
+		// was asked. That is safe to send again; a 503 with a body is the gateway's own answer and is left alone.
+		if !(resp.StatusCode == http.StatusServiceUnavailable && resp.ContentLength == 0) || try >= len(emptyRetry) {
+			break
+		}
+		resp.Body.Close()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(emptyRetry[try]):
+		}
 	}
 	defer resp.Body.Close()
 	hdr := rateHeaders(resp.Header)

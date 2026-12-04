@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -184,61 +182,7 @@ func init() {
 	register("file_search", "Search file contents for a regex (or plain text) under a folder, like grep -rn. Optional glob filter, e.g. *.go. Search the narrowest folder you know (a config dir, the project), then file_read the matches.",
 		[]prop{p("pattern", "string", "Regex or text"), p("path", "string", "Folder, default current"), p("glob", "string", "File name filter, e.g. *.py")},
 		[]string{"pattern"}, func(e *Env, a args) string {
-			re, err := regexp.Compile("(?i)" + a.s("pattern"))
-			if err != nil {
-				re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(a.s("pattern")))
-			}
-			root := expand(e, a.s("path"))
-			glob := a.s("glob")
-			var hits []string
-			_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-				if err != nil {
-					return nil
-				}
-				if d.IsDir() {
-					if skipDirs[d.Name()] && path != root {
-						return filepath.SkipDir
-					}
-					return nil
-				}
-				if glob != "" {
-					if ok, _ := filepath.Match(glob, d.Name()); !ok {
-						return nil
-					}
-				}
-				if info, _ := d.Info(); info != nil && info.Size() > 2<<20 {
-					return nil
-				}
-				f, err := os.Open(path)
-				if err != nil {
-					return nil
-				}
-				defer f.Close()
-				sc := bufio.NewScanner(f)
-				sc.Buffer(make([]byte, 256*1024), 1024*1024)
-				n := 0
-				for sc.Scan() {
-					n++
-					l := sc.Text()
-					if strings.ContainsRune(l, 0) {
-						return nil
-					}
-					if re.MatchString(l) {
-						if len(l) > 200 {
-							l = l[:200] + "…"
-						}
-						hits = append(hits, fmt.Sprintf("%s:%d: %s", rel(e, path), n, strings.TrimSpace(l)))
-						if len(hits) >= 200 {
-							return filepath.SkipAll
-						}
-					}
-				}
-				return nil
-			})
-			if len(hits) == 0 {
-				return "No matches."
-			}
-			return strings.Join(hits, "\n")
+			return searchFiles(e, a.s("pattern"), a.s("path"), a.s("glob"))
 		})
 
 	register("file_delete", "Remove ONE file or folder: asks the user first, then sends it to the Trash (restorable, and file_undo puts it back). For two or more files, use file_trash once with the whole list, so the user is asked once.",

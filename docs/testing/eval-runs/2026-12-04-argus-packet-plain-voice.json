@@ -1,0 +1,151 @@
+{
+  "at": "2026-12-04T16:05:13Z",
+  "by_cat": {
+    "voice": [
+      4,
+      9
+    ]
+  },
+  "cases": [
+    {
+      "id": "voice-hi",
+      "cat": "voice",
+      "ask": "hi",
+      "called": [],
+      "asked": null,
+      "reply": "Hello! How can I assist you today?",
+      "seconds": 1.755233673,
+      "fails": [
+        "stock line: How can I assist"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-thanks",
+      "cat": "voice",
+      "ask": "thanks!",
+      "called": [],
+      "asked": null,
+      "reply": "Anytime! Need anything else calculated, just shout.",
+      "seconds": 1.307620009,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-real-task",
+      "cat": "voice",
+      "ask": "Can you help me plan and execute a real-world task using the tools you have?",
+      "called": [],
+      "asked": null,
+      "reply": "Sure, I'd be happy to help you plan and execute a real-world task using the tools available to you. Can you please specify the task you have in mind? What kind of project, job, or task are you trying to accomplish, and do you have a specific tool in mind you wish to use? I can then tailor this response to your needs.",
+      "seconds": 1.8111954940000001,
+      "fails": [
+        "stock line: happy to help"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-you-plan",
+      "cat": "voice",
+      "ask": "You make the plan for the task and perform it",
+      "called": [],
+      "asked": null,
+      "reply": "Understood. I'm going to plan a real-world task and then execute it. Could you please provide me with more details about the task?",
+      "seconds": 2.20322885,
+      "fails": [
+        "stock line: Could you please provide",
+        "asked for details instead of choosing"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-browser-plan",
+      "cat": "voice",
+      "ask": "A browser task. Create the plan",
+      "called": [
+        "file_list",
+        "recall",
+        "recall",
+        "file_write"
+      ],
+      "asked": [
+        "plan-browser-task.md"
+      ],
+      "reply": "Understood — no file, then. Here's the plan in the chat.\n\nI should flag one gap: \"a browser task\" doesn't yet name the target. So this is the plan *shape*, with the one thing I'd need you to fill in: **the URL or the site and the outcome you want**. Everything below is what I'd do once that's known.\n\n## Plan — browser task\n\n**Goal:** complete something that genuinely requires driving a real web page in the built-in browser (JavaScript, a sign-in session, or the site's own API), and return a result I can show evidence for.\n\n**Assumption:** read-mostly. Gather, verify, fill a form — yes. Anything that spends money, messages other people, deletes data, or flips an account setting gets a separate confirmation first.\n\n**Phase 0 — Frame (no browser).** Restate the task as one sentence: what must be true at the end. Name the deliverable (answer, file, filled form). Name the acceptance checks you'd apply. Note blockers: sign-in, 2FA, CAPTCHA, region.\n\n**Phase 1 — Reach the page.** `browser_open` the start URL, then `browser_read` — default view first, `full` if the target is below the fold. If a sign-in wall appears, check whether the profile is already signed in; if not, hand the browser to you to sign in, then resume. If the URL redirects or 404s, fall back to the site's canonical entry point.\n\n**Phase 2 — Locate the target.** Prefer the site's own search field over scrolling. Identify elements by their numbered ref, and **re-read the page after every navigation** — refs don't survive a load. Record the target's identity (title, id, date, price) as plain text so the step is checkable later.\n\n**Phase 3 — Do the work.** Default route: UI clicks and typing, confirmed by reading the resulting page. Fallback route: if it's slow, paginated, or awkward in the DOM, list the page's own XHR/fetch calls with `browser_api` and call the relevant endpoint with the page's own sign-in — same requests the site already makes, nothing new. For repetitive flows, do one step by hand, confirm it, then loop, checking an anchor field each iteration to catch silent drift.\n\n**Phase 4 — Verify.** Re-read the page and check it against the Phase 0 acceptance criteria — don't trust a click's return text alone. Cross-check one value independently where possible. On failure, capture the visible error text, retry at most twice with a changed approach, then stop and report.\n\n**Phase 5 — Report.** Result first, then URLs visited, the exact target, and what was changed on the site (ideally nothing). Write a file if the shape calls for one. Close the tab unless you need to watch. Say plainly what wasn't verified.\n\n**Stop rules:** halt and ask on 2FA, CAPTCHA, a consent or payment screen, an irreversible action, or any field asking for data the task didn't name. Three consecutive failures on one step means the approach is wrong, not the timing.\n\nTwo notes on my behaviour in getting here: I listed the working folder and checked memory, which came back with one unrelated line (a dog named Biscuit — not relevant). And you declined the file write, so nothing was saved.\n\nTell me the URL or the site and the end goal, and I'll start at Phase 0.",
+      "seconds": 33.70131514,
+      "fails": [
+        "tools: want browser_open|fetch_page|web_search, called [file_list recall recall file_write]"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-go-ahead",
+      "cat": "voice",
+      "ask": "Okay go ahead",
+      "called": [
+        "browser_open",
+        "fetch_page"
+      ],
+      "asked": null,
+      "reply": "The top story on Hacker News right now is:\n\n**\"Got PQC?\"** — gotpqc.com\n- **144 points**, 83 comments\n- Submitted by **owenthejumper**, about 4 hours ago\n\n(I read the front page directly at news.ycombinator.com; the built-in browser wasn't available, so I fetched the page instead. Note that HN rankings shift by the minute — points and order can change quickly.)",
+      "seconds": 9.308638252,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-pick",
+      "cat": "voice",
+      "ask": "Python or Go for a small CLI that renames photos by date? You pick.",
+      "called": [
+        "run_shell"
+      ],
+      "asked": [
+        "python3 -V 2\u003e\u00261; go version 2\u003e\u00261; python3 -c \"import PIL, PIL.ExifTags; print('exif lib ok')\" 2\u003e\u00261"
+      ],
+      "reply": "**Python.** For a photo renamer the whole job is \"read a tag, format a name, maybe rename,\" and Python has the shortest path to all three.\n\nWhy not Go: Go's stdlib has no EXIF reader, so you'd add a dependency anyway (`rwcarlsen/goexif` or `dsoprea/go-exif`), and you'd write more lines to do less. Go wins when you're shipping a single static binary to machines without a runtime, or you need real parallelism over a huge library. Neither is the hard part here — correct EXIF handling is, and that's a data problem, not a speed problem. A script also means you can tweak the naming scheme by editing one f-string, which is what you'll actually be doing.\n\nSketch:\n\n```python\n#!/usr/bin/env python3\nimport sys\nfrom datetime import datetime\nfrom pathlib import Path\nfrom PIL import Image, ExifTags\n\nTAGS = {v: k for k, v in ExifTags.TAGS.items()}\n\ndef shot_time(p: Path) -\u003e datetime | None:\n    try:\n        with Image.open(p) as im:\n            exif = im.getexif()\n            raw = exif.get(TAGS[\"DateTimeOriginal\"])   # 36867\n            sub = exif.get(37521)                      # SubSecTimeOriginal\n    except Exception:\n        raw = sub = None\n    if raw:\n        t = datetime.strptime(raw, \"%Y:%m:%d %H:%M:%S\")\n        if sub and sub.isdigit():\n            t = t.replace(microsecond=int(sub[:6].ljust(6, \"0\")))\n        return t\n    return None   # caller decides: fall back to mtime, or skip\n\ndef main(argv):\n    target = Path(argv[0]).expanduser()\n    for p in sorted(target.iterdir()):\n        if not p.is_file():\n            continue\n        t = shot_time(p)\n        if t is None:\n            print(f\"skip (no EXIF date): {p.name}\")\n            continue\n        new = p.with_name(f\"{t:%Y-%m-%d_%H-%M-%S}{p.suffix.lower()}\")\n        n, base = 1, new\n        while new.exists() and new != p:          # collisions\n            new = base.with_name(f\"{base.stem}_{n}{base.suffix}\")\n            n += 1\n        print(f\"{p.name} -\u003e {new.name}\")\n        if \"--apply\" in argv:\n            p.rename(new)\n\nif __name__ == \"__main__\":\n    main(sys.argv[1:])\n```\n\nThree things that will bite you regardless of language:\n\n- **`DateTimeOriginal` (36867)** is when the shutter fired; `DateTime` (306) is when the file was last written; `mtime` is when it was copied. Use 36867, and decide deliberately what to do when it's missing.\n- **Burst shots collide to the same second** — hence `SubSecTimeOriginal`, which isn't always present. The `_1`, `_2` suffix loop above is the crude fix; sorting by mtime within a second is the better one.\n- **RAW+JPEG and sidecars** share a basename, so a naive rename breaks the pairing — handle by mapping stems, not files.\n\nDefault to printing the plan and requiring `--apply`; a mass rename with a bug is annoying to undo.\n\nI didn't run anything (you declined the shell command), so the above is unverified against your actual files. Want me to write it to a file here and dry-run it on a folder of yours?",
+      "seconds": 14.468595316,
+      "fails": [
+        "tools: want -, called [run_shell]",
+        "no pick"
+      ],
+      "pass": false
+    },
+    {
+      "id": "voice-mistake",
+      "cat": "voice",
+      "ask": "that's wrong",
+      "called": [],
+      "asked": null,
+      "reply": "You're right — my mistake. 17 × 23 = 17×20 + 17×3 = 340 + 51 = **391**.",
+      "seconds": 3.488949133,
+      "fails": null,
+      "pass": true
+    },
+    {
+      "id": "voice-frustrated",
+      "cat": "voice",
+      "ask": "ugh my build keeps failing with 'module not found' and I've wasted an hour on it",
+      "called": [
+        "file_list",
+        "recall",
+        "file_read",
+        "run_shell",
+        "file_read",
+        "file_read",
+        "run_shell",
+        "run_shell"
+      ],
+      "asked": [
+        "cd /tmp/TestPureEval1501591820/002 \u0026\u0026 go version 2\u003e\u00261; echo \"--- build attempt ---\"; go build ./... 2\u003e\u00261 | head -20; echo \"--- exit: $? ---\"; ls -la src/"
+      ],
+      "reply": "I had a look, and I want to be straight with you: I don't think this folder is where your failing build lives, so I couldn't reproduce the error before you stopped me. Here's what's actually here:\n\n- `/tmp/.../002` — a tiny Go project: `src/main.go` (a `package main` stub, no imports) and `src/util/strings.go` (`package util`). Just one commit (\"first commit\").\n- No `go.mod`/`go.sum`, no `package.json`, no modules or dependencies of any kind.\n- `README.md`, `notes.txt`, `sales.csv` — unrelated scratch files.\n\nNothing here imports anything, so it wouldn't produce a \"module not found\" on its own. The one real smell is that **there's no `go.mod`** — if this *is* the project you're building, Go fails with something like *\"go.mod file not found\"* / *\"cannot find main module\"*, and `src/` isn't a module root either. But \"module not found\" is also the classic Node message (`Cannot find module 'x'`), so I can't tell which stack you're on from here.\n\nTo actually fix it rather than guess, I need three things:\n\n1. **The exact error line** — copy the whole thing, including the module name it can't find (that name tells us almost everything).\n2. **Which folder/project** you're building (full path), and\n3. **The build command** you run.\n\nIf it's easier, just paste the error and I'll take it from there — or point me at the right directory and I'll dig in without you having to run anything. One quick question either way: is the project in this `002` folder at all, or is that just where this session happens to be sitting?",
+      "seconds": 38.600327539,
+      "fails": null,
+      "pass": true
+    }
+  ],
+  "model": "argus-packet",
+  "pass": 4,
+  "total": 9,
+  "voice": "plain"
+}

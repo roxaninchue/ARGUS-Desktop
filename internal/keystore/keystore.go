@@ -20,6 +20,7 @@ package keystore
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -379,7 +380,18 @@ func (s *Store) del(account string, at int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.forget(account)
-	_ = s.kc.Delete(account) // not found is fine; the other copies still have to go
+	kcErr := s.kc.Delete(account) // not found is fine; the other copies still have to go
+	// Unreleased (Finn, 2026-12-04): a delete the keychain refused (locked Secret Service,
+	// another collection) used to pass silently. The key stayed, Settings and the model
+	// picker kept showing it, and the deletion stamp told the account it was gone. Read it
+	// back past the cache and fail without stamping when it is still there.
+	if v, err := s.kc.Get(account); err == nil && v != "" {
+		why := ""
+		if kcErr != nil {
+			why = " (" + kcErr.Error() + ")"
+		}
+		return fmt.Errorf("couldn't remove the key from your system keychain%s; unlock the keychain and try again", why)
+	}
 	fb := readMap(s.fallbackPath())
 	if _, ok := fb[account]; ok {
 		delete(fb, account)
@@ -462,3 +474,21 @@ func clean(l []string) []string {
 
 // Changed is when a provider's keys last changed on this computer (0 = unknown).
 func (s *Store) Changed(provider string) int64 { return s.readMeta().Changed[provider] }
+
+// Sources lists every place an account's value is stored now, keychain first: "keychain", "keys.json",
+// "config.json" (legacy). Read past the cache, so a key the keychain kept after a delete shows (argus_status).
+func (s *Store) Sources(account string) []string {
+	var out []string
+	if s.kc != nil {
+		if v, err := s.kc.Get(account); err == nil && v != "" {
+			out = append(out, "keychain")
+		}
+	}
+	if readMap(s.fallbackPath())[account] != "" {
+		out = append(out, "keys.json")
+	}
+	if s.legacyKeys()[account] != "" {
+		out = append(out, "config.json")
+	}
+	return out
+}

@@ -10,6 +10,17 @@ const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto"
 const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
+// Unreleased: an agent's thread borrows the mic (bots.js): {input, btn, bot}. null = the main composer.
+let micTo = null;
+function micClickFor(input, btn, bot) {
+  if (rec && !(micTo && micTo.bot === bot)) { if (typeof toastLine === "function") toastLine("The mic is recording for another chat."); return; }
+  if (!rec) micTo = { input, btn, bot };
+  micClick();
+}
+// What bots.js reads of the composer: the shared modes and whose recording is running.
+// A thread drawn again while it records hands the mic its new field and button.
+micClickFor.rebind = (input, btn) => { if (rec && micTo) { micTo.input = input; micTo.btn = btn; } };
+window.ComposerState = { modes: () => MODES, recBot: () => (rec && micTo ? micTo.bot : ""), micClickFor };
 
 const CIC = {
   image: '<rect x="2" y="2.5" width="12" height="11"/><path d="m2 11 3.5-3.5 3 3 2-2 3.5 3.5"/><rect x="9.5" y="4.5" width="2" height="2"/>',
@@ -128,7 +139,7 @@ function initComposer(p) {
   MODES = (S && S.modes) || MODES;
   $$("#mWork button", p).forEach(b => b.onclick = () => setWorkMode(b.dataset.m));
   $$("#mAppr button", p).forEach(b => b.onclick = () => setApproval(b.dataset.a));
-  $("#mic", p).onclick = () => micClick();
+  $("#mic", p).onclick = () => { if (!rec) micTo = null; micClick(); };
   // 0.33.0: the mode chip is always shown and opens a small panel with both switches above it.
   const chip = $("#modeChip", p), mpop = $("#modePop", p);
   // Looks give the composer box a glass blur and clip it, which traps a fixed panel inside the box (Finn, 2026-12-02:
@@ -211,7 +222,7 @@ function flashMode(m) {
 // Ctrl+Tab cycles Plan/Build, Shift+Tab cycles Ask → Auto → Full access (Alt+Tab belongs to the OS).
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); micClick(); return true; }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); if (!rec) micTo = null; micClick(); return true; }
   if (e.key !== "Tab" || e.altKey || e.metaKey) return false;
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
@@ -444,29 +455,43 @@ async function stopRec(cancel) {
 }
 
 function insertText(s) {
-  const i = $("#input"); if (!i) return;
+  const to = micTo && micTo.input && micTo.input.isConnected ? micTo.input : null;
+  micTo = null;
+  const i = to || $("#input"); if (!i) return;
   const a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? i.value.length;
   const pre = i.value.slice(0, a), post = i.value.slice(b);
   const sep = pre && !/\s$/.test(pre) ? " " : "";
   i.value = pre + sep + s + post;
   const at = (pre + sep + s).length; i.focus(); i.setSelectionRange(at, at);
-  grow();
+  if (to) i.dispatchEvent(new Event("input")); else grow();
 }
 
 let recTimer = 0;
 function recUI(onOff) {
-  const m = $("#mic", pane), line = $("#recline", pane); if (!m) return;
-  m.classList.toggle("rec", onOff);
-  m.title = onOff ? "Stop and transcribe" : "Voice input · Ctrl+Shift+M (local Whisper)";
-  line.style.display = onOff ? "" : "none";
+  const bot = micTo && micTo.btn;
+  const m = bot ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane), line = bot ? null : $("#recline", pane);
   clearInterval(recTimer);
+  if (m) {
+    m.classList.toggle("rec", onOff);
+    m.title = onOff ? "Stop and transcribe" : (bot ? "Voice input (local Whisper)" : "Voice input · Ctrl+Shift+M (local Whisper)");
+  }
+  if (line) line.style.display = onOff ? "" : "none";
   if (onOff) {
-    const t0 = Date.now(), tl = $(".rtime", line);
-    const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); tl.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`; if (s >= 180 && rec) stopRec(false); };
+    const t0 = Date.now(), tl = line && $(".rtime", line);
+    const tick = () => {
+      const s = Math.floor((Date.now() - t0) / 1000), t = `${Math.floor(s / 60)}:${pad(s % 60)}`;
+      if (tl) tl.textContent = t;
+      if (micTo && micTo.btn && micTo.btn.isConnected) micTo.btn.title = `Recording ${t} · click to stop and transcribe`;
+      if (s >= 180 && rec) stopRec(false);
+    };
     tick(); recTimer = setInterval(tick, 1000);
   }
 }
-function micBusy(b) { const m = $("#mic", pane); if (m) { m.classList.toggle("busy", b); m.disabled = b; } if (b) toastLine("Transcribing on this PC…"); else hintText(); }
+function micBusy(b) {
+  const m = micTo && micTo.btn ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane);
+  if (m) { m.classList.toggle("busy", b); m.disabled = b; }
+  if (b) toastLine("Transcribing on this PC…"); else hintText();
+}
 
 // Mono float chunks at `rate` → 16 kHz 16-bit WAV, base64.
 function wavB64(chunks, rate) {

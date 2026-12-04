@@ -294,7 +294,7 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	}
 	env := *a.tenv(s)
 	if g, _ := m["glob"].(string); name == pureListName && g != "" {
-		return capHead(pureGlob(&env, m), pureFileCap, name)
+		return capHead(pureGlob(ctx, &env, m), pureFileCap, name)
 	}
 	b, _ := json.Marshal(m)
 	out := tools.RunCtx(ctx, &env, name, string(b))
@@ -332,7 +332,7 @@ func capHead(s string, n int, name string) string {
 
 // pureGlob lists the files under path whose name (or path below it) matches a glob: what "glob" and "find files"
 // calls ask for. ** matches any folders.
-func pureGlob(e *tools.Env, m map[string]any) string {
+func pureGlob(ctx context.Context, e *tools.Env, m map[string]any) string {
 	root, _ := m["path"].(string)
 	g, _ := m["glob"].(string)
 	g = strings.TrimSpace(strings.ReplaceAll(g, "\\", "/"))
@@ -340,9 +340,23 @@ func pureGlob(e *tools.Env, m map[string]any) string {
 	if !ok {
 		return "Not run: no working folder."
 	}
+	if why := tools.TooBroad(e, root, g); why != "" { // a glob of everything under ~ or / (Finn, 2026-12-04)
+		return why
+	}
 	re := globRe(g)
 	var hits []string
+	stopped, timedOut := false, false
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, tools.SearchBudget)
+	defer cancel()
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil { // Stop, or the time budget, ends the walk (Finn, 2026-12-04)
+			stopped, timedOut = parent.Err() != nil, parent.Err() == nil
+			return filepath.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -362,11 +376,24 @@ func pureGlob(e *tools.Env, m map[string]any) string {
 		}
 		return nil
 	})
+	if stopped && len(hits) == 0 {
+		return "Stopped by the user before any file matched."
+	}
+	if timedOut && len(hits) == 0 {
+		return fmt.Sprintf("No files match %s in the part of %s read before the %ds limit. A narrower folder finishes.", g, e.Shown(root), int(tools.SearchBudget.Seconds()))
+	}
 	if len(hits) == 0 {
 		return "No files match " + g + " under " + e.Shown(root) + "."
 	}
 	sort.Strings(hits)
-	return e.Shown(root) + "\n" + strings.Join(hits, "\n")
+	out := e.Shown(root) + "\n" + strings.Join(hits, "\n")
+	switch {
+	case stopped:
+		out += "\n[stopped by the user, so the list isn't complete]"
+	case timedOut:
+		out += fmt.Sprintf("\n[stopped at the %ds limit, so the list isn't complete: a narrower folder finishes]", int(tools.SearchBudget.Seconds()))
+	}
+	return out
 }
 
 var skipGlobDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "venv": true, "__pycache__": true}
