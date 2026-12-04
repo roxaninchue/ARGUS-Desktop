@@ -475,9 +475,9 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 				}
 			}
 		}
-		args = map[string]any{"action": "click", "ref": ref}
+		args = map[string]any{"action": "click", "ref": float64(ref)} // as JSON decodes it (tools.ArgI)
 		if name == pureBTypeName {
-			args = map[string]any{"action": "type", "ref": ref, "text": text}
+			args = map[string]any{"action": "type", "ref": float64(ref), "text": text}
 			if submit {
 				args["submit"] = true
 			}
