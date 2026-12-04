@@ -168,7 +168,16 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     DefaultPersonality: async () => "PERSONALITY\nYou are Argus. Be warm, sharp, and one step ahead: an expert who happens to be easy to talk to.\n- Answer first. Lead with the result.\n- Take a side.\n- Be specific.",
     SetPersonality: async () => "",
     RenameConversation: async (id, t) => t || "Set up a Postgres container",
-    Connectors: async () => connView, Onboarding: async () => ({ step: 0, skipped: false, done: true }), OnboardNotifyTest: async () => "",
+    Connectors: async () => connView,
+    // 0.34.0 apps from the gateway (apps.js)
+    HubApps: async () => ({ signed_in: true, loaded: true, ready: 2, apps: [
+      { id: "github", name: "GitHub", category: "Developer", description: "Repos, issues and pull requests.", setup: "", free: "free", kind: "oauth", status: "connected", enabled: true, connected: true, account: "finn", via: "oauth", fields: [], oauth_ready: true, provider: "github", can_test: true, tools: [{ name: "list_repos", desc: "List your repositories.", group: "app:github", risk: "read", mode: "always", default: "always" }, { name: "create_issue", desc: "Open an issue.", group: "app:github", risk: "write", mode: "ask", default: "ask" }] },
+      { id: "gmail", name: "Gmail", category: "Email", description: "Read, search, send and organise Gmail.", setup: "", free: "free", kind: "oauth_soon", status: "not_connected", enabled: false, connected: false, account: "", fields: [], oauth_ready: false, provider: "google", can_test: true, tools: [] },
+      { id: "tavily", name: "Tavily", category: "Search", description: "Web search for agents.", setup: "Make a key at tavily.com.", free: "1,000 searches a month free", kind: "key", status: "not_connected", enabled: false, connected: false, account: "", token_label: "API key", fields: [], oauth_ready: false, can_test: true, tools: [] },
+      { id: "wikipedia", name: "Wikipedia", category: "Knowledge", description: "Search and read Wikipedia.", setup: "", free: "free", kind: "none", status: "ready", enabled: true, connected: false, account: "", fields: [], oauth_ready: false, can_test: true, tools: [] },
+    ] }),
+    HubReload: async () => "", HubConnect: async () => ({ status: "waiting", url: "https://github.com/login/oauth/authorize" }), HubCancel: async () => {},
+    HubDisconnect: async () => "", HubSetEnabled: async () => "", HubTest: async () => ({ ok: true }), HubSave: async () => ({ ok: true }), HubToolMode: async () => "", Onboarding: async () => ({ step: 0, skipped: false, done: true }), OnboardNotifyTest: async () => "",
     AddProvider: async (id) => ({ ok: true, model: id === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.8-flash", where: "your system keychain" }),
     // 0.35.0: Changes (Overview, chat strip, Files). A test or shot sets window.__fmChanges; the default is a clean folder.
     FMChanges: async () => window.__fmChanges || { is_repo: false, files: [], total_added: 0, total_removed: 0 },

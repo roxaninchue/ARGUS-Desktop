@@ -52,6 +52,7 @@ type Manager struct {
 	loaded    map[string]bool
 	mcp       map[string]*mcpClient
 	mcpLogs   map[string]*ringBuf
+	hub       *hubState // 0.34.0: apps from the gateway (hub.go)
 }
 
 // New makes the manager with the built-in catalog.
@@ -434,6 +435,9 @@ func (m *Manager) SetToolMode(owner, tool, mode string) error {
 	}
 	if sid, ok := strings.CutPrefix(owner, "mcp:"); ok {
 		return m.store.UpdateMCP(sid, func(s *MCPServer) { s.Modes = set(s.Modes) })
+	}
+	if hid, ok := strings.CutPrefix(owner, "hub:"); ok {
+		return m.store.Update("hub:"+hid, func(s *ConnState) { s.Modes = set(s.Modes) })
 	}
 	if m.cat[owner] == nil {
 		return errors.New("no connector " + owner)
@@ -1059,7 +1063,7 @@ func (m *Manager) readyGroups() []string {
 			out = append(out, "mcp:"+s.ID)
 		}
 	}
-	return out
+	return append(out, m.hubReadyGroups()...)
 }
 
 // ResetLoaded forgets which tool groups this conversation loaded.
@@ -1079,6 +1083,10 @@ func (m *Manager) NoteUsed(name, raw string) {
 			if g = strings.TrimSpace(g); g != "" {
 				m.markLoaded(g)
 			}
+		}
+	case strings.HasPrefix(name, hubPrefix):
+		if a, _, ok := m.hubTool(name); ok {
+			m.markLoaded(hubGroup(a.ID))
 		}
 	case strings.HasPrefix(name, "mcp_"):
 		for _, s := range m.store.MCPList() {
@@ -1127,6 +1135,7 @@ func (m *Manager) Tools() []llm.Tool {
 	if m == nil {
 		return nil
 	}
+	m.hubFresh(5 * time.Minute)
 	ready := m.readyGroups()
 	var out []llm.Tool
 	if len(ready) > 0 {
@@ -1136,6 +1145,11 @@ func (m *Manager) Tools() []llm.Tool {
 	ids := []string{}
 	for _, c := range m.conns {
 		ids = append(ids, c.ID)
+	}
+	for _, a := range m.hubApps() {
+		if a.needsKey() && !a.ready() {
+			ids = append(ids, hubGroup(a.ID))
+		}
 	}
 	out = append(out, toolDef(metaSuggest, "When a request needs an account that isn't connected or is turned off (e.g. email for Gmail), show the user a card to connect or enable it, instead of guessing.",
 		map[string]any{"connector": enum("Connector", ids...), "reason": str("One short sentence: what it would let " + brand.NAME + " do for this request")}, []string{"connector", "reason"}))
@@ -1150,6 +1164,9 @@ func (m *Manager) Tools() []llm.Tool {
 
 func (m *Manager) groupTools(g string) []llm.Tool {
 	var out []llm.Tool
+	if id, ok := strings.CutPrefix(g, "app:"); ok {
+		return m.hubGroupTools(id)
+	}
 	if sid, ok := strings.CutPrefix(g, "mcp:"); ok {
 		s, ok := m.store.MCP(sid)
 		if !ok {
@@ -1204,8 +1221,14 @@ func (m *Manager) Handles(name string) bool {
 	if m == nil {
 		return false
 	}
-	_, ok := m.tools[name]
-	return ok
+	if _, ok := m.tools[name]; ok {
+		return true
+	}
+	if strings.HasPrefix(name, hubPrefix) {
+		_, _, ok := m.hubTool(name)
+		return ok
+	}
+	return false
 }
 
 // PromptBlock is the CONNECTORS section of the system prompt.
@@ -1250,6 +1273,20 @@ func (m *Manager) PromptBlock() string {
 		}
 		ready = append(ready, "MCP server "+s.Name+": group "+l+" ("+fmt.Sprint(len(s.Tools))+" tools)")
 	}
+	for _, app := range m.hubApps() {
+		if !app.ready() {
+			continue
+		}
+		l := hubGroup(app.ID)
+		if m.isLoaded(l) {
+			l += " (loaded)"
+		}
+		acct := ""
+		if x := app.account(); x != "" && !strings.HasPrefix(x, "…") {
+			acct = " as " + x
+		}
+		ready = append(ready, app.Name+acct+": group "+l)
+	}
 	var b strings.Builder
 	b.WriteString("\nCONNECTORS (the user's own accounts)\n")
 	if len(ready) > 0 {
@@ -1285,6 +1322,9 @@ func (m *Manager) Run(ctx context.Context, name, raw string) string {
 	}
 	if strings.HasPrefix(name, "mcp_") {
 		return m.runMCP(ctx, name, a)
+	}
+	if _, ok := m.tools[name]; !ok && strings.HasPrefix(name, hubPrefix) {
+		return m.runHub(ctx, name, a)
 	}
 	t := m.tools[name]
 	if t == nil {
@@ -1406,6 +1446,21 @@ func (m *Manager) loadGroups(a args) string {
 }
 
 func (m *Manager) suggest(a args) string {
+	if id, ok := strings.CutPrefix(a.s("connector"), "app:"); ok {
+		app, found := m.hubApp(id)
+		if !found {
+			return "Error: unknown app " + id
+		}
+		if app.ready() {
+			return app.Name + " is already connected: load its tools with connector_tools (group app:" + id + ")."
+		}
+		action := "connect"
+		if app.Connected || !app.needsKey() {
+			action = "enable"
+		}
+		m.emit("hub_suggest", map[string]string{"id": app.ID, "name": app.Name, "action": action, "reason": a.s("reason")})
+		return brand.NAME + " showed the user a card to " + action + " " + app.Name + ". Tell them in one line why it helps, then wait for them."
+	}
 	c := m.cat[a.s("connector")]
 	if c == nil {
 		return "Error: unknown connector " + a.s("connector")

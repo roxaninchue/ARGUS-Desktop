@@ -24,6 +24,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/connect"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
@@ -69,7 +70,7 @@ func (a *App) pureTools() []llm.Tool {
 		return pureToolsHook()
 	}
 	if llm.HasBackend() {
-		return pureSet() // Argus Cloud: the gateway passes tools through to the model it picks
+		return a.withAppTools(pureSet()) // Argus Cloud: the gateway passes tools through to the model it picks
 	}
 	list := llm.Targets(a.cfg, false)
 	if len(list) == 0 {
@@ -79,8 +80,20 @@ func (a *App) pureTools() []llm.Tool {
 	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
 		return nil
 	}
-	return pureSet()
+	return a.withAppTools(pureSet())
 }
+
+// withAppTools adds app_tools and app_run (0.34.0, internal/connect/hub.go) when the signed-in account has an app
+// from the gateway that Argus can use now: two fixed tools for every connected app, so the list stays short.
+func (a *App) withAppTools(set []llm.Tool) []llm.Tool {
+	if !pureAppsOn || a.conn == nil {
+		return set
+	}
+	return append(set, a.conn.AppTools()...)
+}
+
+// pureAppsOn switches the gateway apps into the pure chat (0.34.0).
+var pureAppsOn = true
 
 // pureSet is every tool a turn sends to a model that can call tools: run_shell (0.31.0), then the three that read
 // files (0.32.0, pure_files.go), then the two that write them (0.34.0 candidate, pure_writes.go), then the three for
@@ -271,6 +284,16 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			c.ID = fmt.Sprintf("call_%d_%d", time.Now().UnixNano()%1e6, i)
 		}
 		c.Type = "function"
+		if strings.HasPrefix(c.Function.Name, "app_") && !toolNamed(sent, c.Function.Name) && toolNamed(sent, connect.AppRunName) {
+			// 0.34.0: an app tool called by its own name (app_gmail_list_messages) runs through app_run.
+			inner := map[string]any{}
+			_ = json.Unmarshal([]byte(c.Function.Arguments), &inner)
+			b, _ := json.Marshal(map[string]any{"name": strings.TrimPrefix(c.Function.Name, "app_"), "arguments": inner})
+			repairs = append(repairs, c.Function.Name+" → "+connect.AppRunName)
+			c.Function.Name, c.Function.Arguments = connect.AppRunName, string(b)
+			out = append(out, c)
+			continue
+		}
 		n, alias := pureResolveIn(c.Function.Name, sent)
 		if isPureWrite(n) || alias == "strreplaceeditor" || alias == "strreplacebasededittool" {
 			n = pureWriteResolve(n, alias, c.Function.Arguments)
@@ -557,6 +580,9 @@ var pureConfirmHook func(cmd string) bool
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
+	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
+	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}
@@ -792,6 +818,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
 		case pureForgetName:
 			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
+		case connect.AppToolsName:
+			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
+		case connect.AppRunName:
+			parts = append(parts, connect.AppRunName+", which runs one of those app tools")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -895,3 +925,23 @@ var (
 // pureWrapTries: wrap-up calls after the ceiling. With no tools sent argus-auto still wrote a call as text in 2 of 3
 // live runs; seeing pureLimitNotRun for it, the second call answered.
 const pureWrapTries = 2
+
+// pureAppNamesHook names the connected apps in tests (nil = the real list).
+var pureAppNamesHook func() []string
+
+// pureAppNames is " (Gmail, GitHub)" for the system line: the apps that need an account and are connected.
+func pureAppNames() string {
+	var names []string
+	if pureAppNamesHook != nil {
+		names = pureAppNamesHook()
+	} else if theApp != nil && theApp.conn != nil {
+		names = theApp.conn.HubReadyNames()
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	if len(names) > 12 {
+		names = append(names[:12], "more")
+	}
+	return " (" + strings.Join(names, ", ") + ")"
+}

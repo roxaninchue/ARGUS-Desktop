@@ -194,3 +194,40 @@ func (a *App) AnswerChoice(id, choice string) {
 		}
 	}
 }
+
+// ---------------- 0.34.0 apps from the gateway (internal/connect/hub.go) ----------------
+
+func (a *App) refreshHub() {
+	if a.conn == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	_ = a.conn.HubRefresh(ctx)
+}
+
+// HubApps is the Apps section of Accounts: every app the gateway offers, for the signed-in account.
+func (a *App) HubApps() connect.HubView { a.waitReady(); return a.conn.HubView() }
+
+// HubReload fetches the apps again ("" = fine).
+func (a *App) HubReload() string {
+	ctx, cancel := context.WithTimeout(a.ctx, 25*time.Second)
+	defer cancel()
+	return errText(a.conn.HubRefresh(ctx))
+}
+
+func (a *App) HubConnect(id string) connect.ConnectResult { return a.conn.HubConnect(id) }
+func (a *App) HubCancel(id string)                        { a.conn.HubCancel(id) }
+func (a *App) HubDisconnect(id string) string             { return errText(a.conn.HubDisconnect(id)) }
+func (a *App) HubSetEnabled(id string, on bool) string    { return errText(a.conn.HubSetEnabled(id, on)) }
+func (a *App) HubTest(id string) connect.HubTestResult    { return a.conn.HubTest(id) }
+
+// HubSave stores a key and/or fields for an app and checks it.
+func (a *App) HubSave(id, token string, fields map[string]string) connect.HubTestResult {
+	return a.conn.HubSave(id, token, fields)
+}
+
+// HubToolMode sets ask / always / off for one app tool.
+func (a *App) HubToolMode(id, tool, mode string) string {
+	return errText(a.conn.HubToolMode(id, tool, mode))
+}
