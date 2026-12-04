@@ -474,3 +474,22 @@ func clean(l []string) []string {
 
 // Changed is when a provider's keys last changed on this computer (0 = unknown).
 func (s *Store) Changed(provider string) int64 { return s.readMeta().Changed[provider] }
+
+// Sources lists every place an account's value is stored now, keychain first: "keychain", "keys.json",
+// "config.json" (legacy). Read past the cache, so a key the keychain kept after a delete shows (argus_status).
+func (s *Store) Sources(account string) []string {
+	var out []string
+	if s.kc != nil {
+		if v, err := s.kc.Get(account); err == nil && v != "" {
+			out = append(out, "keychain")
+		}
+	}
+	if readMap(s.fallbackPath())[account] != "" {
+		out = append(out, "keys.json")
+	}
+	if s.legacyKeys()[account] != "" {
+		out = append(out, "config.json")
+	}
+	return out
+}
+

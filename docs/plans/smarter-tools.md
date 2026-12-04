@@ -50,12 +50,23 @@ levers are:
 - `file_list` with a glob: the same too-broad check and time budget.
 - Stop: `pureRunStoppable` wraps every tool call. A tool that looks at the turn ends at once; one that doesn't gets
   1.5 s, then the turn records "Stopped by the user while <tool> was running" and moves on.
+- Stop audit (`pure_stop_audit_test.go`): run_shell, run_code, git (a hook) and install_tool are each started on a
+  30 s process and stopped 300 ms in, called without the backstop. Each returned in about 0.31 s and its process
+  was gone. fetch_page and web_search drop the request at Stop (0.3 s). The browser runs on the turn's context;
+  its tests drive a fake page, so the backstop covers it until a real-browser test exists. Memory and file reads are
+  local and finish in milliseconds. The old agent path's http_request and download now carry the turn's context too.
 
-### 3. Argus knows itself (next)
+### 3. Argus knows itself (done)
 
 One `argus_status` tool answering questions about Argus from Argus: which providers have keys and where each lives
 (keychain, keys.json, environment), the chain, the default model, versions, last key sync. "Where's my NVIDIA key?"
 becomes one call.
+
+Built (`pure_status.go`): read-only, no card, takes no arguments. It reports the version, this chat's model, the
+chain, each provider with a key and every place it is stored now (system keychain read past the cache,
+~/.argus/keys.json, old config.json, an environment variable, with a note that Settings can't remove an env var),
+extra keys, when each last changed, providers with no key (and when one was removed), and the last key sync. Key
+values are never in the result (tested).
 
 ### 4. Proof of work in every reply (next)
 
@@ -81,7 +92,7 @@ becomes one call.
 | Step | State |
 |---|---|
 | 1. Route by evidence | Done (Unreleased) |
-| 2. Bounded, stoppable tools | file_search, file_list glob and the Stop guard done (Unreleased); per-tool Stop audit of web, browser, git, run_code, install_tool and memory next |
-| 3. argus_status | Not started |
+| 2. Bounded, stoppable tools | Done (Unreleased); real-browser Stop test still owed |
+| 3. argus_status | Done (Unreleased) |
 | 4. Proof of work | Not started |
 | 5. Eval gate | Not started |
