@@ -33,6 +33,12 @@ static ArgusWKState g_wk = {0};
  * crashed (browser-webkit/safe-graphics). */
 static int g_wk_safe = 0;
 
+/* No audio sink (0.33.1): GStreamer has no autoaudiosink here, and WebKit aborts its web process
+ * (RELEASE_ASSERT in createAudioSink) the moment a page plays audio or video. Go turns this on before
+ * the first tab when the sink is missing: media and Web Audio off, so pages render instead of dying. */
+static int g_wk_no_media = 0;
+void argus_wk_set_no_media(int on) { g_wk_no_media = on ? 1 : 0; }
+
 static gboolean argus_wk_idle_cb(gpointer data) {
     argusWKRunTask((uintptr_t)data);
     return G_SOURCE_REMOVE;
@@ -148,6 +154,11 @@ static void argus_wk_configure_view(WebKitWebView *wv) {
         /* WebKit's own default unless a page crashed the web process; then software rendering. */
         if (g_wk_safe) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
         webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
+        if (g_wk_no_media) {
+            webkit_settings_set_enable_media(s, FALSE);
+            webkit_settings_set_enable_webaudio(s, FALSE);
+            webkit_settings_set_enable_mediasource(s, FALSE);
+        }
     }
 }
 

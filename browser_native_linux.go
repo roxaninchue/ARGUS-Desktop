@@ -79,6 +79,14 @@ var linuxWK = &linuxWebKitBrowser{
 
 func init() {
 	platformNativeBrowser = linuxWK
+	// 0.33.1: a safe-graphics mark from before Argus checked for an audio sink, on a computer that
+	// has none, was the audio abort (see browser_gst_linux.go), not the GPU: drop it so acceleration
+	// comes back. Marks written from now on say which it was.
+	if wkNoAudioSink() {
+		if b, err := os.ReadFile(wkSafeFile()); err == nil && !strings.Contains(string(b), "audio-sink=") {
+			_ = os.Remove(wkSafeFile())
+		}
+	}
 	// An earlier run's page crashed WebKit's web process: start with WebKit's DMA-BUF renderer off too
 	// (the usual cause on some GPU drivers / Wayland setups). Read before GTK and WebKit start; an
 	// explicit setting by the user wins.
@@ -114,7 +122,11 @@ func (b *linuxWebKitBrowser) Notice() (string, int) {
 //export argusWKCrashed
 func argusWKCrashed(tabID, reason, retried C.int) {
 	_ = os.MkdirAll(filepath.Dir(wkSafeFile()), 0o700)
-	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\n"), 0o600)
+	sink := "ok"
+	if wkNoAudioSink() {
+		sink = "missing (media off)"
+	}
+	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\naudio-sink="+sink+"\n"), 0o600)
 	b := linuxWK
 	b.mu.Lock()
 	b.notice = wkCrashNotice(int(reason), retried != 0)
@@ -317,7 +329,15 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		if wkSafeGraphics() {
 			C.argus_wk_set_safe(1)
 		}
+		noSink := wkNoAudioSink()
+		if noSink {
+			C.argus_wk_set_no_media(1) // before the first tab, so no page can hit WebKit's audio abort
+		}
 		b.mu.Lock()
+		if noSink && !b.inited {
+			b.notice = wkNoAudioNotice()
+			b.noticeID++
+		}
 		b.inited = true
 		needTab := len(b.tabs) == 0
 		var tabID int

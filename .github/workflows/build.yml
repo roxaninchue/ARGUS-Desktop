@@ -166,7 +166,7 @@ jobs:
           cp build/bin/Argus pkg/usr/bin/argus-desktop
           cp packaging/linux/argus.desktop pkg/usr/share/applications/
           cp -r build/linux/hicolor pkg/usr/share/icons/
-          printf 'Package: argus-desktop\nVersion: %s\nArchitecture: amd64\nMaintainer: Lackson Kapapa <kapapaluckson75@gmail.com>\nDepends: libgtk-3-0, libwebkit2gtk-4.1-0, libx11-6\nDescription: Argus assistant for your computer\n' "$V" > pkg/DEBIAN/control
+          printf 'Package: argus-desktop\nVersion: %s\nArchitecture: amd64\nMaintainer: Lackson Kapapa <kapapaluckson75@gmail.com>\nDepends: libgtk-3-0, libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, libx11-6\nDescription: Argus assistant for your computer\n' "$V" > pkg/DEBIAN/control
           dpkg-deb --build --root-owner-group pkg dist/argus-desktop_${V}_amd64.deb
           mkdir tarball && cp build/bin/Argus tarball/argus-desktop && cp -r packaging/linux/argus.desktop build/appicon.png build/linux/hicolor tarball/
           tar -czf dist/argus-desktop-v$V-linux-amd64.tar.gz -C tarball .

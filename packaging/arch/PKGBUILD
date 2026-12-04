@@ -6,7 +6,9 @@ pkgdesc="Argus assistant for your computer"
 arch=('x86_64')
 url="https://blazeinchue.pages.dev"
 license=('custom')
-depends=('gtk3' 'webkit2gtk-4.1' 'libx11')
+# gst-plugins-good: autoaudiosink. webkit2gtk-4.1 only lists it as optional, and without it WebKit's
+# web process aborts on any page that plays audio or video (0.33.1).
+depends=('gtk3' 'webkit2gtk-4.1' 'gst-plugins-good' 'libx11')
 options=('!debug' '!strip')
 source=()
 package() {
