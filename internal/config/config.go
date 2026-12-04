@@ -186,12 +186,12 @@ type Config struct {
 
 	// v0.3 (desktop): model choice. Default nil or provider "auto" = Auto (free routing over Chain).
 	Default    *Entry            `json:"default,omitempty"`
-	ModelFor   map[string]string `json:"model_for,omitempty"`   // chosen model per provider
-	NoFallback bool              `json:"no_fallback,omitempty"` // a fixed model doesn't fall back to the chain
-	NoFastest  bool              `json:"no_fastest,omitempty"`  // Auto keeps strict chain order
-	DailyCap   float64           `json:"daily_cap,omitempty"`   // USD; past it a paid default switches to Auto
-	CustomBase string            `json:"custom_base,omitempty"` // base URL of the custom provider
-	CustomName string            `json:"custom_name,omitempty"` // label for it
+	ModelFor   map[string]string `json:"model_for,omitempty"`       // chosen model per provider
+	NoFallback bool              `json:"no_fallback,omitempty"`     // a fixed model doesn't fall back to the chain
+	NoFastest  bool              `json:"no_fastest,omitempty"`      // Auto keeps strict chain order
+	DailyCap   float64           `json:"daily_cap,omitempty"`       // USD; past it a paid default switches to Auto
+	CustomBase string            `json:"custom_base,omitempty"`     // base URL of the custom provider
+	CustomName string            `json:"custom_name,omitempty"`     // label for it
 	Services   []Service         `json:"custom_services,omitempty"` // 0.39.0: the user's own OpenAI-compatible services
 
 	// Private vision (desktop v0.8.3, shared with Argus CLI): pictures never leave the
@@ -360,9 +360,11 @@ func (c *Config) SetKey(provider, key string) (string, error) {
 }
 
 // DeleteKey removes every key of a provider (main and extras).
-func (c *Config) DeleteKey(provider string) {
-	_ = Keys().SetAll(provider, nil)
+// It reports a key the keychain refused to give up.
+func (c *Config) DeleteKey(provider string) error {
+	err := Keys().SetAll(provider, nil)
 	keysChanged(provider)
+	return err
 }
 
 // ExtraKeys are the provider's additional keys (the key ring).

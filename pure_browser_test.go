@@ -83,7 +83,7 @@ func brun(a *App, ctx context.Context, s *session, name string, m map[string]any
 // candidate set exactly. The schemas give no instruction, and the system line names each tool with one clause.
 func TestPureBrowserOffIs038Set(t *testing.T) {
 	var n []string
-	for _, tl := range pureSet() {
+	for _, tl := range pureBrowserSet() {
 		n = append(n, tl.Function.Name)
 	}
 	if strings.Join(n, ",") != strings.Join(stage8Sent, ",") {
@@ -131,7 +131,7 @@ func TestPureBrowserScreenshotOnlyForVision(t *testing.T) {
 	a, _, _ := pureBrowserApp(t, "ask")
 	deskSeesOverride = func() bool { return false }
 	set := a.pureSees(pureSet())
-	if toolSent(set, pureBShotName) || !toolSent(set, pureBOpenName) || len(set) != len(stage8Sent)-1 {
+	if toolSent(set, pureBShotName) || !toolSent(set, pureBOpenName) || len(set) != len(stage8Sent)-1+1 { // +1: argus_status
 		t.Fatalf("no vision: %d tools", len(set))
 	}
 	deskSeesOverride = func() bool { return true }

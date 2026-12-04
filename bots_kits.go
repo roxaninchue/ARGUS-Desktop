@@ -39,22 +39,22 @@ var botKits = []BotKit{
 	{
 		ID: "web", Name: "Web research", Icon: "globe",
 		Desc:   "Searches the web and reads pages and APIs.",
-		Tools:  []string{"web_search", "fetch_page", "http_request"},
+		Tools:  []string{"web_search", "fetch_page"},
 		Prompt: "Web research: web_search for anything current or unknown (never answer from memory when a search would settle it), fetch_page to read the sources you cite, http_request for JSON APIs. Cite the pages you used.",
 	},
 	{
 		ID: "files", Name: "Files", Icon: "folder",
-		Desc:    "Reads and writes files in its workspace.",
-		Tools:   []string{"file_read", "file_write", "file_edit", "file_list", "file_search", "download_file"},
-		Sandbox: []string{"file_read", "file_write", "file_edit", "file_list", "file_search"},
-		Prompt:  "Files: keep your work in your workspace folder. Read before you edit; write deliverables as real files and name their paths in your reply.",
+		Desc:   "Reads and writes files in its workspace.",
+		Tools:  []string{"file_read", "file_list", "file_search", "file_write", "file_edit"},
+		Prompt: "Files: keep your work in your workspace folder. Read before you edit; write deliverables as real files and name their paths in your reply.",
 	},
 	{
 		ID: "terminal", Name: "Terminal", Icon: "square-terminal",
-		Desc:    "Runs commands, scripts and git.",
-		Tools:   []string{"run_shell", "run_code", "git", "job_log", "job_input", "job_stop"},
-		Sandbox: []string{"run_shell"},
-		Prompt:  "Terminal: run commands to check things instead of guessing, and verify your work (tests, a run, the output) before you report it done.",
+		Desc:  "Runs commands, scripts and git in its own Linux computer.",
+		Tools: []string{"run_shell"},
+		// Agent chat (bots_wall.go): no bot runs commands on the user's computer, so the terminal needs its own.
+		NeedsSandbox: true,
+		Prompt:       "Terminal: run commands to check things instead of guessing, and verify your work (tests, a run, the output) before you report it done.",
 	},
 	{
 		ID: "desktop", Name: "Linux desktop", Icon: "monitor",
@@ -66,7 +66,7 @@ var botKits = []BotKit{
 	{
 		ID: "memory", Name: "Memory", Icon: "brain",
 		Desc:   "Knows what you've told Argus and can save new facts.",
-		Tools:  []string{"memory_search", "recall", "memory_save", "memory_update"},
+		Tools:  []string{"recall", "remember", "forget"},
 		Prompt: "Memory: it's the user's one memory, shared with Argus. memory_search before answering anything personal or about past plans; memory_save only for lasting facts the user states (never guesses, never task notes); memory_update to correct a line instead of adding a second one.",
 	},
 	{

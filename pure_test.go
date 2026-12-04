@@ -46,6 +46,8 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 	a.pv = &preview{}
 	a.prefs.Folder = t.TempDir()
 	a.newEnv()
+	pureToolsHook = func() []llm.Tool { return nil } // a model with no tools: this test is the plain-chat turn
+	t.Cleanup(func() { pureToolsHook = nil })
 	n := 0
 	var gotMsgs []llm.Message
 	var gotTools []llm.Tool
@@ -67,7 +69,7 @@ func TestRunPureSendsOnlyTheConversation(t *testing.T) {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
 	// 0.29.2: the one thing added is a system line: the name, then the date and time.
-	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" "+pureNoTools+" Current date and time: ") || gotMsgs[1].Role != "user" {
+	if len(gotTools) != 0 || len(gotMsgs) != 2 || gotMsgs[0].Role != "system" || !strings.HasPrefix(gotMsgs[0].Content, pureIdentity+" "+pureVoice+" "+pureNoTools+" Current date and time: ") || gotMsgs[1].Role != "user" {
 		t.Fatalf("sent tools %d msgs %+v", len(gotTools), gotMsgs)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Role != "assistant" || last.Content != "I don't know Muse Wonder." {
@@ -101,7 +103,7 @@ func TestRunawayTail(t *testing.T) {
 func TestPureSystem(t *testing.T) {
 	loc := time.FixedZone("CAT", 2*3600)
 	m := pureSystem([]llm.Message{{Role: "user", Content: "hi"}}, time.Date(2026, 12, 2, 2, 3, 0, 0, loc))
-	want := "You are Argus, an AI assistant in the Argus app. No tools are connected in this chat: you can't run commands, read or write files, open websites or see the user's screen. Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)."
+	want := "You are Argus, an AI assistant in the Argus app. " + pureVoice + " No tools are connected in this chat: you can't run commands, read or write files, open websites or see the user's screen. Current date and time: Wednesday, 2 December 2026, 02:03 CAT (UTC+02:00)."
 	if len(m) != 2 || m[0].Role != "system" || m[0].Content != want || m[1].Role != "user" || m[1].Content != "hi" {
 		t.Fatalf("%+v", m)
 	}
@@ -215,5 +217,65 @@ func TestPureSystemSaysNoTools(t *testing.T) {
 		if strings.Contains(strings.ToLower(line), w) {
 			t.Fatalf("an instruction (%q), not a fact: %q", w, line)
 		}
+	}
+}
+
+// 0.39.1: the voice is short, a description and not rules, names nobody, and follows Settings › Personality.
+func TestPureVoiceIsShort(t *testing.T) {
+	if n := len(pureVoice); n > 800 {
+		t.Fatalf("pureVoice is %d chars, keep it under 800", n)
+	}
+	for _, w := range []string{"I'd be happy to help", "Could you provide the details?", "you make the plan", "asks only for what it can't work out"} {
+		if !strings.Contains(pureVoice, w) {
+			t.Fatalf("voice lost %q", w)
+		}
+	}
+}
+
+func TestPureVoiceFollowsPersonality(t *testing.T) {
+	a := testApp(t)
+	now := time.Now()
+	line := func() string { return pureSystemVoice(nil, now, pureNoTools, a.pureVoiceFor())[0].Content }
+	a.prefs.Personality = "default"
+	if !strings.Contains(line(), pureVoice) {
+		t.Fatalf("default has no voice: %q", line())
+	}
+	a.prefs.Personality = "plain"
+	if l := line(); strings.Contains(l, "Argus talks") || !strings.HasPrefix(l, pureIdentity+" "+pureNoTools) {
+		t.Fatalf("plain: %q", l)
+	}
+	a.prefs.Personality, a.prefs.PersonalityCustom = "custom", "  Dry, terse, British.  "
+	if l := line(); !strings.HasPrefix(l, pureIdentity+" Dry, terse, British. "+pureNoTools) {
+		t.Fatalf("custom: %q", l)
+	}
+	a.prefs.PersonalityCustom = " "
+	if l := line(); !strings.HasPrefix(l, pureIdentity+" "+pureNoTools) {
+		t.Fatalf("empty custom: %q", l)
+	}
+}
+
+// 0.39.1: a real pure turn sends the voice in its one system message.
+func TestRunPureSendsTheVoice(t *testing.T) {
+	pureChat = true
+	t.Cleanup(func() { pureChat = false })
+	a := testApp(t)
+	old := completeTurn
+	var sys []string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		for _, m := range msgs {
+			if m.Role == "system" {
+				sys = append(sys, m.Content)
+			}
+		}
+		o.OnText("Hi.")
+		return &llm.Result{Text: "Hi."}, nil
+	}
+	t.Cleanup(func() { completeTurn = old })
+	s := a.screen()
+	s.id = privatePrefix + "voice"
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "hi"})
+	a.run(context.Background(), s)
+	if len(sys) == 0 || !strings.Contains(sys[0], "Argus talks like a sharp, warm friend") {
+		t.Fatalf("system %q", sys)
 	}
 }

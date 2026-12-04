@@ -155,8 +155,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	a.mu.Lock()
 	use := toolUse{At: time.Now().Format(time.RFC3339), Conv: s.id, Request: lastUserText(s.hist), Sent: names}
 	a.mu.Unlock()
-	ran := 0     // commands that ran this turn
-	changed := 0 // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
+	ran := 0                  // commands that ran this turn
+	var receipt []receiptItem // Unreleased (plan step 4): each call as it happened, shown under the reply
+	changed := 0              // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
 	guard := &loopGuard{}
 	var view []tools.Image // 0.39.0: the browser's picture, for the next request only (never saved)
 	defer func() {
@@ -177,7 +178,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
 			a.mu.Unlock()
-			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true})
+			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
 			return
 		}
 		a.mu.Lock()
@@ -200,10 +201,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemWith(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...))
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
-			msgs = pureSystem(msgs, time.Now())
+			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools, a.pureVoiceFor())
 		}
 		a.temit(s, "thinking", step)
 		var partial strings.Builder
@@ -329,6 +330,31 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				done["unbacked"] = true // the "No command ran" tag (pure_tools.go)
 				use.Claim = true
 			}
+			// Unreleased (plan step 5, Finn 2026-12-04): "Remember that I prefer tabs" answered "Got it" with no remember
+			// call in 3 of 3 runs. An explicit ask to keep something is kept by the app when the model didn't call
+			// remember; the receipt shows the app did it.
+			if toolSent(sent, pureRememberName) && !receiptHas(receipt, pureRememberName, pureForgetName) {
+				if line := memoryAsk(lastUserText(s.hist)); line != "" {
+					c := appRememberCall(line)
+					t0 := time.Now()
+					res := a.pureRun(ctx, s, c)
+					it := receiptFor(c, res, time.Since(t0))
+					it.On = "kept by " + brand.NAME + ": " + it.On
+					receipt = append(receipt, it)
+				}
+			}
+			if len(sent) > 0 {
+				// Unreleased (plan step 4): the receipt and the claim check, facts for the user (pure_receipt.go).
+				if len(receipt) > 0 {
+					done["receipt"] = receipt
+					done["receipt_line"] = receiptLine(receipt)
+				}
+				if u := unproven(text, receipt); len(u) > 0 {
+					done["unproven"] = u
+					use.Claim = true
+					use.Unproven = u
+				}
+			}
 			use.Steps = step + 1
 			a.temit(s, "done", done)
 			return
@@ -367,6 +393,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			var res string
 			if step >= pureMaxSteps { // 0.37.0: the wrap-up call called a tool anyway
 				res = pureLimitNotRun
+				receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
 				tr.tool(step+1, c.Function.Name, t0, res, true)
 				a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 				a.mu.Lock()
@@ -378,12 +405,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
-				res = a.pureRun(rctx, s, c)
+				res = a.pureRunStoppable(rctx, s, c)
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
-				res = a.pureRun(rctx, s, c)
+				res = a.pureRunStoppable(rctx, s, c)
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
@@ -403,6 +430,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine // 0.37.0: the ceiling, before the wrap-up
 				}
 			}
+			receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
 			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
 			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 			a.mu.Lock()
@@ -416,7 +444,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {
-			a.temit(s, "stopped", map[string]any{"resumable": true})
+			a.temit(s, "stopped", map[string]any{"resumable": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
 			return
 		}
 	}
@@ -425,7 +453,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 // loopNote is the note on a reply that was cut because it kept repeating itself.
 const loopNote = "Stopped a reply that kept repeating itself"
 
-// pureSystem puts the one system line before the conversation: the app's name, that the chat has no tools (0.30.1),
+// pureSystem puts the one system line before the conversation: the app's name, its voice (0.39.1), that the chat has no tools (0.30.1),
 // then the current date and time. All three are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
 // data ("the 2026 World Cup hasn't happened yet", live test 2 Dec 2026). The name (0.29.2): without it a new chat
 // asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
@@ -437,8 +465,44 @@ func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
 // pureSystemWith is the same line with what is connected in the middle: pureNoTools, or pureToolsLine (0.31.0), built
 // from the tools the turn actually sends.
 func pureSystemWith(msgs []llm.Message, now time.Time, connected string) []llm.Message {
-	line := pureIdentity + " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	return pureSystemVoice(msgs, now, connected, pureVoice)
+}
+
+// pureSystemVoice is the system line with a voice after the identity (0.39.1): pureVoice by default, the user's own
+// text for Settings › Behaviour › Personality › Custom, nothing for Plain (App.pureVoiceFor).
+func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string) []llm.Message {
+	line := pureIdentity
+	if v := strings.TrimSpace(voice); v != "" {
+		line += " " + v
+	}
+	line += " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
+}
+
+// pureVoice (0.39.1) is how Argus talks, the first add-back of Phase 2's voice layer. The evidence (Finn, live,
+// 4 Dec 2026, argus-packet): with only the identity sentence the model fell back to its stock register ("I'd be happy
+// to help plan and execute a real-world task", "Please provide the details of the task", "feel free to describe it,
+// and I'll be happy to help further!") and, told "You make the plan for the task and perform it", asked for details
+// twice instead of choosing. Before 0.29.0 the shared persona and Settings › Personality carried this; the pure path
+// read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
+// no person, provider or model (TestPureSystemNamesNoOneElse), and short (TestPureVoiceIsShort).
+const pureVoice = "Argus talks like a sharp, warm friend who is good at this: the answer or the result comes first, in plain words, " +
+	"contractions and short sentences, with no preamble, no stock lines (\"I'd be happy to help\", \"Could you provide the details?\", " +
+	"\"Feel free to ask\") and no closing offer. When the user leaves a choice to Argus (\"you pick\", \"you make the plan\", " +
+	"\"go ahead\"), Argus makes it and gets on with it, and asks only for what it can't work out or look up itself. " +
+	"It names real things (files, commands, numbers) over adjectives, says plainly when it doesn't know or a step failed, " +
+	"and owns a mistake in a few words."
+
+// pureVoiceFor is the voice for this user's Settings › Behaviour › Personality: pureVoice for Default, the custom
+// text for Custom (none when it's empty), nothing for Plain.
+func (a *App) pureVoiceFor() string {
+	switch a.prefs.Personality {
+	case "plain":
+		return ""
+	case "custom":
+		return strings.TrimSpace(a.prefs.PersonalityCustom)
+	}
+	return pureVoice
 }
 
 // pureNoTools (0.30.1) says what the chat can't do, as a fact. Pure mode sends no tools, and models built to work as

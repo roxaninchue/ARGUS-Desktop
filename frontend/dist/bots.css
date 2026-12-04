@@ -9,8 +9,10 @@
   display: flex; flex-direction: column; min-height: 0; width: 100%; max-width: 780px;
   transition: max-width .2s ease;
 }
+/* Unreleased (Finn, 2026-12-04: "redundant to have two areas showing agents and team"): the left rail lists the team,
+   so an open thread takes the whole Team view; the roster is only the landing page when no agent is open. */
 .bots-shell.has-thread { justify-content: stretch; }
-.bots-shell.has-thread .bots-roster { flex: 0 0 380px; max-width: 390px; }
+.bots-shell.has-thread .bots-roster { display: none; }
 
 /* Header */
 .bots-hd {
@@ -151,7 +153,7 @@
   color: var(--sub); transition: background .12s, color .12s;
 }
 .bot-tbtn:hover { background: var(--faint2); color: var(--ink); }
-.bot-tbtn.bot-tback { display: none; }
+.bot-tbtn.danger:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
 .bot-tlog {
   flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
@@ -279,12 +281,6 @@
 .bmc-port { font: 400 13.5px/1.4 var(--sans); color: var(--body); margin: 4px 0 0; }
 .bmc-note, .bot-del-copy { font: 400 13.5px/1.45 var(--sans); color: var(--sub); margin: 0; }
 
-@media (max-width: 900px) {
-  .bots-shell.has-thread .bots-roster { display: none; }
-  .bots-shell.has-thread .bot-tback { display: inline-grid; }
-}
-.bots-shell.narrow.has-thread .bots-roster { display: none; }
-.bots-shell.narrow.has-thread .bot-tback { display: inline-grid; }
 
 /* 0.25.0 — bots with real tools: skills, own computer, steps, approvals, desktop */
 .br-kits { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--sub); opacity: .85; }
@@ -430,3 +426,37 @@
 .bot-job .grow { flex: 1; }
 .bot-job.stopping { opacity: .55; pointer-events: none; }
 .bot-tsend.stopping { opacity: .5; }
+
+/* Agent chat looks like Argus chat (Unreleased): the main composer's pill and the main chat's reply pieces. */
+.bot-tcomp.bot-composer { border-top: 0; padding: 6px 16px 12px; }
+.bot-composer .cwrap { position: relative; }
+.bot-composer .bot-tinput {
+  display: block; width: 100%; resize: none; border: 0; background: transparent; color: var(--ink);
+  padding: 11px 6px 11px 4px; min-height: 44px; max-height: 240px; font: 400 15px/22px var(--sans); outline: none; box-shadow: none;
+}
+.bot-composer .sendbtn { display: none; }
+.bot-inbox.has-text .sendbtn, .bot-inbox.busy .sendbtn { display: grid; }
+.bot-composer .sendbtn svg { width: 17px; height: 17px; stroke-width: 2; }
+.bot-composer .sendbtn[data-stop=true] svg { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.5; }
+.bot-composer .hintline { padding: 6px 4px 0; }
+.bot-tlog .msg.argus.bot-msg { max-width: 100%; }
+.bot-tlog .msg.user.bot-umsg { align-self: stretch; }
+
+/* Unreleased: Argus chat's pieces on an agent's thread: model pill, Build · Ask chip, mic, Copy · Quote · Retry. */
+.bot-composer .bot-mic { width: 42px; height: 42px; border-radius: 50%; display: none; place-items: center; flex: none; }
+.bot-composer .bot-mic svg.i { width: 19px; height: 19px; }
+.bot-inbox:not(.has-text):not(.busy) .bot-mic, .bot-composer .bot-mic.rec, .bot-composer .bot-mic.busy { display: grid; }
+.bot-composer .bot-mic.rec { background: var(--ink); color: var(--on-ink); }
+.bot-inbox:not(.has-text):not(.busy):has(.bot-mic.rec) .sendbtn { display: none; }
+.bot-composer .bot-mchip { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.bot-composer .bot-mchip .mcaret { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.bot-gm .bga {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  color: var(--sub); border-radius: var(--r-pill); transition: color .12s, background .12s;
+}
+.bot-gm .bga svg.i { width: 13.5px; height: 13.5px; }
+.bot-gm .bga:hover { color: var(--ink); background: var(--faint2); }
+.bot-gm .bga.copied { color: var(--success); }
+.bot-gm .bga:disabled { opacity: .5; }
+.bot-tlog .meta .bot-gm { margin-left: auto; }
+@media (max-width: 720px) { .bot-composer .bot-mchip { display: none; } }

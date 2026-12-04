@@ -86,6 +86,10 @@ type BotMsg struct {
 	Queued   bool      `json:"queued,omitempty"`    // user messages waiting for the run in progress
 	FromName string    `json:"from_name,omitempty"` // a task from another bot: its name
 	Files    []string  `json:"files,omitempty"`     // 0.25.1: files you handed over with it (names in its inbox)
+	// Unreleased (bots_pure.go): the receipt and claim check on a reply, shown under it; never sent to the model.
+	Receipt     []receiptItem `json:"receipt,omitempty"`
+	ReceiptLine string        `json:"receipt_line,omitempty"`
+	Unproven    []string      `json:"unproven,omitempty"`
 }
 
 type BotsStoreFile struct {
@@ -570,6 +574,7 @@ func (a *App) BotDeleteKeep(id string, keepComputer bool) BotResult {
 	_ = saveBotsStore(st)
 	_ = os.RemoveAll(botDir(id))
 	botMu.Unlock()
+	a.botForgetModel(id)
 	// 0.25.0: its own Linux computer goes with it.
 	for _, in := range a.termOwnedBy(id) {
 		if keepComputer {

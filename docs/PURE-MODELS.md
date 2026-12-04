@@ -134,6 +134,23 @@ Finn, 2026-12-04: "Okay let's continue with tools please", then the design: "a s
 
 Next stage: Stage 9, the selected Linux instance's desktop (screen tools), then per the plan topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
 
+## Unreleased: shape the tools (plan steps 1 and 2, 4 Dec 2026)
+
+Tools, not the prompt: argus-packet is chat only on eval evidence (27/39); `file_search` and `file_list` globs are
+bounded (10 s, 50,000 files, 200 matches), refuse a whole home folder or drive with no filter by naming the folders
+there, and end with a receipt of what was searched; every tool call ends within 1.5 s of Stop. Nothing was added to
+the system line. Plan and status: `docs/plans/smarter-tools.md`.
+
+## Shipped in 0.39.1 candidate (the voice, Phase 2's first add-back)
+Evidence (Finn, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one short descriptive paragraph after the identity; Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
+
+## Phase 1: first run (4 Dec 2026)
+Eval set in `pure_eval_live_test.go` (39 prompts), results in docs/testing/pure-baseline.md: argus-auto 36/39,
+argus-packet 27/39. argus-packet (Packet Token Factory models, gateway 0.11.10) ignores system instructions, so it is
+bad with nothing in the way and should not be the chat model for tool turns. The voice layer helps both (voice cases:
+auto 6/9 → 8/9, packet 4/9 → 6/9). Still owed: the tool-usage report from real chats (`go run ./cmd/tool-usage`), then
+step 3 (per surface).
+
 ## Phase 1: measure the bare models (next)
 1. A fixed eval set (about 40 prompts from real failures: unknown names like "Muse Wonder", date questions, follow-ups
    with "it", long chats, code asks, non-English) run against every model in the chat lineup, gateway pure, app pure.
@@ -160,3 +177,35 @@ reply-rewriting regexes, gateway-side system text, gateway-side normalizers.
 
 ## 0.33.0: "Always allow" for similar commands
 A command card can save a rule: the program plus its subcommand (`npm test`), or the program alone (`ls`). A rule covers any command that starts with those words. Rules apply everywhere, in Ask and Auto, and Settings › Behaviour lists them with add and remove. Code guards: a rule never covers chains, pipes, redirects, `$(…)`, multi-line or blocked commands. Shells, interpreters, sudo, deleters and fetchers never get a rule. Plan mode still wins. No prompt text changed. See `allowrules.go` and `allowrules_test.go`.
+
+## Unreleased: argus_status
+One read-only tool, sent last in the set, that returns Argus's own state: version, this chat's model, the chain, each
+provider's key and the places it is stored, removed providers, and the last key sync. No key value is in the result.
+Its system-line clause: "argus_status, which returns Argus's own state: version, models, and where each API key is
+stored". It adds a tool, not prompt text: questions about Argus get a fact to read instead of a file search.
+
+## Unreleased: receipt and claim check
+Every tool turn's reply carries a receipt of the calls it made and lists any claim in the reply that no call backs.
+Both are for the user and the usage log; neither is sent to the model or changes what it is sent. Facts on screen,
+not rules in the prompt.
+
+- 4 Dec 2026 (plan step 5): argus_status's tool description names the providers removed in Settings and that a key in any store keeps a provider's models in the picker. This shapes the tool, not the prompt. Eval case dec4-removed-provider: 0 of 1 before, 4 of 4 after.
+
+## The team on the same rules (Unreleased, 4 Dec 2026)
+
+Bots are Argus: one system line written as description (`botSystemLine`, `bots_pure.go`), Argus's voice with the
+bot's name, argus_status on every bot, stoppable tool calls, and the receipt and claim check on every reply (shown,
+logged, never sent to the model). The WORKING STYLE rules, kit rule text and the mid-turn "test it first" message are
+no longer sent. Known gap: the shared `internal/tools` schemas some bot tools carry still have rule words in their
+descriptions (memory_update: "never an old and a new version"); those are shared with Argus CLI.
+
+An explicit "remember that …" the model left unsaved is kept by the app and shown on the receipt (`memoryAsk`,
+`pure_receipt.go`). This is app behaviour, not prompt: nothing is added to what the model reads.
+
+
+## Agent chat (Unreleased)
+
+Bots in the Agents tab run on the same tools as the main chat: Argus's schemas and runners, the same repairs, the
+receipt and claim check. What a bot reaches is fixed in code (`bots_wall.go`): its own Linux computer or its own
+workspace folder, and the public web. The user's computer, the local network and other bots' computers are outside
+its reach; the system line says so as a fact.

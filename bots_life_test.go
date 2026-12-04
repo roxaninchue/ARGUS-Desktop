@@ -245,7 +245,10 @@ func TestBotMemoryKitShared(t *testing.T) {
 	for _, n := range botToolNames(x.bot) {
 		allowed[n] = true
 	}
-	if out := a.botExec(context.Background(), x, allowed, "memory_save", `{"kind":"preference","subject":"writing","text":"Finn signs emails with just F."}`); !strings.HasPrefix(out, "Saved") {
+	oldHook := pureConfirmHook
+	pureConfirmHook = func(string) bool { return true } // the memory card, answered yes
+	t.Cleanup(func() { pureConfirmHook = oldHook })
+	if out := a.botExec(context.Background(), x, allowed, "remember", `{"kind":"preference","text":"Finn signs emails with just F."}`); !strings.HasPrefix(out, "Saved") {
 		t.Fatalf("save: %s", out)
 	}
 	if out := tools.Run(&tools.Env{}, "memory_search", `{"query":"signs emails"}`); !strings.Contains(out, "just F") {

@@ -102,6 +102,15 @@ var pureAppsOn = true
 // pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go), then the five browser tools
 // (0.39.0 candidate, pure_browser.go).
 func pureSet() []llm.Tool {
+	out := pureBrowserSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
+		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
+	}
+	return out
+}
+
+// pureBrowserSet is the 0.39.0 candidate set: the 0.38.0 set and, with pureBrowserOn, the browser tools.
+func pureBrowserSet() []llm.Tool {
 	out := pureMemorySet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
 		out = append(out, pureBrowserTools()...)
@@ -560,6 +569,12 @@ func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule strin
 		}
 		return 0
 	}
+	if f := askerFrom(ctx); f != nil { // agent chat (bots_wall.go): the card lands on the bot's own thread
+		if f(ctx, title, detail) {
+			return 1
+		}
+		return 0
+	}
 	id := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
@@ -604,6 +619,36 @@ var pureConfirmHook func(cmd string) bool
 
 // ---------------- running a call ----------------
 
+// pureStopGrace is how long Stop waits for a tool to notice before the turn moves on without it.
+var pureStopGrace = 1500 * time.Millisecond
+
+// pureRunHook replaces pureRun in tests of pureRunStoppable.
+var pureRunHook func(ctx context.Context, s *session, c llm.ToolCall) string
+
+// pureRunStoppable is pureRun with a guarantee: Stop ends the turn even when a tool doesn't look at ctx (Finn,
+// 2026-12-04: "Hitting stop didn't stop the command or the agent"). The tool gets pureStopGrace to finish on its
+// own (commands are killed through ctx); after that the turn records it as stopped and the tool's late result
+// is dropped.
+func (a *App) pureRunStoppable(ctx context.Context, s *session, c llm.ToolCall) string {
+	done := make(chan string, 1)
+	run := a.pureRun
+	if pureRunHook != nil {
+		run = pureRunHook
+	}
+	go func() { done <- run(ctx, s, c) }()
+	select {
+	case res := <-done:
+		return res
+	case <-ctx.Done():
+	}
+	select {
+	case res := <-done:
+		return res
+	case <-time.After(pureStopGrace):
+		return "Stopped by the user while " + c.Function.Name + " was running; its result was dropped."
+	}
+}
+
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	sent := a.pureTools()
@@ -630,6 +675,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	if isPureFile(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureFileRun(ctx, s, c)
+	}
+	if c.Function.Name == pureStatusName && toolSent(sent, c.Function.Name) {
+		return a.pureStatusRun(ctx, s)
 	}
 	if c.Function.Name != pureShellName {
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
@@ -719,6 +767,8 @@ type toolUse struct {
 	Called  []string `json:"called"`
 	Steps   int      `json:"steps"`
 	Claim   bool     `json:"claim_without_tool,omitempty"`
+	// Unproven: the reply's claims no call backed (pure_receipt.go), for cmd/tool-usage and the eval.
+	Unproven []string `json:"unproven,omitempty"`
 }
 
 func usageLogPath() string { return filepath.Join(config.Dir(), "tool-usage.jsonl") }
@@ -862,6 +912,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
 		case pureBCloseName:
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
+		case pureStatusName:
+			parts = append(parts, pureStatusName+", which returns "+brand.NAME+"'s own state: version, models, and where each API key is stored")
 		case connect.AppToolsName:
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:
@@ -920,7 +972,7 @@ func pureNotRun(res string) bool {
 		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
 		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
 		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
-		strings.HasPrefix(res, "Not closed:") ||
+		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Stopped by the user") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 

@@ -64,8 +64,9 @@
     const body = p.querySelector(".mpbody"), q = p.querySelector(".mpq");
     const cur = curFor(m);
     body.innerHTML = "";
-    if (mode.mode === "chat" && m && m.current && m.current.own) {
-      const d = el("button", "mprow dflt", `<span class="mpdot plus" aria-hidden="true">${ic("retry", "i xs")}</span><span class="mpn"><span class="mpname">Use my default</span></span><span class="mpword">${E(m.def || "Settings › Models")}</span><span class="mpck"></span>`);
+    // Unreleased: an agent's thread ("bot") offers the same way back to your default.
+    if ((mode.mode === "chat" && m && m.current && m.current.own) || (mode.mode === "bot" && cur.own)) {
+      const d = el("button", "mprow dflt", `<span class="mpdot plus" aria-hidden="true">${ic("retry", "i xs")}</span><span class="mpn"><span class="mpname">Use my default</span></span><span class="mpword">${E((m && m.def) || "Settings › Models")}</span><span class="mpck"></span>`);
       d.type = "button"; d.dataset.p = ""; d.dataset.def = "1"; d.dataset.q = "default";
       body.append(d);
     }
@@ -136,8 +137,8 @@
     mode = Object.assign({ mode: "chat" }, opts || {});
     if (mode.mode === "chat" && cloud() && typeof modelPopover === "function") { modelPopover(anchor); return; }
     const p = el("div", "pop mpmenu");
-    p.id = "mpmenu"; p.setAttribute("role", "listbox"); p.setAttribute("aria-label", "Model for this chat");
-    p.innerHTML = `<div class="mphead"><span class="mpsearch"><svg class="i sm" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="mpq" type="text" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"></span></div><div class="mpbody"></div><div class="mpfoot"><span>${mode.mode === "chat" ? "Applies to this chat" : mode.mode === "chain" ? "Adds to the end of Auto's list" : "New chats use this"}</span>${mode.mode === "chat" ? '<button type="button" class="mpmanage">Manage</button>' : ""}</div>`;
+    p.id = "mpmenu"; p.setAttribute("role", "listbox"); p.setAttribute("aria-label", mode.mode === "bot" ? "Model for this agent" : "Model for this chat");
+    p.innerHTML = `<div class="mphead"><span class="mpsearch"><svg class="i sm" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="mpq" type="text" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"></span></div><div class="mpbody"></div><div class="mpfoot"><span>${mode.mode === "chat" ? "Applies to this chat" : mode.mode === "bot" ? "Applies to this agent" : mode.mode === "chain" ? "Adds to the end of Auto's list" : "New chats use this"}</span>${mode.mode === "chat" ? '<button type="button" class="mpmanage">Manage</button>' : ""}</div>`;
     document.body.append(p);
     draw(p, menu); // the last list, right away
     place(p, anchor);

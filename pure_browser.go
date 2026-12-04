@@ -87,7 +87,7 @@ func pureBrowserSent(sent []llm.Tool) bool { return toolSent(sent, pureBOpenName
 func pureBrowserTools() []llm.Tool {
 	ref := num("Element number from the page text")
 	return []llm.Tool{
-		pureTool(pureBOpenName, "Open a web page in the built-in browser. Returns the page as text with numbered elements.",
+		pureTool(pureBOpenName, "Open a web page in the built-in browser. Returns the page as text with numbered elements. For a task that names no site, a search page (https://duckduckgo.com/?q=words) is a starting point.",
 			map[string]any{"url": str("http or https address")}, "url"),
 		pureTool(pureBReadName, "Return the browser's current page as text with numbered elements.",
 			map[string]any{"full": boolSchema("The whole page, not only what is around the screen")}),

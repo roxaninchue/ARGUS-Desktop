@@ -119,7 +119,7 @@ func init() {
 			if m == "" {
 				m = "GET"
 			}
-			req, err := http.NewRequest(m, a.s("url"), strings.NewReader(a.s("body")))
+			req, err := http.NewRequestWithContext(e.ctx(), m, a.s("url"), strings.NewReader(a.s("body")))
 			if err != nil {
 				return "Error: " + err.Error()
 			}
@@ -169,7 +169,7 @@ func init() {
 				dst = filepath.Join(dst, name)
 			}
 			e.status("Downloading " + a.s("url"))
-			req, _ := http.NewRequest("GET", a.s("url"), nil)
+			req, _ := http.NewRequestWithContext(e.ctx(), "GET", a.s("url"), nil)
 			req.Header.Set("User-Agent", ua)
 			resp, err := (&http.Client{Timeout: 30 * time.Minute}).Do(req)
 			if err != nil {
