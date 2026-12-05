@@ -185,7 +185,7 @@
         let c;
         try { c = await api().CheckProgram(draft()); } catch (e) { c = { ok: false, error: "Couldn't check that program." }; }
         check.disabled = false; check.textContent = "Check";
-        if (!c || !c.ok) { msg.innerHTML = `<span class="bad">${E(c && c.error || "That didn't work.")}</span>`; return; }
+        if (!c || !c.ok) { msg.innerHTML = `<span class="bad">${E(c && c.error || "That didn't work.")}</span>${c && c.hint ? `<span class="hint">${E(c.hint)}</span>` : ""}`; return; }
         msg.innerHTML = `<span class="ok">${E(label())} answered.</span> Tick the models you want.${c.note ? `<span class="hint">${E(c.note)}</span>` : ""}`;
         const box = el("div", "apmodels");
         (c.models || []).forEach(m => {

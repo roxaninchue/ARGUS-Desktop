@@ -66,8 +66,23 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 	}
 	h := Harness{ID: UserHarnessID(name), Name: name, Path: path, Args: args}
 	out := ProgramCheck{}
-	switch kind {
-	case KindCmd:
+	// A desktop app is read before anything starts it: probing it with ACP arguments could open its window. An
+	// explicit "acp" or "cmd" choice is the user's say-so and skips this.
+	if kind != KindCmd && kind != KindACP && len(args) == 0 {
+		if app := readDesktopApp(ctx, path); app.GUI {
+			side, note, err := sideDoor(ctx, app, name)
+			if err != nil {
+				return ProgramCheck{}, err
+			}
+			h.Path, h.Args, h.Kind = side.Path, side.Args, side.Kind
+			found.Note = joinNotes(found.Note, note)
+			kind = KindACP
+		}
+	}
+	switch {
+	case h.Kind == KindACP:
+		// settled above
+	case kind == KindCmd:
 		h.Kind = KindCmd
 	default:
 		var ok bool

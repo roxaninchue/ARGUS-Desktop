@@ -89,6 +89,8 @@ func TestHarnessHelper(t *testing.T) {
 	case "cmd":
 		in, _ := io.ReadAll(os.Stdin)
 		fmt.Printf("args=%s; saw-user=%v", strings.Join(args, ","), strings.Contains(string(in), "### User\nhi"))
+	case "apiserver":
+		apiServer()
 	case "acp", "acpcfg", "acpauth":
 		fakeACP(mode)
 	case "list":

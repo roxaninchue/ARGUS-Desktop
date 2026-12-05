@@ -2,6 +2,26 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: desktop apps in Add a program (6 Dec 2026)
+
+Branch `feat/voice-brief`. A windowed app (an AppImage, a `.app`, a Windows GUI `.exe`) has no stdin/stdout to chat
+through, and the check used to start it with ACP arguments, which could open its window. Now
+(`internal/llm/harness_gui.go`), before anything runs, the check reads the file: AppImage magic plus its `.desktop`
+entry (unpacked once into the user cache by the AppImage's own `--appimage-extract`, which starts nothing), the
+`.app/Contents/MacOS` location, the PE subsystem, or the GUI toolkits an ELF or Mach-O links. When it is a desktop app:
+
+- A command-line tool the app ships (or a PATH shim named like it) that answers the ACP handshake is used instead,
+  and the note says so. Helpers (sandbox, crash handler, bundled git/rg/node) are never tried.
+- Otherwise, a local model API the app serves while open (`/v1/models` on 127.0.0.1) is named, with the hint to add it
+  under Custom. On Linux only the app's own listening ports are checked; elsewhere the usual ports are, and the
+  message says the server "may be this app". Loopback only; the network guard is unchanged.
+- Otherwise the error says it's a desktop app with no way in, and the hint names what works: its CLI, its local API
+  switched on in its settings, or the AI service it uses added under Providers.
+- Choosing ACP or plain command explicitly, or giving arguments, skips the read (the user's say-so).
+- The form now shows the hint under a failed program check (`frontend/dist/addprov.js`).
+- Tests: `TestDesktopAppUsesItsBundledTool`, `TestDesktopAppWithNoWayInSaysWhatWorks`,
+  `TestDesktopAppPointsToItsLocalAPI`, `TestTerminalAppImageIsAProgram` (a stamped fake AppImage; nothing opens).
+
 ## Unreleased: Add a program finds what you point at (6 Dec 2026)
 
 Branch `feat/voice-brief`. Seen live: `home/<user>/Applications/<App>.AppImage` (no leading slash) came back "Couldn't

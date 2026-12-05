@@ -19,18 +19,18 @@ func TestLocateProgramReadsPathsLoosely(t *testing.T) {
 	app := filepath.Join(home, "Apps", "Writer-Tool.AppImage")
 	_ = os.MkdirAll(filepath.Dir(app), 0o755)
 	_ = os.WriteFile(app, []byte("#!/bin/sh\n"), 0o644) // downloaded: not runnable yet
-	rel := strings.TrimPrefix(app, "/")                  // as typed without the leading slash
+	rel := strings.TrimPrefix(app, "/")                 // as typed without the leading slash
 	t.Setenv("ARGUS_TEST_APPS", filepath.Join(home, "Apps"))
 	cases := map[string]string{
-		"as is":              app,
-		"no leading slash":   rel,
-		"quoted":             `"` + app + `"`,
-		"single quoted":      "'" + app + "'",
-		"file link":          "file://" + app,
-		"tilde":              "~/Apps/Writer-Tool.AppImage",
-		"home relative":      "Apps/Writer-Tool.AppImage",
-		"env var":            "$ARGUS_TEST_APPS/Writer-Tool.AppImage",
-		"other capitals":     filepath.Join(home, "Apps", "writer-tool.appimage"),
+		"as is":            app,
+		"no leading slash": rel,
+		"quoted":           `"` + app + `"`,
+		"single quoted":    "'" + app + "'",
+		"file link":        "file://" + app,
+		"tilde":            "~/Apps/Writer-Tool.AppImage",
+		"home relative":    "Apps/Writer-Tool.AppImage",
+		"env var":          "$ARGUS_TEST_APPS/Writer-Tool.AppImage",
+		"other capitals":   filepath.Join(home, "Apps", "writer-tool.appimage"),
 	}
 	for name, in := range cases {
 		f, why := locateProgram(in)

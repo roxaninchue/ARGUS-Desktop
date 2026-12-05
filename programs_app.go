@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -62,6 +63,10 @@ func (a *App) CheckProgram(d ProgramDraft) ProviderCheck {
 	defer cancel()
 	c, err := d.check(ctx)
 	if err != nil {
+		var pe *llm.ProgramError
+		if errors.As(err, &pe) {
+			return ProviderCheck{Error: pe.Msg, Hint: pe.Hint}
+		}
 		return ProviderCheck{Error: err.Error()}
 	}
 	out := ProviderCheck{OK: true, Note: c.Note}

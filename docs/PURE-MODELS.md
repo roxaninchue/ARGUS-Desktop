@@ -610,3 +610,6 @@ wiki: not measured, and over its cap before the limit hit. Fresh so far: 16 of 1
 Add a program (6 Dec 2026): not a model change. Finding a hand-added program now reads paths loosely (no leading
 slash, quotes, file links, other capitals, folders and app bundles, bare names in the usual app folders) and suggests
 the nearest file when it can't. No effect on the model evals.
+
+Desktop apps in Add a program (6 Dec 2026): not a model change. A windowed app is read without starting it; Argus uses
+a bundled command-line tool that speaks ACP, or points to the app's local API for Custom, or says plainly what works.
