@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -42,6 +43,7 @@ func WebSearchFacts(ctx context.Context, q string, n int) string {
 		return "Not searched: the turn was stopped."
 	}
 	if hs != nil {
+		hs = rankHits(q, hs)
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d results from %s for %q:\n", len(hs), s.name, q)
 		for i, h := range hs {
@@ -59,7 +61,8 @@ func WebSearchFacts(ctx context.Context, q string, n int) string {
 		}
 		return strings.TrimRight(b.String(), "\n")
 	}
-	return "No results: every search source failed from this computer (" + strings.Join(fails, "; ") + ")."
+	return "No results: every search source failed from this computer (" + strings.Join(fails, "; ") + "). " +
+		"If you know the page that has the answer (the project's own site, its repository, an official API), fetch it directly."
 }
 
 // raceGrace is how long a good answer from a less preferred source waits for a more preferred one still running.
@@ -164,31 +167,84 @@ func pureSources(q string) []source {
 
 var stopWords = map[string]bool{"the": true, "and": true, "for": true, "what": true, "who": true, "how": true, "latest": true,
 	"news": true, "today": true, "current": true, "recent": true, "new": true, "with": true, "from": true, "this": true, "that": true,
-	"are": true, "was": true, "release": true, "released": true, "update": true, "updates": true, "best": true, "about": true}
+	"are": true, "was": true, "to": true, "of": true, "in": true, "on": true, "is": true, "it": true, "an": true, "or": true, "at": true, "by": true, "vs": true, "release": true, "released": true, "update": true, "updates": true, "best": true, "about": true}
 
 var wordRe = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{N}.+#-]*`)
 
-// onTopic is true when at least one result names a word of the query (a word of 2+ letters that isn't a filler).
-// A query of fillers only is always on topic.
-func onTopic(q string, hs []hit) bool {
+// queryWords are the words of q that say what it is about: 2+ characters, not a filler, each once.
+func queryWords(q string) []string {
 	var words []string
+	seen := map[string]bool{}
 	for _, w := range wordRe.FindAllString(strings.ToLower(q), -1) {
-		if len(w) >= 2 && !stopWords[w] {
+		w = strings.TrimRight(w, ".-")
+		if len(w) >= 2 && !stopWords[w] && !seen[w] {
+			seen[w] = true
 			words = append(words, w)
 		}
 	}
+	return words
+}
+
+// hitScore is how many of words a result names in its title, snippet or address.
+func hitScore(words []string, h hit) int {
+	t := strings.ToLower(h.Title + " " + h.Snippet + " " + h.Link)
+	n := 0
+	for _, w := range words {
+		if strings.Contains(t, w) {
+			n++
+		}
+	}
+	return n
+}
+
+// needWords is how many query words one result must name for the list to count as an answer: half of them,
+// rounded up, and at least 2 when the query has 3 or more.
+func needWords(words []string) int {
+	return (len(words) + 1) / 2
+}
+
+// onTopic is true when at least one result names enough of the query's words (needWords). A query of fillers only
+// is always on topic. 5 Dec 2026: the old test passed a list that named any one word, and Bing's RSS feed answers
+// many queries with unrelated pages that share one ("apache/kafka GitHub repository license": Apache Pizza;
+// "microsoft/vscode GitHub stars": the Microsoft home page). The model then searched again two or three times, the
+// main reason right web answers went over their call budget.
+func onTopic(q string, hs []hit) bool {
+	words := queryWords(q)
 	if len(words) == 0 {
 		return true
 	}
+	need := needWords(words)
 	for _, h := range hs {
-		t := strings.ToLower(h.Title + " " + h.Snippet + " " + h.Link)
-		for _, w := range words {
-			if strings.Contains(t, w) {
-				return true
-			}
+		if hitScore(words, h) >= need {
+			return true
 		}
 	}
 	return false
+}
+
+// rankHits puts the results that name the most query words first (ties keep the source's order) and leaves out the
+// ones that name none.
+func rankHits(q string, hs []hit) []hit {
+	words := queryWords(q)
+	if len(words) == 0 {
+		return hs
+	}
+	type sh struct {
+		h hit
+		n int
+	}
+	var keep []sh
+	for _, h := range hs {
+		if n := hitScore(words, h); n > 0 {
+			keep = append(keep, sh{h, n})
+		}
+	}
+	sort.SliceStable(keep, func(i, j int) bool { return keep[i].n > keep[j].n })
+	out := make([]hit, len(keep))
+	for i, k := range keep {
+		out[i] = k.h
+	}
+	return out
 }
 
 // ErrPrivate is returned by FetchText when the page is on a private address and the caller didn't allow it.

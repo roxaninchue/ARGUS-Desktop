@@ -375,3 +375,26 @@ the budget. Small samples: one run each except long-fix-big.
 Auto approval: a read-only command wrapped in a shell (`sh -c 'pwd'`, `bash -lc 'git status'`) now runs without a
 card; the inner command is judged by the same read-only rules.
 
+## Search relevance (5 Dec 2026)
+
+From this test machine Bing's RSS feed returns unrelated pages for many queries, deterministically: "apache/kafka
+GitHub repository license" gives Apache Pizza, "microsoft/vscode GitHub stars" the Microsoft home page, "USD to EUR
+exchange rate today" a news site. Adding `mkt`/`setlang` made it worse, and Bing's HTML page is no better. The old
+on-topic test passed any list naming one query word, so these went to the model, which then searched again.
+
+Now a list must have one result naming at least half the query's words (fillers like "to", "today", "latest" don't
+count), results are ranked by words named, and zero-word results are dropped. A search with nothing relevant fails
+over to the next source, or says so and points at fetching the official page.
+
+| TestPureWeb, 3 runs each | Before | After |
+|---|---|---|
+| Pass | 45/60 | 48/60 |
+| Tool calls per task | 3.72 | 2.93 |
+| web_search calls per task | 1.63 | 1.25 |
+
+Held-out web (3 runs): 15/18 after the grader fix, against 17/18 in the last measurement. The three misses are
+held-lic-rust going over its 4-call budget on fetch_page calls (one run made no search at all), so they don't come
+from this change, but the held-out number did not improve. Remaining TestPureWeb misses: over-budget answers
+(fx-eur, lic-linux, postgres, npm-react, lic-vscode), web-chrome and web-firefox returning an older version, and
+web-rust answering 1.100.0 from a search snippet in 2 of 3 runs (want 1.100.1). Small samples.
+
