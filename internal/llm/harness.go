@@ -288,7 +288,7 @@ func userHarnesses() []Harness {
 		if h.ID == "" || h.Path == "" {
 			continue
 		}
-		if h.Kind != KindACP && h.Kind != KindClaude && h.Kind != KindCodex && h.Kind != KindGemini {
+		if h.Kind != KindACP && h.Kind != KindClaude && h.Kind != KindCodex && h.Kind != KindGemini && h.Kind != KindPi && h.Kind != KindCrush {
 			h.Kind = KindCmd
 		}
 		if h.Name == "" {

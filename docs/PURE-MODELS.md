@@ -549,3 +549,8 @@ Agents are found by what they are: installed npm/Python packages built on an ACP
 usual ACP arguments and cached (internal/llm/harness_scan.go). ACP models are read from both `availableModels` and a
 `model` config option (Antigravity), and set with the matching method. A failed model list now shows its reason
 instead of "default". Antigravity starts as `agy acp`. Not checked end to end with a signed-in agent yet.
+
+### Add a program by hand (5 Dec 2026)
+
+Settings › Providers & keys › Add a program checks any program (ACP handshake, or a plain stdin/stdout command) and
+saves it to harnesses.json; it is a model source like any other harness (programs_app.go, harness_user.go).

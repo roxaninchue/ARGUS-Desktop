@@ -2,6 +2,22 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: add any agent program by hand (5 Dec 2026)
+
+Settings › Providers & keys › **Add a program** (`frontend/dist/addprov.js`, `programs_app.go`,
+`internal/llm/harness_user.go`) adds an agent that discovery didn't find, such as a little-known CLI.
+
+- Type the program's name or full path (`~` works), an optional name, and pick **Find out for me**, **ACP agent** or
+  **Plain command**. Check finds the program, tries the ACP handshake with the given arguments or the usual ones
+  (`acp`, `--acp`, …), and lists the models the agent offers; a plain command sends each turn on stdin and reads the
+  reply from stdout, with `{model}` in its arguments. Model names can also be typed under More options.
+- Check saves nothing. Add writes `~/.argus/desktop/harnesses.json` (the same file people can edit) and adds the
+  ticked models to the picker. Remove on that provider takes it out of the file and the list.
+- Plain errors: "Couldn't find mybot on this computer. Give its full path.", "… didn't answer in ACP mode. Check its
+  ACP arguments, or add it as a plain command."
+- Tests: TestAddProgramFlow (plain command, arguments with quotes, save, remove), TestUserProgramAddCheckRemove (ACP
+  found on its own, found again at startup, removed), TestUserProgramPlainCommandAndErrors.
+
 ## Unreleased: wider agent discovery and real model lists (5 Dec 2026)
 
 Agent programs are now found by what they are, not only by name, and their model lists come from the agent itself.

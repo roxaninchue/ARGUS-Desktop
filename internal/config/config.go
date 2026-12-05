@@ -93,6 +93,19 @@ func Register(ps ...Provider) {
 	}
 }
 
+// Unregister drops a provider Register added (a program the user removed).
+func Unregister(id string) {
+	cmu.Lock()
+	defer cmu.Unlock()
+	var keep []Provider
+	for _, p := range extra {
+		if p.ID != id {
+			keep = append(keep, p)
+		}
+	}
+	extra = keep
+}
+
 // All is every provider: the built-in list, the registered ones, then the user's own services.
 func All() []Provider {
 	cmu.RLock()
