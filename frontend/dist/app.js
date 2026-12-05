@@ -1,5 +1,8 @@
 // Argus Desktop UI. Talks to Go through window.go.main.App and Wails events.
 const API = () => window.go.main.App;
+// Startup timing (ARGUS_STARTUP_TRACE, startup_trace.go): a no-op unless the backend records it.
+const startupMark = n => { try { const a = window.go && window.go.main && window.go.main.App; if (a && a.StartupMark) a.StartupMark(n); } catch (e) {} };
+startupMark("js_start");
 const on = (ev, fn) => window.runtime.EventsOn(ev, fn);
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -67,6 +70,7 @@ async function boot() {
   if (window.Onboard && Onboard.shouldOpen(S)) show("setup"); // first run, or still no model
   setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
+  startupMark("boot_done");
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
   // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
   setInterval(() => { if (!S.prefs.no_update_check) checkUpdate(true); }, 864e5);
@@ -2783,6 +2787,7 @@ function scheduleView(el) {
 }
 
 window.addEventListener("load", () => {
+  startupMark("load_event");
   if (window.go && window.runtime) boot();
   else document.body.innerHTML = ('<p style="padding:40px;font-family:monospace">' + BrandName.NAME + ' UI needs the desktop app.</p>');
 });

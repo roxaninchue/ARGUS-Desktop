@@ -35,6 +35,7 @@ var icon []byte
 var version = "dev"
 
 func main() {
+	traceMark("main_enter")
 	loopbackNoProxy() // before the webview starts: it reads the proxy settings once
 	if len(os.Args) > 2 && os.Args[1] == "run-job" {
 		code := runJob(os.Args[2])
@@ -50,6 +51,7 @@ func main() {
 		// An update restarted us: give the old copy time to quit and free the single-instance lock.
 		time.Sleep(2500 * time.Millisecond)
 	}
+	traceMark("wails_run")
 	err := wails.Run(&options.App{
 		Title:            brand.NAME,
 		Width:            1180,
@@ -60,6 +62,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(imageHandler(csvChartHandler(mediaHandler())))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
+		OnDomReady:       func(context.Context) { traceMark("dom_ready") },
 		OnBeforeClose:    func(ctx context.Context) bool { return app.beforeClose(ctx) },
 		StartHidden:      app.flags.background,
 		Frameless:        runtime.GOOS == "windows", // custom title-bar buttons in #top

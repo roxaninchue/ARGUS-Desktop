@@ -19,6 +19,7 @@ let signGateEl = null, signGateKey = "";
 // The field to start on: email, else the first visible field or button (code / MFA / pending steps).
 const sgFirst = () => signGateEl && (signGateEl.querySelector("input[name=email]") || [...signGateEl.querySelectorAll("input, button:not([disabled])")].find(x => x.offsetParent !== null));
 function signGate(st) {
+  if (document.body.classList.contains("signwait")) startupMark("ui_visible");
   document.body.classList.remove("signwait");
   const out = !st || !st.signed_in;
   const locked = !!(st && st.locked); // the lock screen (Windows Hello / Touch ID) handles a sealed session

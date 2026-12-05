@@ -132,6 +132,8 @@ func (a *App) waitReady() {
 func prefsFile() string { return filepath.Join(config.Dir(), "desktop.json") }
 
 func (a *App) startup(ctx context.Context) {
+	traceMark("startup_begin")
+	defer traceMark("startup_end")
 	defer close(a.ready)
 	defer func() { go a.checkChatModel() }() // 0.31.0: the tool check for the chat model, once (toolcheck.go)
 	a.ctx = ctx
