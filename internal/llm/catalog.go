@@ -355,6 +355,9 @@ func ListModelsWith(ctx context.Context, p config.Provider, key string, headers 
 	if p.ID == "gemini" {
 		return listGemini(ctx, key)
 	}
+	if config.IsHarness(p.ID) {
+		return HarnessModels(ctx, p.ID)
+	}
 	u := strings.TrimRight(p.BaseURL, "/") + "/models"
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {

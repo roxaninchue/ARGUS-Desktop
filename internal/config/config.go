@@ -117,6 +117,12 @@ type Service struct {
 var services []Service
 
 // IsCustom is true for the single legacy custom provider and every user service.
+// HarnessPrefix starts the id of an installed agent CLI used as a model source ("cli-claude").
+const HarnessPrefix = "cli-"
+
+// IsHarness is true for an installed agent CLI (llm/harness.go). It needs no key.
+func IsHarness(id string) bool { return strings.HasPrefix(id, HarnessPrefix) }
+
 func IsCustom(id string) bool { return id == Custom || strings.HasPrefix(id, Custom+"-") }
 
 // ServiceHeaders are the extra request headers of a user service (nil for every other provider).
@@ -436,7 +442,7 @@ func (c *Config) HasAnyModel() bool {
 }
 
 // Keyless providers need no API key.
-func Keyless(id string) bool { return id == "ollama" || id == KeylessID }
+func Keyless(id string) bool { return id == "ollama" || id == KeylessID || IsHarness(id) }
 
 // RouteChain is the chain without the keyless model; keyless is only ever a plain-chat
 // last resort and is added by the router itself, never as a chain entry.

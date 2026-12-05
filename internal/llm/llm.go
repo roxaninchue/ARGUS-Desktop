@@ -117,6 +117,9 @@ var emptyRetry = []time.Duration{300 * time.Millisecond, 900 * time.Millisecond}
 
 // Chat does one streamed completion against one provider/model.
 func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Message, tools []Tool, onText func(string)) (*Result, error) {
+	if config.IsHarness(p.ID) {
+		return harnessChat(ctx, p, model, msgs, tools, onText)
+	}
 	if strings.TrimSpace(p.BaseURL) == "" {
 		return nil, &HTTPError{Code: 0, Body: "no service address set for " + p.Name}
 	}

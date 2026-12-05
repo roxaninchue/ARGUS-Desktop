@@ -528,3 +528,17 @@ behaviour, so it's measured by unit tests rather than an eval: TestAutoRunsLocal
 still ask (`curl -o`, `-d`, `-T`, `-K`, `-c`, a LAN or outside host, any part of a chain that writes, a dev server).
 Browser and fetch_page tests check that a loopback page needs no card in Auto while 192.168.x still asks. Full
 access is unchanged.
+
+## Models from installed agent CLIs (5 Dec 2026)
+
+A harness (Claude Code, Codex, Gemini CLI, OpenCode, any ACP agent, or a command in
+`~/.argus/desktop/harnesses.json`) is a model source only. Argus sends its system prompt, tool list and
+conversation as text; the CLI writes one reply with its own tools off; `ExtractTextCalls` reads the
+`<tool_call>` blocks and Argus runs them through its own tools and cards. Code: internal/llm/harness.go,
+harness_acp.go. Tests use fake CLIs inside the test binary.
+
+Live check in the dev sandbox (no subscriptions there): claude, codex and gemini accepted every flag Argus
+passes and each failed with the plain "isn't signed in" line. OpenCode's ACP `session/new` returned
+"OpenCode service failure (directory)" in the sandbox, and OpenCode's free models had already hit their
+free-usage limit from that machine, so no harness has answered end to end yet. Still to check on a machine
+with a signed-in CLI: tool-call accuracy against the native-API path for the same model.
