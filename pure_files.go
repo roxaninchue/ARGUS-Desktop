@@ -251,6 +251,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 			return t, n
 		}
 	}
+	if t := pureScreenResolve(n); t != "" && has(t) { // Stage 9: distro_desktop, computer, desktop_screenshot …
+		return t, n
+	}
 	if t := pureBrowserResolve(n); t != "" && has(t) { // 0.39.0: browser_navigate, browser_snapshot, take_screenshot …
 		return t, n
 	}

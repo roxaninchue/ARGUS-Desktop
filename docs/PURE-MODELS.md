@@ -132,7 +132,7 @@ Finn, 2026-12-04: "Okay let's continue with tools please", then the design: "a s
 - Not in this stage (Stage 9): the selected Linux instance's desktop as screen tools (distro_desktop / computer use), keys other than Enter, scrolling, tabs, back/forward.
 - The pure chat now sends up to 24 tools (23 without vision). The plan brings back find_tools or a picker only past about 15 to 20, measured against tool-usage.jsonl first; that measurement is owed now.
 
-Next stage: Stage 9, the selected Linux instance's desktop (screen tools), then per the plan topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
+Next stage: Stage 9 (now on main: "Screen tools" below), then per the plan topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
 
 ## Unreleased: shape the tools (plan steps 1 and 2, 4 Dec 2026)
 
@@ -424,3 +424,29 @@ writes). No held write in any of those runs. Small samples.
 
 The Go suite now runs on an empty key store (testenv_test.go): temporary ARGUS_HOME, in-memory keychain, provider key
 variables unset, except for live runs.
+
+## Screen tools, Stage 9 (5 Dec 2026)
+
+Linux instances only (decided 5 Dec): `screen_look` and `screen_act` act on the selected Linux instance's virtual
+desktop, never on the user's own screen. They are sent only when an instance is the workspace and the model takes
+pictures, so the chat on This Computer sends the same tools as before (no change to the other evals).
+
+Rules: looking never asks; acting asks once per turn in Ask and Auto (one card naming the instance and the steps),
+runs in Full access, and is refused in Plan. A declined card holds the turn's later changes. The picture reaches the
+chat's model only (no second model describes it) and comes after every changed screen. `open_app` reports whether a
+new window appeared within 4 seconds.
+
+Eval: `TestPureScreenEval`, three jobs on a fresh Alpine desktop each, graded on the instance (a file saved by the
+editor, a file written by a command typed into the desktop's terminal) plus a look. Model: Nemotron 3.5 Super VL
+(Nemotron 3 Ultra takes no pictures, so the tools aren't sent to it).
+
+| run | screen-look | screen-editor | screen-term |
+|---|---|---|---|
+| first try, 1 run, shared desktop | pass (1 call) | pass (7 calls) | pass, but 24 calls: typed into Mousepad, retried xterm 5 times, then drove xdotool through run_shell |
+| after the fixes, 3 runs, fresh desktop per case | 3/3 (1 call) | 3/3 (11-12 calls) | 3/3 (1-2 calls) |
+
+The first try is not a clean baseline: its desktop carried the previous case's Mousepad window, and the fresh desktop
+also makes screen-term easier (the welcome terminal is already open). One editor run ended its turn on "Let me
+verify whether the file was actually saved" with no check made; the file was saved, so the grade passes. Small
+samples. Not covered yet: keys other than Enter in the built-in browser, its scrolling, tabs and back/forward, and a
+held-out set of desktop jobs.
