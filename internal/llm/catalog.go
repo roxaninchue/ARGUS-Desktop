@@ -89,11 +89,14 @@ var Catalog = map[string][]ModelInfo{
 		m("codestral-latest", "Codestral", Yes, false, 262144, true, "code"),
 	},
 	"nvidia": {
-		m("meta/llama-3.3-70b-instruct", "Llama 3.3 70B", Yes, false, 131072, true, ""),
-		m("openai/gpt-oss-120b", "GPT-OSS 120B", Yes, false, 131072, true, ""),
-		m("deepseek-ai/deepseek-v3.1", "DeepSeek V3.1", Yes, false, 131072, true, ""),
-		m("moonshotai/kimi-k2-instruct", "Kimi K2", Yes, false, 131072, true, ""),
-		m("qwen/qwen3-235b-a22b", "Qwen3 235B", Unknown, false, 131072, true, ""),
+		// 5 Dec 2026: NIM retired every model this list had (Llama 3.3 70B answers 410). Each of these answered a tool call
+		// on integrate.api.nvidia.com that day. Context sizes are a safe floor, not the model's maximum.
+		m("nvidia/nemotron-3-ultra-550b-a55b", "Nemotron 3 Ultra", Yes, false, 131072, true, ""),
+		m("mistralai/mistral-large-4-1t-a52b", "Mistral Large 4", Yes, false, 131072, true, ""),
+		m("nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL", Yes, true, 131072, true, ""),
+		m("moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro", Yes, false, 131072, true, "thinks first, slower"),
+		m("stepfun-ai/step-5-preview", "Step 5 (preview)", Yes, false, 131072, true, ""),
+		m("minimaxai/minimax-m3.1-flash", "MiniMax M3.1 Flash", Yes, false, 131072, true, "fast"),
 	},
 	"deepseek": {
 		m("deepseek-chat", "DeepSeek Chat", Yes, false, 131072, false, ""),
