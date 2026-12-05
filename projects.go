@@ -46,6 +46,13 @@ func (a *App) Projects() []Project {
 	return ps
 }
 
+// CurrentProject is the open project (nil = General). The page asks for it after every change instead of the
+// whole State (perf, Dec 2026: refreshSide used to build and send the full State just to read .project).
+func (a *App) CurrentProject() *Project {
+	a.waitReady()
+	return a.project()
+}
+
 func (a *App) project() *Project {
 	if a.prefs.Project == "" {
 		return nil

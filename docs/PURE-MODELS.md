@@ -558,3 +558,10 @@ saves it to harnesses.json; it is a model source like any other harness (program
 ### Handoff (5 Dec 2026)
 
 `docs/CONTINUE.md` holds the current state, results, unverified parts and next steps for this work.
+
+### Faster startup (5 Dec 2026)
+
+Startup work is ordered by what the first screen needs (startup_defer.go): background jobs (tool probes, agent scan,
+tool index, model tool check, bots, mind, skill seeding, Music) start after the page calls PageReady. The agent loop
+and tools are unchanged; find_tools' index and bundled skills may be up to a few seconds later on a first start.
+Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` (CHANGELOG has the numbers).

@@ -25,6 +25,18 @@ A short handoff for whoever picks Argus Desktop up next. Release notes are in `C
 | Discovery | agents found by what they are: npm/Python packages on an ACP library are probed once and cached; ACP registry; Antigravity starts as `agy acp`; model lists read from the agent's `model` config option | `harness_scan.go`, `harness_acp.go` |
 | Add a program | Settings › Providers & keys › Add a program: any program, ACP or plain stdin/stdout command, saved to `~/.argus/desktop/harnesses.json` | `programs_app.go`, `harness_user.go`, `frontend/dist/addprov.js` |
 
+## Startup time (5 Dec 2026, branch `perf/startup-time`)
+
+- Measure: `ARGUS_STARTUP_TRACE=<file>` writes stage marks; `ci/startup/measure.sh <bin> <runs> [warm|cold]` and
+  `ci/startup/compare.sh <A> <B> <rounds> [stage]` (alternating, use this for decisions; `SEED_HOME=<dir>` for a
+  realistic user). Build with `go build -tags desktop,production,webkit2_41`. Needs an X display (Xvfb).
+- Rule: anything the first screen doesn't need goes through `a.afterBoot(...)` (startup_defer.go), never a bare
+  `go` in startup. Page modules that need the backend for something off-screen wait for `load` + idle.
+- Results and the full list of changes: CHANGELOG "faster startup". Left: ~470 ms from exec to the first script is
+  GTK, the webview and WebKit's processes (inside Wails); ~1.3 MB of page JS still parses at every launch (lazy-load
+  more modules the way `loadXterm` does); the Linux GPU policy is the zero value (OnDemand) and wasn't tested on real
+  hardware.
+
 ## Measured results (live, NVIDIA NIM, `nvidia/nemotron-3-ultra-550b-a55b`)
 
 - Tool eval `TestPureEval`: 35/39. Fails: voice-you-plan, voice-browser-plan, voice-pick, followup-that.

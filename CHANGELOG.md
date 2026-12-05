@@ -2,6 +2,55 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: faster startup (5 Dec 2026)
+
+Branch `perf/startup-time`. Result (Linux arm64, 2 cores, Xvfb, WebKitGTK 4.1, production build; alternating A/B
+launches with `ci/startup/compare.sh`, medians, ms after exec):
+
+| | before | after |
+|---|---|---|
+| warm: app usable (boot_done) | 872 | 715 (-18%) |
+| warm: first screen (ui_visible) | 710 | 560 (-21%) |
+| warm, 1,500 songs in ~/Music: boot_done | 1132 | 738 (-35%) |
+| first start: Go startup done | 792 | 242 to 332 |
+| first start: boot_done | 1383 | 1180 |
+
+What changed, step by step:
+
+- Startup timing: set `ARGUS_STARTUP_TRACE=<file>` and Argus writes one line per stage (Go: main, wails run,
+  startup begin/end, DOM ready; page: js_start, ui_visible, load_event, boot_done) with Unix nanoseconds
+  (`startup_trace.go`). Off and free when unset. `ci/startup/measure.sh <binary> <runs> [warm|cold]` launches the app
+  under an X display, waits for boot_done and prints medians in ms after exec.
+- Baseline (Linux arm64, Xvfb, WebKitGTK 4.1, production build), median ms after exec:
+  warm (n=10) startup_end 244, ui_visible 758, boot_done 938; cold first run (n=6) startup_end 792, ui_visible 950,
+  boot_done 1383.
+- Background work waits for the first paint (`startup_defer.go`): the tool `--version` refresh, the agent
+  registry/package scan, the find_tools index, the chat model's tool check, bots' routines, the mind's migration and
+  idle loop, and the pasted-files cleanup now start when the page calls `PageReady` at the end of boot (or after 5 s).
+  On 2 cores they were taking the CPU from the webview while it loaded. `sysinfo.DetectCachedDeferred` returns the
+  cache refresh instead of starting it. Warm: ui_visible 758 to 649 ms, boot_done 938 to 848 ms.
+- The page boots on DOMContentLoaded instead of `load` (every script has run by then; `load` also waits for fonts
+  and images).
+- Look swatches on Home and the Look tiles in Settings use 192x108 thumbnails (`looks/img/thumb/`, about 3 KB each)
+  instead of decoding five 1920x1072 photos (720 KB of JPEG) at every launch. The photo for the look that is on is
+  still the full one. Warm boot_done 848 to 820 ms.
+- xterm.js and its fit and WebGL addons (about 385 KB) load when a terminal is first shown (`loadXterm` in
+  `terminal.js`) and are fetched quietly a few seconds after start-up, instead of being parsed at every launch.
+  Warm boot_start 606 to 588 ms, boot_done 820 to 804 ms.
+- `refreshSide` (called at boot and after every project or chat change) asked for the whole State just to read
+  the open project; it now calls the new `CurrentProject`. Warm boot_done 804 to 776 ms.
+- First start no longer waits for the full PC profile: without a saved profile, `DetectCachedDeferred` returns a
+  quick one (tools found on PATH, package managers, shell, disk; no programs run) and the full Detect runs after the
+  first paint and replaces it. Copying the bundled skills (41 on a first start) also waits for the first paint.
+  Go startup: cold 792 to 332 ms, warm 244 to 202 ms. Cold boot_done 1383 to 1180 ms.
+- The page asks for the first State as soon as `app.js` runs, while the remaining scripts load, and boot takes
+  that answer (A/B, 12 alternating launches: boot_done 806 to 788 ms).
+- `ci/startup/compare.sh <A> <B> <rounds> [stage]`: alternating A/B launches so machine noise hits both alike.
+- Music no longer initialises at page load: `MediaInit` rescanned the Music and Videos folders and `MediaLibrary`
+  sent the whole library over the bridge while the window drew. It now runs when Music or Video opens (as before)
+  or once the app is idle after start-up. A/B with 1,500 songs in ~/Music: boot_done 802 to 773 ms.
+- `SEED_HOME=<dir>` for both scripts: every HOME starts as a copy of that folder (a realistic user).
+
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 
 - `docs/CONTINUE.md`: where things stand, what landed on 5 Dec, measured results, what is unverified, next steps in

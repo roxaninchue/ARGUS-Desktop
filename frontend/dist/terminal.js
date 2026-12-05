@@ -395,6 +395,28 @@ const ArgusTerminal = (() => {
     xterm.write(all);   // one parse + one render per frame, however many events arrived
   }
 
+  // perf (Dec 2026): xterm.js and its addons (about 385 KB) load when a terminal is first shown, not with
+  // the page; they used to be parsed at every launch. Fetched quietly a few seconds after start-up too.
+  let xtermLoading = null;
+  function loadXterm() {
+    if (window.Terminal) return Promise.resolve();
+    if (xtermLoading) return xtermLoading;
+    const one = src => new Promise(res => {
+      const sc = document.createElement("script");
+      sc.src = src; sc.async = false; // keep the order: the addons after xterm
+      sc.onload = sc.onerror = () => res();
+      document.head.append(sc);
+    });
+    const files = ["vendor/xterm/xterm.js", "vendor/xterm/addon-fit.js"];
+    if (!("WebglAddon" in window)) files.push("vendor/xterm/addon-webgl.js"); // something set it already (tests turn it off)
+    xtermLoading = Promise.all(files.map(one));
+    return xtermLoading;
+  }
+  window.addEventListener("load", () => setTimeout(() => {
+    const go = () => loadXterm();
+    if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 5000 }); else go();
+  }, 4000));
+
   let attachGen = 0;
   async function attachXterm(tabId) {
     if (!hostEl) return;
@@ -406,6 +428,8 @@ const ArgusTerminal = (() => {
     host.innerHTML = "";
     attachedTabId = tabId;
 
+    await loadXterm();
+    if (!hostEl) return;
     const TermCtor = window.Terminal;
     const FitCtor = window.FitAddon && window.FitAddon.FitAddon;
     if (!TermCtor) {

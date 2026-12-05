@@ -1,5 +1,11 @@
 // Argus Desktop UI. Talks to Go through window.go.main.App and Wails events.
 const API = () => window.go.main.App;
+// Startup timing (ARGUS_STARTUP_TRACE, startup_trace.go): a no-op unless the backend records it.
+const startupMark = n => { try { const a = window.go && window.go.main && window.go.main.App; if (a && a.StartupMark) a.StartupMark(n); } catch (e) {} };
+startupMark("js_start");
+// perf (Dec 2026): ask for the first State while the rest of the scripts load; boot() takes this answer.
+let statePrefetch = null;
+try { if (window.go && window.go.main && window.go.main.App) statePrefetch = window.go.main.App.State().catch(() => null); } catch (e) { statePrefetch = null; }
 const on = (ev, fn) => window.runtime.EventsOn(ev, fn);
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -49,11 +55,12 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme
 
 // ---------- boot ----------
 async function boot() {
+  if (statePrefetch) { S = await statePrefetch; statePrefetch = null; }
   // Go's startup runs alongside page load, so keep asking until the backend answers.
   for (let i = 0; i < 40 && !S; i++) {
     try { S = await API().State(); } catch (e) { await sleep(250); }
   }
-  if (!S) { $("#view").innerHTML = ('<div class="page"><div class="col"><div class="label acc">' + BrandName.NAME + '</div><h1>' + BrandName.NAME + ' couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit ' + BrandName.NAME + ' and open it again.</p></div></div>'); return; }
+  if (!S) { $("#view").innerHTML = ('<div class="page"><div class="col"><div class="label acc">' + BrandName.NAME + '</div><h1>' + BrandName.NAME + ' couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit ' + BrandName.NAME + ' and open it again.</p></div></div>'); if (API().PageReady) API().PageReady(); return; }
   applyTheme();
   $("#ver").textContent = S.version || "";
   pane = buildPane();
@@ -67,6 +74,8 @@ async function boot() {
   if (window.Onboard && Onboard.shouldOpen(S)) show("setup"); // first run, or still no model
   setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
+  startupMark("boot_done");
+  if (API().PageReady) API().PageReady(); // the backend starts the work that waited for the first paint (startup_defer.go)
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
   // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
   setInterval(() => { if (!S.prefs.no_update_check) checkUpdate(true); }, 864e5);
@@ -336,7 +345,7 @@ function drawModelRows(list, pv, ml, current, pick) {
 
 // ---------- sidebar ----------
 async function refreshSide() {
-  S.project = (await API().State()).project;
+  S.project = API().CurrentProject ? await API().CurrentProject() : (await API().State()).project;
   if (!$("#chats")) { if (window.OneChat) OneChat.sync(); return; } // v0.19: no sidebar to draw
   const pid = S.project ? S.project.id : "";
   const projects = await API().Projects() || [];
@@ -2782,7 +2791,12 @@ function scheduleView(el) {
   draw();
 }
 
-window.addEventListener("load", () => {
+// perf (Dec 2026): boot as soon as the document is parsed (every script has run by then) instead of
+// on "load", which also waits for every image and font and came about 120 ms later.
+function startBoot() {
+  startupMark("boot_start");
   if (window.go && window.runtime) boot();
   else document.body.innerHTML = ('<p style="padding:40px;font-family:monospace">' + BrandName.NAME + ' UI needs the desktop app.</p>');
-});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startBoot, { once: true }); else startBoot();
+window.addEventListener("load", () => startupMark("load_event"));

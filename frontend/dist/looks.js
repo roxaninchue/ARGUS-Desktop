@@ -41,10 +41,13 @@ const ArgusLooks = (() => {
   apply();
 
   // Life tab: the same looks as a row of small swatches beside the greeting.
+  // perf (Dec 2026): swatches and tiles use 192x108 thumbnails (looks/img/thumb/); the 1920 px photos are
+  // only decoded for the look that is on. Home drew five of them as tiny swatches at every launch.
+  const thumb = img => img.replace("looks/img/", "looks/img/thumb/");
   function strip() {
     const s = h("div", "lk-strip"); s.setAttribute("role", "group"); s.setAttribute("aria-label", "Look");
     LOOKS.forEach(l => {
-      const b = h("button", "", `<span class="lk-sw"${l.img ? ` style="background-image:url(${l.img})"` : ""}></span>`);
+      const b = h("button", "", `<span class="lk-sw"${l.img ? ` style="background-image:url(${thumb(l.img)})"` : ""}></span>`);
       b.type = "button"; b.dataset.look = l.id || "classic"; b.title = l.name; b.setAttribute("aria-label", l.name);
       b.onclick = () => set(l.id);
       s.append(b);
@@ -58,7 +61,7 @@ const ArgusLooks = (() => {
     const grid = h("div", "lk-grid");
     const cur = get();
     LOOKS.forEach(l => {
-      const b = h("button", "lk-tile" + (l.id === cur ? " on" : ""), `<span class="lk-img"${l.img ? ` style="background-image:url(${l.img})"` : ""}></span><span class="lk-name">${l.name}</span>`);
+      const b = h("button", "lk-tile" + (l.id === cur ? " on" : ""), `<span class="lk-img"${l.img ? ` style="background-image:url(${thumb(l.img)})"` : ""}></span><span class="lk-name">${l.name}</span>`);
       b.type = "button"; b.dataset.look = l.id || "classic"; b.setAttribute("aria-pressed", l.id === cur ? "true" : "false");
       b.onclick = () => { set(l.id); redraw && redraw(); };
       grid.append(b);

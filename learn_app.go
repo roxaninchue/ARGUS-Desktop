@@ -53,15 +53,8 @@ func (a *App) SetLearnMarks(on bool) { a.prefs.Learn.NoMarks = !on; a.savePrefs(
 
 // startLearning seeds the bundled skills and forwards memory/skill changes to the UI.
 func (a *App) startLearning() {
-	sub, err := fs.Sub(skillsFS, "skills")
-	if err == nil {
-		r, err := tools.SeedSkills(sub)
-		if err != nil {
-			fmt.Println("argus: skills:", err)
-		} else if r.Changed() {
-			fmt.Printf("argus: skills: %d added, %d upgraded\n", len(r.Added), len(r.Upgraded))
-		}
-	}
+	// perf (Dec 2026): copying the bundled skills (41 on a first start) waits for the first paint.
+	a.afterBoot(seedBundledSkills)
 	tools.SetOnLearn(func(ev tools.LearnEvent) {
 		if a.ctx != nil {
 			wr.EventsEmit(a.ctx, "learned", ev)
@@ -261,4 +254,18 @@ func parseRef(s string) (int64, bool) {
 	var n int64
 	_, err := fmt.Sscanf(strings.TrimPrefix(strings.TrimSpace(s), "#"), "%d", &n)
 	return n, err == nil && n > 0
+}
+
+// seedBundledSkills installs or upgrades the skills that ship inside the app.
+func seedBundledSkills() {
+	sub, err := fs.Sub(skillsFS, "skills")
+	if err != nil {
+		return
+	}
+	r, err := tools.SeedSkills(sub)
+	if err != nil {
+		fmt.Println("argus: skills:", err)
+	} else if r.Changed() {
+		fmt.Printf("argus: skills: %d added, %d upgraded\n", len(r.Added), len(r.Upgraded))
+	}
 }
