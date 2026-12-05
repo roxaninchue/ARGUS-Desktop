@@ -17,7 +17,8 @@ with no tools at all. Two causes, both general:
   that give no verdict, and plain or long replies that still read as chat. New `TestPureToolsFollowChatModel`.
 - Users with a wrong verdict already saved: remove that model's line from `~/.argus/toolcheck.json`.
 - New live suite `TestPureFresh` (`pure_fresh_eval_live_test.go`, 18 cases written after the voice work, so unseen):
-  files, math, web and conversation turns.
+  files, math, web and conversation turns. First results, Nemotron 3 Ultra: 16 of 17 measured pass (lic-linux over its
+  call cap with the right answer); sources-differ not measured (rate limit mid-turn).
 
 ## Unreleased: the voice, from the owner's brief (5 Dec 2026)
 
