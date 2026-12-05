@@ -216,3 +216,72 @@ Bots in the Agents tab run on the same tools as the main chat: Argus's schemas a
 receipt and claim check. What a bot reaches is fixed in code (`bots_wall.go`): its own Linux computer or its own
 workspace folder, and the public web. The user's computer, the local network and other bots' computers are outside
 its reach; the system line says so as a fact.
+
+## Real tasks (5 Dec 2026)
+
+`pure_real_eval_live_test.go` (`TestPureReal`) runs 20 everyday jobs that need tools to get a right answer: an auth
+log, a spending sheet, service config, failing Python tests (diagnose, then fix), duplicate docs, the biggest file,
+emails in a text file, a word count, git history, an exact-pinned dependency, a to-do list, compound interest, days
+between dates, the installed Python, python.org's current release, a GitHub repo's license, a JSON API, a weighted
+mean and a time zone. None is a TestPureEval case, and every answer is computed from the fixture or the machine. Each
+task also has a call and time budget, so slow or wandering answers fail. Cards are approved (a user who hands over a
+real job says yes); `ARGUS_EVAL_DECLINE=1` declines them all. `ARGUS_EVAL_RUNS=3` repeats the set on fresh folders.
+Each case's JSON now has a `trace` of calls and results.
+
+Rule for fixes: change the tools, their results or the checks, never words aimed at one task.
+
+Model: Nemotron 3 Ultra on NIM, direct.
+
+| Run | Pass | Notes |
+|---|---|---|
+| Baseline, cards approved | 11/20 | 5 fails from one bug: a `cd` in run_shell stayed for later turns and chats |
+| + turn starts in the working folder | 18/20 | left: real-dupes (6 calls), real-wordcount (counted 43 of 44 by eye) |
+| + whole-file counts, (no output), decline wording, 3 runs | 53/60 | wordcount 3/3 now; dupes 0/3, test-why 1/3 (a second `cd calc && …` failed inside calc/) |
+| + only a bare `cd DIR` moves the shell, 3 runs | 55/60 | dupes 0/3 (reads 5 files one by one), compound 2/3 (once answered by eye, wrong), web-license 2/3 (5 calls) |
+| Baseline, cards declined | 15/20 | after a declined run_code it gave $10,070.47 (right: $10,048.31) and $672.54 (right: $792.54) as if computed |
+
+Fixes, all general:
+
+1. **Each turn's shell starts in the working folder** (`pureTurnCwd`). A cd still holds inside the turn that ran it.
+2. **A read that shows the whole file ends with `[whole file: N lines, W words, B bytes]`**, counted as wc counts.
+3. **A command or git call that prints nothing says `(no output)`.** A bare `exit 0` made the model retry four
+   other forms of `git show`.
+4. **Declined code and commands say their output is unknown**, and held calls say the hold lasts until the user's
+   next message.
+5. **The claim check flags a worked-out figure** (thousands comma, 2+ decimals, 5+ digits) when the turn's run_code
+   or run_shell calls all failed to run.
+6. **file_write and file_edit say they are for a file or a change the user asked for.** Asked "tell me what's
+   failing", the model fixed calc.py unasked in 1 of 3 runs. Write schemas stay under 900 bytes.
+7. **In a chat turn only a bare `cd DIR` moves the shell.** Models write every command as if the shell were fresh
+   (`cd calc && python -m unittest`); the second such command failed inside calc/ and cost 2 to 4 calls. Any other
+   command runs where the shell is and leaves it there.
+
+Old set after these (TestPureEval, now 43 cases): 40/43, up from 35/39. Still failing: voice-browser-plan (asks what
+the task is), voice-pick and code-fizzbuzz (write a file nobody asked for; fix 6 didn't stop it).
+
+Per task, 3 runs after all fixes (pass, mean calls, mean seconds):
+
+| Task | Pass | Calls | Seconds |
+|---|---|---|---|
+| log-ip | 3/3 | 1.3 | 16 |
+| expenses | 3/3 | 1.7 | 28 |
+| config-port | 3/3 | 1.7 | 7 |
+| test-why | 3/3 | 5.0 | 18 |
+| test-fix | 3/3 | 5.7 | 17 |
+| dupes | 0/3 | 6.3 | 17 |
+| largest | 3/3 | 1.3 | 6 |
+| emails | 3/3 | 2.7 | 10 |
+| wordcount | 3/3 | 1.0 | 5 |
+| git-who | 3/3 | 2.7 | 11 |
+| pinned | 3/3 | 1.0 | 8 |
+| todo-p1 | 3/3 | 3.0 | 14 |
+| compound | 2/3 | 0.7 | 6 |
+| days | 3/3 | 0.7 | 15 |
+| python | 3/3 | 1.0 | 5 |
+| web-python | 3/3 | 2.0 | 10 |
+| web-license | 2/3 | 3.0 | 14 |
+| api-json | 3/3 | 1.0 | 5 |
+| weighted | 3/3 | 1.3 | 11 |
+| timezone | 3/3 | 0.0 | 7 |
+
+Next: file_read taking several paths (comparing files reads them one call each); unasked file writes.

@@ -40,12 +40,15 @@ var pureWriteNames = []string{pureWriteName, pureEditName}
 
 func isPureWrite(name string) bool { return name == pureWriteName || name == pureEditName }
 
-// pureWriteTools are the two schemas. Descriptions say what each does and returns, nothing about when to use it.
+// pureWriteTools are the two schemas. Descriptions say what each does and returns, and (5 Dec 2026) one clause on
+// when, in the fewest words: a file or a change the user asked for. Real-task eval, Nemotron 3
+// Ultra: asked "tell me what's failing" it fixed calc.py unasked (1 of 3 runs); asked "Python or Go? You pick" it
+// wrote a file (voice-pick).
 func pureWriteTools() []llm.Tool {
 	return []llm.Tool{
-		pureTool(pureWriteName, "Create or replace a text file with the given content (folders are created). Returns the number of lines written.",
+		pureTool(pureWriteName, "Create or replace a text file the user asked for (folders are created). Returns the lines written.",
 			map[string]any{"path": str("File path, relative to the working folder or absolute (~ allowed)"), "content": str("The whole file")}, "path", "content"),
-		pureTool(pureEditName, "Replace one exact match of old_text in a file with new_text. Nothing is written when old_text matches 0 or several places.",
+		pureTool(pureEditName, "Replace one exact match of old_text in a file with new_text: a change the user asked for. Writes nothing unless old_text matches once.",
 			map[string]any{"path": str("File path"), "old_text": str("Exact text now in the file"), "new_text": str("Text to put in its place")}, "path", "old_text", "new_text"),
 	}
 }

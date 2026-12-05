@@ -20,6 +20,11 @@ import (
 type Shell struct {
 	mu   sync.Mutex
 	cwd  string
+	// bareCd (chat turns, 5 Dec 2026): only a command that is just `cd DIR` moves the shell. Real-task eval,
+	// Nemotron 3 Ultra: models write every command as if the shell were fresh ("cd calc && python -m unittest"), so
+	// after the first one the second "cd calc && …" failed in calc/ and the model spent 2 to 4 more calls finding out
+	// where it was.
+	bareCd bool
 	kind string // bash, zsh, sh, fish, pwsh, powershell, cmd
 	path string
 }
@@ -44,6 +49,22 @@ func NewShell(kind, path, cwd string) *Shell {
 }
 
 func (s *Shell) Cwd() string        { s.mu.Lock(); defer s.mu.Unlock(); return s.cwd }
+
+// SetCwd moves the shell to dir when dir is a folder (a chat turn starts in the working folder).
+func (s *Shell) SetCwd(dir string) {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return
+	}
+	s.mu.Lock()
+	s.cwd = dir
+	s.mu.Unlock()
+}
+// SetBareCdOnly makes only a command that is just `cd DIR` (or pushd) move the shell; any other command runs where
+// the shell is and leaves it there.
+func (s *Shell) SetBareCdOnly(on bool) { s.mu.Lock(); s.bareCd = on; s.mu.Unlock() }
+
+var bareCdRe = regexp.MustCompile(`^\s*(?:cd|pushd|Set-Location|sl)(?:\s+[^;&|<>\n]*)?\s*$`)
+
 func (s *Shell) Kind() string       { return s.kind }
 func (s *Shell) IsPowerShell() bool { return s.kind == "pwsh" || s.kind == "powershell" }
 
@@ -118,12 +139,12 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 	if err != nil && c.ProcessState == nil {
 		return "Error: couldn't start the shell: " + err.Error()
 	}
-	return s.finish(out, code)
+	return s.finish(out, code, cmd)
 }
 
 // finish turns a tracked command's whole output into run_shell's result: the cwd marker comes off the end (and cd
 // sticks), then "exit N · cwd X", the output's tail and a hint for a known error. RunCtx and RunOrKeep share it.
-func (s *Shell) finish(out string, code int) string {
+func (s *Shell) finish(out string, code int, cmd string) string {
 	// Pull the cwd marker off the end.
 	if i := strings.LastIndex(out, cwdMark); i >= 0 {
 		nl := strings.IndexAny(out[i:], "\r\n")
@@ -132,14 +153,24 @@ func (s *Shell) finish(out string, code int) string {
 			end = i + nl
 		}
 		dir := strings.TrimSpace(out[i+len(cwdMark) : end])
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		s.mu.Lock()
+		stick := !s.bareCd || bareCdRe.MatchString(cmd)
+		s.mu.Unlock()
+		if st, err := os.Stat(dir); stick && err == nil && st.IsDir() {
 			s.mu.Lock()
 			s.cwd = dir
 			s.mu.Unlock()
 		}
 		out = strings.TrimRight(out[:i], "\r\n ")
 	}
-	res := fmt.Sprintf("exit %d · cwd %s\n%s", code, s.Cwd(), tail(out, 12000))
+	// 5 Dec 2026 (real-task eval): `git show -- config.yaml` on a commit that didn't touch it printed nothing, the
+	// result was a bare "exit 0 · cwd …", and the model tried four more forms of the same question. An empty output
+	// now says so.
+	body := tail(out, 12000)
+	if strings.TrimSpace(out) == "" {
+		body = "(no output)"
+	}
+	res := fmt.Sprintf("exit %d · cwd %s\n%s", code, s.Cwd(), body)
 	if code != 0 {
 		for _, h := range hints {
 			if h.re.MatchString(out) {

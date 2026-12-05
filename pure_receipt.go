@@ -227,7 +227,37 @@ func unproven(text string, items []receiptItem) []string {
 		seen[key] = true
 		out = append(out, fmt.Sprintf("%q: %s", words, claimMissing(k.name, items)))
 	}
+	if f := unrunFigure(plain, items); f != "" {
+		out = append(out, f)
+	}
 	return out
+}
+
+// figureRe is a worked-out figure: a number with a thousands comma, two or more decimals, or five or more digits
+// ("$10,070.47", "672.54", "48271"). Years and small counts don't match.
+var figureRe = regexp.MustCompile(`\$?\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\$?\b\d+\.\d{2,}\b|\b\d{5,}\b`)
+
+// unrunFigure flags a figure in the reply when the turn tried to compute it and nothing ran: run_code or run_shell was
+// called, every such call was declined or stopped, and none ran. 5 Dec 2026 (real-task eval, every card declined):
+// after "Not run: the user declined this code" Nemotron 3 Ultra answered "$10,070.47" (right: $10,048.31) and
+// "$672.54" (right: $792.54) as if the code had run.
+func unrunFigure(text string, items []receiptItem) string {
+	tried := false
+	for _, it := range items {
+		if it.k() == pureCodeName || it.k() == pureShellName {
+			if it.ran {
+				return ""
+			}
+			tried = true
+		}
+	}
+	if !tried {
+		return ""
+	}
+	if m := figureRe.FindString(text); m != "" {
+		return fmt.Sprintf("%q: worked out by hand; the code to compute it didn't run this turn", m)
+	}
+	return ""
 }
 
 var (
