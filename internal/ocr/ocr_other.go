@@ -34,3 +34,20 @@ func engine() (string, string) {
 	}
 	return "Tesseract", "Tesseract OCR, on this computer"
 }
+
+func recogniseLines(ctx context.Context, path string) ([]Line, error) {
+	if _, err := exec.LookPath("tesseract"); err != nil {
+		return nil, ErrNoEngine
+	}
+	c := exec.CommandContext(ctx, "tesseract", path, "-", "--psm", "6", "tsv")
+	var out, errb bytes.Buffer
+	c.Stdout, c.Stderr = &out, &errb
+	if err := c.Run(); err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, errors.New("tesseract: " + msg)
+	}
+	return parseTSV(out.String()), nil
+}

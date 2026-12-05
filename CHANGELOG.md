@@ -2,6 +2,28 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: menus and dialogs read with points to click; screen clicks at new points aren't repeats (5 Dec 2026)
+
+Two fixes for the right-click menu failures left by the entry below, measured on `TestPureScreenHeldout`, 3 runs
+before and 3 after (Nemotron 3.5 Super VL): **11/18 → 16/18**; calls went up, 173 → 263 (one rename run took 64).
+
+- **A new menu or small dialog comes back as text with points** (pure_screen_read.go). When a click, right click,
+  key or open_app brings up a new window no bigger than 640x520, its part of the screen is read on this computer
+  (Tesseract, `ocr.Lines`, scaled 3x) and each line comes back with the point at its middle: `Text in "pcmanfm"
+  (read on this computer; click the point given): "Create New... >" at 251,365 · "Paste" at 257,393 …`. The model
+  could read the menu but not aim at it; now it clicks a number. Without Tesseract (or on Windows and macOS, whose
+  recognisers give no boxes yet) the box alone comes back, as before. A 640x480 file manager window is under the
+  limit, so its file names come back with points too.
+- **The loop guard compares screen_act by its steps** (loopguard.go `screenStepsSimilarity`). Short click calls at
+  different points read as 88% alike by letters, and in held-out runs five clicks on different menu items were "Not
+  run". A screen call now matches an earlier one only with the same actions, keys and text and every point within
+  12 pixels.
+- `internal/ocr`: `Lines` returns each line with its box (Tesseract TSV); `ErrNoEngine` elsewhere.
+- Interim, with the menu text but the old loop guard and no reading after open_app: 7/12 over 2 runs.
+- Still failing: folder 1 of 3 runs (clicked left of the menu, which closes it) and rename 1 of 3 (typed into a
+  field that kept its selection, `report-final.txt.txt`, then looped on the terminal for 64 calls).
+  `TestPureScreenEval` re-run, 3 runs: 9/9.
+
 ## Unreleased: desktop jobs stay on the desktop, raise windows, refuse off-screen clicks (5 Dec 2026)
 
 Three fixes from the held-out desktop baseline, measured on `TestPureScreenHeldout`, 3 runs before and 3 after

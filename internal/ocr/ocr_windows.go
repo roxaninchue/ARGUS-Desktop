@@ -87,3 +87,6 @@ func engine() (string, string) {
 	}
 	return "Windows", "Windows.Media.Ocr, in your Windows display languages"
 }
+
+// No boxes from this OS's recogniser yet (the desktop tools that use them run on Linux instances).
+func recogniseLines(ctx context.Context, path string) ([]Line, error) { return nil, ErrNoEngine }

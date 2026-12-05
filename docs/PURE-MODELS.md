@@ -498,3 +498,24 @@ Still failing: the pcmanfm right-click menu (folder 0/3, rename mostly): the men
 clicks still land 30 to 200 pixels below it. The copy job selects part of the line by dragging. `TestPureScreenEval`
 after the change: 3/3, 1 run. Small sample: 18 jobs a side.
 
+### Menus read with points to click (5 Dec 2026)
+
+A new window no bigger than 640x520 that a click, right click, key or open_app brings up is read with Tesseract
+(3x scale) and each line comes back with the point at its middle; the loop guard compares screen_act calls by their
+steps (same actions and text, points within 12 px) instead of by letters, which had blocked clicks on different menu
+items. Before is the "after" column above.
+
+| case | before | after |
+|---|---|---|
+| held-scr-rename | 1/3 | 2/3 |
+| held-scr-append | 3/3 | 3/3 |
+| held-scr-saveas | 3/3 | 3/3 |
+| held-scr-copy | 1/3 | 3/3 |
+| held-scr-fix | 3/3 | 3/3 |
+| held-scr-folder | 0/3 | 2/3 |
+| total | 11/18, 173 calls | 16/18, 263 calls |
+
+More calls: the guard no longer stops a model that keeps clicking new points, and one rename run looped for 64
+calls after a `report-final.txt.txt` slip. Folder's failure: clicks left of the menu's box, which closes it. Copy's
+gain (1/3 to 3/3) isn't tied to one change I can point to and may be noise at 3 runs. `TestPureScreenEval`: 9/9 over 3 runs. Small sample: 18 jobs a side.
+

@@ -58,6 +58,9 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 		if c.name == pureWebName {
 			s, bar = searchSimilarity(e.args, c.args), loopSearchSimilar
 		}
+		if c.name == pureSActName {
+			s = screenStepsSimilarity(e.args, c.args)
+		}
 		if s >= bar {
 			n++
 			total += s
@@ -248,4 +251,46 @@ func isAmount(w string) bool {
 		}
 	}
 	return true
+}
+
+// Held-out desktop jobs (5 Dec 2026): screen_act calls are short JSON, so clicks at different points read as 88% alike
+// by letters ({"x":150,"y":500} against {"x":427,"y":640}), and in one run five clicks on different menu items didn't
+// run. A screen call is the same as another only when it does the same steps: the same actions, keys and text, with
+// every point within loopScreenNear pixels. Then it scores 1, otherwise 0.
+const loopScreenNear = 12
+
+func screenStepsSimilarity(a, b string) float64 {
+	if a == b {
+		return 1
+	}
+	var x, y struct {
+		Steps []map[string]any `json:"steps"`
+	}
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil || len(x.Steps) == 0 || len(x.Steps) != len(y.Steps) {
+		return 0
+	}
+	for i := range x.Steps {
+		p, q := x.Steps[i], y.Steps[i]
+		if len(p) != len(q) {
+			return 0
+		}
+		for k, v := range p {
+			w, ok := q[k]
+			if !ok {
+				return 0
+			}
+			fv, okv := v.(float64)
+			fw, okw := w.(float64)
+			if okv && okw && (k == "x" || k == "y" || strings.HasSuffix(k, "_x") || strings.HasSuffix(k, "_y")) {
+				if math.Abs(fv-fw) > loopScreenNear {
+					return 0
+				}
+				continue
+			}
+			if fmt.Sprint(v) != fmt.Sprint(w) {
+				return 0
+			}
+		}
+	}
+	return 1
 }
