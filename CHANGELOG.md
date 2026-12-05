@@ -23,6 +23,9 @@ Work in progress on branch `perf/startup-time`.
 - Look swatches on Home and the Look tiles in Settings use 192x108 thumbnails (`looks/img/thumb/`, about 3 KB each)
   instead of decoding five 1920x1072 photos (720 KB of JPEG) at every launch. The photo for the look that is on is
   still the full one. Warm boot_done 848 to 820 ms.
+- xterm.js and its fit and WebGL addons (about 385 KB) load when a terminal is first shown (`loadXterm` in
+  `terminal.js`) and are fetched quietly a few seconds after start-up, instead of being parsed at every launch.
+  Warm boot_start 606 to 588 ms, boot_done 820 to 804 ms.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 
