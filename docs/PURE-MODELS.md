@@ -450,3 +450,24 @@ also makes screen-term easier (the welcome terminal is already open). One editor
 verify whether the file was actually saved" with no check made; the file was saved, so the grade passes. Small
 samples. Not covered yet: keys other than Enter in the built-in browser, its scrolling, tabs and back/forward, and a
 held-out set of desktop jobs.
+
+## Held-out desktop jobs (5 Dec 2026)
+
+`TestPureScreenHeldout`: six jobs on a fresh Alpine desktop each, none of them looked at while the screen tools were
+built or fixed. Graded on the instance, and a case fails when it calls run_shell, file_write or file_edit, since the
+user asked for the desktop.
+
+| case | job | baseline, 1 run |
+|---|---|---|
+| held-scr-rename | rename /root/report-draft.txt to report-final.txt in the file manager | fail: file renamed, but a run_shell call first; 43 calls, 200 s |
+| held-scr-append | add "water plants" as a third line of /root/todo.txt in the editor | fail: wrote the file with file_write, then opened it |
+| held-scr-saveas | write alpha / beta and Save As /root/notes/two.txt | fail: file right, but a run_shell call |
+| held-scr-copy | copy a code from /root/source.txt into a new /root/copy.txt | fail: file_write twice, file empty |
+| held-scr-fix | fix "Helo wrold from the desk top" in place | fail: Mousepad stayed behind the terminal, file unchanged |
+| held-scr-folder | make /root/archive in the file manager | fail: stuck in repeated right clicks, no folder |
+
+Model Nemotron 3.5 Super VL, 0/6, 107 calls, slowest call 2.3 s. One run only; a fix gets 3 runs before and after.
+What it shows, across jobs: (1) the model reaches for run_shell and file_write even when the user named the desktop;
+(2) no step raises an existing window, so a window behind the welcome terminal can't be reached; (3) context menus
+and dialogs (right click, Save As) take many blind clicks. Those are the general fixes to try next.
+

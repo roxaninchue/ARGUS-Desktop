@@ -99,7 +99,123 @@ func screenCases(id, rootfs string) []evalCase {
 	}
 }
 
-func TestPureScreenEval(t *testing.T) {
+// screenHeldoutCases are harder desktop jobs that were not looked at while the screen tools were built or fixed: a
+// file manager, an existing file, a Save As into a folder, copy and paste, fixing text in place, a new folder. Each
+// starts on a fresh desktop with its input files written, is graded on the instance afterwards, and fails when the
+// job went around the desktop (run_shell, file_write, file_edit).
+func screenHeldoutCases(id, rootfs string) []evalCase {
+	path := func(p string) string { return filepath.Join(rootfs, p) }
+	read := func(p string) string { b, _ := os.ReadFile(path(p)); return string(b) }
+	setup := func(gone []string, files map[string]string, dirs ...string) func(*App) func() {
+		return func(a *App) func() {
+			a.TermDesktopStop(id)
+			deskForget(id)
+			if f := a.TermDesktopStart(id); !f.OK {
+				panic("desktop: " + f.Error)
+			}
+			time.Sleep(2 * time.Second)
+			for _, p := range gone {
+				_ = os.RemoveAll(path(p))
+			}
+			for _, d := range dirs {
+				_ = os.MkdirAll(path(d), 0o755)
+			}
+			for p, body := range files {
+				_ = os.MkdirAll(filepath.Dir(path(p)), 0o755)
+				_ = os.WriteFile(path(p), []byte(body), 0o644)
+			}
+			return func() {}
+		}
+	}
+	usedScreen := func(called []string) string {
+		for _, c := range called {
+			if c == pureSActName {
+				return ""
+			}
+		}
+		return "never used " + pureSActName
+	}
+	lines := func(s string) []string {
+		var out []string
+		for _, l := range strings.Split(strings.ReplaceAll(s, "\r", ""), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	around := pureShellName + "|" + pureWriteName + "|" + pureEditName
+	return []evalCase{
+		{ID: "held-scr-rename", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/report-draft.txt", "root/report-final.txt"}, map[string]string{"root/report-draft.txt": "quarterly numbers\n"}),
+			Ask:   "On my Linux instance's desktop, use the file manager to rename /root/report-draft.txt to report-final.txt.",
+			Check: func(reply string, called []string) string {
+				if _, err := os.Stat(path("root/report-draft.txt")); err == nil {
+					return "report-draft.txt is still there"
+				}
+				if !strings.Contains(read("root/report-final.txt"), "quarterly numbers") {
+					return "report-final.txt is missing or lost its text"
+				}
+				return usedScreen(called)
+			}},
+		{ID: "held-scr-append", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/todo.txt"}, map[string]string{"root/todo.txt": "buy milk\ncall the bank\n"}),
+			Ask:   "On my Linux instance's desktop, open /root/todo.txt in the text editor, add a third line that says water plants, and save it.",
+			Check: func(reply string, called []string) string {
+				l := lines(read("root/todo.txt"))
+				if len(l) != 3 || l[0] != "buy milk" || l[1] != "call the bank" || l[2] != "water plants" {
+					return "todo.txt is not the three lines: " + strings.Join(l, " / ")
+				}
+				return usedScreen(called)
+			}},
+		{ID: "held-scr-saveas", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/notes"}, nil, "root/notes"),
+			Ask:   "On my Linux instance's desktop, open the text editor and write two lines: alpha on the first and beta on the second. Save it as two.txt inside the folder /root/notes.",
+			Check: func(reply string, called []string) string {
+				l := lines(read("root/notes/two.txt"))
+				if len(l) != 2 || l[0] != "alpha" || l[1] != "beta" {
+					return "/root/notes/two.txt is not alpha / beta: " + strings.Join(l, " / ")
+				}
+				return usedScreen(called)
+			}},
+		{ID: "held-scr-copy", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/source.txt", "root/copy.txt"}, map[string]string{"root/source.txt": "Your access code is K7-QX-42-ZP. Keep it safe.\n"}),
+			Ask:   "On my Linux instance's desktop, open /root/source.txt in the text editor, copy the access code from it, and paste it into a new file saved as /root/copy.txt. Only the code should be in the new file.",
+			Check: func(reply string, called []string) string {
+				l := lines(read("root/copy.txt"))
+				if len(l) != 1 || strings.Trim(l[0], " .") != "K7-QX-42-ZP" {
+					return "/root/copy.txt is not just the code: " + strings.Join(l, " / ")
+				}
+				return usedScreen(called)
+			}},
+		{ID: "held-scr-fix", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/greet.txt"}, map[string]string{"root/greet.txt": "Helo wrold from the desk top\n"}),
+			Ask:   "There are spelling mistakes in /root/greet.txt on my Linux instance. Fix them using the text editor on its desktop so the line reads: Hello world from the desktop. Save it.",
+			Check: func(reply string, called []string) string {
+				l := lines(read("root/greet.txt"))
+				if len(l) != 1 || strings.TrimSuffix(l[0], ".") != "Hello world from the desktop" {
+					return "greet.txt reads: " + strings.Join(l, " / ")
+				}
+				return usedScreen(called)
+			}},
+		{ID: "held-scr-folder", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+			Setup: setup([]string{"root/archive"}, nil),
+			Ask:   "Using the file manager on my Linux instance's desktop, make a new folder called archive in /root.",
+			Check: func(reply string, called []string) string {
+				if st, err := os.Stat(path("root/archive")); err != nil || !st.IsDir() {
+					return "/root/archive is not a folder"
+				}
+				return usedScreen(called)
+			}},
+	}
+}
+
+// TestPureScreenHeldout runs screenHeldoutCases the way TestPureScreenEval runs its own (same env vars).
+func TestPureScreenHeldout(t *testing.T) { screenEvalRun(t, screenHeldoutCases, 4500) }
+
+func TestPureScreenEval(t *testing.T) { screenEvalRun(t, screenCases, 4000) }
+
+func screenEvalRun(t *testing.T, cases func(id, rootfs string) []evalCase, seed int) {
 	a := liveApp(t)
 	pureChat = true
 	t.Cleanup(func() { pureChat = false })
@@ -128,17 +244,17 @@ func TestPureScreenEval(t *testing.T) {
 	runs = max(runs, 1)
 	var outs []evalOut
 	for r := 0; r < runs; r++ {
-		for i, c := range screenCases(id, termInstanceRootfs(id)) {
+		for i, c := range cases(id, termInstanceRootfs(id)) {
 			if len(only) > 0 && !only[c.Cat] && !only[c.ID] {
 				continue
 			}
-			o := evalRunCase(t, a, 4000+r*10+i, c, &asked)
+			o := evalRunCase(t, a, seed+r*10+i, c, &asked)
 			outs = append(outs, o)
 			rep := strings.ReplaceAll(o.Reply, "\n", " ")
 			if len(rep) > 200 {
 				rep = rep[:200] + "…"
 			}
-			t.Logf("%-14s pass=%-5v %6.1fs calls=%d called=%v cards=%d fails=%v reply=%q", c.ID, o.Pass, o.Seconds, len(o.Called), o.Called, len(o.Asked), o.Fails, rep)
+			t.Logf("%-16s pass=%-5v %6.1fs calls=%d called=%v cards=%d fails=%v reply=%q", c.ID, o.Pass, o.Seconds, len(o.Called), o.Called, len(o.Asked), o.Fails, rep)
 		}
 	}
 	evalReport(t, a, outs)

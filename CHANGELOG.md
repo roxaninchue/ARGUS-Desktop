@@ -2,6 +2,17 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: held-out desktop jobs for the screen tools (5 Dec 2026)
+
+- **New eval `TestPureScreenHeldout`** (pure_screen_eval_live_test.go): six desktop jobs that were not used while the
+  screen tools were built: rename a file in the file manager, add a line to an existing file, Save As into a folder,
+  copy and paste a code between files, fix spelling in place, make a folder in the file manager. Each starts on a
+  fresh desktop with its input files written, is graded on the instance afterwards, and fails when the job went
+  around the desktop (run_shell, file_write or file_edit). `TestPureScreenEval` and the new test share one runner.
+- **Baseline, 1 run, Nemotron 3.5 Super VL: 0/6.** The model left the desktop for the shell or file tools in 5 of 6
+  jobs, could not bring a Mousepad window in front of the terminal, and got stuck in pcmanfm's right-click menu. Only
+  the rename and the Save As ended with the right file, both with a run_shell call on the way. No tool changes yet.
+
 ## Unreleased: screen tools for a Linux instance's desktop, Stage 9 (5 Dec 2026)
 
 - **The pure chat can see and use the selected Linux instance's desktop.** Two tools, sent only when a Linux instance
