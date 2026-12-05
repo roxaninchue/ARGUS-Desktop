@@ -550,4 +550,7 @@ func (a *App) pureTurnCwd() {
 	if env != nil && env.Shell != nil && folder != "" {
 		env.Shell.SetCwd(folder)
 	}
+	if env != nil && env.Shell != nil {
+		env.Shell.SetBareCdOnly(true) // only a bare `cd DIR` moves the shell (shell.go)
+	}
 }

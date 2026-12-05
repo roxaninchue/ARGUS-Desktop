@@ -138,7 +138,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 		j.mu.Lock()
 		code := j.code
 		j.mu.Unlock()
-		return sh.finish(j.rawText(), code)
+		return sh.finish(j.rawText(), code, cmd)
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()

@@ -60,3 +60,23 @@ func TestPureEmptyOutputSaysSo(t *testing.T) {
 		t.Fatalf("git: %q", res)
 	}
 }
+
+// In a chat turn only a bare `cd DIR` moves the shell: "cd calc && …" runs in calc and leaves the shell where it was,
+// so the next "cd calc && …" still works.
+func TestPureOnlyBareCdMoves(t *testing.T) {
+	a, s, _ := pureFileApp(t, "autopilot")
+	_ = os.MkdirAll(filepath.Join(a.prefs.Folder, "calc"), 0o755)
+	a.pureTurnCwd()
+	for i := 0; i < 2; i++ {
+		if res := a.pureRun(context.Background(), s, shellCall("1", `{"command":"cd calc && pwd"}`)); !strings.HasPrefix(res, "exit 0") || !strings.Contains(res, "/calc") {
+			t.Fatalf("run %d: %q", i, res)
+		}
+	}
+	if got := a.env.Shell.Cwd(); filepath.Clean(got) != filepath.Clean(a.prefs.Folder) {
+		t.Fatalf("cd && moved the shell: %q", got)
+	}
+	a.pureRun(context.Background(), s, shellCall("2", `{"command":"cd calc"}`))
+	if got := a.env.Shell.Cwd(); filepath.Base(got) != "calc" {
+		t.Fatalf("bare cd didn't move the shell: %q", got)
+	}
+}

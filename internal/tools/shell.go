@@ -20,6 +20,11 @@ import (
 type Shell struct {
 	mu   sync.Mutex
 	cwd  string
+	// bareCd (chat turns, 5 Dec 2026): only a command that is just `cd DIR` moves the shell. Real-task eval,
+	// Nemotron 3 Ultra: models write every command as if the shell were fresh ("cd calc && python -m unittest"), so
+	// after the first one the second "cd calc && …" failed in calc/ and the model spent 2 to 4 more calls finding out
+	// where it was.
+	bareCd bool
 	kind string // bash, zsh, sh, fish, pwsh, powershell, cmd
 	path string
 }
@@ -54,6 +59,12 @@ func (s *Shell) SetCwd(dir string) {
 	s.cwd = dir
 	s.mu.Unlock()
 }
+// SetBareCdOnly makes only a command that is just `cd DIR` (or pushd) move the shell; any other command runs where
+// the shell is and leaves it there.
+func (s *Shell) SetBareCdOnly(on bool) { s.mu.Lock(); s.bareCd = on; s.mu.Unlock() }
+
+var bareCdRe = regexp.MustCompile(`^\s*(?:cd|pushd|Set-Location|sl)(?:\s+[^;&|<>\n]*)?\s*$`)
+
 func (s *Shell) Kind() string       { return s.kind }
 func (s *Shell) IsPowerShell() bool { return s.kind == "pwsh" || s.kind == "powershell" }
 
@@ -128,12 +139,12 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 	if err != nil && c.ProcessState == nil {
 		return "Error: couldn't start the shell: " + err.Error()
 	}
-	return s.finish(out, code)
+	return s.finish(out, code, cmd)
 }
 
 // finish turns a tracked command's whole output into run_shell's result: the cwd marker comes off the end (and cd
 // sticks), then "exit N · cwd X", the output's tail and a hint for a known error. RunCtx and RunOrKeep share it.
-func (s *Shell) finish(out string, code int) string {
+func (s *Shell) finish(out string, code int, cmd string) string {
 	// Pull the cwd marker off the end.
 	if i := strings.LastIndex(out, cwdMark); i >= 0 {
 		nl := strings.IndexAny(out[i:], "\r\n")
@@ -142,7 +153,10 @@ func (s *Shell) finish(out string, code int) string {
 			end = i + nl
 		}
 		dir := strings.TrimSpace(out[i+len(cwdMark) : end])
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		s.mu.Lock()
+		stick := !s.bareCd || bareCdRe.MatchString(cmd)
+		s.mu.Unlock()
+		if st, err := os.Stat(dir); stick && err == nil && st.IsDir() {
 			s.mu.Lock()
 			s.cwd = dir
 			s.mu.Unlock()
