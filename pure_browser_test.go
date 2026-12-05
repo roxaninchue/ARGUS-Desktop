@@ -362,6 +362,35 @@ func TestPureBrowserOpenPrivate(t *testing.T) {
 	}
 }
 
+// Auto opens and reads a page on this computer without a card; another machine on the network still asks.
+func TestPureBrowserAutoLocal(t *testing.T) {
+	a, s, f := pureBrowserApp(t, "auto")
+	oldH := pureHostHook
+	t.Cleanup(func() { pureHostHook = oldH })
+	pureHostHook = func(h string) bool { return h != "example.com" }
+	var cards []string
+	pureConfirmHook = func(d string) bool { cards = append(cards, d); return false }
+	a.prefs.Composer.WorkMode = "build"
+	for _, u := range []string{"http://localhost:8765/", "127.0.0.1:3000", "http://0.0.0.0:8877/"} {
+		if res := brun(a, withDeclines(context.Background()), s, "browser_open", map[string]any{"url": u}); !strings.HasPrefix(res, "OK") {
+			t.Fatalf("%s: %q", u, res)
+		}
+		if res := brun(a, withDeclines(context.Background()), s, "browser_read", map[string]any{}); !strings.Contains(res, "Text: hello") {
+			t.Fatalf("read %s: %q", u, res)
+		}
+	}
+	if len(cards) != 0 {
+		t.Fatalf("asked: %v", cards)
+	}
+	if res := brun(a, withDeclines(context.Background()), s, "browser_open", map[string]any{"url": "http://192.168.1.20:8000/"}); res != "Not opened: the user declined opening this page." || len(cards) != 1 {
+		t.Fatalf("LAN: %q %v %s", res, cards, f.url)
+	}
+	a.prefs.Composer.WorkMode = "plan"
+	if res := brun(a, withDeclines(context.Background()), s, "browser_open", map[string]any{"url": "localhost:3000"}); !strings.HasPrefix(res, "Not opened: Plan mode.") {
+		t.Fatalf("plan: %q", res)
+	}
+}
+
 // The old tool's advice is taken out of a result; what happened stays.
 func TestPureBrowserFacts(t *testing.T) {
 	p := webFormat(webPage{URL: "https://x.com", Title: "Just a moment...", Text: "Verify you are human", Els: []string{`[1] button "Go"`}, More: 4}, "Opened https://x.com")

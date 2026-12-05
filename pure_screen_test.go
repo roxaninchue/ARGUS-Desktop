@@ -179,8 +179,9 @@ func TestPureScreenAppWindow(t *testing.T) {
 	if res := a.pureRun(withDeclines(context.Background()), s, open); !strings.Contains(res, `New window: "xterm".`) {
 		t.Fatalf("%q", res)
 	}
+	pureScreenHook.run = func(context.Context, map[string]any) string { return "OK · Alpine #1 (1 of 1 steps)" }
 	if res := a.pureRun(withDeclines(context.Background()), s, fileCall("2", pureSActName, `{"steps":[{"action":"click","x":1,"y":1}]}`)); strings.Contains(res, "window") {
-		t.Fatalf("a click gets no window line: %q", res)
+		t.Fatalf("a click that opens nothing gets no window line: %q", res)
 	}
 	pureScreenHook.run = func(context.Context, map[string]any) string {
 		wins = append(wins, deskWin{Title: "pcmanfm", X: 300, Y: 300, W: 153, H: 237})

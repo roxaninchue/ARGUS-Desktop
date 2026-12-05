@@ -528,6 +528,10 @@ func (a *App) pureBrowserPrivate(ctx context.Context, not string, u *url.URL, ti
 	if h := pureHeld(ctx, not); h != "" {
 		return h
 	}
+	if a.autoLocalPage(u) { // Auto opens a page on this computer itself; another machine on the network still asks
+		pureHostYes(ctx, u.Hostname())
+		return ""
+	}
 	why := u.Host + " is on this computer or its network, not the public web."
 	if a.pureChoiceWith(ctx, title, u.String(), why, "", map[string]any{"kind": "fetch"}) == 0 {
 		if ctx.Err() != nil {
@@ -630,7 +634,7 @@ func (a *App) pureBrowserShown(ctx context.Context, out string) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return out
 	}
-	if !pureIsPrivate(ctx, u.Hostname()) || pureHostOK(ctx, u.Hostname()) || (a.approval() == "autopilot" && a.workMode() != "plan") {
+	if !pureIsPrivate(ctx, u.Hostname()) || pureHostOK(ctx, u.Hostname()) || (a.approval() == "autopilot" && a.workMode() != "plan") || (a.workMode() != "plan" && a.autoLocalPage(u) && pureHeld(ctx, "") == "") {
 		return out
 	}
 	did := strings.TrimSpace(okPrefix.ReplaceAllString(out[:strings.Index(out, mm[0])], ""))
@@ -748,4 +752,11 @@ func (a *App) pureSees(set []llm.Tool) []llm.Tool {
 		}
 	}
 	return out
+}
+
+// autoLocalPage is true in Auto for a page on this computer itself (localhost, 127.x, 0.0.0.0, ::1): opening, reading
+// and fetching it runs without a card, like a read-only command. Another machine on the network still asks.
+// Finn's screenshot (5 Dec 2026): checking a dev server on localhost:8765 asked every time in Auto.
+func (a *App) autoLocalPage(u *url.URL) bool {
+	return a.approval() == "auto" && loopbackURL(u.String())
 }

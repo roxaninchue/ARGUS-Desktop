@@ -243,6 +243,8 @@ func (a *App) pureFetchRun(ctx context.Context, m map[string]any) string {
 			if h := pureHeld(ctx, "Not fetched:"); h != "" {
 				return h
 			}
+		}
+		if a.approval() != "autopilot" && !a.autoLocalPage(u) {
 			why := u.Host + " is on this computer or its network, not the public web."
 			if a.pureChoiceWith(ctx, "Read this page?", u.String(), why, "", map[string]any{"kind": "fetch"}) == 0 {
 				if ctx.Err() != nil {

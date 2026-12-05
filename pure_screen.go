@@ -250,8 +250,9 @@ func (a *App) pureScreenRun(ctx context.Context, s *session, c llm.ToolCall) str
 	}
 	apps := screenApps(steps)
 	menu := screenHas(steps, "right_click")
+	reads := screenReadsWindows(steps)
 	var before []deskWin
-	if len(apps) > 0 || menu {
+	if len(apps) > 0 || menu || reads {
 		before = screenWindows(id)
 	}
 	out := a.pureScreenDo(ctx, not, map[string]any{"instance_id": id, "action": "actions", "actions": steps})
@@ -260,11 +261,14 @@ func (a *App) pureScreenRun(ctx context.Context, s *session, c llm.ToolCall) str
 	}
 	if len(apps) > 0 {
 		out += screenAppNote(ctx, id, apps, before)
-	} else if menu {
+	} else if menu || reads {
 		// Held-out desktop jobs (5 Dec 2026): a right-click menu showed up as a window in the list, but the model
-		// clicked well below it, over and over. The box says where its items are.
+		// clicked well below it, over and over. The box says where it is, and its text comes with points to click.
 		if n := screenNewWindows(before, screenWindows(id)); len(n) > 0 {
 			out += "\nNew window: " + screenBoxes(n) + "."
+			if t := screenReadNew(ctx, id, n); t != "" {
+				out += "\n" + t
+			}
 		}
 	}
 	return out
@@ -449,7 +453,12 @@ func screenAppNote(ctx context.Context, id string, apps []string, before []deskW
 	deadline := time.Now().Add(screenAppWait)
 	for {
 		if n := screenNewWindows(before, screenWindows(id)); len(n) > 0 {
-			return "\nNew window: " + screenBoxes(n) + "."
+			out := "\nNew window: " + screenBoxes(n) + "."
+			// A dialog at start (Mousepad's 548x131 one in a held-out run) gets its text and points too.
+			if t := screenReadNew(ctx, id, n); t != "" {
+				out += "\n" + t
+			}
+			return out
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			break

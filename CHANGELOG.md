@@ -2,6 +2,45 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: Auto runs local checks without asking (5 Dec 2026)
+
+In Auto, checks on a page the app itself is serving asked every time: `curl -s localhost:8877`, `ss -ltnp`,
+`sleep 2 && curl -I 127.0.0.1:3000`, opening `http://localhost:5173` in the browser, fetching it. They change nothing,
+so they now run without a card. Nothing that changes things, and nothing that reaches another machine, got looser.
+
+- **Read-only commands include local fetches** (pure_tools.go). `curl`/`wget` count as read-only only for a loopback
+  address (localhost, 127.x, ::1, 0.0.0.0), GET or HEAD, with no output file, upload, config, cookie-jar or other
+  writing flag. `ss`, `netstat`, `lsof` and `sleep` join the read-only programs. Commands joined with `|`, `;`,
+  `&&` or `||` (outside quotes) run without a card only when every part is read-only: `curl -s localhost:3000; rm x`
+  still asks.
+- **Browser and fetch_page on a loopback page** (pure_browser.go, pure_web.go). In Auto, `browser_open` and
+  `fetch_page` on a loopback address skip the card. A held host is checked first and still wins. A LAN address
+  (192.168.x, 10.x) and every outside site ask as before.
+- Tests: TestAutoRunsLocalChecks (what runs and what still asks), TestPureBrowserAutoLocal, TestPureFetchAutoLocal.
+  Full suite passes. Starting a dev server still asks, since it keeps running.
+
+## Unreleased: menus and dialogs read with points to click; screen clicks at new points aren't repeats (5 Dec 2026)
+
+Two fixes for the right-click menu failures left by the entry below, measured on `TestPureScreenHeldout`, 3 runs
+before and 3 after (Nemotron 3.5 Super VL): **11/18 → 16/18**; calls went up, 173 → 263 (one rename run took 64).
+
+- **A new menu or small dialog comes back as text with points** (pure_screen_read.go). When a click, right click,
+  key or open_app brings up a new window no bigger than 640x520, its part of the screen is read on this computer
+  (Tesseract, `ocr.Lines`, scaled 3x) and each line comes back with the point at its middle: `Text in "pcmanfm"
+  (read on this computer; click the point given): "Create New... >" at 251,365 · "Paste" at 257,393 …`. The model
+  could read the menu but not aim at it; now it clicks a number. Without Tesseract (or on Windows and macOS, whose
+  recognisers give no boxes yet) the box alone comes back, as before. A 640x480 file manager window is under the
+  limit, so its file names come back with points too.
+- **The loop guard compares screen_act by its steps** (loopguard.go `screenStepsSimilarity`). Short click calls at
+  different points read as 88% alike by letters, and in held-out runs five clicks on different menu items were "Not
+  run". A screen call now matches an earlier one only with the same actions, keys and text and every point within
+  12 pixels.
+- `internal/ocr`: `Lines` returns each line with its box (Tesseract TSV); `ErrNoEngine` elsewhere.
+- Interim, with the menu text but the old loop guard and no reading after open_app: 7/12 over 2 runs.
+- Still failing: folder 1 of 3 runs (clicked left of the menu, which closes it) and rename 1 of 3 (typed into a
+  field that kept its selection, `report-final.txt.txt`, then looped on the terminal for 64 calls).
+  `TestPureScreenEval` re-run, 3 runs: 9/9.
+
 ## Unreleased: desktop jobs stay on the desktop, raise windows, refuse off-screen clicks (5 Dec 2026)
 
 Three fixes from the held-out desktop baseline, measured on `TestPureScreenHeldout`, 3 runs before and 3 after

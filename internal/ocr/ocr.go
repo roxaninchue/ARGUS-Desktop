@@ -127,3 +127,53 @@ func Describe(ctx context.Context, path string) string {
 	}
 	return b.String()
 }
+
+// Line is one line of text and the box it covers in the image, in the image's pixels.
+type Line struct {
+	Text       string
+	X, Y, W, H int
+}
+
+// Lines recognises the text in an image file with where each line sits. Only Tesseract gives boxes today, so it
+// answers ErrNoEngine on Windows and macOS, and on Linux without Tesseract.
+func Lines(ctx context.Context, path string) ([]Line, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return recogniseLines(ctx, path)
+}
+
+// parseTSV turns Tesseract's TSV (one row per word, level 5) into lines: the words of each block/paragraph/line, in
+// order, with their boxes joined.
+func parseTSV(tsv string) []Line {
+	type key struct{ b, p, l string }
+	idx := map[key]int{}
+	var out []Line
+	for i, row := range strings.Split(tsv, "\n") {
+		f := strings.Split(strings.TrimRight(row, "\r"), "\t")
+		if i == 0 || len(f) < 12 || f[0] != "5" {
+			continue
+		}
+		word := strings.TrimSpace(f[11])
+		if word == "" {
+			continue
+		}
+		var x, y, w, h int
+		fmt.Sscan(f[6], &x)
+		fmt.Sscan(f[7], &y)
+		fmt.Sscan(f[8], &w)
+		fmt.Sscan(f[9], &h)
+		k := key{f[2], f[3], f[4]}
+		j, ok := idx[k]
+		if !ok {
+			idx[k] = len(out)
+			out = append(out, Line{Text: word, X: x, Y: y, W: w, H: h})
+			continue
+		}
+		l := &out[j]
+		x1, y1 := max(l.X+l.W, x+w), max(l.Y+l.H, y+h)
+		l.X, l.Y = min(l.X, x), min(l.Y, y)
+		l.W, l.H = x1-l.X, y1-l.Y
+		l.Text += " " + word
+	}
+	return out
+}

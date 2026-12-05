@@ -47,3 +47,6 @@ func recognise(ctx context.Context, path string) (string, error) {
 }
 
 func engine() (string, string) { return "macOS Vision", "Apple's on-device text recognition" }
+
+// No boxes from this OS's recogniser yet (the desktop tools that use them run on Linux instances).
+func recogniseLines(ctx context.Context, path string) ([]Line, error) { return nil, ErrNoEngine }
