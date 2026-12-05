@@ -31,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -1417,6 +1418,11 @@ func (a *App) TermDesktopInput(instanceID string, req TermDesktopInputReq) TermD
 		} else {
 			xdoLines = []string{fmt.Sprintf("click --repeat %d %d", cnt, btn)}
 		}
+	case "focus":
+		// Bring a window to the front and give it the keyboard (Text: the window's exact title).
+		t := "^" + regexp.QuoteMeta(req.Text) + "$"
+		xdoLines = []string{fmt.Sprintf(`search --limit 1 --name "%s" windowactivate --sync windowraise`, termEscapeXdoText(t))}
+		waitAfter = 120 * time.Millisecond
 	case "open_app":
 		if err = termLaunchDesktopApp(rf, tmpDir, instanceID, req.App); err != nil {
 			return TermDesktopFrameResp{OK: false, InstanceID: instanceID, Error: err.Error()}

@@ -21,6 +21,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,21 +86,22 @@ func pureScreenTools() []llm.Tool {
 	step := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"action": str("click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url or wait"),
-			"x":      num("x on the 1280x720 screen"), "y": num("y on the 1280x720 screen"),
+			"action": str("click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url, focus or wait"),
+			"x":      num("x in pixels on the 1280x720 picture (0-1279)"), "y": num("y in pixels on the 1280x720 picture (0-719)"),
 			"to_x": num("drag: x to drop at"), "to_y": num("drag: y to drop at"),
-			"text":  str("type: the text"),
-			"key":   str("key: Return, Tab, Escape, BackSpace, ctrl+c, alt+F4 …"),
-			"delta": num("scroll: clicks, positive down, negative up"),
-			"app":   str("open_app: the program to start (xterm, mousepad, firefox …)"),
-			"url":   str("open_url: the web address"),
-			"ms":    num("wait: milliseconds"),
+			"text":   str("type: the text"),
+			"key":    str("key: Return, Tab, Escape, BackSpace, ctrl+c, alt+F4 …"),
+			"delta":  num("scroll: clicks, positive down, negative up"),
+			"app":    str("open_app: the program to start, with arguments (mousepad /root/notes.txt, pcmanfm /root, lxterminal)"),
+			"window": str("focus: part of the title of the window to bring to the front (from the windows list)"),
+			"url":    str("open_url: the web address"),
+			"ms":     num("wait: milliseconds"),
 		},
 		"required": []string{"action"},
 	}
 	return []llm.Tool{
 		pureTool(pureSLookName, "Take a picture of the selected Linux instance's desktop (1280x720). Returns its open windows and the picture.", map[string]any{}),
-		pureTool(pureSActName, "Do steps on the selected Linux instance's desktop, in order: click, type, press keys, scroll, drag, open a program or a web page. x,y are pixels on the 1280x720 picture. Returns the open windows, and a picture when the screen changed.",
+		pureTool(pureSActName, "Do steps on the selected Linux instance's desktop, in order: click, type, press keys, scroll, drag, open a program (with a file to open) or a web page, bring a window to the front. x,y are pixels on the 1280x720 picture. Keys are often surer than menus: ctrl+s, ctrl+shift+s, ctrl+o, ctrl+a, ctrl+c, ctrl+v; in a file dialog ctrl+l takes a typed path; Escape closes a menu. Typing replaces only the selected text, so a field that shows part of its text selected keeps the rest (press ctrl+a first to replace all of it). When the user asks for a job on the desktop, do the job here, not with run_shell or file_write. Returns the open windows, and a picture when the screen changed.",
 			map[string]any{"steps": map[string]any{"type": "array", "items": step, "description": "At most 20 steps"}}, "steps"),
 	}
 }
@@ -172,6 +175,8 @@ func screenStepWords(steps []any) string {
 			w = fmt.Sprintf("scroll %v", st["delta"])
 		case "open_app":
 			w = fmt.Sprintf("open %v", st["app"])
+		case "focus":
+			w = fmt.Sprintf("bring %v to the front", firstNonEmpty(screenStr(st["window"]), screenStr(st["title"])))
 		case "open_url":
 			w = fmt.Sprintf("open %v", st["url"])
 		}
@@ -220,7 +225,10 @@ func (a *App) pureScreenRun(ctx context.Context, s *session, c llm.ToolCall) str
 		st, ok := v.(map[string]any)
 		act, _ := st["action"].(string)
 		if !ok || !deskStepActions[strings.ToLower(strings.TrimSpace(act))] {
-			return fmt.Sprintf("%s step %d has no known action (%v). Actions: click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url, wait.", not, i+1, st["action"])
+			return fmt.Sprintf("%s step %d has no known action (%v). Actions: click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url, focus, wait.", not, i+1, st["action"])
+		}
+		if why := screenStepBad(st, steps[:i]); why != "" {
+			return fmt.Sprintf("%s step %d: %s Nothing ran.", not, i+1, why)
 		}
 	}
 	if a.workMode() == "plan" {
@@ -241,15 +249,134 @@ func (a *App) pureScreenRun(ctx context.Context, s *session, c llm.ToolCall) str
 		screenYes(ctx, id)
 	}
 	apps := screenApps(steps)
+	menu := screenHas(steps, "right_click")
 	var before []deskWin
-	if len(apps) > 0 {
+	if len(apps) > 0 || menu {
 		before = screenWindows(id)
 	}
 	out := a.pureScreenDo(ctx, not, map[string]any{"instance_id": id, "action": "actions", "actions": steps})
-	if len(apps) > 0 && !strings.HasPrefix(out, "Not ") {
+	if strings.HasPrefix(out, "Not ") {
+		return out
+	}
+	if len(apps) > 0 {
 		out += screenAppNote(ctx, id, apps, before)
+	} else if menu {
+		// Held-out desktop jobs (5 Dec 2026): a right-click menu showed up as a window in the list, but the model
+		// clicked well below it, over and over. The box says where its items are.
+		if n := screenNewWindows(before, screenWindows(id)); len(n) > 0 {
+			out += "\nNew window: " + screenBoxes(n) + "."
+		}
 	}
 	return out
+}
+
+// screenStepBad says why a step can't run as written ("" when it can). Held-out desktop jobs (5 Dec 2026): the
+// model clicked y=908 and y=742 on the 720-pixel screen (0-1000 coordinates by habit) and the desktop clamped them to
+// the bottom edge without a word; a drag written after a move, with no start, pressed at 0,0.
+func screenStepBad(st map[string]any, prev []any) string {
+	act := strings.ToLower(strings.TrimSpace(fmt.Sprint(st["action"])))
+	if act == "drag" {
+		_, hx := st["x"]
+		_, hy := st["y"]
+		if !hx || !hy {
+			// The press starts where the pointer is: the last step before it in this call that put it somewhere.
+			for j := len(prev) - 1; j >= 0; j-- {
+				p, _ := prev[j].(map[string]any)
+				if px, ok := p["x"]; ok {
+					if py, ok := p["y"]; ok {
+						st["x"], st["y"] = px, py
+						break
+					}
+				}
+			}
+			if _, ok := st["x"]; !ok {
+				return "drag needs x,y (where to press) and to_x,to_y (where to let go)."
+			}
+		}
+	}
+	for _, k := range [][2]string{{"x", "y"}, {"to_x", "to_y"}} {
+		vx, hx := st[k[0]]
+		vy, hy := st[k[1]]
+		if !hx && !hy {
+			continue
+		}
+		x, okx := screenNum(vx)
+		y, oky := screenNum(vy)
+		if (hx && !okx) || (hy && !oky) {
+			return fmt.Sprintf("%s,%s must be numbers.", k[0], k[1])
+		}
+		if (hx && (x < 0 || x >= termDesktopW)) || (hy && (y < 0 || y >= termDesktopH)) {
+			return fmt.Sprintf("%s,%s = %v,%v is off the screen. x,y are pixels on the %dx%d picture (x 0-%d, y 0-%d), not 0-1000.",
+				k[0], k[1], vx, vy, termDesktopW, termDesktopH, termDesktopW-1, termDesktopH-1)
+		}
+	}
+	if act == "focus" && strings.TrimSpace(firstNonEmpty(screenStr(st["window"]), firstNonEmpty(screenStr(st["title"]), screenStr(st["text"])))) == "" {
+		return "focus needs window: part of the window's title, from the windows list."
+	}
+	return ""
+}
+
+func screenStr(v any) string { s, _ := v.(string); return s }
+
+func screenNum(v any) (float64, bool) {
+	switch n := v.(type) {
+	case nil:
+		return 0, true
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	case string:
+		var f float64
+		_, err := fmt.Sscan(strings.TrimSpace(n), &f)
+		return f, err == nil
+	}
+	return 0, false
+}
+
+// desktopWords is the user naming the desktop for the job: then the job is done on it.
+var desktopWords = regexp.MustCompile(`(?i)\b(desktop|file manager|gui|graphical)\b`)
+
+// screenJobHeld holds a change made around the desktop. Held-out desktop jobs (5 Dec 2026, 1 run): asked to do a
+// job "on my Linux instance's desktop", the model wrote the file with file_write or made the folder with run_shell
+// in 5 of 6 jobs, and the user never saw it happen where they asked. When the screen tools are sent and the user's
+// message names the desktop, file_write, file_edit and commands that change things answer with where to do it;
+// file_read and commands that only read still run, for checking.
+func (a *App) screenJobHeld(s *session, sent []llm.Tool, c llm.ToolCall) string {
+	if !pureScreenSent(sent) || s == nil || !desktopWords.MatchString(lastUserText(s.hist)) {
+		return ""
+	}
+	switch c.Function.Name {
+	case pureWriteName, pureEditName:
+	case pureShellName:
+		if !cmdChangesFiles(pureCommand(c.Function.Arguments)) {
+			return ""
+		}
+	default:
+		return ""
+	}
+	_, name := a.pureScreenInstance()
+	return "Not done: the user asked for this on the desktop of " + name + ", so make the change there with " + pureSActName +
+		" (open_app takes a file to open, e.g. mousepad /root/notes.txt). file_read and commands that only read still run, for checking."
+}
+
+// changesFiles is a program or form that changes files: what a desktop job would otherwise do in a window.
+var changesFiles = regexp.MustCompile(`(^|[\s;&|(])(mv|cp|mkdir|rmdir|rm|touch|tee|ln|install|truncate|rename|dd|chmod|chown)\s|\bsed\s+(-\w*\s+)*-i|\bperl\s+-\w*i|>`)
+
+// cmdChangesFiles is whether a command changes files: not one that only reads, and it moves, copies, makes, removes
+// or writes something. A check such as "pgrep mousepad || echo not running" or "which pcmanfm" changes nothing.
+func cmdChangesFiles(cmd string) bool {
+	c := strings.TrimSpace(cmd)
+	if c == "" || readOnlyCmd(c) || versionCheck.MatchString(c) {
+		return false
+	}
+	for _, ok := range []string{"2>&1", "2>/dev/null", "2> /dev/null", ">/dev/null", "> /dev/null", ">&2", "1>&2"} {
+		c = strings.ReplaceAll(c, ok, " ")
+	}
+	return changesFiles.MatchString(c)
 }
 
 // screenApps are the programs the steps open.
@@ -273,21 +400,44 @@ func screenWindows(id string) []deskWin {
 	return deskOps.Windows(id)
 }
 
-// screenNewWindows are the titles in after that weren't in before (counted, so a second xterm is new).
-func screenNewWindows(before, after []deskWin) []string {
+// screenNewWindows are the windows in after that weren't in before (counted, so a second xterm is new).
+func screenNewWindows(before, after []deskWin) []deskWin {
 	seen := map[string]int{}
 	for _, w := range before {
 		seen[w.Title]++
 	}
-	var out []string
+	var out []deskWin
 	for _, w := range after {
 		if seen[w.Title] > 0 {
 			seen[w.Title]--
 			continue
 		}
-		out = append(out, w.Title)
+		out = append(out, w)
 	}
 	return out
+}
+
+// screenBoxes names each window with the box it covers on the screen ("pcmanfm" x 300-453, y 300-537).
+func screenBoxes(wins []deskWin) string {
+	var parts []string
+	for _, w := range wins {
+		if w.W > 0 && w.H > 0 {
+			parts = append(parts, fmt.Sprintf("%q covering x %d-%d, y %d-%d", w.Title, w.X, w.X+w.W, w.Y, w.Y+w.H))
+		} else {
+			parts = append(parts, strconv.Quote(w.Title))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// screenHas is whether a step does act.
+func screenHas(steps []any, act string) bool {
+	for _, v := range steps {
+		if st, ok := v.(map[string]any); ok && st["action"] == act {
+			return true
+		}
+	}
+	return false
 }
 
 // screenAppNote says whether a window opened after open_app: a program that exits at once (no display, a missing
@@ -299,7 +449,7 @@ func screenAppNote(ctx context.Context, id string, apps []string, before []deskW
 	deadline := time.Now().Add(screenAppWait)
 	for {
 		if n := screenNewWindows(before, screenWindows(id)); len(n) > 0 {
-			return "\nNew window: " + strings.Join(n, ", ") + "."
+			return "\nNew window: " + screenBoxes(n) + "."
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			break

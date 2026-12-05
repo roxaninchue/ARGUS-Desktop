@@ -471,3 +471,30 @@ What it shows, across jobs: (1) the model reaches for run_shell and file_write e
 (2) no step raises an existing window, so a window behind the welcome terminal can't be reached; (3) context menus
 and dialogs (right click, Save As) take many blind clicks. Those are the general fixes to try next.
 
+### Fixes, 3 runs before and after (5 Dec 2026)
+
+The eval was fixed first and both sides use the fixed eval: programs from one case are closed before the next (a
+Mousepad window from one case surfaced in the next), and a case fails for going around the desktop only when a
+file_write or file_edit wrote, or a run_shell command that changes files ran. A read-only check (`cat`, `which`) is
+fine. With that grading the 1-run baseline above is 1/6.
+
+| case | before (old tools) | after |
+|---|---|---|
+| held-scr-rename | 0/3 | 1/3 |
+| held-scr-append | 0/3 | 3/3 |
+| held-scr-saveas | 1/3 | 3/3 |
+| held-scr-copy | 0/3 | 1/3 |
+| held-scr-fix | 2/3 | 3/3 |
+| held-scr-folder | 0/3 | 0/3 |
+| total | 3/18, 268 calls | 11/18, 173 calls |
+
+What changed: a job the user asked for on the desktop is done there (file_write, file_edit and file-changing
+commands answer with where to do it; checks still run); a `focus` step and open_app raise windows, and open_app takes
+a file to open; off-screen x,y are refused with the screen's size instead of clamped to the edge; a drag with no
+start presses where the pointer was; a right click reports the new menu's box. The model now opens the file
+straight in Mousepad (`open_app mousepad /root/todo.txt`) and saves with ctrl+s in 3 to 5 calls.
+
+Still failing: the pcmanfm right-click menu (folder 0/3, rename mostly): the menu's box is in the result, but the
+clicks still land 30 to 200 pixels below it. The copy job selects part of the line by dragging. `TestPureScreenEval`
+after the change: 3/3, 1 run. Small sample: 18 jobs a side.
+

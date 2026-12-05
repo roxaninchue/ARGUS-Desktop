@@ -216,6 +216,8 @@ func deskDetail(req TermDesktopInputReq) string {
 		return "launching " + req.App
 	case "wait":
 		return "wait"
+	case "focus":
+		return fmt.Sprintf("focus %q", clipShortCU(req.Text, 40))
 	}
 	return req.Action
 }
@@ -232,6 +234,7 @@ type deskStep struct {
 var deskStepActions = map[string]bool{
 	"click": true, "double_click": true, "right_click": true, "move": true, "drag": true, "type": true,
 	"key": true, "scroll": true, "open_app": true, "open_url": true, "wait": true, "mousedown": true, "mouseup": true,
+	"focus": true,
 }
 
 func deskSteps(v any) ([]deskStep, error) {
@@ -265,12 +268,17 @@ func deskSteps(v any) ([]deskStep, error) {
 		}
 		act := strings.ToLower(strings.TrimSpace(tools.ArgS(m, "action")))
 		if !deskStepActions[act] {
-			return nil, fmt.Errorf("step %d: unknown action %q (use click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url or wait)", i+1, act)
+			return nil, fmt.Errorf("step %d: unknown action %q (use click, double_click, right_click, move, drag, type, key, scroll, open_app, open_url, focus or wait)", i+1, act)
 		}
 		st := deskStep{Req: deskReq(act, m)}
 		switch act {
 		case "open_url":
 			st.URL = firstNonEmpty(strings.TrimSpace(tools.ArgS(m, "url")), strings.TrimSpace(tools.ArgS(m, "text")))
+		case "focus":
+			st.Req.Text = firstNonEmpty(strings.TrimSpace(tools.ArgS(m, "window")), firstNonEmpty(strings.TrimSpace(tools.ArgS(m, "title")), strings.TrimSpace(tools.ArgS(m, "text"))))
+			if st.Req.Text == "" {
+				return nil, fmt.Errorf("step %d: focus needs window (part of the window's title)", i+1)
+			}
 		case "wait":
 			st.Ms = tools.ArgI(m, "ms", 500)
 			if st.Ms < 0 {
@@ -323,13 +331,82 @@ func deskRunSteps(ctx context.Context, id string, steps []deskStep) (int, []stri
 		}
 		req := st.Req
 		req.NoFrame = true
+		if act == "focus" {
+			// Held-out desktop jobs (5 Dec 2026): a Mousepad window behind the welcome terminal could not be reached;
+			// clicks landed on the terminal. focus raises the window whose title holds the words.
+			w, err := deskFindWindow(deskOps.Windows(id), req.Text)
+			if err != nil {
+				notes = append(notes, fmt.Sprintf("Step %d (focus) failed: %v. Later steps did not run.", i+1, err))
+				return i, notes
+			}
+			req.Text = w.Title
+		}
+		var before []deskWin
+		if act == "open_app" {
+			before = deskOps.Windows(id)
+		}
 		if r := deskOps.Input(id, req); !r.OK {
 			notes = append(notes, fmt.Sprintf("Step %d (%s) failed: %s. Later steps did not run.", i+1, deskDetail(st.Req), r.Error))
 			return i, notes
 		}
 		deskPause(deskStepPause(act))
+		if act == "open_app" {
+			// A program opened behind another window is out of reach of clicks: raise its window once it shows.
+			deskRaiseNew(ctx, id, before)
+		}
 	}
 	return len(steps), notes
+}
+
+// deskFindWindow is the open window whose title holds want (case-insensitive; an exact title wins).
+func deskFindWindow(wins []deskWin, want string) (deskWin, error) {
+	w := strings.ToLower(strings.TrimSpace(want))
+	var hit []deskWin
+	for _, x := range wins {
+		if strings.ToLower(x.Title) == w {
+			return x, nil
+		}
+		if strings.Contains(strings.ToLower(x.Title), w) {
+			hit = append(hit, x)
+		}
+	}
+	if len(hit) > 0 {
+		return hit[0], nil
+	}
+	var names []string
+	for _, x := range wins {
+		names = append(names, strconv.Quote(x.Title))
+	}
+	if len(names) == 0 {
+		return deskWin{}, fmt.Errorf("no window's title holds %q; no windows are open", want)
+	}
+	return deskWin{}, fmt.Errorf("no window's title holds %q; open windows: %s", want, strings.Join(names, ", "))
+}
+
+// deskRaiseTries is how many times (250 ms apart) open_app looks for the new window before moving on.
+var deskRaiseTries = 12
+
+// deskRaiseNew waits up to deskRaiseTries looks for a window that wasn't in before and raises it when it isn't focused.
+func deskRaiseNew(ctx context.Context, id string, before []deskWin) {
+	for try := 0; try < deskRaiseTries && ctx.Err() == nil; try++ {
+		after := deskOps.Windows(id)
+		seen := map[string]int{}
+		for _, w := range before {
+			seen[w.Title]++
+		}
+		for _, w := range after {
+			if seen[w.Title] > 0 {
+				seen[w.Title]--
+				continue
+			}
+			if !w.Focused {
+				deskOps.Input(id, TermDesktopInputReq{Action: "focus", Text: w.Title, NoFrame: true})
+				deskPause(deskStepPause("click"))
+			}
+			return
+		}
+		deskPause(250 * time.Millisecond)
+	}
 }
 
 // ---------- Looking at the screen only when it helps ----------

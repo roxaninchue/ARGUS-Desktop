@@ -719,6 +719,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureScreen(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureScreenRun(ctx, s, c) // Stage 9
 	}
+	if h := a.screenJobHeld(s, sent, c); h != "" {
+		return h // held-out desktop jobs: a job asked for on the desktop is done there
+	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}

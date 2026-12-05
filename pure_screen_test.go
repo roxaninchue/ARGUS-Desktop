@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
@@ -175,10 +176,144 @@ func TestPureScreenAppWindow(t *testing.T) {
 		wins = append(wins, deskWin{Title: "xterm"})
 		return "OK · Alpine #1 (1 of 1 steps)"
 	}
-	if res := a.pureRun(withDeclines(context.Background()), s, open); !strings.Contains(res, "New window: xterm.") {
+	if res := a.pureRun(withDeclines(context.Background()), s, open); !strings.Contains(res, `New window: "xterm".`) {
 		t.Fatalf("%q", res)
 	}
 	if res := a.pureRun(withDeclines(context.Background()), s, fileCall("2", pureSActName, `{"steps":[{"action":"click","x":1,"y":1}]}`)); strings.Contains(res, "window") {
 		t.Fatalf("a click gets no window line: %q", res)
+	}
+	pureScreenHook.run = func(context.Context, map[string]any) string {
+		wins = append(wins, deskWin{Title: "pcmanfm", X: 300, Y: 300, W: 153, H: 237})
+		return "OK · Alpine #1 (1 of 1 steps)"
+	}
+	if res := a.pureRun(withDeclines(context.Background()), s, fileCall("3", pureSActName, `{"steps":[{"action":"right_click","x":300,"y":300}]}`)); !strings.Contains(res, `New window: "pcmanfm" covering x 300-453, y 300-537.`) {
+		t.Fatalf("a menu gets its box: %q", res)
+	}
+}
+
+// Held-out desktop jobs (5 Dec 2026): off-screen x,y are refused with the screen's size, not clamped to the edge.
+func TestPureScreenOffScreenRefused(t *testing.T) {
+	a, s, calls, _ := screenApp(t, "autopilot")
+	ctx := withDeclines(context.Background())
+	res := a.pureRun(ctx, s, fileCall("1", pureSActName, `{"steps":[{"action":"key","key":"ctrl+s"},{"action":"click","x":812,"y":908}]}`))
+	if len(*calls) != 0 || !strings.Contains(res, "step 2") || !strings.Contains(res, "off the screen") || !strings.Contains(res, "not 0-1000") || !strings.Contains(res, "Nothing ran") {
+		t.Fatalf("%d calls, %q", len(*calls), res)
+	}
+	a.pureRun(ctx, s, fileCall("2", pureSActName, `{"steps":[{"action":"click","x":1279,"y":719}]}`))
+	if len(*calls) != 1 {
+		t.Fatalf("the last pixel is on the screen: %d calls", len(*calls))
+	}
+}
+
+// A drag written after a move, with no start, presses where the pointer is.
+func TestPureScreenDragStartsAtPointer(t *testing.T) {
+	a, s, calls, _ := screenApp(t, "autopilot")
+	ctx := withDeclines(context.Background())
+	a.pureRun(ctx, s, fileCall("1", pureSActName, `{"steps":[{"action":"move","x":208,"y":262},{"action":"drag","to_x":290,"to_y":262}]}`))
+	if len(*calls) != 1 {
+		t.Fatalf("calls: %v", *calls)
+	}
+	acts, _ := (*calls)[0]["actions"].([]any)
+	d, _ := acts[1].(map[string]any)
+	if d["x"] != float64(208) || d["y"] != float64(262) {
+		t.Fatalf("drag start: %v", d)
+	}
+	res := a.pureRun(ctx, s, fileCall("2", pureSActName, `{"steps":[{"action":"drag","to_x":290,"to_y":262}]}`))
+	if len(*calls) != 1 || !strings.Contains(res, "drag needs x,y") {
+		t.Fatalf("no start at all: %q", res)
+	}
+}
+
+// When the user names the desktop, a change made around it is held; checks still run.
+func TestPureScreenJobStaysOnDesktop(t *testing.T) {
+	a, s, _, _ := screenApp(t, "autopilot")
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "On my Linux instance's desktop, open /root/todo.txt in the text editor and add a line."})
+	ctx := withDeclines(context.Background())
+	for _, c := range []llm.ToolCall{
+		fileCall("1", pureWriteName, `{"path":"/root/todo.txt","content":"x"}`),
+		fileCall("2", pureEditName, `{"path":"/root/todo.txt","old":"a","new":"b"}`),
+		shellCall("3", `{"command":"mkdir -p /root/archive"}`),
+	} {
+		if res := a.pureRun(ctx, s, c); !strings.Contains(res, "on the desktop of Alpine #1") {
+			t.Fatalf("%s: %q", c.Function.Name, res)
+		}
+	}
+	for _, cmd := range []string{"ls -la /root", `pgrep -a mousepad || echo \"not running\"`, "which thunar pcmanfm 2>&1"} {
+		if res := a.pureRun(ctx, s, shellCall("4", `{"command":"`+cmd+`"}`)); strings.Contains(res, "on the desktop of") {
+			t.Fatalf("a check is held: %s: %q", cmd, res)
+		}
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Now add a line to /root/todo.txt."})
+	if res := a.pureRun(ctx, s, fileCall("5", pureWriteName, `{"path":"todo.txt","content":"x"}`)); strings.Contains(res, "on the desktop of") {
+		t.Fatalf("no desktop named, no hold: %q", res)
+	}
+}
+
+func TestDeskFindWindow(t *testing.T) {
+	wins := []deskWin{{Title: "screen-eval"}, {Title: "/root/greet.txt - Mousepad"}}
+	if w, err := deskFindWindow(wins, "mousepad"); err != nil || w.Title != "/root/greet.txt - Mousepad" {
+		t.Fatalf("%v %v", w, err)
+	}
+	if _, err := deskFindWindow(wins, "Firefox"); err == nil || !strings.Contains(err.Error(), `"screen-eval"`) {
+		t.Fatalf("missing window names the open ones: %v", err)
+	}
+}
+
+// open_app raises its new window when it opened behind another; focus finds a window by part of its title.
+func TestDeskOpenAppRaisesAndFocus(t *testing.T) {
+	old, oldP := deskOps, deskPause
+	t.Cleanup(func() { deskOps, deskPause = old, oldP })
+	deskPause = func(time.Duration) {}
+	f := &winDesk{wins: []deskWin{{Title: "screen-eval", Focused: true}}}
+	deskOps = f
+	steps, err := deskSteps([]any{map[string]any{"action": "open_app", "app": "mousepad /root/a.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.onOpen = deskWin{Title: "/root/a.txt - Mousepad"}
+	if n, notes := deskRunSteps(context.Background(), "i", steps); n != 1 || len(notes) != 0 {
+		t.Fatalf("%d %v", n, notes)
+	}
+	if len(f.focused) != 1 || f.focused[0] != "/root/a.txt - Mousepad" {
+		t.Fatalf("raised: %v", f.focused)
+	}
+	steps, _ = deskSteps([]any{map[string]any{"action": "focus", "window": "screen"}})
+	deskRunSteps(context.Background(), "i", steps)
+	if len(f.focused) != 2 || f.focused[1] != "screen-eval" {
+		t.Fatalf("focus: %v", f.focused)
+	}
+	steps, _ = deskSteps([]any{map[string]any{"action": "focus", "window": "Firefox"}})
+	if n, notes := deskRunSteps(context.Background(), "i", steps); n != 0 || len(notes) != 1 || !strings.Contains(notes[0], "no window's title holds") {
+		t.Fatalf("%d %v", n, notes)
+	}
+}
+
+type winDesk struct {
+	fakeDesk
+	wins    []deskWin
+	onOpen  deskWin
+	focused []string
+}
+
+func (w *winDesk) Windows(string) []deskWin { return append([]deskWin(nil), w.wins...) }
+func (w *winDesk) Input(_ string, req TermDesktopInputReq) TermDesktopFrameResp {
+	switch req.Action {
+	case "open_app":
+		w.wins = append(w.wins, w.onOpen) // opens behind: not focused
+	case "focus":
+		w.focused = append(w.focused, req.Text)
+	}
+	return TermDesktopFrameResp{OK: true}
+}
+
+func TestCmdChangesFiles(t *testing.T) {
+	for cmd, want := range map[string]bool{
+		"mv /root/a.txt /root/b.txt": true, "mkdir -p /root/archive": true, "printf 'x' > /root/c.txt": true,
+		"sed -i 's/a/b/' f": true, "cat f && ls -la /root/notes/": false, "which pcmanfm 2>&1": false,
+		`pgrep -a mousepad || echo "not running"`: false, "ls /root 2>/dev/null": false,
+	} {
+		if got := cmdChangesFiles(cmd); got != want {
+			t.Errorf("%s: %v", cmd, got)
+		}
 	}
 }
