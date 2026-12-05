@@ -4,6 +4,21 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased: agent chat is Argus chat, behind a wall
 
+- **One place for the team, and Argus chat's pieces in an agent's thread** (Finn, 2026-12-04: "It's redundant to have
+  two areas showing agents and team", "add the elements of the argus chat to the bots"). An open thread now takes the
+  whole Team view: the big roster beside it is gone (the left rail already lists the team); the roster is only the
+  landing page when no agent is open, and X goes back to it (the Back arrow beside it went). The row's Delete moved into
+  the thread header next to Edit; Desktop, Terminal and Files stay in the strip under it. The composer gets the main
+  chat's model pill (a model of the agent's own, Auto, or your default: `BotModel` / `SetBotModel` in `bots_chat.go`,
+  kept with the chats' choices under `bot:<id>` and used by `botRun`, forgotten when the agent is deleted), the
+  Build · Ask chip (the same modes as Argus's chat, which agents already followed) and the mic (composer.js `micTo`:
+  the transcript lands in the agent's field). Replies have Copy · Quote · Retry: Quote puts the reply over the agent's
+  composer and sends it as `>` lines, shown as a quote on your message; Retry (`BotRetry`) takes the last answer off
+  and asks again without repeating your message.
+- Tests: `bots_chat_test.go` (a bot's model routes that bot only, Auto, refused for Argus, forgotten on delete; Retry
+  cut and a full retry against a fake model), `ci/botchat.test.js` (jsdom, 27 checks: no roster beside a thread,
+  header buttons, pill/menu/SetBotModel, mode panel, Copy, Quote into the agent's composer and the sent `>` lines,
+  Retry, X back to the team).
 - **Agents use Argus's own tools** (Finn: "make agent chat also like Argus chat so everything is consistent").
   `bots_wall.go`: a bot's file, web and memory tools are Argus's, by the same names and schemas (file_read,
   file_list, file_search, file_write, file_edit, web_search, fetch_page, recall, remember, forget, run_shell,

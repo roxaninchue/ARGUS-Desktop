@@ -574,6 +574,7 @@ func (a *App) BotDeleteKeep(id string, keepComputer bool) BotResult {
 	_ = saveBotsStore(st)
 	_ = os.RemoveAll(botDir(id))
 	botMu.Unlock()
+	a.botForgetModel(id)
 	// 0.25.0: its own Linux computer goes with it.
 	for _, in := range a.termOwnedBy(id) {
 		if keepComputer {

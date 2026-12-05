@@ -507,7 +507,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			return fmt.Sprintf("Stopped: today's spend cap ($%.2f) is reached.", c.DailyCap), steps, route, nil
 		}
 		var text strings.Builder
-		r, err := completeTurn(ctx, a.cfg, msgs, tsArg, llm.Opts{
+		r, err := completeTurn(ctx, a.botTurnCfg(b.ID), msgs, tsArg, llm.Opts{
 			OnText: func(chunk string) {
 				text.WriteString(chunk)
 				a.botEmit("bot_delta", map[string]any{"id": b.ID, "chunk": chunk})

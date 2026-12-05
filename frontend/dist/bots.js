@@ -397,15 +397,15 @@ const Bots = (() => {
   }
   function stopTurn(turn) { if (turn && !turn.finished) { turn.finished = true; if (turn.tick) { clearInterval(turn.tick); turn.tick = 0; } } }
   // savedTurn is a finished reply from the thread file.
-  function savedTurn(b, m) {
+  function savedTurn(b, m, last) {
     const turn = botTurn(b);
     const parts = [];
     (m.steps || []).forEach(st => parts.push(st.name === "_words" ? { k: "t", s: (st.plain || "") + "\n\n" } : { k: "s", step: st }));
     if ((m.content || "").trim()) parts.push({ k: "t", s: m.content });
     fillTurn(turn, parts, true);
     finishWork(turn, m.seconds || 0);
-    const meta = h("div", "meta", `<span class="route"><span class="dot"></span>${[m.route || "", m.seconds ? `${(+m.seconds).toFixed(1)}s` : "", relTime(m.at)].filter(Boolean).map(esc).join(" · ")}</span><span class="grow"></span><span class="acts"><button class="btn ghost xs cp" title="Copy answer">${Lucide.svg("copy", "i sm")}</button></span>`);
-    $(".cp", meta).onclick = () => navigator.clipboard.writeText(m.content || "");
+    const meta = h("div", "meta", `<span class="route"><span class="dot"></span>${[m.route || "", m.seconds ? `${(+m.seconds).toFixed(1)}s` : "", relTime(m.at)].filter(Boolean).map(esc).join(" · ")}</span><span class="grow"></span>`);
+    meta.append(replyActs(b, m, turn.el, last));
     turn.el.append(meta);
     if (m.unproven && m.unproven.length && typeof unprovenTag === "function") unprovenTag(turn.el, m.unproven);
     if (m.receipt && m.receipt.length && typeof receiptRow === "function") receiptRow(turn.el, m);
@@ -766,6 +766,142 @@ const Bots = (() => {
     return "";
   }
 
+  // ---------------- Argus chat's pieces on an agent's thread (Finn, 2026-12-04) ----------------
+  // The model pill (this agent's own model, or Auto, or your default), the Build · Ask chip (the same modes as
+  // Argus's chat; agents already follow them), the mic, a quote row, and Copy · Quote · Retry under replies.
+  const modelOf = {};   // bot id -> BotModel view
+  const quoteOf = {};   // bot id -> quoted text for the next message
+  function modeWords() {
+    // (This file's own MODES is the bot editor's Personal / Teammate list; the chat's modes are composer.js's.)
+    const cm = window.ComposerState && ComposerState.modes ? ComposerState.modes() : null;
+    const M = cm && cm.work_mode ? cm : { work_mode: "build", approval: "ask" };
+    const al = typeof apprLabel === "function" ? apprLabel(M.approval) : M.approval;
+    return { text: `${M.work_mode === "plan" ? "Plan" : "Build"} · ${al}`, pilot: M.approval === "autopilot", M };
+  }
+  function pillWords(v) {
+    if (!v || v.auto) return { text: "Auto", title: `Auto picks the fastest working model${v && v.own ? "" : " · your default"} · click to choose one for this agent` };
+    return { text: v.short || v.model, title: `${v.label || v.model}${v.own ? " · this agent" : " · your default"} · click to change` };
+  }
+  function chatExtras(b) {
+    const mw = modeWords(), pw = pillWords(modelOf[b.id]);
+    const caret = `<svg class="i xs mpcar" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const recNow = !!(window.ComposerState && ComposerState.recBot() === b.id);
+    return `<button type="button" class="mpill bot-mpill${(modelOf[b.id] || {}).own ? " own" : ""}" title="${esc(pw.title)}" aria-haspopup="listbox" aria-expanded="false"><span class="mpt">${esc(pw.text)}</span>${caret}</button>
+          <button type="button" class="modechip label bot-mchip${mw.pilot ? " pilot" : ""}" title="Modes · the same as ${esc(BrandName.NAME)}'s chat" aria-haspopup="true" aria-expanded="false">${esc(mw.text)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg></button>
+          <button type="button" class="plusbtn mic bot-mic${recNow ? " rec" : ""}" title="${recNow ? "Stop and transcribe" : "Voice input (local Whisper)"}" aria-label="Talk">${Lucide.svg("mic", "i sm")}</button>`;
+  }
+  function paintPill(b, root) {
+    const btn = (root || hostEl || document).querySelector(".bot-mpill"); if (!btn) return;
+    const v = modelOf[b.id], pw = pillWords(v);
+    btn.querySelector(".mpt").textContent = pw.text; btn.title = pw.title; btn.classList.toggle("own", !!(v && v.own));
+  }
+  async function loadModel(b) {
+    if (typeof bapi().BotModel !== "function") return;
+    try { const v = await bapi().BotModel(b.id); if (v) { modelOf[b.id] = v; paintPill(b); } } catch (e) {}
+  }
+  function closeModePop() { const p = document.querySelector(".bot-modepop"); if (p) p.remove(); $$(".bot-mchip").forEach(c => { c.classList.remove("open"); c.setAttribute("aria-expanded", "false"); }); }
+  function openModePop(chip) {
+    if (document.querySelector(".bot-modepop")) { closeModePop(); return; }
+    const pop = h("div", "modepop bot-modepop", `<div class="modes">
+        <div class="mdrow"><span class="mlab">Work</span><div class="mseg" data-g="w"><button data-m="plan" title="Reads and plans. Changes nothing.">Plan</button><button data-m="build" title="Can edit files and run commands.">Build</button></div></div>
+        <div class="mdrow"><span class="mlab">Approval</span><div class="mseg" data-g="a"><button data-a="ask" title="Asks before every command.">Ask</button><button data-a="auto" title="Read-only commands run. Others ask.">Auto</button><button data-a="autopilot" title="Nothing asks. Dangerous commands stay blocked.">Full access</button></div></div>
+      </div>`);
+    const paint = () => {
+      const mw = modeWords();
+      $$("[data-m]", pop).forEach(x => x.classList.toggle("on", x.dataset.m === mw.M.work_mode));
+      $$("[data-a]", pop).forEach(x => x.classList.toggle("on", x.dataset.a === mw.M.approval));
+      $('[data-g="a"]', pop).classList.toggle("pilot", mw.pilot);
+      $$(".bot-mchip").forEach(c => { c.firstChild.nodeValue = mw.text; c.classList.toggle("pilot", mw.pilot); });
+    };
+    $$("[data-m]", pop).forEach(x => x.onclick = async e => { e.stopPropagation(); if (typeof setWorkMode === "function") await setWorkMode(x.dataset.m); paint(); });
+    $$("[data-a]", pop).forEach(x => x.onclick = async e => { e.stopPropagation(); if (typeof setApproval === "function") await setApproval(x.dataset.a); paint(); });
+    pop.addEventListener("click", e => e.stopPropagation());
+    document.body.append(pop);
+    paint();
+    const r = chip.getBoundingClientRect();
+    pop.style.bottom = (innerHeight - r.top + 8) + "px";
+    pop.style.right = Math.max(8, innerWidth - r.right) + "px";
+    chip.classList.add("open"); chip.setAttribute("aria-expanded", "true");
+  }
+  addEventListener("click", e => { if (!(e.target.closest && e.target.closest(".bot-mchip"))) closeModePop(); });
+  addEventListener("keydown", e => { if (e.key === "Escape") closeModePop(); });
+
+  function drawQuote(b, comp) {
+    const row = $(".bot-quote", comp), ib = $(".bot-inbox", comp); if (!row) return;
+    const q = quoteOf[b.id];
+    row.classList.toggle("show", !!q); if (ib) ib.classList.toggle("has-quote", !!q);
+    if (!q) { row.innerHTML = ""; return; }
+    row.innerHTML = `<span class="qbar" aria-hidden="true"></span><span class="qbody"><span class="qmeta">${Lucide.svg("quote", "i sm")}<span class="qwho">Replying to ${esc(b.name)}</span></span><span class="qtext"></span></span><button type="button" class="qx" title="Remove quote" aria-label="Remove quote">${Lucide.svg("x", "i sm")}</button>`;
+    $(".qtext", row).textContent = q;
+    $(".qx", row).onclick = () => { delete quoteOf[b.id]; drawQuote(b, comp); const i = $(".bot-tinput", comp); if (i) i.focus(); };
+  }
+  function wireExtras(b, comp, inp) {
+    const pill = $(".bot-mpill", comp);
+    pill.onclick = e => {
+      e.stopPropagation();
+      if (!window.ModelPill || !ModelPill.pickFor) return;
+      ModelPill.pickFor(pill, { mode: "bot", current: modelOf[b.id] || { auto: true }, onPick: async (prov, model) => {
+        if (typeof bapi().SetBotModel !== "function") return { error: "This build can't set an agent's model." };
+        const v = await bapi().SetBotModel(b.id, prov, model);
+        if (!v || v.error) return { error: (v && v.error) || "Couldn't change the model." };
+        modelOf[b.id] = v; paintPill(b);
+        if (typeof toast === "function") toast(!prov ? `${b.name} follows your default` : v.auto ? `${b.name} uses Auto` : `${b.name} uses ${v.short || model}`, "ok");
+        return v;
+      } });
+    };
+    const chip = $(".bot-mchip", comp);
+    chip.onclick = e => { e.stopPropagation(); openModePop(chip); };
+    const mic = $(".bot-mic", comp);
+    // The main composer's mic (composer.js) writes into this agent's field while its thread is open.
+    if (window.ComposerState && ComposerState.recBot() === b.id) ComposerState.micClickFor.rebind(inp, mic);
+    mic.onclick = () => { if (window.ComposerState) ComposerState.micClickFor(inp, mic, b.id); };
+    drawQuote(b, comp);
+    if (!modelOf[b.id]) loadModel(b);
+  }
+
+  function userBubble(words) {
+    if (!String(words || "").trim()) return "";
+    const pq = window.Bubbles && Bubbles.parseQuote ? Bubbles.parseQuote(words) : null;
+    if (!pq) return `<div class="bubble">${esc(words)}</div>`;
+    return `<div class="bubble has-quote"><div class="uquote"><span class="uqbar" aria-hidden="true"></span><div class="uqbody"><span class="uqmeta">${Lucide.svg("quote", "i xs")}<span>${esc(activeDetail && activeDetail.bot ? activeDetail.bot.name : "")}</span></span><span class="uqtext">${esc(pq.quote)}</span></div></div>${pq.body ? `<div class="utext">${esc(pq.body)}</div>` : ""}</div>`;
+  }
+
+  // Copy · Quote · Retry under an answer, as in the main chat (Retry on the newest one only).
+  function replyActs(b, m, el, last) {
+    const gm = h("span", "gm bot-gm");
+    const acts = [["copy", "Copy", "copy"], ["quote", "Quote", "quote"]];
+    if (last) acts.push(["retry", "Retry", "rotate-ccw"]);
+    gm.innerHTML = acts.map(([k, l, ic]) => `<button type="button" class="bga" data-a="${k}" title="${l}" aria-label="${l}">${Lucide.svg(ic, "i sm")}</button>`).join("");
+    gm.addEventListener("mousedown", e => { if (e.target.closest('[data-a="quote"]')) e.preventDefault(); });
+    gm.onclick = async e => {
+      const a = e.target.closest(".bga"); if (!a) return;
+      e.stopPropagation();
+      const k = a.dataset.a;
+      if (k === "copy") {
+        try { navigator.clipboard.writeText(m.content || ""); } catch (x) {}
+        a.classList.add("copied"); a.title = "Copied"; a.innerHTML = Lucide.svg("check", "i sm");
+        clearTimeout(a._t); a._t = setTimeout(() => { a.classList.remove("copied"); a.title = "Copy"; a.innerHTML = Lucide.svg("copy", "i sm"); }, 1200);
+      } else if (k === "quote") {
+        let picked = "";
+        try { const sel = getSelection(); if (sel && !sel.isCollapsed && el.contains(sel.anchorNode)) picked = sel.toString().trim(); } catch (x) {}
+        let q = picked || String(m.content || "").trim();
+        if (window.Bubbles && Bubbles.cleanQuote) q = Bubbles.cleanQuote(q);
+        if (q.length > 240) { const c = q.slice(0, 239), sp = c.lastIndexOf(" "); q = (sp > 156 ? c.slice(0, sp) : c).trimEnd() + "…"; }
+        if (!q) return;
+        quoteOf[b.id] = q;
+        const comp = hostEl && hostEl.querySelector(".bot-composer");
+        if (comp) { drawQuote(b, comp); const i = $(".bot-tinput", comp); if (i) { i.focus(); i.dispatchEvent(new Event("input")); } }
+      } else if (k === "retry") {
+        if (typeof bapi().BotRetry !== "function") return;
+        a.disabled = true;
+        const r = await bapi().BotRetry(b.id);
+        if (r === "ok") { delete streaming[b.id]; liveOf(b.id); await refresh(); }
+        else { a.disabled = false; if (typeof toast === "function") toast(r === "busy" ? `${b.name} is still working` : "Nothing to ask again.", "bad"); }
+      }
+    };
+    return gm;
+  }
+
   function threadPaneEl(det) {
     const b = det.bot;
     const msgs = det.messages || [];
@@ -775,7 +911,6 @@ const Bots = (() => {
     const hasDesk = hasPC && (b.kits || []).includes("desktop");
 
     const top = h("div", "bot-thd", `
-      <button type="button" class="bot-tbtn bot-tback" title="Back to team" aria-label="Back">${Lucide.svg("arrow-left", "i sm")}</button>
       ${orbSvg(b, 36, { working })}
       <div class="bot-twho">
         <div class="bot-tname">${esc(b.name)}</div>
@@ -784,10 +919,11 @@ const Bots = (() => {
       <div class="bot-tacts">
         <button type="button" class="bot-tbtn" data-a="fresh" title="New conversation" aria-label="New conversation">${Lucide.svg("square-pen", "i sm")}</button>
         <button type="button" class="bot-tbtn" data-a="edit" title="Edit ${esc(b.name)}" aria-label="Edit bot">${Lucide.svg("sliders-horizontal", "i sm")}</button>
-        <button type="button" class="bot-tbtn" data-a="close" title="Close thread" aria-label="Close">${Lucide.svg("x", "i sm")}</button>
+        <button type="button" class="bot-tbtn danger" data-a="del" title="Delete ${esc(b.name)}" aria-label="Delete bot">${Lucide.svg("trash-2", "i sm")}</button>
+        <button type="button" class="bot-tbtn" data-a="close" title="Back to the team" aria-label="Close">${Lucide.svg("x", "i sm")}</button>
       </div>
     `);
-    $(".bot-tback", top).onclick = () => { activeBotId = null; activeDetail = null; render(); };
+    $('[data-a="del"]', top).onclick = () => confirmDeleteModal(b);
     $('[data-a="close"]', top).onclick = () => { activeBotId = null; activeDetail = null; render(); };
     $('[data-a="edit"]', top).onclick = () => openEditor(b.id);
     $('[data-a="fresh"]', top).onclick = async () => {
@@ -841,17 +977,19 @@ const Bots = (() => {
       $$(".bot-istarters button", intro).forEach(btn => btn.onclick = () => sendBotMessage(b.id, btn.textContent));
       log.append(intro);
     } else {
+      const lastReply = [...msgs].reverse().find(m => m.role !== "user");
       msgs.forEach(m => {
         if (m.role === "user") {
           const lead = m.from === "lead", mate = String(m.from || "").startsWith("bot:"), rout = m.from === "routine";
           const words = m.files && m.files.length ? String(m.content || "").replace(/\n*\[Files from the user[\s\S]*\]\s*$/, "") : m.content;
           const chips = m.files && m.files.length ? `<div class="bot-files">${m.files.map(f => `<span class="bot-file">${Lucide.svg(/\.[a-z0-9]{1,5}$/i.test(f) ? "file" : "folder", "i xs")}<span>${esc(f)}</span></span>`).join("")}</div>` : "";
-          log.append(h("div", "msg user bot-umsg" + (m.queued ? " queued" : "") + (lead || mate || rout ? " from-lead" : ""), `${lead ? `<div class="bot-from">${Lucide.svg("sparkles", "i xs")} Task from ${esc(BrandName.NAME)}</div>` : mate ? `<div class="bot-from">${Lucide.svg("users", "i xs")} Task from ${esc(m.from_name || "a teammate")}</div>` : rout ? `<div class="bot-from">${Lucide.svg("repeat", "i xs")} Routine${m.from_name ? " · " + esc(m.from_name) : ""}</div>` : ""}${chips}${String(words || "").trim() ? `<div class="bubble">${esc(words)}</div>` : ""}${m.queued ? `<div class="bot-qd">Queued · starts when ${esc(b.name)} finishes</div>` : ""}`));
+          log.append(h("div", "msg user bot-umsg" + (m.queued ? " queued" : "") + (lead || mate || rout ? " from-lead" : ""), `${lead ? `<div class="bot-from">${Lucide.svg("sparkles", "i xs")} Task from ${esc(BrandName.NAME)}</div>` : mate ? `<div class="bot-from">${Lucide.svg("users", "i xs")} Task from ${esc(m.from_name || "a teammate")}</div>` : rout ? `<div class="bot-from">${Lucide.svg("repeat", "i xs")} Routine${m.from_name ? " · " + esc(m.from_name) : ""}</div>` : ""}${chips}${userBubble(words)}${m.queued ? `<div class="bot-qd">Queued · starts when ${esc(b.name)} finishes</div>` : ""}`));
         } else if (shared()) {
-          log.append(savedTurn(b, m));
+          log.append(savedTurn(b, m, m === lastReply && !working));
         } else {
           const wl = workedLine(m);
-          const el = h("div", "msg argus g-single", `<div class="md">${partsHTML(savedParts(m))}</div><div class="meta">${wl ? `<span class="gt">${esc(wl)}</span>` : ""}<span class="gt">${esc(relTime(m.at))}</span>${m.route ? `<span class="route">${esc(m.route)}</span>` : ""}</div>`);
+          const el = h("div", "msg argus g-single", `<div class="md">${partsHTML(savedParts(m))}</div><div class="meta">${wl ? `<span class="gt">${esc(wl)}</span>` : ""}<span class="gt">${esc(relTime(m.at))}</span>${m.route ? `<span class="route">${esc(m.route)}</span>` : ""}<span class="grow"></span></div>`);
+          $(".meta", el).append(replyActs(b, m, el, m === lastReply && !working));
           // Unreleased: the team's replies carry Argus's receipt and claim check (app.js receiptRow, unprovenTag).
           if (m.unproven && m.unproven.length && typeof unprovenTag === "function") unprovenTag(el, m.unproven);
           if (m.receipt && m.receipt.length && typeof receiptRow === "function") receiptRow(el, m);
@@ -882,9 +1020,11 @@ const Bots = (() => {
       <div class="bot-jobs" data-id="${esc(b.id)}" hidden></div>
       <div class="cwrap"><div class="inbox bot-inbox${working ? " busy" : ""}${stagedN ? " has-text hasatt" : ""}">
         <div class="attach bot-tstaged"${stagedN ? "" : " hidden"}><div class="chips achips">${(staged[b.id] || []).map((p, i) => `<span class="achip"><span class="ak">${Lucide.svg("file", "i xs")}</span><span class="an">${esc(String(p).split(/[\\/]/).pop())}</span><button type="button" class="ax" data-unstage="${i}" aria-label="Remove">${Lucide.svg("x", "i xs")}</button></span>`).join("")}</div></div>
+        <div class="quoterow bot-quote"></div>
         <div class="irow">
           <button type="button" class="plusbtn bot-tattach" title="Hand ${esc(b.name)} files (or drop them here)" aria-label="Attach files">${Lucide.svg("plus", "i sm")}</button>
           <div class="ifield"><textarea class="bot-tinput" rows="1" placeholder="${working ? `Add to what ${esc(b.name)} is doing…` : `Ask ${esc(b.name)} to do something…`}" aria-label="Message ${esc(b.name)}"></textarea></div>
+          ${chatExtras(b)}
           <button type="button" class="sendbtn bot-tsend${working ? " stop" : ""}" data-stop="${working}" title="${working ? "Stop" : "Send (Enter)"}" aria-label="${working ? "Stop" : "Send"}">${Lucide.svg(working ? "square" : "arrow-up", "i sm")}</button>
         </div>
       </div>
@@ -892,6 +1032,7 @@ const Bots = (() => {
     `);
     const inp = $(".bot-tinput", comp);
     const sendBtn = $(".bot-tsend", comp);
+    wireExtras(b, comp, inp);
     paintJobs(b.id, comp);
     loadJobs(b.id);
     $(".bot-tattach", comp).onclick = async () => {
@@ -949,7 +1090,9 @@ const Bots = (() => {
   }
 
   async function sendBotMessage(id, raw) {
-    const text = String(raw || "").trim();
+    let text = String(raw || "").trim();
+    const q = quoteOf[id];
+    if (q && (text || (staged[id] || []).length)) { text = q.split("\n").map(l => "> " + l).join("\n") + "\n\n" + text; delete quoteOf[id]; }
     const files = (staged[id] || []).slice();
     if (!text && !files.length) return;
     if (files.length) {
