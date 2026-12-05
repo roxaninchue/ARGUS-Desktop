@@ -2,6 +2,30 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: wider agent discovery and real model lists (5 Dec 2026)
+
+Agent programs are now found by what they are, not only by name, and their model lists come from the agent itself.
+Approach checked against T3 Code's open-source providers (its ACP model reading and Antigravity handling).
+
+- **Antigravity fixed.** It was started as `agy` with no arguments (its terminal UI), so it never answered and only
+  showed "default". It now starts as `agy acp` (also `antigravity-cli`), with `agy models` as a fallback list.
+- **Models from ACP config options.** Agents such as Antigravity list models as a `model` select config option
+  (sometimes grouped), not as `availableModels`. Both shapes are read (`acpModelChoices`), and the model is set with
+  `session/set_config_option` or `session/set_model`, whichever the agent uses.
+- **Says why, instead of a made-up "default".** When an agent can't list models (not signed in, doesn't start, no
+  ACP answer) the model list shows the reason and the agent's own sign-in methods ("run `agy acp --login`"). Lists are
+  kept 5 minutes, so Refresh list asks again.
+- **Agents nobody listed** (`harness_scan.go`, `ScanForAgents`, run in the background at startup). Installed npm
+  packages (npm, Homebrew node, nvm, volta, bun, pnpm, %APPDATA%\npm) and Python tools (uv, pipx, pip --user) built on an
+  Agent Client Protocol library, or tagged with it, are candidates. Each is started once with the usual ACP arguments
+  (`acp`, `--acp`, none, `--experimental-acp`, `--mode acp`, …) until one answers the ACP handshake; the answer is cached
+  in `~/.argus/desktop/harness-scan.json` and only re-checked when the program changes. Argus never probes itself.
+- **Registry agents shipped through npx** are picked up when that npm package is installed globally.
+- **More known agents:** Pi (`pi -p --no-session --no-tools`, models from `--list-models`), Oh My Pi (`omp acp`),
+  Crush (`crush run -q` in a folder whose config turns every Crush tool off), Qoder, CodeBuddy, Autohand, pi-acp, amp-acp.
+- Tests: config-option models and model switch, sign-in message, provider/model tables, an unlisted npm ACP agent found
+  and cached, an npx registry agent.
+
 ## Unreleased: models from installed agent CLIs (5 Dec 2026)
 
 Claude Code, Codex, Gemini CLI, OpenCode and any agent that speaks ACP (the Agent Client Protocol) can now be picked as

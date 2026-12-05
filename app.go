@@ -136,8 +136,8 @@ func (a *App) startup(ctx context.Context) {
 	defer func() { go a.checkChatModel() }() // 0.31.0: the tool check for the chat model, once (toolcheck.go)
 	a.ctx = ctx
 	cleanupOldBinary()
-	llm.DiscoverHarnesses() // installed agent CLIs become model sources before the saved choice is read
-	go llm.RefreshRegistry(context.Background())
+	llm.DiscoverHarnesses()                          // installed agent CLIs become model sources before the saved choice is read
+	go llm.BackgroundHarnesses(context.Background()) // registry agents and any installed package built on ACP
 	a.cfg = config.Load()
 	a.info, _ = sysinfo.DetectCached(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
 	b, _ := os.ReadFile(prefsFile())

@@ -542,3 +542,10 @@ passes and each failed with the plain "isn't signed in" line. OpenCode's ACP `se
 "OpenCode service failure (directory)" in the sandbox, and OpenCode's free models had already hit their
 free-usage limit from that machine, so no harness has answered end to end yet. Still to check on a machine
 with a signed-in CLI: tool-call accuracy against the native-API path for the same model.
+
+### Harness discovery and model lists (5 Dec 2026)
+
+Agents are found by what they are: installed npm/Python packages built on an ACP library are probed once with the
+usual ACP arguments and cached (internal/llm/harness_scan.go). ACP models are read from both `availableModels` and a
+`model` config option (Antigravity), and set with the matching method. A failed model list now shows its reason
+instead of "default". Antigravity starts as `agy acp`. Not checked end to end with a signed-in agent yet.
