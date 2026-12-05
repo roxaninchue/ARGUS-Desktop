@@ -1,6 +1,6 @@
 package tools
 
-// Bounded file search (Unreleased, Finn 2026-12-04: "quick targeted commands that aren't so random and so broad
+// Bounded file search (Unreleased, the owner 2026-12-04: "quick targeted commands that aren't so random and so broad
 // that it will take ages to run"). file_search used to walk every file under the folder it was given, home
 // included, with no time limit and no way for Stop to end it. Now:
 //

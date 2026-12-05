@@ -303,7 +303,7 @@ func catastrophicPath(p string) bool {
 	return false
 }
 
-// 0.26.1 (Finn, 2026-11-30): a tidy-up deleted four of the user's files with a plain
+// 0.26.1 (the owner, 2026-11-30): a tidy-up deleted four of the user's files with a plain
 // `rm -f` under Auto approvals, since only recursive or out-of-folder deletes asked.
 // Now any delete of a file asks first in Auto, unless every target is build output or
 // temp (node_modules, dist, build, caches, *.o, *.pyc, /tmp…). The reply on a refusal

@@ -1,10 +1,10 @@
 # Plan: smarter, faster, provable tool use
 
-Agreed with Finn, 4 Dec 2026. Status per step at the bottom.
+Agreed with the owner, 4 Dec 2026. Status per step at the bottom.
 
 ## Why
 
-Finn (4 Dec 2026, 20:15 CAT): "find a way to make this … work much smarter with proof of its work, with quick
+The owner (4 Dec 2026, 20:15 CAT): "find a way to make this … work much smarter with proof of its work, with quick
 targeted commands that aren't so random and so broad that it will take ages to run. I need this thing just work and
 work well."
 
@@ -86,7 +86,7 @@ claim check lists each unbacked claim with what was missing. It marks rather tha
 - Targets: argus-auto 39/39, no tool call over 10 s without saying so, zero unproven claims. Nothing ships that
   lowers a score.
 
-## Needs Finn
+## Needs the owner
 
 - `go run ./cmd/tool-usage` on his machine, so the budgets come from real usage.
 - Retry Remove on NVIDIA NIM with the ba94927a build and report the message.

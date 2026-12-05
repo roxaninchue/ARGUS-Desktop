@@ -104,7 +104,7 @@ func (a *App) migrateComposer() {
 		return
 	}
 	if !c.Ask0310 {
-		// 0.31.0 (Finn, 2 Dec 2026): the terminal comes back asking before every command. Auto (the old default) becomes
+		// 0.31.0 (the owner, 2 Dec 2026): the terminal comes back asking before every command. Auto (the old default) becomes
 		// Ask once; Full access, an explicit choice, stays.
 		if c.Approval != "autopilot" {
 			c.Approval = "ask"

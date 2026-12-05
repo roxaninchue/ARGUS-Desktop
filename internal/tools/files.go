@@ -195,7 +195,7 @@ func init() {
 			if path == h || path == "/" || filepath.Dir(path) == path {
 				return "Refused: that would delete a whole drive or home folder."
 			}
-			// 0.26.3 (Finn): four junk files became four cards. A second removal in a row is sent
+			// 0.26.3 (the owner): four junk files became four cards. A second removal in a row is sent
 			// back to be batched, so whatever is left goes in one file_trash ask.
 			if recentlyAskedTrash(e) {
 				return "Not done, and the user wasn't asked: you're removing files one at a time. Put this file and every other file still to remove in ONE file_trash call (paths: [...]), so the user gets one question for the whole list."

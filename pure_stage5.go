@@ -1,7 +1,7 @@
 package main
 
 // 0.36.0 candidate, Stage 5 (docs/PURE-MODELS.md): git, run_code and install_tool come back to the pure chat, beside
-// the Stage 4 set, under the Stage 1 rules. Finn (2026-12-03): "Let's add other tools please."
+// the Stage 4 set, under the Stage 1 rules. The owner (2026-12-03): "Let's add other tools please."
 //
 //	git:           git with the given arguments, run without a shell (every argument is quoted, a shell operator in
 //	               the arguments is refused). Subcommands that only read (status, diff, log, show, blame, branch with

@@ -262,7 +262,7 @@ Desktop-specific defaults (only the computer and app hints change; scopes, appro
 | NONE | — | — |
 | PHONE | a11y phone control, WebView | the paired phone, through `phone_ask` over Link (§16.4); job placed on the phone when the step needs it |
 | UBUNTU | shared proot Ubuntu 24.04, home + tmux window per bot | **shared Ubuntu 24.04 workspace on the PC**: Windows → WSL2 distro `argus` (imported from the Ubuntu 24.04 rootfs, ~800 MB, opt-in, D4); Linux / macOS → one rootless Podman (preferred) or Docker container `argus-workspace` (on macOS via Docker Desktop/colima/Podman machine). Per bot: Linux user + `$HOME=/home/<botId>`, own tmux window `term:<botId>`, Library dir `/home/<botId>/library` bind-mounted to `~/ARGUS/Library/<bot>` on the host |
-| CLOUD / SELF_HOSTED | the desk on Finn's PC via Link, or a VM | **the desk image on this PC** (Docker: Xvfb + fluxbox + Chrome + x11vnc + noVNC, Bot HQ `box` scripts), one X display per bot, Chrome DevTools on 9200+display, all bound to 127.0.0.1 |
+| CLOUD / SELF_HOSTED | the desk on the owner's PC via Link, or a VM | **the desk image on this PC** (Docker: Xvfb + fluxbox + Chrome + x11vnc + noVNC, Bot HQ `box` scripts), one X display per bot, Chrome DevTools on 9200+display, all bound to 127.0.0.1 |
 | CLOUD / CODESPACES, ORGO | provider APIs | same providers, same leases; desktop just shows them in a window |
 | HERMES_HOST | remote | a Hermes on this PC or elsewhere |
 
@@ -276,7 +276,7 @@ Fallback when no workspace is installed: the host shell in the bot's own folder 
 - Resource guard: no new workspace/desk start when free RAM < 2 GB or on battery below 20 % (`internal/sysinfo`).
 
 ### 13.3 Watch and take over
-- **On the PC:** a Computer view per bot — noVNC in a Wails webview for the desk (watch = view-only, input dropped server-side; take over = input on, bot told "Finn has control — wait", resumes with a fresh look); a terminal view attached to the bot's tmux window (watch read-only / take over). Hand back is one click; Esc twice also hands back.
+- **On the PC:** a Computer view per bot — noVNC in a Wails webview for the desk (watch = view-only, input dropped server-side; take over = input on, bot told "the owner has control — wait", resumes with a fresh look); a terminal view attached to the bot's tmux window (watch read-only / take over). Hand back is one click; Esc twice also hands back.
 - **From the phone:** the phone opens the same desk over Link (LAN/Tailscale, pinned cert, Link token; VNC password never leaves the PC) or, off-network, over the Blaze-agent VNC relay (mobile P7-API-01) — this is D8's "self-hosted desk on your PC". The PC is the desk host; the phone is a viewer.
 - **The user's own screen** is never a bot computer. `internal/screen` stays read-only context (screen text for the watcher); no bot clicks on the user's real desktop.
 
@@ -461,7 +461,7 @@ E5 sits early on purpose: one team across devices is the desktop's main promise,
 | Two arbiters both notify | shared `proactivity` row and "notify where the user is" rule |
 | Memory scope ids differ per device | `sync_id = MemoryID(text)` |
 
-**Open questions for Finn** (the plan assumes the first answer):
+**Open questions for the owner** (the plan assumes the first answer):
 1. Should a PC job be allowed to run past 30 min automatically when on mains power, or only per job on its card? *(Assumed: per job, on the card.)*
 2. Workspace on Linux/macOS: Podman first, Docker if that's what's installed? *(Assumed: yes.)*
 3. May the local MCP server offer scoped `memory_search` to Claude/Cursor at all (off by default)? *(Assumed: yes, off by default, never private scopes.)*

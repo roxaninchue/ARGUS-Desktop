@@ -63,7 +63,7 @@ func TestNativeWebKitLinux(t *testing.T) {
 	}
 	// 0.29.2: the app page is zoomed 1.1x (as on a desktop with text scaling), so a stage at CSS (10,40) 800x560
 	// sits at GTK (11,44) 880x616. Before, the native view landed at the CSS numbers taken as GTK pixels: up and
-	// left of the stage on this window, and on Finn's 2 Dec 2026 screenshot 10% too far right/down and too big,
+	// left of the stage on this window, and on the owner's 2 Dec 2026 screenshot 10% too far right/down and too big,
 	// over the side panel.
 	if !a.BrowserSetBounds(10, 40, 800, 560, true, 0, 0) {
 		t.Fatal("BrowserSetBounds returned false")

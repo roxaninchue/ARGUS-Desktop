@@ -1,7 +1,7 @@
 package main
 
 // 0.37.0 candidate, Stage 6 (docs/PURE-MODELS.md): web_search and fetch_page come back to the pure chat, beside the
-// Stage 5 set, under the Stage 1 rules. Finn (2026-12-03): "Next tools please." The plan's order is "… → git,
+// Stage 5 set, under the Stage 1 rules. The owner (2026-12-03): "Next tools please." The plan's order is "… → git,
 // run_code, install_tool → web and memory"; Phase 2 puts web_search before memory, so memory is the next stage.
 //
 //	web_search:  the old loop's sources in its order (DuckDuckGo, Bing RSS, DuckDuckGo Lite; Google News first for a

@@ -1,6 +1,6 @@
 # Pure models: strip Argus back to the model, then add back only what earns its place
 
-**Owner decision (Finn, 2 Dec 2026):** "The app is genuinely impressive, our models are bad, we've messed up somewhere
+**Owner decision (the owner, 2 Dec 2026):** "The app is genuinely impressive, our models are bad, we've messed up somewhere
 and we keep stacking errors. Strip everything Argus in gateway and in app … Start now by removing all tools and
 leaving only the model replies, this includes whatever our gateway sends it. Gateway now only acts as what serves the
 models, no interference."
@@ -64,7 +64,7 @@ them, then one at a time.
 
 ## Shipped in 0.31.0 (Stage 1: the terminal, one tool)
 
-Finn, 2026-12-02: add tools back "slowly and cautiously", the terminal first. The rules for every tool from here:
+The owner, 2026-12-02: add tools back "slowly and cautiously", the terminal first. The rules for every tool from here:
 
 1. One tool (or one small group) per release, on the pure path. The old agent loop, find_tools and the memory and skill passes stay off.
 2. Tools go through the provider's native tool field. The system line names what is sent, as a fact, and changes only when the tools sent change.
@@ -89,7 +89,7 @@ file_read, file_list and file_search beside run_shell, under the Stage 1 rules. 
 
 file_write (create or replace) and file_edit (one exact match, or nothing is written and the result says why) join the Stage 2 set, under the Stage 1 rules (`pure_writes.go`, `pureWritesOn`). Writes ask in Ask and Auto, with a unified diff on the card and no "Always allow". Full access writes without asking, and Plan mode answers "Not written: Plan mode." A declined write or command holds for the rest of the turn. The system line names six tools, one clause each. Other agents' names (write_file, edit_file, str_replace, str_replace_editor …) and argument keys are mapped in code.
 
-The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until Finn says.
+The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
 
 Next stage: long jobs (job_log, job_input, job_stop).
 
@@ -106,9 +106,9 @@ job_log, job_input and job_stop join the Stage 3 set under the Stage 1 rules (`p
 - **Loop guard and polling** (a code fact in `loopguard.go`): two job_log calls count as alike only when what they would read is the same (each job's state, exit code and output; the clock isn't part of it). So polling a job whose output moved isn't a repeat; polling a silent job counts like any other repeat (noted at the 3rd, not run at the 6th).
 - **Steps**: "Started the dev server · job 2", "Started job 3", "Read job 2's output", "Sent input to job 2", "Stopped job 2"; "Didn't read job 7's output · No such job". Background Tasks now counts each job once (it counted two lines per job).
 
-**Owner decision (Finn, 2 Dec 2026): one declined change holds both kinds for the rest of the turn.** After the user declines a write or a command, the next write or command that would ask in the same turn gets no card, whichever kind it is, because run_shell can write files too (`echo … > file`). Stage 4 counts job input as a command: a declined command holds input, and declined input holds commands and writes ("Not run: the user declined input to a job earlier in this turn (…)"). The next message asks again.
+**Owner decision (the owner, 2 Dec 2026): one declined change holds both kinds for the rest of the turn.** After the user declines a write or a command, the next write or command that would ask in the same turn gets no card, whichever kind it is, because run_shell can write files too (`echo … > file`). Stage 4 counts job input as a command: a declined command holds input, and declined input holds commands and writes ("Not run: the user declined input to a job earlier in this turn (…)"). The next message asks again.
 
-VERSION stays 0.33.0 until Finn says.
+VERSION stays 0.33.0 until the owner says.
 
 ## Shipped in 0.36.0 candidate (Stage 5: git, run_code, install_tool)
 See `pure_stage5.go`'s header and the CHANGELOG.
@@ -117,10 +117,10 @@ See `pure_stage5.go`'s header and the CHANGELOG.
 web_search and fetch_page (`pure_web.go`, `pureWebOn`). Both only read, so they never ask, Plan included, except a fetch of a page on this computer or its network, which asks like a command. Results are facts. See the CHANGELOG.
 
 ## Shipped in 0.38.0 candidate (Stage 7: memory)
-recall, remember and forget (`pure_memory.go`, `pureMemoryOn`) on mind.db, now typed records with a source, dates, expiry and status (`internal/mind/records.go`) and a write policy in code (`internal/mind/policy.go`). Nothing from memory is injected; the model reads it only through recall, whose lines come labelled as stored data. recall never asks; remember and forget ask like writes (Ask and Auto), Full access writes, Plan writes nothing. remember confirms, merges or supersedes (history kept) and says which; forget deletes a line with its history. See the CHANGELOG for how each of Finn's four memory goals is met, and what is not in this stage.
+recall, remember and forget (`pure_memory.go`, `pureMemoryOn`) on mind.db, now typed records with a source, dates, expiry and status (`internal/mind/records.go`) and a write policy in code (`internal/mind/policy.go`). Nothing from memory is injected; the model reads it only through recall, whose lines come labelled as stored data. recall never asks; remember and forget ask like writes (Ask and Auto), Full access writes, Plan writes nothing. remember confirms, merges or supersedes (history kept) and says which; forget deletes a line with its history. See the CHANGELOG for how each of the owner's four memory goals is met, and what is not in this stage.
 
 ## Shipped in 0.39.x candidate (Stage 8: the built-in browser, and the page's own API)
-Finn, 2026-12-04: "Okay let's continue with tools please", then the design: "a small set of plain per-step browser tools (open, read page as text, click, type, screenshot if vision, close — smallest useful set). ADD direct API calls only where possible and safe." (A batched-steps tool was proposed in between and dropped before any of it was written.) `pure_browser.go`, `pure_browser_api.go`, `pureBrowserOn`; off is the 0.38.0 candidate set exactly.
+The owner, 2026-12-04: "Okay let's continue with tools please", then the design: "a small set of plain per-step browser tools (open, read page as text, click, type, screenshot if vision, close — smallest useful set). ADD direct API calls only where possible and safe." (A batched-steps tool was proposed in between and dropped before any of it was written.) `pure_browser.go`, `pure_browser_api.go`, `pureBrowserOn`; off is the 0.38.0 candidate set exactly.
 
 - **Seven tools** on the old loop's built-in browser (browser_app.go: the native webview, or the Chrome-family browser with its live view). Pages come back as text with numbered elements; clicks and typing name an element by number. The user watches in Overview › Browser and can Take over; a call then waits for Hand back or Stop.
   - `browser_open(url)`, `browser_read(full)`, `browser_close()`: never ask, except a page on this computer or its network, which asks like fetch_page (Ask and Auto show a card, Full access opens, Plan answers "Not opened: Plan mode."). A yes covers that host for the rest of the turn. A page the tools land on (redirect, link) that is local and not said yes to is withheld or asked for.
@@ -142,7 +142,7 @@ there, and end with a receipt of what was searched; every tool call ends within 
 the system line. Plan and status: `docs/plans/smarter-tools.md`.
 
 ## Shipped in 0.39.1 candidate (the voice, Phase 2's first add-back)
-Evidence (Finn, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one short descriptive paragraph after the identity; Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
+Evidence (the owner, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one short descriptive paragraph after the identity; Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
 
 ## Phase 1: first run (4 Dec 2026)
 Eval set in `pure_eval_live_test.go` (39 prompts), results in docs/testing/pure-baseline.md: argus-auto 36/39,
@@ -554,3 +554,7 @@ instead of "default". Antigravity starts as `agy acp`. Not checked end to end wi
 
 Settings › Providers & keys › Add a program checks any program (ACP handshake, or a plain stdin/stdout command) and
 saves it to harnesses.json; it is a model source like any other harness (programs_app.go, harness_user.go).
+
+### Handoff (5 Dec 2026)
+
+`docs/CONTINUE.md` holds the current state, results, unverified parts and next steps for this work.

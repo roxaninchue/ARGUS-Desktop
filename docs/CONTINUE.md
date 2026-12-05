@@ -1,0 +1,76 @@
+# How to continue (state as of 5 Dec 2026)
+
+A short handoff for whoever picks Argus Desktop up next. Release notes are in `CHANGELOG.md`; the design of the
+"pure" agent loop, tools and harness models is in `docs/PURE-MODELS.md`. Older handoffs: `HANDOFF-argus-desktop.md`
+(0.20.0) and the `PROGRESS-*.md` files.
+
+## Where things stand
+
+- `VERSION` is 0.33.0. Work since then is in CHANGELOG under "Unreleased" entries, newest first.
+- The test suite is green with `go test ./...` (see "Running checks"). `TestBotComputerTakeOverHandBack` skips
+  without `bwrap`; `testenv_test.go` gives tests an empty key store unless `ARGUS_LIVE_PROVIDER` is set.
+- `main` takes commits from two places: release merges from GitHub and work pushed straight to GitLab. Always pull and
+  check the head before a change.
+
+## What landed on 5 Dec 2026
+
+| Area | What | Main files |
+|---|---|---|
+| Web search | race fixed, relevance gate and ranking | `pure_web.go` |
+| Long jobs | progress turn budget (stall 5, 30 min, 300-step backstop) | `pure.go` |
+| Writes | no file card for files nobody asked for (`fileAsked`) | `pure_writes.go` |
+| Auto mode | read-only commands (also inside `sh -c`) and loopback checks run without a card | `pure_tools.go`, `allowrules.go` |
+| Stage 9 | `screen_look` / `screen_act` on Linux instances only, menus and dialogs read with points | `pure_screen*.go` |
+| Harness models | installed agent CLIs as model providers `cli-<name>`; Argus stays the leader, the CLI only supplies the model with its own tools off | `internal/llm/harness*.go` |
+| Discovery | agents found by what they are: npm/Python packages on an ACP library are probed once and cached; ACP registry; Antigravity starts as `agy acp`; model lists read from the agent's `model` config option | `harness_scan.go`, `harness_acp.go` |
+| Add a program | Settings › Providers & keys › Add a program: any program, ACP or plain stdin/stdout command, saved to `~/.argus/desktop/harnesses.json` | `programs_app.go`, `harness_user.go`, `frontend/dist/addprov.js` |
+
+## Measured results (live, NVIDIA NIM, `nvidia/nemotron-3-ultra-550b-a55b`)
+
+- Tool eval `TestPureEval`: 35/39. Fails: voice-you-plan, voice-browser-plan, voice-pick, followup-that.
+- Real tasks `TestPureReal` (20 tasks x 3 runs): 11/20 to 53/60.
+- Held-out `TestPureHeldout` (20 tasks x 3): 46/60 to 53/60.
+- Web `TestPureWeb`: 8/30 to 48/60, about 2.9 calls per task.
+- Desktop held-out (`TestPureScreenHeldout`, vision model `nvidia/nemotron-3.5-super-vl-120b-a12b`): 3/18 to 16/18.
+
+Small samples: treat a one-task change as noise until three runs agree.
+
+## Not verified yet
+
+- No harness model has answered end to end: no signed-in Claude Code, Codex or Gemini CLI was available, OpenCode
+  hit its free quota, and its ACP `session/new` failed in the sandbox. `agy acp` follows the Antigravity docs and the
+  T3 Code source, but has not run against a signed-in Antigravity.
+- "Add a program" passes its tests but has not been clicked through in a built app.
+- Scan cost on a machine with many global npm packages (probes are cached; first run may be slow).
+
+## Next steps, in order
+
+1. Run a signed-in agent (Antigravity, Claude Code or Codex) as a harness model and fix what breaks; add a live test.
+2. Click through Add a program in a real build (Linux, macOS, Windows paths).
+3. Eval fails above: fix by tool shape, never by prompt wording for one task.
+4. Stage 9 leftovers: file manager right-click menus (0/3), rename and copy (1/3). Consider reading menus by X window
+   type (menu, popup, dialog) instead of the 640x520 size cap, then re-measure on 3 runs.
+5. Budgets for real-git-who and held-lic-rust; tool-count measurement (24 tools: is a picker worth it?).
+6. Gateway: move from the Cloudflare Free plan to a free Oracle VM when it is ready. Nothing may require a paid plan.
+
+## Running checks
+
+```sh
+export PATH=<go>/bin:$PATH GOFLAGS=-mod=mod
+go vet ./... && go test ./...
+# live evals (need a provider key in the environment)
+ARGUS_LIVE_PROVIDER=nvidia ARGUS_LIVE_MODEL=nvidia/nemotron-3-ultra-550b-a55b \
+  go test -tags live -run 'TestPureEval$' -v .            # ARGUS_EVAL_ONLY=<categories> to split
+ARGUS_EVAL_RUNS=3 go test -tags live -run 'TestPureReal$' .    # build with go test -c first for long runs
+go test -tags live -run 'TestPureHeldout$' .
+```
+
+Keep each run under 20 minutes (`-test.timeout 18m`) and split categories over runs.
+
+## House rules
+
+- Fixes must be general (tools, results, checks) and checked on held-out tasks for the same ability.
+- The loop guard works on code and facts only; it never tells the model what to do.
+- Every push gets a CHANGELOG entry and a note in `docs/PURE-MODELS.md`.
+- No personal names in commits, code, tests or docs. Commit author: "Argus Dev".
+- Never weaken the network/LAN guard; screen tools never touch the user's own screen.

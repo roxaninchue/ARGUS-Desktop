@@ -1,5 +1,5 @@
 # 0.35.0 candidate: the Overview's Changes row with a file this chat wrote in a folder that isn't a git repository
-# (Finn's "~/Argus test": file_write hello.py, then file_edit), in Look "Night Lights" (graphite), dark, and the diff
+# (the owner's "~/Argus test": file_write hello.py, then file_edit), in Look "Night Lights" (graphite), dark, and the diff
 # review it opens. Run: python ci/changes_shots.py [outdir]. Uses ci/mock.js (window.__fmChanges is what FMChanges
 # returns: the shape Go's FMChanges gives for a chat-written file outside git).
 import json, pathlib, sys
@@ -9,7 +9,7 @@ out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / "shots"; out.mk
 mock = (root / "ci" / "mock.js").read_text()
 url = (root / "frontend" / "dist" / "index.html").as_uri()
 CHG = {"is_repo": False, "root": "", "branch": "", "total_added": 2, "total_removed": 0, "chat_files": 1, "files": [
-    {"path": "/home/finn/Argus test/hello.py", "rel": "hello.py", "status": "A", "added": 2, "removed": 0,
+    {"path": "/home/sam/Argus test/hello.py", "rel": "hello.py", "status": "A", "added": 2, "removed": 0,
      "lines": [{"kind": "hunk", "text": "@@ -0,0 +1,2 @@"}, {"kind": "add", "new_ln": 1, "text": "print('hello')"},
                {"kind": "add", "new_ln": 2, "text": "print('bye')"}]}]}
 errs, shots = [], []

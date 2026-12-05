@@ -1,7 +1,7 @@
 package main
 
 // Stage 9 (docs/PURE-MODELS.md): the selected Linux instance's desktop comes back to the pure chat as two tools.
-// Finn, 5 Dec 2026: "Linux instances only." They are sent only when a Linux instance is the chat's workspace and the
+// The owner, 5 Dec 2026: "Linux instances only." They are sent only when a Linux instance is the chat's workspace and the
 // chat's model takes pictures (a desktop is driven by x,y on a picture; without one there is nothing to aim at). This
 // computer's own screen is never one of them.
 //

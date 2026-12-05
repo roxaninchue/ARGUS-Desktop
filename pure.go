@@ -1,6 +1,6 @@
 package main
 
-// 0.29.0 Pure model replies (Finn, 2 Dec 2026): "Strip everything Argus in gateway and in app … Start now by removing
+// 0.29.0 Pure model replies (the owner, 2 Dec 2026): "Strip everything Argus in gateway and in app … Start now by removing
 // all tools and leaving only the model replies." With pureChat on, a chat turn sends the conversation as the user and
 // the model wrote it (user and assistant messages, nothing else) and shows the model's reply as it streams. No system
 // prompt, no persona, no tools, no topic notes or memory lines, no retries that send the model back with an order,
@@ -362,7 +362,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				done["unbacked"] = true // the "No command ran" tag (pure_tools.go)
 				use.Claim = true
 			}
-			// Unreleased (plan step 5, Finn 2026-12-04): "Remember that I prefer tabs" answered "Got it" with no remember
+			// Unreleased (plan step 5, the owner 2026-12-04): "Remember that I prefer tabs" answered "Got it" with no remember
 			// call in 3 of 3 runs. An explicit ask to keep something is kept by the app when the model didn't call
 			// remember; the receipt shows the app did it.
 			if toolSent(sent, pureRememberName) && !receiptHas(receipt, pureRememberName, pureForgetName) {
@@ -535,7 +535,7 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
 }
 
-// pureVoice (0.39.1) is how Argus talks, the first add-back of Phase 2's voice layer. The evidence (Finn, live,
+// pureVoice (0.39.1) is how Argus talks, the first add-back of Phase 2's voice layer. The evidence (the owner, live,
 // 4 Dec 2026, argus-packet): with only the identity sentence the model fell back to its stock register ("I'd be happy
 // to help plan and execute a real-world task", "Please provide the details of the task", "feel free to describe it,
 // and I'll be happy to help further!") and, told "You make the plan for the task and perform it", asked for details

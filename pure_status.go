@@ -1,6 +1,6 @@
 package main
 
-// argus_status (plan step 3, Finn 2026-12-04). Asked where the NVIDIA key lived, Argus searched every file in ~ for
+// argus_status (plan step 3, the owner 2026-12-04). Asked where the NVIDIA key lived, Argus searched every file in ~ for
 // 2m56s; the key was in the system keychain, which no file search sees. This tool answers questions about Argus
 // from Argus in one call: the version, the chat's model, the chain, each provider's key and every place it is
 // stored, and the last key sync. It reads only; key values are never in the result.

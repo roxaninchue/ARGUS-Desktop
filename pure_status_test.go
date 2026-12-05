@@ -8,7 +8,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// Finn, 2026-12-04: "where's my NVIDIA key" took a 2m56s search of ~. argus_status answers it in one call, names
+// The owner, 2026-12-04: "where's my NVIDIA key" took a 2m56s search of ~. argus_status answers it in one call, names
 // every place a key is stored, says when one comes from an environment variable, and never shows a value.
 func TestArgusStatusSaysWhereEachKeyLives(t *testing.T) {
 	a, s, _ := pureStage5App(t, "ask")

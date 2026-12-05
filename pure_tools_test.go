@@ -95,8 +95,8 @@ func TestPureNoCallIsOneCall(t *testing.T) {
 	n := 0
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
-		o.OnText("Hi Finn.")
-		return &llm.Result{Text: "Hi Finn.", Finish: "stop"}, nil
+		o.OnText("Hi Sam.")
+		return &llm.Result{Text: "Hi Sam.", Finish: "stop"}, nil
 	}
 	pureConfirmHook = func(string) bool { t.Fatal("asked with no command"); return false }
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "hi"})
@@ -278,7 +278,7 @@ func TestPureStepCap(t *testing.T) {
 }
 
 // 0.37.0: after the eighth tool step the model is told nothing more runs and is called once more; its answer is the
-// turn's answer (Finn's Ndola screenshot ended fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) with four searches and four reads behind it).
+// turn's answer (the owner's Ndola screenshot ended fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) with four searches and four reads behind it).
 func TestPureStepCapWrapUp(t *testing.T) {
 	stepCap(t, 20)
 	a, s, tp := pureToolApp(t, "autopilot")

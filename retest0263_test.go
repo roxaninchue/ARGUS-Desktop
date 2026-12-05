@@ -1,6 +1,6 @@
 package main
 
-// Finn's 0.26.3 retest of job two (2026-11-30, fresh profile): the edit landed, but Design
+// The owner's 0.26.3 retest of job two (2026-11-30, fresh profile): the edit landed, but Design
 // showed "not found", the design chat started empty, and things the reply said to confirm
 // weren't marked on the page.
 

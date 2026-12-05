@@ -6,7 +6,7 @@ package main
 // time to first token). The Stage 1 rules hold: the system line names what is sent, a call and its result stay
 // together, a turn with no call is one model call, and what asks first comes from the approval switch:
 //
-//	Every mode (Ask, Auto, Full access, Plan): file tools run without asking. They only read (Finn, 2026-12-02:
+//	Every mode (Ask, Auto, Full access, Plan): file tools run without asking. They only read (the owner, 2026-12-02:
 //	"Reads are fine"). Commands still ask as in 0.31.0.
 
 import (
@@ -475,7 +475,7 @@ func pureGlob(ctx context.Context, e *tools.Env, m map[string]any) string {
 	if !ok {
 		return "Not run: no working folder."
 	}
-	if why := tools.TooBroad(e, root, g); why != "" { // a glob of everything under ~ or / (Finn, 2026-12-04)
+	if why := tools.TooBroad(e, root, g); why != "" { // a glob of everything under ~ or / (the owner, 2026-12-04)
 		return why
 	}
 	re := globRe(g)
@@ -488,7 +488,7 @@ func pureGlob(ctx context.Context, e *tools.Env, m map[string]any) string {
 	ctx, cancel := context.WithTimeout(ctx, tools.SearchBudget)
 	defer cancel()
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if ctx.Err() != nil { // Stop, or the time budget, ends the walk (Finn, 2026-12-04)
+		if ctx.Err() != nil { // Stop, or the time budget, ends the walk (the owner, 2026-12-04)
 			stopped, timedOut = parent.Err() != nil, parent.Err() == nil
 			return filepath.SkipAll
 		}

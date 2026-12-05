@@ -29,7 +29,7 @@ func (f *fakeHub) apps() []map[string]any {
 	app := func(id, name string, auth map[string]any, tools []map[string]any) map[string]any {
 		return map[string]any{"id": id, "name": name, "category": "Dev", "description": name + " tools", "setup": "", "free": "free",
 			"auth": auth, "test": nil, "tools": tools, "enabled": f.enabled[id], "disabled_tools": []string{}, "connected": f.connected[id],
-			"connection": map[string]any{"mode": "oauth", "meta": map[string]any{"label": "finn"}}}
+			"connection": map[string]any{"mode": "oauth", "meta": map[string]any{"label": "sam"}}}
 	}
 	return []map[string]any{
 		app("github", "GitHub", map[string]any{"oauth": map[string]any{"provider": "github", "scopes": []string{"repo"}, "ready": true}, "fields": []any{}, "none": false},
@@ -154,7 +154,7 @@ func TestHubViewAndGroups(t *testing.T) {
 	if !m.Handles("app_github_create_issue") || m.Handles("app_nope") {
 		t.Fatal("Handles")
 	}
-	if !strings.Contains(m.PromptBlock(), "GitHub as finn: group app:github") {
+	if !strings.Contains(m.PromptBlock(), "GitHub as sam: group app:github") {
 		t.Fatalf("prompt: %s", m.PromptBlock())
 	}
 	if names := m.HubReadyNames(); len(names) != 1 || names[0] != "GitHub" {

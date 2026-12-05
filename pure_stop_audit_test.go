@@ -1,6 +1,6 @@
 package main
 
-// Stop audit (plan step 2, Finn 2026-12-04: "Hitting stop didn't stop the command or the agent"). Each tool that
+// Stop audit (plan step 2, the owner 2026-12-04: "Hitting stop didn't stop the command or the agent"). Each tool that
 // can run long is started on something that takes 30 s, the turn is stopped 300 ms in, and the test checks two
 // things: the tool returned within a second, and the process it started is gone. pureRunStoppable is the backstop;
 // these call pureRun directly so a tool that relies on the backstop fails here.

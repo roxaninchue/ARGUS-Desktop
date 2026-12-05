@@ -1,6 +1,6 @@
 package main
 
-// 0.34.0 candidate: the loop guard (Finn, 2026-12-02: "add this loop guard"). Within one turn every tool call is
+// 0.34.0 candidate: the loop guard (the owner, 2026-12-02: "add this loop guard"). Within one turn every tool call is
 // remembered as (tool name, normalised arguments). A call that is the same as, or nearly the same as, earlier calls
 // to the same tool this turn is counted. The guard is code and facts only: it never tells the model what to do.
 //
@@ -179,7 +179,7 @@ func tokenBagRatio(a, b string) float64 {
 	return float64(both) / float64(all)
 }
 
-// searchSimilarity compares two web_search calls by the words of their queries (Finn, 3 Dec 2026: count near-duplicate
+// searchSimilarity compares two web_search calls by the words of their queries (the owner, 3 Dec 2026: count near-duplicate
 // searches, "moderate and fair"). Word order, quotes, operators, years and amounts (2024, K500) don't make a new
 // search; cost, price and fee are one word; plurals and "Zambian"/"Zambia" are one word. The score is shared words
 // over all words. Calls whose query can't be read are compared as before.

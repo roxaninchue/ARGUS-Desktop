@@ -1,4 +1,4 @@
-// jsdom checks for the 0.26.3 retest (Finn, 2026-11-30): the Design frame names its design
+// jsdom checks for the 0.26.3 retest (the owner, 2026-11-30): the Design frame names its design
 // (/__d/<id>/), the orb is SVG on Linux even when WebKitGTK says it is a Mac, and the folder
 // chip is kept clear of the centred switcher.
 // Run: npm i jsdom (anywhere on NODE_PATH), then node ci/retest0263.test.js

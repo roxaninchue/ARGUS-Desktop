@@ -182,7 +182,7 @@ func TestLoopGuardTextHasNoInstructions(t *testing.T) {
 	}
 }
 
-// 0.37.0: web_search rewordings count as repeats; different subjects don't (Finn: "moderate and fair").
+// 0.37.0: web_search rewordings count as repeats; different subjects don't (the owner: "moderate and fair").
 func TestLoopGuardSearchRewordings(t *testing.T) {
 	q := func(s string) string { b, _ := json.Marshal(map[string]any{"query": s, "count": 10}); return string(b) }
 	run := func(qs ...string) []string {

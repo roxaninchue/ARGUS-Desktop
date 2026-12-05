@@ -9,7 +9,7 @@
   display: flex; flex-direction: column; min-height: 0; width: 100%; max-width: 780px;
   transition: max-width .2s ease;
 }
-/* Unreleased (Finn, 2026-12-04: "redundant to have two areas showing agents and team"): the left rail lists the team,
+/* Unreleased (the owner, 2026-12-04: "redundant to have two areas showing agents and team"): the left rail lists the team,
    so an open thread takes the whole Team view; the roster is only the landing page when no agent is open. */
 .bots-shell.has-thread { justify-content: stretch; }
 .bots-shell.has-thread .bots-roster { display: none; }

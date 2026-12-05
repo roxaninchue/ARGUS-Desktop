@@ -1,4 +1,4 @@
-// 0.40 Movable, dockable panels (panels.js). Finn: "a little disturbing to have the windows squashing everything, so
+// 0.40 Movable, dockable panels (panels.js). The owner: "a little disturbing to have the windows squashing everything, so
 // make them movable and dockable. When together they make a superheader that's clickable so I can switch."
 //
 // The side panels (Team / Chats on the left, Review, the Files · Terminal · Browser pane and Overview) each live in a

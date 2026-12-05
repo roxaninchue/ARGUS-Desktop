@@ -490,7 +490,7 @@ func (a *App) OpenConversation(id string) Conv {
 	}
 	switch {
 	case !strings.HasPrefix(c.ID, designConvPrefix) && a.designOnlyFolder(firstNonEmpty(c.Folder, a.prefs.Folder)):
-		// 0.26.3 (Finn): after the bake sale design, the main chat kept its folder, so moves in
+		// 0.26.3 (the owner): after the bake sale design, the main chat kept its folder, so moves in
 		// Downloads asked "outside this project?" and the hints offered to run its tests. A
 		// design's folder belongs to its design chat; any other chat goes back to a real one.
 		if f := a.folderAfterDesign(); f != a.prefs.Folder {
@@ -1089,7 +1089,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			}
 			untested := false
 			if !design && proof.PagesOnly() && ctx.Err() == nil {
-				// 0.26.3 retest (Finn): a page nobody opened sent the run back to "test" it, and the
+				// 0.26.3 retest (the owner): a page nobody opened sent the run back to "test" it, and the
 				// user got the answer, a restatement and "Yes, exactly that" with a Not tested footer.
 				// The app checks a page itself: it opens it in Design and waits for the preview to
 				// say what it drew. A blank page goes back to be fixed; anything else is done.
@@ -1102,7 +1102,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				proof.Checked()
 			}
 			if !design && proof.Untested() && ctx.Err() == nil {
-				// 0.25.3 (Finn): never "done" on work nothing tested. It changed something and nothing since
+				// 0.25.3 (the owner): never "done" on work nothing tested. It changed something and nothing since
 				// has run it, used it or read it back (or the last check failed): back it goes, to test,
 				// fix and test again. Twice at most; after that the reply says what wasn't tested.
 				if verifyRetries < 2 && step < steps-2 {
@@ -1142,7 +1142,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		toolsRan += len(calls)
 		blocked := make([]string, len(calls))
 		t0 := make([]time.Time, len(calls))
-		// 0.26.3 (Finn): four file_delete calls in one reply were four cards. They become one
+		// 0.26.3 (the owner): four file_delete calls in one reply were four cards. They become one
 		// file_trash call (one question for the whole list); the others get a note.
 		callName, callArgs := make([]string, len(calls)), make([]string, len(calls))
 		for i, c := range calls {

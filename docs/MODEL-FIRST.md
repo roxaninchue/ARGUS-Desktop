@@ -87,6 +87,6 @@ start one.
 - `actionIntent` still gates the proof check (a "Done" with no tool behind it) and the keyless plain fallback. This
   is a check on output with structure behind it, so it is kept for now.
 - `privacy.AsksOwner` holds an owner question's reply for the owner guard.
-- `bgAction` and `bgrun.LocalAck` are dormant behind `chatRuns`. Delete them after Finn's phone check if nobody
+- `bgAction` and `bgrun.LocalAck` are dormant behind `chatRuns`. Delete them after the owner's phone check if nobody
   misses the ack-and-background route.
 - The weather and fresh-info lines (weather_app.go) are still in every turn.

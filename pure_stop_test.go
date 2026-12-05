@@ -9,7 +9,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// Finn, 2026-12-04: "Hitting stop didn't stop the command or the agent". A tool that ignores ctx no longer
+// The owner, 2026-12-04: "Hitting stop didn't stop the command or the agent". A tool that ignores ctx no longer
 // holds the turn past pureStopGrace.
 func TestStopEndsATurnWhoseToolIgnoresIt(t *testing.T) {
 	oldHook, oldGrace := pureRunHook, pureStopGrace

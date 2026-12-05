@@ -14,7 +14,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
-// 0.25.3 (Finn, 2026-11-30): "Setup a script I can run like free -p (prompt) from anywhere". Argus wrote
+// 0.25.3 (the owner, 2026-11-30): "Setup a script I can run like free -p (prompt) from anywhere". Argus wrote
 // the script, made it executable and said it was in place without ever running it. Now a turn that
 // changed something and never tested it is sent back to test it.
 

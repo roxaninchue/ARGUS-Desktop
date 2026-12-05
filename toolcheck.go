@@ -1,6 +1,6 @@
 package main
 
-// 0.31.0 tool check (Finn, 2 Dec 2026: "if a user picks their own model … how do we make it so that every different
+// 0.31.0 tool check (the owner, 2 Dec 2026: "if a user picks their own model … how do we make it so that every different
 // model can call the same tool?"). When a model becomes the chat model (picked, or added with a key), one hidden
 // request asks it to run `echo ok` with run_shell only. The reply decides what the chat sends that model from then on:
 //

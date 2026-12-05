@@ -1,7 +1,7 @@
 // Package fixtures builds the test folders the manual test jobs in docs/testing use, so the
 // same mess can be made on any machine and checked by the Go scenario tests.
 //
-// Downloads is "Job one: tidy my messy Downloads folder" (Finn's test, 2026-11-30, run on
+// Downloads is "Job one: tidy my messy Downloads folder" (the owner's test, 2026-11-30, run on
 // 0.26.1 and 0.26.3): 40 mixed files. 9 are real and readable, 27 are broken stubs (a name
 // that promises a bill or a photo, random bytes inside), and 4 are junk (2 empty, 2
 // unfinished downloads). The 27 stubs and the 4 junk files are the "31 of 40 broken" that

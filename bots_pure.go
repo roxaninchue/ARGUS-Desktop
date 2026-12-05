@@ -1,6 +1,6 @@
 package main
 
-// The team runs on Argus's rules (Finn, 2026-12-04: "force the same conditions of Argus onto the team (bots). They are
+// The team runs on Argus's rules (the owner, 2026-12-04: "force the same conditions of Argus onto the team (bots). They are
 // one and the same after all"). Before this a bot had its own rulebook (WORKING STYLE, kit rules full of never/always,
 // a mid-turn "test it first" nudge sent to the model) and none of the plan's fixes. Now, as in docs/PURE-MODELS.md
 // and docs/plans/smarter-tools.md:

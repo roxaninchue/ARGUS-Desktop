@@ -40,7 +40,7 @@ about 16.5k in 0.26.4 and is about 8k now. Adding to the core needs a reason wri
 work goes with its tool or skill. The test also checks that the stable part is byte-identical between calls, so
 provider prompt caches hit.
 
-## Phone check (for Finn)
+## Phone check (for the owner)
 1. "hi": a short, warm reply, no stray offers, follow-up chips under it.
 2. "tidy my Downloads": Argus finds file_inventory, plans, asks once, then trashes in one call (TidyRule).
 3. "Which products made me the most money last month?" with a CSV: csv_report first, the figures in the short answer.

@@ -1,6 +1,6 @@
 package main
 
-// 0.26.3 retest (Finn, 2026-11-30): on a machine with HTTP_PROXY/HTTPS_PROXY set and no
+// 0.26.3 retest (the owner, 2026-11-30): on a machine with HTTP_PROXY/HTTPS_PROXY set and no
 // no_proxy (a sandbox behind a proxy, a corporate network), the webview sent the Design
 // preview's frames (http://localhost:<port>/…) to the proxy, which answered a bare
 // "not found". The preview server itself was fine (curl got the page). Reproduced in a real

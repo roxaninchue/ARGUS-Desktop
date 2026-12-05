@@ -1,6 +1,6 @@
 package main
 
-// Agent chat is Argus chat (Finn, 2026-12-04: "make agent chat also like Argus chat so everything is consistent,
+// Agent chat is Argus chat (the owner, 2026-12-04: "make agent chat also like Argus chat so everything is consistent,
 // with some rules like agents not being allowed to access my pc or other agent desktops").
 //
 // Same tools: a bot's file, web and memory tools are Argus's own, by the same names and the same short schemas

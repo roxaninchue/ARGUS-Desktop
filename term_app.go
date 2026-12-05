@@ -1093,7 +1093,7 @@ func termBwrapBaseArgs(rootfs, tmpDir, hostname string) []string {
 }
 
 // termLiveCwd is the folder inside an instance's rootfs a command starts in: saved, or its nearest parent that still
-// exists. Finn's screenshot (5 Dec 2026): an instance saved /root/.hermes/.hermes-clone-ofmGbi/tree, the clone was
+// exists. The owner's screenshot (5 Dec 2026): an instance saved /root/.hermes/.hermes-clone-ofmGbi/tree, the clone was
 // deleted, and every command failed in bwrap ("Can't chdir ... No such file or directory") before it ran; the model
 // tried twelve cd variants. gone is the saved folder when it no longer exists, "" otherwise.
 func termLiveCwd(rootfs, saved string) (cwd, gone string) {

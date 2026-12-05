@@ -766,7 +766,7 @@ const Bots = (() => {
     return "";
   }
 
-  // ---------------- Argus chat's pieces on an agent's thread (Finn, 2026-12-04) ----------------
+  // ---------------- Argus chat's pieces on an agent's thread (the owner, 2026-12-04) ----------------
   // The model pill (this agent's own model, or Auto, or your default), the Build · Ask chip (the same modes as
   // Argus's chat; agents already follow them), the mic, a quote row, and Copy · Quote · Retry under replies.
   const modelOf = {};   // bot id -> BotModel view

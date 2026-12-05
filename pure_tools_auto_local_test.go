@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// Finn's screenshot (5 Dec 2026): in Auto, checking a local dev server asked every time.
+// The owner's screenshot (5 Dec 2026): in Auto, checking a local dev server asked every time.
 func TestAutoRunsLocalChecks(t *testing.T) {
 	runs := []string{
 		`ss -tlnp 2>/dev/null | grep -E ':8877|:8765'`,

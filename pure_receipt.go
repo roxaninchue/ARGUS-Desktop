@@ -1,6 +1,6 @@
 package main
 
-// Proof of work (plan step 4, Finn 2026-12-04: "work much smarter with proof of its work"). Two facts on every reply
+// Proof of work (plan step 4, the owner 2026-12-04: "work much smarter with proof of its work"). Two facts on every reply
 // of a turn that had tools:
 //
 //   - The receipt: each tool call the turn made, what it was called on, how it came out (exit code, file written,

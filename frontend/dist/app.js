@@ -235,7 +235,7 @@ document.addEventListener("click", e => {
   }
   const st = e.target.closest(".step .head");
   if (st) st.setAttribute("aria-expanded", st.parentElement.classList.toggle("open"));
-  // 0.40 (Finn: "clicking views doesn't open views"): a menu row's click can redraw the menu before this runs (Views
+  // 0.40 (the owner: "clicking views doesn't open views"): a menu row's click can redraw the menu before this runs (Views
   // opens its list in a microtask), which detaches the clicked row, so closest() found nothing and the new list closed at
   // once. The event's path is fixed when it is dispatched, so test that instead.
   const path = e.composedPath ? e.composedPath() : [];
@@ -1121,7 +1121,7 @@ on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
   if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
   thinking(false);
-  // 0.33.1: the step that asked waits visibly ("Needs your OK"). The status line keeps its words (Finn, 2026-12-02).
+  // 0.33.1: the step that asked waits visibly ("Needs your OK"). The status line keeps its words (the owner, 2026-12-02).
   const step = current ? [...current.order].reverse().find(x => x.classList.contains("run")) : null;
   if (step) {
     step.classList.add("wait");
@@ -1344,7 +1344,7 @@ on("orb", v => setOrb(v));
 // scrolled away (IntersectionObserver) or the window is hidden.
 let orbColors = null;
 new MutationObserver(() => { orbColors = null; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
-// 0.26.1 (Finn, 2026-11-30): on Linux the WebKitGTK webview can composite a 2D canvas as an
+// 0.26.1 (the owner, 2026-11-30): on Linux the WebKitGTK webview can composite a 2D canvas as an
 // unscaled dark square (the orb showed as a ~130 px black block over setup and the Home
 // greeting). There the orb is drawn as SVG instead: same dots, same motion, no canvas.
 // 0.26.3 retest: the square was back, because WebKitGTK's default user agent says
@@ -1563,7 +1563,7 @@ function filterMenu(q) {
   drawMenu({ reveal: true });
 }
 
-// 0.35.0 (Finn: "model selection highlighting forces me down when I try to scroll"): the list scrolls to the
+// 0.35.0 (the owner: "model selection highlighting forces me down when I try to scroll"): the list scrolls to the
 // selected row only when it opens, when the filter changes, and on ↑/↓, never on hover or a plain redraw. Hover
 // highlights a row only when the pointer itself moves (a wheel scroll slides rows under a still pointer, and WebKit
 // fires mouseenter for each), and a redraw keeps the list where the user scrolled it.
