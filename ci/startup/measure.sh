@@ -9,6 +9,9 @@ set -u
 BIN=$(readlink -f "$1"); RUNS=${2:-10}; MODE=${3:-warm}
 WORK=$(mktemp -d); OUT="$WORK/runs.txt"; : > "$OUT"
 HOMEDIR="$WORK/home"; mkdir -p "$HOMEDIR"
+# SEED_HOME=<dir>: start every HOME as a copy of that folder (a realistic user: chats, ~/Music, ...).
+seed() { [ -n "${SEED_HOME:-}" ] && cp -a "$SEED_HOME/." "$1/"; return 0; }
+seed "$HOMEDIR"
 one() { # $1 = trace file, $2 = home
   local tr=$1 h=$2 t0 pid
   rm -f "$tr"
@@ -26,7 +29,7 @@ one() { # $1 = trace file, $2 = home
 }
 if [ "$MODE" = warm ]; then one "$WORK/warmup.trace" "$HOMEDIR" >/dev/null; fi
 for i in $(seq 1 "$RUNS"); do
-  h="$HOMEDIR"; if [ "$MODE" = cold ]; then h="$WORK/home$i"; mkdir -p "$h"; fi
+  h="$HOMEDIR"; if [ "$MODE" = cold ]; then h="$WORK/home$i"; mkdir -p "$h"; seed "$h"; fi
   line=$(one "$WORK/t$i.trace" "$h"); echo "run$i $line" | tee -a "$OUT"
 done
 python3 - "$OUT" <<'PY'

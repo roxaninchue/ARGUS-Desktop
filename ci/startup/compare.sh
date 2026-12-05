@@ -2,9 +2,11 @@
 # A/B startup timing: ci/startup/compare.sh <binary-A> <binary-B> <rounds> [stage]
 # Alternates A and B launches (one warm HOME each, after a warm-up) so machine noise hits both alike,
 # then prints the median of the stage (default page_boot_done) for each in ms after exec.
+# SEED_HOME=<dir>: copy that folder into both HOMEs first (a realistic user: chats, ~/Music, ...).
 set -u
 A=$(readlink -f "$1"); B=$(readlink -f "$2"); N=${3:-10}; STAGE=${4:-page_boot_done}
 W=$(mktemp -d); mkdir -p "$W/ha" "$W/hb"
+if [ -n "${SEED_HOME:-}" ]; then cp -a "$SEED_HOME/." "$W/ha/"; cp -a "$SEED_HOME/." "$W/hb/"; fi
 run() { # bin home -> stage ms
   local bin=$1 h=$2 tr="$W/t" t0 pid
   rm -f "$tr"; t0=$(date +%s%N)

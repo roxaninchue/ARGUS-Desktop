@@ -668,11 +668,15 @@ const ArgusMusic = (() => {
   setInterval(() => { if (P.audio && !P.audio.paused) tick(); else if (P.sleepAt > 0) tick(); }, 1000);
 
   // Prefs that live in Go: EQ, fade, sleep fade, DJ, volume.
-  init().then(() => {
+  // perf (Dec 2026): not at page load. MediaInit rescans the Music and Videos folders and MediaLibrary sends
+  // the whole library, which took the CPU and the bridge while the window was drawing. Opening Music or Video
+  // (or playing) calls init() first anyway; otherwise it runs once the app is up and idle.
+  const later = f => window.addEventListener("load", () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : f()), 2500));
+  later(() => init().then(() => {
     const p = lib.prefs || {};
     P.eq = p.eq || "Flat"; P.fade = p.crossfade_s || 0; P.sleepFade = p.sleep_fade !== false; P.dj = !!p.dj; if (p.volume) P.volume = p.volume;
     dlCount();
-  });
+  }));
 
   // ---------------------------------------------------------------- entry points
   window.VIEWS = window.VIEWS || {};

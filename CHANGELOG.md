@@ -35,6 +35,10 @@ Work in progress on branch `perf/startup-time`.
 - The page asks for the first State as soon as `app.js` runs, while the remaining scripts load, and boot takes
   that answer (A/B, 12 alternating launches: boot_done 806 to 788 ms).
 - `ci/startup/compare.sh <A> <B> <rounds> [stage]`: alternating A/B launches so machine noise hits both alike.
+- Music no longer initialises at page load: `MediaInit` rescanned the Music and Videos folders and `MediaLibrary`
+  sent the whole library over the bridge while the window drew. It now runs when Music or Video opens (as before)
+  or once the app is idle after start-up. A/B with 1,500 songs in ~/Music: boot_done 802 to 773 ms.
+- `SEED_HOME=<dir>` for both scripts: every HOME starts as a copy of that folder (a realistic user).
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 
