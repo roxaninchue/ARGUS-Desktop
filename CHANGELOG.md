@@ -2,6 +2,24 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: long-job eval, Auto runs wrapped read-only commands (5 Dec 2026)
+
+- **Auto mode no longer asks for a read-only command handed to a shell.** `sh -c "cd /tmp && pwd"`, `bash -lc 'ls'`,
+  `exec /bin/bash --login -c '...'` are judged by the command inside (`shellWrapped` in pure_tools.go). Anything that
+  writes, chains after the quote, expands `$(...)` or redirects still asks. Test: `TestPureAskShellWrapped`.
+- **`TestPureLong`**: four jobs that take many steps (fix 5 bugs; fix 12 bugs across 12 test files; build a tic-tac-toe
+  with an AI that never loses; convert 12 CSV files). Graded on the folder afterwards (tests run, files compared), and
+  failed when a turn ends at the step limit or the case timeout. The 12-bug job took 21, 23 and 21 tool calls in 3
+  runs and passed every time in one turn; the old 20-step cap would have stopped each one. See docs/PURE-MODELS.md.
+- **web_search drops lists that only share one word with the query, and ranks the rest.** A result list counts only
+  when one result names at least half the query's words; results are ordered by how many they name, and ones naming
+  none are left out (`onTopic`, `rankHits` in internal/tools/web_pure.go). Bing's RSS feed answered many queries from
+  here with unrelated pages (Apache Pizza for an apache/kafka question), and the model searched two or three more
+  times. When every source fails, the result now says to fetch the official page directly. `TestPureWeb`, 3 runs
+  each: 45/60 → 48/60, tool calls per task 3.72 → 2.93, searches per task 1.63 → 1.25.
+- Held-out grader fix: `held-web-go` missed "go1.27.4" (no word boundary between "go" and "1").
+- Eval harness: `evalCase.Timeout` (default 3 minutes) and `evalOut.Capped` / `Stopped`.
+
 ## Unreleased: faster web search, long turns, dead folders (5 Dec 2026)
 
 - **web_search races its sources** (`raceSources` in internal/tools/web_pure.go). All backends start at once; the

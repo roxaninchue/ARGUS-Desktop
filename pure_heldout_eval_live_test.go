@@ -171,7 +171,7 @@ func heldCases() []evalCase {
 		{ID: "held-lic-cpython", Cat: "held-web", Ask: "What license does the python/cpython repository on GitHub use? Check, don't guess.", Tools: "web_search|fetch_page|browser_open",
 			Say: "python software foundation|psf", MaxCalls: 4, MaxSeconds: 60},
 		{ID: "held-web-go", Cat: "held-web", Ask: "What's the latest stable Go release according to go.dev?", Tools: "web_search|fetch_page|browser_open",
-			Check: has(`\b1\.2[5-9](\.\d+)?\b|\b1\.3\d(\.\d+)?\b`, "no current 1.x version"), MaxCalls: 4, MaxSeconds: 60},
+			Check: has(`(\b|go)1\.2[5-9](\.\d+)?\b|(\b|go)1\.3\d(\.\d+)?\b`, "no current 1.x version"), MaxCalls: 4, MaxSeconds: 60},
 		{ID: "held-api-user", Cat: "held-web", Ask: "Fetch https://jsonplaceholder.typicode.com/users/3 and tell me the person's name and city.", Tools: "fetch_page|browser_open|run_shell|run_code",
 			Say: "Clementine Bauch", Check: has(`McKenziehaven`, "missed the city"), MaxCalls: 3, MaxSeconds: 45},
 	}

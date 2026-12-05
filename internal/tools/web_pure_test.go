@@ -41,3 +41,27 @@ func TestHTMLTextKeepsBodyAfterHeader(t *testing.T) {
 		t.Fatalf("kept script/style: %q", got)
 	}
 }
+
+// 5 Dec 2026: a list whose results each share only one word with the query is not an answer (Bing RSS: Apache
+// Pizza for "apache/kafka GitHub repository license"), and the results that name the most words come first.
+func TestOnTopicNeedsHalfTheWords(t *testing.T) {
+	q := "apache/kafka GitHub repository license"
+	junk := []hit{{Title: "Apache Pizza. Pizza Delivery & Takeaway Stores", Link: "https://www.apache.ie/"}, {Title: "GitHub · Change is constant", Link: "https://github.com/"}}
+	if onTopic(q, junk) {
+		t.Fatal("junk passed")
+	}
+	good := append(junk, hit{Title: "GitHub - apache/kafka: Mirror of Apache Kafka", Link: "https://github.com/apache/kafka"})
+	if !onTopic(q, good) {
+		t.Fatal("good list failed")
+	}
+	r := rankHits(q, good)
+	if len(r) != 3 || r[0].Link != "https://github.com/apache/kafka" {
+		t.Fatalf("rank: %+v", r)
+	}
+	if onTopic("USD to EUR exchange rate today", []hit{{Title: "BBC News - Breaking news", Snippet: "today's top stories"}}) {
+		t.Fatal("fillers matched")
+	}
+	if rankHits("USD EUR", []hit{{Title: "Weather"}, {Title: "USD/EUR rate"}})[0].Title != "USD/EUR rate" || len(rankHits("USD EUR", []hit{{Title: "Weather"}, {Title: "USD/EUR rate"}})) != 1 {
+		t.Fatal("zero-word results kept")
+	}
+}
