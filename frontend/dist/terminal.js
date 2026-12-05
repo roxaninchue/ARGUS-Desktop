@@ -407,7 +407,9 @@ const ArgusTerminal = (() => {
       sc.onload = sc.onerror = () => res();
       document.head.append(sc);
     });
-    xtermLoading = Promise.all(["vendor/xterm/xterm.js", "vendor/xterm/addon-fit.js", "vendor/xterm/addon-webgl.js"].map(one));
+    const files = ["vendor/xterm/xterm.js", "vendor/xterm/addon-fit.js"];
+    if (!("WebglAddon" in window)) files.push("vendor/xterm/addon-webgl.js"); // something set it already (tests turn it off)
+    xtermLoading = Promise.all(files.map(one));
     return xtermLoading;
   }
   window.addEventListener("load", () => setTimeout(() => {
