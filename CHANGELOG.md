@@ -18,6 +18,11 @@ Work in progress on branch `perf/startup-time`.
   idle loop, and the pasted-files cleanup now start when the page calls `PageReady` at the end of boot (or after 5 s).
   On 2 cores they were taking the CPU from the webview while it loaded. `sysinfo.DetectCachedDeferred` returns the
   cache refresh instead of starting it. Warm: ui_visible 758 to 649 ms, boot_done 938 to 848 ms.
+- The page boots on DOMContentLoaded instead of `load` (every script has run by then; `load` also waits for fonts
+  and images).
+- Look swatches on Home and the Look tiles in Settings use 192x108 thumbnails (`looks/img/thumb/`, about 3 KB each)
+  instead of decoding five 1920x1072 photos (720 KB of JPEG) at every launch. The photo for the look that is on is
+  still the full one. Warm boot_done 848 to 820 ms.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 

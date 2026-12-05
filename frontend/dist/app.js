@@ -2787,8 +2787,12 @@ function scheduleView(el) {
   draw();
 }
 
-window.addEventListener("load", () => {
-  startupMark("load_event");
+// perf (Dec 2026): boot as soon as the document is parsed (every script has run by then) instead of
+// on "load", which also waits for every image and font and came about 120 ms later.
+function startBoot() {
+  startupMark("boot_start");
   if (window.go && window.runtime) boot();
   else document.body.innerHTML = ('<p style="padding:40px;font-family:monospace">' + BrandName.NAME + ' UI needs the desktop app.</p>');
-});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startBoot, { once: true }); else startBoot();
+window.addEventListener("load", () => startupMark("load_event"));
