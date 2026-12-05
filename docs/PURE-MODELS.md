@@ -585,3 +585,8 @@ browser-plan 0/2 ("What's the task?"), frustrated not measured (rate limit). Sma
 voice-browser-plan re-graded (6 Dec 2026, the owner's call): asking what the browser task is, with nothing named, is the
 right answer under the clarify brief; the case now wants one question and nothing run. Its two measured runs ("What's the
 task?") pass under the new check.
+
+TestPureReal on the voice branch (6 Dec 2026, Nemotron 3 Ultra, one partial run): 10 of the 12 cases reached passed
+(log-ip, expenses, config-port, dupes, largest, emails, wordcount, git-who, pinned, …); real-test-why and real-test-fix
+failed only on the rate limit after three waits, and the run hit its 19-minute limit at real-todo-p1. No voice
+regression seen in what ran. Small sample.
