@@ -2,6 +2,32 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: desktop jobs stay on the desktop, raise windows, refuse off-screen clicks (5 Dec 2026)
+
+Three fixes from the held-out desktop baseline, measured on `TestPureScreenHeldout`, 3 runs before and 3 after
+(Nemotron 3.5 Super VL): **3/18 → 11/18**, 268 → 173 calls.
+
+- **A job asked for on the desktop is done there** (pure_screen.go `screenJobHeld`). When the screen tools are sent
+  and the user's message names the desktop (desktop, file manager, GUI), `file_write`, `file_edit` and a `run_shell`
+  command that changes files answer "Not done: the user asked for this on the desktop of …" with where to do it.
+  `file_read` and commands that only check (`ls`, `cat`, `which`, `pgrep … || echo …`) still run. `cmdChangesFiles`
+  decides: not read-only, and it moves, copies, makes, removes or writes something.
+- **Windows come to the front.** A new `focus` step (`{"action": "focus", "window": "Mousepad"}`) raises the window
+  whose title holds the words and gives it the keyboard; a missing window answers with the open ones. `open_app`
+  raises its new window when it opened behind another, and takes a command line, so `mousepad /root/notes.txt` opens
+  the file (desk_fast.go `deskRaiseNew`, term_desktop.go `focus`).
+- **Off-screen x,y are refused, not clamped.** The model clicked y=908 and y=742 on the 720-pixel screen (0-1000
+  coordinates by habit) and the desktop silently clicked the bottom edge. Now the call runs nothing and says the
+  screen's size. A `drag` with no start presses where the step before it left the pointer.
+- **Menus and fields.** After a right click, a new window's box comes back ("pcmanfm" covering x 300-453, y
+  300-537). The tool's description names the keys that are surer than menus (ctrl+s, ctrl+shift+s, ctrl+o, ctrl+a,
+  ctrl+c, ctrl+v, ctrl+l in a file dialog, Escape) and that typing replaces only the selected part of a field.
+- **Eval fixes, applied to both sides.** Programs from one case are closed before the next (a Mousepad window leaked
+  across cases), and "went around the desktop" counts only a write that wrote or a command that changed files and
+  ran, not a read-only check. The before runs used the old tools with the fixed eval.
+- Still failing: making a folder from pcmanfm's right-click menu (0/3; the clicks land below the menu) and the
+  rename and copy jobs (1/3 each). `TestPureScreenEval` re-run for regressions.
+
 ## Unreleased: held-out desktop jobs for the screen tools (5 Dec 2026)
 
 - **New eval `TestPureScreenHeldout`** (pure_screen_eval_live_test.go): six desktop jobs that were not used while the

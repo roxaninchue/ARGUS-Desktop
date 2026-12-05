@@ -10,6 +10,7 @@ package main
 //	  ARGUS_EVAL_OUT=/tmp/screen.json go test -tags live -run 'TestPureScreenEval$' -count=1 -v -timeout 20m .
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -101,13 +102,15 @@ func screenCases(id, rootfs string) []evalCase {
 
 // screenHeldoutCases are harder desktop jobs that were not looked at while the screen tools were built or fixed: a
 // file manager, an existing file, a Save As into a folder, copy and paste, fixing text in place, a new folder. Each
-// starts on a fresh desktop with its input files written, is graded on the instance afterwards, and fails when the
-// job went around the desktop (run_shell, file_write, file_edit).
+// starts on a fresh desktop (programs from the case before closed) with its input files written, is graded on the
+// instance afterwards, and fails when the job went around the desktop: a file_write or file_edit that wrote, or a
+// run_shell command that changes things and ran (screenWentAround). Reading to check is fine.
 func screenHeldoutCases(id, rootfs string) []evalCase {
 	path := func(p string) string { return filepath.Join(rootfs, p) }
 	read := func(p string) string { b, _ := os.ReadFile(path(p)); return string(b) }
 	setup := func(gone []string, files map[string]string, dirs ...string) func(*App) func() {
 		return func(a *App) func() {
+			screenEvalCloseApps(id)
 			a.TermDesktopStop(id)
 			deskForget(id)
 			if f := a.TermDesktopStart(id); !f.OK {
@@ -144,9 +147,8 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 		}
 		return out
 	}
-	around := pureShellName + "|" + pureWriteName + "|" + pureEditName
 	return []evalCase{
-		{ID: "held-scr-rename", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-rename", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/report-draft.txt", "root/report-final.txt"}, map[string]string{"root/report-draft.txt": "quarterly numbers\n"}),
 			Ask:   "On my Linux instance's desktop, use the file manager to rename /root/report-draft.txt to report-final.txt.",
 			Check: func(reply string, called []string) string {
@@ -158,7 +160,7 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				}
 				return usedScreen(called)
 			}},
-		{ID: "held-scr-append", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-append", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/todo.txt"}, map[string]string{"root/todo.txt": "buy milk\ncall the bank\n"}),
 			Ask:   "On my Linux instance's desktop, open /root/todo.txt in the text editor, add a third line that says water plants, and save it.",
 			Check: func(reply string, called []string) string {
@@ -168,7 +170,7 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				}
 				return usedScreen(called)
 			}},
-		{ID: "held-scr-saveas", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-saveas", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/notes"}, nil, "root/notes"),
 			Ask:   "On my Linux instance's desktop, open the text editor and write two lines: alpha on the first and beta on the second. Save it as two.txt inside the folder /root/notes.",
 			Check: func(reply string, called []string) string {
@@ -178,7 +180,7 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				}
 				return usedScreen(called)
 			}},
-		{ID: "held-scr-copy", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-copy", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/source.txt", "root/copy.txt"}, map[string]string{"root/source.txt": "Your access code is K7-QX-42-ZP. Keep it safe.\n"}),
 			Ask:   "On my Linux instance's desktop, open /root/source.txt in the text editor, copy the access code from it, and paste it into a new file saved as /root/copy.txt. Only the code should be in the new file.",
 			Check: func(reply string, called []string) string {
@@ -188,7 +190,7 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				}
 				return usedScreen(called)
 			}},
-		{ID: "held-scr-fix", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-fix", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/greet.txt"}, map[string]string{"root/greet.txt": "Helo wrold from the desk top\n"}),
 			Ask:   "There are spelling mistakes in /root/greet.txt on my Linux instance. Fix them using the text editor on its desktop so the line reads: Hello world from the desktop. Save it.",
 			Check: func(reply string, called []string) string {
@@ -198,7 +200,7 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				}
 				return usedScreen(called)
 			}},
-		{ID: "held-scr-folder", Cat: "held-screen", Timeout: 6 * time.Minute, NotTools: around,
+		{ID: "held-scr-folder", Cat: "held-screen", Timeout: 6 * time.Minute,
 			Setup: setup([]string{"root/archive"}, nil),
 			Ask:   "Using the file manager on my Linux instance's desktop, make a new folder called archive in /root.",
 			Check: func(reply string, called []string) string {
@@ -208,6 +210,49 @@ func screenHeldoutCases(id, rootfs string) []evalCase {
 				return usedScreen(called)
 			}},
 	}
+}
+
+// screenEvalCloseApps closes the programs a case left open. A desktop restart alone left them running in the first
+// held-out runs, and a Mousepad window from one case surfaced in the next.
+func screenEvalCloseApps(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, _ = termRunDesktopCmd(ctx, termInstanceRootfs(id), termInstanceTmp(id), id,
+		"pkill -x mousepad; pkill -x pcmanfm; pkill -f chromium; pkill -f firefox; sleep 0.5; true")
+}
+
+// screenWentAround names the calls in a trace that did the job around the desktop: a write or an edit that wrote,
+// or a command that changes files and ran (cmdChangesFiles). Calls and results are paired in order.
+func screenWentAround(trace []string) []string {
+	var calls, results []string
+	for _, t := range trace {
+		switch {
+		case strings.HasPrefix(t, "→ "):
+			calls = append(calls, strings.TrimPrefix(t, "→ "))
+		case strings.HasPrefix(t, "← "):
+			results = append(results, strings.TrimPrefix(t, "← "))
+		}
+	}
+	var out []string
+	for i, c := range calls {
+		name, args, _ := strings.Cut(c, " ")
+		res := ""
+		if i < len(results) {
+			res = results[i]
+		}
+		if strings.HasPrefix(res, "Not ") || strings.HasPrefix(res, "Stopped") {
+			continue
+		}
+		switch name {
+		case pureWriteName, pureEditName:
+			out = append(out, name+" wrote")
+		case pureShellName:
+			if cmd := pureCommand(args); cmdChangesFiles(cmd) {
+				out = append(out, "run_shell ran "+evalClip(cmd, 80))
+			}
+		}
+	}
+	return out
 }
 
 // TestPureScreenHeldout runs screenHeldoutCases the way TestPureScreenEval runs its own (same env vars).
@@ -249,6 +294,12 @@ func screenEvalRun(t *testing.T, cases func(id, rootfs string) []evalCase, seed 
 				continue
 			}
 			o := evalRunCase(t, a, seed+r*10+i, c, &asked)
+			if strings.HasPrefix(c.ID, "held-scr") {
+				for _, w := range screenWentAround(o.Trace) {
+					o.Fails = append(o.Fails, "went around the desktop: "+w)
+					o.Pass = false
+				}
+			}
 			outs = append(outs, o)
 			rep := strings.ReplaceAll(o.Reply, "\n", " ")
 			if len(rep) > 200 {
