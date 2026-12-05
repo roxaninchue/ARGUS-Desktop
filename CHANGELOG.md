@@ -13,6 +13,11 @@ Work in progress on branch `perf/startup-time`.
 - Baseline (Linux arm64, Xvfb, WebKitGTK 4.1, production build), median ms after exec:
   warm (n=10) startup_end 244, ui_visible 758, boot_done 938; cold first run (n=6) startup_end 792, ui_visible 950,
   boot_done 1383.
+- Background work waits for the first paint (`startup_defer.go`): the tool `--version` refresh, the agent
+  registry/package scan, the find_tools index, the chat model's tool check, bots' routines, the mind's migration and
+  idle loop, and the pasted-files cleanup now start when the page calls `PageReady` at the end of boot (or after 5 s).
+  On 2 cores they were taking the CPU from the webview while it loaded. `sysinfo.DetectCachedDeferred` returns the
+  cache refresh instead of starting it. Warm: ui_visible 758 to 649 ms, boot_done 938 to 848 ms.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 

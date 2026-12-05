@@ -56,7 +56,7 @@ async function boot() {
   for (let i = 0; i < 40 && !S; i++) {
     try { S = await API().State(); } catch (e) { await sleep(250); }
   }
-  if (!S) { $("#view").innerHTML = ('<div class="page"><div class="col"><div class="label acc">' + BrandName.NAME + '</div><h1>' + BrandName.NAME + ' couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit ' + BrandName.NAME + ' and open it again.</p></div></div>'); return; }
+  if (!S) { $("#view").innerHTML = ('<div class="page"><div class="col"><div class="label acc">' + BrandName.NAME + '</div><h1>' + BrandName.NAME + ' couldn\'t start.</h1><p class="lead">The app\'s backend didn\'t answer. Quit ' + BrandName.NAME + ' and open it again.</p></div></div>'); if (API().PageReady) API().PageReady(); return; }
   applyTheme();
   $("#ver").textContent = S.version || "";
   pane = buildPane();
@@ -71,6 +71,7 @@ async function boot() {
   setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
   startupMark("boot_done");
+  if (API().PageReady) API().PageReady(); // the backend starts the work that waited for the first paint (startup_defer.go)
   if (!S.prefs.no_update_check) setTimeout(() => checkUpdate(true), 3000);
   // v0.19.3: Argus can stay open for days, so look again once a day (quietly when offline).
   setInterval(() => { if (!S.prefs.no_update_check) checkUpdate(true); }, 864e5);

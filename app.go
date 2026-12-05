@@ -135,13 +135,20 @@ func (a *App) startup(ctx context.Context) {
 	traceMark("startup_begin")
 	defer traceMark("startup_end")
 	defer close(a.ready)
-	defer func() { go a.checkChatModel() }() // 0.31.0: the tool check for the chat model, once (toolcheck.go)
+	// perf (Dec 2026): background work nothing on screen waits for runs after the first paint
+	// (startup_defer.go), so it doesn't take the CPU from the webview while the page loads.
+	a.armAfterBoot()
+	defer a.afterBoot(a.checkChatModel) // 0.31.0: the tool check for the chat model, once (toolcheck.go)
 	a.ctx = ctx
 	cleanupOldBinary()
-	llm.DiscoverHarnesses()                          // installed agent CLIs become model sources before the saved choice is read
-	go llm.BackgroundHarnesses(context.Background()) // registry agents and any installed package built on ACP
+	llm.DiscoverHarnesses()                                               // installed agent CLIs become model sources before the saved choice is read
+	a.afterBoot(func() { llm.BackgroundHarnesses(context.Background()) }) // registry agents and any installed package built on ACP
 	a.cfg = config.Load()
-	a.info, _ = sysinfo.DetectCached(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
+	var refreshInfo func()
+	a.info, _, refreshInfo = sysinfo.DetectCachedDeferred(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
+	if refreshInfo != nil {
+		a.afterBoot(refreshInfo) // the version probes start a dozen programs: after the first paint
+	}
 	b, _ := os.ReadFile(prefsFile())
 	_ = json.Unmarshal(b, &a.prefs)
 	if a.prefs.Theme == "" {
@@ -174,18 +181,18 @@ func (a *App) startup(ctx context.Context) {
 	a.newEnv()
 	a.startConnectors()
 	a.startCloud()
-	a.startCloudModels() // 0.30: the account gateway only (plan badge, weather); models are local (cloudmodels_app.go)
-	a.startBgRuns()      // v0.19.14: ack now, work in background, report when done (runs_app.go)
-	a.startComposer()
-	a.botRoutineLoop(ctx) // 0.25.1: bots' routines (bots_life.go)
+	a.startCloudModels()                          // 0.30: the account gateway only (plan badge, weather); models are local (cloudmodels_app.go)
+	a.startBgRuns()                               // v0.19.14: ack now, work in background, report when done (runs_app.go)
+	a.afterBoot(a.startComposer)                  // clears old pasted files
+	a.afterBoot(func() { a.botRoutineLoop(ctx) }) // 0.25.1: bots' routines (bots_life.go)
 	a.startAgents()
 	a.startShell()
 	a.startNotify()
-	a.startLearning() // bundled skills + proactive memory (learn_app.go)
-	a.startMind()     // one mind: journal, memories table, idle review (mind_app.go)
+	a.startLearning()        // bundled skills + proactive memory (learn_app.go)
+	a.afterBoot(a.startMind) // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
-	a.recoverInterrupted() // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
-	go tools.SyncIndex()   // every tool is registered by now (init); index them for find_tools
+	a.recoverInterrupted()       // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
+	a.afterBoot(tools.SyncIndex) // every tool is registered by now (init); index them for find_tools
 }
 
 func (a *App) shutdown(ctx context.Context) {

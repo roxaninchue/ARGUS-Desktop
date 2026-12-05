@@ -403,6 +403,17 @@ func cacheKey() string {
 // and refreshes the saved profile in the background for next time. ok is false when there was no
 // usable saved profile and a full Detect ran instead.
 func DetectCached(dir string) (in Info, ok bool) {
+	in, ok, refresh := DetectCachedDeferred(dir)
+	if refresh != nil {
+		go refresh()
+	}
+	return in, ok
+}
+
+// DetectCachedDeferred is DetectCached without starting the refresh: when the cache was used it
+// returns the refresh (a full Detect saved to the cache) for the caller to run when it suits, so the
+// version probes don't compete with the window drawing (perf, Dec 2026). refresh is nil on a miss.
+func DetectCachedDeferred(dir string) (in Info, ok bool, refresh func()) {
 	path := filepath.Join(dir, cacheFile)
 	var c cached
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == cacheKey() && c.Info.OS == runtime.GOOS {
@@ -431,12 +442,11 @@ func DetectCached(dir string) (in Info, ok bool) {
 		}
 		in.Shell, in.ShellPath = shell()
 		in.DiskFreeGB = diskFree(in.Home)
-		go func() { saveCache(path, Detect()) }()
-		return in, true
+		return in, true, func() { saveCache(path, Detect()) }
 	}
 	in = Detect()
 	saveCache(path, in)
-	return in, false
+	return in, false, nil
 }
 
 func saveCache(path string, in Info) {
