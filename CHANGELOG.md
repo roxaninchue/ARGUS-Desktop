@@ -2,6 +2,22 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: tools give the model better facts (5 Dec 2026)
+
+Measured on real tasks (`TestPureReal`, 11/20 → 55/60 over 3 runs, then the three misses 5/9 → 9/9) and on 20
+held-out tasks (`TestPureHeldout`, 46/60 → 53/60). Details and per-task tables: docs/PURE-MODELS.md, "Real tasks".
+
+- Each chat turn's shell starts in the working folder, and only a bare `cd DIR` moves it (`pureTurnCwd`,
+  `SetBareCdOnly`).
+- A read that shows a whole file ends with its line, word and byte counts; an empty command result says `(no output)`.
+- `file_read` takes `paths`: several files in one call, ending with which ones have the same bytes.
+- Declined code says its output is unknown; the claim check flags a figure worked out when the code didn't run.
+- The hand-figure check: a figure worked out by eye with no code run goes back to the model once to compute it.
+- `fetch_page` drops a page's `<nav>` menus.
+- Write tools say they are for a file or change the user asked for.
+- Tests: pure_heldout_test.go (multi-read, handFigure, the check loop), internal/tools/more_nav_test.go; live evals
+  pure_real_eval_live_test.go and pure_heldout_eval_live_test.go.
+
 ## Unreleased: agent chat is Argus chat, behind a wall
 
 - **One place for the team, and Argus chat's pieces in an agent's thread** (Finn, 2026-12-04: "It's redundant to have

@@ -11,10 +11,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -62,8 +63,10 @@ func num(desc string) map[string]any { return map[string]any{"type": "integer", 
 // pureFileTools are the three schemas. Descriptions say what each returns, nothing about when to use it.
 func pureFileTools() []llm.Tool {
 	return []llm.Tool{
-		pureTool(pureReadName, "Read a text file. Returns its lines with line numbers, "+strconv.Itoa(pureReadLines)+" at a time.",
-			map[string]any{"path": str("File path, relative to the working folder or absolute (~ allowed)"), "offset": num("First line, from 1"), "limit": num("How many lines")}, "path"),
+		pureTool(pureReadName, "Read a text file, or several in one call. Returns their lines with line numbers, "+strconv.Itoa(pureReadLines)+" at a time.",
+			map[string]any{"path": str("File path, relative to the working folder or absolute (~ allowed)"),
+				"paths":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Several files to read at once, in place of path"},
+				"offset": num("First line, from 1"), "limit": num("How many lines")}),
 		pureTool(pureListName, "List a folder as a tree with file sizes.",
 			map[string]any{"path": str("Folder (default: the working folder)"), "depth": num("Levels, default 2")}),
 		pureTool(pureSearchName, "Search the text of the files under a folder. Returns file:line: text for each matching line.",
@@ -174,6 +177,10 @@ func pureFileArgsFor(tool, alias, raw string) string {
 	switch tool {
 	case pureReadName:
 		out["path"] = firstStr(m, pathKeys)
+		if ps := pathList(m); len(ps) > 1 || (len(ps) == 1 && out["path"] == "") {
+			out["paths"] = ps
+			delete(out, "path")
+		}
 		off, hasOff := firstInt(m, offsetKeys)
 		if vr, ok := m["view_range"].([]any); ok && len(vr) == 2 { // str_replace_editor's view
 			a, _ := vr[0].(float64)
@@ -282,8 +289,11 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	name := c.Function.Name
 	switch name {
 	case pureReadName:
+		if ps := pathList(m); len(ps) > 0 {
+			return a.pureReadMany(ctx, s, m, ps)
+		}
 		if p, _ := m["path"].(string); strings.TrimSpace(p) == "" {
-			return "Not run: the call had no path. " + pureReadName + " takes {\"path\": \"…\"}."
+			return "Not run: the call had no path. " + pureReadName + " takes {\"path\": \"…\"} or {\"paths\": [\"…\", \"…\"]}."
 		}
 		if _, ok := m["limit"]; !ok {
 			m["limit"] = pureReadLines
@@ -304,6 +314,84 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 		out += pureWholeFile(&env, m, out)
 	}
 	return out
+}
+
+// pathList is the files a read names as a list: "paths" (or a "path" sent as an array).
+func pathList(m map[string]any) []string {
+	var raw []any
+	for _, k := range []string{"paths", "file_paths", "filePaths", "path", "files"} {
+		if v, ok := m[k].([]any); ok {
+			raw = v
+			break
+		}
+	}
+	var out []string
+	for _, v := range raw {
+		if p, ok := v.(string); ok && strings.TrimSpace(p) != "" {
+			out = append(out, strings.TrimSpace(p))
+		}
+	}
+	return out
+}
+
+// pureReadMany reads several files in one call, each under a "== path ==" line, and ends with the files whose bytes
+// are the same. 5 Dec 2026 (real-task eval, Nemotron 3 Ultra): asked whether any files under docs/ are duplicates,
+// the model read the five files one call each (6-7 calls) and compared them by eye; a read of several files is one
+// call, and comparing bytes is the tool's job.
+func (a *App) pureReadMany(ctx context.Context, s *session, m map[string]any, paths []string) string {
+	const most = 20
+	var b strings.Builder
+	if len(paths) > most {
+		fmt.Fprintf(&b, "[%d files named; the first %d are read]\n", len(paths), most)
+		paths = paths[:most]
+	}
+	env := *a.tenv(s)
+	sum := map[string][]string{}
+	var order []string
+	for i, p := range paths {
+		one := map[string]any{"path": p, "limit": pureReadLines}
+		for _, k := range []string{"offset", "limit"} {
+			if v, ok := m[k]; ok {
+				one[k] = v
+			}
+		}
+		raw, _ := json.Marshal(one)
+		out := pureFileFacts(tools.RunCtx(ctx, &env, pureReadName, string(raw)))
+		out += pureWholeFile(&env, one, out)
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString("== " + p + " ==\n" + out)
+		if strings.HasPrefix(out, "Error") {
+			continue
+		}
+		if full, ok := env.LocalPath(p); ok {
+			if st, err := os.Stat(full); err == nil && !st.IsDir() && st.Size() <= 1<<20 {
+				if data, err := os.ReadFile(full); err == nil {
+					h := fmt.Sprintf("%x", sha256.Sum256(data))
+					if _, seen := sum[h]; !seen {
+						order = append(order, h)
+					}
+					sum[h] = append(sum[h], p)
+				}
+			}
+		}
+	}
+	var same []string
+	for _, h := range order {
+		if len(sum[h]) > 1 {
+			same = append(same, strings.Join(sum[h], " = "))
+		}
+	}
+	tail := ""
+	if len(order) > 1 || len(same) > 0 {
+		if len(same) == 0 {
+			tail = "\n\n[same bytes: none of these files]"
+		} else {
+			tail = "\n\n[same bytes: " + strings.Join(same, "; ") + "]"
+		}
+	}
+	return capHead(b.String(), pureFileCap-len(tail), pureReadName) + tail
 }
 
 // pureWholeFile is the line under a read that showed the whole file: its lines, words and bytes, counted the way wc

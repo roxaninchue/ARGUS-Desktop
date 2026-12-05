@@ -18,15 +18,15 @@ import (
 // Shell runs commands in the user's own shell and remembers the working
 // directory between calls (cd sticks), like a real terminal session.
 type Shell struct {
-	mu   sync.Mutex
-	cwd  string
+	mu  sync.Mutex
+	cwd string
 	// bareCd (chat turns, 5 Dec 2026): only a command that is just `cd DIR` moves the shell. Real-task eval,
 	// Nemotron 3 Ultra: models write every command as if the shell were fresh ("cd calc && python -m unittest"), so
 	// after the first one the second "cd calc && …" failed in calc/ and the model spent 2 to 4 more calls finding out
 	// where it was.
 	bareCd bool
-	kind string // bash, zsh, sh, fish, pwsh, powershell, cmd
-	path string
+	kind   string // bash, zsh, sh, fish, pwsh, powershell, cmd
+	path   string
 }
 
 func NewShell(kind, path, cwd string) *Shell {
@@ -48,7 +48,7 @@ func NewShell(kind, path, cwd string) *Shell {
 	return &Shell{cwd: cwd, kind: kind, path: path}
 }
 
-func (s *Shell) Cwd() string        { s.mu.Lock(); defer s.mu.Unlock(); return s.cwd }
+func (s *Shell) Cwd() string { s.mu.Lock(); defer s.mu.Unlock(); return s.cwd }
 
 // SetCwd moves the shell to dir when dir is a folder (a chat turn starts in the working folder).
 func (s *Shell) SetCwd(dir string) {
@@ -59,6 +59,7 @@ func (s *Shell) SetCwd(dir string) {
 	s.cwd = dir
 	s.mu.Unlock()
 }
+
 // SetBareCdOnly makes only a command that is just `cd DIR` (or pushd) move the shell; any other command runs where
 // the shell is and leaves it there.
 func (s *Shell) SetBareCdOnly(on bool) { s.mu.Lock(); s.bareCd = on; s.mu.Unlock() }

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -258,6 +259,48 @@ func unrunFigure(text string, items []receiptItem) string {
 		return fmt.Sprintf("%q: worked out by hand; the code to compute it didn't run this turn", m)
 	}
 	return ""
+}
+
+// workedRe marks a reply that shows working: an operator, a formula, or words for working a figure out.
+var workedRe = regexp.MustCompile(`(?i)[×÷^≈]|\*\*|\d\s*[+*/×]\s*\(?\d|=\s*\$?\d|\b(?:calculat|comput|formula|works? out|compound|interest rate|per cent|percent|squared|sqrt)`)
+
+// handFigure returns the last worked-out figure in a final reply when the turn ran no code (run_code or run_shell)
+// and no message or tool result in the chat shows the figure: arithmetic done by eye. "" when there is none.
+// 5 Dec 2026 (real-task eval, Nemotron 3 Ultra): asked what $5,000 at 7% compounded monthly is after 10 years, the
+// model made no call and answered "$10,066.58" (right: $10,048.31), with run_code sent.
+func handFigure(text string, items []receiptItem, hist []llm.Message) string {
+	for _, it := range items {
+		if (it.k() == pureCodeName || it.k() == pureShellName) && it.ran {
+			return ""
+		}
+	}
+	plain := fenceRe.ReplaceAllString(text, " ")
+	plain = quoteRe.ReplaceAllString(plain, " ")
+	if !workedRe.MatchString(plain) {
+		return ""
+	}
+	var seen strings.Builder
+	for _, m := range hist {
+		if m.Role != "assistant" {
+			seen.WriteString(m.Content)
+			seen.WriteString("\n")
+		}
+	}
+	src := strings.ReplaceAll(seen.String(), ",", "")
+	figs := figureRe.FindAllString(plain, -1)
+	for i := len(figs) - 1; i >= 0; i-- { // the last one: the answer comes after the working
+		bare := strings.TrimPrefix(strings.ReplaceAll(figs[i], ",", ""), "$")
+		if !strings.Contains(src, bare) {
+			return figs[i]
+		}
+	}
+	return ""
+}
+
+// handFigureLine is the fact the model gets back with its reply (a line from the app, not from the user).
+func handFigureLine(f string) string {
+	return "[" + brand.NAME + " check, not from the user] Your reply gives " + f + ", worked out by hand: no code ran this turn and no result shows it. " +
+		"Compute it with " + pureCodeName + " and answer from what it prints. If it is a known fact rather than a calculation, send the same reply."
 }
 
 var (

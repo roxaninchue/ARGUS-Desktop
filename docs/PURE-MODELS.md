@@ -284,4 +284,34 @@ Per task, 3 runs after all fixes (pass, mean calls, mean seconds):
 | weighted | 3/3 | 1.3 | 11 |
 | timezone | 3/3 | 0.0 | 7 |
 
-Next: file_read taking several paths (comparing files reads them one call each); unasked file writes.
+### Round 2: the three misses, checked on held-out tasks
+
+Fixes for the three tasks under 3/3, each also scored on 20 new held-out tasks (`pure_heldout_eval_live_test.go`,
+`TestPureHeldout`) for the same ability: 7 that read or compare several files, 7 figures to work out, 6 web lookups.
+None is a TestPureReal task; answers are computed in the test. Only these and the three real tasks were re-run.
+
+8. **file_read takes `paths`, several files in one call.** Each file comes under `== path ==` with its whole-file
+   line, and the result ends with `[same bytes: a = b]` (or `none of these files`). Comparing bytes is the tool's job.
+9. **The hand-figure check.** A final reply with a worked-out figure (operator, formula or working shown) that no
+   message or tool result shows, from a turn where no code ran, goes back to the model once with that fact
+   ("compute it with run_code, or send the same reply if it's a known fact"). The user sees only the reply after it;
+   the check and the replaced reply leave the history when the turn ends (`handFigure` in pure_receipt.go).
+10. **fetch_page drops `<nav>`.** A GitHub repo page read as 12,000 characters of menus with the license cut off;
+    without nav it is about 4,600 with the license near the top.
+
+| Set (3 runs) | Before | After |
+|---|---|---|
+| The three misses (dupes, compound, web-license) | 5/9 | 9/9 |
+| Held-out files | 12/21 (calls 2-7) | 21/21 (calls 1-3) |
+| Held-out math | 21/21 | 19/21 (both misses over the 45 s budget, answers right) |
+| Held-out web, fixes 8-9 | 13/18 | 13/18 |
+| Held-out web, + fix 10 | 13/18 | 12/18 (4 of 6 misses a single web_search call over 12 s) |
+| Held-out total | 46/60 | 53/60 |
+
+The baseline's math answers were regraded by value (the first grader wanted "6.22" and failed "6.2161"). Fix 10
+didn't move the web score: the model seldom reads the repo page, and slow search calls are most of the misses. It
+stays because pages are smaller and nothing on them is lost, but it is unproven. Next for web: search latency
+(a call took 17 s), and allowing `curl` to an API as a lookup (held-lic-k8s answered right with run_shell twice and was
+graded down).
+
+Next: unasked file writes (voice-pick, code-fizzbuzz).

@@ -169,6 +169,16 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	}()
 	started := time.Now()
 	shrink := 0
+	checkAt := -1 // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
+	defer func() {
+		if checkAt >= 0 { // the check and the reply it replaced leave the history once the turn ends
+			a.mu.Lock()
+			if checkAt+2 <= len(s.hist) {
+				s.hist = append(s.hist[:checkAt:checkAt], s.hist[checkAt+2:]...)
+			}
+			a.mu.Unlock()
+		}
+	}()
 	for step := 0; ; step++ {
 		if step > pureMaxSteps+pureWrapTries-1 {
 			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
@@ -316,6 +326,22 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			if strings.TrimSpace(text) == "" {
 				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
 				return
+			}
+			// The hand-figure check, once a turn: a reply with a worked-out figure that no tool result and no message
+			// shows, from a turn where no code ran, goes back to the model with that fact before the user keeps it.
+			if checkAt < 0 && step < pureMaxSteps && toolSent(sent, pureCodeName) && ctx.Err() == nil {
+				a.mu.Lock()
+				f := handFigure(text, receipt, s.hist)
+				if f != "" {
+					checkAt = len(s.hist)
+					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: handFigureLine(f)})
+				}
+				a.mu.Unlock()
+				if f != "" {
+					a.temit(s, "retract", map[string]any{"text": partial.String()})
+					a.temit(s, "check", map[string]any{"figure": f})
+					continue
+				}
 			}
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text})
