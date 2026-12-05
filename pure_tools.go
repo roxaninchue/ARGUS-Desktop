@@ -34,7 +34,6 @@ var pureToolsOn = true
 
 const (
 	pureShellName    = "run_shell"
-	pureMaxSteps     = 20   // tool steps in one turn (the ceiling); then the wrap-up call answers from what they found
 	pureNudgeStep    = 8    // 0.37.0: the step whose last result carries pureNudgeLine
 	pureShellTimeout = 60   // seconds a command may run
 	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
@@ -1038,11 +1037,37 @@ func turnDeclines(ctx context.Context) *declines {
 // A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
 // steps." as before.
 var (
-	pureNudgeLine = fmt.Sprintf("That was tool step %d of at most %d this turn. If what you have answers the question, answer now. "+
-		"If nothing useful turned up, say so plainly with what you did find. If the question really needs more, keep going.", pureNudgeStep, pureMaxSteps)
-	pureLastStepLine = fmt.Sprintf("That was this turn's last tool step (%d of %d): no more tool calls run this turn.", pureMaxSteps, pureMaxSteps)
-	pureLimitNotRun  = fmt.Sprintf("Not run: this turn has used its %d tool steps.", pureMaxSteps)
+	pureNudgeLine = fmt.Sprintf("That was tool step %d. If what you have answers the question, answer now. "+
+		"If nothing useful turned up, say so plainly with what you did find. If the job really needs more, keep going.", pureNudgeStep)
+	pureLimitNotRun = "Not run: this turn's tool steps are over."
 )
+
+// Unreleased (Finn, 5 Dec 2026, a Plan-mode review of his system that ended "Stopped after 20 steps." with no answer:
+// "I can see it getting annoying for users to have to keep telling Argus to continue on long tasks"). A turn no longer
+// stops at a fixed 20 steps. It runs while it makes progress, and wraps up (no tools sent, answer from what it found)
+// when one of these is true:
+//   - pureStallSteps steps in a row ran nothing new (every call a loop-guard repeat or not run);
+//   - the turn has run for its time budget (Composer.TurnMinutes, default pureTurnMinutes);
+//   - pureMaxSteps steps, a backstop for a runaway turn, far past any real job's need.
+var (
+	pureMaxSteps    = 300
+	pureTurnMinutes = 30
+	pureStallSteps  = 5
+)
+
+// pureTurnBudget is how long a turn may call tools.
+func (a *App) pureTurnBudget() time.Duration {
+	if a != nil && a.prefs.Composer.TurnMinutes > 0 {
+		return time.Duration(a.prefs.Composer.TurnMinutes) * time.Minute
+	}
+	return time.Duration(pureTurnMinutes) * time.Minute
+}
+
+// pureLastStepLine ends the last result of a turn's last tool step: why tools stop, and what the answer should hold.
+func pureLastStepLine(why string) string {
+	return "That was this turn's last tool step (" + why + "): no more tool calls run this turn. " +
+		"Answer now: what you found or did, and what is left to do, if anything."
+}
 
 // pureWrapTries: wrap-up calls after the ceiling. With no tools sent argus-auto still wrote a call as text in 2 of 3
 // live runs; seeing pureLimitNotRun for it, the second call answered.

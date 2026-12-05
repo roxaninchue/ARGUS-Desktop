@@ -315,3 +315,41 @@ stays because pages are smaller and nothing on them is lost, but it is unproven.
 graded down).
 
 Next: unasked file writes (voice-pick, code-fizzbuzz).
+
+## Web search latency (5 Dec 2026)
+
+Held-out web misses were mostly one `web_search` call over 12 s: DuckDuckGo timed out (8 s a try) from the test
+machine while Bing answered in about 0.6 s, and the sources were tried one after another.
+
+11. **web_search races its sources** (`raceSources`, internal/tools/web_pure.go). Every backend starts at once. The
+    answer is the most preferred on-topic result in within `raceGrace` (400 ms) of the first one, so a slow or dead
+    backend never holds the call, and a better backend that is only a little slower still wins. Unit tests:
+    search_race_test.go (slow source skipped, preferred source within grace, all fail, Stop).
+
+New eval for the ability: `TestPureWeb` (pure_web_eval_live_test.go), 20 web lookups graded against live APIs read
+at test start (GitHub licenses, release versions from endoflife.date, npm, PyPI, ECB rates, GitHub counts). A case
+whose truth source can't be read is skipped, not failed. None of these overlaps TestPureReal or TestPureHeldout.
+
+| Set | Before | After |
+|---|---|---|
+| TestPureWeb | 8/30 (1.5 runs; the third was cut by a 20-min job limit) | 45/60 (3 runs) |
+| Slowest tool call | 17.1 s | 8.0 s |
+| Held-out web (TestPureHeldout held-web, 3 runs) | 12/18 | 17/18 (slowest call 1.3 s) |
+
+Before, most misses were "a tool call took 16-17 s". After, no miss is from latency. The 15 left: 13 are answers
+that were right but used 5-14 calls against a budget of 4 (extra searches and page reads), 2 are web-chrome giving
+the wrong version (it read an older release from a news page). Next for web: fewer calls per lookup (stop once a
+primary source answers).
+
+## Long turns and dead folders (5 Dec 2026)
+
+12. **A turn runs while it makes progress.** The fixed 20-step cap ended long jobs with "Stopped after 20 steps." and
+    no answer, so the user had to press Continue again and again. Now a turn wraps up (no tools sent; the last result
+    asks for what was done and what is left) when 5 steps in a row return no result it hasn't already seen, when it
+    has run for `composer.turn_minutes` (default 30), or at a 300-step backstop. A job poll whose output moved counts
+    as progress. Unit tests: pure_budget_test.go (60 new steps run on; repeats wrap up; time budget wraps up).
+13. **A deleted saved folder no longer breaks an instance.** An instance remembered its last folder; when that folder
+    was deleted, bwrap failed every command before it ran ("Can't chdir ... No such file or directory") and the
+    model retried `cd` a dozen times. Commands now start in the nearest folder that exists, and the result says the
+    old one is gone (`termLiveCwd`, term_cwd_test.go). Seen live on argus-auto: it worked around it by recreating the
+    folder, which the fix makes unnecessary.

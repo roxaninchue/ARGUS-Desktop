@@ -31,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -1091,6 +1092,28 @@ func termBwrapBaseArgs(rootfs, tmpDir, hostname string) []string {
 	return args
 }
 
+// termLiveCwd is the folder inside an instance's rootfs a command starts in: saved, or its nearest parent that still
+// exists. Finn's screenshot (5 Dec 2026): an instance saved /root/.hermes/.hermes-clone-ofmGbi/tree, the clone was
+// deleted, and every command failed in bwrap ("Can't chdir ... No such file or directory") before it ran; the model
+// tried twelve cd variants. gone is the saved folder when it no longer exists, "" otherwise.
+func termLiveCwd(rootfs, saved string) (cwd, gone string) {
+	if saved == "" {
+		return "/root", ""
+	}
+	p := path.Clean("/" + saved)
+	for q := p; ; q = path.Dir(q) {
+		if fi, err := os.Stat(filepath.Join(rootfs, filepath.FromSlash(q))); err == nil && fi.IsDir() {
+			if q == p {
+				return p, ""
+			}
+			return q, p
+		}
+		if q == "/" {
+			return "/", p
+		}
+	}
+}
+
 func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command string) (string, int, error) {
 	if cwd == "" {
 		cwd = "/root"
@@ -1130,10 +1153,7 @@ func (a *App) termInstanceJobCmd(instanceID, command string) (string, error) {
 	rf := termInstanceRootfs(instanceID)
 	tmp := termInstanceTmp(instanceID)
 	_ = os.MkdirAll(tmp, 0o777)
-	cwd := inst.SavedCwd
-	if cwd == "" {
-		cwd = "/root"
-	}
+	cwd, _ := termLiveCwd(rf, inst.SavedCwd)
 	args := append([]string{"bwrap"}, termBwrapBaseArgs(rf, tmp, instanceID)...)
 	args = append(args, "--die-with-parent", "--chdir", cwd, termDistroShell(rf), "-c", command)
 	q := make([]string, len(args))
@@ -1175,9 +1195,10 @@ func (a *App) termExecInstanceCommand(ctx context.Context, instanceID, command s
 		}
 	}
 
-	cwd := inst.SavedCwd
-	if cwd == "" {
-		cwd = "/root"
+	cwd, gone := termLiveCwd(rf, inst.SavedCwd)
+	if gone != "" { // the saved folder was deleted: run in the nearest folder that exists, and say so
+		inst.SavedCwd = cwd
+		_ = a.termWriteInstanceMeta(inst)
 	}
 	const mark = "__ARGUS_INST_CWD__"
 	wrapped := command + "\n__ec=$?; printf '\\n" + mark + "%s\\n' \"$PWD\"; exit $__ec"
@@ -1206,6 +1227,9 @@ func (a *App) termExecInstanceCommand(ctx context.Context, instanceID, command s
 
 	if err != nil && code == 0 {
 		code = 1
+	}
+	if gone != "" {
+		out = fmt.Sprintf("[The folder %s no longer exists, so this ran in %s.]\n", gone, cwd) + out
 	}
 	return fmt.Sprintf("exit %d · instance %s (%s) · cwd %s\n%s", code, inst.Name, inst.DistroName, inst.SavedCwd, strings.TrimSpace(out)), true
 }
@@ -1394,10 +1418,7 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		_ = os.MkdirAll(filepath.Join(rf, "root"), 0o755)
 		_ = os.MkdirAll(tmpDir, 0o777)
 
-		tabCwd = inst.SavedCwd
-		if tabCwd == "" {
-			tabCwd = "/root"
-		}
+		tabCwd, _ = termLiveCwd(termInstanceRootfs(inst.ID), inst.SavedCwd)
 
 		// Restore frozen scrollback banner if thawing from frozen state.
 		sbPath := filepath.Join(termInstanceFrozen(inst.ID), "scrollback.b64")

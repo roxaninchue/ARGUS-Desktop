@@ -446,7 +446,7 @@ func TestPureJobLoopGuardPolling(t *testing.T) {
 		if strings.Contains(res[1], "[Same as") || !strings.HasSuffix(res[2], "[Same as 2 earlier calls this turn (identical).]") {
 			t.Fatalf("3rd poll: %q", res[2])
 		}
-		if res[5] != "Not run: this call matches 5 earlier calls this turn." {
+		if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") { // then the stall wrap-up line
 			t.Fatalf("6th poll: %q", res[5])
 		}
 	})

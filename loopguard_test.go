@@ -140,7 +140,7 @@ func TestLoopGuardBlocksAtSix(t *testing.T) {
 	if len(res) != 6 {
 		t.Fatalf("results: %q", res)
 	}
-	if res[5] != "Not run: this call matches 5 earlier calls this turn." {
+	if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") { // then the stall wrap-up line
 		t.Fatalf("sixth: %q", res[5])
 	}
 	for i := 2; i < 5; i++ {

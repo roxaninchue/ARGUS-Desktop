@@ -2,6 +2,22 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: faster web search, long turns, dead folders (5 Dec 2026)
+
+- **web_search races its sources** (`raceSources` in internal/tools/web_pure.go). All backends start at once; the
+  answer is the most preferred on-topic one that is in within 400 ms of the first. A backend that times out (DuckDuckGo
+  took 8 s per try from one network) no longer holds the search. Slowest call 17 s → 8 s. `TestPureWeb`, 20 web
+  tasks graded against live APIs at test start: 8/30 before (1.5 runs) → 45/60 after (3 runs). Held-out web: see
+  docs/PURE-MODELS.md.
+- **A turn runs while it makes progress, not for 20 steps.** It wraps up (no tools sent, answer with what was done and
+  what is left) when 5 steps in a row return nothing new, when it has run for its time budget (desktop.json
+  `composer.turn_minutes`, default 30), or at a 300-step backstop. Long jobs no longer stop at "Stopped after 20
+  steps." and need Continue.
+- **An instance whose saved folder was deleted runs in the nearest folder that still exists** and the result says so
+  (`termLiveCwd`). Before, bwrap failed every command ("Can't chdir ... No such file or directory") and the model
+  retried `cd` over and over.
+- Tests: internal/tools/search_race_test.go, pure_budget_test.go, term_cwd_test.go; live eval pure_web_eval_live_test.go.
+
 ## Unreleased: tools give the model better facts (5 Dec 2026)
 
 Measured on real tasks (`TestPureReal`, 11/20 → 55/60 over 3 runs, then the three misses 5/9 → 9/9) and on 20

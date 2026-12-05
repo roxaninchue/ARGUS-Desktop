@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"time"
@@ -179,12 +180,16 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Unlock()
 		}
 	}()
+	wrapAt := pureMaxSteps // the first wrap-up step: moves up when the turn stalls or runs out of time
+	budget := a.pureTurnBudget()
+	stall := 0 // steps in a row that ran nothing new
+	seenRes := map[[32]byte]bool{}
 	for step := 0; ; step++ {
-		if step > pureMaxSteps+pureWrapTries-1 {
+		if step > wrapAt+pureWrapTries-1 {
 			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
 			// 0.37.0: steps pureMaxSteps on are the wrap-up calls (pureLastStepLine); only a wrap-up that still calls a
 			// tool gets here.
-			line := fmt.Sprintf("Stopped after %d steps.", pureMaxSteps)
+			line := fmt.Sprintf("Stopped after %d steps.", wrapAt)
 			a.temit(s, "delta", "\n\n"+line)
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
@@ -237,7 +242,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			tg = &llm.TextGuard{Known: pureTextNames(names), Out: out}
 		}
 		offer := sent
-		if step >= pureMaxSteps {
+		if step >= wrapAt {
 			// 0.37.0: the wrap-up call is sent no tools. With them sent, argus-auto kept calling after the fact line
 			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
 			offer = nil
@@ -320,7 +325,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			text = partial.String()
 		}
 		if len(calls) == 0 {
-			if strings.TrimSpace(text) == "" && step >= pureMaxSteps {
+			if strings.TrimSpace(text) == "" && step >= wrapAt {
 				continue // 0.37.0: an empty wrap-up ends the turn with the "Stopped after" line, as before
 			}
 			if strings.TrimSpace(text) == "" {
@@ -329,7 +334,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			// The hand-figure check, once a turn: a reply with a worked-out figure that no tool result and no message
 			// shows, from a turn where no code ran, goes back to the model with that fact before the user keeps it.
-			if checkAt < 0 && step < pureMaxSteps && toolSent(sent, pureCodeName) && ctx.Err() == nil {
+			if checkAt < 0 && step < wrapAt && toolSent(sent, pureCodeName) && ctx.Err() == nil {
 				a.mu.Lock()
 				f := handFigure(text, receipt, s.hist)
 				if f != "" {
@@ -396,6 +401,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if sink != nil {
 			rctx = tools.WithImageSink(ctx, sink)
 		}
+		fresh := false // a call this step ran something new (not a repeat, not refused)
 		for ci, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
@@ -418,7 +424,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			var res string
-			if step >= pureMaxSteps { // 0.37.0: the wrap-up call called a tool anyway
+			if step >= wrapAt { // 0.37.0: the wrap-up call called a tool anyway
 				res = pureLimitNotRun
 				receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
 				tr.tool(step+1, c.Function.Name, t0, res, true)
@@ -428,16 +434,19 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				a.mu.Unlock()
 				continue
 			}
+			raw := "" // the result before any loop-guard note, for the progress check
 			switch loopVerdict(same) {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
 				res = a.pureRunStoppable(rctx, s, c)
+				raw = res
 				if !pureNotRun(res) {
 					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
 				}
 			default:
 				res = a.pureRunStoppable(rctx, s, c)
+				raw = res
 			}
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
@@ -449,12 +458,32 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
 			}
+			if !pureNotRun(res) { // progress: a result this turn hasn't seen (a poll whose output moved counts)
+				k := sha256.Sum256([]byte(c.Function.Name + "\x00" + raw))
+				if !seenRes[k] {
+					seenRes[k], fresh = true, true
+				}
+			}
 			if ci == len(calls)-1 {
-				switch step {
-				case pureNudgeStep - 1:
+				if fresh {
+					stall = 0
+				} else {
+					stall++
+				}
+				why := ""
+				switch {
+				case step == pureMaxSteps-1:
+					why = fmt.Sprintf("%d steps", pureMaxSteps)
+				case time.Since(started) >= budget:
+					why = fmt.Sprintf("the turn's %d-minute budget", int(budget/time.Minute))
+				case stall >= pureStallSteps:
+					why = fmt.Sprintf("the last %d steps ran nothing new", stall)
+				}
+				if why != "" {
+					wrapAt = step + 1 // Unreleased: the wrap-up, before the ceiling
+					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine(why)
+				} else if step == pureNudgeStep-1 {
 					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine // 0.37.0: answer, report, or keep going
-				case pureMaxSteps - 1:
-					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine // 0.37.0: the ceiling, before the wrap-up
 				}
 			}
 			receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
