@@ -78,7 +78,7 @@ func (a *App) providerViews() []ProviderView {
 				v.Short = a.cfg.CustomName
 			}
 		}
-		v.Ready = v.HasKey || p.ID == "ollama" && v.InChain || p.ID == config.Custom && a.cfg.CustomBase != "" || config.IsCustom(p.ID) && p.ID != config.Custom && p.BaseURL != ""
+		v.Ready = v.HasKey || config.IsHarness(p.ID) || p.ID == "ollama" && v.InChain || p.ID == config.Custom && a.cfg.CustomBase != "" || config.IsCustom(p.ID) && p.ID != config.Custom && p.BaseURL != ""
 		out = append(out, v)
 	}
 	return out

@@ -2,6 +2,37 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: models from installed agent CLIs (5 Dec 2026)
+
+Claude Code, Codex, Gemini CLI, OpenCode and any agent that speaks ACP (the Agent Client Protocol) can now be picked as
+a model, using the sign-in and subscription the user already has in that program. Argus stays the agent: the CLI only
+writes the next reply. Its own tools are off, Argus's tools, cards and checks do the work.
+
+- **Found at startup** (internal/llm/harness.go `DiscoverHarnesses`). PATH plus the usual install folders a desktop
+  app's short PATH misses (~/.local/bin, ~/.npm-global/bin, ~/.bun/bin, ~/.opencode/bin, /opt/homebrew/bin, %APPDATA%\npm
+  …). Each one found becomes a provider `cli-<name>` with no key (`config.IsHarness`), listed in Settings › Models and
+  the model picker (Custom models).
+- **Agents nobody listed are found too.** The public ACP registry is fetched at most once a day and cached
+  (`RefreshRegistry`); any agent in it shipped as a program and installed here is picked up with its ACP arguments.
+  Anything else, ACP or a plain command (prompt on stdin, reply on stdout, `{model}` in its arguments), goes in
+  `~/.argus/desktop/harnesses.json`.
+- **Drivers.** Claude Code: `claude -p --output-format json --tools "" --no-session-persistence --strict-mcp-config
+  --system-prompt-file`. Codex: `codex exec --ephemeral --sandbox read-only -C <empty folder> -o <file> -`. Gemini CLI:
+  `gemini -p "" --output-format json --approval-mode plan`. OpenCode and every other ACP agent: JSON-RPC over stdio with
+  no file system or terminal offered and every permission refused (`harness_acp.go`). Codex and Gemini can't turn their
+  tools off, so they run in an empty temporary folder, read-only.
+- **Tool calls as text.** Argus's system prompt, its tool list (name, description, JSON Schema) and the conversation
+  are sent as text; `<tool_call>{…}</tool_call>` blocks in the reply are read by `ExtractTextCalls`, the same reader
+  plain-text models already use, and tool results go back as `[Result of …]` turns.
+- **Models.** Claude: sonnet, opus, haiku. Gemini: `--list-models`. OpenCode: `opencode models`. ACP agents: the
+  models their session offers (`session/set_model` picks one). Otherwise the CLI's default.
+- **Plain errors.** A CLI that isn't signed in says so ("… isn't signed in on this computer. Sign in to it once in a
+  terminal").
+- Tests (no real CLI needed: fake CLIs run inside the test binary): TestHarnessClaudeToolCall, TestHarnessACP
+  (models, refused permission, no file system, streamed text, tool call), TestHarnessCmd, TestHarnessListModels,
+  TestHarnessFailureSaysWhy, TestRegistrySpecs, TestDiscoverUserAndUnknownHarness,
+  TestHarnessPromptCarriesToolsAndResults. Live: `TestHarnessLive` (-tags live, ARGUS_HARNESS_LIVE=1).
+
 ## Unreleased: Auto runs local checks without asking (5 Dec 2026)
 
 In Auto, checks on a page the app itself is serving asked every time: `curl -s localhost:8877`, `ss -ltnp`,
