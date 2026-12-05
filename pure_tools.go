@@ -63,7 +63,11 @@ var pureToolsHook func() []llm.Tool
 // pureTools is what this turn sends: run_shell when the model that will answer can call tools, else nothing.
 // The model answering is the first in the route; a model known or checked not to call tools keeps plain chat
 // instead of the turn moving to another model.
-func (a *App) pureTools() []llm.Tool {
+func (a *App) pureTools() []llm.Tool { return a.pureToolsFor(a.cfg) }
+
+// pureToolsFor is what a turn routed with cfg sends (Unreleased: the chat's own model, a.turnCfg, not the saved
+// default; a chat on one model was judged by another model's verdict before, and sent no tools).
+func (a *App) pureToolsFor(cfg *config.Config) []llm.Tool {
 	if !pureToolsOn {
 		return nil
 	}
@@ -73,7 +77,10 @@ func (a *App) pureTools() []llm.Tool {
 	if llm.HasBackend() {
 		return a.withAppTools(a.withScreen(a.pureSees(pureSet()))) // Argus Cloud: the gateway passes tools through to the model it picks
 	}
-	list := llm.Targets(a.cfg, false)
+	if cfg == nil {
+		return nil
+	}
+	list := llm.Targets(cfg, false)
 	if len(list) == 0 {
 		return nil
 	}
@@ -861,7 +868,7 @@ func (a *App) pureRunStoppable(ctx context.Context, s *session, c llm.ToolCall) 
 
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
-	sent := a.pureTools()
+	sent := a.pureToolsFor(a.turnCfg(s))
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
 	}

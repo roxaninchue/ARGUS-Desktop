@@ -2,6 +2,23 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: tools follow the chat's own model, and account notices aren't tool verdicts (6 Dec 2026)
+
+Branch `feat/voice-brief`. Seen live: a chat set to one model answered a "where is this program on my PC" question
+with no tools at all. Two causes, both general:
+
+- The tool list was decided from the saved default model (`a.cfg`), while the turn itself routes with the chat's own
+  model (`a.turnCfg`). A chat on a model that calls tools got nothing whenever the default had a "chat" verdict, and
+  the other way round. Now `pureToolsFor(a.turnCfg(s))` decides, in `runPure` and in `pureRun`.
+- The tool check (`classifyProbe`) saved "chat" for good when its probe got a normal reply with no tool call, even
+  when that reply was the provider's own account notice ("Upgrade your plan to continue"). A short reply about a plan,
+  limit, credits, billing, subscription or sign-in (`accountNotice`) now gives no verdict, so the check runs again.
+- Tests: `TestClassifyProbe` gains held-out notices (usage limit, sign in, credits, too many requests, subscription)
+  that give no verdict, and plain or long replies that still read as chat. New `TestPureToolsFollowChatModel`.
+- Users with a wrong verdict already saved: remove that model's line from `~/.argus/toolcheck.json`.
+- New live suite `TestPureFresh` (`pure_fresh_eval_live_test.go`, 18 cases written after the voice work, so unseen):
+  files, math, web and conversation turns.
+
 ## Unreleased: the voice, from the owner's brief (5 Dec 2026)
 
 Branch `feat/voice-brief`. The owner's brief for how Argus sounds: usually direct and easy to understand, which is not
