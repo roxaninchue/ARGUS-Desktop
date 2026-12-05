@@ -37,9 +37,11 @@ type ComposerPrefs struct {
 	KeyMic    string `json:"key_mic"`           // default ctrl+shift+m (voice input)
 	APSteps   int    `json:"autopilot_steps"`   // default 150
 	APMinutes int    `json:"autopilot_minutes"` // default 45
-	STTEngine string `json:"stt_engine"`        // local (default) | groq | openai
-	STTModel  string `json:"stt_model"`         // base (default) | small
-	STTLang   string `json:"stt_lang"`          // auto (default) or a language code
+	// TurnMinutes is how long one chat turn may keep calling tools before it stops to answer (default 30, Unreleased).
+	TurnMinutes int    `json:"turn_minutes,omitempty"`
+	STTEngine   string `json:"stt_engine"` // local (default) | groq | openai
+	STTModel    string `json:"stt_model"`  // base (default) | small
+	STTLang     string `json:"stt_lang"`   // auto (default) or a language code
 }
 
 // AutoReply is what Autopilot answers when the agent asks the user something.

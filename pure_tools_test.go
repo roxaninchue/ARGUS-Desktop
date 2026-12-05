@@ -232,13 +232,21 @@ func TestPureConfirmEndsOnStop(t *testing.T) {
 	}
 }
 
+// stepCap sets the backstop step limit for one test, so the cap tests stay quick.
+func stepCap(t *testing.T, n int) {
+	old := pureMaxSteps
+	pureMaxSteps = n
+	t.Cleanup(func() { pureMaxSteps = old })
+}
+
 // At most pureMaxSteps model calls; the turn ends with a plain line and everything that ran stays paired.
 func TestPureStepCap(t *testing.T) {
+	stepCap(t, 20)
 	a, s, tp := pureToolApp(t, "autopilot")
 	n := 0
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
-		return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", `{"command":"echo again"}`)}, Finish: "tool_calls"}, nil
+		return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", distinctCmd(n))}, Finish: "tool_calls"}, nil
 	}
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "loop"})
 	a.run(context.Background(), s)
@@ -272,13 +280,14 @@ func TestPureStepCap(t *testing.T) {
 // 0.37.0: after the eighth tool step the model is told nothing more runs and is called once more; its answer is the
 // turn's answer (Finn's Ndola screenshot ended fmt.Sprintf("Stopped after %d steps.", pureMaxSteps) with four searches and four reads behind it).
 func TestPureStepCapWrapUp(t *testing.T) {
+	stepCap(t, 20)
 	a, s, tp := pureToolApp(t, "autopilot")
 	n := 0
 	var lastSeen string
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
 		if n <= pureMaxSteps {
-			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo step%d"}`, n))}, Finish: "tool_calls"}, nil
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", distinctCmd(n))}, Finish: "tool_calls"}, nil
 		}
 		lastSeen = msgs[len(msgs)-1].Content
 		if len(tl) != 0 {
@@ -288,7 +297,7 @@ func TestPureStepCapWrapUp(t *testing.T) {
 	}
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "find things"})
 	a.run(context.Background(), s)
-	if n != pureMaxSteps+1 || !strings.HasSuffix(lastSeen, pureLastStepLine) {
+	if n != pureMaxSteps+1 || !strings.HasSuffix(lastSeen, pureLastStepLine(fmt.Sprintf("%d steps", pureMaxSteps))) {
 		t.Fatalf("calls %d, last result %q", n, lastSeen)
 	}
 	if last := s.hist[len(s.hist)-1]; last.Content != "Here is what I found." || strings.Contains(tp.has("done"), "steps_cap") {
@@ -516,12 +525,13 @@ func TestCapOutputKeepsTheEnd(t *testing.T) {
 
 // 0.37.0: an empty wrap-up reply ends the turn with the "Stopped after" line, not an empty-reply error.
 func TestPureStepCapEmptyWrapUp(t *testing.T) {
+	stepCap(t, 20)
 	a, s, tp := pureToolApp(t, "autopilot")
 	n := 0
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
 		if n <= pureMaxSteps {
-			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", distinctCmd(n))}, Finish: "tool_calls"}, nil
 		}
 		return &llm.Result{}, nil
 	}
@@ -534,6 +544,7 @@ func TestPureStepCapEmptyWrapUp(t *testing.T) {
 
 // 0.37.0: a wrap-up that writes a call as text gets pureLimitNotRun, and the second wrap-up answers.
 func TestPureStepCapSecondWrapUp(t *testing.T) {
+	stepCap(t, 20)
 	a, s, _ := pureToolApp(t, "autopilot")
 	n := 0
 	var seen string
@@ -541,7 +552,7 @@ func TestPureStepCapSecondWrapUp(t *testing.T) {
 		n++
 		switch {
 		case n <= pureMaxSteps:
-			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", distinctCmd(n))}, Finish: "tool_calls"}, nil
 		case n == pureMaxSteps+1:
 			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", `{"command":"echo more"}`)}, Finish: "tool_calls"}, nil
 		}
@@ -569,7 +580,7 @@ func TestPureNudgeAtEight(t *testing.T) {
 			if n == pureNudgeStep+1 {
 				seen = msgs[len(msgs)-1].Content
 			}
-			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", fmt.Sprintf(`{"command":"echo %d"}`, n))}, Finish: "tool_calls"}, nil
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", distinctCmd(n))}, Finish: "tool_calls"}, nil
 		}
 		return &llm.Result{Text: "Found it."}, nil
 	}

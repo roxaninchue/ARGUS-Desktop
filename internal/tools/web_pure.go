@@ -19,7 +19,11 @@ import (
 	"time"
 )
 
-// WebSearchFacts runs the web_search sources in order and returns the first list of results as plain facts.
+// WebSearchFacts asks every web_search source at once and returns the first list of results, as plain facts, from
+// the most preferred source that answers. 5 Dec 2026: the sources were tried one after another, each with an 8 s
+// timeout, so a dead DuckDuckGo cost 8 s before Bing (0.6 s) was asked: a search took 8 to 17 s, and searches over
+// evalRunCase's per-call limit were most of the web eval's misses. Now a search takes as long as the fastest good
+// source, plus at most raceGrace for a more preferred one still on its way.
 func WebSearchFacts(ctx context.Context, q string, n int) string {
 	if n <= 0 {
 		n = 8
@@ -27,29 +31,17 @@ func WebSearchFacts(ctx context.Context, q string, n int) string {
 	if n > 20 {
 		n = 20
 	}
-	var fails []string
-	for _, s := range pureSources(q) {
-		if ctx != nil && ctx.Err() != nil {
-			return "Not searched: the turn was stopped."
-		}
-		code, body, err := searchGet(ctx, s.url(q))
-		switch {
-		case err != nil:
-			fails = append(fails, s.name+": "+shortErr(err))
-			continue
-		case code >= 300:
-			fails = append(fails, fmt.Sprintf("%s: HTTP %d", s.name, code))
-			continue
-		}
-		hs := s.parse(body, n)
-		if len(hs) == 0 {
-			fails = append(fails, s.name+": no results")
-			continue
-		}
-		if !onTopic(q, hs) {
-			fails = append(fails, s.name+": nothing matching the query")
-			continue
-		}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if ctx.Err() != nil {
+		return "Not searched: the turn was stopped."
+	}
+	s, hs, fails := raceSources(ctx, q, n, pureSources(q))
+	if ctx.Err() != nil && hs == nil {
+		return "Not searched: the turn was stopped."
+	}
+	if hs != nil {
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d results from %s for %q:\n", len(hs), s.name, q)
 		for i, h := range hs {
@@ -68,6 +60,94 @@ func WebSearchFacts(ctx context.Context, q string, n int) string {
 		return strings.TrimRight(b.String(), "\n")
 	}
 	return "No results: every search source failed from this computer (" + strings.Join(fails, "; ") + ")."
+}
+
+// raceGrace is how long a good answer from a less preferred source waits for a more preferred one still running.
+var raceGrace = 400 * time.Millisecond
+
+type raceResult struct {
+	i    int
+	hits []hit
+	fail string
+}
+
+// raceSources asks every source at once. It returns the most preferred source with on-topic results among those in
+// by the time the first good answer is raceGrace old (or every source above it has failed), and why each other
+// source failed when none answered.
+func raceSources(ctx context.Context, q string, n int, srcs []source) (source, []hit, []string) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ch := make(chan raceResult, len(srcs))
+	for i, s := range srcs {
+		go func(i int, s source) {
+			code, body, err := searchGet(ctx, s.url(q))
+			switch {
+			case err != nil:
+				ch <- raceResult{i: i, fail: s.name + ": " + shortErr(err)}
+			case code >= 300:
+				ch <- raceResult{i: i, fail: fmt.Sprintf("%s: HTTP %d", s.name, code)}
+			default:
+				hs := s.parse(body, n)
+				switch {
+				case len(hs) == 0:
+					ch <- raceResult{i: i, fail: s.name + ": no results"}
+				case !onTopic(q, hs):
+					ch <- raceResult{i: i, fail: s.name + ": nothing matching the query"}
+				default:
+					ch <- raceResult{i: i, hits: hs}
+				}
+			}
+		}(i, s)
+	}
+	got := make([]*raceResult, len(srcs))
+	best := func() int { // the most preferred good answer, if every source above it has reported
+		for i, r := range got {
+			if r == nil {
+				return -1
+			}
+			if r.hits != nil {
+				return i
+			}
+		}
+		return -1
+	}
+	anyGood := func() int {
+		for i, r := range got {
+			if r != nil && r.hits != nil {
+				return i
+			}
+		}
+		return -1
+	}
+	var grace <-chan time.Time
+	for left := len(srcs); left > 0; {
+		select {
+		case r := <-ch:
+			left--
+			got[r.i] = &r
+			if b := best(); b >= 0 {
+				return srcs[b], got[b].hits, nil
+			}
+			if grace == nil && r.hits != nil {
+				grace = time.After(raceGrace)
+			}
+		case <-grace:
+			b := anyGood()
+			return srcs[b], got[b].hits, nil
+		case <-ctx.Done():
+			if b := anyGood(); b >= 0 {
+				return srcs[b], got[b].hits, nil
+			}
+			return source{}, nil, []string{"stopped"}
+		}
+	}
+	var fails []string
+	for _, r := range got {
+		if r != nil {
+			fails = append(fails, r.fail)
+		}
+	}
+	return source{}, nil, fails
 }
 
 // hardNews is a query that asks for news itself. The old loop's newsWords also sends "latest", "release", "update",
