@@ -389,7 +389,7 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 	if a.approval() != "autopilot" {
 		d := turnDeclines(ctx)
 		if d != nil && d.declined != "" {
-			return "Not sent: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+			return d.heldLine("Not sent:")
 		}
 		title := fmt.Sprintf("Send this to job %d?", v.ID)
 		extra := map[string]any{"kind": "input", "job": v.ID, "job_cmd": jobCmd(v.Cmd)}

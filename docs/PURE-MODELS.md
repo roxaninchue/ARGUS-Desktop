@@ -191,6 +191,13 @@ not rules in the prompt.
 
 - 4 Dec 2026 (plan step 5): argus_status's tool description names the providers removed in Settings and that a key in any store keeps a provider's models in the picker. This shapes the tool, not the prompt. Eval case dec4-removed-provider: 0 of 1 before, 4 of 4 after.
 
+- 5 Dec 2026: the eval runs straight against a provider (`ARGUS_LIVE_PROVIDER=nvidia`), so gateway 503s stop counting as
+  model fails. Nemotron 3 Ultra on NIM: 35/39, 0 infra errors. A call held by the turn's no now says how many calls were
+  held and that file_read, file_list and file_search still run (a fact in the result, not a rule). voice-you-plan, 3 runs
+  each: before 2/3 pass with 2, 12 and 12 calls; after 2/3 with 4, 3 and 13. That's a small sample and a modest gain.
+  followup-that's check accepts a Canberra-sized number ("484,630"). Still failing: voice-browser-plan (0/3, asks "What's
+  the task?" when none was named) and voice-pick (it picks now, then writes the CLI unasked).
+
 ## The team on the same rules (Unreleased, 4 Dec 2026)
 
 Bots are Argus: one system line written as description (`botSystemLine`, `bots_pure.go`), Argus's voice with the

@@ -710,7 +710,7 @@ func (a *App) pureExec(ctx context.Context, s *session, env *tools.Env, line str
 // pureHeld is the held result for a call that would ask after the user said no earlier in the turn ("" = not held).
 func pureHeld(ctx context.Context, verb string) string {
 	if d := turnDeclines(ctx); d != nil && d.declined != "" {
-		return verb + " the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+		return d.heldLine(verb)
 	}
 	return ""
 }

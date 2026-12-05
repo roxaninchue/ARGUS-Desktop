@@ -52,7 +52,7 @@ var Providers = []Provider{
 	{"cerebras", "Cerebras", "https://api.cerebras.ai/v1/", "gpt-oss-120b", "csk-…", "https://cloud.cerebras.ai/platform", "CEREBRAS_API_KEY", true, "https://cloud.cerebras.ai/platform"},
 	{"openrouter", "OpenRouter", "https://openrouter.ai/api/v1/", "", "sk-or-…", "https://openrouter.ai/settings/keys", "OPENROUTER_API_KEY", true, "https://openrouter.ai/settings/credits"},
 	{"mistral", "Mistral", "https://api.mistral.ai/v1/", "mistral-small-latest", "…", "https://console.mistral.ai/api-keys", "MISTRAL_API_KEY", true, "https://admin.mistral.ai/plateforme/limits"},
-	{"nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1/", "meta/llama-3.3-70b-instruct", "nvapi-…", "https://build.nvidia.com/settings/api-keys", "NVIDIA_API_KEY", true, "https://build.nvidia.com/"},
+	{"nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1/", "nvidia/nemotron-3-ultra-550b-a55b", "nvapi-…", "https://build.nvidia.com/settings/api-keys", "NVIDIA_API_KEY", true, "https://build.nvidia.com/"},
 	{"deepseek", "DeepSeek", "https://api.deepseek.com/v1/", "deepseek-chat", "sk-…", "https://platform.deepseek.com/api_keys", "DEEPSEEK_API_KEY", false, "https://platform.deepseek.com/usage"},
 	{"moonshot", "Kimi (Moonshot)", "https://api.moonshot.ai/v1/", "", "sk-…", "https://platform.moonshot.ai/console/api-keys", "MOONSHOT_API_KEY", false, "https://platform.moonshot.ai/console/limits"},
 	{"xai", "Grok (xAI)", "https://api.x.ai/v1/", "", "xai-…", "https://console.x.ai/", "XAI_API_KEY", false, "https://console.x.ai/"},

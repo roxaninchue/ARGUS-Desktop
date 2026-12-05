@@ -700,7 +700,7 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		d := turnDeclines(ctx)
 		if d != nil && d.declined != "" {
 			// 0.32.2: one no holds for the turn. A retry in another form (sh -c '…', bash -lc, tee) gets no second card.
-			return "Not run: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+			return d.heldLine("Not run:")
 		}
 		if !a.pureConfirm(ctx, cmd) {
 			if ctx.Err() != nil {
@@ -995,6 +995,20 @@ func toolSent(sent []llm.Tool, name string) bool {
 type declines struct {
 	declined, what string
 	hosts          map[string]bool
+	held           int // calls held after the no, this turn
+}
+
+// heldLine is the result for a call held by the turn's no. 5 Dec 2026 (eval voice-you-plan, Nemotron 3 Ultra): after
+// one declined write the model sent nine more commands, each held, and called the tools "blocked". The result now
+// says how many were held and that reading still runs: facts in the result, nothing added to a description or the
+// system line.
+func (d *declines) heldLine(verb string) string {
+	d.held++
+	s := verb + " the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+	if d.held > 1 {
+		s += fmt.Sprintf(" %d calls held this way so far.", d.held)
+	}
+	return s + " Reading still runs: file_read, file_list and file_search."
 }
 
 func (d *declines) whatOr() string {

@@ -28,15 +28,34 @@ import (
 
 func liveApp(t *testing.T) *App {
 	t.Helper()
-	if os.Getenv("ARGUS_API_KEY") == "" {
-		t.Skip("ARGUS_API_KEY not set")
+	// ARGUS_LIVE_PROVIDER runs straight against a built-in provider (nvidia, groq, …) with its own key env
+	// (NVIDIA_API_KEY, …), so the eval measures the model and not the gateway. Default: the gateway (argus).
+	prov := os.Getenv("ARGUS_LIVE_PROVIDER")
+	if prov == "" {
+		prov = config.ArgusID
 	}
 	model := os.Getenv("ARGUS_LIVE_MODEL")
-	if model == "" {
-		model = "argus-auto"
+	if prov == config.ArgusID {
+		if os.Getenv("ARGUS_API_KEY") == "" {
+			t.Skip("ARGUS_API_KEY not set")
+		}
+		if model == "" {
+			model = "argus-auto"
+		}
+	} else {
+		p, ok := config.ProviderByID(prov)
+		if !ok {
+			t.Fatalf("ARGUS_LIVE_PROVIDER %q is not a built-in provider", prov)
+		}
+		if p.Env == "" || os.Getenv(p.Env) == "" {
+			t.Skip(p.Env + " not set")
+		}
+		if model == "" {
+			model = p.DefaultModel
+		}
 	}
 	a := testApp(t)
-	a.cfg.Default = &config.Entry{Provider: config.ArgusID, Model: model}
+	a.cfg.Default = &config.Entry{Provider: prov, Model: model}
 	a.cfg.NoFallback = true
 	a.cfg.NoKeyless = true
 	return a

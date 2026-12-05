@@ -377,6 +377,11 @@ func TestKeylessNeverForTools(t *testing.T) {
 	home := t.TempDir()
 	os.Setenv("ARGUS_HOME", home)
 	defer os.Unsetenv("ARGUS_HOME")
+	for _, p := range config.All() { // a provider key in the shell (NVIDIA_API_KEY…) must not set one up here
+		if p.Env != "" {
+			t.Setenv(p.Env, "")
+		}
+	}
 	cfg := config.Load()
 	cfg.Chain = []config.Entry{{Provider: config.KeylessID, Model: "openai-fast"}}
 	var tl Tool
