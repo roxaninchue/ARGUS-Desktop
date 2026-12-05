@@ -4,7 +4,18 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased: faster startup (5 Dec 2026)
 
-Work in progress on branch `perf/startup-time`.
+Branch `perf/startup-time`. Result (Linux arm64, 2 cores, Xvfb, WebKitGTK 4.1, production build; alternating A/B
+launches with `ci/startup/compare.sh`, medians, ms after exec):
+
+| | before | after |
+|---|---|---|
+| warm: app usable (boot_done) | 872 | 715 (-18%) |
+| warm: first screen (ui_visible) | 710 | 560 (-21%) |
+| warm, 1,500 songs in ~/Music: boot_done | 1132 | 738 (-35%) |
+| first start: Go startup done | 792 | 242 to 332 |
+| first start: boot_done | 1383 | 1180 |
+
+What changed, step by step:
 
 - Startup timing: set `ARGUS_STARTUP_TRACE=<file>` and Argus writes one line per stage (Go: main, wails run,
   startup begin/end, DOM ready; page: js_start, ui_visible, load_event, boot_done) with Unix nanoseconds
