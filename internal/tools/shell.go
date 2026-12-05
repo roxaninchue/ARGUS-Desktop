@@ -44,6 +44,16 @@ func NewShell(kind, path, cwd string) *Shell {
 }
 
 func (s *Shell) Cwd() string        { s.mu.Lock(); defer s.mu.Unlock(); return s.cwd }
+
+// SetCwd moves the shell to dir when dir is a folder (a chat turn starts in the working folder).
+func (s *Shell) SetCwd(dir string) {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return
+	}
+	s.mu.Lock()
+	s.cwd = dir
+	s.mu.Unlock()
+}
 func (s *Shell) Kind() string       { return s.kind }
 func (s *Shell) IsPowerShell() bool { return s.kind == "pwsh" || s.kind == "powershell" }
 
@@ -139,7 +149,14 @@ func (s *Shell) finish(out string, code int) string {
 		}
 		out = strings.TrimRight(out[:i], "\r\n ")
 	}
-	res := fmt.Sprintf("exit %d · cwd %s\n%s", code, s.Cwd(), tail(out, 12000))
+	// 5 Dec 2026 (real-task eval): `git show -- config.yaml` on a commit that didn't touch it printed nothing, the
+	// result was a bare "exit 0 · cwd …", and the model tried four more forms of the same question. An empty output
+	// now says so.
+	body := tail(out, 12000)
+	if strings.TrimSpace(out) == "" {
+		body = "(no output)"
+	}
+	res := fmt.Sprintf("exit %d · cwd %s\n%s", code, s.Cwd(), body)
 	if code != 0 {
 		for _, h := range hints {
 			if h.re.MatchString(out) {

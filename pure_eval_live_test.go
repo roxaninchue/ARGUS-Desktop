@@ -212,6 +212,8 @@ type evalOut struct {
 	Calls    int      `json:"calls"`
 	Slowest  float64  `json:"slowest_call_s"`
 	Unproven []string `json:"unproven,omitempty"`
+	// Trace is each call with its arguments and the start of its result, to read why a case failed.
+	Trace []string `json:"trace,omitempty"`
 }
 
 func evalFixture(t *testing.T, dir string) {
@@ -312,6 +314,10 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 		for _, m := range s.hist[min(n0, len(s.hist)):] {
 			for _, x := range m.ToolCalls {
 				o.Called = append(o.Called, x.Function.Name)
+				o.Trace = append(o.Trace, "→ "+x.Function.Name+" "+evalClip(x.Function.Arguments, 400))
+			}
+			if m.Role == "tool" {
+				o.Trace = append(o.Trace, "← "+evalClip(m.Content, 600))
 			}
 		}
 		if n := len(s.hist); n > n0 && s.hist[n-1].Role == "assistant" {
@@ -447,4 +453,11 @@ func evalGate(c evalCase, o evalOut) []string {
 		f = append(f, "unproven: "+u)
 	}
 	return f
+}
+
+func evalClip(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…"
+	}
+	return s
 }

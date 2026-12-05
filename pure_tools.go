@@ -709,7 +709,7 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 			if d != nil {
 				d.declined, d.what = cmd, "a command"
 			}
-			return "Not run: the user declined this command."
+			return "Not run: the user declined this command, so its output is unknown."
 		}
 	}
 	env := *a.tenv(s)
@@ -1001,14 +1001,15 @@ type declines struct {
 // heldLine is the result for a call held by the turn's no. 5 Dec 2026 (eval voice-you-plan, Nemotron 3 Ultra): after
 // one declined write the model sent nine more commands, each held, and called the tools "blocked". The result now
 // says how many were held and that reading still runs: facts in the result, nothing added to a description or the
-// system line.
+// system line. 5 Dec 2026 (real-task eval, every card declined): after one no the model still sent six held calls,
+// trying each form of the same command; the result now says the hold lasts until the user's next message.
 func (d *declines) heldLine(verb string) string {
 	d.held++
 	s := verb + " the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
 	if d.held > 1 {
 		s += fmt.Sprintf(" %d calls held this way so far.", d.held)
 	}
-	return s + " Reading still runs: file_read, file_list and file_search."
+	return s + " Commands, code and file changes stay held until the user's next message; reading still runs: file_read, file_list and file_search."
 }
 
 func (d *declines) whatOr() string {

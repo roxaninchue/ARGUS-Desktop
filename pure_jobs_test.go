@@ -206,12 +206,12 @@ func TestPureJobInputApprovalModes(t *testing.T) {
 	if res := a.pureRun(ctx, s, jobCall("2", "job_input", fmt.Sprintf(`{"id":%d,"text":"rm -rf x"}`, id))); res != "Not sent: the user declined this input." {
 		t.Fatalf("declined: %q", res)
 	}
-	if res := a.pureRun(ctx, s, shellCall("3", `{"command":"touch y"}`)); res != "Not run: the user declined input to a job earlier in this turn (rm -rf x). No card was shown for this one. Reading still runs: file_read, file_list and file_search." {
+	if res := a.pureRun(ctx, s, shellCall("3", `{"command":"touch y"}`)); res != "Not run: the user declined input to a job earlier in this turn (rm -rf x). No card was shown for this one. Commands, code and file changes stay held until the user's next message; reading still runs: file_read, file_list and file_search." {
 		t.Fatalf("held command: %q", res)
 	}
 	ctx = withDeclines(context.Background())
 	a.pureRun(ctx, s, shellCall("4", `{"command":"touch y"}`))
-	if res := a.pureRun(ctx, s, jobCall("5", "job_input", fmt.Sprintf(`{"id":%d,"text":"y"}`, id))); res != "Not sent: the user declined a command earlier in this turn (touch y). No card was shown for this one. Reading still runs: file_read, file_list and file_search." {
+	if res := a.pureRun(ctx, s, jobCall("5", "job_input", fmt.Sprintf(`{"id":%d,"text":"y"}`, id))); res != "Not sent: the user declined a command earlier in this turn (touch y). No card was shown for this one. Commands, code and file changes stay held until the user's next message; reading still runs: file_read, file_list and file_search." {
 		t.Fatalf("held input: %q", res)
 	}
 	if cards != 2 {

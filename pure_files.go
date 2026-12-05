@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"io/fs"
 	"path/filepath"
 	"regexp"
@@ -298,7 +299,50 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	}
 	b, _ := json.Marshal(m)
 	out := tools.RunCtx(ctx, &env, name, string(b))
-	return capHead(pureFileFacts(out), pureFileCap, name)
+	out = capHead(pureFileFacts(out), pureFileCap, name)
+	if name == pureReadName {
+		out += pureWholeFile(&env, m, out)
+	}
+	return out
+}
+
+// pureWholeFile is the line under a read that showed the whole file: its lines, words and bytes, counted the way wc
+// counts them. 5 Dec 2026 (real-task eval, Nemotron 3 Ultra): asked how many words essay.md has, the model read it
+// and counted 43 of 44 in its head; counting is the tool's job, and the read already has the file.
+func pureWholeFile(env *tools.Env, m map[string]any, out string) string {
+	if strings.HasPrefix(out, "Error") || strings.Contains(out, "[result cut") {
+		return ""
+	}
+	if off, ok := m["offset"].(float64); ok && off > 1 {
+		return ""
+	}
+	p, _ := m["path"].(string)
+	full, ok := env.LocalPath(p)
+	if !ok {
+		return ""
+	}
+	st, err := os.Stat(full)
+	if err != nil || st.IsDir() || st.Size() > 1<<20 {
+		return ""
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Count(string(data), "\n")
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		lines++
+	}
+	limit := pureReadLines
+	if l, ok := m["limit"].(float64); ok {
+		limit = int(l)
+	} else if l, ok := m["limit"].(int); ok {
+		limit = l
+	}
+	if lines > limit {
+		return ""
+	}
+	return fmt.Sprintf("\n[whole file: %d lines, %d words, %d bytes]", lines, len(strings.Fields(string(data))), len(data))
 }
 
 // pureFileFacts takes the old loop's advice out of a file tool's result: the result says what happened, not what to

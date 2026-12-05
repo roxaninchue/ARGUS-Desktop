@@ -70,6 +70,12 @@ func TestUnprovenClaims(t *testing.T) {
 		{"> I've deleted the file\nThat line is from your log.", nil, ""},
 		{"Line 2 says argus-stage-2.", items("file_read:done"), ""},
 		{"Here's how you'd do it: run go test.", nil, ""},
+		// A figure after the code to work it out was declined (5 Dec 2026, real-task eval).
+		{"$10,070.47 after ten years.", items("run_code:not run"), "the code to compute it didn't run"},
+		{"$10,048.31 after ten years.", items("run_code:exit 0"), ""},
+		{"You spent 672.54 in November.", items("file_read:done", "run_code:not run"), "didn't run"},
+		{"It shipped in 2026 with 3 parts.", items("run_code:not run"), ""},
+		{"$10,048.31 after ten years.", nil, ""},
 	} {
 		got := unproven(c.reply, c.calls)
 		switch {

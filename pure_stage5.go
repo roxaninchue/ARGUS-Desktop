@@ -925,7 +925,7 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 				return "Not run: the turn was stopped."
 			}
 			pureDeclinedAs(ctx, code, "code")
-			return "Not run: the user declined this code."
+			return "Not run: the user declined this code, so what it would print is unknown."
 		}
 	}
 	name := ".argus-code-" + randHex(4) + ext

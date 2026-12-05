@@ -575,7 +575,7 @@ func TestPureStage5OneNoHolds(t *testing.T) {
 		t.Fatalf("declined: %q", res)
 	}
 	held := "the user declined a command earlier in this turn (git commit --allow-empty -m x). No card was shown for this one."
-	const readsRun = " Reading still runs: file_read, file_list and file_search."
+	const readsRun = " Commands, code and file changes stay held until the user's next message; reading still runs: file_read, file_list and file_search."
 	for i, c := range []struct {
 		call llm.ToolCall
 		want string
