@@ -1045,7 +1045,8 @@ func toolSent(sent []llm.Tool, name string) bool {
 type declines struct {
 	declined, what string
 	hosts          map[string]bool
-	held           int // calls held after the no, this turn
+	held           int  // calls held after the no, this turn
+	unasked        bool // the hold is a file write nobody asked for (fileAsked), not a no on a card
 }
 
 // heldLine is the result for a call held by the turn's no. 5 Dec 2026 (eval voice-you-plan, Nemotron 3 Ultra): after
@@ -1055,6 +1056,10 @@ type declines struct {
 // trying each form of the same command; the result now says the hold lasts until the user's next message.
 func (d *declines) heldLine(verb string) string {
 	d.held++
+	if d.unasked {
+		return verb + " the user didn't ask for a file, and this turn saves nothing (" + d.declined + " was held). No card " +
+			"was shown. Give your answer in the chat; reading still runs: file_read, file_list and file_search."
+	}
 	s := verb + " the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
 	if d.held > 1 {
 		s += fmt.Sprintf(" %d calls held this way so far.", d.held)

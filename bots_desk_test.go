@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
+	"runtime"
 	"testing"
 	"time"
 
@@ -111,6 +113,9 @@ func TestBotComputerActivityIsSeparate(t *testing.T) {
 // Take over and hand back on a bot's computer: the owner state says who has control, and handing back
 // names the bot, not Argus.
 func TestBotComputerTakeOverHandBack(t *testing.T) {
+	if _, err := exec.LookPath("bwrap"); err != nil || runtime.GOOS != "linux" {
+		t.Skip("needs Linux with bubblewrap (bwrap)")
+	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
 	oldApp := theApp

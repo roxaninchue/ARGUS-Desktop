@@ -398,3 +398,29 @@ from this change, but the held-out number did not improve. Remaining TestPureWeb
 (fx-eur, lic-linux, postgres, npm-react, lic-vscode), web-chrome and web-firefox returning an older version, and
 web-rust answering 1.100.0 from a search snippet in 2 of 3 runs (want 1.100.1). Small samples.
 
+
+## Files nobody asked for (5 Dec 2026)
+
+voice-pick ("Python or Go for a small CLI that renames photos by date? You pick.") and code-fizzbuzz ("Write fizzbuzz
+in Go, just the code.") kept calling file_write, so the user got a card for a file they never asked for. The
+description already says "a text file the user asked for"; the model writes anyway. The fix is in the tool: file_write
+and file_edit check the user's words (`fileAsked`). With no sign of a file in the request or the two user messages
+before it (a path, a file name, save/fix/build/make/project…), or a yes to an offer to save one, nothing is written,
+no card is shown, and the result says to answer in the chat. The rest of that turn holds anything else that would
+ask: one live run, after three held writes, tried `go mod init` through the shell. Replacing an existing file is
+covered too (another run listed the folder, read src/main.go and tried to replace it).
+
+| voice-pick + code-fizzbuzz, 3 runs each | Before | After |
+|---|---|---|
+| Runs that tried to write | 5/6 | 6/6 |
+| Cards shown for an unasked file | 5 | 0 |
+| Files written or shell follow-ups | 1 shell try | 0 |
+| Reply carries the code | 6/6 | 6/6 |
+
+The model still tries to write: the change stops the card and the file, not the attempt, so the eval's tool check
+still marks these cases failed. Checked on work that does write: held-files 21/21 (3 runs), TestPureLong 4/4,
+TestPureReal 18/20 (one run; the two misses are real-git-who over its call budget and real-web-license at 60 s, not
+writes). No held write in any of those runs. Small samples.
+
+The Go suite now runs on an empty key store (testenv_test.go): temporary ARGUS_HOME, in-memory keychain, provider key
+variables unset, except for live runs.
