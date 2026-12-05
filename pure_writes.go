@@ -139,6 +139,11 @@ var fileWords = regexp.MustCompile(`(?i)\b(files?|save|saved|saving|folders?|dir
 // filePath is a path or a file name with an extension in the user's words (src/x.go, notes.md, ~/a).
 var filePath = regexp.MustCompile(`(?i)(^|\s|["'(]|\x60)(~|\.{1,2})?[\w.-]*[/\\][\w./\\-]*|\b[\w-]+\.[a-z][a-z0-9]{0,4}\b`)
 
+// goAhead is the user handing over a whole task to carry out ("you make the plan and perform it", "go ahead and do
+// it"): work that may need files without naming one. 5 Dec 2026 (eval voice-you-plan, Nemotron 3 Ultra, 2 of 2 runs):
+// asked to "perform" a task, every write was held as unasked and the model told the user it had been declined.
+var goAhead = regexp.MustCompile(`(?i)\b(perform|execute|carry (it |this |that )?out|do (it|this|that|the task)|go ahead|get (it|this) done|run with it)\b`)
+
 // noFile is the user saying the answer belongs in the chat.
 var noFile = regexp.MustCompile(`(?i)\b(just|only) (show |give |paste )?(me )?the code\b|\bin (the )?chat\b|\b(don'?t|do not|no need to) (save|write|create)\b|\bno files?\b`)
 
@@ -156,7 +161,7 @@ func fileAsked(h []llm.Message) bool {
 	if noFile.MatchString(u) {
 		return false
 	}
-	if fileWords.MatchString(u) || filePath.MatchString(u) {
+	if fileWords.MatchString(u) || filePath.MatchString(u) || goAhead.MatchString(u) {
 		return true
 	}
 	// The conversation was already about files: one of the two user messages before this one asked for them.

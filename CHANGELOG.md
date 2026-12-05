@@ -2,6 +2,33 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: the voice, from the owner's brief (5 Dec 2026)
+
+Branch `feat/voice-brief`. The owner's brief for how Argus sounds: usually direct and easy to understand, which is not
+the same as always short; efficient with words but more concerned with getting the point across, and backing what it
+says with real proof; tools only when needed; clarify when unsure or when results differ; use the user's name now and
+then, since never using it feels impersonal.
+
+- `pureVoice` rewritten to that brief (still a description, not rules, under 800 characters): short when the point is
+  short and longer when it needs it, claims with their proof (file, output, number, source), a tool when the answer
+  needs one, one clear question when a request reads two ways or sources disagree, the first name now and then.
+- The pure path now sends the signed-in user's first name as a fact (`pureUserLine`, pure.go). Before, only the old
+  persona path sent it, so the chat Argus actually runs never knew the name. Signed out: nothing. Plain keeps it.
+- New live eval cases: `voice-name` (a signed-in user's name gets used) and `voice-clarify` ("Set it up for Friday."
+  with nothing to go on gets one clear question). Unit test `TestPureUserLine`.
+- Name: how Argus uses the name now rides with the name (`pureUserLine`: "Argus greets them by it, then uses it now
+  and then", on the default voice only; Plain keeps the bare fact). In `pureVoice` itself, "now and then" never got
+  used in two live runs, and a name clause there made a signed-out "hi" call recall (3 of 3 runs). After: 2 of 2
+  signed-out "hi" with no tools.
+- voice-clarify may read memory (recall) before asking; it still fails on any write, command or code.
+- voice-browser-plan ("A browser task. Create the plan" with no task named) now passes on one clear question and
+  nothing run, where it wanted a browser call: the owner's call, in line with the clarify brief.
+- Eval: a case that hits a provider rate limit waits 70 s and runs again, up to three times (NVIDIA NIM rested the
+  eval after a few calls and every later case failed in 0.0 s). TestPureReal and TestPureHeldout do the same.
+- File writes: a request that hands over a whole task ("you make the plan and perform it", "go ahead and do it") now
+  counts as asking for work that may write files (`goAhead`, pure_writes.go). Before, voice-you-plan had every write
+  held as unasked (2 of 2 runs) and the model told the user it was "declined". Cards still ask on Ask and Auto.
+
 ## Unreleased: faster startup (5 Dec 2026)
 
 Branch `perf/startup-time`. Result (Linux arm64, 2 cores, Xvfb, WebKitGTK 4.1, production build; alternating A/B

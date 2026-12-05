@@ -565,3 +565,28 @@ Startup work is ordered by what the first screen needs (startup_defer.go): backg
 tool index, model tool check, bots, mind, skill seeding, Music) start after the page calls PageReady. The agent loop
 and tools are unchanged; find_tools' index and bundled skills may be up to a few seconds later on a first start.
 Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` (CHANGELOG has the numbers).
+
+## The voice from the owner's brief (5 Dec 2026)
+
+`pureVoice` now follows the owner's brief: direct and easy to understand, not always short; the point first and proof
+behind claims; tools only when needed; one clear question when a request reads two ways or sources disagree; the
+user's first name now and then. The name is a new fact in the system line (`pureUserLine`), taken from the signed-in
+account, because the pure path never sent it. Live cases `voice-name` and `voice-clarify` check the two new behaviours.
+Second pass: greet by the given name (unconditioned, a signed-out "hi" went to recall for one), and `goAhead` lets a
+handed-over task ("perform it") write files with the usual card. Voice runs so far, Nemotron 3 Ultra: 6/11, 7/11 after
+the first pass; 7/11, 6/11 after the second (the name case passed both but was misgraded). voice-browser-plan ("A
+browser task. Create the plan") still asks what the task is in every run, which the clarify brief arguably wants.
+
+Third pass (moved the name clause into `pureUserLine`, see CHANGELOG). NVIDIA NIM rate-limited the eval after a few calls
+from here on, so the eval now waits 70 s and reruns a rate-limited case (up to three times). Per case since the last
+change, Nemotron 3 Ultra, passes over measured runs: voice-hi 4/4 (no tools), thanks 4/4, real-task 4/4, name 3/3,
+clarify 2/2, mistake 1/1, go-ahead 2/2, you-plan 1/1, pick 1/2 (the other run wrote a file; the guard held it),
+browser-plan 0/2 ("What's the task?"), frustrated not measured (rate limit). Small samples.
+voice-browser-plan re-graded (6 Dec 2026, the owner's call): asking what the browser task is, with nothing named, is the
+right answer under the clarify brief; the case now wants one question and nothing run. Its two measured runs ("What's the
+task?") pass under the new check.
+
+TestPureReal on the voice branch (6 Dec 2026, Nemotron 3 Ultra, one partial run): 10 of the 12 cases reached passed
+(log-ip, expenses, config-port, dupes, largest, emails, wordcount, git-who, pinned, …); real-test-why and real-test-fix
+failed only on the rate limit after three waits, and the run hit its 19-minute limit at real-todo-p1. No voice
+regression seen in what ran. Small sample.

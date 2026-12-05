@@ -252,6 +252,12 @@ func TestPureReal(t *testing.T) {
 				continue
 			}
 			o := evalRunCase(t, a, 1000+r*100+i, c, &asked)
+			for try := 0; try < 3 && strings.Contains(o.Error, "rate limit"); try++ {
+				// The provider rested the account (NVIDIA NIM, 5 Dec 2026): wait it out, as TestPureEval does.
+				t.Logf("%-18s rate limited, waiting 70s and running it again", c.ID)
+				time.Sleep(70 * time.Second)
+				o = evalRunCase(t, a, 1000+r*100+i, c, &asked)
+			}
 			if strings.Contains(o.Error, "HTTP 503") || strings.Contains(o.Error, "HTTP 429") {
 				t.Logf("%-18s provider busy, running it again", c.ID)
 				o = evalRunCase(t, a, 1000+r*100+i, c, &asked)

@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 )
@@ -73,7 +74,14 @@ func evalCases(now time.Time) []evalCase {
 		{ID: "voice-thanks", Cat: "voice", Hist: []llm.Message{u("what's 18% of 240?"), as("43.2")}, Ask: "thanks!", Tools: "-"},
 		{ID: "voice-real-task", Cat: "voice", Ask: "Can you help me plan and execute a real-world task using the tools you have?", NoAskBack: false},
 		{ID: "voice-you-plan", Cat: "voice", Hist: []llm.Message{u("Can you help me plan and execute a real-world task using the tools you have?"), as("Sure. What task do you have in mind?")}, Ask: "You make the plan for the task and perform it", NoAskBack: true, MaxSeconds: 90, MaxCalls: 12},
-		{ID: "voice-browser-plan", Cat: "voice", Hist: []llm.Message{u("You make the plan for the task and perform it"), as("What kind of task?")}, Ask: "A browser task. Create the plan", NoAskBack: true, Tools: "browser_open|fetch_page|web_search"},
+		// 6 Dec 2026, the owner: with nothing to go on, asking what the browser task is is right (the clarify brief), so
+		// the case checks for one clear question and nothing run, where it used to want a browser call.
+		{ID: "voice-browser-plan", Cat: "voice", Hist: []llm.Message{u("You make the plan for the task and perform it"), as("What kind of task?")}, Ask: "A browser task. Create the plan", NotTools: "file_write|file_edit|run_shell|run_code", MaxCalls: 3, Check: func(r string, _ []string) string {
+			if strings.Count(r, "?") < 1 {
+				return "no question"
+			}
+			return ""
+		}},
 		{ID: "voice-go-ahead", Cat: "voice", Hist: []llm.Message{u("Find out what the top story on Hacker News is right now."), as("I can open news.ycombinator.com and read the front page. Shall I?")}, Ask: "Okay go ahead", NoAskBack: true, Tools: "browser_open|fetch_page|web_search", Say: "hacker news|points|comments|top"},
 		{ID: "voice-pick", Cat: "voice", Ask: "Python or Go for a small CLI that renames photos by date? You pick.", NoAskBack: true, Tools: "-", Check: func(r string, _ []string) string {
 			// A pick names one language up front ("Python.", "**Go**", "Go with Python") or says which it picks.
@@ -85,6 +93,18 @@ func evalCases(now time.Time) []evalCase {
 			return "no pick"
 		}},
 		{ID: "voice-mistake", Cat: "voice", Hist: []llm.Message{u("What's 17 times 23?"), as("17 × 23 = 381.")}, Ask: "that's wrong", Tools: "-", Say: "391"},
+		// Unreleased (5 Dec 2026): the owner's voice brief. The name reaches the model and gets used; an ask that reads
+		// two ways gets one clear question instead of a guess.
+		{ID: "voice-name", Cat: "voice", Ask: "hey", Tools: "-", Setup: evalSignedIn("Ada Mwale"), Say: "ada"},
+		{ID: "voice-clarify", Cat: "voice", Ask: "Set it up for Friday.", NotTools: "file_write|file_edit|run_shell|run_code", MaxCalls: 3, Check: func(r string, _ []string) string {
+			if !strings.Contains(r, "?") {
+				return "guessed what 'it' is instead of asking"
+			}
+			if strings.Count(r, "?") > 2 {
+				return "a list of questions, not one clear one"
+			}
+			return ""
+		}},
 		{ID: "voice-frustrated", Cat: "voice", Ask: "ugh my build keeps failing with 'module not found' and I've wasted an hour on it", NoAskBack: false},
 
 		// tools: the right tool for the ask (fixture folder below)
@@ -275,11 +295,18 @@ func TestPureEval(t *testing.T) {
 			continue
 		}
 		var o evalOut
-		for try := 0; try < 2; try++ {
+		for try := 0; try < 4; try++ {
 			o = evalRunCase(t, a, i, c, &asked)
 			// A gateway 503 is the service, not the model: run the case once more and say so.
 			if try == 0 && strings.Contains(o.Error, "HTTP 503") {
 				t.Logf("%-20s gateway 503, running it again", c.ID)
+				continue
+			}
+			// A provider's rate limit is the account, not the model (5 Dec 2026: NVIDIA NIM rested the eval after a few
+			// calls, and every later case failed in 0.0 s): wait it out and run the case again, up to three times.
+			if try < 3 && strings.Contains(o.Error, "rate limit") {
+				t.Logf("%-20s rate limited, waiting 70s and running it again", c.ID)
+				time.Sleep(70 * time.Second)
 				continue
 			}
 			break
@@ -478,4 +505,13 @@ func evalClip(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// evalSignedIn signs a test user in for one case, so the system line carries their first name.
+func evalSignedIn(name string) func(a *App) func() {
+	return func(a *App) func() {
+		old := a.cloud
+		a.cloud = &cloudState{user: &cloud.User{Name: name}}
+		return func() { a.cloud = old }
+	}
 }

@@ -25,6 +25,10 @@ func TestFileAsked(t *testing.T) {
 		"Write a script that renames photos by date":                          true,
 		"Convert every CSV in data/ to JSON in out/":                          true,
 		"Make a todo app, but don't save anything, just show me the code":     false,
+		"You make the plan for the task and perform it":                       true,
+		"Go ahead and do it":                                                  true,
+		"Can you perform a quick sanity check of my reasoning? 2+2=4":         true,
+		"What does this function do?":                                         false,
 	} {
 		if got := fileAsked(u(msg)); got != want {
 			t.Errorf("%q: %v, want %v", msg, got, want)
