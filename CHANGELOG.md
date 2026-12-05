@@ -26,6 +26,8 @@ Work in progress on branch `perf/startup-time`.
 - xterm.js and its fit and WebGL addons (about 385 KB) load when a terminal is first shown (`loadXterm` in
   `terminal.js`) and are fetched quietly a few seconds after start-up, instead of being parsed at every launch.
   Warm boot_start 606 to 588 ms, boot_done 820 to 804 ms.
+- `refreshSide` (called at boot and after every project or chat change) asked for the whole State just to read
+  the open project; it now calls the new `CurrentProject`. Warm boot_done 804 to 776 ms.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 

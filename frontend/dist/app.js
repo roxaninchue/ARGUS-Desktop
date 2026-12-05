@@ -341,7 +341,7 @@ function drawModelRows(list, pv, ml, current, pick) {
 
 // ---------- sidebar ----------
 async function refreshSide() {
-  S.project = (await API().State()).project;
+  S.project = API().CurrentProject ? await API().CurrentProject() : (await API().State()).project;
   if (!$("#chats")) { if (window.OneChat) OneChat.sync(); return; } // v0.19: no sidebar to draw
   const pid = S.project ? S.project.id : "";
   const projects = await API().Projects() || [];
