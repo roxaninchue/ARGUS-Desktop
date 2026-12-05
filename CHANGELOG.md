@@ -21,6 +21,8 @@ then, since never using it feels impersonal.
   used in two live runs, and a name clause there made a signed-out "hi" call recall (3 of 3 runs). After: 2 of 2
   signed-out "hi" with no tools.
 - voice-clarify may read memory (recall) before asking; it still fails on any write, command or code.
+- Eval: a case that hits a provider rate limit waits 70 s and runs again, up to three times (NVIDIA NIM rested the
+  eval after a few calls and every later case failed in 0.0 s).
 - File writes: a request that hands over a whole task ("you make the plan and perform it", "go ahead and do it") now
   counts as asking for work that may write files (`goAhead`, pure_writes.go). Before, voice-you-plan had every write
   held as unasked (2 of 2 runs) and the model told the user it was "declined". Cards still ask on Ask and Auto.

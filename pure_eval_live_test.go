@@ -288,11 +288,18 @@ func TestPureEval(t *testing.T) {
 			continue
 		}
 		var o evalOut
-		for try := 0; try < 2; try++ {
+		for try := 0; try < 4; try++ {
 			o = evalRunCase(t, a, i, c, &asked)
 			// A gateway 503 is the service, not the model: run the case once more and say so.
 			if try == 0 && strings.Contains(o.Error, "HTTP 503") {
 				t.Logf("%-20s gateway 503, running it again", c.ID)
+				continue
+			}
+			// A provider's rate limit is the account, not the model (5 Dec 2026: NVIDIA NIM rested the eval after a few
+			// calls, and every later case failed in 0.0 s): wait it out and run the case again, up to three times.
+			if try < 3 && strings.Contains(o.Error, "rate limit") {
+				t.Logf("%-20s rate limited, waiting 70s and running it again", c.ID)
+				time.Sleep(70 * time.Second)
 				continue
 			}
 			break
