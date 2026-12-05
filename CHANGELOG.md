@@ -2,6 +2,17 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: long-job eval, Auto runs wrapped read-only commands (5 Dec 2026)
+
+- **Auto mode no longer asks for a read-only command handed to a shell.** `sh -c "cd /tmp && pwd"`, `bash -lc 'ls'`,
+  `exec /bin/bash --login -c '...'` are judged by the command inside (`shellWrapped` in pure_tools.go). Anything that
+  writes, chains after the quote, expands `$(...)` or redirects still asks. Test: `TestPureAskShellWrapped`.
+- **`TestPureLong`**: four jobs that take many steps (fix 5 bugs; fix 12 bugs across 12 test files; build a tic-tac-toe
+  with an AI that never loses; convert 12 CSV files). Graded on the folder afterwards (tests run, files compared), and
+  failed when a turn ends at the step limit or the case timeout. The 12-bug job took 21, 23 and 21 tool calls in 3
+  runs and passed every time in one turn; the old 20-step cap would have stopped each one. See docs/PURE-MODELS.md.
+- Eval harness: `evalCase.Timeout` (default 3 minutes) and `evalOut.Capped` / `Stopped`.
+
 ## Unreleased: faster web search, long turns, dead folders (5 Dec 2026)
 
 - **web_search races its sources** (`raceSources` in internal/tools/web_pure.go). All backends start at once; the

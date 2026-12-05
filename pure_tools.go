@@ -439,6 +439,9 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 // read-only program, and nothing writes a file or runs a command inside a command. Auto runs these without asking.
 func readOnlyCmd(cmd string) bool {
 	c := strings.TrimSpace(cmd)
+	if in, ok := shellWrapped(c); ok { // Unreleased: sh -c 'pwd' is pwd (Finn's screenshot: every wrapped pwd asked)
+		return readOnlyCmd(in)
+	}
 	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
 		return false
 	}
@@ -487,6 +490,54 @@ func readOnlyCmd(cmd string) bool {
 		}
 	}
 	return true
+}
+
+// shellWrapped unwraps one command handed to a shell: "sh -c 'cd / && pwd'", "bash -lc \"ls\"",
+// "exec /bin/bash --login -c '...'". It returns the inner command when the whole line is that and nothing else.
+func shellWrapped(c string) (string, bool) {
+	c = strings.TrimSpace(c)
+	c = strings.TrimSpace(strings.TrimPrefix(c, "exec "))
+	f := strings.Fields(c)
+	if len(f) < 3 {
+		return "", false
+	}
+	switch strings.TrimSuffix(strings.ToLower(filepath.Base(f[0])), ".exe") {
+	case "sh", "bash", "dash", "zsh", "ash":
+	default:
+		return "", false
+	}
+	rest := strings.TrimSpace(c[len(f[0]):])
+	for {
+		switch {
+		case strings.HasPrefix(rest, "--login "):
+			rest = strings.TrimSpace(rest[len("--login "):])
+			continue
+		case strings.HasPrefix(rest, "-l "):
+			rest = strings.TrimSpace(rest[len("-l "):])
+			continue
+		}
+		break
+	}
+	switch {
+	case strings.HasPrefix(rest, "-c "):
+		rest = strings.TrimSpace(rest[3:])
+	case strings.HasPrefix(rest, "-lc "):
+		rest = strings.TrimSpace(rest[4:])
+	default:
+		return "", false
+	}
+	if len(rest) < 2 {
+		return "", false
+	}
+	q := rest[0]
+	if (q != '\'' && q != '"') || rest[len(rest)-1] != q {
+		return "", false
+	}
+	in := rest[1 : len(rest)-1]
+	if strings.ContainsRune(in, rune(q)) || (q == '"' && strings.ContainsAny(in, "$\\")) {
+		return "", false // quoting games or expansion inside: not unwrapped, so it asks
+	}
+	return in, true
 }
 
 var gitBranchChange = regexp.MustCompile(`\s(-[dDmMcC]|--delete|--move|--copy|--set-upstream-to|-u|--unset-upstream)(\s|$)`)

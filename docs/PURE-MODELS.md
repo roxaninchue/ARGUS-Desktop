@@ -353,3 +353,25 @@ primary source answers).
     model retried `cd` a dozen times. Commands now start in the nearest folder that exists, and the result says the
     old one is gone (`termLiveCwd`, term_cwd_test.go). Seen live on argus-auto: it worked around it by recreating the
     folder, which the fix makes unnecessary.
+
+## Long jobs in one turn (5 Dec 2026)
+
+`TestPureLong` (pure_long_eval_live_test.go) checks the progress-based turn budget on real jobs. Each is graded by
+checking the folder after the turn, and fails if the turn ended "Stopped after N steps." or ran past its timeout.
+nemotron-3-ultra, Auto, cards approved:
+
+| Job | Runs | Pass | Tool calls | Time |
+|---|---|---|---|---|
+| long-fix (5 bugs, tests are the spec) | 1 | 1/1 | 15 | 85 s |
+| long-fix-big (12 bugs, 12 test files) | 3 | 3/3 | 21, 23, 21 | 101-115 s |
+| long-game (tic-tac-toe, AI checked against every game) | 1 | 1/1 | 8 | 75 s |
+| long-csv (12 CSV files to JSON + summary) | 1 | 1/1 | 6 | 19 s |
+
+The 12-bug job is the one that tests the change: every run went past 20 steps, so under the old cap each would have
+stopped and waited for Continue. No run hit the stall rule or the time budget. The other three finish well under 20
+steps (the model writes whole files and scripts in one call), so they guard against regressions rather than measure
+the budget. Small samples: one run each except long-fix-big.
+
+Auto approval: a read-only command wrapped in a shell (`sh -c 'pwd'`, `bash -lc 'git status'`) now runs without a
+card; the inner command is judged by the same read-only rules.
+

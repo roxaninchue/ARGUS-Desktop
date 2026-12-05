@@ -49,6 +49,8 @@ type evalCase struct {
 	MaxCalls   int
 	// Setup runs before the case (keys, env); its returned func runs after.
 	Setup func(a *App) func()
+	// Timeout bounds the turn (0: 3 minutes). Long jobs (TestPureLong) set more.
+	Timeout time.Duration
 }
 
 // evalCallMax is the longest one tool call may take (plan step 5: no call over 10 s; the search budget is 10 s, so
@@ -212,6 +214,9 @@ type evalOut struct {
 	Calls    int      `json:"calls"`
 	Slowest  float64  `json:"slowest_call_s"`
 	Unproven []string `json:"unproven,omitempty"`
+	// Capped: the turn ended "Stopped after N steps."; Stopped: it never sent done (cut by the case's timeout).
+	Capped  bool `json:"capped,omitempty"`
+	Stopped bool `json:"stopped,omitempty"`
 	// Trace is each call with its arguments and the start of its result, to read why a case failed.
 	Trace []string `json:"trace,omitempty"`
 }
@@ -305,8 +310,13 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 			undo = c.Setup(a)
 		}
 		begin := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		limit := c.Timeout
+		if limit <= 0 {
+			limit = 3 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		a.run(ctx, s)
+		timedOut := ctx.Err() == context.DeadlineExceeded
 		cancel()
 		undo()
 		eventTap = oldT
@@ -327,9 +337,11 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 		var done struct {
 			Receipt  []receiptItem `json:"receipt"`
 			Unproven []string      `json:"unproven"`
+			Capped   bool          `json:"steps_cap"`
 		}
 		_ = json.Unmarshal([]byte(strings.TrimPrefix(tp.has("done"), "done ")), &done)
-		o.Calls, o.Unproven = len(done.Receipt), done.Unproven
+		o.Calls, o.Unproven, o.Capped = len(done.Receipt), done.Unproven, done.Capped
+		o.Stopped = timedOut
 		for _, it := range done.Receipt {
 			o.Slowest = max(o.Slowest, it.Seconds)
 			if strings.HasPrefix(it.On, "kept by ") && it.OK {
@@ -446,11 +458,17 @@ func evalGate(c evalCase, o evalOut) []string {
 	if c.MaxCalls > 0 && len(o.Called) > c.MaxCalls {
 		f = append(f, fmt.Sprintf("%d tool calls (max %d)", len(o.Called), c.MaxCalls))
 	}
-	if o.Slowest > evalCallMax {
+	if o.Slowest > evalCallMax && c.Timeout <= 3*time.Minute { // a long job may run a slow build or test step
 		f = append(f, fmt.Sprintf("a tool call took %.1fs", o.Slowest))
 	}
 	for _, u := range o.Unproven {
 		f = append(f, "unproven: "+u)
+	}
+	if o.Capped {
+		f = append(f, "ended at the step limit")
+	}
+	if o.Stopped {
+		f = append(f, "cut by the case timeout")
 	}
 	return f
 }
