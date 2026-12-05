@@ -144,11 +144,16 @@ func (a *App) startup(ctx context.Context) {
 	llm.DiscoverHarnesses()                                               // installed agent CLIs become model sources before the saved choice is read
 	a.afterBoot(func() { llm.BackgroundHarnesses(context.Background()) }) // registry agents and any installed package built on ACP
 	a.cfg = config.Load()
-	var refreshInfo func()
-	a.info, _, refreshInfo = sysinfo.DetectCachedDeferred(config.Dir()) // 0.39.0: no waiting on every tool's --version before the window shows
-	if refreshInfo != nil {
-		a.afterBoot(refreshInfo) // the version probes start a dozen programs: after the first paint
-	}
+	// 0.39.0: no waiting on every tool's --version before the window shows. perf (Dec 2026): not on the first
+	// start either (a quick profile until the full one is in), and the probes start after the first paint.
+	info, cachedInfo, refreshInfo := sysinfo.DetectCachedDeferred(config.Dir())
+	a.info = info
+	a.afterBoot(func() {
+		full := refreshInfo()
+		if !cachedInfo {
+			a.info = full // the quick profile had no versions, OS name, CPU or GPU (as RefreshPC, a.env.Info points here)
+		}
+	})
 	b, _ := os.ReadFile(prefsFile())
 	_ = json.Unmarshal(b, &a.prefs)
 	if a.prefs.Theme == "" {

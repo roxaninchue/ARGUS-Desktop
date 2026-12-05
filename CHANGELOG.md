@@ -28,6 +28,10 @@ Work in progress on branch `perf/startup-time`.
   Warm boot_start 606 to 588 ms, boot_done 820 to 804 ms.
 - `refreshSide` (called at boot and after every project or chat change) asked for the whole State just to read
   the open project; it now calls the new `CurrentProject`. Warm boot_done 804 to 776 ms.
+- First start no longer waits for the full PC profile: without a saved profile, `DetectCachedDeferred` returns a
+  quick one (tools found on PATH, package managers, shell, disk; no programs run) and the full Detect runs after the
+  first paint and replaces it. Copying the bundled skills (41 on a first start) also waits for the first paint.
+  Go startup: cold 792 to 332 ms, warm 244 to 202 ms. Cold boot_done 1383 to 1180 ms.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 

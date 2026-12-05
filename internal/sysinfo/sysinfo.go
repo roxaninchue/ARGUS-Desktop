@@ -404,49 +404,62 @@ func cacheKey() string {
 // usable saved profile and a full Detect ran instead.
 func DetectCached(dir string) (in Info, ok bool) {
 	in, ok, refresh := DetectCachedDeferred(dir)
-	if refresh != nil {
+	if ok {
 		go refresh()
-	}
-	return in, ok
-}
-
-// DetectCachedDeferred is DetectCached without starting the refresh: when the cache was used it
-// returns the refresh (a full Detect saved to the cache) for the caller to run when it suits, so the
-// version probes don't compete with the window drawing (perf, Dec 2026). refresh is nil on a miss.
-func DetectCachedDeferred(dir string) (in Info, ok bool, refresh func()) {
-	path := filepath.Join(dir, cacheFile)
-	var c cached
-	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == cacheKey() && c.Info.OS == runtime.GOOS {
-		in = c.Info
-		in.Hostname, _ = os.Hostname()
-		in.Home, _ = os.UserHomeDir()
-		in.Cores = runtime.NumCPU()
-		tools := map[string]string{}
-		for _, t := range toolList {
-			p, err := exec.LookPath(t[0])
-			if err != nil || MacStub(p) {
-				continue
-			}
-			if v := c.Info.Tools[t[0]]; v != "" {
-				tools[t[0]] = v
-			} else {
-				tools[t[0]] = "installed"
-			}
-		}
-		in.Tools = tools
-		in.PkgManagers = nil
-		for _, p := range pkgList {
-			if _, err := exec.LookPath(p); err == nil {
-				in.PkgManagers = append(in.PkgManagers, p)
-			}
-		}
-		in.Shell, in.ShellPath = shell()
-		in.DiskFreeGB = diskFree(in.Home)
-		return in, true, func() { saveCache(path, Detect()) }
+		return in, true
 	}
 	in = Detect()
-	saveCache(path, in)
-	return in, false, nil
+	saveCache(filepath.Join(dir, cacheFile), in)
+	return in, false
+}
+
+// DetectCachedDeferred is DetectCached that never waits on a program (perf, Dec 2026). With a saved profile
+// it returns that, as DetectCached does. Without one (first start, new PATH) it returns a quick profile: the
+// machine, which tools and package managers exist (versions say "installed"), the shell and the disk, with no
+// OS name, CPU, RAM or GPU yet. Either way refresh runs the full Detect, saves it for next time and returns it;
+// the caller runs it once the window has drawn, so the version probes don't compete with the page loading.
+func DetectCachedDeferred(dir string) (in Info, ok bool, refresh func() Info) {
+	path := filepath.Join(dir, cacheFile)
+	refresh = func() Info { full := Detect(); saveCache(path, full); return full }
+	var c cached
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == cacheKey() && c.Info.OS == runtime.GOOS {
+		in, ok = c.Info, true
+	} else {
+		in = Info{OS: runtime.GOOS, Arch: runtime.GOARCH, User: os.Getenv("USER")}
+		if in.User == "" {
+			in.User = os.Getenv("USERNAME")
+		}
+		if in.OS == "linux" {
+			if b, err := os.ReadFile("/proc/version"); err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft") {
+				in.WSL = true
+			}
+		}
+	}
+	in.Hostname, _ = os.Hostname()
+	in.Home, _ = os.UserHomeDir()
+	in.Cores = runtime.NumCPU()
+	tools := map[string]string{}
+	for _, t := range toolList {
+		p, err := exec.LookPath(t[0])
+		if err != nil || MacStub(p) {
+			continue
+		}
+		if v := c.Info.Tools[t[0]]; ok && v != "" {
+			tools[t[0]] = v
+		} else {
+			tools[t[0]] = "installed"
+		}
+	}
+	in.Tools = tools
+	in.PkgManagers = nil
+	for _, p := range pkgList {
+		if _, err := exec.LookPath(p); err == nil {
+			in.PkgManagers = append(in.PkgManagers, p)
+		}
+	}
+	in.Shell, in.ShellPath = shell()
+	in.DiskFreeGB = diskFree(in.Home)
+	return in, ok, refresh
 }
 
 func saveCache(path string, in Info) {
