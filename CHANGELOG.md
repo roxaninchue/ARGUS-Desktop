@@ -2,6 +2,23 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: Auto runs local checks without asking (5 Dec 2026)
+
+In Auto, checks on a page the app itself is serving asked every time: `curl -s localhost:8877`, `ss -ltnp`,
+`sleep 2 && curl -I 127.0.0.1:3000`, opening `http://localhost:5173` in the browser, fetching it. They change nothing,
+so they now run without a card. Nothing that changes things, and nothing that reaches another machine, got looser.
+
+- **Read-only commands include local fetches** (pure_tools.go). `curl`/`wget` count as read-only only for a loopback
+  address (localhost, 127.x, ::1, 0.0.0.0), GET or HEAD, with no output file, upload, config, cookie-jar or other
+  writing flag. `ss`, `netstat`, `lsof` and `sleep` join the read-only programs. Commands joined with `|`, `;`,
+  `&&` or `||` (outside quotes) run without a card only when every part is read-only: `curl -s localhost:3000; rm x`
+  still asks.
+- **Browser and fetch_page on a loopback page** (pure_browser.go, pure_web.go). In Auto, `browser_open` and
+  `fetch_page` on a loopback address skip the card. A held host is checked first and still wins. A LAN address
+  (192.168.x, 10.x) and every outside site ask as before.
+- Tests: TestAutoRunsLocalChecks (what runs and what still asks), TestPureBrowserAutoLocal, TestPureFetchAutoLocal.
+  Full suite passes. Starting a dev server still asks, since it keeps running.
+
 ## Unreleased: menus and dialogs read with points to click; screen clicks at new points aren't repeats (5 Dec 2026)
 
 Two fixes for the right-click menu failures left by the entry below, measured on `TestPureScreenHeldout`, 3 runs

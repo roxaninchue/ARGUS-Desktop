@@ -519,3 +519,12 @@ More calls: the guard no longer stops a model that keeps clicking new points, an
 calls after a `report-final.txt.txt` slip. Folder's failure: clicks left of the menu's box, which closes it. Copy's
 gain (1/3 to 3/3) isn't tied to one change I can point to and may be noise at 3 runs. `TestPureScreenEval`: 9/9 over 3 runs. Small sample: 18 jobs a side.
 
+## Auto runs local checks without asking (5 Dec 2026)
+
+Auto mode asked for read-only checks against the app's own local server (curl to localhost, `ss -ltnp`, opening or
+fetching a localhost page), so a simple "is the page up?" took several taps. This is permission logic, not model
+behaviour, so it's measured by unit tests rather than an eval: TestAutoRunsLocalChecks lists commands that must run
+(local GET/HEAD fetches, port listings, `sleep N && curl -I localhost`, read-only pipelines) and commands that must
+still ask (`curl -o`, `-d`, `-T`, `-K`, `-c`, a LAN or outside host, any part of a chain that writes, a dev server).
+Browser and fetch_page tests check that a loopback page needs no card in Auto while 192.168.x still asks. Full
+access is unchanged.

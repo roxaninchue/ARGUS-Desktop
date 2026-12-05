@@ -14,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -459,12 +461,26 @@ func readOnlyCmd(cmd string) bool {
 	if strings.Contains(c, ">") {
 		return false
 	}
-	if tools.Blocked(c) != "" || tools.Risky(c) {
+	if tools.Blocked(c) != "" {
 		return false
 	}
-	for _, part := range splitCmd.Split(c, -1) {
+	// A fetch from this computer (curl http://localhost:8877/ checking a dev server) is a look too; the network
+	// guard sees the rest of the command without it.
+	var others []string
+	for _, part := range splitCmdParts(c) {
+		if !localFetch(part) {
+			others = append(others, part)
+		}
+	}
+	if tools.Risky(strings.Join(others, " ; ")) {
+		return false
+	}
+	for _, part := range splitCmdParts(c) {
 		f := strings.Fields(part)
 		if len(f) == 0 {
+			continue
+		}
+		if localFetch(part) {
 			continue
 		}
 		prog := strings.ToLower(filepath.Base(f[0]))
@@ -552,6 +568,40 @@ var gitBranchChange = regexp.MustCompile(`\s(-[dDmMcC]|--delete|--move|--copy|--
 
 var splitCmd = regexp.MustCompile(`\|\||&&|[|;]`)
 
+// splitCmdParts splits a command line on | ; && || outside quotes, so grep -E ':8877|:8765' stays one part.
+// An unclosed quote falls back to splitting everywhere (stricter).
+func splitCmdParts(c string) []string {
+	var parts []string
+	var b strings.Builder
+	var q rune
+	rs := []rune(c)
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		switch {
+		case q != 0:
+			if r == q {
+				q = 0
+			}
+			b.WriteRune(r)
+		case r == '\'' || r == '"':
+			q = r
+			b.WriteRune(r)
+		case r == '|' || r == ';' || (r == '&' && i+1 < len(rs) && rs[i+1] == '&'):
+			if (r == '|' || r == '&') && i+1 < len(rs) && rs[i+1] == r {
+				i++
+			}
+			parts = append(parts, b.String())
+			b.Reset()
+		default:
+			b.WriteRune(r)
+		}
+	}
+	if q != 0 {
+		return splitCmd.Split(c, -1)
+	}
+	return append(parts, b.String())
+}
+
 var readOnlyProgs = map[string]bool{
 	"ls": true, "dir": true, "pwd": true, "cd": true, "cat": true, "head": true, "tail": true, "less": false, "wc": true,
 	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "find": true, "fd": true, "tree": true, "stat": true,
@@ -563,6 +613,108 @@ var readOnlyProgs = map[string]bool{
 	"sw_vers": true, "ver": true, "systeminfo": true, "get-childitem": true, "get-content": true, "get-location": true,
 	"get-process": true, "select-string": true, "gci": true, "gc": true, "sls": true, "column": true, "jq": true,
 	"node": false, "python": false, "python3": false, "go": false, // they can do anything: version checks below
+	// Unreleased (Finn's screenshot, Auto asked for "ss -tlnp | grep 8877" and "sleep 1; curl … localhost"): open
+	// ports and waiting are looks too.
+	"ss": true, "netstat": true, "lsof": true, "sleep": true,
+}
+
+// localFetch is true for one curl or wget that reads a page on this computer and keeps nothing: every address is
+// localhost, 127.x, 0.0.0.0 or ::1; no data, upload, method other than GET/HEAD, config file or cookie jar; and output
+// only to the screen or /dev/null (wget only with --spider or -O - / -O /dev/null, since it saves by default).
+func localFetch(part string) bool {
+	f := strings.Fields(strings.TrimSpace(part))
+	if len(f) < 2 {
+		return false
+	}
+	prog := strings.TrimSuffix(strings.ToLower(filepath.Base(f[0])), ".exe")
+	if prog != "curl" && prog != "wget" {
+		return false
+	}
+	withValue := map[string]bool{"-w": true, "--write-out": true, "-H": true, "--header": true, "-m": true, "--max-time": true,
+		"--connect-timeout": true, "-A": true, "--user-agent": true, "--retry": true, "--retry-delay": true,
+		"-T": true, "--timeout": true, "--tries": true, "-t": true, "-e": true, "--referer": true}
+	urls, saved := 0, prog == "wget"
+	for i := 1; i < len(f); i++ {
+		a := strings.Trim(f[i], `"'`)
+		switch {
+		case a == "-o" || a == "--output" || a == "-O" || a == "--output-document":
+			if i+1 >= len(f) {
+				return false
+			}
+			out := strings.Trim(f[i+1], `"'`)
+			if out != "/dev/null" && out != "-" && !(prog == "curl" && out == "NUL") {
+				return false
+			}
+			if prog == "curl" && a == "-O" {
+				return false // curl -O names the file after the URL
+			}
+			saved = false
+			i++
+		case a == "--spider" && prog == "wget":
+			saved = false
+		case prog == "wget" && wgetQuietOut.MatchString(a):
+			// -qO- or -qO /dev/null
+			if strings.HasSuffix(a, "O") {
+				if i+1 >= len(f) || (strings.Trim(f[i+1], `"'`) != "/dev/null" && strings.Trim(f[i+1], `"'`) != "-") {
+					return false
+				}
+				i++
+			}
+			saved = false
+		case a == "-X" || a == "--request":
+			if i+1 >= len(f) {
+				return false
+			}
+			if m := strings.ToUpper(strings.Trim(f[i+1], `"'`)); m != "GET" && m != "HEAD" {
+				return false
+			}
+			i++
+		case prog == "curl" && a == "-T":
+			return false
+		case withValue[a]:
+			i++
+		case strings.HasPrefix(a, "-"):
+			for _, bad := range []string{"-d", "--data", "-F", "--form", "--upload", "-K", "--config", "-c", "--cookie-jar",
+				"--post", "--body", "--method", "-r", "--recursive", "-m", "--mirror", "-P", "--directory-prefix", "--remote-name",
+				"--output-dir", "-J", "--remote-header-name", "-D", "--dump-header", "--trace", "--stderr", "--unix-socket", "-x",
+				"--proxy", "--libcurl", "--create-dirs", "-N", "--timestamping", "-c", "--continue", "-a", "--append-output", "--input-file", "-i"} {
+				if a == bad || strings.HasPrefix(a, bad+"=") || (strings.HasPrefix(bad, "--") && strings.HasPrefix(a, bad)) {
+					if !(prog == "curl" && a == "-i") { // curl -i only shows headers
+						return false
+					}
+				}
+			}
+			if prog == "curl" && len(a) > 2 && a[1] != '-' && strings.ContainsAny(a[1:], "dFTKcoODrx") {
+				return false // a bundle like -sSo or -fsSLO
+			}
+		default:
+			if !loopbackURL(a) {
+				return false
+			}
+			urls++
+		}
+	}
+	return urls > 0 && !saved
+}
+
+var wgetQuietOut = regexp.MustCompile(`^-[qnv]+O-?$`)
+
+// loopbackURL is true for an address on this computer, with or without a scheme: http://localhost:8765/,
+// 127.0.0.1:3000/api, http://0.0.0.0:8877/, http://[::1]:80.
+func loopbackURL(a string) bool {
+	if !strings.Contains(a, "://") {
+		a = "http://" + a
+	}
+	u, err := url.Parse(a)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	if h == "localhost" || h == "0.0.0.0" || h == "::1" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 var readOnlyGit = map[string]bool{"status": true, "log": true, "diff": true, "show": true, "branch": true, "remote": true,

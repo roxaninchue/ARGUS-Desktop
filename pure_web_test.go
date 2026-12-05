@@ -190,6 +190,21 @@ func TestPureFetchPrivateAsks(t *testing.T) {
 	}
 }
 
+// Auto fetches a page on this computer without a card; a page elsewhere on the network still asks.
+func TestPureFetchAutoLocal(t *testing.T) {
+	a, s := pureWebApp(t, "auto")
+	a.prefs.Composer.WorkMode = "build"
+	cards := 0
+	pureConfirmHook = func(string) bool { cards++; return false }
+	pureFetchHook = func(u string, p bool) (int, string, string, string, error) { return 200, u, "text/plain", "dev page", nil }
+	if res := a.pureRun(withDeclines(context.Background()), s, webCall("1", "fetch_page", map[string]any{"url": "http://localhost:8765/"})); !strings.HasPrefix(res, "HTTP 200") || cards != 0 {
+		t.Fatalf("%q %d", res, cards)
+	}
+	if res := a.pureRun(withDeclines(context.Background()), s, webCall("2", "fetch_page", map[string]any{"url": "http://192.168.1.1/admin"})); !strings.HasPrefix(res, "Not fetched: the user declined") || cards != 1 {
+		t.Fatalf("%q %d", res, cards)
+	}
+}
+
 // Local files, other schemes and empty calls are facts, not fetches.
 func TestPureFetchRefusals(t *testing.T) {
 	a, s := pureWebApp(t, "autopilot")
