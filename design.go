@@ -185,7 +185,7 @@ func (p *preview) serve(w http.ResponseWriter, r *http.Request) {
 	st := p.state
 	folder := p.folder
 	p.mu.Unlock()
-	// 0.26.3 retest (Finn): a library design is previewed at /__d/<id>/<page>, so the frame
+	// 0.26.3 retest (the owner): a library design is previewed at /__d/<id>/<page>, so the frame
 	// always shows that design's own folder and versions. The bare /<page> URL followed
 	// whatever folder the preview had last (the main chat's home folder once it was opened
 	// again), and Design said "not found" while the page sat in its design folder.

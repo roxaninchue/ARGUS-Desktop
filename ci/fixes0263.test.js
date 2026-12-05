@@ -1,4 +1,4 @@
-// Checks for 0.26.3 (Finn's Downloads tidy-up on 0.26.1, 2026-11-30). Run: node ci/fixes0263.test.js
+// Checks for 0.26.3 (the owner's Downloads tidy-up on 0.26.1, 2026-11-30). Run: node ci/fixes0263.test.js
 //   1. Removing files reads "Moving … to the Trash", never "Deleting"/"Deleted": they go to the Trash.
 //   2. file_trash, file_move, file_undo, file_inventory and file_plan have plain step labels.
 //   3. A design's folder doesn't offer "Run the tests in bake-sale…".

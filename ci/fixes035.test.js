@@ -1,4 +1,4 @@
-// jsdom test for the two 0.35.0 candidate fixes Finn reported (run: node ci/fixes035.test.js, jsdom on NODE_PATH).
+// jsdom test for the two 0.35.0 candidate fixes the owner reported (run: node ci/fixes035.test.js, jsdom on NODE_PATH).
 // 1. Changes: a folder that isn't a git repository, where this chat wrote hello.py, shows "1" under Changes in the
 //    Overview (not "Clean"), the chat's changes strip says "1 file changed", and clicking the row lists hello.py in
 //    the diff review.
@@ -31,7 +31,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
       w.Element.prototype.scrollIntoView = function () { sivCalls.push(this); };
       // The chat wrote hello.py (file_write, then file_edit) in ~/Argus test, which isn't a git repository.
       w.__fmChanges = { is_repo: false, root: "", branch: "", total_added: 2, total_removed: 0, chat_files: 1, files: [
-        { path: "/home/finn/Argus test/hello.py", rel: "hello.py", status: "A", added: 2, removed: 0,
+        { path: "/home/sam/Argus test/hello.py", rel: "hello.py", status: "A", added: 2, removed: 0,
           lines: [{ kind: "hunk", text: "@@ -0,0 +1,2 @@" }, { kind: "add", new_ln: 1, text: "print('hello')" }, { kind: "add", new_ln: 2, text: "print('bye')" }] }] };
       w.eval(mock);
     },

@@ -1,7 +1,7 @@
 # Argus Mobile look on the desktop (branch `feat/mobile-look`)
 
-Finn, 2026-11-26: "we're changing the look. Have a look at the Argus-mobile look and reproduce it."
-Frontend only (`frontend/dist`). No Go, `internal/`, prefs or `~/.argus` change. Built as 0.21.0 on Finn's word.
+The owner, 2026-11-26: "we're changing the look. Have a look at the Argus-mobile look and reproduce it."
+Frontend only (`frontend/dist`). No Go, `internal/`, prefs or `~/.argus` change. Built as 0.21.0 on the owner's word.
 
 ## Source on mobile
 `ui/argus/ArgusTokens.kt` (palette, type scale, radii, glass levels, motion), `ui/argus/kit/*` (ShellSpec: top bar,
@@ -22,7 +22,7 @@ since 16 Nov 2026 (`argus_look` switch retired).
 | `Composer` 58 dp pill, 42 dp + disc, ink send | `.inbox`, `.irow` in `argus.css` |
 | Wordmark ARGUS, 0.35 em tracking | `#top .brand .bname` |
 
-## Work steps, Antigravity style (Finn's reference shots, 2026-11-26)
+## Work steps, Antigravity style (the owner's reference shots, 2026-11-26)
 - Live: `.work` is one quiet line, the live phrase then the clock (`.wmeta` now sits after `.wt`, "1m 34s", tokens after it); no pill, no dot.
 - Done: `STEPS.workedFor(secs)` → "Worked for 14s" / "Worked for 2m"; saved chats keep "Worked · N steps" (no timing saved).
 - Rows: `STEPS.row(name, args, result)` turns the live phrase into the past tense (`STEPS.past`: Reading → Analyzed, Running → Ran, …), the verb in mute and the object in ink; a file glyph and `#Lfrom-to` (read from file_read's numbered output) on files; a shield on shell / git / run_code. Chevron › closed, ⌄ open.
@@ -37,10 +37,10 @@ Playwright shots of Home, Chat, Projects, Settings in both themes with `ci/mock.
 - Settings as grouped cards (mobile `SettingsGroup`): only restyled, layout unchanged.
 - Bot orbs, Need-you banner, approval cards: features desktop doesn't have yet (overhaul slices).
 - Lucide icons in place of the hand-drawn 16 px set.
-- Released as 0.21.0 (Finn said merge and build, 2026-11-26).
+- Released as 0.21.0 (the owner said merge and build, 2026-11-26).
 
 ## 0.23 pass (feat/mobile-look-2)
-Finn, 2026-11-27: "Please have a look at Argus-mobile look and give desktop a change, push frequently." Frontend only
+The owner, 2026-11-27: "Please have a look at Argus-mobile look and give desktop a change, push frequently." Frontend only
 (`frontend/dist`), branch `feat/mobile-look-2` from main 811a27e8 (0.22.1). Not merged, VERSION not bumped, no release.
 
 | Mobile | Desktop |

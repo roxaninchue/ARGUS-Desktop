@@ -1,6 +1,6 @@
 package tools
 
-// 0.26.1 (Finn, 2026-11-30): tidying a folder safely. A test asked Argus to tidy a messy
+// 0.26.1 (the owner, 2026-11-30): tidying a folder safely. A test asked Argus to tidy a messy
 // Downloads folder. It said "before touching anything, since deleting is permanent" and
 // ran rm -f in the same step; called one file junk and three others with the same `file`
 // result "corrupt but keep"; found duplicates by size alone; checked only the three

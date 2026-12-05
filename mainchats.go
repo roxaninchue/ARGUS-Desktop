@@ -2,7 +2,7 @@ package main
 
 // Chats in Chat mode (0.28.0 list, 0.30.1 separate chats).
 //
-// 0.30.1 (Finn, 2 Dec 2026): "remove the topic system … and have normal chat per chat context … essentially, just
+// 0.30.1 (the owner, 2 Dec 2026): "remove the topic system … and have normal chat per chat context … essentially, just
 // remove the infinite chat." Each chat is now its own conversation (chat-….json in the chats folder), with its own
 // context, and every chat can be picked up again: no read-only older chats, no windows of one endless conversation.
 // ✎ New chat starts a new one (it stays put while the chat on screen is still empty). Rename and auto titles are the

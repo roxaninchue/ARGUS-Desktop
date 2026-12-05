@@ -827,7 +827,7 @@ func (d *DB) Core(maxChars int) []Memory {
 
 // CoreFor is Core for one turn (0.26.3): profile lines always, and a preference unless it
 // belongs to one piece of work (scoped says so: a design, a project) that query doesn't
-// mention. Finn's Downloads tidy-up got the bake sale page's preferences because Core was
+// mention. The owner's Downloads tidy-up got the bake sale page's preferences because Core was
 // simply the newest twelve. scoped nil = keep every preference, as Core does.
 func (d *DB) CoreFor(maxChars int, query string, scoped func(subject string) bool) []Memory {
 	var out []Memory

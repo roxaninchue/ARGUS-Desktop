@@ -1,7 +1,7 @@
 package mind
 
 // 0.38.0 candidate: typed memory records with provenance, and the confirm / merge / supersede logic the pure chat's
-// remember tool writes through (pure_memory.go). Finn (2026-12-03): "A good memory system for an agent … decides
+// remember tool writes through (pure_memory.go). The owner (2026-12-03): "A good memory system for an agent … decides
 // what is worth keeping, stores it in a structure that can be searched and updated, retrieves only what's relevant
 // to the current task, and forgets or corrects what goes stale."
 //

@@ -12,7 +12,7 @@ import (
 )
 
 // A long job is not cut at 20 steps any more: 60 steps that each run something new go on, and the answer after them
-// ends the turn (Finn, 5 Dec 2026: users shouldn't have to keep saying continue).
+// ends the turn (the owner, 5 Dec 2026: users shouldn't have to keep saying continue).
 func TestPureLongTurnRuns(t *testing.T) {
 	a, s, tp := pureToolApp(t, "autopilot")
 	n := 0

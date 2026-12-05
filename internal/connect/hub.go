@@ -1,6 +1,6 @@
 package connect
 
-// 0.34.0 Apps from the gateway (Finn, 2026-12-04: "add the connectors from the gateway to the app. Focus on ease of
+// 0.34.0 Apps from the gateway (the owner, 2026-12-04: "add the connectors from the gateway to the app. Focus on ease of
 // use and oauth for supported ones. Then add the tools for Argus to use").
 //
 // argus-connect (blazeinchue/argus-connect, Worker argus-connect) holds the catalog the gateway admin offers: 70

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// 0.25.3 (Finn, 2026-11-30): "it claimed done without testing what it could before confirming".
+// 0.25.3 (the owner, 2026-11-30): "it claimed done without testing what it could before confirming".
 // Proof watches a run's tool calls. A change (a file written or edited, a program installed, a
 // write-only shell line) leaves the work untested until something after it actually checks it:
 // a command that runs it, a request to it, a page read back. Changing something runnable (a
@@ -242,7 +242,7 @@ func (p *Proof) Note(name, args, result string) {
 	case "run_code", "http_request", "job_log", "open_url", "browser", "distro_browser", "distro_desktop", "desk_fast":
 		check(true)
 	case "open_view":
-		// 0.26.3 retest (Finn): a page opened in Design is the test the user will do themselves.
+		// 0.26.3 retest (the owner): a page opened in Design is the test the user will do themselves.
 		// It wasn't counted, so after "Done" the run was sent back to test the page, tried the
 		// built-in browser (not installed), opened Design again and sent the answer twice.
 		// A drawn preview passes; a blank one fails; one that hasn't reported yet is open for

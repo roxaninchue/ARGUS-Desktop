@@ -1,6 +1,6 @@
 package tools
 
-// 0.26.3 (Finn, 2026-11-30, the Downloads tidy on 0.26.1): the big fix held (plan first, real
+// 0.26.3 (the owner, 2026-11-30, the Downloads tidy on 0.26.1): the big fix held (plan first, real
 // Trash, undo), and what was left was friction and wording:
 //
 //   - four junk files became four "Delete?" cards, each saying "Deleting can't be undone from
@@ -87,7 +87,7 @@ func rememberInventory(inv *Inv) {
 //
 // "unreadable" (a name that promises a format the bytes don't have) and "unidentified" (no
 // extension, no format) are one group: either way nothing in the file can be opened, and
-// the name alone is no reason to keep one and bin another (Finn: `untitled` was junk while
+// the name alone is no reason to keep one and bin another (the owner: `untitled` was junk while
 // three files just like it were kept).
 func checkGroup(v string) string {
 	head := v

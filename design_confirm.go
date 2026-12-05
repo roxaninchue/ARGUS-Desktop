@@ -1,6 +1,6 @@
 package main
 
-// 0.26.3 retest (Finn, 2026-11-30): Argus listed "Cash at the table" and "Iced, one each" in
+// 0.26.3 retest (the owner, 2026-11-30): Argus listed "Cash at the table" and "Iced, one each" in
 // its reply as things to confirm, but the page showed them as plain fact. The rule says
 // anything the user didn't give is a visible [… confirm] placeholder on the page. After a
 // turn, any phrase the reply names as needing confirmation that still sits unmarked in a

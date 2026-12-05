@@ -112,7 +112,7 @@ func TestMainChatsSplitTheOldConversation(t *testing.T) {
 	clock := time.Date(2026, 12, 2, 11, 0, 0, 0, time.Local)
 	mcNow = func() time.Time { return clock }
 	t.Cleanup(func() { mcNow = time.Now })
-	old := Conv{ID: mainConv, Title: "Chat", Folder: "/home/finn", Updated: clock.Add(-time.Hour), ContextFrom: 5,
+	old := Conv{ID: mainConv, Title: "Chat", Folder: "/home/sam", Updated: clock.Add(-time.Hour), ContextFrom: 5,
 		Messages: mcMsgs("Plan my week in Lusaka", "Here is your week.", "Add a gym slot", "Added Tuesday 6 pm.", "Make a snake game", "Here it is.")}
 	writeChat(t, old)
 	legacy := mainChats{V: 1, Cur: 1, List: []mainChat{
@@ -145,7 +145,7 @@ func TestMainChatsSplitTheOldConversation(t *testing.T) {
 	}
 	c0, c1 := readConvFile(m.get(0).Conv), readConvFile(m.get(1).Conv)
 	mcState.Unlock()
-	if len(c0.Messages) != 4 || c0.Messages[0].Content != "Plan my week in Lusaka" || c0.Title != "Week in Lusaka" || c0.TitleSource != titleAuto || c0.ContextFrom != 0 || c0.Folder != "/home/finn" {
+	if len(c0.Messages) != 4 || c0.Messages[0].Content != "Plan my week in Lusaka" || c0.Title != "Week in Lusaka" || c0.TitleSource != titleAuto || c0.ContextFrom != 0 || c0.Folder != "/home/sam" {
 		t.Fatalf("first chat: %+v", c0)
 	}
 	if len(c1.Messages) != 2 || c1.Messages[0].Content != "Make a snake game" || c1.Title != "Snake" || c1.TitleSource != titleManual || c1.ContextFrom != 1 {

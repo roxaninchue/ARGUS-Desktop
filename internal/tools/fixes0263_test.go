@@ -1,6 +1,6 @@
 package tools
 
-// 0.26.3: the Downloads tidy-up on 0.26.1 (Finn, 2026-11-30). See organize0263.go.
+// 0.26.3: the Downloads tidy-up on 0.26.1 (the owner, 2026-11-30). See organize0263.go.
 
 import (
 	"bytes"

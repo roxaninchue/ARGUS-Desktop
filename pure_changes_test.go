@@ -21,7 +21,7 @@ func chgByName(res FMChangesResult, name string) *FMChangeFile {
 	return nil
 }
 
-// Finn, 0.35.0 candidate: in a folder that isn't a git repository, file_write then file_edit on hello.py left
+// The owner, 0.35.0 candidate: in a folder that isn't a git repository, file_write then file_edit on hello.py left
 // Changes at "Clean". FMChanges now lists the files this chat wrote, diffed against what they held before.
 func TestChatWritesShowInChangesOutsideGit(t *testing.T) {
 	a, s, _ := pureWriteApp(t, "autopilot")

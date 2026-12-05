@@ -135,7 +135,7 @@ const Rails = (() => {
     renderTeam();
   }
 
-  // 0.40.1 Finn: "Overview and team panel should switch based on where it is." The top bar's left toggle opens and
+  // 0.40.1 the owner: "Overview and team panel should switch based on where it is." The top bar's left toggle opens and
   // closes whatever is docked on the left, the right toggle whatever is docked on the right (see panels.js). With the
   // default layout that is still Team on the left and Overview on the right. A panel that floats, or a side with
   // neither panel on it, falls back to that default.

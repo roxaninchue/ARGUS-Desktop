@@ -5,7 +5,7 @@ package main
 // handlers the old agent loop used (internal/tools/files.go), with short schemas of their own and results that are
 // facts. What asks first:
 //
-//	Ask, Auto:    every write asks, with the change as a unified diff on the card (Finn: Auto's list is read-only;
+//	Ask, Auto:    every write asks, with the change as a unified diff on the card (the owner: Auto's list is read-only;
 //	              anything that writes asks). No "Always allow" on a file card.
 //	Full access:  writes run without a card.
 //	Plan mode:    nothing is written ("Not written: Plan mode.").

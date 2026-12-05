@@ -29,7 +29,7 @@ func both(t *testing.T, f func(t *testing.T)) {
 	t.Run("walk", f)
 }
 
-// Finn, 2026-12-04: Stop didn't end a file_search of the whole home folder.
+// The owner, 2026-12-04: Stop didn't end a file_search of the whole home folder.
 func TestFileSearchEndsWhenTheTurnIsStopped(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := searchDir(t, 50)

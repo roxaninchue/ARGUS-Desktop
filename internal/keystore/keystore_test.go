@@ -334,7 +334,7 @@ type stuckKC struct{ fakeKC }
 
 func (s *stuckKC) Delete(string) error { return errors.New("the collection is locked") }
 
-// Finn, 2026-12-04: removed keys stayed in the model picker. A refused keychain delete must
+// The owner, 2026-12-04: removed keys stayed in the model picker. A refused keychain delete must
 // say so, keep the key, and leave no deletion stamp for key sync to spread.
 func TestDeleteReportsAKeyTheKeychainKept(t *testing.T) {
 	dir := t.TempDir()

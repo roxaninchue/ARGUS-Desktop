@@ -1,6 +1,6 @@
 // 0.33.0 jsdom test: the composer's mode chip is always shown and clickable (its panel switches Plan/Build and
 // Ask/Auto/Full access), and Shift+Tab changes Approval even when focus sits on a button such as +, instead of
-// moving focus (Finn, 2026-12-02). Run: NODE_PATH=<jsdom> node ci/modes.test.js
+// moving focus (the owner, 2026-12-02). Run: NODE_PATH=<jsdom> node ci/modes.test.js
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const dist = path.join(__dirname, "..", "frontend", "dist");

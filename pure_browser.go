@@ -1,7 +1,7 @@
 package main
 
 // 0.39.0 candidate, Stage 8 (docs/PURE-MODELS.md): the built-in browser comes back to the pure chat as seven tools,
-// beside the Stage 7 set, under the Stage 1 rules. Finn (2026-12-04): "Okay let's continue with tools please", then
+// beside the Stage 7 set, under the Stage 1 rules. The owner (2026-12-04): "Okay let's continue with tools please", then
 // (same day) "a small set of plain per-step browser tools (open, read page as text, click, type, screenshot if
 // vision, close — smallest useful set). ADD direct API calls only where possible and safe." A batched-steps tool
 // was designed and dropped on his word before it was written; nothing of it is on the branch.
@@ -43,7 +43,7 @@ package main
 // A yes covers that host for the rest of the turn.
 //
 // One no holds: a declined browser action is "a browser action" in turnDeclines, so it holds the turn's later changes
-// (commands, writes, input, memory) as Finn's 2 Dec decision holds commands and writes, and a decline of any of those
+// (commands, writes, input, memory) as the owner's 2 Dec decision holds commands and writes, and a decline of any of those
 // holds browser actions that would ask. Reads still run. Not here (Stage 9): the selected Linux instance's desktop
 // (distro_desktop / computer use), keys other than Enter, scrolling, tabs, and back/forward.
 //
@@ -740,7 +740,7 @@ func (a *App) pureBrowserSink(sent []llm.Tool) *tools.ImageSink {
 var browserBare = map[string]bool{"browser": true, "browseruse": true, "browseraction": true, "webbrowser": true, "puppeteer": true, "playwright": true, "browsertool": true}
 
 // pureSees drops browser_screenshot from the set when the chat's model doesn't take pictures (or pictures are off, or
-// Private vision is on): Finn, 2026-12-04, "screenshot if vision". The system line then doesn't name it.
+// Private vision is on): The owner, 2026-12-04, "screenshot if vision". The system line then doesn't name it.
 func (a *App) pureSees(set []llm.Tool) []llm.Tool {
 	if !toolSent(set, pureBShotName) || a.chatModelSees() {
 		return set
@@ -756,7 +756,7 @@ func (a *App) pureSees(set []llm.Tool) []llm.Tool {
 
 // autoLocalPage is true in Auto for a page on this computer itself (localhost, 127.x, 0.0.0.0, ::1): opening, reading
 // and fetching it runs without a card, like a read-only command. Another machine on the network still asks.
-// Finn's screenshot (5 Dec 2026): checking a dev server on localhost:8765 asked every time in Auto.
+// The owner's screenshot (5 Dec 2026): checking a dev server on localhost:8765 asked every time in Auto.
 func (a *App) autoLocalPage(u *url.URL) bool {
 	return a.approval() == "auto" && loopbackURL(u.String())
 }

@@ -1,6 +1,6 @@
 package main
 
-// 0.26.3: the Downloads tidy-up on 0.26.1 (Finn, 2026-11-30): a chat left in the bake sale
+// 0.26.3: the Downloads tidy-up on 0.26.1 (the owner, 2026-11-30): a chat left in the bake sale
 // design's folder, Argus's own claims remembered as the user's, and bake sale memories in a
 // Downloads job.
 
@@ -31,7 +31,7 @@ func TestChatLeavesTheDesignFolder(t *testing.T) {
 	if f := a.folderAfterDesign(); f != work {
 		t.Fatalf("back to %s, want %s", f, work)
 	}
-	// The main chat was left in the design's folder (as after Finn's bake sale test).
+	// The main chat was left in the design's folder (as after the owner's bake sale test).
 	a.prefs.Folder = design
 	writeChat(t, Conv{ID: mainConv, Folder: design})
 	a.OpenConversation(mainConv)

@@ -1,3 +1,5 @@
+> Current state and next steps: see `docs/CONTINUE.md` (5 Dec 2026). This file is the 0.20.0 handoff, kept for history.
+
 # Handoff: Argus Desktop 0.20.0 (`feat/argus-everything`)
 
 Draft MR !37 into `main`: "Draft: Desktop 0.20.0: ARGUS everywhere, new icon, easy login". Not merged.

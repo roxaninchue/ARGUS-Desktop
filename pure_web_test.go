@@ -196,7 +196,9 @@ func TestPureFetchAutoLocal(t *testing.T) {
 	a.prefs.Composer.WorkMode = "build"
 	cards := 0
 	pureConfirmHook = func(string) bool { cards++; return false }
-	pureFetchHook = func(u string, p bool) (int, string, string, string, error) { return 200, u, "text/plain", "dev page", nil }
+	pureFetchHook = func(u string, p bool) (int, string, string, string, error) {
+		return 200, u, "text/plain", "dev page", nil
+	}
 	if res := a.pureRun(withDeclines(context.Background()), s, webCall("1", "fetch_page", map[string]any{"url": "http://localhost:8765/"})); !strings.HasPrefix(res, "HTTP 200") || cards != 0 {
 		t.Fatalf("%q %d", res, cards)
 	}

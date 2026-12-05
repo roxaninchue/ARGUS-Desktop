@@ -348,7 +348,7 @@ Rule kept from mobile d.2: the loop file (`app.go`) does not grow; everything ne
 | e.13 Kept Blaze names / CLI split | CLI on `~/.blaze`, desktop on `~/.argus` | team.db at `~/.argus/team.db`; no CLI promise until CLI moves |
 | e.14 CI / build rule | No build; GitLab CI is scans only; builds on the GitHub mirror (`build.yml` exists although CHANGELOG 0.19.7 says it was removed) | Commits `[skip ci]`; slice 6 states how the first build is triggered |
 
-## (f) Open questions for Finn
+## (f) Open questions for the owner
 1. **Models (D6 on desktop):** keep Custom models and ArgusRouter as an Advanced desktop feature while bots only show Depth? (recommended: yes)
 2. **Connectors (D5 on desktop):** keep on-PC tokens through blaze-auth for Google/GitHub/Spotify/Notion/Slack and add argus-connect only for the rest, or move everything to argus-connect?
 3. **Desktop as a computer:** may phone bots use this PC (screen, shell, Docker desk) over Link, and with which default (ask each session)?

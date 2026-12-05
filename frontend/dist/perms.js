@@ -54,7 +54,7 @@ const Perms = (() => {
     try { return await pending; } finally { pending = null; }
   }
 
-  // 0.26.1 (Finn, 2026-11-30): "This may take a while… Notify me" stayed up after the job had
+  // 0.26.1 (the owner, 2026-11-30): "This may take a while… Notify me" stayed up after the job had
   // finished, and while it was up the composer wouldn't send. A notify ask that's still
   // unanswered when the work ends goes away on its own (it can ask again next time).
   function dismissNotify() {

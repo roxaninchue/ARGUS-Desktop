@@ -1,7 +1,7 @@
 package main
 
 // 0.38.0 candidate, Stage 7 (docs/PURE-MODELS.md, Phase 2 item 4): memory comes back to the pure chat as three tools
-// the model calls (recall, remember, forget), not as lines injected into every turn. Finn (2026-12-03): "Please
+// the model calls (recall, remember, forget), not as lines injected into every turn. The owner (2026-12-03): "Please
 // continue with the next set of tools and then build and test them." Nothing from memory is put in the prompt: the
 // pure chat has no memory block, no pinned core, no index of subjects and no after-turn memory pass. The model reads
 // memory only through recall, and the system line names the three tools with one clause each, as facts.
@@ -11,7 +11,7 @@ package main
 // write policy in code (internal/mind/policy.go). Lines keep their argus.db mirror for Argus CLI; only current lines
 // sync, feed the old loop's core and index, or show on Home.
 //
-// Finn's design goal: "A good memory system for an agent does four things: it decides what is worth keeping, stores
+// The owner's design goal: "A good memory system for an agent does four things: it decides what is worth keeping, stores
 // it in a structure that can be searched and updated, retrieves only what's relevant to the current task, and
 // forgets or corrects what goes stale." How each is met, with no prompt instruction anywhere:
 //
@@ -39,7 +39,7 @@ package main
 //	   line, every older line it superseded, their index entries and their argus.db mirrors; inferred lines can be
 //	   listed (recall source=agent_inferred) and dropped together (forget source=agent_inferred).
 //
-// What asks first (a candidate decision for Finn, following the codebase's rules rather than the old loop's):
+// What asks first (a candidate decision for the owner, following the codebase's rules rather than the old loop's):
 //
 //	recall:            never asks. It reads (the Stage 2 rule for readers: every mode, Plan included).
 //	remember, forget:  they change the user's memory, which every chat and Argus CLI read and which outlives this
@@ -49,7 +49,7 @@ package main
 //	                   of a line already saved (only last_confirmed moves) shows no card. The old loop saved and
 //	                   forgot without a card; that is the alternative if the cards prove to be noise.
 //	One no holds:      a declined memory change is "a memory change" in turnDeclines, so it holds the turn's later
-//	                   changes (commands, writes, input, memory) as Finn's 2 Dec decision holds commands and writes.
+//	                   changes (commands, writes, input, memory) as the owner's 2 Dec decision holds commands and writes.
 //	Private chat:      remember and forget aren't sent there (runPure drops them, so the system line names recall
 //	                   alone of the three), and a call made anyway answers "Not saved: this is a private chat …".
 //

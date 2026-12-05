@@ -331,7 +331,7 @@ func TestPureMemoryAliases(t *testing.T) {
 		`memory|{"command":"create","content":"has a dog"}`:       `remember|{"text":"has a dog"}`,
 		`memory|{"operation":"delete","id":5}`:                    `forget|{"id":5}`,
 		`functions.memory_search|{"query":"x"}`:                   `recall|{"query":"x"}`,
-		`memory_tool.save_memory|{"text":"y","subject":"Finn"}`:   `remember|{"text":"y","subject":"Finn"}`,
+		`memory_tool.save_memory|{"text":"y","subject":"Sam"}`:    `remember|{"text":"y","subject":"Sam"}`,
 	} {
 		p := strings.SplitN(in, "|", 2)
 		out, _ := pureFixCalls([]llm.ToolCall{fileCall("1", p[0], p[1])}, stage7Sent...)
@@ -487,7 +487,7 @@ func TestPureMemoryNotRun(t *testing.T) {
 	}
 }
 
-// ---------------- Finn's four goals (2026-12-03) ----------------
+// ---------------- the owner's four goals (2026-12-03) ----------------
 
 // Goal 1, what is worth keeping: the model's call decides; the write policy refuses secrets whoever asked, refuses
 // instructions and task state unless the user stated them, caps the length, and the store's size; nothing is saved

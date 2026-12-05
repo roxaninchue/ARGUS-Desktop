@@ -1,6 +1,6 @@
 package main
 
-// 0.33.0: "Always allow" for similar commands (Finn, 2026-12-02). A rule is a program and its subcommand ("npm test",
+// 0.33.0: "Always allow" for similar commands (the owner, 2026-12-02). A rule is a program and its subcommand ("npm test",
 // "git status", "go test"), or the program alone when the command has no subcommand ("ls"). It covers every command
 // that starts with those words: "npm test -- --watch" is covered by "npm test". Rules hold everywhere (every chat,
 // every project folder), in Ask and Auto. Full access asks nothing anyway; Plan mode still runs only what reads.

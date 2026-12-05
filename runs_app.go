@@ -223,7 +223,7 @@ func (a *App) followerFor(e bgrun.Entry) *bgrun.Follower {
 	f.Extend = func(ctx context.Context, from string, done []bgrun.DoneStep) (string, error) {
 		return a.extendRun(ctx, from, done)
 	}
-	// 0.25.3 (Finn): a run that changed things and never tested them isn't done. It goes on in a run that
+	// 0.25.3 (the owner): a run that changed things and never tested them isn't done. It goes on in a run that
 	// tests and fixes the work, the same way a step-limited run carries on.
 	f.Untested = func(done []bgrun.DoneStep) string { return a.runUntestedIn(e.Conv, done) }
 	f.Verify = func(ctx context.Context, from string, done []bgrun.DoneStep, reply, note string) (string, error) {

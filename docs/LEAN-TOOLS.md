@@ -1,6 +1,6 @@
 # Lean tools (Desktop 0.22, ported from Argus Mobile's lean harness)
 
-Owner rule (Finn, Mobile 2026-11-24, Desktop 2026-11-26): don't add tools to every turn. Every tool in a turn's
+Owner rule (the owner, Mobile 2026-11-24, Desktop 2026-11-26): don't add tools to every turn. Every tool in a turn's
 list costs input tokens on every step, slows the first token and makes smaller models choose worse. New features put
 their tools in the **tool table**; the model finds them with `find_tools` when a request needs them.
 
@@ -30,7 +30,7 @@ or page read no longer round-trips through the PC. An older gateway ignores the 
 `find_tools` and `load_skill` stay on the desktop: the gateway's catalog and skill bodies are Mobile's.
 
 ## The rule
-1. Do not add to `core`. Growing it needs Finn's go, recorded here with the date.
+1. Do not add to `core`. Growing it needs the owner's go, recorded here with the date.
 2. Register the tool (`tools.Register`) and stop there: registration puts it in the tool table.
 3. Write the description for search: start with what the user would say it's for, use the words people use, keep it
    short. No "ALWAYS" / "MUST", no routing instructions.

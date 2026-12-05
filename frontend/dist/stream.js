@@ -221,7 +221,7 @@
     D().drawWaterOrb(ctx, half, half, R, mo ? s.t : 0, s.stretch, s.alpha);
   }
 
-  // 0.33.1 (Finn, 2026-12-04 "just make blue shimmer around new words rather than that overpowering word masking
+  // 0.33.1 (the owner, 2026-12-04 "just make blue shimmer around new words rather than that overpowering word masking
   // colour over my text"): the shimmer no longer blends a blue cloud over the reply. It is drawn BEHIND the text
   // (normal blending, the canvas sits under the words), only around the newest words: a soft blue halo hugging
   // their line boxes with a glint running along them. The text keeps its own colour; nothing paints over it.

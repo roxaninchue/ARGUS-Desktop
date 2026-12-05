@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 2026-12-04: "add the elements of the argus chat to the bots"): an agent's thread has the main
+// Unreleased (the owner, 2026-12-04: "add the elements of the argus chat to the bots"): an agent's thread has the main
 // chat's model pill and Retry. A bot's own model is kept with the chats' choices (Prefs.ChatModels) under
 // "bot:<id>", so the same menu, health words and tool check apply; a bot with no choice follows Settings › Models.
 

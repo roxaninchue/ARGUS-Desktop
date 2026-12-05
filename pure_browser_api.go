@@ -1,7 +1,7 @@
 package main
 
 // 0.39.0 candidate, Stage 8 (pure_browser.go's header): browser_api, direct calls to the open page's own API.
-// Finn (2026-12-04): "ADD direct API calls only where possible and safe: record the page's XHR/fetch requests via
+// The owner (2026-12-04): "ADD direct API calls only where possible and safe: record the page's XHR/fetch requests via
 // CDP, let the model list them and call a same-origin endpoint with the page's session."
 //
 //	Recording:  with the Chrome-family backend (DevTools), a second DevTools connection to the browser's current tab

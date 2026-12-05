@@ -1,6 +1,6 @@
 package main
 
-// 0.31.0 Stage 1: the terminal comes back to the pure chat (Finn, 2 Dec 2026: "slowly and cautiously, start adding
+// 0.31.0 Stage 1: the terminal comes back to the pure chat (the owner, 2 Dec 2026: "slowly and cautiously, start adding
 // back the terminal features first"). One tool, run_shell, sent through the provider's own tool field. The rules
 // (docs/PURE-MODELS.md, "Stage 1"):
 //   - the system line says what is connected, built from the tools actually sent (a fact, never an instruction);
@@ -177,7 +177,7 @@ func pureReadSet() []llm.Tool {
 // ---------------- names and arguments every model can get right ----------------
 
 // pureAliases are the names models trained on other agents use for a terminal tool (normalised: lower case,
-// letters and digits only). 0.31.0: "read_file vs file_read" (Finn) is the same problem one tool later.
+// letters and digits only). 0.31.0: "read_file vs file_read" (the owner) is the same problem one tool later.
 var pureAliases = map[string]string{
 	"bash": pureShellName, "shell": pureShellName, "sh": pureShellName, "terminal": pureShellName, "zsh": pureShellName,
 	"powershell": pureShellName, "pwsh": pureShellName, "cmd": pureShellName, "command": pureShellName,
@@ -449,7 +449,7 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 // read-only program, and nothing writes a file or runs a command inside a command. Auto runs these without asking.
 func readOnlyCmd(cmd string) bool {
 	c := strings.TrimSpace(cmd)
-	if in, ok := shellWrapped(c); ok { // Unreleased: sh -c 'pwd' is pwd (Finn's screenshot: every wrapped pwd asked)
+	if in, ok := shellWrapped(c); ok { // Unreleased: sh -c 'pwd' is pwd (the owner's screenshot: every wrapped pwd asked)
 		return readOnlyCmd(in)
 	}
 	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
@@ -613,7 +613,7 @@ var readOnlyProgs = map[string]bool{
 	"sw_vers": true, "ver": true, "systeminfo": true, "get-childitem": true, "get-content": true, "get-location": true,
 	"get-process": true, "select-string": true, "gci": true, "gc": true, "sls": true, "column": true, "jq": true,
 	"node": false, "python": false, "python3": false, "go": false, // they can do anything: version checks below
-	// Unreleased (Finn's screenshot, Auto asked for "ss -tlnp | grep 8877" and "sleep 1; curl … localhost"): open
+	// Unreleased (the owner's screenshot, Auto asked for "ss -tlnp | grep 8877" and "sleep 1; curl … localhost"): open
 	// ports and waiting are looks too.
 	"ss": true, "netstat": true, "lsof": true, "sleep": true,
 }
@@ -835,7 +835,7 @@ var pureStopGrace = 1500 * time.Millisecond
 // pureRunHook replaces pureRun in tests of pureRunStoppable.
 var pureRunHook func(ctx context.Context, s *session, c llm.ToolCall) string
 
-// pureRunStoppable is pureRun with a guarantee: Stop ends the turn even when a tool doesn't look at ctx (Finn,
+// pureRunStoppable is pureRun with a guarantee: Stop ends the turn even when a tool doesn't look at ctx (the owner,
 // 2026-12-04: "Hitting stop didn't stop the command or the agent"). The tool gets pureStopGrace to finish on its
 // own (commands are killed through ctx); after that the turn records it as stopped and the tool's late result
 // is dropped.
@@ -971,7 +971,7 @@ func claimsWork(text string) bool { return claimRe.MatchString(text) }
 // ---------------- the usage log ----------------
 
 // logToolUse adds one line per turn that sent tools to tool-usage.jsonl: what was asked and which tools ran. It is the
-// test set (and later the training set) for picking tools from a request (Finn, 2 Dec 2026). Kept on this computer.
+// test set (and later the training set) for picking tools from a request (the owner, 2 Dec 2026). Kept on this computer.
 var usageMu sync.Mutex
 
 type toolUse struct {
@@ -1255,9 +1255,9 @@ func turnDeclines(ctx context.Context) *declines {
 	return d
 }
 
-// 0.37.0 (Finn's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
-// steps." and no answer). Finn's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
-// result carries pureNudgeLine (Finn asked for this nudge in the tool result; it is not in a tool description), and
+// 0.37.0 (the owner's screenshot, 3 Dec 2026: "Ndola restaurants", four searches and four reads, then "Stopped after 8
+// steps." and no answer). The owner's call: some research needs more than 8 steps, so step 8 doesn't stop the turn. Its last
+// result carries pureNudgeLine (the owner asked for this nudge in the tool result; it is not in a tool description), and
 // the model chooses: answer, say nothing useful turned up, or keep going. The ceiling is pureMaxSteps: that step's
 // last result says nothing more runs, and the model is called with no tools sent so it answers from what it found.
 // A call it writes as text anyway gets pureLimitNotRun; after pureWrapTries wrap-ups the turn ends "Stopped after N
@@ -1268,7 +1268,7 @@ var (
 	pureLimitNotRun = "Not run: this turn's tool steps are over."
 )
 
-// Unreleased (Finn, 5 Dec 2026, a Plan-mode review of his system that ended "Stopped after 20 steps." with no answer:
+// Unreleased (the owner, 5 Dec 2026, a Plan-mode review of his system that ended "Stopped after 20 steps." with no answer:
 // "I can see it getting annoying for users to have to keep telling Argus to continue on long tasks"). A turn no longer
 // stops at a fixed 20 steps. It runs while it makes progress, and wraps up (no tools sent, answer from what it found)
 // when one of these is true:

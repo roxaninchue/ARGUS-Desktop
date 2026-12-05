@@ -365,7 +365,7 @@ func (s *Store) SetMCPToken(id, v string) error {
 
 // KeychainOrFile is the OS keychain, falling back to a 0600 file at path when the keychain
 // can't be used: a Linux desktop with no Secret Service running (no GNOME Keyring or
-// KWallet), where sign-in could never stick. 0.26.1 (Finn, 2026-11-30). Only for the Argus
+// KWallet), where sign-in could never stick. 0.26.1 (the owner, 2026-11-30). Only for the Argus
 // account (its session and sync keys), the same trade-off the model keys already make
 // (keystore's keys.json). A value moves back into the keychain once it works again.
 func KeychainOrFile(path string) Secrets { return &kcFile{path: path} }

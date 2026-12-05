@@ -1,4 +1,4 @@
-// Unreleased jsdom test (Finn, 2026-12-04): an agent's thread is Argus's chat. The roster isn't beside an open
+// Unreleased jsdom test (the owner, 2026-12-04): an agent's thread is Argus's chat. The roster isn't beside an open
 // thread (the left rail lists the team), the header carries the row's Delete, and the composer has the model pill,
 // the Build · Ask chip and the mic; replies have Copy · Quote · Retry, and Quote / Retry reach the bot.
 // Run: NODE_PATH=<jsdom> node ci/botchat.test.js

@@ -1,6 +1,6 @@
 # Argus Desktop: Stage 7 (memory as tools), 0.38.0 candidate
 
-Built on 3 Dec 2026 on top of the 0.37.0 candidate. This is a local candidate only: nothing was pushed or merged, and nothing in the gateway or its admin changed. VERSION and wails.json stay 0.33.0, per Finn's standing rule.
+Built on 3 Dec 2026 on top of the 0.37.0 candidate. This is a local candidate only: nothing was pushed or merged, and nothing in the gateway or its admin changed. VERSION and wails.json stay 0.33.0, per the owner's standing rule.
 
 ## What was built
 - **Three tools** in `pure_memory.go` (switch: `pureMemoryOn`):
@@ -10,7 +10,7 @@ Built on 3 Dec 2026 on top of the 0.37.0 candidate. This is a local candidate on
 - **Store**: `internal/mind`, the same mind.db the old loop and the Memory page use.
   - `records.go`: the record fields, the migration, Decide/Remember (confirm, merge, supersede), ranked Recall, expiry, History and BySource.
   - `policy.go`: the write filter, `CheckLine`, which can be tested on its own.
-- **Finn's four goals** are covered in the `pure_memory.go` header and the CHANGELOG, with one test per goal.
+- **The owner's four goals** are covered in the `pure_memory.go` header and the CHANGELOG, with one test per goal.
 - **Approval** (candidate decision 1 below):
   - recall never asks.
   - remember and forget ask in Ask and Auto, write without asking in Full access, and write nothing in Plan mode.
@@ -73,7 +73,7 @@ The live runs led to three fixes:
 - In a private chat, "Remember that I like strong coffee" got "I'll keep that in mind" with no tool behind it. remember isn't sent in a private chat, and the "No command ran" tag doesn't match "keep that in mind".
 - In set 2 the model refused to save the PIN without calling remember. In set 1 it called remember and the write filter refused it.
 
-## Decisions for Finn
+## Decisions for the owner
 1. **Should remember and forget ask?** Right now they follow the write rule and ask in Ask and Auto. The old loop never asked. If the cards turn out to be noise, the alternative is no card for remember and a card only for forget.
 2. **Should a declined memory change hold commands and writes for the rest of the turn?** Right now it does, the same way your 2 Dec decision holds commands and writes together.
 3. **Is the contradiction heuristic acceptable?** A short line on the same subject that opens with the same word but ends differently supersedes the old one. For example, "Lives in Lusaka" is replaced by "Lives in Kitwe now". The old line is kept as history and named in the result. Filler openings like "Likes" and "Has" never trigger it. A pair like "Works at UTH" and "Works at Levy clinic" would supersede even if both are true.
@@ -81,7 +81,7 @@ The live runs led to three fixes:
 5. **Is losing superseded lines on other devices acceptable?** Cloud sync now pushes only current lines, so other devices lose superseded lines. The history stays on the device where the change happened.
 
 ## Not in this stage
-Per Finn's "drop what's not important", these were not built:
+Per the owner's "drop what's not important", these were not built:
 - the end-of-session extraction pass;
 - injecting a memory core each turn;
 - the consolidation job;
