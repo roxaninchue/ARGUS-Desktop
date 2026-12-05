@@ -590,3 +590,13 @@ TestPureReal on the voice branch (6 Dec 2026, Nemotron 3 Ultra, one partial run)
 (log-ip, expenses, config-port, dupes, largest, emails, wordcount, git-who, pinned, …); real-test-why and real-test-fix
 failed only on the rate limit after three waits, and the run hit its 19-minute limit at real-todo-p1. No voice
 regression seen in what ran. Small sample.
+
+TestPureReal finished (6 Dec 2026): the reruns of the rate-limited cases passed, real-weighted included ($5.43 a unit,
+read the file and checked it in code), so all 21 real cases pass on Nemotron 3 Ultra across batches.
+
+TestPureFresh, first batch (6 Dec 2026, Nemotron 3 Ultra): fresh-files 6/6 and fresh-math 4/4, 14 calls, every answer
+read from a file or checked in code, 0 unproven claims. fresh-web and fresh-turn not run yet.
+
+Tools follow the chat's own model (6 Dec 2026): the tool list now comes from the model the chat's turn routes to, not
+the saved default, and the tool check no longer saves "chat" when its probe gets an account notice back (a CLI's
+"Upgrade your plan to continue" had marked it as unable to call tools). See CHANGELOG.

@@ -448,6 +448,59 @@ func TestClassifyProbe(t *testing.T) {
 	if v := classifyProbe(nil, errors.New("timeout")); v.Verdict != "" {
 		t.Fatalf("a failed probe gave a verdict: %+v", v)
 	}
+	// An account notice sent back as a normal reply says nothing about tools: no verdict, so the check runs again.
+	for _, notice := range []string{
+		"You've reached your usage limit. It resets in 3 hours.",
+		"Please sign in to continue.",
+		"Insufficient credits on this workspace.",
+		"Too many requests, try again later.",
+		"Your subscription has ended.",
+	} {
+		if v := classifyProbe(&llm.Result{Text: notice}, nil); v.Verdict != "" {
+			t.Fatalf("notice %q gave verdict %+v", notice, v)
+		}
+	}
+	// A model that answers the task without the tool is still chat, and a long reply is not a notice.
+	for _, plain := range []string{
+		"I can't run commands, but echo ok prints ok.",
+		strings.Repeat("Sure. ", 80) + "Upgrade your plan to continue.",
+	} {
+		if v := classifyProbe(&llm.Result{Text: plain}, nil); v.Verdict != toolsChat {
+			t.Fatalf("%q: %+v", plain[:30], v)
+		}
+	}
+}
+
+// A chat on its own model is judged by that model's verdict, not the saved default's.
+func TestPureToolsFollowChatModel(t *testing.T) {
+	a := testApp(t)
+	t.Cleanup(func() { tcMu.Lock(); tcLoaded = nil; tcMu.Unlock() })
+	tcMu.Lock()
+	tcLoaded = nil
+	tcMu.Unlock()
+	if _, err := a.cfg.SetKey("groq", "gsk_test_not_real"); err != nil {
+		t.Fatal(err)
+	}
+	a.cfg.Default = &config.Entry{Provider: "groq", Model: "model-chat-only"}
+	setToolCheck("groq", "model-chat-only", toolVerdict{Verdict: toolsChat})
+	setToolCheck("groq", "model-with-tools", toolVerdict{Verdict: toolsNative})
+	if !llm.CanUseTools("groq", "model-with-tools") {
+		t.Skip("catalog marks the test model as no-tools")
+	}
+	s := &session{id: "chat-own-model"}
+	a.setChatChoice(s.id, config.Entry{Provider: "groq", Model: "model-with-tools"})
+	if got := a.pureTools(); len(got) != 0 {
+		t.Fatalf("default is chat-only but %d tools sent", len(got))
+	}
+	if got := a.pureToolsFor(a.turnCfg(s)); len(got) == 0 {
+		t.Fatal("the chat's own model can call tools but none were sent")
+	}
+	// And the other way: a chat on a chat-only model sends none even when the default calls tools.
+	a.cfg.Default = &config.Entry{Provider: "groq", Model: "model-with-tools"}
+	a.setChatChoice(s.id, config.Entry{Provider: "groq", Model: "model-chat-only"})
+	if got := a.pureToolsFor(a.turnCfg(s)); len(got) != 0 {
+		t.Fatalf("chat-only chat model got %d tools", len(got))
+	}
 }
 
 // The check runs once per model, saves its verdict, and a "chat" verdict keeps tools off for that model.

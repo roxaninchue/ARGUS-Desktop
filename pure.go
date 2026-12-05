@@ -146,7 +146,7 @@ func pairCalls(in []llm.Message) []llm.Message {
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
 	a.pureTurnCwd()
-	sent := a.pureTools()
+	sent := a.pureToolsFor(a.turnCfg(s)) // the model this chat's turn routes to, not the saved default
 	if isPrivate(s.id) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
 	}

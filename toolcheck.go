@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,9 @@ func classifyProbe(r *llm.Result, err error) toolVerdict {
 		v.Verdict, v.Detail = toolsChat, "empty reply"
 		return v
 	}
+	if len(r.ToolCalls) == 0 && accountNotice(r.Text) {
+		return v // a plan, limit or sign-in notice says nothing about tools: no verdict, try again next time
+	}
 	calls, _ := pureFixCalls(r.ToolCalls)
 	for _, c := range calls {
 		if c.Function.Name == pureShellName && strings.Contains(pureCommand(c.Function.Arguments), "echo") {
@@ -117,6 +121,16 @@ func classifyProbe(r *llm.Result, err error) toolVerdict {
 	v.Verdict = toolsChat
 	v.Detail = "no run_shell call in the reply"
 	return v
+}
+
+// accountNoticeRe matches the account notices a provider or CLI can send back as a normal reply instead of an error
+// (Unreleased: a CLI's "Upgrade your plan to continue" was saved as "can't call tools", and the chat lost its tools).
+var accountNoticeRe = regexp.MustCompile(`(?i)(upgrade (your|to|the) |your plan|usage limit|rate.?limit|quota|out of (credits|requests|tokens)|insufficient (credits|balance|funds)|billing|subscription|limit (reached|exceeded)|reached (your|the) limit|too many requests|try again later|not (signed|logged) in|sign in to|log in to|please (sign|log) in|authenticat|unauthori[sz]ed|api key)`)
+
+// accountNotice is a short reply that is about the account rather than the task.
+func accountNotice(text string) bool {
+	t := strings.TrimSpace(text)
+	return t != "" && len([]rune(t)) <= 400 && accountNoticeRe.MatchString(t)
 }
 
 // checkToolsAsync runs the tool check for a model that has no verdict yet, in the background.
