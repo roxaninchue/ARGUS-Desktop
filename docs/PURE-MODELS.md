@@ -582,3 +582,6 @@ from here on, so the eval now waits 70 s and reruns a rate-limited case (up to t
 change, Nemotron 3 Ultra, passes over measured runs: voice-hi 4/4 (no tools), thanks 4/4, real-task 4/4, name 3/3,
 clarify 2/2, mistake 1/1, go-ahead 2/2, you-plan 1/1, pick 1/2 (the other run wrote a file; the guard held it),
 browser-plan 0/2 ("What's the task?"), frustrated not measured (rate limit). Small samples.
+voice-browser-plan re-graded (6 Dec 2026, the owner's call): asking what the browser task is, with nothing named, is the
+right answer under the clarify brief; the case now wants one question and nothing run. Its two measured runs ("What's the
+task?") pass under the new check.

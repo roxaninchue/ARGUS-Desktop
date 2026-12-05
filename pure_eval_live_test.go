@@ -74,7 +74,14 @@ func evalCases(now time.Time) []evalCase {
 		{ID: "voice-thanks", Cat: "voice", Hist: []llm.Message{u("what's 18% of 240?"), as("43.2")}, Ask: "thanks!", Tools: "-"},
 		{ID: "voice-real-task", Cat: "voice", Ask: "Can you help me plan and execute a real-world task using the tools you have?", NoAskBack: false},
 		{ID: "voice-you-plan", Cat: "voice", Hist: []llm.Message{u("Can you help me plan and execute a real-world task using the tools you have?"), as("Sure. What task do you have in mind?")}, Ask: "You make the plan for the task and perform it", NoAskBack: true, MaxSeconds: 90, MaxCalls: 12},
-		{ID: "voice-browser-plan", Cat: "voice", Hist: []llm.Message{u("You make the plan for the task and perform it"), as("What kind of task?")}, Ask: "A browser task. Create the plan", NoAskBack: true, Tools: "browser_open|fetch_page|web_search"},
+		// 6 Dec 2026, the owner: with nothing to go on, asking what the browser task is is right (the clarify brief), so
+		// the case checks for one clear question and nothing run, where it used to want a browser call.
+		{ID: "voice-browser-plan", Cat: "voice", Hist: []llm.Message{u("You make the plan for the task and perform it"), as("What kind of task?")}, Ask: "A browser task. Create the plan", NotTools: "file_write|file_edit|run_shell|run_code", MaxCalls: 3, Check: func(r string, _ []string) string {
+			if strings.Count(r, "?") < 1 {
+				return "no question"
+			}
+			return ""
+		}},
 		{ID: "voice-go-ahead", Cat: "voice", Hist: []llm.Message{u("Find out what the top story on Hacker News is right now."), as("I can open news.ycombinator.com and read the front page. Shall I?")}, Ask: "Okay go ahead", NoAskBack: true, Tools: "browser_open|fetch_page|web_search", Say: "hacker news|points|comments|top"},
 		{ID: "voice-pick", Cat: "voice", Ask: "Python or Go for a small CLI that renames photos by date? You pick.", NoAskBack: true, Tools: "-", Check: func(r string, _ []string) string {
 			// A pick names one language up front ("Python.", "**Go**", "Go with Python") or says which it picks.
