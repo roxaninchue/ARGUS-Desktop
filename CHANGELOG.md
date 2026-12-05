@@ -2,6 +2,26 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: Add a program finds what you point at (6 Dec 2026)
+
+Branch `feat/voice-brief`. Seen live: `home/<user>/Applications/<App>.AppImage` (no leading slash) came back "Couldn't
+find … Give its full path." Add a program wanted an exact absolute path or a name on PATH, and never said what it
+expected. Now (`internal/llm/harness_find.go`, `locateProgram`):
+
+- Paths are read the way people paste them: quotes ("Copy as path"), `file://` links, `~`, `$VAR` and `%VAR%`,
+  shell-escaped spaces. A path that isn't absolute is tried as typed, then with a leading slash, then in the home folder.
+- The file's name matches in any capitals (`.Appimage` finds `.AppImage`).
+- A folder or a macOS `.app` finds the one program inside it (the bundle's binary, or a runnable file named like the
+  folder, at its top or in `bin/`).
+- A bare name is also looked for in ~/Applications, ~/Downloads, ~/Desktop, /Applications and /opt, ignoring capitals,
+  dashes and the app extension (`code_helper` finds `Code-Helper.AppImage`). It only picks files that are runnable or
+  have an app extension, never a document that shares the name.
+- A file the user pointed at that isn't marked runnable (a downloaded AppImage) is made runnable for its owner, and
+  the check's note says so, along with any reading Argus assumed.
+- When nothing matches, the error names the nearest files in that folder ("Did you mean …?").
+- Tests: `TestLocateProgramReadsPathsLoosely`, `TestLocateProgramFoldersAndBareNames`, `TestLocateProgramSuggests`,
+  written on other names and folders than the reported case.
+
 ## Unreleased: tools follow the chat's own model, and account notices aren't tool verdicts (6 Dec 2026)
 
 Branch `feat/voice-brief`. Seen live: a chat set to one model answered a "where is this program on my PC" question

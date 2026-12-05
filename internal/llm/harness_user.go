@@ -55,17 +55,11 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 	if program == "" {
 		return ProgramCheck{}, errors.New("Name the program, like mybot or /opt/ai/bin/mybot.")
 	}
-	path := ""
-	if p := expandHome(program); strings.ContainsAny(p, `/\`) {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			path = p
-		}
-	} else {
-		path = findProgram(p)
+	found, why := locateProgram(program)
+	if found.Path == "" {
+		return ProgramCheck{}, errors.New(why)
 	}
-	if path == "" {
-		return ProgramCheck{}, errors.New("Couldn't find " + program + " on this computer. Give its full path.")
-	}
+	path := found.Path
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = prettyName(filepath.Base(path), filepath.Base(path))
@@ -111,6 +105,9 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 	}
 	if len(out.Models) == 0 {
 		out.Models = []string{"default"}
+	}
+	if found.Note != "" {
+		out.Note = found.Note + ". " + out.Note
 	}
 	out.Harness = h
 	return out, nil
