@@ -38,6 +38,8 @@ const (
 	KindCodex  = "codex"  // codex exec … -o file
 	KindGemini = "gemini" // gemini -p "" --output-format json
 	KindACP    = "acp"    // any Agent Client Protocol agent over stdio
+	KindPi     = "pi"     // pi -p --no-session --no-tools
+	KindCrush  = "crush"  // crush run -q, in a folder whose crush.json turns its tools off
 	KindCmd    = "cmd"    // a plain command: the prompt on stdin, the reply on stdout
 )
 
@@ -62,6 +64,7 @@ type spec struct {
 	env            map[string]string
 	models         []string
 	list           []string
+	npm            string // an npm package whose programs are the agent (registry agents shipped through npx)
 }
 
 // knownHarnesses are the CLIs with their own driver, then ACP agents by program name. The ACP
@@ -70,15 +73,18 @@ var knownHarnesses = []spec{
 	{id: "claude", name: "Claude Code", kind: KindClaude, bins: []string{"claude"}, models: []string{"sonnet", "opus", "haiku"}},
 	{id: "codex", name: "Codex", kind: KindCodex, bins: []string{"codex"}, models: []string{"default"}},
 	{id: "gemini", name: "Gemini CLI", kind: KindGemini, bins: []string{"gemini"}, models: []string{"default"}, list: []string{"--list-models"}},
+	{id: "antigravity", name: "Antigravity", kind: KindACP, bins: []string{"agy", "antigravity-cli"}, args: []string{"acp"}, list: []string{"models"}},
 	{id: "opencode", name: "OpenCode", kind: KindACP, bins: []string{"opencode"}, args: []string{"acp"}, list: []string{"models"},
 		env: map[string]string{"OPENCODE_CONFIG_CONTENT": `{"permission":{"*":"deny"}}`}},
-	{id: "antigravity", name: "Antigravity", kind: KindACP, bins: []string{"agy_acp_server", "agy-acp-server", "agy"}, args: nil},
-	{id: "cursor", name: "Cursor Agent", kind: KindACP, bins: []string{"cursor-agent"}, args: []string{"acp"}},
+	{id: "pi", name: "Pi", kind: KindPi, bins: []string{"pi"}, list: []string{"--list-models"}},
+	{id: "omp", name: "Oh My Pi", kind: KindACP, bins: []string{"omp"}, args: []string{"acp"}, list: []string{"--list-models"}},
+	{id: "crush", name: "Crush", kind: KindCrush, bins: []string{"crush"}, list: []string{"models"}},
+	{id: "kimi", name: "Kimi Code", kind: KindACP, bins: []string{"kimi"}, args: []string{"acp"}},
+	{id: "cursor", name: "Cursor Agent", kind: KindACP, bins: []string{"cursor-agent"}, args: []string{"acp"}, list: []string{"models"}},
 	{id: "copilot", name: "GitHub Copilot CLI", kind: KindACP, bins: []string{"copilot"}, args: []string{"--acp"}},
 	{id: "qwen", name: "Qwen Code", kind: KindACP, bins: []string{"qwen"}, args: []string{"--acp"}},
 	{id: "goose", name: "goose", kind: KindACP, bins: []string{"goose"}, args: []string{"acp"}},
 	{id: "kiro", name: "Kiro CLI", kind: KindACP, bins: []string{"kiro-cli"}, args: []string{"acp"}},
-	{id: "kimi", name: "Kimi", kind: KindACP, bins: []string{"kimi"}, args: []string{"acp"}},
 	{id: "grok", name: "Grok Build", kind: KindACP, bins: []string{"grok"}, args: []string{"agent", "stdio"}},
 	{id: "kilo", name: "Kilo", kind: KindACP, bins: []string{"kilo"}, args: []string{"acp"}},
 	{id: "auggie", name: "Auggie", kind: KindACP, bins: []string{"auggie"}, args: []string{"--acp"}},
@@ -86,15 +92,26 @@ var knownHarnesses = []spec{
 	{id: "droid", name: "Factory Droid", kind: KindACP, bins: []string{"droid"}, args: []string{"exec", "--output-format", "acp-daemon"}},
 	{id: "devin", name: "Devin", kind: KindACP, bins: []string{"devin"}, args: []string{"acp"}},
 	{id: "muse", name: "Muse Code", kind: KindACP, bins: []string{"muse"}, args: []string{"acp"}, env: map[string]string{"MUSE_EXPERIMENTAL_ACP": "on"}},
+	{id: "qoder", name: "Qoder CLI", kind: KindACP, bins: []string{"qodercli"}, args: []string{"--acp"}},
+	{id: "codebuddy", name: "CodeBuddy Code", kind: KindACP, bins: []string{"codebuddy"}, args: []string{"--acp"}},
+	{id: "autohand", name: "Autohand Code", kind: KindACP, bins: []string{"autohand"}, args: []string{"--acp"}},
 	{id: "vibe", name: "Mistral Vibe", kind: KindACP, bins: []string{"vibe-acp"}},
-	{id: "claude-acp", name: "Claude Agent (ACP)", kind: KindACP, bins: []string{"claude-agent-acp"}},
+	{id: "claude-acp", name: "Claude Agent (ACP)", kind: KindACP, bins: []string{"claude-agent-acp", "claude-code-acp"}},
 	{id: "codex-acp", name: "Codex (ACP)", kind: KindACP, bins: []string{"codex-acp"}},
+	{id: "pi-acp", name: "Pi (ACP)", kind: KindACP, bins: []string{"pi-acp"}},
+	{id: "amp", name: "Amp", kind: KindACP, bins: []string{"amp-acp"}},
+}
+
+// memoModels keeps a harness's model list for a few minutes (listing starts the program).
+type memoModels struct {
+	ids []string
+	at  time.Time
 }
 
 var (
 	harnessMu sync.RWMutex
 	harnesses = map[string]*Harness{}
-	modelMemo = map[string][]string{}
+	modelMemo = map[string]memoModels{}
 )
 
 // Harnesses lists the registered harnesses by name.
@@ -186,6 +203,9 @@ func DiscoverHarnesses() []Harness {
 		if seen[s.id] {
 			return
 		}
+		if len(s.bins) == 0 && s.npm != "" {
+			s.bins = npmBins(s.npm)
+		}
 		for _, b := range s.bins {
 			if p := findProgram(b); p != "" && !seen[p] {
 				seen[s.id], seen[p] = true, true
@@ -210,6 +230,40 @@ func DiscoverHarnesses() []Harness {
 		}
 	}
 	return Harnesses()
+}
+
+// npmBins are the program names of a globally installed npm package.
+func npmBins(pkg string) []string {
+	for _, nm := range nodeModuleDirs() {
+		b, err := os.ReadFile(filepath.Join(nm, filepath.FromSlash(pkg), "package.json"))
+		if err != nil {
+			continue
+		}
+		var p struct {
+			Name string          `json:"name"`
+			Bin  json.RawMessage `json:"bin"`
+		}
+		if json.Unmarshal(b, &p) != nil {
+			continue
+		}
+		var one string
+		if json.Unmarshal(p.Bin, &one) == nil {
+			n := p.Name
+			if i := strings.LastIndex(n, "/"); i >= 0 {
+				n = n[i+1:]
+			}
+			return []string{n}
+		}
+		bins := map[string]string{}
+		_ = json.Unmarshal(p.Bin, &bins)
+		var out []string
+		for k := range bins {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	return nil
 }
 
 // ---------------- the user's own harnesses ----------------
@@ -263,7 +317,10 @@ func HarnessModels(ctx context.Context, id string) ([]ModelInfo, error) {
 	if !ok {
 		return nil, fmt.Errorf("%s isn't installed", id)
 	}
-	ids := listHarnessModels(ctx, h)
+	ids, err := listHarnessModels(ctx, h)
+	if err != nil {
+		return nil, err
+	}
 	var out []ModelInfo
 	for _, m := range ids {
 		out = append(out, ModelInfo{ID: m, Name: m, Tools: Unknown, Free: true})
@@ -271,36 +328,42 @@ func HarnessModels(ctx context.Context, id string) ([]ModelInfo, error) {
 	return out, nil
 }
 
-func listHarnessModels(ctx context.Context, h *Harness) []string {
+func listHarnessModels(ctx context.Context, h *Harness) ([]string, error) {
 	harnessMu.RLock()
 	memo, ok := modelMemo[h.ID]
 	harnessMu.RUnlock()
-	if ok {
-		return memo
+	if ok && time.Since(memo.at) < 5*time.Minute {
+		return memo.ids, nil
 	}
-	ids := append([]string(nil), h.Models...)
-	if len(h.List) == 0 && h.Kind == KindACP {
-		if got := acpModels(ctx, h); len(got) > 0 {
-			ids = got
-		}
-	} else if len(h.List) > 0 {
-		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		defer cancel()
-		c := hidecmd.Hide(exec.CommandContext(ctx, h.Path, append(append([]string(nil), h.pre...), h.List...)...))
-		c.Env = harnessEnv(h)
-		if out, err := c.Output(); err == nil {
-			if got := modelLines(string(out)); len(got) > 0 {
-				ids = got
-			}
+	var ids []string
+	var why error
+	if h.Kind == KindACP {
+		ids, why = acpModels(ctx, h)
+	}
+	if len(ids) == 0 && len(h.List) > 0 {
+		lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		c := harnessCmd(lctx, h, "", h.List...)
+		out, err := runOut(c, "", h.Name)
+		cancel()
+		if got := modelLines(string(out)); len(got) > 0 {
+			ids, why = got, nil
+		} else if why == nil && err != nil {
+			why = err
 		}
 	}
 	if len(ids) == 0 {
+		ids = append(ids, h.Models...)
+	}
+	if len(ids) == 0 {
+		if why != nil {
+			return nil, why // say why: not signed in, didn't start…
+		}
 		ids = []string{"default"}
 	}
 	harnessMu.Lock()
-	modelMemo[h.ID] = ids
+	modelMemo[h.ID] = memoModels{ids: ids, at: time.Now()}
 	harnessMu.Unlock()
-	return ids
+	return ids, nil
 }
 
 // modelLines picks model names out of a list command's output: one name per line, the first
@@ -308,7 +371,31 @@ func listHarnessModels(ctx context.Context, h *Harness) []string {
 func modelLines(s string) []string {
 	var out []string
 	seen := map[string]bool{}
+	prov, mod := -1, -1 // a table with provider and model columns (pi --list-models)
 	for _, ln := range strings.Split(s, "\n") {
+		if f := strings.Fields(strings.ToLower(ln)); prov < 0 && len(f) >= 2 {
+			for i, w := range f {
+				if w == "provider" {
+					prov = i
+				} else if w == "model" || w == "id" || w == "model_id" {
+					mod = i
+				}
+			}
+			if prov >= 0 && mod >= 0 {
+				continue
+			}
+			prov, mod = -1, -1
+		}
+		if prov >= 0 {
+			f := strings.Fields(ln)
+			if len(f) > prov && len(f) > mod {
+				if w := f[prov] + "/" + f[mod]; !seen[w] {
+					seen[w] = true
+					out = append(out, w)
+				}
+			}
+			continue
+		}
 		f := strings.Fields(strings.TrimLeft(strings.TrimSpace(ln), "-*• "))
 		if len(f) == 0 {
 			continue
@@ -352,6 +439,10 @@ func harnessChat(ctx context.Context, p config.Provider, model string, msgs []Me
 		text, err = runGemini(ctx, h, model, sys+"\n\n"+convo, dir)
 	case KindACP:
 		text, err = runACP(ctx, h, model, sys+"\n\n"+convo, dir)
+	case KindPi:
+		text, err = runPi(ctx, h, model, sys, convo, dir)
+	case KindCrush:
+		text, err = runCrush(ctx, h, model, sys+"\n\n"+convo, dir)
 	default:
 		text, err = runCmd(ctx, h, model, sys+"\n\n"+convo, dir)
 	}
@@ -537,6 +628,37 @@ func runGemini(ctx context.Context, h *Harness, model, prompt, dir string) (stri
 		return "", harnessErr(h.Name, r.Error.Message)
 	}
 	return r.Response, nil
+}
+
+func runPi(ctx context.Context, h *Harness, model, sys, convo, dir string) (string, error) {
+	args := []string{"-p", "--no-session", "--no-tools", "--system-prompt", sys}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	out, err := runOut(harnessCmd(ctx, h, dir, args...), convo, h.Name)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// crushNoTools is a project config that switches every Crush tool off.
+const crushNoTools = `{"options":{"disabled_tools":["bash","download","edit","multiedit","fetch","agentic_fetch","glob","grep","ls","sourcegraph","view","write","agent","diagnostics","references","job_output","job_kill","todos","lsp_restart"]},"permissions":{"allowed_tools":[]}}`
+
+func runCrush(ctx context.Context, h *Harness, model, prompt, dir string) (string, error) {
+	for _, n := range []string{"crush.json", ".crush.json"} {
+		_ = os.WriteFile(filepath.Join(dir, n), []byte(crushNoTools), 0o600)
+	}
+	args := []string{"run", "-q"}
+	if model != "" {
+		args = append(args, "-m", model)
+	}
+	args = append(args, "--cwd", dir)
+	out, err := runOut(harnessCmd(ctx, h, dir, args...), prompt, h.Name)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 // runCmd runs a plain command: {model} in its arguments becomes the model, the prompt goes on

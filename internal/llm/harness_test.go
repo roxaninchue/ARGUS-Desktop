@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -88,8 +89,8 @@ func TestHarnessHelper(t *testing.T) {
 	case "cmd":
 		in, _ := io.ReadAll(os.Stdin)
 		fmt.Printf("args=%s; saw-user=%v", strings.Join(args, ","), strings.Contains(string(in), "### User\nhi"))
-	case "acp":
-		fakeACP(args)
+	case "acp", "acpcfg", "acpauth":
+		fakeACP(mode)
 	case "list":
 		fmt.Print("Available models:\n  fake/alpha   (fast)\n  fake/beta\n\n")
 	}
@@ -98,7 +99,7 @@ func TestHarnessHelper(t *testing.T) {
 
 // fakeACP is a small ACP agent. On a prompt it asks permission to write a file and tries to
 // read one; it reports what the client answered in its reply.
-func fakeACP(args []string) {
+func fakeACP(mode string) {
 	r := bufio.NewScanner(os.Stdin)
 	r.Buffer(make([]byte, 1<<20), 16<<20)
 	w := json.NewEncoder(os.Stdout)
@@ -124,10 +125,33 @@ func fakeACP(args []string) {
 		reply := func(res any) { _ = w.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": res}) }
 		switch m.Method {
 		case "initialize":
-			reply(map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{}})
+			reply(map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{},
+				"authMethods": []any{map[string]any{"id": "google", "name": "Sign in with Google"}}})
 		case "session/new":
+			if mode == "acpauth" {
+				_ = w.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
+				continue
+			}
+			if mode == "acpcfg" {
+				reply(map[string]any{"sessionId": "s1", "configOptions": []any{
+					map[string]any{"id": "mode", "category": "mode", "type": "select", "currentValue": "default", "options": []any{map[string]any{"value": "default"}}},
+					map[string]any{"id": "model", "category": "model", "type": "select", "currentValue": "gem-flash", "options": []any{
+						map[string]any{"group": "Gemini", "name": "Gemini", "options": []any{map[string]any{"value": "gem-flash"}, map[string]any{"value": "gem-pro"}}},
+						map[string]any{"value": "claude-x", "name": "Claude X"}}}}})
+				continue
+			}
 			reply(map[string]any{"sessionId": "s1", "models": map[string]any{"currentModelId": model,
 				"availableModels": []any{map[string]any{"modelId": "fake-default"}, map[string]any{"modelId": "fake-big"}}}})
+		case "session/set_config_option":
+			var p struct {
+				ConfigID string `json:"configId"`
+				Value    string `json:"value"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ConfigID == "model" {
+				model = "cfg:" + p.Value
+			}
+			reply(map[string]any{"configOptions": []any{}})
 		case "session/set_model":
 			var p struct {
 				ModelID string `json:"modelId"`
@@ -256,8 +280,11 @@ func TestRegistrySpecs(t *testing.T) {
 	 {"id":"newbot","name":"New Bot","distribution":{"binary":{"linux-x86_64":{"cmd":"./bin/newbot","args":["acp","--uid="]},"windows-x86_64":{"cmd":"./bin\\newbot.exe","args":["acp"]}}}},
 	 {"id":"npxonly","name":"Npx","distribution":{"npx":{"package":"x"}}}]}`
 	ss := registrySpecs([]byte(raw))
-	if len(ss) != 1 || ss[0].id != "newbot" || len(ss[0].bins) != 1 || ss[0].bins[0] != "newbot" || strings.Join(ss[0].args, " ") != "acp" {
+	if len(ss) != 2 || ss[0].id != "newbot" || len(ss[0].bins) != 1 || ss[0].bins[0] != "newbot" || strings.Join(ss[0].args, " ") != "acp" {
 		t.Fatalf("%+v", ss)
+	}
+	if ss[1].npm != "x" || len(ss[1].bins) != 0 {
+		t.Fatalf("an npx agent is looked up by its package: %+v", ss[1])
 	}
 }
 
@@ -315,5 +342,93 @@ func TestHarnessPromptCarriesToolsAndResults(t *testing.T) {
 		if !strings.Contains(convo, want) {
 			t.Errorf("transcript lacks %q:\n%s", want, convo)
 		}
+	}
+}
+
+func TestHarnessACPConfigOptionModels(t *testing.T) {
+	h := helperHarness(t, "fakecfg", KindACP, "acpcfg", nil, nil)
+	ms, err := HarnessModels(context.Background(), h.ID)
+	if err != nil || len(ms) != 3 || ms[0].ID != "gem-flash" || ms[1].ID != "gem-pro" || ms[2].ID != "claude-x" {
+		t.Fatalf("models from the model config option (grouped): %v %+v", err, ms)
+	}
+	p, _ := config.ProviderByID(h.ID)
+	r, err := Chat(context.Background(), p, "", "gem-pro", []Message{{Role: "user", Content: "hi"}}, nil, nil)
+	if err != nil || !strings.Contains(r.Text, "model=cfg:gem-pro") {
+		t.Fatalf("the model is picked through session/set_config_option: %v %+v", err, r)
+	}
+}
+
+func TestHarnessACPSignInSaysHow(t *testing.T) {
+	h := helperHarness(t, "fakeauth", KindACP, "acpauth", nil, nil)
+	_, err := HarnessModels(context.Background(), h.ID)
+	if err == nil || !strings.Contains(err.Error(), "isn't signed in") || !strings.Contains(err.Error(), "Sign in with Google") {
+		t.Fatalf("an agent that isn't signed in should say so and how, not list a made-up model: %v", err)
+	}
+}
+
+func TestModelLinesTable(t *testing.T) {
+	got := modelLines("provider   model              context\nanthropic  claude-sonnet-5    1M\ngoogle     gemini-4-pro       2M\n")
+	if strings.Join(got, ",") != "anthropic/claude-sonnet-5,google/gemini-4-pro" {
+		t.Fatalf("%v", got)
+	}
+}
+
+// An agent nobody listed is found by what it is: an installed npm package built on an ACP
+// library, whose program answers the ACP handshake.
+func TestScanFindsUnknownACPAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake program is a shell script")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ARGUS_HOME", filepath.Join(home, ".argus"))
+	bin := filepath.Join(home, ".npm-global", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	script := "#!/bin/sh\nARGUS_HARNESS_HELPER=acp exec " + os.Args[0] + " -test.run='^TestHarnessHelper$' -- \"$@\"\n"
+	_ = os.WriteFile(filepath.Join(bin, "deepcode"), []byte(script), 0o755)
+	_ = os.WriteFile(filepath.Join(bin, "plaintool"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	pkg := filepath.Join(home, ".npm-global", "lib", "node_modules", "@acme", "deep-code")
+	_ = os.MkdirAll(pkg, 0o755)
+	_ = os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"name":"@acme/deep-code","bin":{"deepcode":"dist/cli.js"},"dependencies":{"@agentclientprotocol/sdk":"^1"}}`), 0o644)
+	other := filepath.Join(home, ".npm-global", "lib", "node_modules", "plaintool")
+	_ = os.MkdirAll(other, 0o755)
+	_ = os.WriteFile(filepath.Join(other, "package.json"), []byte(`{"name":"plaintool","bin":"x.js"}`), 0o644)
+	defer func() { harnessMu.Lock(); delete(harnesses, "cli-scan-deepcode"); harnessMu.Unlock() }()
+	found := ScanForAgents(context.Background())
+	if len(found) != 1 || found[0].Name != "Deep Code" || strings.Join(found[0].Args, " ") != "acp" {
+		t.Fatalf("found %+v", found)
+	}
+	ms, err := HarnessModels(context.Background(), "cli-scan-deepcode")
+	if err != nil || len(ms) != 2 {
+		t.Fatalf("its models: %v %+v", err, ms)
+	}
+	// The answer is cached: a second scan starts nothing new and finds it again.
+	if again := ScanForAgents(context.Background()); len(again) != 0 {
+		t.Fatalf("already registered, so not returned again: %+v", again)
+	}
+}
+
+func TestRegistryNpxAgentFoundByPackage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix paths")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ARGUS_HOME", filepath.Join(home, ".argus"))
+	bin := filepath.Join(home, ".npm-global", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	t.Setenv("PATH", bin)
+	_ = os.WriteFile(filepath.Join(bin, "bob"), []byte("#!/bin/sh\n"), 0o755)
+	pkg := filepath.Join(home, ".npm-global", "lib", "node_modules", "@ibm", "bob")
+	_ = os.MkdirAll(pkg, 0o755)
+	_ = os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"name":"@ibm/bob","bin":{"bob":"cli.js"}}`), 0o644)
+	_ = os.MkdirAll(filepath.Join(home, ".argus", "desktop"), 0o755)
+	_ = os.WriteFile(registryCachePath(), []byte(`{"agents":[{"id":"bob","name":"Bob","distribution":{"npx":{"package":"@ibm/bob@2.1.0","args":["acp"]}}}]}`), 0o644)
+	defer func() { harnessMu.Lock(); delete(harnesses, "cli-bob"); harnessMu.Unlock() }()
+	DiscoverHarnesses()
+	h, ok := HarnessByID("cli-bob")
+	if !ok || strings.Join(h.Args, " ") != "acp" {
+		t.Fatalf("npx registry agent installed globally: %v %+v", ok, h)
 	}
 }

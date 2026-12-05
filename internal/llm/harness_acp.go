@@ -152,10 +152,62 @@ func (c *acpConn) update(raw json.RawMessage) {
 }
 
 type acpSession struct {
-	conn   *acpConn
-	id     string
-	models []string
-	stop   func()
+	conn     *acpConn
+	id       string
+	models   []string
+	modelCfg string // the config option that picks the model ("model"), when the agent uses config options
+	stop     func()
+}
+
+// acpModelChoices reads the models a session offers, from either shape agents use: the
+// "models" state (availableModels) or a select config option in the "model" category
+// (Antigravity, newer agents), whose options may be grouped.
+func acpModelChoices(res json.RawMessage) (ids []string, cfgID string) {
+	var s struct {
+		Models struct {
+			Available []struct {
+				ModelID string `json:"modelId"`
+			} `json:"availableModels"`
+		} `json:"models"`
+		ConfigOptions []struct {
+			ID       string          `json:"id"`
+			Category string          `json:"category"`
+			Type     string          `json:"type"`
+			Options  json.RawMessage `json:"options"`
+		} `json:"configOptions"`
+	}
+	_ = json.Unmarshal(res, &s)
+	seen := map[string]bool{}
+	add := func(v string) {
+		if v = strings.TrimSpace(v); v != "" && !seen[v] {
+			seen[v] = true
+			ids = append(ids, v)
+		}
+	}
+	for _, o := range s.ConfigOptions {
+		if o.Type != "select" || (o.Category != "model" && o.ID != "model") {
+			continue
+		}
+		cfgID = o.ID
+		var opts []struct {
+			Value   string `json:"value"`
+			Options []struct {
+				Value string `json:"value"`
+			} `json:"options"`
+		}
+		_ = json.Unmarshal(o.Options, &opts)
+		for _, e := range opts {
+			add(e.Value)
+			for _, g := range e.Options {
+				add(g.Value)
+			}
+		}
+		break
+	}
+	for _, m := range s.Models.Available {
+		add(m.ModelID)
+	}
+	return ids, cfgID
 }
 
 // startACP launches the agent and opens a session in dir.
@@ -197,7 +249,7 @@ func startACP(ctx context.Context, h *Harness, dir string, onText func(string)) 
 		}
 		return nil, err
 	}
-	_, err = c.call(ctx, "initialize", map[string]any{
+	initRes, err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion":    1,
 		"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false},
 		"clientInfo":         map[string]any{"name": "argus-desktop", "version": "1"},
@@ -207,27 +259,20 @@ func startACP(ctx context.Context, h *Harness, dir string, onText func(string)) 
 	}
 	res, err := c.call(ctx, "session/new", map[string]any{"cwd": dir, "mcpServers": []any{}})
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "auth") {
-			err = &HTTPError{Code: 401, Body: h.Name + " isn't signed in. Sign in to it once in a terminal, then try again."}
+		if l := strings.ToLower(err.Error()); strings.Contains(l, "auth") || strings.Contains(l, "login") || strings.Contains(l, "sign in") {
+			err = &HTTPError{Code: 401, Body: h.Name + " isn't signed in on this computer. " + signInHint(h, initRes)}
 		}
 		return fail(err)
 	}
 	var s struct {
 		SessionID string `json:"sessionId"`
-		Models    struct {
-			Available []struct {
-				ModelID string `json:"modelId"`
-			} `json:"availableModels"`
-		} `json:"models"`
 	}
 	_ = json.Unmarshal(res, &s)
 	if s.SessionID == "" {
 		return fail(errNoReply)
 	}
 	ss := &acpSession{conn: c, id: s.SessionID, stop: stop}
-	for _, m := range s.Models.Available {
-		ss.models = append(ss.models, m.ModelID)
-	}
+	ss.models, ss.modelCfg = acpModelChoices(res)
 	return ss, nil
 }
 
@@ -244,8 +289,14 @@ func runACP(ctx context.Context, h *Harness, model, prompt, dir string) (string,
 	}
 	defer s.stop()
 	if model != "" {
-		if _, err := s.conn.call(ctx, "session/set_model", map[string]any{"sessionId": s.id, "modelId": model}); err != nil && len(s.models) > 0 {
-			return "", &HTTPError{Code: 404, Body: fmt.Sprintf("%s has no model %q", h.Name, model)}
+		var err error
+		if s.modelCfg != "" {
+			_, err = s.conn.call(ctx, "session/set_config_option", map[string]any{"sessionId": s.id, "configId": s.modelCfg, "value": model})
+		} else {
+			_, err = s.conn.call(ctx, "session/set_model", map[string]any{"sessionId": s.id, "modelId": model})
+		}
+		if err != nil && len(s.models) > 0 {
+			return "", &HTTPError{Code: 404, Body: fmt.Sprintf("%s has no model %q (it offers %s)", h.Name, model, strings.Join(s.models, ", "))}
 		}
 	}
 	if _, err := s.conn.call(ctx, "session/prompt", map[string]any{"sessionId": s.id, "prompt": []any{map[string]any{"type": "text", "text": prompt}}}); err != nil {
@@ -259,21 +310,50 @@ func runACP(ctx context.Context, h *Harness, model, prompt, dir string) (string,
 	return b.String(), nil
 }
 
-// acpModels asks an ACP agent which models its session offers.
-func acpModels(ctx context.Context, h *Harness) []string {
+// acpModels asks an ACP agent which models its session offers; the error says why it couldn't.
+func acpModels(ctx context.Context, h *Harness) ([]string, error) {
 	dir, err := os.MkdirTemp("", "argus-harness-")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	s, err := startACP(ctx, h, dir, nil)
 	if err != nil {
-		return nil
+		if ctx.Err() != nil {
+			err = &HTTPError{Code: 504, Body: h.Name + " didn't answer in ACP mode (" + strings.Join(append([]string{filepath.Base(h.Path)}, h.Args...), " ") + ")"}
+		}
+		return nil, err
 	}
 	defer s.stop()
-	return s.models
+	return s.models, nil
+}
+
+// signInHint names how to sign in: the agent's own sign-in methods when it lists them.
+func signInHint(h *Harness, initRes json.RawMessage) string {
+	var r struct {
+		AuthMethods []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"authMethods"`
+	}
+	_ = json.Unmarshal(initRes, &r)
+	var names []string
+	for _, m := range r.AuthMethods {
+		if m.Name != "" {
+			names = append(names, m.Name)
+		}
+	}
+	cmd := filepath.Base(h.Path)
+	hint := "Run `" + cmd + "` once in a terminal and sign in"
+	if cmd == "agy" {
+		hint = "Run `agy acp --login` (or `agy`) once in a terminal and sign in"
+	}
+	if len(names) > 0 {
+		hint += " (" + strings.Join(names, ", ") + ")"
+	}
+	return hint + ", then try again."
 }
 
 type limitWriter struct {
@@ -338,6 +418,11 @@ func registrySpecs(raw []byte) []spec {
 					Args []string          `json:"args"`
 					Env  map[string]string `json:"env"`
 				} `json:"binary"`
+				Npx *struct {
+					Package string            `json:"package"`
+					Args    []string          `json:"args"`
+					Env     map[string]string `json:"env"`
+				} `json:"npx"`
 			} `json:"distribution"`
 		} `json:"agents"`
 	}
@@ -364,6 +449,13 @@ func registrySpecs(raw []byte) []spec {
 			args, env = b.Args, b.Env
 		}
 		if len(bins) == 0 {
+			if n := a.Distribution.Npx; n != nil && n.Package != "" {
+				pkg := n.Package
+				if i := strings.LastIndex(pkg, "@"); i > 0 {
+					pkg = pkg[:i] // drop the version
+				}
+				out = append(out, spec{id: a.ID, name: a.Name, kind: KindACP, npm: pkg, args: n.Args, env: n.Env})
+			}
 			continue
 		}
 		var keep []string
