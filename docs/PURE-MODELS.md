@@ -565,3 +565,11 @@ Startup work is ordered by what the first screen needs (startup_defer.go): backg
 tool index, model tool check, bots, mind, skill seeding, Music) start after the page calls PageReady. The agent loop
 and tools are unchanged; find_tools' index and bundled skills may be up to a few seconds later on a first start.
 Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` (CHANGELOG has the numbers).
+
+## The voice from the owner's brief (5 Dec 2026)
+
+`pureVoice` now follows the owner's brief: direct and easy to understand, not always short; the point first and proof
+behind claims; tools only when needed; one clear question when a request reads two ways or sources disagree; the
+user's first name now and then. The name is a new fact in the system line (`pureUserLine`), taken from the signed-in
+account, because the pure path never sent it. Live cases `voice-name` and `voice-clarify` check the two new behaviours.
+Results on Nemotron 3 Ultra go here once two runs agree.

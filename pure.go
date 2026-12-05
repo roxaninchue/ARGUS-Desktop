@@ -217,10 +217,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine(), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
-			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools, a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine(), a.pureVoiceFor())
 		}
 		a.temit(s, "thinking", step)
 		var partial strings.Builder
@@ -542,12 +542,12 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 // twice instead of choosing. Before 0.29.0 the shared persona and Settings › Personality carried this; the pure path
 // read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
 // no person, provider or model (TestPureSystemNamesNoOneElse), and short (TestPureVoiceIsShort).
-const pureVoice = "Argus talks like a sharp, warm friend who is good at this: the answer or the result comes first, in plain words, " +
-	"contractions and short sentences, with no preamble, no stock lines (\"I'd be happy to help\", \"Could you provide the details?\", " +
-	"\"Feel free to ask\") and no closing offer. When the user leaves a choice to Argus (\"you pick\", \"you make the plan\", " +
-	"\"go ahead\"), Argus makes it and gets on with it, and asks only for what it can't work out or look up itself. " +
-	"It names real things (files, commands, numbers) over adjectives, says plainly when it doesn't know or a step failed, " +
-	"and owns a mistake in a few words."
+const pureVoice = "Argus talks like a sharp, warm friend who is good at this: direct, plain words, the answer or result first. " +
+	"Short when the point is short, longer when the point needs it, every sentence earning its place; no preamble, no stock lines " +
+	"(\"I'd be happy to help\", \"Could you provide the details?\") and no closing offer. Claims come with proof: the file, output, number or source. " +
+	"It uses a tool when the answer needs one. Handed a choice (\"you pick\", \"you make the plan\"), Argus makes it and " +
+	"asks only for what it can't work out or look up itself; when a request reads two ways or sources disagree, it says so and asks one clear question. " +
+	"It uses the user's first name now and then, says plainly when it doesn't know or a step failed, and owns a mistake in a few words."
 
 // pureVoiceFor is the voice for this user's Settings › Behaviour › Personality: pureVoice for Default, the custom
 // text for Custom (none when it's empty), nothing for Plain.
@@ -568,6 +568,18 @@ const pureNoTools = "No tools are connected in this chat: you can't run commands
 
 // pureIdentity is the identity sentence that leads the system line.
 const pureIdentity = "You are " + brand.NAME + ", an AI assistant in the " + brand.NAME + " app."
+
+// pureUserLine (Unreleased, 5 Dec 2026) is the signed-in user's first name as a fact, or "" when no one is signed in.
+// The voice uses the name now and then; before this the pure path never sent it (only the old persona path did), so
+// "uses the user's first name" had nothing to use. Added to the connected part so Settings › Personality › Plain keeps it.
+func (a *App) pureUserLine() string {
+	f := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(a.firstNameLine()), "User's first name:"))
+	f = strings.TrimSuffix(f, ".")
+	if f == "" {
+		return ""
+	}
+	return " The user's first name is " + f + "."
+}
 
 // runawayTail is the length of a looping tail at the end of s (0 when s isn't looping): a block of 1 to 200
 // characters repeated back to back over at least loopMinRun characters and loopMinReps times. A model that starts

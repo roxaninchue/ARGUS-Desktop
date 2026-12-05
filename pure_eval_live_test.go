@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
 )
@@ -85,6 +86,18 @@ func evalCases(now time.Time) []evalCase {
 			return "no pick"
 		}},
 		{ID: "voice-mistake", Cat: "voice", Hist: []llm.Message{u("What's 17 times 23?"), as("17 × 23 = 381.")}, Ask: "that's wrong", Tools: "-", Say: "391"},
+		// Unreleased (5 Dec 2026): the owner's voice brief. The name reaches the model and gets used; an ask that reads
+		// two ways gets one clear question instead of a guess.
+		{ID: "voice-name", Cat: "voice", Hist: []llm.Message{u("my build finally passes"), as("Nice, what fixed it?")}, Ask: "it was a missing go.sum entry the whole time lol", Tools: "-", Setup: evalSignedIn("Ada Mwale"), Say: `\bada\b`},
+		{ID: "voice-clarify", Cat: "voice", Ask: "Set it up for Friday.", Tools: "-", Check: func(r string, _ []string) string {
+			if !strings.Contains(r, "?") {
+				return "guessed what 'it' is instead of asking"
+			}
+			if strings.Count(r, "?") > 2 {
+				return "a list of questions, not one clear one"
+			}
+			return ""
+		}},
 		{ID: "voice-frustrated", Cat: "voice", Ask: "ugh my build keeps failing with 'module not found' and I've wasted an hour on it", NoAskBack: false},
 
 		// tools: the right tool for the ask (fixture folder below)
@@ -478,4 +491,13 @@ func evalClip(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// evalSignedIn signs a test user in for one case, so the system line carries their first name.
+func evalSignedIn(name string) func(a *App) func() {
+	return func(a *App) func() {
+		old := a.cloud
+		a.cloud = &cloudState{user: &cloud.User{Name: name}}
+		return func() { a.cloud = old }
+	}
 }

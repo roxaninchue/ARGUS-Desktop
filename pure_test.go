@@ -10,6 +10,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -277,5 +278,17 @@ func TestRunPureSendsTheVoice(t *testing.T) {
 	a.run(context.Background(), s)
 	if len(sys) == 0 || !strings.Contains(sys[0], "Argus talks like a sharp, warm friend") {
 		t.Fatalf("system %q", sys)
+	}
+}
+
+// Unreleased (5 Dec 2026): the signed-in user's first name is a fact in the pure system line; nothing when signed out.
+func TestPureUserLine(t *testing.T) {
+	a := testApp(t)
+	if l := a.pureUserLine(); l != "" {
+		t.Fatalf("signed out: %q", l)
+	}
+	a.cloud = &cloudState{user: &cloud.User{Name: "  Ada Mwale "}}
+	if l := a.pureUserLine(); l != " The user's first name is Ada." {
+		t.Fatalf("signed in: %q", l)
 	}
 }
