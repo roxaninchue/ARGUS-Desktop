@@ -636,7 +636,7 @@ func TestPureGitLoopGuardAfterChange(t *testing.T) {
 		o.OnText("Done.")
 		return &llm.Result{Text: "Done.", Finish: "stop"}, nil
 	}
-	s.hist = append(s.hist, llm.Message{Role: "user", Content: "check"})
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "check, then add new.txt"})
 	a.run(context.Background(), s)
 	if len(results) != 7 {
 		t.Fatalf("results %d: %q", len(results), results)

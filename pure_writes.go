@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -128,6 +129,68 @@ func pureWriteArgsFor(tool, raw string) string {
 	return string(b)
 }
 
+// ---------------- was a file asked for ----------------
+
+// fileWords are words that ask for something on disk, or for work that changes files.
+var fileWords = regexp.MustCompile(`(?i)\b(files?|save|saved|saving|folders?|director(y|ies)|dir|disk|create|creating|project|repo|` +
+	`repository|scripts?|fix|edit|change|update|add|build|set ?up|scaffold|generate|make|implement|refactor|convert|` +
+	`export|download|store|keep|put|write (it|this|that|them) (to|in|into)|log|notes?|app|module|package)\b`)
+
+// filePath is a path or a file name with an extension in the user's words (src/x.go, notes.md, ~/a).
+var filePath = regexp.MustCompile(`(?i)(^|\s|["'(]|\x60)(~|\.{1,2})?[\w.-]*[/\\][\w./\\-]*|\b[\w-]+\.[a-z][a-z0-9]{0,4}\b`)
+
+// noFile is the user saying the answer belongs in the chat.
+var noFile = regexp.MustCompile(`(?i)\b(just|only) (show |give |paste )?(me )?the code\b|\bin (the )?chat\b|\b(don'?t|do not|no need to) (save|write|create)\b|\bno files?\b`)
+
+// fileAsked is whether the user asked for a file, or for work that writes files, in their last message; or said yes
+// to an offer to save one. 5 Dec 2026 (eval voice-pick, code-fizzbuzz): asked "Python or Go? You pick" or
+// "Write fizzbuzz in Go, just the code", the model wrote a new file, and the user got an approval card for a file they
+// never wanted. Live check (fa 1): it listed the eval folder, read a file there and replaced it, so the rule covers
+// replacing and editing too. A file is written only when the request, or one of the user's two messages before it,
+// is about files, or the user said yes to an offer to save one.
+func fileAsked(h []llm.Message) bool {
+	u := strings.TrimSpace(lastUserText(h))
+	if u == "" {
+		return true // no user words to go by (a scheduled or agent run): don't hold the job back
+	}
+	if noFile.MatchString(u) {
+		return false
+	}
+	if fileWords.MatchString(u) || filePath.MatchString(u) {
+		return true
+	}
+	// The conversation was already about files: one of the two user messages before this one asked for them.
+	users := 0
+	for i := len(h) - 1; i >= 0 && users < 3; i-- {
+		if h[i].Role != "user" {
+			continue
+		}
+		users++
+		if users > 1 && !noFile.MatchString(h[i].Content) && (fileWords.MatchString(h[i].Content) || filePath.MatchString(h[i].Content)) {
+			return true
+		}
+	}
+	// A short reply to an offer: the assistant message before the last user message offered to save or write a file.
+	if len(strings.Fields(u)) <= 6 {
+		seenUser := false
+		for i := len(h) - 1; i >= 0; i-- {
+			m := h[i]
+			if m.Role == "user" {
+				if seenUser {
+					break
+				}
+				seenUser = true
+				continue
+			}
+			if seenUser && m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
+				c := m.Content
+				return fileWords.MatchString(c) && regexp.MustCompile(`(?i)\b(save|write|create)\b`).MatchString(c) || filePath.MatchString(c)
+			}
+		}
+	}
+	return false
+}
+
 // ---------------- running a call ----------------
 
 // pureWriteHook answers a write's approval card in tests, with the path shown and the diff (nil = pureConfirmHook,
@@ -178,6 +241,15 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 			return "Not written: " + err.Error() + "."
 		}
 		before = b
+	}
+	if !fileAsked(s.hist) {
+		// The rest of the turn holds anything that would write or ask, without a card (live check: after three held
+		// writes the model ran "go mod init" to set the file up through the shell).
+		if d := turnDeclines(ctx); d != nil && d.declined == "" {
+			d.declined, d.what, d.unasked = shown, "a file", true
+		}
+		return "Not written: the user didn't ask for a file, so nothing was saved and no card was shown. " +
+			"Give the content in your answer; offer to save it if it would help."
 	}
 	var after, title string
 	switch name {

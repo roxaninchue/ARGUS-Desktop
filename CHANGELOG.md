@@ -2,6 +2,21 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: no files nobody asked for, a test suite on an empty key store (5 Dec 2026)
+
+- **file_write and file_edit write only when the user asked for a file.** Asked "Python or Go? You pick" or "fizzbuzz
+  in Go, just the code", the model wrote a file and the user got a card for something they never wanted. Now a write
+  runs (or shows its card) only when the request, or one of the user's two messages before it, is about files (a
+  path, a file name, or words like save, fix, build, make, project), or the user said yes to an offer to save one;
+  "just the code", "in chat" and "don't save" mean no (`fileAsked` in pure_writes.go). Otherwise the result says
+  nothing was saved and to answer in the chat, no card is shown, and the rest of the turn holds anything else that
+  would ask (the model had tried `go mod init` through the shell). Scheduled and agent runs, with no user words,
+  aren't held. Tests: `TestFileAsked`, `TestPureUnaskedWriteHoldsTheTurn`.
+- **The Go suite no longer reads the developer's keys.** A root `TestMain` (testenv_test.go) gives every test an empty
+  ARGUS_HOME, an in-memory keychain and no provider key variables, so results don't depend on what the machine holds
+  and "no model configured" means none. Live tests (ARGUS_LIVE_PROVIDER) and ARGUS_TEST_REAL_KEYS=1 keep real keys.
+- `TestBotComputerTakeOverHandBack` skips where bubblewrap isn't installed. `go test ./...` is green here.
+
 ## Unreleased: long-job eval, Auto runs wrapped read-only commands (5 Dec 2026)
 
 - **Auto mode no longer asks for a read-only command handed to a shell.** `sh -c "cd /tmp && pwd"`, `bash -lc 'ls'`,
