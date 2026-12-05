@@ -32,6 +32,9 @@ Work in progress on branch `perf/startup-time`.
   quick one (tools found on PATH, package managers, shell, disk; no programs run) and the full Detect runs after the
   first paint and replaces it. Copying the bundled skills (41 on a first start) also waits for the first paint.
   Go startup: cold 792 to 332 ms, warm 244 to 202 ms. Cold boot_done 1383 to 1180 ms.
+- The page asks for the first State as soon as `app.js` runs, while the remaining scripts load, and boot takes
+  that answer (A/B, 12 alternating launches: boot_done 806 to 788 ms).
+- `ci/startup/compare.sh <A> <B> <rounds> [stage]`: alternating A/B launches so machine noise hits both alike.
 
 ## Unreleased: handoff notes and no personal names (5 Dec 2026)
 

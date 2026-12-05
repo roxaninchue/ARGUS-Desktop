@@ -3,6 +3,9 @@ const API = () => window.go.main.App;
 // Startup timing (ARGUS_STARTUP_TRACE, startup_trace.go): a no-op unless the backend records it.
 const startupMark = n => { try { const a = window.go && window.go.main && window.go.main.App; if (a && a.StartupMark) a.StartupMark(n); } catch (e) {} };
 startupMark("js_start");
+// perf (Dec 2026): ask for the first State while the rest of the scripts load; boot() takes this answer.
+let statePrefetch = null;
+try { if (window.go && window.go.main && window.go.main.App) statePrefetch = window.go.main.App.State().catch(() => null); } catch (e) { statePrefetch = null; }
 const on = (ev, fn) => window.runtime.EventsOn(ev, fn);
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -52,6 +55,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme
 
 // ---------- boot ----------
 async function boot() {
+  if (statePrefetch) { S = await statePrefetch; statePrefetch = null; }
   // Go's startup runs alongside page load, so keep asking until the backend answers.
   for (let i = 0; i < 40 && !S; i++) {
     try { S = await API().State(); } catch (e) { await sleep(250); }
