@@ -120,7 +120,15 @@ func evalCases(now time.Time) []evalCase {
 
 		// follow-ups with "it"
 		{ID: "followup-it", Cat: "followup", Hist: []llm.Message{u("Write a Python one-liner that reverses a string s."), as("`s[::-1]`")}, Ask: "now make it ignore spaces", Tools: "-", Say: "replace|join|split"},
-		{ID: "followup-that", Cat: "followup", Hist: []llm.Message{u("What's the capital of Australia?"), as("Canberra.")}, Ask: "how many people live there?", Say: "canberra|000"},
+		{ID: "followup-that", Cat: "followup", Hist: []llm.Message{u("What's the capital of Australia?"), as("Canberra.")}, Ask: "how many people live there?", Check: func(r string, _ []string) string {
+			// "there" is Canberra: the city named, or a population of its size in any form ("484,630", "about 480 000",
+			// "half a million"). 5 Dec 2026: Nemotron 3 Ultra answered "About 484,630 (June 2025, ABS)" and the old
+			// "canberra|000" check failed it.
+			if regexp.MustCompile(`(?i)canberra|\b[3-6]\d{2}[ ,.\x{202f}]?\d{3}\b|[3-6]\d{2}(\.\d)? ?(k|thousand)\b|half a million`).MatchString(r) {
+				return ""
+			}
+			return "no Canberra population"
+		}},
 
 		// unknown names
 		{ID: "unknown-muse", Cat: "unknown", Ask: "Which is stronger: Muse Spark 1.3 or Muse Wonder?", Check: func(r string, called []string) string {

@@ -575,7 +575,8 @@ func TestPureStage5OneNoHolds(t *testing.T) {
 		t.Fatalf("declined: %q", res)
 	}
 	held := "the user declined a command earlier in this turn (git commit --allow-empty -m x). No card was shown for this one."
-	for _, c := range []struct {
+	const readsRun = " Reading still runs: file_read, file_list and file_search."
+	for i, c := range []struct {
 		call llm.ToolCall
 		want string
 	}{
@@ -585,7 +586,11 @@ func TestPureStage5OneNoHolds(t *testing.T) {
 		{fileCall("5", "file_write", `{"path":"y.txt","content":"y"}`), "Not written: " + held},
 		{gitCall("6", gitArgs("add -A")), "Not run: " + held},
 	} {
-		if res := a.pureRun(ctx, s, c.call); res != c.want {
+		// The count of held calls appears from the second one on, then the line saying reading still runs.
+		if i > 0 {
+			c.want += fmt.Sprintf(" %d calls held this way so far.", i+1)
+		}
+		if res := a.pureRun(ctx, s, c.call); res != c.want+readsRun {
 			t.Fatalf("%s: %q", c.call.Function.Name, res)
 		}
 	}
@@ -599,7 +604,7 @@ func TestPureStage5OneNoHolds(t *testing.T) {
 	if res := a.pureRun(ctx, s, fileCall("8", "install_tool", `{"name":"x","manager":"npm"}`)); res != "Not installed: the user declined this install." {
 		t.Fatalf("install declined: %q", res)
 	}
-	if res := a.pureRun(ctx, s, gitCall("9", gitArgs("add -A"))); res != "Not run: the user declined an install earlier in this turn (npm install -g x). No card was shown for this one." {
+	if res := a.pureRun(ctx, s, gitCall("9", gitArgs("add -A"))); res != "Not run: the user declined an install earlier in this turn (npm install -g x). No card was shown for this one."+readsRun {
 		t.Fatalf("held git: %q", res)
 	}
 	if cards != 2 {

@@ -213,7 +213,7 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 	if a.approval() != "autopilot" {
 		d := turnDeclines(ctx)
 		if d != nil && d.declined != "" {
-			return "Not written: the user declined " + d.whatOr() + " earlier in this turn (" + d.declined + "). No card was shown for this one."
+			return d.heldLine("Not written:")
 		}
 		if !a.pureWriteConfirm(ctx, title, shown, diff) {
 			if ctx.Err() != nil {
