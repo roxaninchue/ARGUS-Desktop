@@ -288,7 +288,11 @@ func TestPureUserLine(t *testing.T) {
 		t.Fatalf("signed out: %q", l)
 	}
 	a.cloud = &cloudState{user: &cloud.User{Name: "  Ada Mwale "}}
-	if l := a.pureUserLine(); l != " The user's first name is Ada." {
+	if l := a.pureUserLine(); l != " The user's first name is Ada. Argus greets them by it, then uses it now and then." {
 		t.Fatalf("signed in: %q", l)
+	}
+	a.prefs.Personality = "plain"
+	if l := a.pureUserLine(); l != " The user's first name is Ada." {
+		t.Fatalf("plain: %q", l)
 	}
 }

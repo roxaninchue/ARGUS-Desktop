@@ -16,8 +16,11 @@ then, since never using it feels impersonal.
   persona path sent it, so the chat Argus actually runs never knew the name. Signed out: nothing. Plain keeps it.
 - New live eval cases: `voice-name` (a signed-in user's name gets used) and `voice-clarify` ("Set it up for Friday."
   with nothing to go on gets one clear question). Unit test `TestPureUserLine`.
-- Name: the voice now says to greet by the first name when it is given, then use it now and then. "Now and then" alone
-  never got used in two live runs; unconditioned, a signed-out "hi" called recall twice looking for a name.
+- Name: how Argus uses the name now rides with the name (`pureUserLine`: "Argus greets them by it, then uses it now
+  and then", on the default voice only; Plain keeps the bare fact). In `pureVoice` itself, "now and then" never got
+  used in two live runs, and a name clause there made a signed-out "hi" call recall (3 of 3 runs). After: 2 of 2
+  signed-out "hi" with no tools.
+- voice-clarify may read memory (recall) before asking; it still fails on any write, command or code.
 - File writes: a request that hands over a whole task ("you make the plan and perform it", "go ahead and do it") now
   counts as asking for work that may write files (`goAhead`, pure_writes.go). Before, voice-you-plan had every write
   held as unasked (2 of 2 runs) and the model told the user it was "declined". Cards still ask on Ask and Auto.

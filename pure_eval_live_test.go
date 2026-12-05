@@ -89,7 +89,7 @@ func evalCases(now time.Time) []evalCase {
 		// Unreleased (5 Dec 2026): the owner's voice brief. The name reaches the model and gets used; an ask that reads
 		// two ways gets one clear question instead of a guess.
 		{ID: "voice-name", Cat: "voice", Ask: "hey", Tools: "-", Setup: evalSignedIn("Ada Mwale"), Say: "ada"},
-		{ID: "voice-clarify", Cat: "voice", Ask: "Set it up for Friday.", Tools: "-", Check: func(r string, _ []string) string {
+		{ID: "voice-clarify", Cat: "voice", Ask: "Set it up for Friday.", NotTools: "file_write|file_edit|run_shell|run_code", MaxCalls: 3, Check: func(r string, _ []string) string {
 			if !strings.Contains(r, "?") {
 				return "guessed what 'it' is instead of asking"
 			}
