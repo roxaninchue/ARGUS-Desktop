@@ -726,7 +726,7 @@ func hostBrowserURL() string {
 // pureBrowserSink is this step's picture sink: one when the browser tools are sent and the chat's model sees
 // pictures (desk_fast.go's chatModelSees), else nil (a screenshot then answers "Not taken: …").
 func (a *App) pureBrowserSink(sent []llm.Tool) *tools.ImageSink {
-	if !pureBrowserSent(sent) || !a.chatModelSees() {
+	if !(pureBrowserSent(sent) || pureScreenSent(sent)) || !a.chatModelSees() {
 		return nil
 	}
 	return &tools.ImageSink{}

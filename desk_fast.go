@@ -433,6 +433,18 @@ func deskVisionJPEG(img image.Image) []byte {
 
 const deskScaleNote = "The picture is the 1280x720 screen itself: x,y in the picture are the x,y to click."
 
+type deskNoDescribeKey struct{}
+
+// withDeskNoDescribe marks a call whose screen is never sent to a second model (the pure chat's screen tools).
+func withDeskNoDescribe(ctx context.Context) context.Context {
+	return context.WithValue(ctx, deskNoDescribeKey{}, true)
+}
+
+func deskNoDescribe(ctx context.Context) bool {
+	b, _ := ctx.Value(deskNoDescribeKey{}).(bool)
+	return b
+}
+
 // deskLook decides whether a model looks at this frame and returns what goes into the tool result.
 func deskLook(ctx context.Context, a *App, id, act, question string, frame TermDesktopFrameResp) string {
 	if a.cfg == nil || a.prefs.Vision.Off || a.prefs.Vision.NoPixels || frame.ImgB64 == "" {
@@ -449,7 +461,7 @@ func deskLook(ctx context.Context, a *App, id, act, question string, frame TermD
 	st := deskSeenFor(id)
 	thumb := deskThumb(img)
 	key := deskFrameKey(raw)
-	big := st.bigChange(thumb)
+	big := st.bigChange(thumb) || (deskNoDescribe(ctx) && tools.SinkOf(ctx) != nil) // the pure chat sees every change
 	if act != "screenshot" && question == "" && !big {
 		return "\nScreen: a small change since a model last looked, so it wasn't described (the window list is current). To look, pass question=\"…\" or use action=screenshot."
 	}
@@ -458,6 +470,9 @@ func deskLook(ctx context.Context, a *App, id, act, question string, frame TermD
 		q = deskDefaultLook
 	}
 
+	if sink := tools.SinkOf(ctx); sink == nil && deskNoDescribe(ctx) {
+		return "" // Stage 9 (pure_screen.go): no other model is asked to describe the screen
+	}
 	// The chat model can see: it gets the picture with this result, no separate vision call.
 	if sink := tools.SinkOf(ctx); sink != nil {
 		st.mu.Lock()

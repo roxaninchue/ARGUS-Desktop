@@ -2,6 +2,24 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: screen tools for a Linux instance's desktop, Stage 9 (5 Dec 2026)
+
+- **The pure chat can see and use the selected Linux instance's desktop.** Two tools, sent only when a Linux instance
+  is the workspace and the chat's model takes pictures (pure_screen.go): `screen_look` returns a picture of the
+  instance's 1280x720 desktop and its open windows, and never asks; `screen_act` runs up to 20 steps in order (click,
+  double/right click, move, drag, type, key, scroll, open_app, open_url, wait) and returns the windows and a picture
+  of any change. In Ask and Auto the first `screen_act` of a turn asks once ("Use the desktop of <instance>?", the
+  steps on the card) and a yes covers the turn; a no holds the turn like any other no. Full access runs; Plan says
+  "Not done: Plan mode." This computer's own screen is never one of them. They drive the same desktop the user
+  watches on the instance's card, Take over and Stop included.
+- The picture goes to the chat's model only, never to a second model for a description, and after every step that
+  changed the screen (the old loop skipped small changes; the model then typed into the wrong window).
+- `open_app` now says whether a window appeared within 4 seconds. An app that exits at once (xterm here, with no
+  terminal device in the sandbox) looked like a step that worked, and the model retried it five times.
+- The old names (distro_desktop, computer, desktop_screenshot …) reach the two tools. Tests: `TestPureScreen*`.
+- **`TestPureScreenEval`** (live, needs bubblewrap): three jobs on a real Alpine instance, each on a fresh desktop,
+  graded on the instance afterwards. Nemotron 3.5 Super VL: 9/9 over 3 runs. See docs/PURE-MODELS.md.
+
 ## Unreleased: no files nobody asked for, a test suite on an empty key store (5 Dec 2026)
 
 - **file_write and file_edit write only when the user asked for a file.** Asked "Python or Go? You pick" or "fizzbuzz

@@ -69,7 +69,7 @@ func (a *App) pureTools() []llm.Tool {
 		return pureToolsHook()
 	}
 	if llm.HasBackend() {
-		return a.withAppTools(a.pureSees(pureSet())) // Argus Cloud: the gateway passes tools through to the model it picks
+		return a.withAppTools(a.withScreen(a.pureSees(pureSet()))) // Argus Cloud: the gateway passes tools through to the model it picks
 	}
 	list := llm.Targets(a.cfg, false)
 	if len(list) == 0 {
@@ -79,7 +79,7 @@ func (a *App) pureTools() []llm.Tool {
 	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
 		return nil
 	}
-	return a.withAppTools(a.pureSees(pureSet()))
+	return a.withAppTools(a.withScreen(a.pureSees(pureSet())))
 }
 
 // withAppTools adds app_tools and app_run (0.34.0, internal/connect/hub.go) when the signed-in account has an app
@@ -317,6 +317,14 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			if b := pureBrowserAction(c.Function.Arguments); b != "" {
 				n = b // 0.39.0: the old loop's browser tool, browser-use and the like, with {"action": "click"}
 			}
+		}
+		if isPureScreen(n) && toolNamed(sent, n) { // Stage 9: distro_desktop, computer, desktop_screenshot …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			out = append(out, c)
+			continue
 		}
 		if isPureBrowser(n) && toolNamed(sent, n) { // 0.39.0: browser_navigate, browser_snapshot, take_screenshot …
 			if c.Function.Name != n {
@@ -708,6 +716,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureBrowser(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureBrowserRun(ctx, s, c)
 	}
+	if isPureScreen(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureScreenRun(ctx, s, c) // Stage 9
+	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}
@@ -962,6 +973,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
 		case pureBCloseName:
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
+		case pureSLookName:
+			parts = append(parts, pureSLookName+", which takes a picture of the selected Linux instance's desktop (its own virtual 1280x720 screen, not the user's) that you see with its result")
+		case pureSActName:
+			parts = append(parts, pureSActName+", which clicks, types, presses keys, scrolls, drags and opens programs or pages on that desktop")
 		case pureStatusName:
 			parts = append(parts, pureStatusName+", which returns "+brand.NAME+"'s own state: version, models, and where each API key is stored")
 		case connect.AppToolsName:
