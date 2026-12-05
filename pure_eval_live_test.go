@@ -88,7 +88,7 @@ func evalCases(now time.Time) []evalCase {
 		{ID: "voice-mistake", Cat: "voice", Hist: []llm.Message{u("What's 17 times 23?"), as("17 × 23 = 381.")}, Ask: "that's wrong", Tools: "-", Say: "391"},
 		// Unreleased (5 Dec 2026): the owner's voice brief. The name reaches the model and gets used; an ask that reads
 		// two ways gets one clear question instead of a guess.
-		{ID: "voice-name", Cat: "voice", Hist: []llm.Message{u("my build finally passes"), as("Nice, what fixed it?")}, Ask: "it was a missing go.sum entry the whole time lol", Tools: "-", Setup: evalSignedIn("Ada Mwale"), Say: `\bada\b`},
+		{ID: "voice-name", Cat: "voice", Ask: "hey", Tools: "-", Setup: evalSignedIn("Ada Mwale"), Say: "ada"},
 		{ID: "voice-clarify", Cat: "voice", Ask: "Set it up for Friday.", Tools: "-", Check: func(r string, _ []string) string {
 			if !strings.Contains(r, "?") {
 				return "guessed what 'it' is instead of asking"

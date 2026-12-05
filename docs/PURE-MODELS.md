@@ -572,4 +572,7 @@ Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` 
 behind claims; tools only when needed; one clear question when a request reads two ways or sources disagree; the
 user's first name now and then. The name is a new fact in the system line (`pureUserLine`), taken from the signed-in
 account, because the pure path never sent it. Live cases `voice-name` and `voice-clarify` check the two new behaviours.
-Results on Nemotron 3 Ultra go here once two runs agree.
+Second pass: greet by the given name (unconditioned, a signed-out "hi" went to recall for one), and `goAhead` lets a
+handed-over task ("perform it") write files with the usual card. Voice runs so far, Nemotron 3 Ultra: 6/11, 7/11 after
+the first pass; 7/11, 6/11 after the second (the name case passed both but was misgraded). voice-browser-plan ("A
+browser task. Create the plan") still asks what the task is in every run, which the clarify brief arguably wants.
