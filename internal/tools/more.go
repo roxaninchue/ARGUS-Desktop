@@ -29,7 +29,10 @@ var (
 	// characters in the Stage 6 live test).
 	reScripts = func() []*regexp.Regexp {
 		var out []*regexp.Regexp
-		for _, t := range []string{"script", "style", "noscript", "svg", "head", "template"} {
+		// 5 Dec 2026: "nav" too. A GitHub repo page read as 12,000 characters of menus with the license and README
+		// cut off (held-out eval: five calls to find a license); without its nav it is 4,600 characters, license
+		// near the top. A page's own content is never in its nav.
+		for _, t := range []string{"script", "style", "noscript", "svg", "head", "template", "nav"} {
 			out = append(out, regexp.MustCompile(`(?is)<`+t+`\b[^>]*>.*?</`+t+`\s*>`))
 		}
 		return out
