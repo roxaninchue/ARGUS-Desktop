@@ -36,6 +36,10 @@
     const ct = el("button", "aptile", `<span>Custom</span><small>Any OpenAI-compatible URL</small>`);
     ct.type = "button"; ct.onclick = () => pick({ id: "custom", short: "Custom", custom: true }, ct);
     tiles.push(ct); grid.append(ct);
+    // Any agent program on this computer that discovery missed (Go: programs_app.go).
+    const pt = el("button", "aptile", `<span>Add a program</span><small>Any agent on this computer</small>`);
+    pt.type = "button"; pt.onclick = () => pickProgram(pt);
+    tiles.push(pt); grid.append(pt);
     card.append(grid);
     const form = el("div", "apform"); form.hidden = true;
     card.append(form);
@@ -144,7 +148,70 @@
         };
       }
     }
-    if (opts.preselect) { const i = providers.findIndex(p => p.id === opts.preselect); if (i >= 0) tiles[i].click(); else if (opts.preselect === "custom") ct.click(); }
+    function pickProgram(tile) {
+      tiles.forEach(t => t.classList.toggle("on", t === tile));
+      form.hidden = false; form.innerHTML = "";
+      form.append(el("div", "apstep", "Add an agent program"));
+      form.append(el("div", "aplab", "Argus finds it, checks it answers, and lists its models. It uses the program's own sign-in. Argus keeps doing the work with its own tools."));
+      const r1 = el("div", "aprow");
+      const prog = el("input", "field mono"); prog.placeholder = "Program, like argus or ~/bin/mybot"; prog.setAttribute("aria-label", "Program"); prog.spellcheck = false;
+      const name = el("input", "field"); name.placeholder = "Name (optional)"; name.setAttribute("aria-label", "Name");
+      r1.append(prog, name); form.append(r1);
+      const kinds = el("div", "appre"); let kind = "auto";
+      [["auto", "Find out for me"], ["acp", "ACP agent"], ["cmd", "Plain command"]].forEach(([k, n]) => {
+        const b = el("button", k === "auto" ? "on" : "", E(n)); b.type = "button";
+        b.onclick = () => { kind = k; kinds.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); argHint(); };
+        kinds.append(b);
+      });
+      form.append(kinds);
+      const r2 = el("div", "aprow");
+      const args = el("input", "field mono"); args.setAttribute("aria-label", "Arguments"); args.spellcheck = false;
+      const check = el("button", "btn accent sm", "Check"); check.type = "button";
+      r2.append(args, check); form.append(r2);
+      const argHint = () => { args.placeholder = kind === "cmd" ? "Arguments, like -p --model {model} (prompt goes on stdin)" : kind === "acp" ? "ACP arguments, like acp or --acp" : "Arguments (optional; leave empty to try the usual ones)"; };
+      argHint();
+      const more = el("button", "apmore", `More options ${ic("down")}`); more.type = "button";
+      const adv = el("div", "apadv"); adv.hidden = true;
+      adv.append(el("div", "aplab", "Model names to add by hand (comma separated)"));
+      const extra = el("input", "field mono"); extra.placeholder = "fast, smart"; adv.append(extra);
+      more.onclick = () => { adv.hidden = !adv.hidden; more.innerHTML = (adv.hidden ? "More options " : "Fewer options ") + ic(adv.hidden ? "down" : "up"); };
+      form.append(more, adv);
+      const msg = el("div", "apmsg"); form.append(msg);
+      const list = el("div"); form.append(list);
+      const draft = () => ({ name: name.value.trim(), program: prog.value.trim(), kind, args: args.value.trim(), models: extra.value.trim() });
+      const label = () => name.value.trim() || prog.value.trim().split(/[\\/]/).pop() || "program";
+      const run = async () => {
+        check.disabled = true; check.textContent = "Checking…"; msg.innerHTML = ""; list.innerHTML = "";
+        let c;
+        try { c = await api().CheckProgram(draft()); } catch (e) { c = { ok: false, error: "Couldn't check that program." }; }
+        check.disabled = false; check.textContent = "Check";
+        if (!c || !c.ok) { msg.innerHTML = `<span class="bad">${E(c && c.error || "That didn't work.")}</span>`; return; }
+        msg.innerHTML = `<span class="ok">${E(label())} answered.</span> Tick the models you want.${c.note ? `<span class="hint">${E(c.note)}</span>` : ""}`;
+        const box = el("div", "apmodels");
+        (c.models || []).forEach(m => {
+          const r = el("label", "apm"); const cb = el("input"); cb.type = "checkbox"; cb.value = m.id; cb.checked = !!m.suggest;
+          r.append(cb); r.insertAdjacentHTML("beforeend", `<span class="apn"><span class="mono">${E(m.id)}</span></span>`); box.append(r);
+        });
+        const acts = el("div", "apacts"); acts.style.marginTop = "10px";
+        const add = el("button", "btn accent sm", "Add " + E(label())); add.type = "button";
+        const out = el("span", "apmsg"); acts.append(add, out); list.append(box, acts);
+        add.onclick = async () => {
+          const use = [...box.querySelectorAll("input:checked")].map(i => i.value);
+          if (!use.length) { out.innerHTML = `<span class="bad">Tick at least one model.</span>`; return; }
+          add.disabled = true; add.textContent = "Adding…";
+          let r;
+          try { r = await api().SaveProgram(draft(), use); } catch (e) { r = { ok: false, error: String(e) }; }
+          if (!r || !r.ok) { add.disabled = false; add.textContent = "Add"; out.innerHTML = `<span class="bad">${E(r && r.error || "Couldn't add it.")}</span>`; return; }
+          if (typeof toast === "function") try { toast(label() + " added · " + use.length + " model" + (use.length === 1 ? "" : "s"), "ok"); } catch (e) {}
+          if (window.ModelPill) ModelPill.sync();
+          if (opts.done) opts.done(r);
+        };
+      };
+      check.onclick = run;
+      [prog, name, args].forEach(i => (i.onkeydown = e => { if (e.key === "Enter") run(); }));
+      setTimeout(() => prog.focus(), 0);
+    }
+    if (opts.preselect) { const i = providers.findIndex(p => p.id === opts.preselect); if (i >= 0) tiles[i].click(); else if (opts.preselect === "custom") ct.click(); else if (opts.preselect === "program") pt.click(); }
   }
 
   window.AddProv = { mount, headersFrom };

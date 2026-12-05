@@ -434,6 +434,9 @@ func (a *App) RemoveProvider(id string) string {
 	if config.IsCustom(id) && id != config.Custom {
 		a.dropService(id)
 	}
+	if config.IsHarness(id) {
+		llm.RemoveUserHarness(id) // a program added by hand goes from harnesses.json too
+	}
 	_ = a.cfg.Save()
 	if _, ok := a.prefs.UseModels[id]; ok {
 		a.SetUseModels(id, nil)

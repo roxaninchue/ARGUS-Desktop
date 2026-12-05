@@ -1,0 +1,201 @@
+package llm
+
+// Programs the user adds by hand (Settings › Providers & keys › Add a program). They are kept in
+// harnesses.json, the same file a person can edit, so both ways stay in step.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+)
+
+// ProgramCheck is what a check of a hand-added program found.
+type ProgramCheck struct {
+	Harness Harness  // ready to save: path resolved, kind and arguments settled
+	Models  []string // the models it offers ("default" when it names none)
+	Note    string   // how Argus will talk to it, in plain words
+}
+
+var progSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// UserHarnessID is the provider id a hand-added program gets.
+func UserHarnessID(name string) string {
+	s := strings.Trim(progSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if s == "" {
+		s = "program"
+	}
+	if len(s) > 24 {
+		s = strings.Trim(s[:24], "-")
+	}
+	return config.HarnessPrefix + "my-" + s
+}
+
+// expandHome turns "~/x" into a full path.
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	return p
+}
+
+// CheckProgram finds the program and works out how to talk to it, without saving anything.
+// kind is "auto" (ACP when it answers the ACP handshake, else a plain command), "acp" or "cmd".
+// For a plain command, args may hold {model}; the prompt goes in on stdin and the reply comes out on stdout.
+func CheckProgram(ctx context.Context, name, program, kind string, args, models []string) (ProgramCheck, error) {
+	program = strings.TrimSpace(program)
+	if program == "" {
+		return ProgramCheck{}, errors.New("Name the program, like mybot or /opt/ai/bin/mybot.")
+	}
+	path := ""
+	if p := expandHome(program); strings.ContainsAny(p, `/\`) {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			path = p
+		}
+	} else {
+		path = findProgram(p)
+	}
+	if path == "" {
+		return ProgramCheck{}, errors.New("Couldn't find " + program + " on this computer. Give its full path.")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = prettyName(filepath.Base(path), filepath.Base(path))
+	}
+	h := Harness{ID: UserHarnessID(name), Name: name, Path: path, Args: args}
+	out := ProgramCheck{}
+	switch kind {
+	case KindCmd:
+		h.Kind = KindCmd
+	default:
+		var ok bool
+		if len(args) > 0 {
+			pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			ok = acpHandshake(pctx, &h)
+			cancel()
+		} else {
+			h.Args, ok = probeACP(ctx, scanCandidate{Name: name, Bin: filepath.Base(path), Path: path})
+		}
+		switch {
+		case ok:
+			h.Kind = KindACP
+		case kind == KindACP:
+			return ProgramCheck{}, errors.New(name + " didn't answer in ACP mode. Check its ACP arguments (often acp or --acp), or add it as a plain command.")
+		default:
+			h.Kind, h.Args = KindCmd, args
+		}
+	}
+	for _, m := range models {
+		if m = strings.TrimSpace(m); m != "" {
+			h.Models = append(h.Models, m)
+		}
+	}
+	if h.Kind == KindACP {
+		ids, err := acpModels(ctx, &h)
+		if err != nil {
+			return ProgramCheck{}, err
+		}
+		out.Models = append(ids, h.Models...)
+		out.Note = "It speaks ACP" + argWords(h.Args) + ". Argus refuses its own tools and file access, and runs the work itself."
+	} else {
+		out.Models = h.Models
+		out.Note = "Argus will send each turn on stdin" + argWords(h.Args) + " and read the reply from stdout. Put {model} in the arguments to pass the model."
+	}
+	if len(out.Models) == 0 {
+		out.Models = []string{"default"}
+	}
+	out.Harness = h
+	return out, nil
+}
+
+func argWords(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return " (started with " + strings.Join(args, " ") + ")"
+}
+
+func readUserFile() []Harness {
+	var hs []Harness
+	if b, err := os.ReadFile(HarnessFile()); err == nil {
+		_ = json.Unmarshal(b, &hs)
+	}
+	return hs
+}
+
+func writeUserFile(hs []Harness) error {
+	b, err := json.MarshalIndent(hs, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(HarnessFile()), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(HarnessFile(), b, 0o644)
+}
+
+// SaveUserHarness adds (or replaces) a program in harnesses.json and registers it now.
+func SaveUserHarness(h Harness) error {
+	short := strings.TrimPrefix(h.ID, config.HarnessPrefix)
+	var keep []Harness
+	for _, u := range readUserFile() {
+		if strings.TrimPrefix(u.ID, config.HarnessPrefix) != short {
+			keep = append(keep, u)
+		}
+	}
+	saved := h
+	saved.ID = short
+	keep = append(keep, saved)
+	if err := writeUserFile(keep); err != nil {
+		return err
+	}
+	AddHarness(h)
+	harnessMu.Lock()
+	delete(modelMemo, config.HarnessPrefix+short)
+	harnessMu.Unlock()
+	return nil
+}
+
+// IsUserHarness is true for a program the user added by hand.
+func IsUserHarness(id string) bool {
+	short := strings.TrimPrefix(id, config.HarnessPrefix)
+	for _, u := range readUserFile() {
+		if strings.TrimPrefix(u.ID, config.HarnessPrefix) == short {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveUserHarness takes a hand-added program out of harnesses.json and the provider list.
+func RemoveUserHarness(id string) bool {
+	short := strings.TrimPrefix(id, config.HarnessPrefix)
+	var keep []Harness
+	found := false
+	for _, u := range readUserFile() {
+		if strings.TrimPrefix(u.ID, config.HarnessPrefix) == short {
+			found = true
+			continue
+		}
+		keep = append(keep, u)
+	}
+	if !found {
+		return false
+	}
+	_ = writeUserFile(keep)
+	full := config.HarnessPrefix + short
+	harnessMu.Lock()
+	delete(harnesses, full)
+	delete(modelMemo, full)
+	harnessMu.Unlock()
+	config.Unregister(full)
+	return true
+}
