@@ -600,3 +600,16 @@ read from a file or checked in code, 0 unproven claims. fresh-web and fresh-turn
 Tools follow the chat's own model (6 Dec 2026): the tool list now comes from the model the chat's turn routes to, not
 the saved default, and the tool check no longer saves "chat" when its probe gets an account notice back (a CLI's
 "Upgrade your plan to continue" had marked it as unable to call tools). See CHANGELOG.
+
+TestPureFresh, second batch (6 Dec 2026, Nemotron 3 Ultra): lic-react, api-user5, name-morning ("Morning, Kofi."),
+yo-signed-out (no tools), vague (one question), hand-over pass. lic-linux gave the right license (GPL-2.0 WITH
+Linux-syscall-note) but took 5 calls against a cap of 4, three of them run_shell where the web tools fit. sources-differ
+was cut by the NIM rate limit mid-turn in both reruns, after 3 and then 4 file calls (cap 3) while it looked for the
+wiki: not measured, and over its cap before the limit hit. Fresh so far: 16 of 17 measured pass.
+
+Add a program (6 Dec 2026): not a model change. Finding a hand-added program now reads paths loosely (no leading
+slash, quotes, file links, other capitals, folders and app bundles, bare names in the usual app folders) and suggests
+the nearest file when it can't. No effect on the model evals.
+
+Desktop apps in Add a program (6 Dec 2026): not a model change. A windowed app is read without starting it; Argus uses
+a bundled command-line tool that speaks ACP, or points to the app's local API for Custom, or says plainly what works.

@@ -55,25 +55,34 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 	if program == "" {
 		return ProgramCheck{}, errors.New("Name the program, like mybot or /opt/ai/bin/mybot.")
 	}
-	path := ""
-	if p := expandHome(program); strings.ContainsAny(p, `/\`) {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			path = p
-		}
-	} else {
-		path = findProgram(p)
+	found, why := locateProgram(program)
+	if found.Path == "" {
+		return ProgramCheck{}, errors.New(why)
 	}
-	if path == "" {
-		return ProgramCheck{}, errors.New("Couldn't find " + program + " on this computer. Give its full path.")
-	}
+	path := found.Path
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = prettyName(filepath.Base(path), filepath.Base(path))
 	}
 	h := Harness{ID: UserHarnessID(name), Name: name, Path: path, Args: args}
 	out := ProgramCheck{}
-	switch kind {
-	case KindCmd:
+	// A desktop app is read before anything starts it: probing it with ACP arguments could open its window. An
+	// explicit "acp" or "cmd" choice is the user's say-so and skips this.
+	if kind != KindCmd && kind != KindACP && len(args) == 0 {
+		if app := readDesktopApp(ctx, path); app.GUI {
+			side, note, err := sideDoor(ctx, app, name)
+			if err != nil {
+				return ProgramCheck{}, err
+			}
+			h.Path, h.Args, h.Kind = side.Path, side.Args, side.Kind
+			found.Note = joinNotes(found.Note, note)
+			kind = KindACP
+		}
+	}
+	switch {
+	case h.Kind == KindACP:
+		// settled above
+	case kind == KindCmd:
 		h.Kind = KindCmd
 	default:
 		var ok bool
@@ -111,6 +120,9 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 	}
 	if len(out.Models) == 0 {
 		out.Models = []string{"default"}
+	}
+	if found.Note != "" {
+		out.Note = found.Note + ". " + out.Note
 	}
 	out.Harness = h
 	return out, nil
