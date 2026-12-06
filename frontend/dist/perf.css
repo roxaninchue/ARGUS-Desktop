@@ -5,10 +5,21 @@
    canvas); before this every key press and every splitter frame re-laid all of them. The browser remembers each
    row's real height once seen (auto), so scrolling and the jump-to-newest button stay accurate. The newest rows stay
    fully live, since they stream and the composer sits right under them. */
-#log .col > .msg:not(:nth-last-child(-n+3)) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 160px;
+/* Only where the engine has scroll anchoring (Chromium: WebView2 on Windows). WebKit (WebKitGTK on Linux, WKWebView on
+   macOS) has none, so a row that turned out taller or shorter than its 160px stand-in as it scrolled into view pushed
+   the thread up or down mid-scroll. That read as jitter when scrolling back up. */
+@supports (overflow-anchor: auto) {
+  #log .col > .msg:not(:nth-last-child(-n+3)) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 160px;
+  }
 }
+
+/* While the chat is being scrolled (#log.scrolling, set by bubbles.js and cleared 180 ms after the last scroll), the
+   28px fade at the log's bottom edge (rails.css) is lifted. A mask on the scroller itself makes WebKit repaint the
+   whole visible thread through the mask on every scrolled frame instead of moving it. The fade comes back when the
+   scroll stops. */
+body.shell #workspace #log.scrolling { -webkit-mask-image: none; mask-image: none; }
 
 /* While a splitter or a panel is being dragged, nothing behind glass is re-blurred each frame, and the chat log
    doesn't animate. Glass comes back the moment the drag ends. */

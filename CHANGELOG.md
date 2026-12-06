@@ -2,6 +2,20 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: smoother chat scrolling on Linux (6 Dec 2026)
+
+Seen live on 0.33.0 (Linux, WebKitGTK): typing and splitters were smooth, but scrolling the chat still stuttered.
+- The app's own WebView now has WebKit smooth scrolling on (Wails leaves it off), so the wheel glides instead of
+  jumping a few lines per notch (`argus_host_tune`, called from `OnDomReady`).
+- `content-visibility` on chat rows only applies where the engine has scroll anchoring (`@supports (overflow-anchor: auto)`).
+  WebKit has none, so rows sizing in mid-scroll made the chat jump.
+- The bottom fade mask on `#log` is lifted while scrolling (`#log.scrolling`, cleared 180 ms after the last scroll event);
+  a mask on the scroller makes WebKit repaint the whole log each frame.
+- The jump-to-latest check runs once per frame, not once per scroll event.
+- `RenderInfo()` and an `argus: render:` log line report the WebKitGTK version, smooth scrolling and whether the DMA-BUF
+  renderer is off (a browser crash's safe-graphics mark turns it off for the whole app, which makes scrolling software-only).
+- `ci/perf.test.js`: 156 checks.
+
 ## Unreleased: desktop apps in Add a program (6 Dec 2026)
 
 Branch `feat/voice-brief`. A windowed app (an AppImage, a `.app`, a Windows GUI `.exe`) has no stdin/stdout to chat

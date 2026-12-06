@@ -104,6 +104,24 @@ file to `WIDE_OK` in `ci/perf.test.js`.
 - `index.html`: `modelpick.css` loads before `native.css`, so `native.css` is the last stylesheet again, as
   `ci/native.test.js` requires (`perf.css` loads just before them).
 
+## Chat scrolling on WebKitGTK (6 Dec 2026, after 0.33.0)
+
+0.33.0 fixed typing and splitters; the chat scroll still stuttered on Linux. Causes and fixes:
+1. Smooth scrolling was off in the app's WebView (WebKit default under Wails). `argus_host_tune` in
+   `browser_native_linux.c` turns it on; `hostTune` (no-op off Linux, `host_tune_other.go`) runs it on DOM ready.
+2. `content-visibility: auto` without scroll anchoring: WebKit lacks `overflow-anchor`, so off-screen rows getting their
+   real height moved the content under the pointer. Now scoped to `@supports (overflow-anchor: auto)`.
+3. The `#log` bottom fade `mask-image` (rails.css) forced full repaints per frame; lifted during `#log.scrolling`.
+4. Jump-button scroll handler batched per frame.
+
+Diagnostics: the log line `argus: render: webkitgtk=X.Y smooth_scrolling_was=… dmabuf_off=… safe_graphics=…`. If
+`safe_graphics=true`, delete `browser-webkit/safe-graphics` in the Argus config folder (`config.Dir()`) and restart: the DMA-BUF renderer was turned off
+for the whole process after a built-in browser crash.
+
+Still known: Look wallpapers' `text-shadow` on chat text, `backdrop-filter` and `background-attachment: fixed` in glass
+looks cost raster time while scrolling; Lighter glass mitigates. `stream.js` listens to scroll in capture, but its
+`kick` is already one rAF at most.
+
 ## Known, not changed here
 
 - `:root[data-look] #log .col` puts a 12 px blurred `text-shadow` on all chat text over a wallpaper. That is a raster

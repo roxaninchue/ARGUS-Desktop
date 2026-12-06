@@ -62,7 +62,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(imageHandler(csvChartHandler(mediaHandler())))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
-		OnDomReady:       func(context.Context) { traceMark("dom_ready") },
+		OnDomReady:       func(ctx context.Context) { traceMark("dom_ready"); hostTune(ctx) },
 		OnBeforeClose:    func(ctx context.Context) bool { return app.beforeClose(ctx) },
 		StartHidden:      app.flags.background,
 		Frameless:        runtime.GOOS == "windows", // custom title-bar buttons in #top

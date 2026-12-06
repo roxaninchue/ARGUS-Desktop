@@ -35,6 +35,8 @@ const perfCss = read("perf.css");
 ok(/#log \.col > \.msg[^{]*\{[^}]*content-visibility:\s*auto/.test(perfCss), "perf.css: off-screen chat rows use content-visibility:auto");
 ok(/contain-intrinsic-size:\s*auto/.test(perfCss), "perf.css: rows remember their real height (contain-intrinsic-size: auto)");
 ok(/body\.pg-sizing[^{]*\{[^}]*backdrop-filter:\s*none/.test(perfCss), "perf.css: no backdrop blur while a splitter drags");
+ok(/@supports \(overflow-anchor: auto\)\s*\{\s*#log \.col > \.msg/.test(perfCss), "perf.css: content-visibility only where the engine has scroll anchoring (WebKit would jump mid-scroll)");
+ok(/#log\.scrolling\s*\{[^}]*mask-image:\s*none/.test(perfCss), "perf.css: the log's fade mask is lifted while it scrolls");
 const links = [...read("index.html").matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
 ok(links.includes("perf.css"), "index.html loads perf.css");
 
@@ -147,6 +149,21 @@ ok(!/connectedCallback\(\)\s*\{[^}]*io\.observe/.test(duo) && /if \(this\.live &
     await tick(400); await frame(); await frame();
     w.Element.prototype.querySelector = QS;
     ok(gmQ < 10, `a change in the newest row regroups a few rows, not all 400 (${gmQ} meta lookups)`);
+  }
+
+  // ---- scrolling the chat: no layout read per scroll event, and #log.scrolling comes and goes ----
+  const log = d.querySelector("#log");
+  if (log) {
+    let reads = 0; const sh = Object.getOwnPropertyDescriptor(w.Element.prototype, "scrollHeight");
+    Object.defineProperty(log, "scrollHeight", { configurable: true, get() { reads++; return sh.get.call(this); } });
+    for (let i = 0; i < 50; i++) log.dispatchEvent(new w.Event("scroll"));
+    ok(reads === 0, `50 scroll events read no layout before the frame (${reads})`);
+    ok(log.classList.contains("scrolling"), "the log is marked as scrolling while it moves");
+    await frame(); await frame();
+    ok(reads <= 2, `then one jump-button check for the frame (${reads})`);
+    await tick(260);
+    ok(!log.classList.contains("scrolling"), "the mark clears once scrolling stops");
+    delete log.scrollHeight;
   }
 
   // ---- wheel: nothing blocks scrolling unless Ctrl/Cmd is held ----
