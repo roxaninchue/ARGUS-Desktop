@@ -2,6 +2,15 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: verify-gate eval round 4 and grader fixes (6 Dec 2026)
+
+- Eval round 4 on the nine tasks the gateway dropped earlier, both arms the same day: gate ON 9/9, gate OFF 6/9. With
+  round 3 that is 23/23 with the gate on. Every OFF miss pasted code into the reply without writing a file.
+- `pure_code_eval_live_test.go`: c-matmul's det3 test matrix had determinant 0, not 1 (now a determinant-6 matrix);
+  sql-orders feeds sqlite3 through `.read` so a script opening with a `-- comment` isn't read as an option; a provider
+  "empty reply" is retried like a 503.
+- Details: `docs/verify-gate-eval.md` (Round 4), `docs/verify-gate.md`.
+
 ## Unreleased: smoother chat scrolling on Linux (6 Dec 2026)
 
 Seen live on 0.33.0 (Linux, WebKitGTK): typing and splitters were smooth, but scrolling the chat still stuttered.
