@@ -51,7 +51,13 @@ Moller-Trumbore, C++ AABB slab test, Three.js shadowed cube page, A*, Go generic
 CLI, C bracket matcher (ASan), C matmul + det3, bash CSV sum, SQLite top-customer query, polygon area/centroid,
 streaming stats.
 
-First round results are in `docs/verify-gate-eval.md`.
+Results for every round are in `docs/verify-gate-eval.md`. Summary as of round 4 (6 Dec 2026, MR !67): with the gate on,
+23/23 tasks pass across rounds 3 and 4. On the nine tasks run in both arms the same day, gate ON 9/9, gate OFF 6/9. All
+three OFF misses (js-vec3, js-astar, cpp-aabb) pasted the code into the reply and wrote no file.
+
+Grader fixes in round 4 (MR !67): c-matmul's det3 matrix had determinant 0 (now 6); sql-orders runs the script through
+`.read` (a leading `-- comment` was parsed as a sqlite3 option); a provider "empty reply" is retried like a 503 instead
+of being scored as a model failure. Earlier c-matmul and sql-orders scores used the broken graders.
 
 ## How to continue
 
@@ -59,7 +65,7 @@ Setup (Linux, arm64 or amd64):
 1. Go 1.26+, plus GTK3 and WebKit2GTK 4.1 dev packages (`libgtk-3-dev libwebkit2gtk-4.1-dev`).
 2. Build: `go build -tags webkit2_41 .`
 3. Unit tests: `go test -tags webkit2_41 -count=1 .` (whole suite ~40 s; gate tests: `-run 'TestGate|TestPureWriteStreams|TestPartialJSON|TestFileStreamer'`).
-4. Live eval: needs `ARGUS_API_KEY` (gateway) or `ARGUS_LIVE_PROVIDER=nvidia` + `NVIDIA_API_KEY`. Note that
+4. Live eval: needs `ARGUS_API_KEY` (gateway, an `sk-argus-` key; the admin token is refused on /v1) or `ARGUS_LIVE_PROVIDER=nvidia` + `NVIDIA_API_KEY`. Note that
    `testenv_test.go` unsets provider keys unless `ARGUS_LIVE_PROVIDER` is set, so set it (`argus` for the gateway).
    Subset: `ARGUS_EVAL_ONLY=py-lookat,Go`. A/B: run once with `ARGUS_VERIFY=0`.
 
@@ -67,6 +73,7 @@ Next steps (in order):
 1. ~~Hand-off to a verifier agent~~ (done). Still to do: render the verifier's gate/critic events on its agent card
    (`agent_gate`, `agent_critic` events carry `{handle, data}`; no frontend handler yet).
 2. ~~`retract` handler~~ (exists since 0.24.5).
-3. Re-run the eval when the gateway is healthy (or on NVIDIA direct), both arms, all 23 tasks; update the eval doc.
+3. ~~Re-run the nine dropped tasks, both arms~~ (round 4, done). Still to do: one full 23-task run with both arms on the
+   same day, since the round 1 OFF arm and round 3 ON arm ran hours apart.
 4. Try a weaker model (`argus-nvidia`, or a small NIM model) to measure the gate where it matters most.
 5. Open question: whether the critic should run on every turn or only when files changed meaningfully (cost).
