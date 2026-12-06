@@ -98,9 +98,10 @@ file to `WIDE_OK` in `ci/perf.test.js`.
 
 ## Also fixed in the test harness
 
-- `ci/mock.js` now defines `CSS.escape` when jsdom lacks it. Fourteen jsdom suites had been crashing at load with
-  `ReferenceError: CSS is not defined` before running a single check. They run again now. The failures they show are
-  listed under "Known" below. None of them comes from this branch.
+- `ci/mock.js` now defines `CSS.escape` when jsdom lacks it. Thirteen jsdom suites had been crashing at load with
+  `ReferenceError: CSS is not defined` before running a single check. They run again now: botchat, fixes035, modes,
+  picker, usage and workpills pass in full. The rest show older failures, listed under "Known" below. Each one fails
+  the same way on `main` with the same shim, so none of them comes from this branch.
 - `index.html`: `modelpick.css` loads before `native.css`, so `native.css` is the last stylesheet again, as
   `ci/native.test.js` requires (`perf.css` loads just before them).
 
@@ -110,5 +111,8 @@ file to `WIDE_OK` in `ci/perf.test.js`.
   cost, mostly when new text scrolls into view. It's kept for legibility over photos.
 - Trackpad pinch on Linux/WebKitGTK: the first ctrl-flagged wheel event isn't blocked (the guard arms on it). Windows
   (WebView2 with zoom control off by default in Wails) and macOS (WKWebView with magnification off) don't zoom anyway.
-- jsdom suites that fail on `main` too, unrelated to this branch: `reveal` ("What happened" button), `avatar` (menu
-  rows), `handles` (`setbox`), and `nosquare` (one stylesheet with a 0 radius).
+- jsdom suites that fail on `main` too, with identical failures, unrelated to this branch: `avatar` (menu rows), `design`
+  (6 checks: empty state, Copy · Quote · Retry, Quote, mic → send arrow, follow-up pill, Autopilot placeholder),
+  `handles` (`setbox`, which loads `picker.js` without the mock), `nosquare` (one stylesheet with a 0 radius), `postkit`,
+  `reveal` and `whathappened` ("What happened" button), `specs` (studio 1280 px frame), and `writing` (selection bar).
+  `design`'s "placeholder rotates" check is timing-flaky (350 ms) on both.
