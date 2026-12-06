@@ -39,7 +39,7 @@ Design chosen (better than always using a sub-agent, which would lose the main c
   hooks) until green, then its result is delivered to the chat that started it (existing `OnResult` path).
 - Background agents get the same gate for their own writes.
 
-(In progress: `pure_handoff.go`.)
+Implemented in `pure_handoff.go` (test: `pure_handoff_test.go`). The UI shows a toast on the `handoff` event; the verifier's report lands in the chat like any background agent's.
 
 ## Live eval (argus-auto via the Argus gateway, 6 Dec 2026)
 
@@ -64,9 +64,9 @@ Setup (Linux, arm64 or amd64):
    Subset: `ARGUS_EVAL_ONLY=py-lookat,Go`. A/B: run once with `ARGUS_VERIFY=0`.
 
 Next steps (in order):
-1. Finish `pure_handoff.go`: on interrupt with red files, dispatch a verifier agent seeded with the gate state; wire
-   `Runtime.After`/`Runtime.Hold` in `bgagents.go` so every background agent is gated. Add a unit test.
-2. Frontend: confirm handlers for `retract` (held reply leaves the screen) and the agent gate events.
+1. ~~Hand-off to a verifier agent~~ (done). Still to do: render the verifier's gate/critic events on its agent card
+   (`agent_gate`, `agent_critic` events carry `{handle, data}`; no frontend handler yet).
+2. ~~`retract` handler~~ (exists since 0.24.5).
 3. Re-run the eval when the gateway is healthy (or on NVIDIA direct), both arms, all 23 tasks; update the eval doc.
 4. Try a weaker model (`argus-nvidia`, or a small NIM model) to measure the gate where it matters most.
 5. Open question: whether the critic should run on every turn or only when files changed meaningfully (cost).

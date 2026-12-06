@@ -1191,6 +1191,12 @@ on("gate", g => {
   verifyNote(current, "gate", `<span class="label">Not done yet</span> ${red.map(f => `<span class="mono">${esc(f.path)}</span> · ${esc(f.why || "")}`).join("<br>")}`);
   thinking(true, "Checking the code before answering");
 });
+// Unreleased: a new message stopped a turn whose code had no passing check yet; a background verifier took the files.
+on("handoff", h => {
+  if (!h) return;
+  const n = (h.files || []).filter(f => !f.green).length || 1;
+  toast(`Checking ${n} unverified file${n > 1 ? "s" : ""} in the background (${h.handle}). You'll hear back here when ${n > 1 ? "they're" : "it's"} green.`, "ok");
+});
 on("critic", c => {
   if (!current || !c) return;
   if (c.state === "running") { thinking(true, "Reviewing the code"); return; }

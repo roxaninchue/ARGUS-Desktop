@@ -219,7 +219,11 @@ func (m *Manager) Dispatch(handle, task string, scope []string, conv, folder str
 
 // DispatchAgent starts (or queues) a prepared agent: Handle and Task set, plus any of
 // Scope, Conv, Folder and the specialist fields.
-func (m *Manager) DispatchAgent(spec *Agent) (string, string, error) {
+func (m *Manager) DispatchAgent(spec *Agent) (string, string, error) { return m.DispatchAgentWith(spec, nil) }
+
+// DispatchAgentWith is DispatchAgent with prep run on the agent (its final handle set) before it can start: the app
+// seeds per-agent state there (a verifier's gate, pure_handoff.go).
+func (m *Manager) DispatchAgentWith(spec *Agent, prep func(*Agent)) (string, string, error) {
 	handle, task := spec.Handle, spec.Task
 	handle = CleanHandle(handle)
 	task = strings.TrimSpace(task)
@@ -250,6 +254,9 @@ func (m *Manager) DispatchAgent(spec *Agent) (string, string, error) {
 	a := spec
 	a.Handle, a.Task, a.Status, a.Created, a.Runs = handle, task, Queued, time.Now(), 1
 	a.History = []llm.Message{{Role: "user", Content: task}}
+	if prep != nil {
+		prep(a)
+	}
 	m.agents[handle] = a
 	m.queue = append(m.queue, handle)
 	m.mu.Unlock()

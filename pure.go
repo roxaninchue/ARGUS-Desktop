@@ -173,10 +173,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
 	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
 	vg := newVerifyGate(a, s, lastUserText(s.hist))
+	a.mu.Lock()
+	s.handoff = false
+	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
 		s.hist = dropGateLines(s.hist)
+		hand := s.handoff && ctx.Err() != nil
+		s.handoff = false
 		a.mu.Unlock()
+		if hand {
+			a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
+		}
 	}()
 	checkAt := -1 // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
 	defer func() {
