@@ -124,7 +124,7 @@
   }
   // Only the chat's own marks matter: the terminal, the browser pane and the panels never hold one, so their
   // (very frequent) mutations are skipped before any selector work.
-  const LIVE_HOSTS = ".work, .step, .thinking, .acard, .sprow, .msg.argus";
+  const LIVE_HOSTS = ".work, .step, .thinking, .acard, .sprow";
   const skip = n => n.closest && n.closest(".xterm, .tm-stage, #term-pane, .pg-ghost, .pg-hint");
   new MutationObserver(ms => {
     let touched = false;
@@ -132,8 +132,11 @@
       // Only a class change on work that carries a mark can start or stop a clock (not the composer, not a drag).
       if (r.type === "attributes") { if (r.target.matches && r.target.matches(LIVE_HOSTS)) touched = true; continue; }
       if (skip(r.target)) continue;
-      touched = true;
+      // Added nodes only matter when they bring a mark (scan attaches it already live or still); plain text, menus,
+      // the send button's icon and the like change no clock.
+      const before = marks.size;
       r.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); });
+      if (marks.size !== before) touched = true;
     }
     if (touched) kick();   // class changes (work.live → done, step.run → ok) start or stop the clocks
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });

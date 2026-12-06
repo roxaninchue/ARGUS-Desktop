@@ -376,7 +376,8 @@
   let mo = null;
   const upgrade = () => { if (view !== "design" || !window.ArgusColor) return; const d = $(".design"); if (d) ArgusColor.upgradeAll(d); $$(".pop").forEach(p => ArgusColor.upgradeAll(p)); };
   if (typeof MutationObserver !== "undefined") {
-    mo = new MutationObserver(() => { clearTimeout(mo.t); mo.t = setTimeout(upgrade, 30); });
+    // perf (Dec 2026): outside Design nothing is upgraded, so other views' mutations (chat, terminal) skip the timer.
+    mo = new MutationObserver(() => { if (view !== "design") return; clearTimeout(mo.t); mo.t = setTimeout(upgrade, 30); });
     mo.observe(document.body, { childList: true, subtree: true });
   }
 })();

@@ -662,6 +662,7 @@ function inlineGroup(turn) {
 // (a step, an approval card) lands below them.
 function freezeSeg(turn) {
   if (turn.seg.trim()) {
+    if (turn._drawWait) { clearTimeout(turn._drawWait); turn._drawWait = 0; }
     if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
     // 0.24.4: "mdseg", not "seg": .seg is the pill switch, and its inline-flex laid the words,
     // tables and code side by side. A frozen part gets cards like the live answer does.
@@ -691,6 +692,7 @@ const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => {
 }) : null;
 
 function renderAnswer(turn, final) {
+  if (turn._drawWait) { clearTimeout(turn._drawWait); turn._drawWait = 0; }
   if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
   const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
@@ -1102,7 +1104,16 @@ on("delta", d => {
   thinking(false);
   turnText(current, d);
   const turn = current;
-  if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
+  if (turn._draw || turn._drawWait) return;
+  // perf (Dec 2026): a long reply costs more to re-render each frame (MD.render runs over the whole answer). When a
+  // frame's render took longer than a few ms, the next one waits about three times that long, so the main thread
+  // keeps most of each second for typing, scrolling and dragging. Short replies still render every frame.
+  const go = () => { turn._drawWait = 0; turn._draw = requestAnimationFrame(() => {
+    turn._draw = 0; if (!(turn.el && turn.el.isConnected)) return;
+    const t0 = performance.now(); renderAnswer(turn, false); scrollDown(); turn._cost = performance.now() - t0;
+  }); };
+  const wait = turn._cost > 6 ? Math.min(250, turn._cost * 3) : 0;
+  if (wait) turn._drawWait = setTimeout(go, wait); else go();
 });
 // 0.24.5: Go took back the words the model just streamed (it gave up on a name it didn't know and is searching
 // instead): they leave the live answer and the turn's text.
@@ -1110,6 +1121,7 @@ on("retract", d => {
   if (!current || !d) return;
   const t = String(d.text || "");
   const cut = (x) => { const i = x.lastIndexOf(t); return t && i >= 0 && x.slice(i).trim() === t.trim() ? x.slice(0, i).replace(/\s+$/, "") : x; };
+  if (current._drawWait) { clearTimeout(current._drawWait); current._drawWait = 0; }
   if (current._draw) { cancelAnimationFrame(current._draw); current._draw = 0; }
   current.text = cut(current.text);
   if (current.inline) current.seg = cut(current.seg);

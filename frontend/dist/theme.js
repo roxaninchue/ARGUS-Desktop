@@ -43,7 +43,9 @@ const Theme = (() => {
 
   document.querySelectorAll(".themebtn").forEach(wire);
   // The orb bar is built on demand; wire its button when it appears.
-  new MutationObserver(() => document.querySelectorAll(".themebtn:not([data-w])").forEach(b => { b.dataset.w = "1"; wire(b); paint(); }))
+  // perf (Dec 2026): one lookup per frame, not one per mutation batch (each streamed frame, each terminal repaint).
+  let tq = 0;
+  new MutationObserver(() => { if (!tq) tq = requestAnimationFrame(() => { tq = 0; document.querySelectorAll(".themebtn:not([data-w])").forEach(b => { b.dataset.w = "1"; wire(b); paint(); }); }); })
     .observe(document.body, { childList: true, subtree: true });
   paint();
   return { set, paint, setMotion };
