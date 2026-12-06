@@ -67,7 +67,17 @@
 
   const opts = { passive: false };
   addEventListener("keydown", onKey, true);
-  addEventListener("wheel", onWheel, opts);
+  // perf (Dec 2026): a non-passive wheel listener on the window makes every scroll wait for the page's script before it
+  // can move, which is what made the chat stutter whenever the app was busy. The listener that blocks Ctrl/Cmd+wheel
+  // zoom is now attached only while Ctrl or Cmd is held, so ordinary scrolling stays on the fast path.
+  let zoomGuard = false;
+  const guardOn = () => { if (!zoomGuard) { zoomGuard = true; addEventListener("wheel", onWheel, opts); } };
+  const guardOff = () => { if (zoomGuard) { zoomGuard = false; removeEventListener("wheel", onWheel, opts); } };
+  addEventListener("keydown", e => { if (e.key === "Control" || e.key === "Meta" || e.ctrlKey || e.metaKey) guardOn(); }, true);
+  addEventListener("keyup", e => { if (!e.ctrlKey && !e.metaKey) guardOff(); }, true);
+  addEventListener("blur", guardOff);
+  // A trackpad pinch arrives as a wheel event with ctrlKey set and no key press: the first one is caught here.
+  addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) guardOn(); }, { passive: true });
   addEventListener("gesturestart", onGesture, opts);
   addEventListener("gesturechange", onGesture, opts);
   addEventListener("mousedown", onMouseDown, true);

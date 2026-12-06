@@ -24,7 +24,7 @@ are Wails bindings (one bound struct, `Bind: []interface{}{app}` in `main.go`).
 | # | Feature | What it does | Where |
 |---|---|---|---|
 | AD-01 | Wails app shell | One 1180×780 window (min 760×520), frameless on Windows with custom title buttons, hidden-inset title bar on macOS, single-instance lock `com.argus.desktop` (2nd launch → `secondInstance`), file drop onto the window, `argus://` protocol (`wails.json` `protocols`), asset handler for `/media/*` and `/csvkit/chart/*` | `main.go`, `wails.json`, `app.go` (`startup`, `shutdown`, `routeURL` in `connectors.go`) |
-| AD-02 | Top bar + tabs | Logo, **Home \| Chat \| Projects** tabs, Search (Ctrl K), ArgusRouter dot, private-chat ghost button, usage chip, update pill, avatar with plan pill and account menu | `frontend/dist/shell.js`, `shell.css`, `app.js` (`updPill`), `usage.js`, `account.js`, `PROGRESS-shell-home.md` |
+| AD-02 | Top bar + tabs | Logo, **Home \| Chat \| Projects** tabs, Search (Ctrl K), ArgusRouter dot, private-chat ghost button, usage chip, update pill, avatar with plan pill and account menu | `frontend/dist/shell.js`, `shell.css`, `app.js` (`updPill`), `usage.js`, `account.js`, `docs/history/PROGRESS-shell-home.md` |
 | AD-03 | `/views` picker | One picker for every page that left the sidebar: memory, jobs, schedule, accounts, doctor, settings, design, router, archive, learn, phone, skills, usage; `/command` shortcuts still work | `frontend/dist/views.js`, `view_app.go` |
 | AD-04 | `open_view` tool | The agent switches the window into a view itself (Design without asking for visual work, others ask first); top bar shows `DESIGN · Exit` | `view_app.go`, `view_app_test.go` |
 | AD-05 | Search (Ctrl K) | Chats, earlier chats, projects, views, commands; "Search the conversation" jumps to a message | `shell.js`, `onechat.js`, `onechat_app.go` (`SearchHistory`) |
@@ -80,7 +80,7 @@ are Wails bindings (one bound struct, `Bind: []interface{}{app}` in `main.go`).
 | AD-43 | One mind store | `~/.argus/desktop/mind.db`: `journal` (+FTS5) of every turn, `memories(kind, subject, text, related, source_turn, mirror)` (+FTS5), kinds profile/preference/person/project/decision/fact; pinned core + subject index in the prompt; `memory_search/save/update`; save-as-you-go + idle review on `auto/best-free` | `internal/mind/*`, `mind_app.go`, `docs/plans/plan-one-mind.md` |
 | AD-44 | CLI-shared store | `~/.argus/argus.db` (modernc SQLite, pure Go): `memories` (+FTS5), `skills`, `tools`, `active_tools`, `meta`; refuses newer schema; one mind mirrors into it (`mirror` column) | `internal/store/*` |
 | AD-45 | Long chat engine | `longchat.db`: `chat_fts`, rolling state note, project brief (`update_brief`), artifacts >4k chars to `~/.argus/artifacts` (`read_artifact`), `search_chat` / `read_turn`, token meter | `internal/longchat/*`, `longchat_app.go` |
-| AD-46 | Topic-aware memory | Per-topic state notes; only the active topic in the prompt; important lines carried over; topic chip | `internal/topics/*`, `topics_app.go`, `topics.js`, `PROGRESS-topic-memory.md` |
+| AD-46 | Topic-aware memory | Per-topic state notes; only the active topic in the prompt; important lines carried over; topic chip | `internal/topics/*`, `topics_app.go`, `topics.js`, `docs/history/PROGRESS-topic-memory.md` |
 | AD-47 | Learning | Rules for silent saves, end-of-turn reflection gate, fact filter, skill auto-save (`write_skill`) | `internal/learn`, `learn_app.go` |
 | AD-48 | Memory graph | Memories, skills and projects as a graph; local links, optional AI sort | `memgraph.go`, `memory.js`, `memory.css` |
 | AD-49 | Archive | Pre-one-mind chats read-only | `mind.js`, `app.go` (`ArchivedConversations`) |
@@ -97,7 +97,7 @@ are Wails bindings (one bound struct, `Bind: []interface{}{app}` in `main.go`).
 | AD-56 | Voice input | Local whisper.cpp (downloaded once), push-to-talk in the composer | `stt.go`, `stt_{unix,windows}.go` |
 | AD-57 | Design studio | Live preview at widths, write-back edits, Directions as live branches (uses specialists), brand kit, taste memory, critic, visual history, phone preview (QR), comments, ship to Cloudflare/GitHub Pages | `design.go`, `studio_app.go` (1,309 lines), `design_studio.go`, `internal/studio/*`, `studio.js`, `dstudio.js`, `colorwheel.js` |
 | AD-58 | Artboards + 3D mockups | Fixed-size scratch designs, PNG/PDF export; Three.js mockups with pickable parts written back | `artboard_app.go`, `internal/studio/artboard.go`, `parts.go`, `artboard.js`, `skills/three-d-design` |
-| AD-59 | Music & Video | Library, player, queue, EQ, lyrics, mixes, Wrapped, Store (YouTube/Jamendo/Archive), downloads, subtitles, resume; `music_play/music_ops/video_ops/media_download` tools | `internal/media/*`, `media_app.go`, `music.js`, `video.js`, `media-*.js`, `PROGRESS-media.md` |
+| AD-59 | Music & Video | Library, player, queue, EQ, lyrics, mixes, Wrapped, Store (YouTube/Jamendo/Archive), downloads, subtitles, resume; `music_play/music_ops/video_ops/media_download` tools | `internal/media/*`, `media_app.go`, `music.js`, `video.js`, `media-*.js`, `docs/history/PROGRESS-media.md` |
 | AD-60 | Post kit | Photo/idea → `argus.postkit/1` kit (hook, 3 hashtags, alt, captions per platform, crops); never posts | `internal/postkit`, `postkit_app.go`, `postkit.js` |
 | AD-61 | CSV reports | Clean, summarise by group, chart, PDF/Markdown; model fills the summary only | `internal/csvkit`, `csv_app.go`, `csvkit.js` |
 | AD-62 | Writing tools | Select → Rewrite / Translate, Accept/Undo/Reject, placeholder-safe | `internal/writing`, `writing_app.go`, `writing.js` |
@@ -108,7 +108,7 @@ are Wails bindings (one bound struct, `Bind: []interface{}{app}` in `main.go`).
 | # | Feature | What it does | Where |
 |---|---|---|---|
 | AD-65 | Argus account | Email/password, Google/GitHub one-click (loopback PKCE via blaze-auth), 2FA, device flow, avatar, delete; session in OS keychain | `account.go`, `internal/cloud`, `account.js`, `accounts.js`, `cloud/src/*`, `docs/SECURITY-auth.md` |
-| AD-66 | Biometric unlock | Windows Hello (WinRT, key-bound) / Touch ID (presence-only unsigned), lock screen, crash tripwire | `internal/biolock/*`, `biolock_app.go`, `HANDOFF-argus-desktop.md` |
+| AD-66 | Biometric unlock | Windows Hello (WinRT, key-bound) / Touch ID (presence-only unsigned), lock screen, crash tripwire | `internal/biolock/*`, `biolock_app.go`, `docs/history/HANDOFF-argus-desktop.md` |
 | AD-67 | Connectors | Google (Gmail, Calendar, Drive, Contacts, Classroom), GitHub, Spotify, Notion, Slack: tokens **on this PC** in the keychain; per-tool approval; read-only mode | `internal/connect/*` (`catalog.go`, `apps.go`, `google.go`, `oauth.go`, `broker.go`, `readonly.go`, `store.go`), `connectors.go`, `connectors.js` |
 | AD-68 | MCP client | Streamable HTTP, legacy SSE **and stdio**; shared `~/.argus/mcp.json`; per-tool Ask/Always/Off | `internal/connect/mcp.go`, `mcpconfig.go`, `manager.go` |
 | AD-69 | Key store + key sync | Keychain service `argus-cli` shared with CLI, `keys.json` fallback, merge with account copy (`/v1/keys`) | `internal/keystore`, `keysync.go` |
@@ -123,7 +123,7 @@ are Wails bindings (one bound struct, `Bind: []interface{}{app}` in `main.go`).
 | AD-74 | Packaging | NSIS/portable (Windows), universal .dmg, .deb, tar.gz, Arch `PKGBUILD`, `argus.desktop`, hicolor icons, icon generator | `packaging/*`, `build/*`, `build/icon/main.go` |
 | AD-75 | CI | GitLab: security scans only (Secret Detection, SAST, osv-scanner, govulncheck); GitHub mirror `build.yml` (windows/macos/linux/arch/release/shots) and `pr-shots.yml` | `.gitlab-ci.yml`, `.github/workflows/*`, `ci/*.test.js`, `ci/shots.py`, `ci/design_shots.py`, `ci/media_shots.py`, `ci/mock.js` |
 | AD-76 | Docs & plans | 27 plan docs, STATUS, security, rename list, backlog | `docs/plans/*`, `docs/*.md`, `notes/backlog-quality.md` |
-| AD-77 | Handoff/progress | 0.20.0 handoff (untested Hello/Touch ID, kept Blaze names), v0.19 workstream logs | `HANDOFF-argus-desktop.md`, `PROGRESS-{cloud,media,shell-home,topic-memory}.md`, `CHANGELOG.md` (v0.2.0 → v0.20.0) |
+| AD-77 | Handoff/progress | 0.20.0 handoff (untested Hello/Touch ID, kept Blaze names), v0.19 workstream logs | `docs/history/HANDOFF-argus-desktop.md`, `PROGRESS-{cloud,media,shell-home,topic-memory}.md`, `CHANGELOG.md` (v0.2.0 → v0.20.0) |
 | AD-78 | Command-line modes | `argus run-job <name>`, `argus __screen`, flags `--background`, `--orb`, `--relaunch` | `main.go`, `app.go` (`parseFlags`) |
 
 **Count: 78 features (AD-01 … AD-78).**
@@ -362,8 +362,8 @@ Rule kept from mobile d.2: the loop file (`app.go`) does not grow; everything ne
 ---
 
 ## Sources read
-`Blaze-dekstop@main`: `overhaul.md`, `README.md`, `HANDOFF-argus-desktop.md`, `CHANGELOG.md` (v0.9.2 → v0.20.0 read; older headings),
-`PROGRESS-*.md` (heads), `docs/plans/STATUS.md`, `wails.json`, `VERSION`, `main.go`, `app.go` (App, startup, run outline),
+`Blaze-dekstop@main`: `overhaul.md`, `README.md`, `docs/history/HANDOFF-argus-desktop.md`, `CHANGELOG.md` (v0.9.2 → v0.20.0 read; older headings),
+`docs/history/PROGRESS-*.md` (heads), `docs/plans/STATUS.md`, `wails.json`, `VERSION`, `main.go`, `app.go` (App, startup, run outline),
 file headers of every non-test root `*.go`, package docs of all 38 `internal/` packages, `internal/agents/{agents,specialists}.go`,
 `internal/store/store.go` and `internal/mind/mind.go` schemas, `internal/longchat` DDL, `internal/cloudsync/item.go` kinds,
 `internal/bgrun/client.go`, `pair.go` header, `cloud/README.md` and `cloud/src/index.ts` routes, `.gitlab-ci.yml`,

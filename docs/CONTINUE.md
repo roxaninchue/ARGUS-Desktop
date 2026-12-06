@@ -1,8 +1,8 @@
 # How to continue (state as of 5 Dec 2026)
 
 A short handoff for whoever picks Argus Desktop up next. Release notes are in `CHANGELOG.md`; the design of the
-"pure" agent loop, tools and harness models is in `docs/PURE-MODELS.md`. Older handoffs: `HANDOFF-argus-desktop.md`
-(0.20.0) and the `PROGRESS-*.md` files.
+"pure" agent loop, tools and harness models is in `docs/PURE-MODELS.md`. Older handoffs: `docs/history/HANDOFF-argus-desktop.md`
+(0.20.0) and the `docs/history/PROGRESS-*.md` files.
 
 ## Where things stand
 
@@ -11,6 +11,12 @@ A short handoff for whoever picks Argus Desktop up next. Release notes are in `C
   without `bwrap`; `testenv_test.go` gives tests an empty key store unless `ARGUS_LIVE_PROVIDER` is set.
 - `main` takes commits from two places: release merges from GitHub and work pushed straight to GitLab. Always pull and
   check the head before a change.
+
+## UI performance (6 Dec 2026)
+
+Branch `perf/smooth-ui`: typing lag, splitter drag lag and scroll jitter in long chats are fixed, frontend only. Read
+`docs/PERF.md` before adding a page-wide `MutationObserver`, a window-level `wheel`/`scroll` listener or per-key
+layout reads. `ci/perf.test.js` enforces the budgets.
 
 ## What landed on 5 Dec 2026
 

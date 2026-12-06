@@ -169,15 +169,21 @@ const Bubbles = (() => {
   }
 
   // Walk the thread and set group classes and the closing meta line. Idempotent.
-  function regroup(col) {
+  // perf (Dec 2026): each row remembers the grouping it was last given (__gs). A row whose grouping, newest flag and
+  // live state are unchanged, and whose own subtree didn't change (dirty), is skipped. A day-long thread used to
+  // re-run class edits, :scope queries and the meta line check on every row, several times a second while streaming.
+  function regroup(col, dirty) {
     if (!col) return;
     const kids = [...col.children];
     const sides = kids.map(sideOf);
     const pos = positions(sides, kids.map(k => +((k.dataset && k.dataset.at) || 0)));
-    const arguss = kids.filter((k, i) => sides[i] === "argus");
-    const lastArgus = arguss[arguss.length - 1];
+    let lastArgus = null; for (let i = kids.length - 1; i >= 0; i--) if (sides[i] === "argus") { lastArgus = kids[i]; break; }
+    const today = new Date().toDateString();
     kids.forEach((el, i) => {
       if (!sides[i]) return;
+      const gs = pos[i] + "|" + (el === lastArgus) + "|" + !!(el.__turn && !el.__turn.finished) + "|" + today;
+      if (el.__gs === gs && !(dirty && dirty.has(el)) && dirty !== null) return;
+      el.__gs = gs;
       const want = "g-" + pos[i];
       ["g-single", "g-first", "g-mid", "g-last"].forEach(c => { if (c !== want && el.classList.contains(c)) el.classList.remove(c); });
       if (!el.classList.contains(want)) el.classList.add(want);
@@ -209,10 +215,13 @@ const Bubbles = (() => {
   }
 
   let mo = null, watched = null, regroupQueued = 0, regroupLater = 0;
+  const dirtyRows = new Set();
+  const rowOf = n => { while (n && n.parentElement !== watched) n = n.parentElement; return n; };
   function regroupNow() {
     regroupQueued = 0;
     if (!watched) return;
-    mo.disconnect(); try { regroup(watched); } finally { mo.observe(watched, { childList: true, subtree: true }); }
+    const dirty = new Set(dirtyRows); dirtyRows.clear();
+    mo.disconnect(); try { regroup(watched, dirty); } finally { mo.observe(watched, { childList: true, subtree: true }); }
   }
   function watch(col) {
     if (typeof MutationObserver !== "function" || !col) return;
@@ -221,12 +230,14 @@ const Bubbles = (() => {
     // changes deeper down (the streaming answer re-rendered every frame) at most every 300 ms, so a finished answer
     // still gets its Copy · Quote · Retry line.
     if (!mo) mo = new MutationObserver(ms => {
-      if (!watched || regroupQueued) return;
+      if (!watched) return;
+      ms.forEach(m => { if (m.target !== watched) { const r = rowOf(m.target); if (r) dirtyRows.add(r); } });
+      if (regroupQueued) return;
       if (ms.some(m => m.target === watched || m.target.parentElement === watched)) { clearTimeout(regroupLater); regroupLater = 0; regroupQueued = requestAnimationFrame(regroupNow); }
       else if (!regroupLater) regroupLater = setTimeout(() => { regroupLater = 0; if (!regroupQueued) regroupQueued = requestAnimationFrame(regroupNow); }, 300);
     });
     if (watched === col) return;
-    mo.disconnect(); watched = col; regroup(col);
+    mo.disconnect(); watched = col; dirtyRows.clear(); regroup(col, null);
     mo.observe(col, { childList: true, subtree: true });
   }
 

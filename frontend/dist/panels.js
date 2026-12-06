@@ -211,7 +211,14 @@ const Panels = (() => {
     const whole = g && g.place === "float" && g.members.length === 1 || (g && g.place === "float" && e.target.closest(".pg-super") && !e.target.closest(".pg-tab"));
     let live = false;
     const c = cols[gid], r0 = c && c.getBoundingClientRect(), b0 = bounds();
+    // perf (Dec 2026): pointer events can arrive several times per frame; the move and the drop-target hit test
+    // (which measures every column) run once per frame on the newest position.
+    let lastMv = null, mvFrame = 0;
     const mv = ev => {
+      if (live) ev.preventDefault();
+      lastMv = ev; if (!mvFrame) mvFrame = requestAnimationFrame(() => { mvFrame = 0; if (lastMv) mvNow(lastMv); });
+    };
+    const mvNow = ev => {
       if (!live) {
         if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
         live = true; drag = { id, gid, whole };
@@ -232,6 +239,7 @@ const Panels = (() => {
       else hint.hidden = true;
     };
     const end = (ok, ev) => {
+      if (mvFrame) { cancelAnimationFrame(mvFrame); mvFrame = 0; if (lastMv) mvNow(lastMv); }
       removeEventListener("pointermove", mv, true); removeEventListener("pointerup", up, true); removeEventListener("keydown", key, true); removeEventListener("pointercancel", cancel, true);
       if (!live) return;
       // A drag that moved something swallows the click that follows it.
@@ -294,19 +302,27 @@ const Panels = (() => {
       e.preventDefault(); e.stopPropagation(); edge.setPointerCapture(e.pointerId);
       const x0 = e.clientX, y0 = e.clientY, r0 = c.getBoundingClientRect();
       document.body.classList.add(g.place === "float" ? "pg-sizing2" : "pg-sizing");
-      const mv = ev => {
+      // perf (Dec 2026): the other columns and the workspace don't change size during this drag, so they're measured
+      // once here, not on every pointer event (each measure right after a width write forced a full layout), and the
+      // width is written at most once per frame.
+      const b = bounds();
+      const other = st.groups.filter(x => x.place !== "float" && x !== g).map(x => cols[x.id]).filter(x => x && !x.hidden && !x.classList.contains("pg-over")).reduce((s, x) => s + x.getBoundingClientRect().width, 0);
+      const max = Math.max(MIN_COL, b.W - other - MIN_CHAT);
+      let lastEv = null, frame = 0;
+      const apply = () => {
+        frame = 0; const ev = lastEv; if (!ev) return;
         if (g.place === "float") {
           g.rect = clampRect({ x: g.rect.x, y: g.rect.y, w: r0.width + ev.clientX - x0, h: r0.height + ev.clientY - y0 });
           Object.assign(c.style, { width: g.rect.w + "px", height: g.rect.h + "px" });
           return;
         }
-        const b = bounds();
-        const other = st.groups.filter(x => x.place !== "float" && x !== g).map(x => cols[x.id]).filter(x => x && !x.hidden && !x.classList.contains("pg-over")).reduce((s, x) => s + x.getBoundingClientRect().width, 0);
-        const max = Math.max(MIN_COL, b.W - other - MIN_CHAT);
         const w = Math.max(MIN_COL, Math.min(max, g.place === "left" ? r0.width + ev.clientX - x0 : r0.width - (ev.clientX - x0)));
-        g.w = Math.round(w); c.style.width = g.w + "px"; c.classList.add("pg-sized");
+        const nw = Math.round(w); if (nw === g.w && c.classList.contains("pg-sized")) return;
+        g.w = nw; c.style.width = g.w + "px"; c.classList.add("pg-sized");
       };
+      const mv = ev => { lastEv = ev; if (!frame) frame = requestAnimationFrame(apply); };
       const up = () => {
+        if (frame) { cancelAnimationFrame(frame); apply(); }
         edge.removeEventListener("pointermove", mv); edge.removeEventListener("pointerup", up); edge.removeEventListener("pointercancel", up);
         document.body.classList.remove("pg-sizing", "pg-sizing2"); save(); render();
       };

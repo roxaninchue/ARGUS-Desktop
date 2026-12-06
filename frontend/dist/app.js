@@ -469,7 +469,9 @@ function buildPane() {
     <div class="hintline"><span class="label weak" id="hint"></span></div>
   </div></div>`;
   const input = $("#input", p);
-  input.addEventListener("input", () => { grow(); onType(); sendLabel(); });
+  // perf (Dec 2026): the height fit (a forced layout) waits for the next frame, so a burst of keys costs one layout,
+  // and the key itself paints at once. sendLabel only toggles classes; onType bails early on plain text.
+  input.addEventListener("input", () => { growSoon(); onType(); sendLabel(); });
   input.addEventListener("keydown", onKey);
   // Mid-answer the button stops the answer, unless there's a message to send: that one queues.
   $("#send", p).onclick = () => busy && !input.value.trim() && !ATT.length ? API().Stop() : submit();
@@ -478,8 +480,18 @@ function buildPane() {
   if (window.Bubbles) Bubbles.attach(p);
   return p;
 }
-function grow() {
-  const i = $("#input"); if (!i) return; i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, 240) + "px";
+let growQ = 0, growLen = -1, growNL = -1;
+function growSoon() { if (!growQ) growQ = requestAnimationFrame(() => { growQ = 0; grow(true); }); }
+function grow(lazy) {
+  const i = $("#input"); if (!i) return;
+  // A one-line box that stays one line (no newline, still short) needs no measuring at all.
+  const nl = i.value.indexOf("\n") >= 0 ? 1 : 0;
+  if (lazy && nl === growNL && i.value.length < 24 && growLen < 24 && !nl) { growLen = i.value.length; return; }
+  growLen = i.value.length; growNL = nl;
+  const prev = i.style.height;
+  i.style.height = "auto"; const want = Math.min(i.scrollHeight, 240) + "px";
+  i.style.height = want;
+  if (lazy && prev === want) return;
   // A long or multi-line message keeps the rounded ends (mobile v0.24.1): the pill becomes a large-radius box.
   const ib = i.closest(".inbox"); if (ib) ib.classList.toggle("tall", i.value.includes("\n") || i.scrollHeight > 52);
 }
@@ -650,6 +662,7 @@ function inlineGroup(turn) {
 // (a step, an approval card) lands below them.
 function freezeSeg(turn) {
   if (turn.seg.trim()) {
+    if (turn._drawWait) { clearTimeout(turn._drawWait); turn._drawWait = 0; }
     if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }
     // 0.24.4: "mdseg", not "seg": .seg is the pill switch, and its inline-flex laid the words,
     // tables and code side by side. A frozen part gets cards like the live answer does.
@@ -666,9 +679,20 @@ function freezeSeg(turn) {
 // Long detail folds into a card above the short answer (Settings › Behaviour › Fold long answers).
 const foldCards = () => !(S && S.prefs && S.prefs.fold_cards === false);
 const CARD_MAX = () => document.body.classList.contains("orb") ? 220 : 260;
-const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => fitCard(e.target.closest(".acard")))) : null;
+// perf (Dec 2026): resizes are batched per frame, all heights read first and classes written after, so dragging a
+// splitter no longer forces one layout per answer card in the chat.
+let cardQ = 0; const cardSet = new Set();
+const cardRO = typeof ResizeObserver === "function" ? new ResizeObserver(es => {
+  es.forEach(e => { const c = e.target.closest(".acard"); if (c) cardSet.add(c); });
+  if (!cardQ) cardQ = requestAnimationFrame(() => {
+    cardQ = 0; const list = [...cardSet]; cardSet.clear();
+    const hs = list.map(el => { const b = el.isConnected && $(".abody", el); return b ? b.scrollHeight : 0; });
+    list.forEach((el, k) => { const h = hs[k]; if (!h) return; const fits = h <= CARD_MAX() + 24; el.classList.toggle("fits", fits); el.classList.toggle("tall", !fits); });
+  });
+}) : null;
 
 function renderAnswer(turn, final) {
+  if (turn._drawWait) { clearTimeout(turn._drawWait); turn._drawWait = 0; }
   if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
   const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
@@ -762,6 +786,9 @@ function liveMeta(turn) {
   if (!m) { m = h("span", "wmeta"); $(".wt", w).after(m); }
   const draw = () => {
     if (turn.finished) { clearInterval(turn.tick); turn.tick = 0; m.remove(); return; }
+    // perf (Dec 2026): a turn whose card left the page (chat switched, reloaded, stopped mid-call) stops its clock
+    // too; before, each such turn kept a 1 s timer alive for the rest of the session.
+    if (!w.isConnected) { clearInterval(turn.tick); turn.tick = 0; return; }
     const n = turn.order.length, secs = (Date.now() - turn.started) / 1000;
     const tk = turn.tokens, k = v => v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(v);
     // 0.21.0 Antigravity style: the phrase, then just the clock ("1m 34s"); tokens and data stay quiet after it.
@@ -1077,7 +1104,16 @@ on("delta", d => {
   thinking(false);
   turnText(current, d);
   const turn = current;
-  if (!turn._draw) turn._draw = requestAnimationFrame(() => { turn._draw = 0; if (turn.el && turn.el.isConnected) { renderAnswer(turn, false); scrollDown(); } });
+  if (turn._draw || turn._drawWait) return;
+  // perf (Dec 2026): a long reply costs more to re-render each frame (MD.render runs over the whole answer). When a
+  // frame's render took longer than a few ms, the next one waits about three times that long, so the main thread
+  // keeps most of each second for typing, scrolling and dragging. Short replies still render every frame.
+  const go = () => { turn._drawWait = 0; turn._draw = requestAnimationFrame(() => {
+    turn._draw = 0; if (!(turn.el && turn.el.isConnected)) return;
+    const t0 = performance.now(); renderAnswer(turn, false); scrollDown(); turn._cost = performance.now() - t0;
+  }); };
+  const wait = turn._cost > 6 ? Math.min(250, turn._cost * 3) : 0;
+  if (wait) turn._drawWait = setTimeout(go, wait); else go();
 });
 // 0.24.5: Go took back the words the model just streamed (it gave up on a name it didn't know and is searching
 // instead): they leave the live answer and the turn's text.
@@ -1085,6 +1121,7 @@ on("retract", d => {
   if (!current || !d) return;
   const t = String(d.text || "");
   const cut = (x) => { const i = x.lastIndexOf(t); return t && i >= 0 && x.slice(i).trim() === t.trim() ? x.slice(0, i).replace(/\s+$/, "") : x; };
+  if (current._drawWait) { clearTimeout(current._drawWait); current._drawWait = 0; }
   if (current._draw) { cancelAnimationFrame(current._draw); current._draw = 0; }
   current.text = cut(current.text);
   if (current.inline) current.seg = cut(current.seg);

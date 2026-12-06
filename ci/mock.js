@@ -1,4 +1,6 @@
 // Fake backend so CI can screenshot the UI in a normal browser.
+// jsdom has no CSS namespace; the app uses CSS.escape (panels, titles, steps). A real WebView always has it.
+if (typeof window.CSS === "undefined" || !window.CSS.escape) window.CSS = Object.assign(window.CSS || {}, { escape: s => String(s).replace(/[^a-zA-Z0-9_\u00A0-\uFFFF-]/g, c => "\\" + c), supports: () => false });
 // Init scripts run in every frame: inside ArgusRouter's dashboard iframe, only stub its /api.
 if (/\/internal\/router\/web\//.test(location.href)) {
   (() => {

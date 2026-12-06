@@ -28,6 +28,7 @@ files, so a new failure still turns it red. Lower a number when a fix makes a ch
 | Job one, end to end through the tools | `internal/tools/scenario_tidy_test.go` (`TestScenarioTidyDownloads`) |
 | Job two, through Designs | `scenario_bakesale_test.go` (`TestScenarioBakeSaleSite`) |
 | The fixture folder and page facts | `internal/fixtures` (`Downloads`, `BakeSale`, `CheckBakeSalePage`) |
+| Dec 2026 UI performance (typing, drags, scrolling budgets) | `ci/perf.test.js` (see `docs/PERF.md`) |
 | 0.26.1 tidy-up fixes | `internal/tools/organize_test.go`, `ci/fixes0261.test.js` |
 | 0.26.2 bake sale fixes | `fixes0262_test.go`, `internal/tools/htmllint_test.go`, `internal/tools/localpage_test.go`, `ci/fixes0262.test.js` |
 | 0.26.3 friction and wording fixes | `internal/tools/fixes0263_test.go`, `fixes0263_test.go`, `ci/fixes0263.test.js` |

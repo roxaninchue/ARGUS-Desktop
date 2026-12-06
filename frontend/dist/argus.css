@@ -221,10 +221,10 @@ body { font-size: 14px; color: var(--body); }
 .card.err .title .label { color: var(--error); }
 .jump { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
 #composer { position: relative; z-index: 10; }
-.chatpane:has(.inbox.has-topic) .jump { bottom: 134px; }
-.chatpane:has(.inbox.has-quote) .jump { bottom: 168px; }
-.chatpane:has(.inbox.has-topic.has-quote) .jump { bottom: 204px; }
-.chatpane:has(.inbox.has-menu) .jump, .chatpane:has(.inbox.has-vcard) .jump, .chatpane:has(.topicpop:not([hidden])) .jump {
+.chatpane:has(> #composer .inbox.has-topic) .jump { bottom: 134px; }
+.chatpane:has(> #composer .inbox.has-quote) .jump { bottom: 168px; }
+.chatpane:has(> #composer .inbox.has-topic.has-quote) .jump { bottom: 204px; }
+.chatpane:has(> #composer .inbox.has-menu) .jump, .chatpane:has(> #composer .inbox.has-vcard) .jump {
   opacity: 0; pointer-events: none;
 }
 
