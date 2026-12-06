@@ -296,6 +296,25 @@ static GtkWidget *argus_wk_find_host_view(GtkWidget *w) {
     return NULL;
 }
 
+/* argus_host_tune (Dec 2026): Wails leaves the app window's own WebKitWebView on WebKit's defaults. Turn on smooth
+   scrolling there, so a mouse wheel glides through the chat instead of jumping a few lines per notch. Returns 1 when
+   the app's view was found; smooth_was is what it was before, major/minor the WebKitGTK version. */
+int argus_host_tune(int *smooth_was, int *major, int *minor) {
+    *smooth_was = -1;
+    *major = (int)webkit_get_major_version();
+    *minor = (int)webkit_get_minor_version();
+    GtkWindow *win = g_wk.win ? g_wk.win : argus_wk_find_main_window();
+    if (!win) return 0;
+    GtkWidget *root = g_wk.content ? g_wk.content : gtk_bin_get_child(GTK_BIN(win));
+    GtkWidget *v = argus_wk_find_host_view(root);
+    if (!v) return 0;
+    WebKitSettings *s = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(v));
+    if (!s) return 0;
+    *smooth_was = webkit_settings_get_enable_smooth_scrolling(s) ? 1 : 0;
+    if (!*smooth_was) webkit_settings_set_enable_smooth_scrolling(s, TRUE);
+    return 1;
+}
+
 /* argus_wk_map_rect turns a rect in the app page's CSS pixels into the overlay's GTK pixels (0.29.2).
    They are not the same when the app's webview is zoomed or its fonts are scaled (a desktop with text scaling
    such as 1.1x): the native view then landed 10% right and down of the stage and 10% too big, over the side

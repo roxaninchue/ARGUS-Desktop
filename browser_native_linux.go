@@ -737,3 +737,24 @@ func linuxWKTestBounds() (x, y, w, h, hw, hh int) {
 	})
 	return
 }
+
+// hostTune (Dec 2026) turns on smooth scrolling in the app window's own webview (Wails leaves WebKit's default) and
+// notes, once per run, what the window renders with: the WebKitGTK version and whether WebKit's DMA-BUF renderer is
+// off. A crash in the built-in browser turns it off for the whole process (safe-graphics), which also makes the chat
+// scroll by software. Called from OnDomReady.
+func hostTune(ctx context.Context) {
+	go func() {
+		var smooth, major, minor C.int
+		found := C.int(0)
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := linuxWK.onMain(cctx, func() { found = C.argus_host_tune(&smooth, &major, &minor) }); err != nil {
+			fmt.Fprintf(os.Stderr, "argus: render: %v\n", err)
+			return
+		}
+		info := fmt.Sprintf("webkitgtk=%d.%d smooth_scrolling_was=%d found=%d dmabuf_off=%t safe_graphics=%t",
+			int(major), int(minor), int(smooth), int(found), os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") != "", wkSafeGraphics())
+		hostRender.Store(info)
+		fmt.Fprintf(os.Stderr, "argus: render: %s\n", info)
+	}()
+}

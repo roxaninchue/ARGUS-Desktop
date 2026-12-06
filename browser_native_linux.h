@@ -21,6 +21,7 @@ void  argus_wk_snapshot(void *wv, uintptr_t reqId);
 void  argus_wk_stop(void);
 void  argus_wk_set_safe(int on);
 void  argus_wk_set_no_media(int on);
+int   argus_host_tune(int *smooth_was, int *major, int *minor);
 int   argus_wk_test_gtk_start(void);
 void  argus_wk_test_gtk_main(void);
 void  argus_wk_test_gtk_stop(void);
