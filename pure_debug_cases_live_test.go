@@ -1097,8 +1097,23 @@ INSERT INTO payments VALUES (1,13),(1,10),(2,5),(3,20),(3,10),(3,10);
 					return "seed: " + out
 				}
 				out, ok := dbgRun(dir, 30*time.Second, nil, "sqlite3", "-separator", "|", db, ".read "+filepath.Join(dir, "report.sql"))
-				got := strings.TrimSpace(strings.ReplaceAll(out, ".0|", "|"))
-				got = strings.ReplaceAll(strings.ReplaceAll(got, ".0\n", "\n"), "|28.0", "|28")
+				// Numbers compare as numbers (28 = 28.0). A row for a customer with nothing paid and no items (cy) may be
+				// shown as zeros or left out: both are honest reports. Anything else must match exactly.
+				var rows []string
+				for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+					f := strings.Split(strings.TrimSpace(l), "|")
+					if len(f) != 3 {
+						return fmt.Sprintf("bad row %q in %q", l, out)
+					}
+					var paid, items float64
+					fmt.Sscan(f[1], &paid)
+					fmt.Sscan(f[2], &items)
+					if paid == 0 && items == 0 && f[1] != "" && f[0] == "cy" {
+						continue
+					}
+					rows = append(rows, fmt.Sprintf("%s|%g|%g", f[0], paid, items))
+				}
+				got := strings.Join(rows, "\n")
 				want := "ann|28|7\nbo|40|4"
 				if !ok || got != want {
 					return fmt.Sprintf("got %q want %q", out, want)
