@@ -110,6 +110,8 @@ func (a *App) startAgents() {
 		MaxSteps: steps,
 		Guard:    a.agentGuard,
 		Parallel: func(name string) bool { return tools.ParallelSafe(name) },
+		After:    a.agentAfter, // unreleased: the verify gate holds background agents too (pure_handoff.go)
+		Hold:     a.agentHold,
 	}, agentsDir(), a.agentCap())
 	a.agents.SetIsolationDir(worktreesDir())
 	a.agents.OnChange = func(v agents.View) {
@@ -129,6 +131,7 @@ func (a *App) startAgents() {
 		a.mu.Lock()
 		delete(a.envs, v.Handle)
 		a.mu.Unlock()
+		dropAgentGate(v.Handle)
 		a.deliverResult(agents.Input{Kind: "agent", Text: agents.ResultMessage(v), Handle: v.Handle, Conv: v.Conv})
 	}
 	a.agents.Load()

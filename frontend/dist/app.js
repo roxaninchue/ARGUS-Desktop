@@ -1129,6 +1129,7 @@ on("retract", d => {
 });
 on("tool", t => {
   if (!current) return;
+  dropFileStreams(current); // Unreleased: the live preview gives way to the real step and its approval card
   if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
   thinking(false);
   if (current.text) current.text += "\n\n";
@@ -1136,6 +1137,80 @@ on("tool", t => {
   thinking(true, friendly(t.name, t.args));
   scrollDown();
 });
+// Unreleased (the owner, 6 Dec 2026): a file the model is writing shows as it is typed. Go sends file_stream with each
+// new piece of the file's text (pure_stream.go); nothing is on disk until the whole call has arrived and was approved.
+function fileStreamBox(turn) {
+  if (turn.inline) return inlineGroup(turn);
+  if (showSteps() || turn.open) turn.stepsEl.style.display = "";
+  return turn.stepsEl;
+}
+function dropFileStreams(turn) {
+  if (!turn || !turn.fileStreams) return;
+  Object.values(turn.fileStreams).forEach(c => c.el.remove());
+  turn.fileStreams = {};
+}
+on("file_stream", d => {
+  if (!current || !d) return;
+  thinking(false);
+  const turn = current;
+  turn.fileStreams = turn.fileStreams || {};
+  let c = turn.fileStreams[d.slot];
+  if (!c) {
+    const el = h("div", "step run filestream", `<div class="head"><span class="st"></span><span class="ph"></span><span class="sum"></span></div><pre class="fs-code"></pre>`);
+    fileStreamBox(turn).append(el);
+    c = turn.fileStreams[d.slot] = { el, code: $(".fs-code", el), lines: 0 };
+  }
+  const verb = d.tool === "file_edit" ? "Editing" : "Writing";
+  if (d.path) $(".ph", c.el).textContent = `${verb} ${d.path}`;
+  else if (!$(".ph", c.el).textContent) $(".ph", c.el).textContent = `${verb} a file`;
+  if (d.append) {
+    c.code.append(document.createTextNode(d.append));
+    c.lines += (d.append.match(/\n/g) || []).length;
+    $(".sum", c.el).textContent = `${c.lines + 1} lines`;
+    c.code.scrollTop = c.code.scrollHeight;
+  }
+  if (d.done) {
+    c.el.classList.remove("run");
+    $(".sum", c.el).textContent = `${d.lines || c.lines} lines · not saved yet`;
+  }
+  scrollDown();
+});
+// Unreleased: the verify gate held a reply back (a changed file has no passing check) and the turn goes on.
+function verifyNote(turn, cls, html) {
+  if (!turn) return;
+  const box = fileStreamBox(turn);
+  let n = $(".verifynote." + cls, box);
+  if (!n) { n = h("div", "verifynote " + cls); box.append(n); }
+  n.innerHTML = html;
+  scrollDown();
+}
+on("gate", g => {
+  if (!current || !g) return;
+  const red = (g.files || []).filter(f => !f.green);
+  if (!red.length) return;
+  verifyNote(current, "gate", `<span class="label">Not done yet</span> ${red.map(f => `<span class="mono">${esc(f.path)}</span> · ${esc(f.why || "")}`).join("<br>")}`);
+  thinking(true, "Checking the code before answering");
+});
+// Unreleased: a new message stopped a turn whose code had no passing check yet; a background verifier took the files.
+on("handoff", h => {
+  if (!h) return;
+  const n = (h.files || []).filter(f => !f.green).length || 1;
+  toast(`Checking ${n} unverified file${n > 1 ? "s" : ""} in the background (${h.handle}). You'll hear back here when ${n > 1 ? "they're" : "it's"} green.`, "ok");
+});
+on("critic", c => {
+  if (!current || !c) return;
+  if (c.state === "running") { thinking(true, "Reviewing the code"); return; }
+  if (c.state === "pass") verifyNote(current, "critic", `<span class="label">Review</span> no problems found`);
+  else if (c.state === "fail") verifyNote(current, "critic", `<span class="label">Review found ${c.issues.length} problem${c.issues.length > 1 ? "s" : ""}</span><ul>${c.issues.map(i => `<li><span class="mono">${esc(i.file || "")}${i.line ? ":" + i.line : ""}</span> ${esc(i.problem)}</li>`).join("")}</ul>`);
+});
+function verifyRow(target, d) {
+  if (!target || !d) return;
+  const u = d.unverified || [];
+  const v = d.verify || [];
+  if (!v.length) return;
+  if (u.length) target.append(h("div", "unproven verify-bad", `<span class="label">Not verified</span><ul>${u.map(x => `<li><span class="mono">${esc(x.path)}</span> · ${esc(x.why)}</li>`).join("")}</ul>`));
+  else target.append(h("div", "verify-ok", `<span class="label">Checked</span> ${v.map(x => `<span class="mono">${esc(x.path)}</span>`).join(", ")} passed ${v.length > 1 ? "their checks" : "its checks"}`));
+}
 on("tool_done", t => {
   if (!current) return;
   const s = current.steps[t.id];
@@ -1274,7 +1349,7 @@ on("done", d => {
   const turnEl = current && current.el;
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
-  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unproven && d.unproven.length) unprovenTag(current.el, d.unproven); else if (d && d.unbacked) noRunTag(current.el); receiptRow(current.el, d); }
+  else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unproven && d.unproven.length) unprovenTag(current.el, d.unproven); else if (d && d.unbacked) noRunTag(current.el); receiptRow(current.el, d); verifyRow(current.el, d); dropFileStreams(current); }
   if (d && d.route) setModel(d.route);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
   // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.

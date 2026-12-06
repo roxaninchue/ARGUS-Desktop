@@ -22,7 +22,16 @@ func pureWriteApp(t *testing.T, mode string) (*App, *session, *tap) {
 	pureToolsHook = func() []llm.Tool { return pureWriteSet() }
 	old := pureWriteHook
 	t.Cleanup(func() { pureWriteHook = old })
+	noVerify(t) // these tests are about the write itself; the verify gate has its own (pure_verify_test.go)
 	return a, s, tp
+}
+
+// noVerify turns the verify gate and the critic off for one test.
+func noVerify(t *testing.T) {
+	t.Helper()
+	v, c := pureVerifyOn, pureCriticOn
+	pureVerifyOn, pureCriticOn = false, false
+	t.Cleanup(func() { pureVerifyOn, pureCriticOn = v, c })
 }
 
 type cardSeen struct{ path, diff string }

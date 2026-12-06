@@ -209,7 +209,7 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	}
 	var res *Result
 	if strings.Contains(resp.Header.Get("Content-Type"), "event-stream") || !strings.Contains(resp.Header.Get("Content-Type"), "json") {
-		res, err = ParseStream(resp.Body, onText, tick)
+		res, err = ParseStreamCalls(resp.Body, onText, ToolDeltaFrom(ctx), tick)
 	} else {
 		res, err = parseWhole(resp.Body, onText)
 	}
@@ -285,7 +285,7 @@ type streamAcc struct {
 	slotOf map[int]int
 }
 
-func (s *streamAcc) add(pos int, rc rawCall) {
+func (s *streamAcc) add(pos int, rc rawCall) int {
 	if s.slotOf == nil {
 		s.slotOf = map[int]int{}
 	}
@@ -338,6 +338,7 @@ func (s *streamAcc) add(pos int, rc rawCall) {
 	if len(rc.Extra) > 0 && string(rc.Extra) != "null" {
 		c.extra = append(json.RawMessage(nil), rc.Extra...)
 	}
+	return slot
 }
 
 // calls returns the stitched calls. Calls without a name are dropped here; argument
@@ -384,6 +385,34 @@ type delta struct {
 
 // ParseStream reads an SSE chat stream. tick (optional) is called on every line.
 func ParseStream(r io.Reader, onText func(string), tick func()) (*Result, error) {
+	return ParseStreamCalls(r, onText, nil, tick)
+}
+
+// ToolDelta sees a tool call while it streams: its slot (0, 1, … in the order calls began), its name so far and its
+// arguments so far (raw JSON text, usually incomplete). It is called after every fragment that touched the call.
+type ToolDelta func(slot int, name, args string)
+
+type toolDeltaKey struct{}
+
+// WithToolDelta carries f to the stream parser of every model call made with ctx (direct and gateway).
+func WithToolDelta(ctx context.Context, f ToolDelta) context.Context {
+	if f == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, toolDeltaKey{}, f)
+}
+
+// ToolDeltaFrom is the ToolDelta ctx carries, or nil.
+func ToolDeltaFrom(ctx context.Context) ToolDelta {
+	if ctx == nil {
+		return nil
+	}
+	f, _ := ctx.Value(toolDeltaKey{}).(ToolDelta)
+	return f
+}
+
+// ParseStreamCalls is ParseStream that also reports each tool call's arguments as they stream (onCall may be nil).
+func ParseStreamCalls(r io.Reader, onText func(string), onCall ToolDelta, tick func()) (*Result, error) {
 	res := &Result{}
 	acc := &streamAcc{}
 	var text strings.Builder
@@ -460,7 +489,11 @@ func ParseStream(r io.Reader, onText func(string), tick func()) (*Result, error)
 					if json.Unmarshal(el, &rc) != nil {
 						continue
 					}
-					acc.add(i, rc)
+					slot := acc.add(i, rc)
+					if onCall != nil && slot >= 0 && slot < len(acc.calls) {
+						c := acc.calls[slot]
+						onCall(slot, c.name, c.args.String())
+					}
 				}
 			}
 		}

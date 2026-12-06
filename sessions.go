@@ -31,6 +31,7 @@ type session struct {
 	app     *App
 	ctxFrom int     // /clear: the model's context starts at this message (the transcript keeps everything)
 	detach  bool    // v0.19.14: a new message came in mid-turn: a Cloud run moves to the background
+	handoff bool    // unreleased: a new message stopped this turn; its unverified files go to a verifier agent
 	bg      *bgSink // v0.19.14: a background shadow of a chat (runs_app.go): events go here, never to the screen
 	pick    string  // 0.39.0: a model picked for this chat before it had an id ("provider|model", modelpick_app.go)
 	pin     string  // 0.29.1: the model (route token) that answers this chat; every pure turn asks for it first

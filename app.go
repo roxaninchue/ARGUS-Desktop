@@ -688,7 +688,8 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 	s := a.screen()
 	if s.main().Busy() {
 		a.mu.Lock()
-		s.detach = true // a Cloud run being waited on moves to the background (runs_app.go)
+		s.detach = true  // a Cloud run being waited on moves to the background (runs_app.go)
+		s.handoff = true // red files of the stopped turn go to a verifier agent (pure_handoff.go)
 		a.mu.Unlock()
 		a.Stop()
 	}
