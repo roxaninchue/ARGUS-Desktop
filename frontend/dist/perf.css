@@ -1,5 +1,5 @@
 /* perf (Dec 2026): keep a long chat and live panels cheap to lay out and paint.
-   Loaded last so it can relax heavier rules from earlier sheets. See docs/PERF-2026-12.md. */
+   Loaded last so it can relax heavier rules from earlier sheets. See docs/PERF.md. */
 
 /* Off-screen chat rows skip layout and paint. A day-long chat holds thousands of rows (each step mark is its own
    canvas); before this every key press and every splitter frame re-laid all of them. The browser remembers each

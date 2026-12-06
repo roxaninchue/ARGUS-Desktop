@@ -189,12 +189,13 @@
     get size() { return Number(this.getAttribute("size")) || 22; }
     get live() { return this.hasAttribute("live") || this.hasAttribute("animate"); }
     set live(v) { this.toggleAttribute("live", !!v); }
+    // perf (Dec 2026): only a live emblem is watched for visibility. A day-long chat holds thousands of still marks, and
+    // an IntersectionObserver re-checks every target it holds on each scrolled frame.
     connectedCallback() {
       this.layout();
-      if (io) io.observe(this);
       this.sync();
     }
-    disconnectedCallback() { live.delete(this); if (io) io.unobserve(this); }
+    disconnectedCallback() { live.delete(this); if (io && this._io) { io.unobserve(this); this._io = false; } }
     attributeChangedCallback(name) { if (!this.isConnected) return; if (name === "size") this.layout(); this.sync(); }
     layout() {
       const s = this.size, dpr = window.devicePixelRatio || 1;
@@ -204,8 +205,8 @@
     }
     // Live: joins the shared loop. Not live (or motion off): one still frame.
     sync() {
-      if (this.live && motion()) { live.add(this); kick(); }
-      else { live.delete(this); this.draw(motion() ? this._t : 0); }
+      if (this.live && motion()) { if (io && !this._io) { this._io = true; io.observe(this); } live.add(this); kick(); }
+      else { live.delete(this); if (io && this._io) { io.unobserve(this); this._io = false; } this.draw(motion() ? this._t : 0); }
     }
     draw(t = 0) {
       this._t = t;

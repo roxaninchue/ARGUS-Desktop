@@ -44,6 +44,10 @@ css.forEach(([f, s]) => {
   ok(!bad.length, `${f}: .chatpane:has() is scoped with '>'` + (bad.length ? " → " + bad[0] : ""));
 });
 
+// 5. Still step marks aren't visibility-watched (an IntersectionObserver re-checks every target on each scrolled frame).
+const duo = read("duo.js");
+ok(!/connectedCallback\(\)\s*\{[^}]*io\.observe/.test(duo) && /if \(this\.live && motion\(\)\) \{ if \(io && !this\._io\)/.test(duo), "duo.js: only live emblems are watched for visibility");
+
 // ---------- live checks (jsdom) ----------
 (async () => {
   const html = read("index.html");

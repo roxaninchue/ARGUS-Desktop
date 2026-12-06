@@ -2,6 +2,33 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: smooth typing, splitter drags and scrolling in a long chat (6 Dec 2026)
+
+Branch `perf/smooth-ui`. Seen live after a full day in one chat: typed characters showed up a second or two late, the
+terminal/chat splitter lagged the pointer, and scrolling stuttered. The cause was per-event work that walked the whole
+page: page-wide watchers, forced layouts per key, a blocking wheel listener. A long chat made each walk expensive.
+Details and numbers: `docs/PERF.md`.
+
+- Typing: the composer's height is measured once per frame (`growSoon`), not on each key. The step-mark watcher
+  (`polish.js`) no longer walks every mark of the chat on every class change in the window, and the Looks and
+  password-eye watchers (`looks.js`, `pwreveal.js`) batch to one frame and skip terminal and chat-log records.
+- Splitter and panel drags (`panels.js`): one write per frame, and the other columns are measured once at pointer
+  down. The terminal refits when the drag pauses. Answer cards fit in one read-then-write pass. No backdrop blur while
+  dragging.
+- Scrolling: the Ctrl+wheel zoom blocker is attached only while Ctrl/Cmd is held, so scrolling never waits for script.
+  Only live emblems are watched by the IntersectionObserver (`duo.js`), and off-screen chat rows skip layout and paint
+  (`perf.css`, `content-visibility: auto`).
+- Streaming: a slow re-render of a long reply backs off (up to 250 ms), and bubble grouping (`bubbles.js`) touches
+  only rows that changed.
+- Smaller items: `.chatpane:has()` is scoped to the composer, the theme and Design watchers no longer work on every
+  mutation, a turn's clock stops when its card leaves the page, and Lighter glass is on by default on every platform
+  (Settings › Appearance › Look).
+- Tests: new `ci/perf.test.js` (150 checks: budgets for layouts per key, watcher work, drag writes, blocking wheel
+  listeners, plus static guards). On the old code it fails 14 checks. `ci/mock.js` defines `CSS.escape` for jsdom,
+  so the jsdom suites that crashed at load run again. `native.css` is the last stylesheet again.
+- Docs: older handoffs (`HANDOFF-argus-desktop.md`, `PROGRESS-*.md`, `overhaul.md`) moved to `docs/history/`, and
+  references were updated.
+
 ## Unreleased: tools follow the chat's own model, and account notices aren't tool verdicts (6 Dec 2026)
 
 Branch `feat/voice-brief`. Seen live: a chat set to one model answered a "where is this program on my PC" question
