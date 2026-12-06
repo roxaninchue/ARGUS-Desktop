@@ -2,6 +2,14 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: the code review no longer looks frozen (6 Dec 2026)
+
+- While the gate or the review checks the code after the reply is written, the glass drop fades where it is and the
+  glow over the last words goes out, instead of sitting still on the last word.
+- A live line sits right under the reply ("Reviewing the code · 0:14", or "Checking the code before answering"),
+  ticking each second, saying the answer is written and the app is free to use. The chat scrolls to it, and it goes
+  when the review lands, new words arrive, or the turn ends.
+
 ## Unreleased: verify-gate eval round 4 and grader fixes (6 Dec 2026)
 
 - Eval round 4 on the nine tasks the gateway dropped earlier, both arms the same day: gate ON 9/9, gate OFF 6/9. With

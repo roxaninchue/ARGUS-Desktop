@@ -857,7 +857,31 @@ function sendLabel() {
 }
 
 let thinkingEl = null;
+// Unreleased: the code check after the words are written. The reply was finished and the drop sat still on its last
+// word while the review ran, so the app looked frozen. Now the drop lets go, and a live line sits right under the
+// reply ("Reviewing the code · 0:14"), in view, ticking each second, until the review lands or new words arrive.
+let reviewEl = null;
+function clearReview() {
+  if (!reviewEl) return;
+  clearInterval(reviewEl.__tick); reviewEl.remove(); reviewEl = null;
+}
+function reviewing(text, sub) {
+  if (!current) return;
+  thinking(false);
+  if (!reviewEl || reviewEl.parentElement !== current.el) {
+    clearReview();
+    reviewEl = h("div", "reviewing", `<span class="sq has-orb"><argus-emblem class="morb" size="22" live aria-hidden="true"></argus-emblem></span><span class="rvc"><span class="rvl"><span class="rvx phrase shim"></span><span class="rvt mono"></span></span><span class="rvs"></span></span>`);
+    const t0 = Date.now();
+    const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); $(".rvt", reviewEl).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    reviewEl.__tick = setInterval(() => reviewEl && tick(), 1000); tick();
+    current.el.append(reviewEl);
+  }
+  $(".rvx", reviewEl).textContent = text;
+  $(".rvs", reviewEl).textContent = sub || "";
+  scrollDown(true);
+}
 function thinking(onOff, text) {
+  if (!onOff) clearReview();
   if (!showSteps()) {
     // Hidden steps: everything feeds the one status line; it stays until the turn ends.
     if (onOff && current) setStatus(current, text || (current.order.length ? current.statusText || "Working on it" : "Thinking"));
@@ -1189,7 +1213,7 @@ on("gate", g => {
   const red = (g.files || []).filter(f => !f.green);
   if (!red.length) return;
   verifyNote(current, "gate", `<span class="label">Not done yet</span> ${red.map(f => `<span class="mono">${esc(f.path)}</span> · ${esc(f.why || "")}`).join("<br>")}`);
-  thinking(true, "Checking the code before answering");
+  reviewing("Checking the code before answering", `${red.length} file${red.length > 1 ? "s" : ""} still need a passing check. ${BrandName.NAME} is fixing ${red.length > 1 ? "them" : "it"}; the app is free to use meanwhile.`);
 });
 // Unreleased: a new message stopped a turn whose code had no passing check yet; a background verifier took the files.
 on("handoff", h => {
@@ -1199,7 +1223,8 @@ on("handoff", h => {
 });
 on("critic", c => {
   if (!current || !c) return;
-  if (c.state === "running") { thinking(true, "Reviewing the code"); return; }
+  if (c.state === "running") { reviewing("Reviewing the code", `The answer is written. ${BrandName.NAME} is reading the changes for mistakes before calling it done; the app is free to use meanwhile.`); return; }
+  clearReview();
   if (c.state === "pass") verifyNote(current, "critic", `<span class="label">Review</span> no problems found`);
   else if (c.state === "fail") verifyNote(current, "critic", `<span class="label">Review found ${c.issues.length} problem${c.issues.length > 1 ? "s" : ""}</span><ul>${c.issues.map(i => `<li><span class="mono">${esc(i.file || "")}${i.line ? ":" + i.line : ""}</span> ${esc(i.problem)}</li>`).join("")}</ul>`);
 });
