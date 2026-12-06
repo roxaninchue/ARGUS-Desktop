@@ -51,3 +51,17 @@ Cases that completed cleanly with the gate on: py-projectile, py-spring-energy (
 sql-orders (1 gate round) — all pass.
 
 To finish: run one job at a time on a healthy gateway, or with a second provider key so Argus can rotate.
+
+## Round 3: gate ON, Argus gateway back up (6 Dec 2026, 05:10 CAT)
+
+The gateway still dropped some requests (HTTP 500/503). 9 cases got no model reply at all (0 calls) and are excluded:
+py-pendulum-rk4, py-quaternion, py-stats, js-vec3, js-astar, cpp-aabb, c-brackets, c-matmul, sql-orders. The harness now
+retries any case that errors before the first call.
+
+Of the 14 cases that ran, **gate ON passed 14/14**. The same 14 with the gate OFF (round 1): **10/14**. The 4 OFF
+failures were py-lookat (wrong view matrix), js-ball-physics, go-lru, bash-csvsum (pasted code, no file written).
+
+Gate rounds were needed in py-projectile (17 calls, 151 s), py-spring-energy and js-ball-physics; the critic ran on 9
+cases and passed after fixes. Median time per case stayed under 20 s.
+
+Still to do: rerun the 9 dropped cases, and a matched gate-OFF arm on the same day.

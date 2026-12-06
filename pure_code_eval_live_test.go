@@ -448,7 +448,7 @@ func TestPureCode(t *testing.T) {
 		var o codeOut
 		for try := 0; try < 6; try++ {
 			o = codeRunCase(t, a, i, c)
-			if o.Error != "" && (strings.Contains(o.Error, "resting") || strings.Contains(o.Error, "rate limit") || strings.Contains(o.Error, "HTTP 5") || strings.Contains(o.Error, "HTTP 429") || strings.Contains(o.Error, "No model could answer")) {
+			if o.Error != "" && (o.Calls == 0 || strings.Contains(o.Error, "resting") || strings.Contains(o.Error, "rate limit") || strings.Contains(o.Error, "HTTP 5") || strings.Contains(o.Error, "HTTP 429") || strings.Contains(o.Error, "No model could answer")) {
 				// The provider, not the model: wait and run the case again from scratch (a turn cut off mid-way says nothing about the model).
 				o.Infra = true
 				t.Logf("%-18s provider busy (%s), waiting %ds", c.ID, evalClip(o.Error, 80), 60*(try+1))
