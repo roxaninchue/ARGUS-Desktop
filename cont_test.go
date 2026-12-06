@@ -31,6 +31,27 @@ func TestUnfinishedAnnouncement(t *testing.T) {
 	}
 }
 
+func TestUnfinishedReply(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want bool
+	}{
+		{"Now I can see the bug. price(2.0, 10) returns 20.0 but the test expects 18.0. The docstring says \"", true},
+		{"The fix is to change the", true},
+		{"Let me create the", true},
+		{"Fixed it: the discount now starts at 10.", false},
+		{"It prints \"ok\"", false},
+		{"Done", false},
+		{"Run it with (", true},
+		{"```go\nx := 1\n```", false},
+		{"", false},
+	} {
+		if got := unfinishedReply(c.in); got != c.want {
+			t.Errorf("unfinishedReply(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
 // A stream that stops with neither a finish_reason nor [DONE] is a cut reply, not a finished one.
 func TestStreamWithoutFinishIsCut(t *testing.T) {
 	body := `data: {"choices":[{"delta":{"content":"Let me create the"}}]}` + "\n\n"

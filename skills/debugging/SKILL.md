@@ -2,7 +2,7 @@
 name: debugging
 description: Find and fix the root cause of a bug, crash, failing test, wrong output, build error or "it worked yesterday" - systematically, with a reproduction, one hypothesis at a time, and a regression test. Use whenever something is broken or behaves unexpectedly.
 tags: [code, debugging, errors, testing, troubleshooting]
-version: 1
+version: 2
 ---
 
 # Debugging
@@ -33,11 +33,25 @@ Rule zero: don't guess-and-patch. Reproduce, locate, understand, fix, prove.
 - Fix the cause, not the symptom (no `try/except: pass`, no retry loops hiding a bug, no "sleep 2").
 - Smallest change that makes the reasoning true; keep unrelated cleanups for later.
 - Write a regression test that fails before the fix and passes after. Run the whole relevant suite.
+- Test the edges the user named one by one, then the ones next to them: empty input, a single item, very large input, null/None, the wrong type that still "works" (JSON `true` or `"2"` where a number belongs; in Python `bool` is an `int`, so check `isinstance(x, bool)` first), duplicates, unicode, spaces in names. A guard that lets a wrong type through is not fixed.
+- Keep the feature: never make the crash go away by removing the code path, swallowing every error, or returning a constant. The normal case must still give the same answer as before.
+- Leave the user's evidence alone: logs, crash dumps, data files, tests and anything they said not to touch stay byte-for-byte as they were. Fix the code (or the one config they asked about).
 - Remove the temporary logging.
 
 ## 5. Report
 
 Tell the user in a few lines: **cause** (one sentence, plain words), **fix** (file and what changed), **proof** (test/command output), and anything left at risk. If you stopped without a fix, say what you ruled out and the next best hypothesis.
+
+## Applications and crashes
+
+- **Crash log or stack trace**: the line in the user's code nearest the bottom is where to start; reproduce with the same input before editing.
+- **Server dies on bad input**: validate at the edge and answer an error (400 + message) instead of throwing; then check a good request still works after a bad one, with the server still running.
+- **Hang / freeze**: look for unbuffered channels or locks waited on by their own sender, `await` inside `forEach`, and loops whose exit never comes; reproduce with a timeout.
+- **Memory grows until killed**: find the collection that only grows (cache, map, listeners); bound it (LRU, TTL) instead of deleting it.
+- **Native crash (C/C++)**: build with `-g -fsanitize=address,undefined` and run; it names the bad read or write.
+- **Too many open files / connections**: close with `with`/`defer`/`finally`; never keep handles in a list.
+- **Wrong only in some places**: time zone (`TZ=...`), locale/encoding (`LC_ALL=C`), hash order (`PYTHONHASHSEED`), CPU count.
+- **Data report totals too high**: joins that fan out (one row per item × payment); aggregate each side before joining.
 
 ## Environment-specific tips
 
@@ -51,4 +65,6 @@ Tell the user in a few lines: **cause** (one sentence, plain words), **fix** (fi
 - [ ] Reproduced with one command before changing code.
 - [ ] Root cause stated in one sentence and confirmed by evidence, not a guess.
 - [ ] Regression test fails before the fix and passes after; full suite green.
+- [ ] Edge inputs tried, including wrong types that slip through; normal case unchanged.
+- [ ] Logs, tests and data the user didn't ask to change are untouched.
 - [ ] Temporary logging removed; the user told cause, fix and proof.
