@@ -36,6 +36,36 @@ func unfinishedAnnouncement(text string) bool {
 	return announceRe.MatchString(strings.TrimSpace(parts[len(parts)-1]))
 }
 
+// pureContinueNote sends the model back after a reply that broke off. The reply has left the screen, so the model
+// redoes the rest of the task and writes the whole answer, rather than continuing a fragment.
+const pureContinueNote = "Your last reply broke off mid-sentence and was not shown to the user. Finish the task: call the tools you still need (edits, checks), then give the complete answer."
+
+var (
+	openEndRe     = regexp.MustCompile("(^|[\\s:(\\[])[\"'“‘(\\[`]$")
+	danglingWords = map[string]bool{"the": true, "a": true, "an": true, "to": true, "and": true, "or": true, "of": true, "is": true, "are": true, "was": true, "says": true, "with": true, "for": true, "that": true, "because": true, "from": true, "in": true, "into": true, "but": true, "so": true, "which": true, "where": true, "when": true, "by": true}
+	lastWordRe    = regexp.MustCompile(`([A-Za-z]+)$`)
+)
+
+// unfinishedReply is unfinishedAnnouncement, or a reply that plainly stops mid-sentence: it ends on an opening
+// quote or bracket, or on a word a sentence cannot end with ("the", "to", "says").
+func unfinishedReply(text string) bool {
+	if unfinishedAnnouncement(text) {
+		return true
+	}
+	t := strings.TrimRight(followTailRe.ReplaceAllString(text, ""), " \t\r\n")
+	if t == "" || strings.HasSuffix(t, "```") {
+		return false
+	}
+	if openEndRe.MatchString(t) {
+		return true
+	}
+	if closedEndRe.MatchString(t) {
+		return false
+	}
+	m := lastWordRe.FindStringSubmatch(t)
+	return m != nil && danglingWords[strings.ToLower(m[1])]
+}
+
 func hasTool(names []string, want string) bool {
 	for _, n := range names {
 		if n == want {

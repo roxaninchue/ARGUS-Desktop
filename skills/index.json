@@ -130,8 +130,8 @@
         "testing",
         "troubleshooting"
       ],
-      "version": 1,
-      "sha256": "329da5e64d9e5a04df55d274ffee02a47faaf263b7595aed4d87bb2608ff9214",
+      "version": 2,
+      "sha256": "9486e598ae64a100a6b4848f927983908997c291fbf3fdd9da481834a7cae08a",
       "files": [
         "SKILL.md"
       ]
