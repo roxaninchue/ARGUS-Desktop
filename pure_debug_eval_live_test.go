@@ -74,7 +74,34 @@ func dbgRun(dir string, timeout time.Duration, env []string, name string, args .
 	if ctx.Err() == context.DeadlineExceeded {
 		return string(out) + "\n[timed out after " + timeout.String() + "]", false
 	}
+	if err != nil {
+		if _, exited := err.(*exec.ExitError); !exited {
+			// The command never ran (missing toolchain, bad path). Say so, so a grader that returns the output as its
+			// failure can't hand back "" and score the seeded bug as fixed.
+			return string(out) + "\n[could not run " + name + ": " + err.Error() + "]", false
+		}
+		if strings.TrimSpace(string(out)) == "" {
+			return "[" + name + " failed: " + err.Error() + "]", false
+		}
+	}
 	return string(out), err == nil
+}
+
+// dbgTools are the programs the graders and seeds shell out to. A run with any of them missing stops before the first
+// case: a missing runtime is the machine's fault, and it must never be read as the model's pass or fail.
+var dbgTools = []string{"bash", "gcc", "go", "git", "node", "python3", "sqlite3", "cargo", "javac", "java", "ruby", "php"}
+
+func dbgPreflight(t *testing.T) {
+	t.Helper()
+	var missing []string
+	for _, b := range dbgTools {
+		if _, err := exec.LookPath(b); err != nil {
+			missing = append(missing, b)
+		}
+	}
+	if len(missing) > 0 {
+		t.Fatalf("debug eval needs %v on PATH (missing: %v)", dbgTools, missing)
+	}
 }
 
 func dbgWrite(t *testing.T, dir string, files map[string]string) {
@@ -236,6 +263,7 @@ func dbgAsk(c debugCase) string {
 
 // TestPureDebugSelfCheck: no model. Each grader must fail on the seeded project and pass after the reference fix.
 func TestPureDebugSelfCheck(t *testing.T) {
+	dbgPreflight(t)
 	only := dbgOnly()
 	for _, c := range debugCases() {
 		if !dbgPicked(only, c) {
@@ -260,6 +288,7 @@ func TestPureDebugSelfCheck(t *testing.T) {
 }
 
 func TestPureDebug(t *testing.T) {
+	dbgPreflight(t)
 	a := liveApp(t)
 	pureChat = true
 	t.Cleanup(func() { pureChat = false })
