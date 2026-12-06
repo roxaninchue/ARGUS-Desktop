@@ -186,7 +186,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
 		}
 	}()
-	checkAt := -1 // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
+	contRetries, emptyRetries := 0, 0 // replies that broke off mid-sentence / came back empty, retried by the app
+	checkAt := -1                     // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
 	defer func() {
 		if checkAt >= 0 { // the check and the reply it replaced leave the history once the turn ends
 			a.mu.Lock()
@@ -353,6 +354,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				continue // 0.37.0: an empty wrap-up ends the turn with the "Stopped after" line, as before
 			}
 			if strings.TrimSpace(text) == "" {
+				// Debugging eval (6 Dec 2026): empty replies mid-task were the most common way a turn died. One silent
+				// retry of the same step before the user sees an error.
+				if emptyRetries < 1 && ctx.Err() == nil {
+					emptyRetries++
+					step--
+					a.temit(s, "status", "Asking the model again")
+					continue
+				}
 				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
 				return
 			}
@@ -367,6 +376,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					a.temit(s, "gate", map[string]any{"files": vg.Summary()})
 					continue
 				}
+			}
+			// Debugging eval (6 Dec 2026): a turn ended on 'The docstring says "' with the fix never made. A reply that
+			// broke off (cut by the output limit, mid-announcement, or mid-sentence) leaves the screen and the model is
+			// sent back to finish the task, up to maxContinue times a turn.
+			if step < wrapAt && ctx.Err() == nil && contRetries < maxContinue && (r.Truncated() || unfinishedReply(text)) {
+				contRetries++
+				a.mu.Lock()
+				s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: pureContinueNote})
+				a.mu.Unlock()
+				a.temit(s, "retract", map[string]any{"text": partial.String()})
+				a.temit(s, "status", "Picking up where the reply stopped")
+				continue
 			}
 			// The hand-figure check, once a turn: a reply with a worked-out figure that no tool result and no message
 			// shows, from a turn where no code ran, goes back to the model with that fact before the user keeps it.
