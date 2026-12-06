@@ -65,3 +65,27 @@ Gate rounds were needed in py-projectile (17 calls, 151 s), py-spring-energy and
 cases and passed after fixes. Median time per case stayed under 20 s.
 
 Still to do: rerun the 9 dropped cases, and a matched gate-OFF arm on the same day.
+
+## Round 4 (2026-12-06, the nine dropped cases, both arms same day)
+
+Model argus-auto through the gateway, run from a Linux arm64 sandbox, gcc/g++ 14 with ASan, Python 3 without numpy.
+
+Two grader bugs found and fixed before scoring:
+- c-matmul: the det3 test matrix {2,0,1,1,3,2,1,1,1} has determinant 0, not 1, so a correct det3 failed. Now {2,0,1,1,3,2,1,1,2}, determinant 6.
+- sql-orders: the script went to sqlite3 as an argument, so a schema opening with a "-- comment" line was read as an option. Now passed with `.read`.
+- Harness: an "empty reply" from the provider is now retried like a 503 (it was scored as a model failure).
+
+| case | gate ON | gate OFF |
+|---|---|---|
+| py-pendulum-rk4 | pass | pass |
+| py-quaternion | pass | pass |
+| py-stats | pass | pass |
+| js-vec3 | pass | fail (code pasted in reply, no file) |
+| js-astar | pass (1 gate round) | fail (code pasted in reply, no file) |
+| cpp-aabb | pass (2 gate rounds) | fail (code pasted in reply, no file) |
+| c-brackets | pass (3 gate rounds) | pass |
+| c-matmul | pass | pass |
+| sql-orders | pass | pass |
+| total | 9/9 | 6/9 |
+
+With rounds 1-3 that gives 23/23 with the gate on across the full set. The OFF misses are all the pasted-code mode the gate exists for.

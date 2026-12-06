@@ -348,7 +348,7 @@ int main(void){ if(!balanced("a(b[c]{d}e)f")||balanced("([)]")||balanced("((")||
 #include <math.h>
 int main(void){ double a[6]={1,2,3,4,5,6}, b[6]={7,8,9,10,11,12}, c[4];
  matmul(a,b,c,2,3,2); double w[4]={58,64,139,154}; for(int i=0;i<4;i++) if(fabs(c[i]-w[i])>1e-9){printf("mm %d %f\n",i,c[i]);return 1;}
- double m[9]={2,0,1,1,3,2,1,1,1}; if(fabs(det3(m)-1)>1e-9){printf("det %f\n",det3(m));return 1;}
+ double m[9]={2,0,1,1,3,2,1,1,2}; if(fabs(det3(m)-6)>1e-9){printf("det %f\n",det3(m));return 1;}
  puts("OK"); return 0; }`, "-std=c11", "-Wall")},
 		{"bash-csvsum", "Shell", "Write csvsum.sh, a bash script: csvsum.sh FILE COLUMN prints the sum of the named column of a CSV with a header row, to 2 decimals. Quoted fields may contain commas. Exit 1 with a message on stderr when the column doesn't exist or the file is missing.",
 			func(t *testing.T, dir string) string {
@@ -377,7 +377,10 @@ int main(void){ double a[6]={1,2,3,4,5,6}, b[6]={7,8,9,10,11,12}, c[4];
 				data := `INSERT INTO customers VALUES (1,'Ann','ZM'),(2,'Bo','ZM'),(3,'Cy','KE'),(4,'Di','KE'),(5,'Ed','US');
 INSERT INTO orders VALUES (1,1,100,'2026-01-05'),(2,2,60,'2026-02-01'),(3,2,50,'2026-03-01'),(4,3,70,'2026-05-05'),(5,4,70,'2026-06-06'),(6,5,999,'2025-12-31'),(7,1,500,'2025-06-01');`
 				sc := string(schema) + "\n" + data + "\n" + string(q)
-				out, ok := codeRun(filepath.Dir(tmp), 30*time.Second, "sqlite3", "-separator", "|", tmp, sc)
+				// Through .read, not as an argument: a script that opens with a "-- comment" line is read as an option.
+				script := filepath.Join(filepath.Dir(tmp), "all.sql")
+				_ = os.WriteFile(script, []byte(sc), 0o644)
+				out, ok := codeRun(filepath.Dir(tmp), 30*time.Second, "sqlite3", "-separator", "|", tmp, ".read "+script)
 				want := "KE|Cy|70\nZM|Bo|110"
 				got := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(out, ".0\n", "\n"), ".0|", "|"))
 				got = strings.TrimSuffix(got, ".0")
@@ -448,7 +451,7 @@ func TestPureCode(t *testing.T) {
 		var o codeOut
 		for try := 0; try < 6; try++ {
 			o = codeRunCase(t, a, i, c)
-			if o.Error != "" && (o.Calls == 0 || strings.Contains(o.Error, "resting") || strings.Contains(o.Error, "rate limit") || strings.Contains(o.Error, "HTTP 5") || strings.Contains(o.Error, "HTTP 429") || strings.Contains(o.Error, "No model could answer")) {
+			if o.Error != "" && (o.Calls == 0 || strings.Contains(o.Error, "resting") || strings.Contains(o.Error, "rate limit") || strings.Contains(o.Error, "HTTP 5") || strings.Contains(o.Error, "HTTP 429") || strings.Contains(o.Error, "No model could answer") || strings.Contains(o.Error, "empty reply")) {
 				// The provider, not the model: wait and run the case again from scratch (a turn cut off mid-way says nothing about the model).
 				o.Infra = true
 				t.Logf("%-18s provider busy (%s), waiting %ds", c.ID, evalClip(o.Error, 80), 60*(try+1))
