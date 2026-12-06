@@ -39,3 +39,15 @@ Findings:
 - Cost: gated turns take longer (typically 1.5–3x on tasks that needed rounds). The user can always interrupt.
 
 Raw JSON: kept locally (`/workspace/work/evals/*.json` in the build sandbox).
+
+## Round 2 attempt on NVIDIA NIM direct (nemotron-3-ultra-550b), 6 Dec 2026, 04:40–05:10 CAT
+
+Not usable yet. The gateway was down (HTTP 503), so the eval ran straight on the NVIDIA key. Even at 3 parallel jobs
+the key hits NIM's rate limit within minutes ("All your models are resting... NVIDIA NIM back in 60s"); the first
+attempt (6 jobs) cut most turns off mid-way, which looked like passes/failures with 0 gate rounds. The harness now
+reruns any case a rate limit cut off, but with backoff the run timed out after ~5 of 23 cases.
+
+Cases that completed cleanly with the gate on: py-projectile, py-spring-energy (critic pass), py-collision, js-orbit,
+sql-orders (1 gate round) — all pass.
+
+To finish: run one job at a time on a healthy gateway, or with a second provider key so Argus can rotate.
