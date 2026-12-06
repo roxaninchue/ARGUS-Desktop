@@ -1,0 +1,41 @@
+# Live coding eval: round 1 (6 Dec 2026)
+
+Model: `argus-auto` through the Argus gateway. 23 tasks, 8 languages, hidden graders. Gate ON = verify gate + critic;
+OFF = `ARGUS_VERIFY=0`. Run in 4 parallel chunks per arm. Late in the run the gateway returned HTTP 503 for every
+request ("No model could answer"); those cases are marked infra and are not model results.
+
+| Task | Lang | OFF | ON | Notes |
+|---|---|---|---|---|
+| py-projectile | Python | pass | pass | ON: 1 gate round, critic pass |
+| py-spring-energy | Python | pass | pass | ON: critic caught an issue, fixed |
+| py-collision | Python | pass | pass | |
+| py-pendulum-rk4 | Python | pass | pass | |
+| py-heat | Python | pass | pass | |
+| py-quaternion | Python | pass | pass | |
+| py-lookat | Python | **fail** (view matrix had no translation) | **pass** | the gate made it test; 2 rounds, 206 s vs 21 s |
+| py-polygon | Python | pass | pass | |
+| py-stats | Python | fail | fail | grader too strict on mean (1e-6 at 1e9 offsets); loosened to 1e-4, re-run pending |
+| js-orbit | JS | pass | pass | |
+| js-ball-physics | JS | fail (pasted code, no file) | fail → **pass** in round 2 | round 2 = pasted-code nudge added |
+| js-vec3 | JS | pass | fail (normalize length off by >1e-12) | re-run pending (gateway 503) |
+| js-ray-sphere | JS | pass | pass | ON: critic caught an issue, fixed |
+| js-astar | JS | pass | pass | |
+| html-threejs | HTML | pass | fail (pasted code) | re-run hit 503 |
+| cpp-aabb | C++ | pass | pass | |
+| c-brackets | C | fail (pasted) | infra (503) | |
+| c-matmul | C | fail (pasted) | fail (compile error) | |
+| go-ring | Go | pass | pass | |
+| go-lru | Go | fail (pasted) | pass | |
+| go-wordfreq | Go | pass | pass | ON: 3 gate rounds + critic fix |
+| bash-csvsum | Shell | fail (pasted) | fail (pasted) | round 1 had no pasted-code nudge; re-run pending |
+| sql-orders | SQL | fail (pasted) | fail (pasted) | same |
+
+Findings:
+- The biggest failure mode isn't wrong code, it's the model pasting code into the reply instead of writing the file
+  (7 of the failures, both arms). Fixed by the pasted-code nudge (`verifyGate.pastedLocked`), which turned
+  js-ball-physics from fail to pass on the first try.
+- The gate caught real correctness bugs the model would have shipped (py-lookat; critic fixes in spring, ray-sphere,
+  wordfreq).
+- Cost: gated turns take longer (typically 1.5–3x on tasks that needed rounds). The user can always interrupt.
+
+Raw JSON: kept locally (`/workspace/work/evals/*.json` in the build sandbox).

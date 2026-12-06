@@ -40,8 +40,10 @@ import (
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 var (
@@ -89,6 +91,11 @@ type verifyGate struct {
 	a       *App
 	s       *session
 	request string
+	// env, cfg and emit are where the gate's files, critic model and events live: the chat's, or a background
+	// verifier agent's (pure_handoff.go).
+	env  func() *tools.Env
+	cfg  func() *config.Config
+	emit func(ev string, d any)
 
 	mu      sync.Mutex
 	files   map[string]*vfile
@@ -101,7 +108,11 @@ type verifyGate struct {
 }
 
 func newVerifyGate(a *App, s *session, request string) *verifyGate {
-	return &verifyGate{a: a, s: s, request: request, files: map[string]*vfile{}, critOK: map[string]int{}}
+	return &verifyGate{a: a, s: s, request: request, files: map[string]*vfile{}, critOK: map[string]int{},
+		env:  func() *tools.Env { return a.tenv(s) },
+		cfg:  func() *config.Config { return a.turnCfg(s) },
+		emit: func(ev string, d any) { a.temit(s, ev, d) },
+	}
 }
 
 // ---------------- languages ----------------
@@ -178,7 +189,7 @@ func (g *verifyGate) after(ctx context.Context, c llm.ToolCall, res string) stri
 func (g *verifyGate) afterWrite(ctx context.Context, c llm.ToolCall, res string) string {
 	m := parseArgsMap(c.Function.Arguments)
 	p, _ := m["path"].(string)
-	env := *g.a.tenv(g.s)
+	env := *g.env()
 	full, ok := env.LocalPath(p)
 	if !ok {
 		return res
@@ -244,7 +255,7 @@ func (g *verifyGate) afterRun(c llm.ToolCall, res string) {
 	}
 	code, _ := strconv.Atoi(mm[1])
 	cwd := ""
-	if e := g.a.tenv(g.s); e != nil && e.Shell != nil {
+	if e := g.env(); e != nil && e.Shell != nil {
 		cwd = e.Shell.Cwd()
 	}
 	g.mu.Lock()
@@ -524,7 +535,7 @@ func (g *verifyGate) runCritic(ctx context.Context) (issues []criticIssue, ran b
 	ranLines := append([]string(nil), g.ran...)
 	g.mu.Unlock()
 
-	g.a.temit(g.s, "critic", map[string]any{"state": "running", "round": round})
+	g.emit("critic", map[string]any{"state": "running", "round": round})
 	var w strings.Builder
 	w.WriteString("The user's request:\n" + vgClip(g.request, 4000) + "\n\nFiles written (line numbers added):\n")
 	left := pureCriticChars
@@ -557,19 +568,19 @@ func (g *verifyGate) runCritic(ctx context.Context) (issues []criticIssue, ran b
 	} else {
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		var r *llm.Result
-		r, err = completeTurn(cctx, g.a.turnCfg(g.s), msgs, nil, llm.Opts{})
+		r, err = completeTurn(cctx, g.cfg(), msgs, nil, llm.Opts{})
 		cancel()
 		if r != nil {
 			out = r.Text
 		}
 	}
 	if err != nil || strings.TrimSpace(out) == "" {
-		g.a.temit(g.s, "critic", map[string]any{"state": "skipped", "round": round})
+		g.emit("critic", map[string]any{"state": "skipped", "round": round})
 		return nil, false
 	}
 	verdict, issues, ok := parseCritic(out)
 	if !ok {
-		g.a.temit(g.s, "critic", map[string]any{"state": "skipped", "round": round})
+		g.emit("critic", map[string]any{"state": "skipped", "round": round})
 		return nil, false
 	}
 	g.mu.Lock()
@@ -578,11 +589,11 @@ func (g *verifyGate) runCritic(ctx context.Context) (issues []criticIssue, ran b
 			g.critOK[f.full] = f.ver
 		}
 		g.mu.Unlock()
-		g.a.temit(g.s, "critic", map[string]any{"state": "pass", "round": round})
+		g.emit("critic", map[string]any{"state": "pass", "round": round})
 		return nil, true
 	}
 	g.mu.Unlock()
-	g.a.temit(g.s, "critic", map[string]any{"state": "fail", "round": round, "issues": issues})
+	g.emit("critic", map[string]any{"state": "fail", "round": round, "issues": issues})
 	return issues, true
 }
 
@@ -883,7 +894,7 @@ func (g *verifyGate) pastedLocked(reply string) []string {
 	if !strings.Contains(reply, "```") {
 		return nil
 	}
-	env := *g.a.tenv(g.s)
+	env := *g.env()
 	seen := map[string]bool{}
 	var miss []string
 	for _, f := range requestFile.FindAllString(g.request, -1) {

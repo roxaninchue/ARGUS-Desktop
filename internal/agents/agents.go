@@ -72,6 +72,11 @@ type Runtime struct {
 	// Parallel reports a read-only tool that may run beside the others from the same
 	// reply. nil = every call runs one by one.
 	Parallel func(name string) bool
+	// After sees each tool result before the agent does and may add to it (the verify gate's status line). Optional.
+	After func(a *Agent, name, args, res string) string
+	// Hold is asked before an agent finishes with a reply: a non-empty line goes back to the agent as a note and it
+	// keeps working (the verify gate: changed code with no passing check). canGo is false on the last steps. Optional.
+	Hold func(ctx context.Context, a *Agent, reply string, canGo bool) string
 }
 
 // Step is one tool call in an agent's log.
@@ -387,6 +392,14 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				m.mu.Unlock()
 				continue
 			}
+			if m.rt.Hold != nil && ctx.Err() == nil {
+				if line := m.rt.Hold(ctx, a, r.Text, step < max-2); line != "" {
+					m.mu.Lock()
+					a.History = append(a.History, llm.Message{Role: "user", Content: line})
+					m.mu.Unlock()
+					continue
+				}
+			}
 			status, result = Done, strings.TrimSpace(r.Text)
 			if proof.Untested() && result != "" {
 				result += tools.UntestedLine
@@ -423,7 +436,13 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				m.emit(v)
 				return true
 			},
-			func(ctx context.Context, i int) string { return m.rt.Exec(ctx, a, steps[i].Name, steps[i].Args) },
+			func(ctx context.Context, i int) string {
+				res := m.rt.Exec(ctx, a, steps[i].Name, steps[i].Args)
+				if m.rt.After != nil {
+					res = m.rt.After(a, steps[i].Name, steps[i].Args, res)
+				}
+				return res
+			},
 			func(i int, res string) {
 				s, tc := steps[i], calls[i]
 				s.Result, s.Done, s.Bad = res, true, isBad(res)
