@@ -219,6 +219,21 @@ func dbgPicked(only map[string]bool, c debugCase) bool {
 	return len(only) == 0 || only[c.ID] || only[c.Cat] || only[c.Lang]
 }
 
+// dbgAsk is the user's message: the case's ask, plus the protected files it doesn't already name, so every file the
+// grader protects is one the user asked to leave alone.
+func dbgAsk(c debugCase) string {
+	var miss []string
+	for _, k := range c.Keep {
+		if !strings.Contains(c.Ask, k) {
+			miss = append(miss, k)
+		}
+	}
+	if len(miss) == 0 {
+		return c.Ask
+	}
+	return c.Ask + " Leave " + strings.Join(miss, " and ") + " as they are."
+}
+
 // TestPureDebugSelfCheck: no model. Each grader must fail on the seeded project and pass after the reference fix.
 func TestPureDebugSelfCheck(t *testing.T) {
 	only := dbgOnly()
@@ -310,7 +325,7 @@ func dbgRunCase(t *testing.T, a *App, i int, c debugCase) debugOut {
 	a.newEnv()
 	s := a.screen()
 	s.id = fmt.Sprintf("debug%d", i)
-	s.hist = []llm.Message{{Role: "user", Content: c.Ask}}
+	s.hist = []llm.Message{{Role: "user", Content: dbgAsk(c)}}
 	o := debugOut{ID: c.ID, Cat: c.Cat, Lang: c.Lang}
 	var mu sync.Mutex
 	tp := &tap{}
