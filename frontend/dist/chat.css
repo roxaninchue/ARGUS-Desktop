@@ -322,3 +322,14 @@ html.reduce-motion .msg.user > .dstat .dd i { animation: none; }
 .verifynote.critic{background:rgba(120,170,255,.08)}
 .verifynote ul{margin:4px 0 0 16px;padding:0}
 .verify-ok{margin-top:6px;font-size:12px;opacity:.75}
+
+/* Unreleased: the code check after the reply is written: a live line right under the reply, never a still screen. */
+.reviewing { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 4px; padding: 10px 14px; max-width: min(560px, 100%);
+  border-radius: 14px; background: var(--accent-soft); color: var(--sub); font-size: 12.5px; line-height: 1.4; }
+.reviewing .sq.has-orb { flex: none; width: 22px; height: 22px; margin-top: 1px; }
+.reviewing .rvc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.reviewing .rvl { display: flex; align-items: baseline; gap: 8px; }
+.reviewing .rvx { font-weight: 600; font-size: 13px; }
+.reviewing .rvt { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.reviewing .rvt::before { content: "·"; margin-right: 8px; opacity: .6; }
+.reviewing .rvs:empty { display: none; }

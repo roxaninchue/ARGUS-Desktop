@@ -350,6 +350,17 @@
     kick();
   }
   on("done", end); on("error", end); on("stopped", end);
+  // Unreleased: a code check (gate or review) runs after the words are written: the drop fades where it is and the
+  // glow over the last words goes out, instead of sitting still on the last word as if the app had frozen. The
+  // live "Reviewing the code" line under the reply carries the progress; new words bring the drop back.
+  const settle = () => {
+    const s = S; if (!s || !s.live) return;
+    s.live = false; s.sweep = -2; s.fall = null; s.squash = null; s.fresh = true;
+    s.homing = s.pos ? { from: { ...s.pos }, to: null, t0: performance.now(), ms: 260 } : null;
+    kick();
+  };
+  on("critic", c => { if (c && c.state === "running") settle(); });
+  on("gate", g => { if (g && (g.files || []).some(f => !f.green)) settle(); });
   window.addEventListener("resize", kick);
   window.addEventListener("argusmotion", kick);
   document.addEventListener("visibilitychange", kick);
