@@ -25,7 +25,17 @@ asked to leave alone is byte-for-byte unchanged.
 - Round 3 (after fixes, run in chunks because of gateway 503s): 28/28. The worker case passed 4 of 4 reruns; the git bisect case passed after the break-off guard.
 - The model never called load_skill on these tasks. The app-side reviewer is what moved results, not the skill text.
 
+## Other model: NVIDIA Nemotron Ultra (direct, gate and reviewer on)
+
+- `ARGUS_LIVE_PROVIDER=nvidia` (key in `NVIDIA_API_KEY`, default model `nvidia/nemotron-3-ultra-550b-a55b`).
+- 3/3 Python cases passed (startup crash, shared state, BOM encoding). The run then stalled: the free NIM key returns 429 after about 3 quick calls, and one case can make 5 to 11 calls plus reviewer calls. Not practical for a full run on that key.
+
+## Notes
+
+- The gateway returned HTTP 503 and empty replies for long stretches. The harness waits and retries ("provider busy") and does not count those as model failures. Runs were split by language to fit 18-minute windows.
+- Merged to main as MR !70 on 6 Dec 2026 (no version bump).
+
 ## Next
 
-- Run all 28 in one go once the gateway is calm, with the gate and reviewer both on and both off, to measure what the app adds.
+- Run all 28 in one go once the gateway is calm, with the gate and reviewer both on and both off (`ARGUS_VERIFY=0 ARGUS_CRITIC=0`), to measure what the app adds. Not done yet.
 - Try a weaker model.
