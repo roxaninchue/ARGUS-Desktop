@@ -170,6 +170,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	}()
 	started := time.Now()
 	shrink := 0
+	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
+	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
+	vg := newVerifyGate(a, s, lastUserText(s.hist))
+	defer func() {
+		a.mu.Lock()
+		s.hist = dropGateLines(s.hist)
+		a.mu.Unlock()
+	}()
 	checkAt := -1 // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
 	defer func() {
 		if checkAt >= 0 { // the check and the reply it replaced leave the history once the turn ends
@@ -194,7 +202,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
 			a.mu.Unlock()
-			a.temit(s, "done", map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
+			done := map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": receipt, "receipt_line": receiptLine(receipt)}
+			vg.mark(done)
+			a.temit(s, "done", done)
 			return
 		}
 		a.mu.Lock()
@@ -226,6 +236,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		var partial strings.Builder
 		begin, ttft := time.Now(), time.Duration(0)
 		cctx, stopCall := context.WithCancel(ctx)
+		// Unreleased: a file_write or file_edit shows its text on screen while the model types it (pure_stream.go).
+		fstream := newFileStreamer(func(d map[string]any) { a.temit(s, "file_stream", d) })
+		if len(sent) > 0 && toolSent(sent, pureWriteName) {
+			cctx = llm.WithToolDelta(cctx, fstream.hook())
+		}
 		loop := "" // the repeated tail, once the reply starts looping
 		gap := step > 0
 		out := func(t string) {
@@ -270,6 +285,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			PlainFallback: true,
 		})
 		stopCall()
+		fstream.finish()
 		if loop != "" && ctx.Err() == nil {
 			// 0.29.1: the model got stuck repeating itself. The repeats leave the screen and the reply keeps what came
 			// before them.
@@ -332,6 +348,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
 				return
 			}
+			// Unreleased: the verify gate. A changed code file with no passing check since its last change holds the
+			// reply back: it leaves the screen and the model gets the facts (pure_verify.go). Not at the wrap-up.
+			if step < wrapAt && ctx.Err() == nil {
+				if line := vg.block(ctx, true, text); line != "" {
+					a.mu.Lock()
+					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: line})
+					a.mu.Unlock()
+					a.temit(s, "retract", map[string]any{"text": partial.String()})
+					a.temit(s, "gate", map[string]any{"files": vg.Summary()})
+					continue
+				}
+			}
 			// The hand-figure check, once a turn: a reply with a worked-out figure that no tool result and no message
 			// shows, from a turn where no code ran, goes back to the model with that fact before the user keeps it.
 			if checkAt < 0 && step < wrapAt && toolSent(sent, pureCodeName) && ctx.Err() == nil {
@@ -388,6 +416,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 			}
 			use.Steps = step + 1
+			vg.mark(done)
 			a.temit(s, "done", done)
 			return
 		}
@@ -448,6 +477,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				res = a.pureRunStoppable(rctx, s, c)
 				raw = res
 			}
+			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested
 			if v := loopVerdict(same); v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
 			}

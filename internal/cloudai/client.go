@@ -506,7 +506,7 @@ func (g *Gateway) call(ctx context.Context, token string, msgs []llm.Message, to
 	var r *llm.Result
 	ct := resp.Header.Get("Content-Type")
 	if strings.Contains(ct, "event-stream") {
-		r, err = llm.ParseStream(resp.Body, onText, tick)
+		r, err = llm.ParseStreamCalls(resp.Body, onText, llm.ToolDeltaFrom(ctx), tick)
 	} else {
 		raw, rerr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 		if rerr != nil {
