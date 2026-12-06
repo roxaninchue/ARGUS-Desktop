@@ -188,6 +188,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	}()
 	contRetries, emptyRetries := 0, 0 // replies that broke off mid-sentence / came back empty, retried by the app
 	checkAt := -1                     // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
+	checkFig, checkText, checkFrom := "", "", 0 // the figure checked, the reply it held back, and where the receipt stood then
 	defer func() {
 		if checkAt >= 0 { // the check and the reply it replaced leave the history once the turn ends
 			a.mu.Lock()
@@ -252,13 +253,29 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		loop := "" // the repeated tail, once the reply starts looping
 		gap := step > 0
+		// 6 Dec 2026: the step right after a hand-figure check streams nothing until the app knows whether the model
+		// stood by the figure (then the first reply comes back as it was) or worked it out again.
+		hold := checkAt >= 0 && checkText != ""
+		var held strings.Builder
 		out := func(t string) {
 			if gap && strings.TrimSpace(t) != "" {
 				gap = false
 				t = "\n\n" + strings.TrimLeft(t, " \n")
 			}
 			partial.WriteString(t)
+			if hold {
+				held.WriteString(t)
+				return
+			}
 			a.temit(s, "delta", t)
+		}
+		release := func(t string) {
+			if hold {
+				hold = false
+				if t != "" {
+					a.temit(s, "delta", t)
+				}
+			}
 		}
 		// Tool syntax a model writes as text is held back while it streams, never shown (llm.TextGuard).
 		var tg *llm.TextGuard
@@ -298,7 +315,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if loop != "" && ctx.Err() == nil {
 			// 0.29.1: the model got stuck repeating itself. The repeats leave the screen and the reply keeps what came
 			// before them.
-			a.temit(s, "retract", map[string]any{"text": loop})
+			if !hold {
+				a.temit(s, "retract", map[string]any{"text": loop})
+			}
 			all := partial.String()
 			r, err = &llm.Result{Text: strings.TrimRight(all[:len(all)-len(loop)], " \t\r\n"), Note: loopNote}, nil
 		}
@@ -322,6 +341,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			continue
 		}
 		if err != nil {
+			release(held.String())
 			kept := a.keepPartial(s, partial.String())
 			if ctx.Err() != nil {
 				a.temit(s, "stopped", map[string]any{"resumable": kept || ran > 0})
@@ -348,6 +368,22 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		text := r.Text
 		if strings.TrimSpace(text) == "" && len(calls) == 0 {
 			text = partial.String()
+		}
+		if hold {
+			if len(calls) == 0 && keepsFigure(checkFig, text, receipt[checkFrom:]) {
+				// It stood by the figure without running anything: the user keeps the first reply, not the model's
+				// answer to the check.
+				hold = false
+				text = checkText
+				a.temit(s, "delta", text)
+				partial.Reset()
+				partial.WriteString(text)
+			} else if len(calls) == 0 {
+				release(text) // it worked the figure out again: the new reply shows
+			} else {
+				release(held.String())
+			}
+			checkText = ""
 		}
 		if len(calls) == 0 {
 			if strings.TrimSpace(text) == "" && step >= wrapAt {
@@ -396,6 +432,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				f := handFigure(text, receipt, s.hist)
 				if f != "" {
 					checkAt = len(s.hist)
+					checkFig, checkText, checkFrom = f, text, len(receipt)
 					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: handFigureLine(f)})
 				}
 				a.mu.Unlock()
