@@ -262,7 +262,9 @@ func unrunFigure(text string, items []receiptItem) string {
 }
 
 // workedRe marks a reply that shows working: an operator, a formula, or words for working a figure out.
-var workedRe = regexp.MustCompile(`(?i)[×÷^≈]|\*\*|\d\s*[+*/×]\s*\(?\d|=\s*\$?\d|\b(?:calculat|comput|formula|works? out|compound|interest rate|per cent|percent|squared|sqrt)`)
+// 6 Dec 2026 (the owner): a bare "**" was read as an exponent, so any reply with Markdown bold counted as working,
+// and a price quoted from a search ("$0.04/min") sent the reply back. Only "2**8"-style powers count now.
+var workedRe = regexp.MustCompile(`(?i)[×÷^≈]|\d\s*\*\*\s*\(?\d|\d\s*[+*/×]\s*\(?\d|=\s*\$?\d|\b(?:calculat|comput|formula|works? out|compound|interest rate|per cent|percent|squared|sqrt)`)
 
 // handFigure returns the last worked-out figure in a final reply when the turn ran no code (run_code or run_shell)
 // and no message or tool result in the chat shows the figure: arithmetic done by eye. "" when there is none.
@@ -300,7 +302,21 @@ func handFigure(text string, items []receiptItem, hist []llm.Message) string {
 // handFigureLine is the fact the model gets back with its reply (a line from the app, not from the user).
 func handFigureLine(f string) string {
 	return "[" + brand.NAME + " check, not from the user] Your reply gives " + f + ", worked out by hand: no code ran this turn and no result shows it. " +
-		"Compute it with " + pureCodeName + " and answer from what it prints. If it is a known fact rather than a calculation, send the same reply."
+		"Compute it with " + pureCodeName + " and answer from what it prints. If it is a known or quoted fact rather than a calculation, " +
+		"send the same reply again, word for word. The user never sees this check: never mention it, answer it or defend the figure."
+}
+
+// keepsFigure: the reply after a hand-figure check ran no code and still gives the same figure, so the model is
+// standing by it (a quoted price, a known fact). The app then keeps the first reply as the user saw it, instead of
+// the model's answer to the check ("That pricing I quoted is from provider pages … the answer stands").
+func keepsFigure(f, reply string, items []receiptItem) bool {
+	for _, it := range items {
+		if (it.k() == pureCodeName || it.k() == pureShellName) && it.ran {
+			return false
+		}
+	}
+	bare := func(x string) string { return strings.TrimPrefix(strings.ReplaceAll(x, ",", ""), "$") }
+	return strings.Contains(strings.ReplaceAll(reply, ",", ""), bare(f))
 }
 
 var (

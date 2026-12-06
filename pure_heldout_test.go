@@ -57,6 +57,7 @@ func TestHandFigure(t *testing.T) {
 		{"The total is $5,000 plus interest.", nil, user, ""},                                          // the user's own figure
 		{"Mount Everest is 8,849 m tall.", nil, user, ""},                                              // a fact, no working
 		{"Sum = 1,234.50", nil, append(user, llm.Message{Role: "tool", Content: "total 1234.50"}), ""}, // a result shows it
+		{"Start with **Genymotion Cloud**, pay-per-minute (around $0.04/min).", nil, user, ""},       // bold is not working
 	}
 	for _, c := range cases {
 		if got := handFigure(c.reply, c.items, c.hist); got != c.want {
