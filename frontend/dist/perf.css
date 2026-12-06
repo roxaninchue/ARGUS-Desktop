@@ -1,0 +1,18 @@
+/* perf (Dec 2026): keep a long chat and live panels cheap to lay out and paint.
+   Loaded last so it can relax heavier rules from earlier sheets. See docs/PERF-2026-12.md. */
+
+/* Off-screen chat rows skip layout and paint. A day-long chat holds thousands of rows (each step mark is its own
+   canvas); before this every key press and every splitter frame re-laid all of them. The browser remembers each
+   row's real height once seen (auto), so scrolling and the jump-to-newest button stay accurate. The newest rows stay
+   fully live, since they stream and the composer sits right under them. */
+#log .col > .msg:not(:nth-last-child(-n+3)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+
+/* While a splitter or a panel is being dragged, nothing behind glass is re-blurred each frame, and the chat log
+   doesn't animate. Glass comes back the moment the drag ends. */
+body.pg-sizing *, body.pg-sizing2 *, body.pg-dragging * {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}

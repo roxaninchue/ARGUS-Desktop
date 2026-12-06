@@ -27,6 +27,11 @@
   }
   const scan = root => { if (root.querySelectorAll) root.querySelectorAll('input[type="password"]').forEach(wrap); if (root.matches && root.matches('input[type="password"]')) wrap(root); };
   scan(document);
-  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) scan(n); }).observe(document.documentElement, { childList: true, subtree: true });
+  // perf (Dec 2026): one query per frame for fields not yet wrapped, instead of a querySelectorAll on every node
+  // added anywhere (each terminal row, each streamed chunk). getElementsByTagName is live and cheap to test.
+  const inputs = document.getElementsByTagName("input");
+  let q = 0;
+  const later = () => { q = 0; document.querySelectorAll('input[type="password"]:not([data-reveal]):not([data-noreveal])').forEach(wrap); };
+  new MutationObserver(() => { if (!q && inputs.length) q = requestAnimationFrame(later); }).observe(document.documentElement, { childList: true, subtree: true });
   window.PwReveal = { scan };
 })();

@@ -19,7 +19,8 @@ const ArgusLooks = (() => {
   const GLASS = "argus.liteGlass";
   const linux = /Linux|X11/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
   const lessGlass = () => { try { return matchMedia("(prefers-reduced-transparency: reduce)").matches; } catch (e) { return false; } };
-  function liteGlass() { let v = ""; try { v = localStorage.getItem(GLASS) || ""; } catch (e) {} return v === "on" ? true : v === "off" ? false : (linux || lessGlass()); }
+  function liteGlass() { let v = ""; try { v = localStorage.getItem(GLASS) || ""; } catch (e) {} return v === "on" ? true : v === "off" ? false : true; } // perf (Dec 2026): on by default everywhere, not just Linux; Settings › Look turns it off
+  void lessGlass;
   function setLiteGlass(on) { try { localStorage.setItem(GLASS, on ? "on" : "off"); } catch (e) {} apply(); }
   function apply() {
     const l = current(), r = document.documentElement;
@@ -67,7 +68,7 @@ const ArgusLooks = (() => {
       grid.append(b);
     });
     g.append(grid);
-    const lg = h("label", "toggle", `<input type="checkbox" ${liteGlass() ? "checked" : ""}><span><span class="tt">Lighter glass</span><span class="td">Frost only the big panels, so scrolling and replies stay smooth.${linux ? " On by default on Linux." : ""}</span></span>`);
+    const lg = h("label", "toggle", `<input type="checkbox" ${liteGlass() ? "checked" : ""}><span><span class="tt">Lighter glass</span><span class="td">Frost only the big panels, so scrolling and replies stay smooth. On by default.</span></span>`);
     lg.style.marginTop = "12px";
     lg.querySelector("input").onchange = e => setLiteGlass(e.target.checked);
     g.append(lg);
@@ -96,8 +97,16 @@ const ArgusLooks = (() => {
     });
   }
   // Panels and Home cards stagger in when they appear anywhere.
+  // perf (Dec 2026): watch() and mountStrip() (a document-wide querySelectorAll) ran on every mutation batch in the
+  // window, including each streamed frame and each terminal repaint. Now once per frame at most, and records from
+  // the terminal or the chat log (which has its own watcher above) are skipped before any selector work.
+  let mountQ = 0;
+  const mountSoon = () => { if (!mountQ) mountQ = requestAnimationFrame(() => { mountQ = 0; watch(); mountStrip(); }); };
+  const noisy = n => n.nodeType === 1 && n.closest && n.closest(".xterm, #log, .tm-stage");
   new MutationObserver(ms => {
-    watch(); mountStrip();
+    ms = ms.filter(m => !noisy(m.target));
+    if (!ms.length) return;
+    mountSoon();
     let i = 0;
     ms.forEach(m => m.addedNodes.forEach(n => {
       if (n.nodeType !== 1) return;

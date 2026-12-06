@@ -103,25 +103,42 @@
   }
 
   // Start or stop each mark's clock to match its work.
-  function kick() {
+  // perf (Dec 2026): kick runs at most once per frame. It used to run synchronously on every class change anywhere
+  // in the window (each keystroke's composer toggles, every drag frame, every xterm repaint), walking every mark of
+  // the whole chat with four closest() lookups each: in a day-long chat that is thousands of lookups per key press.
+  let kickQ = 0;
+  function kickNow() {
+    kickQ = 0;
     marks.forEach(m => {
       if (!m.isConnected) { marks.delete(m); return; }
       const l = isLive(m);
       if (l !== m.live) m.live = l;
     });
   }
+  function kick() { if (!kickQ) kickQ = requestAnimationFrame(kickNow); }
 
   function scan(root) {
     if (root.nodeType !== 1) return;
     if (root.matches(SEL)) attach(root);
-    root.querySelectorAll(SEL).forEach(attach);
+    if (root.firstElementChild) root.querySelectorAll(SEL).forEach(attach);
   }
+  // Only the chat's own marks matter: the terminal, the browser pane and the panels never hold one, so their
+  // (very frequent) mutations are skipped before any selector work.
+  const LIVE_HOSTS = ".work, .step, .thinking, .acard, .sprow, .msg.argus";
+  const skip = n => n.closest && n.closest(".xterm, .tm-stage, #term-pane, .pg-ghost, .pg-hint");
   new MutationObserver(ms => {
-    ms.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }));
-    kick();   // class changes (work.live → done, step.run → ok) start or stop the clocks
+    let touched = false;
+    for (const r of ms) {
+      // Only a class change on work that carries a mark can start or stop a clock (not the composer, not a drag).
+      if (r.type === "attributes") { if (r.target.matches && r.target.matches(LIVE_HOSTS)) touched = true; continue; }
+      if (skip(r.target)) continue;
+      touched = true;
+      r.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); });
+    }
+    if (touched) kick();   // class changes (work.live → done, step.run → ok) start or stop the clocks
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   scan(document.body);
-  ["delta", "tool", "tool_done", "status", "thinking", "done", "error", "stopped"].forEach(ev => on(ev, () => setTimeout(kick, 0)));
+  ["delta", "tool", "tool_done", "status", "thinking", "done", "error", "stopped"].forEach(ev => on(ev, kick));
 
   // ---------------- personality (Settings › Behaviour) ----------------
   function personalityGroup(redraw) {

@@ -528,8 +528,13 @@ const ArgusTerminal = (() => {
       held.forEach(takeOutput);   // events that raced the snapshot: only their new bytes are written
     }
 
-    let raf = 0;
+    let raf = 0, settle = 0;
+    // perf (Dec 2026): while a splitter is being dragged, the terminal refits once the drag pauses (or ends) instead
+    // of every frame. Each fit re-measures the font grid and repaints every row, and that was most of the stutter
+    // when the terminal sits beside the chat.
+    const sizing = () => document.body.classList.contains("pg-sizing") || document.body.classList.contains("pg-sizing2");
     resizeObs = new ResizeObserver(() => {
+      if (sizing()) { clearTimeout(settle); settle = setTimeout(() => { settle = 0; fitAndResize(); }, 90); return; }
       if (raf) return;
       raf = requestAnimationFrame(() => { raf = 0; fitAndResize(); });
     });
