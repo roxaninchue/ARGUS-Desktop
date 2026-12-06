@@ -264,8 +264,15 @@ const Bubbles = (() => {
     j.innerHTML = Lucide.svg("arrow-down");
     j.onclick = () => { log.scrollTo ? log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }) : (log.scrollTop = log.scrollHeight); };
     p.append(j);
-    const upd = () => j.classList.toggle("on", log.scrollHeight - log.scrollTop - log.clientHeight > 320);
-    log.addEventListener("scroll", upd, { passive: true });
+    // perf (Dec 2026): one check per frame, not per scroll event, and #log.scrolling while the wheel or the bar moves it
+    // (perf.css lifts the bottom fade mask then, so WebKit moves the thread instead of repainting it every frame).
+    let uq = 0, idle = 0;
+    const upd = () => { uq = 0; j.classList.toggle("on", log.scrollHeight - log.scrollTop - log.clientHeight > 320); };
+    log.addEventListener("scroll", () => {
+      if (!uq) uq = requestAnimationFrame(upd);
+      if (!log.classList.contains("scrolling")) log.classList.add("scrolling");
+      clearTimeout(idle); idle = setTimeout(() => log.classList.remove("scrolling"), 180);
+    }, { passive: true });
     const col = log.querySelector(".col"); watch(col);
   }
 
