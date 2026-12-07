@@ -277,6 +277,17 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 				n = strings.Count(cur, old)
 			}
 		}
+		if n == 0 {
+			// Live debug eval (6 Dec 2026, js-closure-loop): file_read's gutter ("    3  ") sits right against the
+			// file's own indent, and the model copied two spaces too many three times running. When old_text matches
+			// exactly one place once leading whitespace is set aside, edit that place, shifting new_text's indent by the
+			// same amount.
+			if o2, n2, ok := pureIndentMatch(cur, old, newText); ok {
+				old, oldText, newText, n = o2, o2, n2, 1
+			} else if hint := pureNearLine(cur, old); hint != "" {
+				return "Not written: old_text not found in " + shown + ". " + hint
+			}
+		}
 		switch {
 		case n == 0:
 			return "Not written: old_text not found in " + shown + "."
@@ -385,4 +396,92 @@ func (a *App) pureWriteConfirm(ctx context.Context, title, shown, diff string) b
 		return pureWriteHook(shown, diff)
 	}
 	return a.pureChoiceWith(ctx, title, shown, "", "", map[string]any{"diff": diff, "kind": "file"}) > 0
+}
+
+// pureIndentMatch finds the one place in cur whose lines equal old's once leading whitespace is ignored, and returns
+// that exact text with new re-indented by the same shift. ok is false unless the match is unique and the shift is the
+// same on every non-blank line.
+func pureIndentMatch(cur, old, newText string) (string, string, bool) {
+	if strings.TrimSpace(old) == "" {
+		return "", "", false
+	}
+	nl := "\n"
+	if strings.Contains(cur, "\r\n") {
+		nl = "\r\n"
+	}
+	cl := strings.Split(cur, nl)
+	ol := strings.Split(strings.ReplaceAll(old, "\r\n", "\n"), "\n")
+	for len(ol) > 1 && strings.TrimSpace(ol[len(ol)-1]) == "" {
+		ol = ol[:len(ol)-1]
+	}
+	at := -1
+	for i := 0; i+len(ol) <= len(cl); i++ {
+		same := true
+		for j, l := range ol {
+			if strings.TrimLeft(strings.TrimRight(cl[i+j], "\r"), " \t") != strings.TrimLeft(l, " \t") {
+				same = false
+				break
+			}
+		}
+		if same {
+			if at >= 0 {
+				return "", "", false
+			}
+			at = i
+		}
+	}
+	if at < 0 {
+		return "", "", false
+	}
+	lead := func(s string) string { return s[:len(s)-len(strings.TrimLeft(s, " \t"))] }
+	var have, want string
+	set := false
+	for j, l := range ol {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		h, w := lead(l), lead(cl[at+j])
+		switch {
+		case !set:
+			have, want, set = h, w, true
+		case strings.HasPrefix(h, have) && strings.HasPrefix(w, want) && h[len(have):] == w[len(want):]:
+		default:
+			return "", "", false
+		}
+	}
+	real := strings.Join(cl[at:at+len(ol)], nl)
+	if len(ol) > 0 && strings.HasSuffix(old, "\n") && at+len(ol) < len(cl) {
+		real += nl
+	}
+	nn := strings.Split(newText, "\n")
+	for i, l := range nn {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if !strings.HasPrefix(l, have) {
+			return "", "", false
+		}
+		nn[i] = want + l[len(have):]
+	}
+	return real, strings.Join(nn, "\n"), true
+}
+
+// pureNearLine names the file line that matches old_text's first line apart from whitespace, so a retry can copy it.
+func pureNearLine(cur, old string) string {
+	first := ""
+	for _, l := range strings.Split(old, "\n") {
+		if strings.TrimSpace(l) != "" {
+			first = strings.TrimSpace(l)
+			break
+		}
+	}
+	if first == "" {
+		return ""
+	}
+	for i, l := range strings.Split(cur, "\n") {
+		if strings.TrimSpace(l) == first {
+			return fmt.Sprintf("Line %d has that text with different spacing: %q (file_read's line numbers are not part of the line).", i+1, strings.TrimRight(l, "\r"))
+		}
+	}
+	return ""
 }
