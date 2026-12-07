@@ -142,10 +142,7 @@ func AddHarness(h Harness) {
 	harnessMu.Lock()
 	harnesses[h.ID] = &h
 	harnessMu.Unlock()
-	def := ""
-	if len(h.Models) > 0 {
-		def = h.Models[0]
-	}
+	def := harnessDefaultModel(h.Models)
 	config.Register(config.Provider{ID: h.ID, Name: h.Name + " (installed)", BaseURL: "cli:" + h.ID, DefaultModel: def, KeyHint: "(no key: uses the program's own sign-in)", Free: true})
 }
 
@@ -701,3 +698,20 @@ func lastJSON(out []byte) []byte {
 }
 
 var errNoReply = errors.New("the agent ended without a reply")
+
+// harnessDefaultModel picks the model Argus uses when the user hasn't chosen one. An agent often lists its
+// slowest effort first (Antigravity 1.5: gemini-4-neon-high, then -xhigh, -medium, -low), and Argus calls the
+// model once per step, so a high-effort default made every turn several times slower (live, 7 Dec 2026: one
+// tool step plus one answer took 22.7 s on neon-high and 6.9 s on hydrogen-medium). When the list has
+// effort variants, the first "-medium" one is the default; otherwise the agent's own first choice.
+func harnessDefaultModel(models []string) string {
+	if len(models) == 0 {
+		return ""
+	}
+	for _, m := range models {
+		if strings.HasSuffix(strings.ToLower(m), "-medium") {
+			return m
+		}
+	}
+	return models[0]
+}
