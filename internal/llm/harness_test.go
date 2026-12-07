@@ -434,3 +434,20 @@ func TestRegistryNpxAgentFoundByPackage(t *testing.T) {
 		t.Fatalf("npx registry agent installed globally: %v %+v", ok, h)
 	}
 }
+
+func TestHarnessDefaultModel(t *testing.T) {
+	cases := []struct {
+		in   []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"big-pickle"}, "big-pickle"},
+		{[]string{"gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-medium", "gemini-4-neon-low"}, "gemini-4-neon-medium"},
+		{[]string{"opus", "sonnet"}, "opus"},
+	}
+	for _, c := range cases {
+		if got := harnessDefaultModel(c.in); got != c.want {
+			t.Errorf("harnessDefaultModel(%v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
