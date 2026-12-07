@@ -542,18 +542,23 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				continue
 			}
 			raw := "" // the result before any loop-guard note, for the progress check
-			switch verdict {
-			case "block":
-				res = loopBlockLine(same)
-			case "note":
-				res = a.pureRunStoppable(rctx, s, c)
-				raw = res
-				if !pureNotRun(res) {
-					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
+			if kept := vg.heldDelete(c); kept != "" {
+				verdict = "" // Unreleased: a delete of the turn's own file doesn't run (pure_keep.go)
+				res = kept
+			} else {
+				switch verdict {
+				case "block":
+					res = loopBlockLine(same)
+				case "note":
+					res = a.pureRunStoppable(rctx, s, c)
+					raw = res
+					if !pureNotRun(res) {
+						res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
+					}
+				default:
+					res = a.pureRunStoppable(rctx, s, c)
+					raw = res
 				}
-			default:
-				res = a.pureRunStoppable(rctx, s, c)
-				raw = res
 			}
 			guard.done(raw)             // Unreleased: remembered so the guard can tell work still producing something from a loop
 			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested

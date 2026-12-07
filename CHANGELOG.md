@@ -2,6 +2,21 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: a turn's own file isn't deleted to fix a mistake (7 Dec 2026)
+
+The owner: "Woww what a waste! it deleted over a mistake??? And has to start again." A live build turn wrote a
+662-line app.py, saw two stray spaces before `MAIL_TM_API` on line 26, ran `rm app.py` and began writing the whole file
+again.
+
+- A run_shell command that would delete a code file this turn wrote (40 lines or more) doesn't run (`pure_keep.go`,
+  `verifyGate.heldDelete`). Its result: "Not run: app.py (662 lines) was written in this turn, and this command would
+  delete it. Nothing was deleted. file_edit changes lines in place; file_read shows any part."
+- It reads rm, unlink, del/erase, Remove-Item, rmdir/rd, shred, trash, git rm and gio trash, in any part of a chained
+  command, with quoted paths, folders that hold the file and patterns that match it (`rm *.py`, `rm -rf .`).
+- Still deleted: files under 40 lines (a scratch test or probe), files the turn didn't write, and a file the user's
+  message asks to delete or remove by name.
+- Tests: `TestKeepDeleteTargets`, `TestKeepHit`, `TestKeepLine`.
+
 ## Unreleased: the live file preview for every write (7 Dec 2026)
 
 The owner: "For every file write I want to see the actual code being added line by line as it's written … it doesn't
