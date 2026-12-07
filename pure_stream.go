@@ -21,6 +21,57 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
+// pureTextSlot is the preview slot of a call the model writes as text (native calls use 0, 1, …).
+const pureTextSlot = 1000
+
+// Unreleased (the owner, 7 Dec 2026: "it doesn't always trigger"): a model that writes its call as text
+// (<tool_call>{"name":"file_write","arguments":{…}}, a ```json block, file_write {…}) streamed nothing to the
+// preview: the TextGuard held the text back, the call was recovered once the step ended, and the file appeared at once.
+// textWriteName finds the write tool a held text-form call names, in its first 300 characters ("" = none). Only
+// names that can't be ordinary words count ("write", "edit", "replace" don't), so code or prose held in a fence never
+// opens a preview.
+func textWriteName(held string) string {
+	head := held
+	if len(head) > 300 {
+		head = head[:300]
+	}
+	for _, w := range strings.FieldsFunc(head, func(r rune) bool {
+		return !(r == '_' || r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+	}) {
+		if len(normName(w)) < 8 {
+			continue
+		}
+		if t := streamWriteTool(w); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// textDelta feeds a held text-form call to the preview: the held text is the call's arguments so far (the path and
+// content keys are found wherever they sit in it).
+func (f *fileStreamer) textDelta(held string) {
+	if f == nil || !pureStreamOn || held == "" {
+		return
+	}
+	if t := textWriteName(held); t != "" {
+		f.delta(pureTextSlot, t, held)
+	}
+}
+
+// drop takes a preview off the screen: held text that turned out to be prose, not a call.
+func (f *fileStreamer) drop(slot int) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c := f.calls[slot]; c != nil {
+		c.closed = true
+		f.emit(map[string]any{"slot": slot, "tool": c.tool, "path": c.path, "drop": true})
+	}
+}
+
 // pureStreamOn switches the live file preview on.
 var pureStreamOn = true
 

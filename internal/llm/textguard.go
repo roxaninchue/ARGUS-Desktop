@@ -205,5 +205,14 @@ func (g *TextGuard) Held() string {
 	return s
 }
 
+// Peek is what Held would return, without ending the hold (Unreleased: the live file preview reads a text-form
+// file_write while it streams).
+func (g *TextGuard) Peek() string {
+	return g.held.String() + g.fenceB.String() + g.line.String()
+}
+
+// Pending reports whether text is being held: a suspected call, or a ``` block not closed yet.
+func (g *TextGuard) Pending() bool { return g.rest || g.fence }
+
 // Holding reports whether a suspected call is being held.
 func (g *TextGuard) Holding() bool { return g.rest }

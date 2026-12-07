@@ -306,3 +306,28 @@ func TestLoopGuardReadAfterWrite(t *testing.T) {
 		t.Fatalf("read after write: %q", res)
 	}
 }
+
+// Unreleased (the owner, 7 Dec 2026): a long build turn reads, edits and tests the same file many times. Calls far
+// back in the turn don't count (loopWindow), and a test run after a fix isn't a repeat of the run before it.
+func TestLoopGuardRecentOnly(t *testing.T) {
+	g := &loopGuard{}
+	for i := 0; i < 4; i++ {
+		g.see("run_shell", `{"command":"python test_app.py"}`)
+		g.done(fmt.Sprint("fail ", i%2))
+	}
+	for i := 0; i < loopWindow; i++ {
+		g.see("file_list", fmt.Sprintf(`{"path":"dir%d"}`, i))
+		g.done(fmt.Sprint(i))
+	}
+	if n, _ := g.see("run_shell", `{"command":"python test_app.py"}`); n != 0 {
+		t.Fatalf("calls from long ago counted: %d", n)
+	}
+	// The same test command with a different edit count is a different call (pure.go passes edits as the state).
+	g = &loopGuard{}
+	for e := 0; e < 8; e++ {
+		if n, _ := g.seeState("run_shell", `{"command":"python test_app.py"}`, fmt.Sprint(e)); n != 0 {
+			t.Fatalf("test run after edit %d counted: %d", e, n)
+		}
+		g.done("FAIL")
+	}
+}

@@ -2,6 +2,24 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: the live file preview for every write (7 Dec 2026)
+
+The owner: "For every file write I want to see the actual code being added line by line as it's written … it doesn't
+always trigger." The 6 Dec preview (pure_stream.go) only saw native tool calls.
+
+- **Text-form calls preview too.** A model that writes its call as text (`<tool_call>{"name":"file_write",…}`, a
+  ```json block, `file_write {…}`) streamed nothing: the TextGuard held the text and the file appeared at once when the
+  step ended. The turn now feeds the held text (`TextGuard.Peek`) to the preview (`fileStreamer.textDelta`, slot
+  1000). Only write-tool names that can't be ordinary words open it ("write", "edit", "replace" don't), and held text
+  that turns out to be prose takes the preview away (`file_stream` with `drop`).
+- **An edit-only tool set previews too** (it needed file_write sent).
+- **The finished write row shows the code.** Its opened row read `$ file_write {"content":"…\n…"}`, one line of escaped
+  JSON. It now shows the path and the file's lines, numbered ("Code written"); an edit shows its `-` and `+` lines
+  ("Change"), with no `$`.
+- Still no preview: a provider that answers with one whole JSON reply instead of a stream (nothing arrives early to
+  show); the finished row shows the code.
+- Test: `TestFileStreamTextCalls`.
+
 ## Unreleased: a smarter loop guard for legitimate work (7 Dec 2026)
 
 The owner: "make the smarter loop guard for legitimate work". A live run read `animate_starship_launch.py` one section
@@ -18,7 +36,14 @@ at a time (offset 580, 720, 860 …). By letters those calls were ~95% alike, so
   similar call brought back something none of the others did, the 6th similar call still runs with its "Same as" line
   (`loopVerdictFor`), up to `loopHardBlockAt` (12). Similar calls that returned the same thing twice are held at the
   6th as before. The thresholds (85%, 3rd, 6th) are unchanged.
-- Tests: `TestLoopGuardPagingAFile`, `TestLoopGuardLetsProgressThrough`, `TestLoopGuardReadAfterWrite`.
+- **Only the recent calls count** (the owner, later on 7 Dec: "it needs to read and fix its checks, it's kicking in
+  for a part of this turn that was long ago"). A call is compared with the last `loopWindow` (20) calls of the turn,
+  not every call since it began.
+- **Running the checks again after a fix isn't a repeat**: run_shell's state is how many file_write/file_edit calls
+  have run this turn, so `python test_app.py` after an edit is a new run. The same command with no edit in between
+  still counts.
+- Tests: `TestLoopGuardPagingAFile`, `TestLoopGuardLetsProgressThrough`, `TestLoopGuardReadAfterWrite`,
+  `TestLoopGuardRecentOnly`.
 
 ## Unreleased: the code review no longer looks frozen (6 Dec 2026)
 

@@ -382,11 +382,28 @@
     if (/^(run_shell|shell|bash|run_command|terminal|exec)$/.test(name || "")) return String(a.command || a.cmd || a.script || "");
     if (name === "git") return "git " + String(a.args || a.command || "");
     if (name === "run_code") return String(a.code || "");
+    // Unreleased (the owner, 7 Dec 2026): a write shows the code it wrote, line by line, not one line of escaped JSON.
+    const pick = keys => { for (const k of keys) if (typeof a[k] === "string") return a[k]; return null; };
+    const path = pick(["path", "file_path", "filePath", "filepath", "file", "filename", "target_file"]) || "";
+    if (/^(file_write|write_file|create_file)$/.test(name || "")) {
+      const body = pick(["content", "contents", "text", "file_text", "fileText", "body", "data", "code", "new_content"]);
+      if (body !== null) return (path ? path + "\n\n" : "") + numbered(body);
+    }
+    if (/^(file_edit|edit_file|str_replace)$/.test(name || "")) {
+      const was = pick(["old_text", "old_str", "old_string", "oldText", "oldStr", "oldString", "search", "find", "original", "old"]);
+      const now = pick(["new_text", "new_str", "new_string", "newText", "newStr", "newString", "replace", "replacement", "updated", "new"]);
+      if (now !== null) return (path ? path + "\n\n" : "") + (was !== null ? String(was).split("\n").map(l => "- " + l).join("\n") + "\n" : "") + String(now).split("\n").map(l => "+ " + l).join("\n");
+    }
     let body = "";
     try { body = typeof args === "string" ? JSON.stringify(JSON.parse(args || "{}"), null, 2) : JSON.stringify(a, null, 2); } catch (e) { body = String(args || ""); }
     return `${name} ${body === "{}" ? "" : body}`.trim();
   }
-  const detailLabel = name => /^(run_shell|shell|bash|run_command|terminal|exec|git)$/.test(name || "") ? "Command" : name === "run_code" ? "Code" : "Tool call";
+  function numbered(text) {
+    const lines = String(text).replace(/\n$/, "").split("\n");
+    const w = String(lines.length).length;
+    return lines.map((l, i) => String(i + 1).padStart(w, " ") + "  " + l).join("\n");
+  }
+  const detailLabel = name => /^(run_shell|shell|bash|run_command|terminal|exec|git)$/.test(name || "") ? "Command" : name === "run_code" ? "Code" : /^(file_write|write_file|create_file)$/.test(name || "") ? "Code written" : /^(file_edit|edit_file|str_replace)$/.test(name || "") ? "Change" : "Tool call";
 
   // Backend progress lines ("Running: cat x", "git log", "pip install y") → plain words, or
   // "" to keep the current phrase. Lines already in plain words pass through.

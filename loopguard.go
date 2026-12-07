@@ -56,6 +56,11 @@ const (
 	// Unreleased: similar calls that each brought back something new run up to this many (this one included); the
 	// next is held whatever its results were. pureMaxSteps and the stall check still bound the turn.
 	loopHardBlockAt = 12
+
+	// Unreleased (the owner, 7 Dec 2026: "it's kicking in for a part of this turn that was long ago"): a call is
+	// compared with the last loopWindow calls of the turn only. A long build turn reads, edits and tests the same files
+	// many times over; a read 40 calls back isn't the loop this call is in.
+	loopWindow = 20
 )
 
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
@@ -79,7 +84,9 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	c := loopCall{name: name, args: canonArgs(args), state: state}
 	total := 0.0
 	g.last = g.last[:0]
-	for i, e := range g.calls {
+	from := max(0, len(g.calls)-loopWindow) // Unreleased: only the recent calls count, not the start of a long turn
+	for i := from; i < len(g.calls); i++ {
+		e := g.calls[i]
 		if e.name != c.name || e.state != c.state {
 			continue
 		}

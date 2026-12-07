@@ -208,6 +208,8 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .step .body pre { font: 12.5px/1.55 var(--mono); color: #E6E6EA; max-height: 300px; }
 .msg.argus .step .body pre.cmd { color: #E6E6EA; }
 .msg.argus .step .body pre.cmd::before { content: "$ "; color: #8A8A93; }
+.msg.argus .step.writes .body pre.cmd::before { content: none; } /* Unreleased: a write shows its numbered code */
+.msg.argus .step.writes .body pre.cmd { white-space: pre; overflow-x: auto; max-height: 420px; overflow-y: auto; }
 .msg.argus .step.bad .body pre.res { color: #FF8085; }
 
 /* follow-ups and inline cards */

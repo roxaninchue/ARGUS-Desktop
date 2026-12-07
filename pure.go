@@ -160,6 +160,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ran := 0                  // commands that ran this turn
 	var receipt []receiptItem // Unreleased (plan step 4): each call as it happened, shown under the reply
 	changed := 0              // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
+	edits := 0                // Unreleased: file_write/file_edit calls that ran (the loop guard's state for run_shell)
 	guard := &loopGuard{}
 	var view []tools.Image // 0.39.0: the browser's picture, for the next request only (never saved)
 	defer func() {
@@ -248,8 +249,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		cctx, stopCall := context.WithCancel(ctx)
 		// Unreleased: a file_write or file_edit shows its text on screen while the model types it (pure_stream.go).
 		fstream := newFileStreamer(func(d map[string]any) { a.temit(s, "file_stream", d) })
-		if len(sent) > 0 && toolSent(sent, pureWriteName) {
+		streamText := false
+		if len(sent) > 0 && (toolSent(sent, pureWriteName) || toolSent(sent, pureEditName)) { // Unreleased: an edit-only set too
 			cctx = llm.WithToolDelta(cctx, fstream.hook())
+			streamText = true
 		}
 		loop := "" // the repeated tail, once the reply starts looping
 		gap := step > 0
@@ -298,6 +301,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 				if tg != nil {
 					tg.Write(t)
+					if streamText && tg.Pending() {
+						fstream.textDelta(tg.Peek()) // Unreleased: a file_write written as text previews too
+					}
 				} else {
 					out(t)
 				}
@@ -332,7 +338,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				r = r2 // a call written as text: it runs like a native one, through the same approval
 				a.temit(s, "repair", map[string]any{"text_calls": len(r.ToolCalls)})
 			} else if held != "" {
-				out(held) // it was prose after all
+				fstream.drop(pureTextSlot) // Unreleased: no file after all, so no preview
+				out(held)                  // it was prose after all
 			}
 		}
 		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
@@ -516,6 +523,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				state = fmt.Sprint(changed) // 0.38.0: recall after a remember or forget isn't a repeat of the one before it
 			} else if c.Function.Name == pureBReadName || c.Function.Name == pureBShotName {
 				state = pureBrowserState(changed) // 0.39.0: a read after a click, a typed field or an open isn't a repeat
+			} else if c.Function.Name == pureShellName {
+				state = fmt.Sprint(edits) // Unreleased: running the checks again after fixing a file isn't a repeat
 			} else if isPureFile(c.Function.Name) {
 				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
@@ -554,6 +563,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			if !pureNotRun(res) {
 				if pureChanges(c.Function.Name, c.Function.Arguments) {
 					changed++
+				}
+				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName {
+					edits++ // Unreleased: files the model changed itself, for run_shell's loop-guard state
 				}
 				ran++
 				use.Called = append(use.Called, c.Function.Name)

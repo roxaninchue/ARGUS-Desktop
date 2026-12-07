@@ -965,6 +965,7 @@ function addStep(turn, id, name, args) {
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   $(".cmd", s).textContent = STEPS.detail(name, args);
   s.dataset.tool = name; s._args = args;
+  if (/^(file_write|write_file|create_file|file_edit|edit_file|str_replace)$/.test(name || "")) s.classList.add("writes"); // code, not a "$ command"
   box.append(s); turn.steps[id] = s; turn.order.push(s);
   if (!turn.inline) foldSteps(turn);
   return s;
@@ -1179,6 +1180,7 @@ on("file_stream", d => {
   const turn = current;
   turn.fileStreams = turn.fileStreams || {};
   let c = turn.fileStreams[d.slot];
+  if (d.drop) { if (c) { c.el.remove(); delete turn.fileStreams[d.slot]; } return; } // held text was prose, not a file
   if (!c) {
     const el = h("div", "step run filestream", `<div class="head"><span class="st"></span><span class="ph"></span><span class="sum"></span></div><pre class="fs-code"></pre>`);
     fileStreamBox(turn).append(el);
