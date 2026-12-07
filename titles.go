@@ -2,7 +2,7 @@ package main
 
 // Chat titles from the dominant theme of the conversation, not its first prompt.
 // After the first full exchange, and again when the chat moves on (every 4 user turns,
-// or sooner when a long new message lands), a tiny call on the cheapest healthy model
+// or sooner when a long new message lands, a turn ran 12+ tools, or the title is only a greeting), a tiny call on the cheapest healthy model
 // names the chat in at most 6 words. It never blocks a turn and fails silently.
 // Chats the user renamed by hand (title_source "manual") are never retitled.
 
@@ -149,7 +149,57 @@ func needsTitle(m titleMeta, h []llm.Message) bool {
 		return true
 	}
 	since := n - m.Turns
+	if since >= 1 && (vagueTitle(m.Title) || toolsSince(h, m.Turns) >= retitleWork) {
+		// Unreleased (the owner, 7 Dec 2026: "Chats should be named appropriately as the chat goes on"): a chat that
+		// opened with "hello there" kept "Hello There" through a whole Tmaily build. A greeting title is looked at
+		// again after every turn, and a turn that did a lot of work is looked at even before 4 turns have passed.
+		return true
+	}
 	return since >= retitleEvery || (since >= 2 && len(last) > 600)
+}
+
+// retitleWork is how many tool calls since the last look count as the chat having moved on.
+const retitleWork = 12
+
+// titleFiller are the words of a title that names no subject: a greeting, small talk, a test message.
+var titleFiller = map[string]bool{
+	"hello": true, "hi": true, "hey": true, "there": true, "greeting": true, "greetings": true, "initial": true,
+	"friendly": true, "casual": true, "quick": true, "simple": true, "first": true, "introduction": true,
+	"intro": true, "welcome": true, "small": true, "talk": true, "check": true, "check-in": true, "checking": true,
+	"in": true, "test": true, "testing": true, "message": true, "chat": true, "conversation": true, "new": true,
+	"start": true, "starting": true, "good": true, "morning": true, "afternoon": true, "evening": true, "day": true,
+	"how": true, "are": true, "you": true, "whats": true, "what's": true, "up": true, "sup": true, "yo": true,
+	"and": true, "a": true, "the": true, "help": true, "request": true, "question": true, "general": true,
+	"assistance": true, "user": true, "exchange": true, "opening": true, "hello!": true, "hi!": true, "ping": true,
+	"thanks": true, "thank": true, "ok": true, "okay": true, "untitled": true,
+}
+
+// vagueTitle is whether a title names no subject ("Hello There", "Initial Greeting", "hi!", "Friendly Greeting").
+func vagueTitle(t string) bool {
+	w := strings.Fields(strings.ToLower(t))
+	if len(w) == 0 {
+		return true
+	}
+	for _, x := range w {
+		if !titleFiller[strings.Trim(x, ".,!?:;'’\"")] {
+			return false
+		}
+	}
+	return true
+}
+
+// toolsSince counts tool results after the turns-th user message.
+func toolsSince(h []llm.Message, turns int) int {
+	n, tools := 0, 0
+	for _, m := range h {
+		switch {
+		case m.Role == "user" && !isAgentResult(m):
+			n++
+		case m.Role == "tool" && n > turns:
+			tools++
+		}
+	}
+	return tools
 }
 
 // maybeRetitle runs after a turn is saved. It returns at once; the call is in the background.
@@ -202,13 +252,26 @@ func (a *App) maybeRetitle(id string, hist []llm.Message) {
 
 // titlePrompt is short on purpose: the last messages, each trimmed, no tool output.
 func titlePrompt(h []llm.Message, current string) []llm.Message {
-	const lastN, each, total = 12, 400, 3200
+	// Unreleased: at most 6 of each side, so a long build turn's many short narrations can't push out what the user
+	// asked for.
+	const perSide, each, total = 6, 400, 3200
 	var lines []string
-	size := 0
-	for i := len(h) - 1; i >= 0 && len(lines) < lastN; i-- {
+	size, users, bots := 0, 0, 0
+	for i := len(h) - 1; i >= 0 && (users < perSide || bots < perSide); i-- {
 		m := h[i]
-		if (m.Role != "user" && m.Role != "assistant") || strings.TrimSpace(m.Content) == "" {
+		if (m.Role != "user" && m.Role != "assistant") || strings.TrimSpace(m.Content) == "" || isAgentResult(m) {
 			continue
+		}
+		if m.Role == "user" {
+			if users >= perSide {
+				continue
+			}
+			users++
+		} else {
+			if bots >= perSide {
+				continue
+			}
+			bots++
 		}
 		t := strings.Join(strings.Fields(strings.TrimPrefix(stripAttached(m.Content), "[Design edit] ")), " ")
 		if len(t) > each {
@@ -228,7 +291,9 @@ func titlePrompt(h []llm.Message, current string) []llm.Message {
 	sys := "You name chat conversations for a sidebar. Reply with ONLY a title of 2 to 6 words, in Title Case, " +
 		"naming the dominant theme of the whole conversation (what most of it is about), not just the first message. " +
 		"No quotes, no emoji, no trailing punctuation, no words like Chat or Conversation. " +
-		"If the current title still fits the dominant theme, reply with it unchanged."
+		"If the current title still fits the dominant theme, reply with it unchanged. " +
+		"A greeting or small talk is not a theme: name the task or topic the conversation has turned to. " +
+		"If there is still no topic at all (only greetings), reply with: New chat"
 	user := "Current title: " + current + "\n\nConversation (latest last):\n" + strings.Join(lines, "\n")
 	return []llm.Message{{Role: "system", Content: sys}, {Role: "user", Content: user}}
 }

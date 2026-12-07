@@ -81,3 +81,46 @@ func TestPersonality(t *testing.T) {
 		t.Fatalf("custom: %q", p)
 	}
 }
+
+// Unreleased (the owner, 7 Dec 2026): "Hello There" stayed the title through a whole build.
+func TestRetitleGreetingAndWork(t *testing.T) {
+	u := func(s string) llm.Message { return llm.Message{Role: "user", Content: s} }
+	b := func(s string) llm.Message { return llm.Message{Role: "assistant", Content: s} }
+	tool := llm.Message{Role: "tool", Content: "ok"}
+	for _, v := range []string{"Hello There", "Initial Greeting", "hi!", "Friendly Greeting", "Quick Check-in"} {
+		if !vagueTitle(v) {
+			t.Errorf("%q should be vague", v)
+		}
+	}
+	for _, v := range []string{"Laguna XS 2.1 Benchmarks", "Tmaily Email Wrapper", "Hello World In Rust", "Docker Sandboxes Installation"} {
+		if vagueTitle(v) {
+			t.Errorf("%q names a subject", v)
+		}
+	}
+	h := []llm.Message{u("hello there"), b("Hi!"), u("build a temp mail wrapper"), b("Done.")}
+	if !needsTitle(titleMeta{Title: "Hello There", Source: titleAuto, Turns: 1}, h) {
+		t.Fatal("a greeting title is looked at again after the next turn")
+	}
+	if needsTitle(titleMeta{Title: "Temp Mail Wrapper", Source: titleAuto, Turns: 1}, h) {
+		t.Fatal("a subject title with little work waits for 4 turns")
+	}
+	work := []llm.Message{u("hello"), b("hi"), u("build it")}
+	for i := 0; i < retitleWork; i++ {
+		work = append(work, b("step"), tool)
+	}
+	work = append(work, b("Built."))
+	if !needsTitle(titleMeta{Title: "Temp Mail Wrapper", Source: titleAuto, Turns: 1}, work) {
+		t.Fatal("a turn with a lot of work is looked at again")
+	}
+	if needsTitle(titleMeta{Title: "Hello There", Source: titleManual}, work) {
+		t.Fatal("manual titles stay")
+	}
+	// The user's request survives a long run of narrations.
+	long := []llm.Message{u("hello there"), b("hi"), u("Build a Tmaily email wrapper in Flask")}
+	for i := 0; i < 30; i++ {
+		long = append(long, b("Let me check the file"), tool)
+	}
+	if p := titlePrompt(long, "Hello There")[1].Content; !strings.Contains(p, "Tmaily email wrapper") {
+		t.Fatal("request pushed out of the title prompt:\n" + p)
+	}
+}

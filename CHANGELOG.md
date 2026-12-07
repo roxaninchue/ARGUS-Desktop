@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: chat titles follow the chat (7 Dec 2026)
+
+The owner: "Chats should be named appropriately as the chat goes on." A chat that opened with "hello there" kept the
+title "Hello There" through a whole Tmaily email wrapper build, since a retitle waited for 4 more user turns.
+
+- A title that names no subject (a greeting or small talk: "Hello There", "Initial Greeting", "hi!") is looked at again
+  after every turn (`vagueTitle`).
+- A turn that ran 12 or more tools since the last look counts as the chat moving on, even before 4 turns (`toolsSince`,
+  `retitleWork`).
+- The title prompt keeps at most 6 user and 6 assistant messages, so a long run of narrations can't push out what the
+  user asked for. It says a greeting is not a theme, and a chat with only greetings gets no title yet.
+- Titles renamed by hand are still never changed. Test: `TestRetitleGreetingAndWork`.
+
 ## Unreleased: a turn's own file isn't deleted to fix a mistake (7 Dec 2026)
 
 The owner: "Woww what a waste! it deleted over a mistake??? And has to start again." A live build turn wrote a
