@@ -73,6 +73,12 @@ func TestLoopGuardDifferentTool(t *testing.T) {
 // result the model read and the loopguard events shown.
 func loopGuardTurn(t *testing.T, a *App, s *session, tp *tap, calls []llm.ToolCall) ([]string, []map[string]any) {
 	t.Helper()
+	return loopGuardTurnSay(t, a, s, tp, "go", calls)
+}
+
+// loopGuardTurnSay is loopGuardTurn with the user's message for the turn.
+func loopGuardTurnSay(t *testing.T, a *App, s *session, tp *tap, say string, calls []llm.ToolCall) ([]string, []map[string]any) {
+	t.Helper()
 	var guards []map[string]any
 	old := eventTap
 	eventTap = func(ev string, d any) {
@@ -95,7 +101,7 @@ func loopGuardTurn(t *testing.T, a *App, s *session, tp *tap, calls []llm.ToolCa
 		o.OnText("done")
 		return &llm.Result{Text: "done", Finish: "stop"}, nil
 	}
-	s.hist = append(s.hist, llm.Message{Role: "user", Content: "go"})
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: say})
 	a.run(context.Background(), s)
 	return results, guards
 }
@@ -285,7 +291,9 @@ func TestLoopGuardLetsProgressThrough(t *testing.T) {
 
 // Unreleased: reading a file again after writing it is a new read, end to end.
 func TestLoopGuardReadAfterWrite(t *testing.T) {
-	a, s, tp := pureFileApp(t, "autopilot")
+	// The write-capable set (pureFileApp sends no file_write), and a message that asks for the edit: an unasked write
+	// is held ("Not written: the user didn't ask for a file"), which would leave three identical reads.
+	a, s, tp := pureWriteApp(t, "autopilot")
 	_ = os.WriteFile(filepath.Join(a.prefs.Folder, "a.txt"), []byte("hello\n"), 0o644)
 	calls := []llm.ToolCall{
 		fileCall("r1", "file_read", `{"path":"a.txt"}`),
@@ -293,8 +301,8 @@ func TestLoopGuardReadAfterWrite(t *testing.T) {
 		fileCall("w1", "file_write", `{"path":"a.txt","content":"bye\n"}`),
 		fileCall("r3", "file_read", `{"path":"a.txt"}`),
 	}
-	res, _ := loopGuardTurn(t, a, s, tp, calls)
-	if len(res) != 4 || strings.Contains(res[3], "[Same as") {
-		t.Fatalf("read after write noted: %q", res)
+	res, _ := loopGuardTurnSay(t, a, s, tp, "Read a.txt, then put bye in a.txt and read it again", calls)
+	if len(res) != 4 || !strings.HasPrefix(res[2], "Wrote") || !strings.Contains(res[3], "bye") || strings.Contains(res[3], "[Same as") {
+		t.Fatalf("read after write: %q", res)
 	}
 }
