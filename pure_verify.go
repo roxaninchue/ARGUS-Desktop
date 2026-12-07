@@ -105,6 +105,8 @@ type verifyGate struct {
 	critOK  map[string]int // file → version the critic passed
 	pasted  bool           // the pasted-code nudge went out this turn
 	ran     []string       // checks that ran this turn, for the critic: "exit 0 · go test ./..."
+	job     *critJob       // the review started early, once every file went green (pure_review.go)
+	last    []criticIssue  // what the last review found, for the next one
 }
 
 func newVerifyGate(a *App, s *session, request string) *verifyGate {
@@ -168,7 +170,15 @@ var testRunner = regexp.MustCompile(`(?i)(^|[\s;&|(])(go (test|vet|build|run)|py
 // after reads one call and its result. A write gets the syntax check and the gate's status line appended; a command
 // that ran may mark files tested. It returns the result the model sees.
 func (g *verifyGate) after(ctx context.Context, c llm.ToolCall, res string) string {
-	if g == nil || !pureVerifyOn || pureNotRun(res) {
+	if g == nil || !pureVerifyOn {
+		return res
+	}
+	res = g.afterCall(ctx, c, res)
+	return g.reviewAfter(ctx, res) // Unreleased: start the review early; its findings ride on the next result (pure_review.go)
+}
+
+func (g *verifyGate) afterCall(ctx context.Context, c llm.ToolCall, res string) string {
+	if pureNotRun(res) {
 		return res
 	}
 	name := c.Function.Name
@@ -434,16 +444,34 @@ func (g *verifyGate) block(ctx context.Context, canGo bool, reply string) string
 		return line
 	}
 	critic := pureCriticOn && g.critics < pureCriticRounds && g.needsCriticLocked()
-	g.mu.Unlock()
 	if !critic {
+		g.mu.Unlock()
 		return ""
 	}
-	issues, ran := g.runCritic(ctx)
-	if !ran || len(issues) == 0 {
-		return ""
+	// Unreleased: the review started in the background when the files went green is usually done by now. One that
+	// read an older version of a file is dropped and a new one starts.
+	j := g.job
+	if j == nil || !g.jobCurrentLocked(j) {
+		j = g.startJobLocked(ctx)
+	}
+	round := g.critics + 1
+	g.mu.Unlock()
+	select {
+	case <-j.done:
+	default:
+		g.emit("critic", map[string]any{"state": "running", "round": round})
+		select {
+		case <-j.done:
+		case <-ctx.Done():
+			return ""
+		}
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	issues := g.useJobLocked(j)
+	if len(issues) == 0 {
+		return ""
+	}
 	g.rounds++
 	return g.applyCriticLocked(issues)
 }
@@ -517,86 +545,6 @@ Use "pass" with an empty list when nothing real is wrong.`
 
 // criticHook replaces the critic's model call in tests (nil = completeTurn).
 var criticHook func(msgs []llm.Message) (string, error)
-
-// runCritic asks the reviewer about every changed file. ran is false when the call failed (the turn then goes on as
-// if the critic had passed: a broken reviewer must not lock a turn).
-func (g *verifyGate) runCritic(ctx context.Context) (issues []criticIssue, ran bool) {
-	g.mu.Lock()
-	g.critics++
-	round := g.critics
-	type fv struct {
-		full, shown string
-		ver         int
-	}
-	var fs []fv
-	for _, full := range g.order {
-		f := g.files[full]
-		fs = append(fs, fv{full, f.shown, f.ver})
-	}
-	ranLines := append([]string(nil), g.ran...)
-	g.mu.Unlock()
-
-	g.emit("critic", map[string]any{"state": "running", "round": round})
-	var w strings.Builder
-	w.WriteString("The user's request:\n" + vgClip(g.request, 4000) + "\n\nFiles written (line numbers added):\n")
-	left := pureCriticChars
-	for _, f := range fs {
-		b, err := os.ReadFile(f.full)
-		if err != nil {
-			continue
-		}
-		body := vgNumbered(string(b))
-		if len(body) > left {
-			body = body[:max(0, left)] + "\n… (cut)"
-		}
-		left -= len(body)
-		w.WriteString("\n=== " + f.shown + " ===\n" + body + "\n")
-		if left <= 0 {
-			break
-		}
-	}
-	if len(ranLines) > 0 {
-		w.WriteString("\nChecks that ran this turn (exit code · command):\n")
-		for _, l := range ranLines[max(0, len(ranLines)-12):] {
-			w.WriteString("- " + l + "\n")
-		}
-	}
-	msgs := []llm.Message{{Role: "system", Content: criticSystem}, {Role: "user", Content: w.String()}}
-	var out string
-	var err error
-	if criticHook != nil {
-		out, err = criticHook(msgs)
-	} else {
-		cctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		var r *llm.Result
-		r, err = completeTurn(cctx, g.cfg(), msgs, nil, llm.Opts{})
-		cancel()
-		if r != nil {
-			out = r.Text
-		}
-	}
-	if err != nil || strings.TrimSpace(out) == "" {
-		g.emit("critic", map[string]any{"state": "skipped", "round": round})
-		return nil, false
-	}
-	verdict, issues, ok := parseCritic(out)
-	if !ok {
-		g.emit("critic", map[string]any{"state": "skipped", "round": round})
-		return nil, false
-	}
-	g.mu.Lock()
-	if verdict == "pass" || len(issues) == 0 {
-		for _, f := range fs {
-			g.critOK[f.full] = f.ver
-		}
-		g.mu.Unlock()
-		g.emit("critic", map[string]any{"state": "pass", "round": round})
-		return nil, true
-	}
-	g.mu.Unlock()
-	g.emit("critic", map[string]any{"state": "fail", "round": round, "issues": issues})
-	return issues, true
-}
 
 // applyCriticLocked hangs each issue on its file (sending it back to red) and returns the gate line.
 func (g *verifyGate) applyCriticLocked(issues []criticIssue) string {

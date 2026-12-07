@@ -2,6 +2,25 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: a faster review, just as strict (7 Dec 2026)
+
+The owner: "have a look for what slows argus review if there is anything that does and how to make it faster but not
+less strict." The review (the critic) waited for the model's whole answer before it started, and a review with
+findings threw that answer away (`pure_review.go`).
+
+- The review starts in the background the moment every changed file has a passing check. The answer waits only for
+  what is left of it, and "Reviewing the code" shows only while it does.
+- Findings that land while the model is still working go onto its next tool result, so no finished answer is written
+  and then thrown away for them.
+- A review is tied to the file versions it read. One that read an older version is dropped and never counts as a round.
+- Round two sends in full only the files that changed or had findings, plus round one's findings ("check each is
+  fixed"). Files cleared and unchanged since go along as context, up to 15,000 characters.
+- The review call streams. Reading stops once the verdict JSON is complete, and a reply that stalls for 60 seconds after
+  it started is cut. A failed, stalled or unreadable review is asked once more before it counts as skipped (it used to
+  be skipped at once).
+- Same reviewer, same brief, same 2 rounds a turn, same gate. Tests: `TestReviewStartsEarlyAndFindingsRideOnResults`,
+  `TestReviewStaleIsDropped`, `TestReviewRetriesOnce`, `TestReviewJSONDone`.
+
 ## Unreleased: chat titles follow the chat (7 Dec 2026)
 
 The owner: "Chats should be named appropriately as the chat goes on." A chat that opened with "hello there" kept the
