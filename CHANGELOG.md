@@ -2,6 +2,24 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased: a smarter loop guard for legitimate work (7 Dec 2026)
+
+The owner: "make the smarter loop guard for legitimate work". A live run read `animate_starship_launch.py` one section
+at a time (offset 580, 720, 860 …). By letters those calls were ~95% alike, so from the 6th section every read showed
+"Didn't read · Loop guard" and the model answered from a cut transcript. Code only; no prompt text was added.
+
+- **file_read is compared by what it reads** (loopguard.go `readSimilarity`): the same files, and how much their line
+  ranges overlap (shared lines over all lines, at least 85%). Paging through a file or reading another file is never a
+  repeat; the same lines again still are. Every argument shape models send (offset/limit, start_line/end_line,
+  view_range, paths in any order) is read the same way.
+- **A read, list or search after a write isn't a repeat** of the ones before it (pure.go passes the change count as the
+  state, as git status already does).
+- **Held only when going nowhere**: the guard now remembers a hash of each result (`loopGuard.done`). When every earlier
+  similar call brought back something none of the others did, the 6th similar call still runs with its "Same as" line
+  (`loopVerdictFor`), up to `loopHardBlockAt` (12). Similar calls that returned the same thing twice are held at the
+  6th as before. The thresholds (85%, 3rd, 6th) are unchanged.
+- Tests: `TestLoopGuardPagingAFile`, `TestLoopGuardLetsProgressThrough`, `TestLoopGuardReadAfterWrite`.
+
 ## Unreleased: the code review no longer looks frozen (6 Dec 2026)
 
 - While the gate or the review checks the code after the reply is written, the glass drop fades where it is and the

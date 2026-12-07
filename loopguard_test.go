@@ -213,3 +213,88 @@ func TestLoopGuardSearchRewordings(t *testing.T) {
 		t.Fatal("fetch counted against a search")
 	}
 }
+
+// Unreleased (the owner, 7 Dec 2026): reading a long file a section at a time is work, not a loop. The live run read
+// animate_starship_launch.py from line 580, 720, 860 … and every read from the 6th on was "Not run".
+func TestLoopGuardPagingAFile(t *testing.T) {
+	g := &loopGuard{}
+	for i := 0; i < 12; i++ {
+		args := fmt.Sprintf(`{"path":"rocket_design/animate_starship_launch.py","offset":%d,"limit":140}`, 580+140*i)
+		n, _ := g.see(pureReadName, args)
+		if n != 0 {
+			t.Fatalf("section %d counted as a repeat of %d", i+1, n)
+		}
+		g.done(fmt.Sprintf("lines %d…", 580+140*i))
+	}
+	// The shapes other models send (start_line/end_line, view_range) are read the same way.
+	g = &loopGuard{}
+	g.see(pureReadName, `{"file_path":"a.py","start_line":1,"end_line":100}`)
+	if n, _ := g.see(pureReadName, `{"path":"a.py","view_range":[101,200]}`); n != 0 {
+		t.Fatalf("next section by view_range counted: %d", n)
+	}
+	if n, _ := g.see(pureReadName, `{"path":"./a.py","offset":1,"limit":100}`); n != 1 {
+		t.Fatalf("the same lines again: %d", n)
+	}
+	// Mostly the same lines count; a little overlap doesn't.
+	if s := readSimilarity(`{"path":"a.py","offset":1,"limit":100}`, `{"path":"a.py","offset":5,"limit":100}`); s < loopSimilar {
+		t.Fatalf("near-same range: %.2f", s)
+	}
+	if s := readSimilarity(`{"path":"a.py","offset":1,"limit":100}`, `{"path":"a.py","offset":90,"limit":100}`); s >= loopSimilar {
+		t.Fatalf("small overlap: %.2f", s)
+	}
+	if s := readSimilarity(`{"path":"a.py"}`, `{"path":"b.py"}`); s != 0 {
+		t.Fatalf("other file: %.2f", s)
+	}
+	if s := readSimilarity(`{"paths":["a.py","b.py"]}`, `{"paths":["b.py","a.py"]}`); s != 1 {
+		t.Fatalf("same files in another order: %.2f", s)
+	}
+}
+
+// Unreleased: the 6th similar call still runs while every earlier one brought back something new; a call whose
+// similar calls came back the same is held as before; nothing runs past loopHardBlockAt.
+func TestLoopGuardLetsProgressThrough(t *testing.T) {
+	cmd := func(i int) string { return fmt.Sprintf(`{"command":"go test ./internal/tools -run TestFoo%d -v"}`, i) }
+	g := &loopGuard{}
+	var v []string
+	for i := 0; i < 13; i++ {
+		n, _ := g.see("run_shell", cmd(i%10))
+		x := g.loopVerdictFor(n)
+		v = append(v, x)
+		if x == "block" {
+			g.done(loopBlockLine(n))
+		} else {
+			g.done(fmt.Sprintf("ok %d", i))
+		}
+	}
+	want := []string{"", "", "note", "note", "note", "note", "note", "note", "note", "note", "note", "block", "block"}
+	if fmt.Sprint(v) != fmt.Sprint(want) {
+		t.Fatalf("progress: %q", v)
+	}
+	// The same output twice: held at the 6th.
+	g = &loopGuard{}
+	v = nil
+	for i := 0; i < 6; i++ {
+		n, _ := g.see("run_shell", cmd(i))
+		v = append(v, g.loopVerdictFor(n))
+		g.done(fmt.Sprintf("FAIL %d", i%3))
+	}
+	if v[5] != "block" {
+		t.Fatalf("stuck: %q", v)
+	}
+}
+
+// Unreleased: reading a file again after writing it is a new read, end to end.
+func TestLoopGuardReadAfterWrite(t *testing.T) {
+	a, s, tp := pureFileApp(t, "autopilot")
+	_ = os.WriteFile(filepath.Join(a.prefs.Folder, "a.txt"), []byte("hello\n"), 0o644)
+	calls := []llm.ToolCall{
+		fileCall("r1", "file_read", `{"path":"a.txt"}`),
+		fileCall("r2", "file_read", `{"path":"a.txt"}`),
+		fileCall("w1", "file_write", `{"path":"a.txt","content":"bye\n"}`),
+		fileCall("r3", "file_read", `{"path":"a.txt"}`),
+	}
+	res, _ := loopGuardTurn(t, a, s, tp, calls)
+	if len(res) != 4 || strings.Contains(res[3], "[Same as") {
+		t.Fatalf("read after write noted: %q", res)
+	}
+}

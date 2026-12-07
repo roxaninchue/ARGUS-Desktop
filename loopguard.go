@@ -14,11 +14,29 @@ package main
 // equal too. job_log's state is what it would read (each job's running/exited state, exit code and output; not the
 // clock), so a job_log whose result changed since the earlier ones doesn't count as a repeat of them. Polling a job
 // whose output hasn't moved counts like any other repeat: the 3rd gets the "Same as" line, the 6th doesn't run.
+//
+// Unreleased, legitimate work (the owner, 7 Dec 2026: "make the smarter loop guard for legitimate work"). A live run
+// read animate_starship_launch.py a section at a time ({"path":…,"offset":580}, then 720, 860 …): the arguments read as
+// ~95% alike by letters, so from the 6th section every read was "Not run" and the model answered from a cut transcript.
+// Two changes, both code:
+//
+//   - file_read is compared by what it reads (readSimilarity): the same files and how much of their line ranges
+//     overlap. Paging through a file, or reading another file, scores 0; reading the same lines again scores 1. And
+//     like git status, a read, list or search after a write this turn isn't a repeat of the ones before it (pure.go
+//     passes the change count as the state).
+//   - A call is held only when the repeats are going nowhere. Every call's result is remembered (done); when every
+//     earlier similar call brought back a result none of the others did, the 6th still runs with its "Same as" line
+//     (loopVerdictFor). Work that keeps producing something new is let through up to loopHardBlockAt similar calls;
+//     a call whose similar calls returned the same thing twice is held as before.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
+	"path/filepath"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -34,12 +52,22 @@ const (
 	// the 4th and two don't run; per-restaurant searches ("Mike's Kitchen Lusaka opening hours", "Ocean Basket Lusaka
 	// trading hours") and the Ndola research are never counted past one.
 	loopSearchSimilar = 2.0 / 3
+
+	// Unreleased: similar calls that each brought back something new run up to this many (this one included); the
+	// next is held whatever its results were. pureMaxSteps and the stall check still bound the turn.
+	loopHardBlockAt = 12
 )
 
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
-type loopGuard struct{ calls []loopCall }
+type loopGuard struct {
+	calls []loopCall
+	last  []int // indexes of the earlier calls the latest call matched
+}
 
-type loopCall struct{ name, args, state string }
+type loopCall struct {
+	name, args, state string
+	res               string // hash of the call's result ("" until done, or when it didn't run)
+}
 
 // see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
 // calls are at least loopSimilar alike and their mean similarity (0..1).
@@ -50,7 +78,8 @@ func (g *loopGuard) see(name, args string) (n int, sim float64) { return g.seeSt
 func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	c := loopCall{name: name, args: canonArgs(args), state: state}
 	total := 0.0
-	for _, e := range g.calls {
+	g.last = g.last[:0]
+	for i, e := range g.calls {
 		if e.name != c.name || e.state != c.state {
 			continue
 		}
@@ -61,7 +90,11 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 		if c.name == pureSActName {
 			s = screenStepsSimilarity(e.args, c.args)
 		}
+		if c.name == pureReadName {
+			s = readSimilarity(e.args, c.args)
+		}
 		if s >= bar {
+			g.last = append(g.last, i)
 			n++
 			total += s
 		}
@@ -82,6 +115,94 @@ func loopVerdict(n int) string {
 		return "note"
 	}
 	return ""
+}
+
+// done records the result of the latest call seen. A call that didn't run leaves its result empty.
+func (g *loopGuard) done(res string) {
+	if len(g.calls) == 0 {
+		return
+	}
+	if pureNotRun(res) || strings.TrimSpace(res) == "" {
+		g.calls[len(g.calls)-1].res = ""
+		return
+	}
+	h := sha256.Sum256([]byte(res))
+	g.calls[len(g.calls)-1].res = hex.EncodeToString(h[:8])
+}
+
+// allNew reports whether every earlier call the latest call matched ran and brought back a result none of the others
+// did: repeated calls that are still producing something.
+func (g *loopGuard) allNew() bool {
+	if len(g.last) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, i := range g.last {
+		r := g.calls[i].res
+		if r == "" || seen[r] {
+			return false
+		}
+		seen[r] = true
+	}
+	return true
+}
+
+// loopVerdictFor is loopVerdict for the latest call seen: a block becomes a note while every earlier similar call
+// brought back something new, up to loopHardBlockAt.
+func (g *loopGuard) loopVerdictFor(n int) string {
+	v := loopVerdict(n)
+	if v == "block" && n+1 < loopHardBlockAt && g.allNew() {
+		return "note"
+	}
+	return v
+}
+
+// readSimilarity compares two file_read calls by what they read (Unreleased): 0 for other files, otherwise how much
+// their line ranges overlap (shared lines over all lines). Arguments are read in any of the shapes models send
+// (start_line/end_line, view_range …). Calls whose arguments can't be read are compared by letters, as before.
+func readSimilarity(a, b string) float64 {
+	pa, fa, la, oka := readSpan(a)
+	pb, fb, lb, okb := readSpan(b)
+	if !oka || !okb {
+		return argSimilarity(a, b)
+	}
+	if pa != pb {
+		return 0
+	}
+	lo, hi := max(fa, fb), min(la, lb)
+	if hi < lo {
+		return 0
+	}
+	return float64(hi-lo+1) / float64(max(la, lb)-min(fa, fb)+1)
+}
+
+// readSpan is a file_read call's files (sorted, joined) and its first and last line.
+func readSpan(canon string) (paths string, first, last int, ok bool) {
+	var v struct {
+		Path   string   `json:"path"`
+		Paths  []string `json:"paths"`
+		Offset int      `json:"offset"`
+		Limit  int      `json:"limit"`
+	}
+	if json.Unmarshal([]byte(pureFileArgsFor(pureReadName, "", canon)), &v) != nil {
+		return "", 0, 0, false
+	}
+	ps := append([]string{}, v.Paths...)
+	if v.Path != "" {
+		ps = append(ps, v.Path)
+	}
+	if len(ps) == 0 {
+		return "", 0, 0, false
+	}
+	for i, p := range ps {
+		ps[i] = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(p)), "./")
+	}
+	sort.Strings(ps)
+	first, n := max(v.Offset, 1), v.Limit
+	if n <= 0 {
+		n = pureReadLines
+	}
+	return strings.Join(ps, "\x00"), first, first + n - 1, true
 }
 
 // loopPct is the similarity as a whole percent, for the result line and the screen.

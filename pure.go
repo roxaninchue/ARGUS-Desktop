@@ -186,8 +186,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
 		}
 	}()
-	contRetries, emptyRetries := 0, 0 // replies that broke off mid-sentence / came back empty, retried by the app
-	checkAt := -1                     // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
+	contRetries, emptyRetries := 0, 0           // replies that broke off mid-sentence / came back empty, retried by the app
+	checkAt := -1                               // the hand-figure check (pure_receipt.go handFigure): where its two lines sit in s.hist, -1 = none
 	checkFig, checkText, checkFrom := "", "", 0 // the figure checked, the reply it held back, and where the receipt stood then
 	defer func() {
 		if checkAt >= 0 { // the check and the reply it replaced leave the history once the turn ends
@@ -516,8 +516,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				state = fmt.Sprint(changed) // 0.38.0: recall after a remember or forget isn't a repeat of the one before it
 			} else if c.Function.Name == pureBReadName || c.Function.Name == pureBShotName {
 				state = pureBrowserState(changed) // 0.39.0: a read after a click, a typed field or an open isn't a repeat
+			} else if isPureFile(c.Function.Name) {
+				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
+			verdict := guard.loopVerdictFor(same) // Unreleased: repeats that keep bringing back something new still run
 			var res string
 			if step >= wrapAt { // 0.37.0: the wrap-up call called a tool anyway
 				res = pureLimitNotRun
@@ -530,7 +533,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				continue
 			}
 			raw := "" // the result before any loop-guard note, for the progress check
-			switch loopVerdict(same) {
+			switch verdict {
 			case "block":
 				res = loopBlockLine(same)
 			case "note":
@@ -543,8 +546,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				res = a.pureRunStoppable(rctx, s, c)
 				raw = res
 			}
+			guard.done(raw)             // Unreleased: remembered so the guard can tell work still producing something from a loop
 			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested
-			if v := loopVerdict(same); v != "" {
+			if v := verdict; v != "" {
 				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
 			}
 			if !pureNotRun(res) {
