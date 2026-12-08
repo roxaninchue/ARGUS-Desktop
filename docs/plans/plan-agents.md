@@ -75,12 +75,11 @@ tool offers) and measured by eval, never by a sentence telling the model when.
 ### B. When an agent is made
 
 1. **By the app, when the user would otherwise wait** (structure, no model choice):
-   - A new message while a turn works: today the turn stops and only red files go to a verifier. Proposal: the
-     unfinished turn itself moves to a background agent with its history so far, and the chat answers the new
-     message at once. The agent's result comes back into the chat. (Owner decision 1.)
+   - A new message while a turn works: the turn stops (see Decisions 1), red files go to the verifier, and the
+     stopped work stays resumable for the next turn through `agent_start {"continue_stopped": true}`.
    - A turn that reaches the progress budget (stall 5 / 30 min) hands the rest to an agent instead of ending.
 2. **By the model, through a tool it is offered every turn**: `agent_start` (brief, folder, `isolated` for
-   parallel code work in a worktree) and one `agent` tool for list / message / stop / apply. Plain descriptions of
+   parallel code work in a worktree) and one `agent` tool for list / message / stop / apply, plus `continue_stopped` (Decisions 1). Plain descriptions of
    what the tool does, no "only when". Two tools, not nine, to keep the count down.
 3. **By the user**: "Run in background" on a message (the send button's menu) starts an agent with that message as
    the brief.
@@ -104,12 +103,41 @@ claim the receipt can't back is marked. Score per model; nothing ships that lowe
 Cloud runs (the gateway's loop) and Design's Directions on the same agent loop; the overhaul's team/jobs queue
 (docs/overhaul/05-agent-ecosystem.md) builds on B.
 
-## Needs the owner
+## Decisions (8 Dec 2026; the owner: "you choose please! What makes the most sense and think of edge cases")
 
-1. Mid-turn message: move the whole unfinished turn to a background agent (proposal), or keep today's stop +
-   verifier-for-red-files only?
-2. Should the model get `agent_start` on every turn (and we measure how often it misuses it), or only the app and
-   the user start agents for now?
+1. **A message mid-task still stops the turn.** It is often a correction ("no, use the other folder"), and an
+   agent carrying on the old version while the chat starts the new one is two writers on the same files. Kept as is:
+   red files still go to the verifier. New: the stopped turn is kept as a **resumable stub** (its history, folder,
+   files written, the step it stopped on), and the next turn can hand it to a background agent with
+   `agent_start {"continue_stopped": true}`. The model decides with the new message in front of it (a correction
+   means don't), which no structural rule can judge.
+2. **The model gets `agent_start` and `agent` on every tool turn** (not in private chats, not on chat-only models).
+   Descriptions say what the tool does, never when. Misuse is measured: spawn rate on the normal chat eval must stay
+   about zero, and "in the background" cases must start exactly one.
+
+## Edge cases and what handles them (structure, not prompt)
+
+| Case | Handling |
+|---|---|
+| Chat and an agent edit the same file | File claims: a file an active agent wrote is claimed by it. A chat write (or another agent's) to a claimed file is not run; the result names the agent and says to message or stop it. Claims end when the agent ends; isolated agents claim nothing in the user's folder. |
+| Two agents on one folder | Allowed for different files (claims above). `isolated: true` gives a worktree / copy; apply after review. |
+| Agent starts agents | Refused in `agentExec` (depth 1), as today. |
+| Correction arrives mid-task | Turn stops (decision 1); the stub is resumable only by an explicit `continue_stopped`, and a stub expires after the next turn that doesn't take it (or 30 min). |
+| `continue_stopped` with nothing stopped | Not run; result says there is no stopped work. |
+| Stub's red files already went to a verifier | The stub's agent takes over that verifier's gate state; the verifier is stopped, so one agent owns the files. |
+| Cap reached (3 default, 6 max) | Queued, as today; the result says it is queued and at which position. |
+| Plan mode | Agents are read-only, as today. Private chat: no agent tools (they keep files). |
+| Chat-only model | No tools at all, so no agents. |
+| Agent needs approval / asks a question while the user is away | Card on the agent; it waits (existing). Autopilot approves except catastrophic. |
+| Spend cap / time budget | `Guard` stops the agent (existing). |
+| App restarts or updates mid-agent | `Load` + `resumeAfterUpdate` (existing); claims are rebuilt from saved steps. |
+| Result arrives while a turn is running | `Mainline` queues it until the turn ends (existing). |
+| Agent's chat deleted | Agent is stopped and discarded with it. |
+| Folder gone | Agent fails at once with the path in the error, not after model calls. |
+| Agent claims work it didn't do | Receipt + claim check on its result, shown to the user, never sent to the model. |
+| Stop on an agent | Every call through the stoppable runner; process killed within the grace. |
+| Brief too thin (agent can't see the chat) | `agent_start` result echoes the brief it got; `continue_stopped` carries the real history, so no brief is needed there. |
+| User asks "what are my agents doing" | `agent {"action":"list"}` (fact list: handle, state, last step, files claimed). |
 
 ## Status
 
@@ -117,7 +145,7 @@ Cloud runs (the gateway's loop) and Design's Directions on the same agent loop; 
 |---|---|
 | Audit | Done (this doc) |
 | A. One loop | Next |
-| B. When | Waiting on owner decisions 1 and 2 |
+| B. When | Decided (see Decisions); after A |
 | C. UI | Mostly exists; follows B |
 | D. Eval | Follows A |
 | E. Later | Not started |
