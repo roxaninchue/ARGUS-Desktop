@@ -516,3 +516,16 @@ func (a *App) agentList(conv string) string {
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
+
+// SendBackground is "Run in background" on the composer (agents plan, step B3): the message and its @ files become
+// the brief of a background agent in the chat on screen. A turn that is running carries on; nothing is added to the
+// chat's history, and the agent's report comes back to the chat as a message when it finishes.
+func (a *App) SendBackground(text string, files []string) string {
+	s := a.screen()
+	if !a.agentsOffered(s) {
+		return "Not started: this chat can't keep background agents."
+	}
+	var b strings.Builder
+	a.writeWithFiles(&b, strings.TrimSpace(text), files)
+	return a.agentStart(s, agentArgs{Brief: b.String()})
+}

@@ -31,6 +31,8 @@ const CIC = {
   at: '<circle cx="8" cy="8" r="2.5"/><path d="M10.5 8v1.25a1.75 1.75 0 0 0 3.5 0V8A6 6 0 1 0 11 13.2"/>',
   plan: '<path d="M3 3.5h10M3 8h10M3 12.5h6"/>',
   pilot: '<path d="m8 1.5 5 12.5-5-3-5 3z"/>',
+  agent: '<rect x="2.5" y="4.5" width="11" height="8"/><path d="M8 2v2.5M5.5 8.5h.01M10.5 8.5h.01M1 8v2M15 8v2"/>',
+  send: '<path d="m2 8 12-5.5L9.5 14 7.5 9z"/>',
   model: '<circle cx="3.5" cy="8" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M5 8h3l3-3.5M8 8l3 3.5"/>',
   views: '<rect x="2.5" y="2.5" width="4.5" height="4.5"/><rect x="9" y="2.5" width="4.5" height="4.5"/><rect x="2.5" y="9" width="4.5" height="4.5"/><rect x="9" y="9" width="4.5" height="4.5"/>',
 };
@@ -319,6 +321,7 @@ function plusItems() {
     { name: "File…", icon: "file", desc: "any file; text goes in the message", run: () => pick("file") },
     { name: "Folder…", icon: "folder", desc: "Argus gets its file tree", run: () => pick("folder") },
     { name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => window.CSVKit && CSVKit.pick() },
+    { name: "Run in background", icon: "agent", desc: "send this message to a background agent · Alt+Enter", run: () => submitBackground() },
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },
     { name: MODES.work_mode === "plan" ? "Build mode" : "Plan mode", icon: "plan", desc: (MODES.work_mode === "plan" ? "switch back to every tool (now Plan)" : "read and scout only, then a plan") + " · Ctrl+Tab", run: () => setWorkMode(MODES.work_mode === "plan" ? "build" : "plan") },

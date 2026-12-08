@@ -672,6 +672,13 @@ func (a *App) Send(text string, files []string) string { return a.SendWith(text,
 // (images, files and folders anywhere on disk; see attach.go).
 func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 	var b strings.Builder
+	a.writeWithFiles(&b, text, files)
+	att = inlineAttach(&b, att)
+	return a.sendBuilt(b.String(), att)
+}
+
+// writeWithFiles writes text and the @ files (project-relative, cut at 120,000 bytes) as SendWith sends them.
+func (a *App) writeWithFiles(b *strings.Builder, text string, files []string) {
 	b.WriteString(text)
 	for _, f := range files {
 		full := filepath.Join(a.prefs.Folder, filepath.FromSlash(f))
@@ -682,9 +689,12 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		if len(data) > 120_000 {
 			data = append(data[:120_000], []byte("\n…(cut)")...)
 		}
-		fmt.Fprintf(&b, "\n\n<attached path=\"%s\">\n%s\n</attached>", f, data)
+		fmt.Fprintf(b, "\n\n<attached path=\"%s\">\n%s\n</attached>", f, data)
 	}
-	att = inlineAttach(&b, att)
+}
+
+// sendBuilt submits a built message to the chat on screen.
+func (a *App) sendBuilt(text string, att []llm.Attach) string {
 	// No queue: a message sent mid-answer stops that chat's answer (its text so far is
 	// kept) and is answered at once. Turns in other chats keep running in the background.
 	s := a.screen()
@@ -696,7 +706,7 @@ func (a *App) SendWith(text string, files []string, att []llm.Attach) string {
 		a.Stop()
 	}
 	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
-	if s.main().Submit(agents.Input{Kind: "user", Text: b.String(), Attach: att}) {
+	if s.main().Submit(agents.Input{Kind: "user", Text: text, Attach: att}) {
 		return "queued"
 	}
 	return "ok"

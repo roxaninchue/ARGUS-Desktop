@@ -157,7 +157,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     P("preset", "auto/lkgp", "Last known good provider first"), P("preset", "auto/coding:pro", "Coding, pro tier"), P("preset", "auto/writing:fast", "Writing, fast tier"),
     { ...P("combo", "my-chain", "Your combo · priority"), name: "ArgusRouter · My chain" }];
   const A = {
-    SendWith: async () => "ok", Modes: async () => state.modes,
+    SendWith: async () => "ok", SendBackground: async (text) => (window.__bgSent = (window.__bgSent || []).concat([text]), 'Started background agent "bg-1".'), Modes: async () => state.modes,
     SetWorkMode: async m => (state.modes = { ...state.modes, work_mode: m === "plan" ? "plan" : "build" }),
     SetApprovalMode: async m => (state.modes = { ...state.modes, approval: ["ask", "auto", "autopilot"].includes(m) ? m : "ask" }), // 0.33.0: three positions since 0.31.0
     AttachPaths: async ps => ps.map(p => att[p]).filter(Boolean),

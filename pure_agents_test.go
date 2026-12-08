@@ -362,3 +362,30 @@ func TestAgentWriteClaims(t *testing.T) {
 	}
 	close(release)
 }
+
+// Agents plan, step B3: "Run in background" starts one agent with the message as its brief, and adds nothing to the
+// chat's history; a private chat gets none.
+func TestSendBackground(t *testing.T) {
+	a, s, release := agentApp(t, "autopilot", 3)
+	a.cur = s
+	n := len(s.hist)
+	r := a.SendBackground("  tidy the README  ", nil)
+	if !strings.HasPrefix(r, "Started background agent") {
+		t.Fatalf("start: %q", r)
+	}
+	l := a.agents.List(s.id)
+	if len(l) != 1 || l[0].Task != "tidy the README" {
+		t.Fatalf("agents: %+v", l)
+	}
+	if len(s.hist) != n {
+		t.Fatal("history changed")
+	}
+	if r := a.SendBackground("   ", nil); !strings.HasPrefix(r, "Not started") {
+		t.Fatalf("empty: %q", r)
+	}
+	close(release)
+	a.agents = nil
+	if r := a.SendBackground("x", nil); !strings.HasPrefix(r, "Not started") {
+		t.Fatalf("no manager: %q", r)
+	}
+}

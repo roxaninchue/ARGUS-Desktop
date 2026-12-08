@@ -476,6 +476,8 @@ function buildPane() {
   // Mid-answer the button stops the answer, unless there's a message to send: that one queues.
   $("#send", p).onclick = () => busy && !input.value.trim() && !ATT.length ? API().Stop() : submit();
   $("#plus", p).onclick = () => menuOpen() ? closeMenu() : openMenu("plus", plusItems(), "Attach");
+  // Agents plan, step B3: the send button's menu (right-click) offers Run in background.
+  $("#send", p).addEventListener("contextmenu", e => { e.preventDefault(); openMenu("send", sendItems(), "Send"); });
   initComposer(p);
   if (window.Bubbles) Bubbles.attach(p);
   return p;
@@ -907,6 +909,29 @@ function submit() {
   input.value = ""; grow();
   sendText(payload, attachments.slice(), takeAttach());
   attachments = []; drawAttach();
+}
+
+// The send button's menu: send now, or hand the message to a background agent.
+function sendItems() {
+  return [
+    { name: "Send", icon: "send", desc: "Enter", run: () => submit() },
+    { name: "Run in background", icon: "agent", desc: "a background agent works on it while the chat goes on · Alt+Enter", run: () => submitBackground() },
+  ];
+}
+
+// Run in background (agents plan, step B3): the message and its @ files become a background agent's brief. Images and
+// files added with + stay in the box, since an agent's brief is text.
+async function submitBackground() {
+  const input = $("#input", pane);
+  const text = input.value.trim();
+  if (!text) { toastLine("Type what the background agent should do."); return; }
+  input.value = ""; grow();
+  const files = attachments.slice(); attachments = []; drawAttach();
+  let r = "";
+  try { r = await API().SendBackground(text, files); } catch (e) { r = "Not started: " + (e && e.message || e); }
+  if (/^Not started/.test(r || "")) { input.value = text; grow(); attachments = files; drawAttach(); }
+  toastLine(/^(Started|Queued)/.test(r || "") ? (r.startsWith("Queued") ? "Queued as a background agent" : "Running in the background") : (r || "Not started."));
+  sendLabel();
 }
 
 async function runCommand(c) {
@@ -1909,6 +1934,7 @@ function onKey(e) {
     if (popAttach()) return;
     if (window.Bubbles && Bubbles.hasQuote && Bubbles.hasQuote()) { Bubbles.clearQuote(); return; }
   }
+  if (e.key === "Enter" && e.altKey && !e.shiftKey) { e.preventDefault(); submitBackground(); return; }
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
 }
 

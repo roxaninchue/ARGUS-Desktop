@@ -154,7 +154,7 @@ the same steps, so the turn just answers, as before. Tests: `TestTimeBudgetKeeps
 |---|---|
 | Audit | Done (this doc) |
 | A. One loop | Done in 98599ca (WIP): fact-only system line, pure tools + ask_user, pure runner, receipt/claim check on results. Leftover: `agents.Orchestration` and the old loop's `dispatch_*` in app.go (unreached) |
-| B. When | B1 stopped turn: done (98599ca). B1 time budget: done (8 Dec, see below). B2 `agent_start` / `agent`: done (98599ca). B3 "Run in background" on the send menu: next |
+| B. When | B1 stopped turn: done (98599ca). B1 time budget: done (8 Dec, see below). B2 `agent_start` / `agent`: done (98599ca). B3 "Run in background": done (8 Dec): right-click Send, the + menu, or Alt+Enter; `SendBackground`, `TestSendBackground`, ci/agents.test.js |
 | C. UI | Mostly exists; follows B |
 | D. Eval | Follows A |
 | E. Later | Not started |

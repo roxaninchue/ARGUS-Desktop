@@ -52,6 +52,12 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   w.fire("agent", { handle: "live-one", task: "Run the linter", conv: w.eval("convId"), status: "done", isolated: true, review: "pending", changes: [{ op: "modified", path: "a.js" }], n: 1, started: Date.now() - 1000, ended: Date.now(), result: "Fixed" }); await tick(60);
   const iso = d.querySelector('.agcard[data-h="live-one"] .ag-acts');
   ok(iso && /Apply/.test(iso.textContent) && /Discard/.test(iso.textContent), "agents: an isolated agent offers Apply and Discard");
+  // Run in background (step B3): Alt+Enter hands the message to an agent and clears the box; the send button's menu offers it.
+  const inp = d.querySelector("#input"); inp.value = "tidy the README";
+  inp.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true })); await tick(60);
+  ok((w.__bgSent || []).includes("tidy the README") && inp.value === "", "agents: Alt+Enter runs the message in the background");
+  d.querySelector("#send").dispatchEvent(new w.MouseEvent("contextmenu", { bubbles: true, cancelable: true })); await tick(60);
+  ok(/Run in background/.test((d.querySelector("#menu") || {}).textContent || ""), "agents: the send button's menu offers Run in background");
   const real = errs.filter(e => !/Could not load|Not implemented|canvas|getContext|globalAlpha|ResizeObserver/i.test(e));
   ok(!real.length, "no page errors" + (real.length ? ": " + real.slice(0, 3).join(" | ") : ""));
   console.log(`\n${n - fails}/${n} passed`);
