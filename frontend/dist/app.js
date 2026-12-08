@@ -554,7 +554,7 @@ function loadConvInner(conv) {
       (m.tool_calls || []).forEach(tc => {
         if (Agents.isMainTool(tc.function.name)) {
           const hm = /agent "([^"]+)"/.exec(results[tc.id] || "");
-          if (tc.function.name === "dispatch_agent" && hm) anchors[hm[1]] = turn.el;
+          if ((tc.function.name === "dispatch_agent" || tc.function.name === "agent_start") && hm) anchors[hm[1]] = turn.el;
           return;
         }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments); finishStep(turn, s, results[tc.id] || "");
@@ -1157,7 +1157,7 @@ on("retract", d => {
 on("tool", t => {
   if (!current) return;
   dropFileStreams(current); // Unreleased: the live preview gives way to the real step and its approval card
-  if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
+  if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" || t.name === "agent_start" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
   thinking(false);
   if (current.text) current.text += "\n\n";
   addStep(current, t.id, t.name, t.args)._t0 = Date.now();

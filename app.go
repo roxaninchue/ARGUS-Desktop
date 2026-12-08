@@ -111,6 +111,8 @@ type App struct {
 	// Background agents (bgagents.go).
 	agents    *agents.Manager
 	envs      map[string]*tools.Env // each sub-agent's own shell and approval gate
+	agentSess map[string]*session   // agents plan, step A: each agent's stand-in chat for the pure runners
+	agentDec  map[string]*declines  // each agent's "one no holds" for its run
 	questions map[string]chan string
 
 	pair *pairHub // Argus Link: phone pairing server (pair.go)

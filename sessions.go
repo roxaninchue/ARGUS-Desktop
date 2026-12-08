@@ -36,7 +36,9 @@ type session struct {
 	pick    string  // 0.39.0: a model picked for this chat before it had an id ("provider|model", modelpick_app.go)
 	pin     string  // 0.29.1: the model (route token) that answers this chat; every pure turn asks for it first
 	wmu     sync.Mutex
-	writes  *chatWrites // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
+	writes  *chatWrites  // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
+	turnN   int          // agents plan, step B: pure turns this chat has run
+	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 }
 
 // tenv is the env this chat's tools run in.

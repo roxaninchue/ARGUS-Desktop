@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
-	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,9 +191,19 @@ func orNone(s string) string {
 // resumed one still has it).
 func (m *Manager) prepare(a *Agent) error {
 	m.mu.Lock()
-	need := a.Kind == Specialist && a.Mode == "build" && !a.Direct && a.Workdir != "" && m.isoDir != ""
+	need := ((a.Kind == Specialist && a.Mode == "build" && !a.Direct) || a.Isolated) && a.Workdir != "" && m.isoDir != ""
 	iso, root := a.Iso, m.isoDir
+	dir := a.Folder
+	if a.Workdir != "" {
+		dir = a.Workdir
+	}
 	m.mu.Unlock()
+	// The folder it works in is gone: it fails now, with the path, not after model calls (agents plan, edge cases).
+	if iso == nil && dir != "" {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			return fmt.Errorf("the folder %s doesn't exist", dir)
+		}
+	}
 	if !need {
 		return nil
 	}
@@ -316,7 +325,7 @@ func changeList(cs []Change, n int) string {
 func (m *Manager) ApplySpecialist(name, action string) (string, error) {
 	m.mu.Lock()
 	a := m.agents[CleanHandle(name)]
-	if a == nil || a.Kind != Specialist {
+	if a == nil || (a.Kind != Specialist && !a.Isolated) {
 		m.mu.Unlock()
 		return "", fmt.Errorf("no specialist called %q", name)
 	}
@@ -335,7 +344,11 @@ func (m *Manager) ApplySpecialist(name, action string) (string, error) {
 	var msg string
 	switch strings.ToLower(strings.TrimSpace(action)) {
 	case "apply":
-		out, err := iso.Apply(brand.NAME + " specialist " + a.Handle + ": " + clip(task, 60))
+		who := " specialist "
+		if a.Kind != Specialist {
+			who = " agent "
+		}
+		out, err := iso.Apply(brand.NAME + who + a.Handle + ": " + clip(task, 60))
 		if err == ErrNothing {
 			_ = iso.Remove(true)
 			m.setReview(a, "none")
@@ -387,39 +400,27 @@ You do the work yourself. Specialists (dispatch_specialist) run only when the us
 - Specialists get your mode and limits: in Plan mode they only scout and plan; approvals and the spend cap still apply.
 `
 
-// SpecSystem is added to a specialist's system prompt.
-func SpecSystem(a *Agent) string {
-	var where string
+// Facts are what is true of this agent's place, for its system line (agents plan, step A): where it works and
+// whether it may change things. Facts only: no instructions (TestAgentFactsArePure).
+func Facts(a *Agent) string {
+	var parts []string
 	switch {
 	case a.Iso != nil:
-		where = fmt.Sprintf("Work ONLY in %s: it is your own isolated copy (%s) of %s. Don't touch the original folder; the lead reviews your changes and applies them there. Don't push or merge.", a.Iso.Workdir(), a.Iso.Kind, a.Iso.OriginalWorkdir())
-		if a.Iso.Branch != "" {
-			where += " You're on branch " + a.Iso.Branch + "; committing is optional."
+		kind := "a copy of the folder"
+		if a.Iso.Kind == "worktree" {
+			kind = "a git worktree"
+			if a.Iso.Branch != "" {
+				kind += " on branch " + a.Iso.Branch
+			}
 		}
+		parts = append(parts, fmt.Sprintf("This task works in its own copy of %s, at %s (%s). Changes made there reach %s only when the user or the chat applies them after review.", a.Iso.OriginalWorkdir(), a.Iso.Workdir(), kind, a.Iso.OriginalWorkdir()))
 	case a.Workdir != "":
-		where = "Your folder: " + a.Workdir + "."
+		parts = append(parts, "This task's folder is "+a.Workdir+".")
+	case a.Folder != "":
+		parts = append(parts, "This task's folder is "+a.Folder+".")
 	}
-	mode := "BUILD: you may change files (in your folder only) and run commands."
 	if a.Mode == "plan" {
-		mode = "PLAN: read and scout only. Writing files, running commands or installing anything is refused. Finish with a concrete plan: the exact changes and commands."
+		parts = append(parts, "This task is read-only (Plan): the tools that change things aren't connected.")
 	}
-	return fmt.Sprintf(`
-YOU ARE A SPECIALIST (name: %s)
-The lead agent split a bigger task and briefed you for one piece of it (the first message). Only your final reply goes back, to the lead, which reviews it.
-- %s
-- Mode %s
-- Start your first reply with "Plan:" and up to three short steps, then work it through to the end, checking your work (build, tests) as you go.
-- Stay inside your brief; other specialists handle the other pieces. Approvals still apply.
-- A message starting "[Update from the main agent]" is the lead steering you; follow it.
-- Use ask_user only when you truly can't continue.
-- Finish with a short report: what you changed (files), how you verified it (the command you ran and what it printed), and anything the lead must decide.
-`+tools.VerifyRule, a.Handle, where, mode)
-}
-
-// AgentSystem is the right add-on prompt for an agent.
-func AgentSystem(a *Agent) string {
-	if a.Kind == Specialist {
-		return SpecSystem(a)
-	}
-	return SubSystem(a.Handle)
+	return strings.Join(parts, " ")
 }

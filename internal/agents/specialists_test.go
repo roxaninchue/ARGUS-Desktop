@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,7 +194,7 @@ func specHarness(t *testing.T, cap int) (*Manager, *fakeLLM, *[]View) {
 			write(t, filepath.Join(a.Folder, "a.txt"), "by "+a.Handle+"\n")
 			return "Wrote a.txt"
 		},
-		System: func(a *Agent) string { return AgentSystem(a) },
+		System: func(a *Agent) string { return Facts(a) },
 	}, "", cap)
 	m.SetIsolationDir(t.TempDir())
 	var mu = &f.mu
@@ -249,7 +250,7 @@ func TestSpecialistLifecycle(t *testing.T) {
 		t.Fatalf("result view: %+v", v)
 	}
 	msg := ResultMessage(v)
-	if !strings.Contains(msg, "apply_specialist") || !strings.Contains(msg, "Nothing has reached the user's folder") {
+	if !strings.Contains(msg, "apply brings") || !strings.Contains(msg, "Nothing has reached the user's folder") {
 		t.Fatalf("result message: %s", msg)
 	}
 	// The steer arrived in its history.
@@ -304,8 +305,8 @@ func TestSpecialistNeverExceedsLead(t *testing.T) {
 	if v.Mode != "plan" || v.Path != "" {
 		t.Fatalf("plan specialist got %+v", v)
 	}
-	if !strings.Contains(SpecSystem(m.agents["scout"]), "PLAN: read and scout only") {
-		t.Fatal("plan prompt missing")
+	if !strings.Contains(Facts(m.agents["scout"]), "read-only (Plan)") {
+		t.Fatal("plan fact missing")
 	}
 	close(f.gate("scout it"))
 	waitFor(t, "done", func() bool { return status(m, "scout") == Done })
@@ -327,6 +328,82 @@ func TestSpecialistGuardStops(t *testing.T) {
 	waitFor(t, "lead told", func() bool { return len(*results) == 1 })
 	v, _ := m.Get("g")
 	if !strings.Contains(v.Error, "spend cap") || len(*results) != 1 {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// An agent's facts are facts: where it works, whether it may change things. No instructions (agents plan, step A).
+func TestAgentFactsArePure(t *testing.T) {
+	for _, a := range []*Agent{{Handle: "x", Folder: "/tmp/p"}, {Handle: "y", Kind: Specialist, Mode: "plan", Workdir: "/tmp/q"}} {
+		f := Facts(a)
+		low := strings.ToLower(f)
+		for _, w := range []string{"never", "don't", "must", "always", "should", "only when", "start your", "finish with", "use ask_user"} {
+			if strings.Contains(low, w) {
+				t.Fatalf("%q in %q", w, f)
+			}
+		}
+		if !strings.Contains(f, "/tmp/") {
+			t.Fatalf("no folder: %q", f)
+		}
+	}
+}
+
+// A folder that is gone fails the agent at once, with the path, before any model call.
+func TestAgentFolderGoneFailsAtOnce(t *testing.T) {
+	calls := 0
+	m := New(Runtime{
+		Complete: func(ctx context.Context, msgs []llm.Message, _ []llm.Tool) (*llm.Result, error) {
+			calls++
+			return &llm.Result{Text: "done"}, nil
+		},
+		Tools:  func(*Agent) []llm.Tool { return nil },
+		Exec:   func(context.Context, *Agent, string, string) string { return "" },
+		System: func(*Agent) string { return "" },
+	}, "", 2)
+	gone := filepath.Join(t.TempDir(), "nope")
+	h, _, err := m.Dispatch("g", "do it", nil, "c", gone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "failed", func() bool { return status(m, h) == Failed })
+	v, _ := m.Get(h)
+	if calls != 0 || !strings.Contains(v.Error, gone) {
+		t.Fatalf("calls %d, error %q", calls, v.Error)
+	}
+}
+
+// Fix replaces NormalizeCalls; Check puts the receipt on the finished view.
+func TestAgentFixAndCheck(t *testing.T) {
+	step := 0
+	m := New(Runtime{
+		Complete: func(ctx context.Context, msgs []llm.Message, _ []llm.Tool) (*llm.Result, error) {
+			step++
+			if step == 1 {
+				var c llm.ToolCall
+				c.ID, c.Function.Name, c.Function.Arguments = "c1", "bash", `{"command":"ls"}`
+				return &llm.Result{ToolCalls: []llm.ToolCall{c}}, nil
+			}
+			return &llm.Result{Text: "Listed it."}, nil
+		},
+		Tools: func(*Agent) []llm.Tool { return nil },
+		Fix: func(a *Agent, cs []llm.ToolCall) []llm.ToolCall {
+			for i := range cs {
+				if cs[i].Function.Name == "bash" {
+					cs[i].Function.Name = "run_shell"
+				}
+			}
+			return cs
+		},
+		Exec: func(ctx context.Context, a *Agent, name, args string) string { return "ran " + name },
+		Check: func(steps []Step, result string) *Check {
+			return &Check{Line: fmt.Sprintf("%d call · %s", len(steps), steps[0].Name), Unproven: []string{result}}
+		},
+		System: func(*Agent) string { return "" },
+	}, "", 1)
+	h, _, _ := m.Dispatch("f", "list", nil, "c", "")
+	waitFor(t, "done", func() bool { return status(m, h) == Done })
+	v, _ := m.Get(h)
+	if v.ReceiptLine != "1 call · run_shell" || len(v.Unproven) != 1 || v.Steps[0].Result != "ran run_shell" {
 		t.Fatalf("%+v", v)
 	}
 }

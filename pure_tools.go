@@ -868,6 +868,14 @@ func (a *App) pureRunStoppable(ctx context.Context, s *session, c llm.ToolCall) 
 
 // pureRun answers one call. Every answer is a fact: what ran and what came back, or why it didn't run.
 func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if isPureAgentTool(c.Function.Name) {
+		return a.pureAgentRun(ctx, s, c) // agents plan, step B (pure_agents.go)
+	}
+	if isPureWrite(c.Function.Name) {
+		if held := a.claimHeld(s, c); held != "" {
+			return held // a file a background agent is working on (pure_agents.go)
+		}
+	}
 	sent := a.pureToolsFor(a.turnCfg(s))
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
@@ -1145,6 +1153,12 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:
 			parts = append(parts, connect.AppRunName+", which runs one of those app tools")
+		case "ask_user":
+			parts = append(parts, "ask_user, which shows the user a question on this task's card and returns their answer")
+		case pureAgentStartName:
+			parts = append(parts, pureAgentStartName+", which starts a background agent ("+brand.NAME+" working on a brief on its own, with its own card in the chat) and returns its handle at once; its report comes back to this chat")
+		case pureAgentName:
+			parts = append(parts, pureAgentName+", which lists this chat's background agents or messages, stops, applies or discards one")
 		}
 	}
 	head := "One tool is connected in this chat: "
@@ -1199,7 +1213,7 @@ func pureNotRun(res string) bool {
 		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
 		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
 		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
-		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Stopped by the user") ||
+		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Stopped by the user") || strings.HasPrefix(res, "Not started:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 

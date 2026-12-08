@@ -3,7 +3,6 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"strings"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -58,8 +57,8 @@ func MainTools() []llm.Tool {
 
 // AskTool lets a sub-agent ask the user a question (shown on its card).
 func AskTool() llm.Tool {
-	return tool("ask_user", "Ask the user a question and wait for the answer. Only when you truly cannot continue without them (a choice only they can make, a missing detail). Never for permission to use a tool: approvals happen on their own.",
-		map[string]any{"question": str("One clear question."), "choices": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional short answers to offer."}}, "question")
+	return tool("ask_user", "Show the user a question on this task's card and wait for their answer. Approvals for commands and file changes show on the card by themselves.",
+		map[string]any{"question": str("The question."), "choices": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Short answers to offer (optional)."}}, "question")
 }
 
 // ToolCall is the outcome of one agent-control tool call by the main agent.
@@ -133,16 +132,3 @@ You do the user's tasks yourself, in this chat. dispatch_agent hands work to a b
 - When the user changes or adds to a running task, steer it with message_agent; don't start a duplicate. cancel_agent stops one; list_agents shows status.
 - A "[Background agent result …]" message is from the platform, not the user: tell the user the outcome briefly in your own words.
 `
-
-// SubSystem is added to a sub-agent's system prompt.
-func SubSystem(handle string) string {
-	return fmt.Sprintf(`
-YOU ARE A BACKGROUND AGENT (handle: %s)
-The main `+brand.NAME+` chat handed you the task in the first message. The user is not watching you and can't see your messages; only your final reply goes back, to the main agent, which tells the user.
-- Work the task through to the end with your tools, checking your work as you go.
-- Approvals still apply: risky actions ask the user on your card and you wait.
-- Use ask_user only when you truly can't continue without the user.
-- A message starting "[Update from the main agent]" changes or adds to your task; follow it.
-- Finish with a short report: what you did, the result (with paths, numbers, links), and anything the user must decide. No questions at the end unless you're blocked.
-`, handle)
-}

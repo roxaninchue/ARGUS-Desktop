@@ -203,8 +203,9 @@ var planTools = map[string]bool{
 	"job_log": true, "use_skill": true, "load_skill": true,
 	"recall": true, "find_tools": true, // searching memory / turning tools on changes nothing (Plan still filters what find_tools turns on)
 	"see_screen": true, "screen_read": true, "read_screen": true, "screen_info": true,
-	"notify":      true, // a notification changes nothing on disk
-	"list_agents": true, // background agents: Plan may look, not start or steer them
+	"notify":       true, // a notification changes nothing on disk
+	"argus_status": true, // agents plan: Argus's own state, read-only
+	"list_agents":  true, // background agents: Plan may look, not start or steer them
 	// Specialists: a Plan lead may brief Plan specialists (they only scout) and steer
 	// them; apply_specialist changes files, so it waits for Build.
 	"dispatch_specialist": true, "check_specialist": true, "message_specialist": true, "cancel_specialist": true,

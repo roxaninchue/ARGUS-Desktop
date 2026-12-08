@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
-	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -77,6 +76,21 @@ type Runtime struct {
 	// Hold is asked before an agent finishes with a reply: a non-empty line goes back to the agent as a note and it
 	// keeps working (the verify gate: changed code with no passing check). canGo is false on the last steps. Optional.
 	Hold func(ctx context.Context, a *Agent, reply string, canGo bool) string
+	// Fix repairs the model's calls the way the chat does (pure_tools.go pureFixCalls): names other agents use,
+	// argument shapes. When set it replaces NormalizeCalls, so a call to a tool that isn't there still runs and gets a
+	// fact result ("Not run: there is no tool called …") instead of being dropped. Optional.
+	Fix func(a *Agent, calls []llm.ToolCall) []llm.ToolCall
+	// Check reads a finished agent's steps and result: the receipt and the claim check (pure_receipt.go). It is
+	// shown to the user on the agent's card and never sent to a model. Optional.
+	Check func(steps []Step, result string) *Check
+}
+
+// Check is the proof of an agent's work, for the user: each tool call as it happened, a one-line summary, and each
+// claim in the result that no call backs.
+type Check struct {
+	Items    json.RawMessage `json:"items,omitempty"`
+	Line     string          `json:"line,omitempty"`
+	Unproven []string        `json:"unproven,omitempty"`
 }
 
 // Step is one tool call in an agent's log.
@@ -89,6 +103,7 @@ type Step struct {
 	Bad    bool      `json:"bad,omitempty"`
 	Done   bool      `json:"done,omitempty"`
 	At     time.Time `json:"at"`
+	Ms     int64     `json:"ms,omitempty"` // how long the call took
 }
 
 // Agent is one background agent. Fields are guarded by the Manager's lock; the host
@@ -121,6 +136,14 @@ type Agent struct {
 	Changes  []Change   `json:"changes,omitempty"`   // what it changed in its copy
 	MaxSteps int        `json:"max_steps,omitempty"` // the lead's step budget at dispatch
 
+	// Isolated (agents plan, step B): a background agent the model started with isolated: true works in its own
+	// worktree or copy of Workdir, like a Build specialist, and its changes are applied after review.
+	Isolated bool `json:"isolated,omitempty"`
+	// Claims are files the agent owns from the start: a stopped chat turn's files when it takes that work over.
+	Claims []string `json:"claims,omitempty"`
+	// Check is the receipt and claim check on its result (Runtime.Check), shown to the user, never to a model.
+	Check *Check `json:"check,omitempty"`
+
 	inbox  []string
 	cancel context.CancelFunc
 	gen    int // bumps on every start, so a stale goroutine never writes over a resumed run
@@ -151,6 +174,13 @@ type View struct {
 	Plan    string   `json:"plan,omitempty"`
 	Review  string   `json:"review,omitempty"`
 	Changes []Change `json:"changes,omitempty"`
+
+	Folder      string          `json:"folder,omitempty"` // the folder it works in
+	Isolated    bool            `json:"isolated,omitempty"`
+	Claims      []string        `json:"claims,omitempty"`
+	Receipt     json.RawMessage `json:"receipt,omitempty"`
+	ReceiptLine string          `json:"receipt_line,omitempty"`
+	Unproven    []string        `json:"unproven,omitempty"`
 }
 
 // Manager owns every agent.
@@ -219,7 +249,9 @@ func (m *Manager) Dispatch(handle, task string, scope []string, conv, folder str
 
 // DispatchAgent starts (or queues) a prepared agent: Handle and Task set, plus any of
 // Scope, Conv, Folder and the specialist fields.
-func (m *Manager) DispatchAgent(spec *Agent) (string, string, error) { return m.DispatchAgentWith(spec, nil) }
+func (m *Manager) DispatchAgent(spec *Agent) (string, string, error) {
+	return m.DispatchAgentWith(spec, nil)
+}
 
 // DispatchAgentWith is DispatchAgent with prep run on the agent (its final handle set) before it can start: the app
 // seeds per-agent state there (a verifier's gate, pure_handoff.go).
@@ -237,11 +269,7 @@ func (m *Manager) DispatchAgentWith(spec *Agent, prep func(*Agent)) (string, str
 	if a, ok := m.agents[handle]; ok {
 		if Active(a.Status) {
 			m.mu.Unlock()
-			steer := "message_agent"
-			if spec.Kind == Specialist {
-				steer = "message_specialist"
-			}
-			return "", "", fmt.Errorf("an agent called %q is already %s; steer it with %s instead of starting a duplicate", handle, a.Status, steer)
+			return "", "", fmt.Errorf("an agent called %q is already %s", handle, a.Status)
 		}
 		base := handle
 		for i := 2; ; i++ {
@@ -343,7 +371,6 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 	if a.MaxSteps > 0 {
 		max = a.MaxSteps
 	}
-	proof, verifies := &tools.Proof{}, 0 // 0.25.3: never report untested changes as done
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
 			status = Cancelled
@@ -373,30 +400,27 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 			}
 			return
 		}
-		n := llm.NormalizeCalls(r.ToolCalls, m.rt.Known())
-		m.mu.Lock()
-		if strings.TrimSpace(r.Text) != "" || len(n.Calls) > 0 {
-			a.History = append(a.History, llm.Message{Role: "assistant", Content: r.Text, ToolCalls: n.Calls})
+		var calls []llm.ToolCall
+		if m.rt.Fix != nil {
+			calls = m.rt.Fix(a, r.ToolCalls)
+		} else {
+			var known []string
+			if m.rt.Known != nil {
+				known = m.rt.Known()
+			}
+			calls = llm.NormalizeCalls(r.ToolCalls, known).Calls
 		}
-		if a.Kind == Specialist && a.Plan == "" && strings.TrimSpace(r.Text) != "" && len(n.Calls) > 0 {
+		m.mu.Lock()
+		if strings.TrimSpace(r.Text) != "" || len(calls) > 0 {
+			a.History = append(a.History, llm.Message{Role: "assistant", Content: r.Text, ToolCalls: calls})
+		}
+		if a.Kind == Specialist && a.Plan == "" && strings.TrimSpace(r.Text) != "" && len(calls) > 0 {
 			a.Plan = shortPlan(r.Text) // its first words while it starts working
 		}
 		pending := len(a.inbox) > 0
 		m.mu.Unlock()
-		if len(n.Calls) == 0 {
-			if pending || (len(n.Dropped) > 0 && step < max-1) {
-				if len(n.Dropped) > 0 {
-					m.mu.Lock()
-					a.History = append(a.History, llm.Message{Role: "user", Content: brand.NAME + " couldn't run " + strings.Join(n.Dropped, "; ") + ". Call the tool again with its exact name and a complete JSON object."})
-					m.mu.Unlock()
-				}
-				continue
-			}
-			if a.Mode != "plan" && proof.Untested() && verifies < 2 && step < max-2 {
-				verifies++
-				m.mu.Lock()
-				a.History = append(a.History, llm.Message{Role: "user", Content: "[" + brand.NAME + "] " + proof.VerifyNote()})
-				m.mu.Unlock()
+		if len(calls) == 0 {
+			if pending {
 				continue
 			}
 			if m.rt.Hold != nil && ctx.Err() == nil {
@@ -408,15 +432,11 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				}
 			}
 			status, result = Done, strings.TrimSpace(r.Text)
-			if proof.Untested() && result != "" {
-				result += tools.UntestedLine
-			}
 			if result == "" {
 				result = "(The agent finished without a written report.)"
 			}
 			return
 		}
-		calls := n.Calls
 		steps := make([]Step, len(calls))
 		idxs := make([]int, len(calls))
 		completed := llm.RunBatch(ctx, len(calls),
@@ -453,7 +473,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 			func(i int, res string) {
 				s, tc := steps[i], calls[i]
 				s.Result, s.Done, s.Bad = res, true, isBad(res)
-				proof.Note(s.Name, s.Args, res)
+				s.Ms = time.Since(s.At).Milliseconds()
 				m.mu.Lock()
 				if idxs[i] < len(a.Steps) {
 					a.Steps[idxs[i]] = s
@@ -473,7 +493,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 	errText = fmt.Sprintf("stopped after %d steps without finishing", max)
 }
 
-var badRe = regexp.MustCompile(`^(Error|exit [1-9]|Refused|` + brand.NAME + ` couldn't)|did NOT approve`)
+var badRe = regexp.MustCompile(`^(Error|exit [1-9]|Refused|Not (run|written|sent|installed|fetched|searched|saved|removed|opened|read|clicked|typed|taken|called|closed):|Stopped by the user|` + brand.NAME + ` couldn't)|did NOT approve`)
 
 func isBad(r string) bool { return badRe.MatchString(r) }
 
@@ -506,6 +526,16 @@ func (m *Manager) finish(a *Agent, gen int, status, result, errText string) {
 		}
 		m.mu.Unlock()
 	}
+	if m.rt.Check != nil && status != Cancelled {
+		m.mu.Lock()
+		steps := append([]Step(nil), a.Steps...)
+		res := a.Result
+		m.mu.Unlock()
+		c := m.rt.Check(steps, res)
+		m.mu.Lock()
+		a.Check = c
+		m.mu.Unlock()
+	}
 	m.mu.Lock()
 	v := m.view(a)
 	m.mu.Unlock()
@@ -526,10 +556,47 @@ func (m *Manager) Message(handle, text string) error {
 		return fmt.Errorf("no agent called %q", handle)
 	}
 	if !Active(a.Status) {
-		return fmt.Errorf("agent %q already %s; dispatch a new one for more work", a.Handle, a.Status)
+		return fmt.Errorf("agent %q already %s; it reads no more messages", a.Handle, a.Status)
 	}
 	a.inbox = append(a.inbox, strings.TrimSpace(text))
 	return nil
+}
+
+// AddClaim records a file the agent wrote: while it is active, the chat and other agents don't write that file
+// (agents plan, step B). Claims are saved with the agent, so Load brings them back.
+func (m *Manager) AddClaim(handle, path string) {
+	m.mu.Lock()
+	a := m.agents[CleanHandle(handle)]
+	if a == nil || path == "" {
+		m.mu.Unlock()
+		return
+	}
+	for _, p := range a.Claims {
+		if p == path {
+			m.mu.Unlock()
+			return
+		}
+	}
+	a.Claims = append(a.Claims, path)
+	m.mu.Unlock()
+	m.save(a)
+}
+
+// ClaimedBy is the active agent (not except, not isolated) that claims path, or "".
+func (m *Manager) ClaimedBy(path, except string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for h, a := range m.agents {
+		if h == except || !Active(a.Status) || a.Iso != nil || a.Isolated {
+			continue
+		}
+		for _, p := range a.Claims {
+			if p == path {
+				return h
+			}
+		}
+	}
+	return ""
 }
 
 // Cancel stops an agent (queued or running).
@@ -615,8 +682,8 @@ func (m *Manager) Resume(handle string) error {
 		m.mu.Unlock()
 		return fmt.Errorf("agent %q is %s", a.Handle, a.Status)
 	}
-	a.History = append(sanitizeTail(a.History), llm.Message{Role: "user", Content: "[" + brand.NAME + "] You were stopped before finishing (the app closed or the run was cut short). Check what's already done, then carry on with the task and finish with your report."})
-	a.Status, a.Error, a.Ended = Queued, "", time.Time{}
+	a.History = append(sanitizeTail(a.History), llm.Message{Role: "user", Content: ResumeLine})
+	a.Status, a.Error, a.Ended, a.Check = Queued, "", time.Time{}, nil
 	a.Runs++
 	m.queue = append(m.queue, a.Handle)
 	m.mu.Unlock()
@@ -625,6 +692,9 @@ func (m *Manager) Resume(handle string) error {
 	m.changedQueue()
 	return nil
 }
+
+// ResumeLine is the fact a resumed agent reads where its run broke off.
+const ResumeLine = "[" + brand.NAME + "] This task was stopped before it finished (the app closed or the run was stopped) and has now been resumed. The tool results above are what ran before the stop."
 
 // sanitizeTail drops a trailing assistant tool call whose results never arrived.
 func sanitizeTail(h []llm.Message) []llm.Message {
@@ -780,6 +850,10 @@ func (m *Manager) view(a *Agent) View {
 	}
 	v.Kind, v.Mode, v.Workdir, v.Plan, v.Review = a.Kind, a.Mode, a.Workdir, a.Plan, a.Review
 	v.Changes = append([]Change(nil), a.Changes...)
+	v.Folder, v.Isolated, v.Claims = a.Folder, a.Isolated, append([]string(nil), a.Claims...)
+	if c := a.Check; c != nil {
+		v.Receipt, v.ReceiptLine, v.Unproven = c.Items, c.Line, c.Unproven
+	}
 	if a.Iso != nil {
 		v.Iso, v.Branch, v.Path = a.Iso.Kind, a.Iso.Branch, a.Iso.Workdir()
 	}

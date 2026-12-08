@@ -291,8 +291,18 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     { role: "user", content: "Fix the build and get the tests green, I'll keep working on copy." },
     { role: "assistant", content: "", tool_calls: [{ id: "d1", function: { name: "dispatch_agent", arguments: '{"handle":"fix-build","task":"Fix the HomeGlow build"}' } }] },
     { role: "tool", tool_call_id: "d1", content: 'started: agent "fix-build" is working in the background.' },
-    { role: "assistant", content: "On it. I'll report back when the build is green." }],
-    agents: [{ handle: "fix-build", task: "Fix the failing HomeGlow build (pnpm build), then run pnpm test and make sure all tests pass. Report what was wrong.", conv: "c8", status: "interrupted", now: "", n: 3, steps: window.__agentSteps.slice(0, 3), started: now0 - 300000, ended: 0, seconds: 95 }] };
+    { role: "assistant", content: "On it. I'll report back when the build is green." },
+    // 0.34.0 (agents plan, step B): an agent the model started with agent_start; its card shows the receipt and claim check.
+    { role: "user", content: "Also count the Liquid sections in the background." },
+    { role: "assistant", content: "", tool_calls: [{ id: "d2", function: { name: "agent_start", arguments: '{"brief":"Count the Liquid files under sections/ and list them"}' } }] },
+    { role: "tool", tool_call_id: "d2", content: 'Started background agent "count-the-liquid". Folder: /home/luke/code/homeglow. Brief it got: Count the Liquid files under sections/ and list them' },
+    { role: "assistant", content: "Started." }],
+    agents: [{ handle: "fix-build", task: "Fix the failing HomeGlow build (pnpm build), then run pnpm test and make sure all tests pass. Report what was wrong.", conv: "c8", status: "interrupted", now: "", n: 3, steps: window.__agentSteps.slice(0, 3), started: now0 - 300000, ended: 0, seconds: 95 },
+      { handle: "count-the-liquid", task: "Count the Liquid files under sections/ and list them", conv: "c8", status: "done", now: "", n: 1, folder: "/home/luke/code/homeglow",
+        steps: [{ id: "q1", name: "file_list", args: '{"path":"sections","pattern":"*.liquid"}', plain: "Listing sections", result: "sections/ (12 files)", done: true, ms: 40 }],
+        result: "12 Liquid sections: header, hero, footer and 9 more. I ran the tests too.", started: now0 - 60000, ended: now0 - 52000, seconds: 8,
+        receipt: [{ tool: "file_list", on: "sections", outcome: "done", ok: true, seconds: 0.04 }], receipt_line: "1 tool call · 0.0s",
+        unproven: ['"I ran the tests": no command ran'] }] };
   // v0.6.0: the lead splits a task across three specialists (worktrees on their own branches).
   window.__specs = [
     { handle: "theme-toggle", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/theme-toggle", path: "/home/luke/.argus/desktop/worktrees/theme-toggle-3fa1c2", conv: "c10",

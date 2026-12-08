@@ -68,7 +68,7 @@ func TestCarryDirtyThenApply(t *testing.T) {
 func TestDirectionResultMessage(t *testing.T) {
 	v := View{Handle: DirectionPrefix + "b", Status: Done, Kind: Specialist, Mode: "build", Review: "pending", Result: "Warm"}
 	m := ResultMessage(v)
-	if !strings.Contains(m, "Do NOT apply or discard") || strings.Contains(m, "apply_specialist apply or discard") {
+	if !strings.Contains(m, "Directions") || strings.Contains(m, "apply brings") {
 		t.Fatal(m)
 	}
 	if !IsDirection("direction-a") || IsDirection("api-tests") {

@@ -121,7 +121,7 @@ func TestDispatchReturnsImmediately(t *testing.T) {
 		t.Fatal("result arrived before the agent finished")
 	}
 	// A duplicate handle while it runs is refused (steer instead).
-	if d := h.m.HandleMainTool("dispatch_agent", `{"handle":"fix-tests","task":"again"}`, "c1", "/tmp"); !strings.Contains(d.Result, "message_agent") {
+	if d := h.m.HandleMainTool("dispatch_agent", `{"handle":"fix-tests","task":"again"}`, "c1", "/tmp"); !strings.Contains(d.Result, "already running") {
 		t.Fatalf("duplicate dispatch not refused: %s", d.Result)
 	}
 	close(h.f.gate("Run the tests and fix them"))
@@ -283,9 +283,9 @@ func TestRestartMarksInterrupted(t *testing.T) {
 	h := newHarness(t, 3, dir)
 	h.execGate = make(chan struct{})
 	h.f.toolFor["Long job"] = "file_read"
-	h.m.HandleMainTool("dispatch_agent", `{"handle":"long","task":"Long job"}`, "c9", "/work")
+	h.m.HandleMainTool("dispatch_agent", `{"handle":"long","task":"Long job"}`, "c9", "")
 	waitFor(t, "mid-step", func() bool { v, _ := h.m.Get("long"); return v.N == 1 })
-	h.m.HandleMainTool("dispatch_agent", `{"handle":"finished","task":"Quick job"}`, "c9", "/work")
+	h.m.HandleMainTool("dispatch_agent", `{"handle":"finished","task":"Quick job"}`, "c9", "")
 	close(h.f.gate("Quick job"))
 	waitFor(t, "quick done", func() bool { return status(h.m, "finished") == Done })
 	// The finish is saved just after the status flips; wait for it to reach disk.
@@ -326,7 +326,7 @@ func TestRestartMarksInterrupted(t *testing.T) {
 	h2.f.mu.Lock()
 	msgs := h2.f.seen["Long job"][0]
 	h2.f.mu.Unlock()
-	if last := msgs[len(msgs)-1]; !strings.Contains(last.Content, "You were stopped before finishing") {
+	if last := msgs[len(msgs)-1]; last.Content != ResumeLine {
 		t.Fatalf("resume note missing: %+v", last)
 	}
 	// Discard removes it from disk.

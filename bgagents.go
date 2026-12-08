@@ -50,12 +50,12 @@ func (a *App) agentGuard(ag *agents.Agent) string {
 // permissions than the lead.
 func (a *App) agentPlan(ag *agents.Agent) bool { return ag.Mode == "plan" || a.workMode() == "plan" }
 
-// agentBlock is why an agent's tool call is refused ("" = allowed): Plan limits, and a
-// Build specialist with its own copy writing into the original folder.
+// agentBlock is why an agent's tool call is refused ("" = allowed): Plan limits, and an agent with its own copy
+// writing into the original folder. Results are facts (agents plan, step A).
 func (a *App) agentBlock(ag *agents.Agent, name, rawArgs string) string {
 	if a.agentPlan(ag) {
 		if why := a.planBlock(name, rawArgs); why != "" {
-			return "Refused: you are in PLAN mode (read and scout only) and " + why + ". Don't retry it. Finish investigating with read-only tools, then report the plan: the exact changes and commands."
+			return "Not run: this task is read-only (Plan) and " + why + "."
 		}
 	}
 	if ag.Iso != nil && writesFiles[name] {
@@ -63,7 +63,7 @@ func (a *App) agentBlock(ag *agents.Agent, name, rawArgs string) string {
 		_ = json.Unmarshal([]byte(rawArgs), &args)
 		p, _ := args["path"].(string)
 		if p != "" && filepath.IsAbs(p) && insideDir(ag.Iso.OriginalWorkdir(), p) && !insideDir(ag.Iso.Path, p) {
-			return "Refused: " + p + " is in the original folder. Work only in your own copy, " + ag.Iso.Workdir() + " (the same relative path there); the lead applies your changes after review."
+			return "Not written: " + p + " is in the original folder; this task works in its own copy, " + ag.Iso.Workdir() + ", where the same relative path is the file."
 		}
 	}
 	return ""
@@ -96,16 +96,20 @@ func (a *App) startAgents() {
 	if steps <= 0 {
 		steps = 40
 	}
+	a.agentSess = map[string]*session{}
+	a.agentDec = map[string]*declines{}
 	a.agents = agents.New(agents.Runtime{
 		Complete: func(ctx context.Context, msgs []llm.Message, ts []llm.Tool) (*llm.Result, error) {
 			return llm.CompleteWith(ctx, a.cfg, msgs, ts, llm.Opts{})
 		},
 		Tools: a.agentTools,
-		Known: func() []string { return append(append(tools.Names(), a.conn.Known()...), "ask_user") },
-		Exec:  a.agentExec,
-		System: func(ag *agents.Agent) string {
-			return a.system(ag.Task) + tools.ExtraLine(agentConv(ag.Handle)) + agents.AgentSystem(ag)
+		Fix: func(ag *agents.Agent, calls []llm.ToolCall) []llm.ToolCall {
+			out, _ := pureFixCalls(calls, a.agentToolNames(ag)...) // the chat's call repairs
+			return out
 		},
+		Exec:     a.agentExec,
+		System:   func(ag *agents.Agent) string { return a.agentSystemLine(ag, time.Now()) },
+		Check:    agentCheck,
 		Describe: friendlyTool,
 		MaxSteps: steps,
 		Guard:    a.agentGuard,
@@ -115,6 +119,9 @@ func (a *App) startAgents() {
 	}, agentsDir(), a.agentCap())
 	a.agents.SetIsolationDir(worktreesDir())
 	a.agents.OnChange = func(v agents.View) {
+		if !agents.Active(v.Status) {
+			a.dropAgentRun(v.Handle)
+		}
 		if agents.Active(v.Status) {
 			v.Steps = nil // steps stream as agent_step; the whole log comes with the final view
 		}
@@ -128,9 +135,7 @@ func (a *App) startAgents() {
 	}
 	a.agents.OnRemove = func(h string) { a.emit("agent_removed", h) }
 	a.agents.OnResult = func(v agents.View) {
-		a.mu.Lock()
-		delete(a.envs, v.Handle)
-		a.mu.Unlock()
+		a.dropAgentRun(v.Handle)
 		dropAgentGate(v.Handle)
 		a.deliverResult(agents.Input{Kind: "agent", Text: agents.ResultMessage(v), Handle: v.Handle, Conv: v.Conv})
 	}
@@ -145,24 +150,29 @@ func (a *App) emit(ev string, d any) {
 	}
 }
 
-// agentConv is the find_tools key of a background agent (each agent turns on its own tools).
+// agentConv is a background agent's stand-in chat id: its jobs are owned by "chat:agent:<handle>".
 func agentConv(handle string) string { return "agent:" + handle }
 
-// agentTools is a sub-agent's tool list, built the same way as the main agent's:
-// the core set plus what it turned on with find_tools, plus connectors and
-// ask_user, without the agent-control tools. A dispatch's scope narrows it to
-// exactly those tools (searched in every tool, not just the core).
+// isAgentConv is true for an agent's stand-in chat (agents can't start agents: depth 1).
+func isAgentConv(id string) bool { return strings.HasPrefix(id, "agent:") }
+
+// agentTools is an agent's tool list (agents plan, step A): the same set the pure chat sends (pureToolsFor, with the
+// screen and app tools the way the chat gets them), without the agent tools, plus ask_user. A dispatch's scope and
+// Plan narrow it.
 func (a *App) agentTools(ag *agents.Agent) []llm.Tool {
-	scope := ag.Scope
-	all := append(tools.Select(agentConv(ag.Handle)), a.conn.Tools()...)
-	if len(scope) > 0 {
-		every := append(tools.All(), a.conn.Tools()...)
+	var all []llm.Tool
+	for _, t := range a.pureToolsFor(a.cfg) {
+		if !isPureAgentTool(t.Function.Name) {
+			all = append(all, t)
+		}
+	}
+	if len(ag.Scope) > 0 {
 		want := map[string]bool{}
-		for _, s := range scope {
+		for _, s := range ag.Scope {
 			want[strings.TrimSpace(s)] = true
 		}
 		var out []llm.Tool
-		for _, t := range every {
+		for _, t := range all {
 			if want[t.Function.Name] {
 				out = append(out, t)
 			}
@@ -181,6 +191,109 @@ func (a *App) agentTools(ag *agents.Agent) []llm.Tool {
 		all = ro
 	}
 	return append(all, agents.AskTool())
+}
+
+// agentToolNames are the names agentTools sends.
+func (a *App) agentToolNames(ag *agents.Agent) []string {
+	ts := a.agentTools(ag)
+	out := make([]string, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, t.Function.Name)
+	}
+	return out
+}
+
+// agentSystemLine is an agent's one system message (agents plan, step A), like botSystemLine: who it is, that this is
+// a background task the user sees on a card, where it works, what is connected, the date. Every sentence is a fact
+// (TestAgentSystemLineIsPure); the old rules prompts (the desktop prompt, SubSystem, SpecSystem) are gone.
+func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
+	s := a.agentSession(ag)
+	names := a.agentToolNames(ag)
+	var sb strings.Builder
+	sb.WriteString(pureIdentity)
+	if v := strings.TrimSpace(a.pureVoiceFor()); v != "" {
+		sb.WriteString(" " + v)
+	}
+	sb.WriteString(" " + agentTaskLine)
+	if f := agents.Facts(ag); f != "" {
+		sb.WriteString(" " + f)
+	}
+	term := a.pureTermFor(s)
+	if !toolNamed(names, pureShellName) {
+		sb.WriteString(" The computer runs " + term.OS + ".") // run_shell's clause says it when it is there
+	}
+	sb.WriteString(" " + strings.Replace(pureToolsLine(term, names...), " in this chat: ", " for this task: ", 1))
+	u := a.pureUserLine()
+	if i := strings.Index(u, " "+brand.NAME+" greets"); i >= 0 {
+		u = u[:i] // the name is a fact; how the chat greets with it isn't this task's
+	}
+	sb.WriteString(u)
+	sb.WriteString(" Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + ".")
+	return strings.TrimSpace(strings.ReplaceAll(sb.String(), "  ", " "))
+}
+
+// agentTaskLine says what a background task is, as facts.
+const agentTaskLine = "This is a background task: " + brand.NAME + " works on it while the user does other things in the app. " +
+	"The user sees each step, approval and question on the task's card in the chat. The last reply, the one with no tool call, is the task's report, and it goes back to the chat."
+
+// agentSession is the agent's stand-in chat for the chat's runners (pureRun): its id, its own env (folder, shell,
+// approvals on its card). Its history is empty: the brief is the user's hand-over of a whole task.
+func (a *App) agentSession(ag *agents.Agent) *session {
+	e := a.agentEnv(ag)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.agentSess == nil {
+		a.agentSess = map[string]*session{}
+	}
+	if s := a.agentSess[ag.Handle]; s != nil && s.env == e {
+		return s
+	}
+	s := &session{id: agentConv(ag.Handle), env: e, folder: e.Root, app: a}
+	a.agentSess[ag.Handle] = s
+	return s
+}
+
+// agentDeclines is the agent's "one no holds" (0.32.2) for its run.
+func (a *App) agentDeclines(handle string) *declines {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.agentDec == nil {
+		a.agentDec = map[string]*declines{}
+	}
+	d := a.agentDec[handle]
+	if d == nil {
+		d = &declines{}
+		a.agentDec[handle] = d
+	}
+	return d
+}
+
+// dropAgentRun forgets an agent's env, stand-in chat and declines once it isn't running.
+func (a *App) dropAgentRun(handle string) {
+	a.mu.Lock()
+	delete(a.envs, handle)
+	delete(a.agentSess, handle)
+	delete(a.agentDec, handle)
+	a.mu.Unlock()
+}
+
+// agentCheck is the receipt and the claim check on an agent's result (pure_receipt.go): shown to the user on its
+// card, never sent to a model.
+func agentCheck(steps []agents.Step, result string) *agents.Check {
+	if len(steps) == 0 && strings.TrimSpace(result) == "" {
+		return nil
+	}
+	items := make([]receiptItem, 0, len(steps))
+	for _, st := range steps {
+		var c llm.ToolCall
+		c.Function.Name, c.Function.Arguments = st.Name, st.Args
+		items = append(items, receiptFor(c, st.Result, time.Duration(st.Ms)*time.Millisecond))
+	}
+	c := &agents.Check{Line: botReceiptLine(items), Unproven: unproven(result, items)}
+	if len(items) > 0 {
+		c.Items, _ = json.Marshal(items)
+	}
+	return c
 }
 
 // agentEnv is a sub-agent's own tool environment: its own shell (and working
@@ -211,16 +324,43 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	if name == "ask_user" {
 		return a.agentQuestion(ctx, ag.Handle, args)
 	}
-	if agents.IsMainTool(name) {
-		return "Error: background agents and specialists can't start or steer other agents. Do the work yourself."
+	if agents.IsMainTool(name) || isPureAgentTool(name) {
+		return "Not run: a background agent can't start, message or stop agents; the agent tools are the chat's."
+	}
+	names := a.agentToolNames(ag)
+	if !toolNamed(names, name) {
+		return "Not run: there is no tool called " + name + " for this task. The tools connected are " + strings.Join(names, ", ") + "."
 	}
 	if why := a.agentBlock(ag, name, args); why != "" {
 		return why
 	}
-	if a.conn.Handles(name) {
-		return a.conn.Run(ctx, name, args)
+	// Every call through the chat's runner (agents plan, step A): the same argument handling, approvals on the
+	// agent's card (withAsker), the same results, and Stop's guarantee (pureRunStoppable).
+	h := ag.Handle
+	s := a.agentSession(ag)
+	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, h, title, detail) })
+	ctx = context.WithValue(ctx, declinesKey{}, a.agentDeclines(h))
+	c := llm.ToolCall{ID: "agent", Type: "function"}
+	c.Function.Name, c.Function.Arguments = name, args
+	res := a.pureRunStoppable(ctx, s, c)
+	if isPureWrite(name) && ag.Iso == nil && !pureNotRun(res) {
+		if full := a.writePath(s, args); full != "" {
+			a.agents.AddClaim(h, full) // file claims (agents plan, step B)
+		}
 	}
-	return tools.RunCtx(ctx, a.agentEnv(ag), name, args)
+	return res
+}
+
+// agentGateCtx is agentGate for a card a pure runner asks for: Stop ends the wait.
+func (a *App) agentGateCtx(ctx context.Context, handle, title, detail string) bool {
+	if a.approval() == "autopilot" {
+		if why := Catastrophic(title, detail); why != "" {
+			a.agents.Status(handle, "Blocked: "+why)
+			return false
+		}
+		return true
+	}
+	return a.askAgentCtx(ctx, handle, title, detail)
 }
 
 // agentGate is a sub-agent's approval: Autopilot approves (catastrophic commands stay
@@ -233,12 +373,15 @@ func (a *App) agentGate(handle, title, detail string) bool {
 		}
 		return true
 	}
-	return a.askAgent(handle, title, detail)
+	return a.askAgentCtx(context.Background(), handle, title, detail)
 }
 
-// askAgent is the approval card for a sub-agent: it shows on the agent's card and
-// blocks only that agent, never the main chat.
-func (a *App) askAgent(handle, title, detail string) bool {
+// askAgentCtx is the approval card for a sub-agent: it shows on the agent's card and blocks only that agent, never
+// the main chat. Stop on the agent (ctx) folds the card.
+func (a *App) askAgentCtx(ctx context.Context, handle, title, detail string) bool {
+	if pureConfirmHook != nil { // tests
+		return pureConfirmHook(detail)
+	}
 	id := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
@@ -251,9 +394,20 @@ func (a *App) askAgent(handle, title, detail string) bool {
 	select {
 	case v := <-ch:
 		return v > 0
-	case <-a.ctx.Done():
+	case <-ctx.Done():
+		a.emit("confirm_gone", map[string]any{"id": id})
+		return false
+	case <-appDone(a):
 		return false
 	}
+}
+
+// appDone is the app's Done channel (nil ctx in tests: never).
+func appDone(a *App) <-chan struct{} {
+	if a.ctx == nil {
+		return nil
+	}
+	return a.ctx.Done()
 }
 
 // agentAway is the Autopilot hook: in Autopilot (modes.go) the user is away, so a

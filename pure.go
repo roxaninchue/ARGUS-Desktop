@@ -150,6 +150,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	if isPrivate(s.id) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
 	}
+	sent = a.withAgentTools(s, sent) // agents plan, step B: agent_start and agent (pure_agents.go)
+	a.turnStarted(s)
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {
 		names = append(names, t.Function.Name)
@@ -184,7 +186,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		s.handoff = false
 		a.mu.Unlock()
 		if hand {
-			a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
+			vh := a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
+			a.keepStub(s, vg, vh)        // agents plan, step B: the stopped work stays resumable (pure_agents.go)
 		}
 	}()
 	contRetries, emptyRetries := 0, 0           // replies that broke off mid-sentence / came back empty, retried by the app

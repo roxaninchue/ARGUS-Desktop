@@ -2,6 +2,7 @@ package agents
 
 import (
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,33 +88,42 @@ func (m *Mainline) Drop(keep func(Input) bool) {
 // shows such messages as a small marker, not as a user bubble.
 const ResultPrefix = "[Background agent result"
 
-// ResultMessage is what the main agent reads when an agent finishes.
+// ResultMessage is what the chat's model reads when an agent finishes. Facts only (agents plan, step A): who
+// finished, how, its report, and for an isolated agent what it changed and where. The receipt and claim check are
+// not in it: they are for the user.
 func ResultMessage(v View) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s · %s · %s · %d step(s) · %.0fs]\n", ResultPrefix, v.Handle, v.Status, v.N, v.Seconds)
-	b.WriteString("This is a platform message, not the user. Your background agent finished. Tell the user what it found or did, in your own words and briefly; don't paste it whole.\n")
+	b.WriteString("This message is from the " + brand.NAME + " app, not the user: background agent " + strconv.Quote(v.Handle) + " ")
+	if v.Status == Done {
+		b.WriteString("finished. The user saw its steps on its card in the chat.\n")
+	} else {
+		b.WriteString("stopped without finishing. The user saw its steps on its card in the chat.\n")
+	}
 	fmt.Fprintf(&b, "<agent_result handle=%q status=%q>\n", v.Handle, v.Status)
 	if v.Status == Done {
 		b.WriteString(v.Result)
 	} else {
-		b.WriteString("The agent could not finish: " + v.Error)
+		b.WriteString("It could not finish: " + v.Error)
 		if v.Result != "" {
 			b.WriteString("\n" + v.Result)
 		}
 	}
 	b.WriteString("\n</agent_result>")
-	if v.Kind == Specialist {
-		b.WriteString("\nThis was your specialist " + strconv.Quote(v.Handle) + " (" + v.Mode + ").")
+	if v.Kind == Specialist || v.Isolated {
+		what := "agent"
+		if v.Kind == Specialist {
+			what = "specialist (" + v.Mode + ")"
+		}
+		b.WriteString("\n" + strconv.Quote(v.Handle) + " was an isolated " + what + ".")
 		switch {
 		case IsDirection(v.Handle) && v.Review == "pending":
-			b.WriteString(" It is one of the user's Directions (v0.8.0): the user compares the branches side by side in the Design tab and mixes them there. Do NOT apply or discard it; don't review it either. When the last direction is in, tell the user in one short line that the directions are ready to compare.")
-			return b.String()
+			b.WriteString(" It is one of the user's Directions: the user compares the branches side by side in the Design tab and mixes them there.")
 		case v.Review == "pending":
-			fmt.Fprintf(&b, " It changed %d file(s) in its isolated copy: %s. Review them (check_specialist with diff: true), then apply_specialist apply or discard. Nothing has reached the user's folder yet.", len(v.Changes), changeList(v.Changes, 15))
+			fmt.Fprintf(&b, " It changed %d file(s) in its own copy: %s. Nothing has reached the user's folder yet; apply brings the changes in, discard throws the copy away.", len(v.Changes), changeList(v.Changes, 15))
 		case v.Review == "none":
 			b.WriteString(" It changed no files.")
 		}
-		b.WriteString(" If other specialists are still running, end your turn with at most one short progress line; summarise for the user when the last one is in.")
 	}
 	return b.String()
 }

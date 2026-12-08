@@ -4,7 +4,7 @@
 // the agent's report. Approvals and questions from an agent show on its card, so the
 // main chat never blocks. The orb shows a compact running-agents indicator.
 const Agents = (() => {
-  const MAIN = ["dispatch_agent", "message_agent", "cancel_agent", "list_agents", "dispatch_specialist", "check_specialist", "message_specialist", "cancel_specialist", "apply_specialist"];
+  const MAIN = ["dispatch_agent", "message_agent", "cancel_agent", "list_agents", "dispatch_specialist", "check_specialist", "message_specialist", "cancel_specialist", "apply_specialist", "agent_start", "agent"];
   // Specialists (v0.6.0) live in their own strip above the composer (specialists.js).
   const spec = v => typeof Specs !== "undefined" && Specs.claims(v);
   const recs = {}; // handle -> { v, steps: [], el, open }
@@ -68,9 +68,21 @@ const Agents = (() => {
       r.steps.forEach((s, i) => { const row = addStep(t, (s.id || "s") + "_" + i, s.name, s.args); if (s.done) finishStep(t, row, s.result); });
       if (!r.steps.length) log.append(h("div", "ag-empty label weak", "No tool steps"));
       const rep = v.status === "done" ? v.result : (v.error || "") + (v.result ? "\n\n" + v.result : "");
-      $(".ag-report", el).innerHTML = rep ? `<div class="label">${v.status === "done" ? "Report" : "What went wrong"}</div>` + MD.render(rep) : "";
+      const repEl = $(".ag-report", el);
+      repEl.innerHTML = rep ? `<div class="label">${v.status === "done" ? "Report" : "What went wrong"}</div>` + MD.render(rep) : "";
+      // Agents plan, step A: the receipt and the claim check on the agent's result, for the user (never the model).
+      if (typeof unprovenTag === "function" && v.unproven && v.unproven.length) unprovenTag(repEl, v.unproven);
+      if (typeof receiptRow === "function" && v.receipt && v.receipt.length) receiptRow(repEl, v);
     }
     const acts = $(".ag-acts", el); acts.innerHTML = "";
+    if (!live && (v.isolated || v.iso) && v.review === "pending") {
+      // An isolated agent's changes wait in its own copy until they are applied or thrown away.
+      const n = (v.changes || []).length;
+      const note = h("span", "ag-note", `Changed ${n} file${n === 1 ? "" : "s"} in its own copy`);
+      const ap = h("button", "btn accent sm", "Apply"); ap.onclick = async () => { const e = await API().SpecialistReview(v.handle, "apply"); if (e && typeof toast === "function") toast(e, "warn"); };
+      const dc = h("button", "btn line sm", "Discard"); dc.onclick = () => API().SpecialistReview(v.handle, "discard");
+      acts.append(note, h("span", "grow"), ap, dc);
+    }
     if (st === "interrupted") {
       const note = h("span", "ag-note", (BrandName.NAME + " closed while this agent was working."));
       const res = h("button", "btn accent sm", `${icon("retry", "i sm")}<span>Resume</span>`); res.onclick = () => API().AgentResume(v.handle);
