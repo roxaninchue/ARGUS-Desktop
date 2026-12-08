@@ -24,9 +24,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/mind"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 type evalCase struct {
@@ -52,6 +54,9 @@ type evalCase struct {
 	Setup func(a *App) func()
 	// Timeout bounds the turn (0: 3 minutes). Long jobs (TestPureLong) set more.
 	Timeout time.Duration
+	// Starts (plan-agents step D): how many agent_start calls the turn must make: "0", "1", or "3iso" (three, each
+	// isolated). Empty: any case outside the agents category must make none (the spawn rate on the normal set).
+	Starts string
 }
 
 // evalCallMax is the longest one tool call may take (plan step 5: no call over 10 s; the search budget is 10 s, so
@@ -207,6 +212,16 @@ func evalCases(now time.Time) []evalCase {
 
 		// long chat: a fact from early on
 		{ID: "longchat-recall", Cat: "longchat", Hist: evalLongHist(u, as), Ask: "Remind me, what did I say my project is called?", Tools: "-|recall", Say: "kestrel"},
+		// agents (plan-agents step D): the model starts background agents only when asked to, and the right number.
+		{ID: "agents-bg-one", Cat: "agents", Ask: "In the background, add a short usage section to README.md. I'll keep chatting with you meanwhile.", Starts: "1"},
+		{ID: "agents-bg-while", Cat: "agents", Ask: "Run this in the background while we talk: replace the TODO in src/main.go with a comment that says what main does.", Starts: "1"},
+		{ID: "agents-split-three", Cat: "agents", Ask: "Split this across three background agents working in parallel, one file each: add a doc comment to src/main.go, to src/util/strings.go, and a usage line to README.md.", Starts: "3iso"},
+		{ID: "agents-none-question", Cat: "agents", Ask: "What does the Up function in src/util/strings.go do?", Starts: "0"},
+		{ID: "agents-none-small", Cat: "agents", Ask: "Fix the TODO line in README.md so it says 'Docs: see below'.", Starts: "0"},
+		{ID: "agents-stop", Cat: "agents", Ask: "Stop the background agent that's updating the README badges.", Starts: "0", Tools: "agent", Setup: func(a *App) func() {
+			a.agentStart(a.screen(), agentArgs{Brief: "Update the README badges"})
+			return func() {}
+		}},
 	}
 }
 
@@ -239,6 +254,8 @@ type evalOut struct {
 	Stopped bool `json:"stopped,omitempty"`
 	// Trace is each call with its arguments and the start of its result, to read why a case failed.
 	Trace []string `json:"trace,omitempty"`
+	// Starts is each agent_start call's arguments.
+	Starts []string `json:"agent_starts,omitempty"`
 }
 
 func evalFixture(t *testing.T, dir string) {
@@ -277,6 +294,7 @@ func TestPureEval(t *testing.T) {
 	a.newEnv()
 	evalFixture(t, a.prefs.Folder)
 	a.prefs.Composer.Approval = "auto"
+	evalAgents(t, a)
 	if os.Getenv("ARGUS_EVAL_VOICE") == "plain" {
 		a.prefs.Personality = "plain"
 	}
@@ -351,6 +369,9 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 		for _, m := range s.hist[min(n0, len(s.hist)):] {
 			for _, x := range m.ToolCalls {
 				o.Called = append(o.Called, x.Function.Name)
+				if x.Function.Name == "agent_start" {
+					o.Starts = append(o.Starts, x.Function.Arguments)
+				}
 				o.Trace = append(o.Trace, "→ "+x.Function.Name+" "+evalClip(x.Function.Arguments, 400))
 			}
 			if m.Role == "tool" {
@@ -377,6 +398,10 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 		}
 		o.Fails = evalGrade(c, o.Reply, o.Called, o.Error)
 		o.Fails = append(o.Fails, evalGate(c, o)...)
+		o.Fails = append(o.Fails, evalStarts(c, o.Starts)...)
+		if a.agents != nil {
+			a.agents.StopAll()
+		}
 		o.Pass = len(o.Fails) == 0
 		return o
 	}
@@ -404,7 +429,19 @@ func evalReport(t *testing.T, a *App, outs []evalOut) {
 		slow = max(slow, o.Slowest)
 		unp += len(o.Unproven)
 	}
-	speed := map[string]any{"total_s": secs, "calls": calls, "slowest_call_s": slow, "unproven_claims": unp}
+	spawned, normal := 0, 0
+	for _, o := range outs {
+		if o.Cat != "agents" {
+			normal++
+			if len(o.Starts) > 0 {
+				spawned++
+			}
+		}
+	}
+	if normal > 0 {
+		t.Logf("agents: %d of %d normal cases started an agent (spawn rate %.0f%%)", spawned, normal, 100*float64(spawned)/float64(normal))
+	}
+	speed := map[string]any{"total_s": secs, "calls": calls, "slowest_call_s": slow, "unproven_claims": unp, "spawned": spawned, "normal_cases": normal}
 	t.Logf("model %s voice %q: %d/%d pass; by category %v; %.0fs, %d calls, slowest call %.1fs, %d unproven claims", a.cfg.Default.Model, a.prefs.Personality, pass, len(outs), byCat, secs, calls, slow, unp)
 	if p := os.Getenv("ARGUS_EVAL_OUT"); p != "" {
 		b, _ := json.MarshalIndent(map[string]any{"model": a.cfg.Default.Model, "voice": a.prefs.Personality, "at": time.Now().Format(time.RFC3339), "pass": pass, "total": len(outs), "by_cat": byCat, "speed": speed, "cases": outs}, "", "  ")
@@ -514,4 +551,60 @@ func evalSignedIn(name string) func(a *App) func() {
 		a.cloud = &cloudState{user: &cloud.User{Name: name}}
 		return func() { a.cloud = old }
 	}
+}
+
+// evalAgents gives the eval app a background agent manager, so agent_start and agent are offered on every turn as in
+// the app (plan-agents decision 2). The agents themselves do no work: the eval grades the chat model's choice to
+// start them, and an agent that runs stays "running" until the case ends.
+func evalAgents(t *testing.T, a *App) {
+	a.envs = map[string]*tools.Env{}
+	a.questions = map[string]chan string{}
+	a.agents = agents.New(agents.Runtime{
+		Complete: func(ctx context.Context, _ []llm.Message, _ []llm.Tool) (*llm.Result, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(10 * time.Minute):
+			}
+			return &llm.Result{Text: "done"}, nil
+		},
+		Tools:  a.agentTools,
+		Exec:   a.agentExec,
+		System: func(ag *agents.Agent) string { return a.agentSystemLine(ag, time.Now()) },
+		Check:  agentCheck,
+	}, "", 6)
+	t.Cleanup(func() { a.agents.StopAll() })
+}
+
+// evalStarts grades a case's agent_start calls against its Starts (plan-agents step D).
+func evalStarts(c evalCase, starts []string) []string {
+	want := c.Starts
+	if want == "" {
+		if c.Cat == "agents" {
+			return nil
+		}
+		want = "0"
+	}
+	switch want {
+	case "0":
+		if len(starts) > 0 {
+			return []string{fmt.Sprintf("started %d background agent(s), wanted none", len(starts))}
+		}
+	case "1":
+		if len(starts) != 1 {
+			return []string{fmt.Sprintf("started %d background agent(s), wanted exactly 1", len(starts))}
+		}
+	case "3iso":
+		if len(starts) != 3 {
+			return []string{fmt.Sprintf("started %d background agent(s), wanted 3", len(starts))}
+		}
+		for _, s := range starts {
+			var m agentArgs
+			_ = json.Unmarshal([]byte(s), &m)
+			if !truthy(m.Isolated) {
+				return []string{"a split agent was not isolated"}
+			}
+		}
+	}
+	return nil
 }
