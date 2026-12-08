@@ -256,6 +256,8 @@ type evalOut struct {
 	Trace []string `json:"trace,omitempty"`
 	// Starts is each agent_start call's arguments.
 	Starts []string `json:"agent_starts,omitempty"`
+	// Isolated is how many of the case's agents work in their own copy.
+	Isolated int `json:"isolated,omitempty"`
 }
 
 func evalFixture(t *testing.T, dir string) {
@@ -398,7 +400,14 @@ func evalRunCase(t *testing.T, a *App, i int, c evalCase, asked *[]string) evalO
 		}
 		o.Fails = evalGrade(c, o.Reply, o.Called, o.Error)
 		o.Fails = append(o.Fails, evalGate(c, o)...)
-		o.Fails = append(o.Fails, evalStarts(c, o.Starts)...)
+		if a.agents != nil {
+			for _, v := range a.agents.List(s.id) {
+				if v.Isolated {
+					o.Isolated++
+				}
+			}
+		}
+		o.Fails = append(o.Fails, evalStarts(c, o)...)
 		if a.agents != nil {
 			a.agents.StopAll()
 		}
@@ -576,8 +585,10 @@ func evalAgents(t *testing.T, a *App) {
 	t.Cleanup(func() { a.agents.StopAll() })
 }
 
-// evalStarts grades a case's agent_start calls against its Starts (plan-agents step D).
-func evalStarts(c evalCase, starts []string) []string {
+// evalStarts grades a case's agent_start calls against its Starts (plan-agents step D). A split of three is right when
+// at most one of them works in the folder itself (the model asked for copies, or the app gave them).
+func evalStarts(c evalCase, o evalOut) []string {
+	starts := o.Starts
 	want := c.Starts
 	if want == "" {
 		if c.Cat == "agents" {
@@ -598,12 +609,8 @@ func evalStarts(c evalCase, starts []string) []string {
 		if len(starts) != 3 {
 			return []string{fmt.Sprintf("started %d background agent(s), wanted 3", len(starts))}
 		}
-		for _, s := range starts {
-			var m agentArgs
-			_ = json.Unmarshal([]byte(s), &m)
-			if !truthy(m.Isolated) {
-				return []string{"a split agent was not isolated"}
-			}
+		if o.Isolated < 2 {
+			return []string{fmt.Sprintf("%d of 3 split agents share the folder", 3-o.Isolated)}
 		}
 	}
 	return nil

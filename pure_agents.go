@@ -346,6 +346,15 @@ func (a *App) agentStart(s *session, m agentArgs) string {
 	if plan {
 		isolated = false // Plan: a read-only agent changes nothing, so it needs no copy
 	}
+	// Two writers in one folder (the step D eval: a split across three started all three in the chat's folder): an agent
+	// started where another of this chat's agents is still working gets its own copy, unless the call said isolated
+	// false. The first one keeps the folder; continuing stopped work keeps it too, since that work's files are there.
+	shared := ""
+	if !isolated && !plan && st == nil && folder != "" && m.Isolated == nil {
+		if h := a.busyIn(s.id, folder); h != "" {
+			isolated, shared = true, h
+		}
+	}
 	task := brief
 	if task == "" && st != nil {
 		task = st.request
@@ -408,6 +417,8 @@ func (a *App) agentStart(s *session, m agentArgs) string {
 		fmt.Fprintf(&b, "Started background agent %q.", h)
 	}
 	switch {
+	case isolated && shared != "":
+		fmt.Fprintf(&b, " Agent %q is already working in %s, so this one works in its own copy; its changes reach the folder when agent apply brings them in.", shared, folder)
 	case isolated:
 		fmt.Fprintf(&b, " It works in its own copy of %s; its changes reach that folder when agent apply brings them in.", folder)
 	case folder != "":
@@ -528,4 +539,24 @@ func (a *App) SendBackground(text string, files []string) string {
 	var b strings.Builder
 	a.writeWithFiles(&b, strings.TrimSpace(text), files)
 	return a.agentStart(s, agentArgs{Brief: b.String()})
+}
+
+// busyIn is the handle of an agent of this chat that is still working (queued, running or waiting) in folder, a folder
+// inside it or one it is inside, and not in a copy; "" when none is.
+func (a *App) busyIn(conv, folder string) string {
+	for _, v := range a.agents.List(conv) {
+		if v.Isolated || v.Folder == "" || !nestedIn(v.Folder, folder) && !nestedIn(folder, v.Folder) {
+			continue
+		}
+		if agents.Active(v.Status) {
+			return v.Handle
+		}
+	}
+	return ""
+}
+
+// nestedIn reports whether dir is base or a folder inside it.
+func nestedIn(dir, base string) bool {
+	r, err := filepath.Rel(filepath.Clean(base), filepath.Clean(dir))
+	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }

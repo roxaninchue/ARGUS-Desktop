@@ -146,7 +146,10 @@ func TestAgentStopWithinGrace(t *testing.T) {
 	a, _, _ := agentApp(t, "autopilot", 2)
 	oldG, oldH := pureStopGrace, pureRunHook
 	pureStopGrace = 50 * time.Millisecond
-	pureRunHook = func(ctx context.Context, s *session, c llm.ToolCall) string { time.Sleep(3 * time.Second); return "late" }
+	pureRunHook = func(ctx context.Context, s *session, c llm.ToolCall) string {
+		time.Sleep(3 * time.Second)
+		return "late"
+	}
 	t.Cleanup(func() { pureStopGrace, pureRunHook = oldG, oldH })
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
@@ -168,7 +171,9 @@ func TestAgentApprovalOnItsCard(t *testing.T) {
 	waitUntil(t, "running", func() bool { v, _ := a.agents.Get(h); return v.Status == agents.Running })
 	ag := &agents.Agent{Handle: h, Folder: a.prefs.Folder}
 	out := make(chan string, 1)
-	go func() { out <- a.agentExec(context.Background(), ag, pureShellName, `{"command":"echo approved-here"}`) }()
+	go func() {
+		out <- a.agentExec(context.Background(), ag, pureShellName, `{"command":"echo approved-here"}`)
+	}()
 	var ch chan int
 	waitUntil(t, "a card", func() bool {
 		a.mu.Lock()
@@ -388,4 +393,41 @@ func TestSendBackground(t *testing.T) {
 	if r := a.SendBackground("x", nil); !strings.HasPrefix(r, "Not started") {
 		t.Fatalf("no manager: %q", r)
 	}
+}
+
+// Step D: a second agent started in a folder where one of the chat's agents is still working gets its own copy, so a
+// split never puts two writers in one folder; isolated false keeps the folder, and so does an agent once the first ended.
+func TestAgentSecondInFolderIsolated(t *testing.T) {
+	a, s, release := agentApp(t, "autopilot", 3)
+	one := a.agentStart(s, agentArgs{Brief: "edit a"})
+	two := a.agentStart(s, agentArgs{Brief: "edit b"})
+	three := a.agentStart(s, agentArgs{Brief: "edit c", Isolated: false})
+	if strings.Contains(one, "own copy") {
+		t.Fatalf("first: %q", one)
+	}
+	if !strings.Contains(two, "already working") {
+		t.Fatalf("second: %q", two)
+	}
+	if strings.Contains(three, "own copy") {
+		t.Fatalf("isolated false: %q", three)
+	}
+	iso := 0
+	for _, v := range a.agents.List(s.id) {
+		if v.Isolated {
+			iso++
+		}
+	}
+	if iso != 1 {
+		t.Fatalf("isolated agents: %d", iso)
+	}
+	// A folder inside the busy one overlaps it too.
+	sub := filepath.Join(a.chatFolder(s), "sub")
+	_ = os.MkdirAll(sub, 0o755)
+	if r := a.agentStart(s, agentArgs{Brief: "edit d", Folder: "sub"}); !strings.Contains(r, "already working") {
+		t.Fatalf("nested: %q", r)
+	}
+	if nestedIn("/a/bc", "/a/b") || !nestedIn("/a/b/c", "/a/b") || !nestedIn("/a/b", "/a/b") {
+		t.Fatal("nestedIn")
+	}
+	close(release)
 }

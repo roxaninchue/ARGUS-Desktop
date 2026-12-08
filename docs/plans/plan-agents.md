@@ -93,6 +93,13 @@ tool offers) and measured by eval, never by a sentence telling the model when.
 
 ### D. The eval is the gate
 
+Status (8 Dec): cases in pure_eval_live_test.go (ARGUS_EVAL_ONLY=agents), 3 runs per model on the gateway. No model
+started an agent unasked (question and small-edit cases 18/18 per model set) and stop passed 9/9. "In the background"
+started exactly one: argus-auto 0/6, argus-deepseek 3/6, argus-gpt 4/6 (the rest did it inline). Splits were never
+isolated, so the app now isolates an agent started where another of the chat's agents works in the same or a nested
+folder (unless the call says isolated false). Still open: the normal-set spawn rate, the mid-task handoff and approval
+cases.
+
 Cases (live, 3 runs each): "do X in the background" starts exactly one agent; a short question starts none (spawn
 rate on the normal eval set must be ~0); "split this across three" starts three isolated agents on separate files;
 a new message mid-task hands off and both finish; Stop mid-agent; an approval on the agent card; a result with a
