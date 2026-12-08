@@ -113,6 +113,9 @@ file to `WIDE_OK` in `ci/perf.test.js`.
    real height moved the content under the pointer. Now scoped to `@supports (overflow-anchor: auto)`.
 3. The `#log` bottom fade `mask-image` (rails.css) forced full repaints per frame; lifted during `#log.scrolling`.
 4. Jump-button scroll handler batched per frame.
+5. (0.33.1) The fade came back 180 ms after the last scroll event, so a slow wheel flipped the mask on every notch;
+   now 900 ms. The stream drop and glow canvases sit in `.sovl`, clipped to the reply, so a glow left at the end of
+   a folded table can't hold `#log` open on blank space.
 
 Diagnostics: the log line `argus: render: webkitgtk=X.Y smooth_scrolling_was=… dmabuf_off=… safe_graphics=…`. If
 `safe_graphics=true`, delete `browser-webkit/safe-graphics` in the Argus config folder (`config.Dir()`) and restart: the DMA-BUF renderer was turned off

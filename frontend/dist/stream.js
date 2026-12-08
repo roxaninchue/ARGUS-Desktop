@@ -90,8 +90,15 @@
     drop.style.width = drop.style.height = BOX + "px";
     const shim = document.createElement("canvas");
     shim.className = "sshim"; shim.setAttribute("aria-hidden", "true");
-    turn.el.append(shim, drop);
-    return { drop, shim };
+    // 0.33.1: both canvases sit in a layer clipped to the reply (polish.css .sovl). Unclipped, a drop or glow left
+    // where the last words were (the end of a long table, before the final render folds it into a card) still counted
+    // as scrollable overflow, so #log kept its old height: the view sat on blank space below the reply until the
+    // glow faded and the canvases were removed.
+    const ovl = document.createElement("div");
+    ovl.className = "sovl"; ovl.setAttribute("aria-hidden", "true");
+    ovl.append(shim, drop);
+    turn.el.append(ovl);
+    return { drop, shim, ovl };
   }
 
   function start(turn) {
@@ -107,7 +114,7 @@
   }
 
   function finishNow(s) {
-    s.drop.remove(); s.shim.remove(); s.turn.el.classList.remove("streaming-host");
+    (s.ovl || s.drop).remove(); s.shim.remove(); s.drop.remove(); s.turn.el.classList.remove("streaming-host");
     if (S === s) S = null;
   }
 

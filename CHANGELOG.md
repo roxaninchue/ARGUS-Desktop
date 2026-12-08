@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## 0.33.1: no blank chat after a table, steadier slow scrolling (8 Dec 2026)
+
+Seen live on 0.33.0 (Linux, WebKitGTK). Also ships the Unreleased notes below.
+- **Blank chat after a table.** While a long table streamed in, the reply's drop and glow canvases followed its last
+  words. When the final render folded the table into the Details card, they stayed where the table had ended, and as
+  absolutely placed children they still counted as scrollable overflow, so `#log` kept its old height: the view sat on
+  empty space below the reply until the glow faded (about a second), then jumped back and the card appeared. Both
+  canvases now live in `.sovl`, a layer clipped to the reply (`stream.js`, `polish.css`), so they never add height.
+- **Text jitter while scrolling slowly.** The bottom fade mask on `#log` came back 180 ms after the last scroll event. A
+  slow wheel sends a notch every few hundred ms, so the mask switched on and off with every notch, and each switch made
+  WebKitGTK rebuild the log's layer. It now comes back 900 ms after scrolling stops (`bubbles.js`).
+- `ci/perf.test.js`: 158 checks (the mark holds between slow notches; the stream overlay is clipped).
+
 ## Unreleased: a faster review, just as strict (7 Dec 2026)
 
 The owner: "have a look for what slows argus review if there is anything that does and how to make it faster but not

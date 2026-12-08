@@ -37,6 +37,7 @@ ok(/contain-intrinsic-size:\s*auto/.test(perfCss), "perf.css: rows remember thei
 ok(/body\.pg-sizing[^{]*\{[^}]*backdrop-filter:\s*none/.test(perfCss), "perf.css: no backdrop blur while a splitter drags");
 ok(/@supports \(overflow-anchor: auto\)\s*\{\s*#log \.col > \.msg/.test(perfCss), "perf.css: content-visibility only where the engine has scroll anchoring (WebKit would jump mid-scroll)");
 ok(/#log\.scrolling\s*\{[^}]*mask-image:\s*none/.test(perfCss), "perf.css: the log's fade mask is lifted while it scrolls");
+ok(/\.sovl\s*\{[^}]*overflow:\s*hidden/.test(read("polish.css")), "polish.css: the stream overlay is clipped to the reply, so it adds no scroll height");
 const links = [...read("index.html").matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
 ok(links.includes("perf.css"), "index.html loads perf.css");
 
@@ -161,7 +162,9 @@ ok(!/connectedCallback\(\)\s*\{[^}]*io\.observe/.test(duo) && /if \(this\.live &
     ok(log.classList.contains("scrolling"), "the log is marked as scrolling while it moves");
     await frame(); await frame();
     ok(reads <= 2, `then one jump-button check for the frame (${reads})`);
-    await tick(260);
+    await tick(400);
+    ok(log.classList.contains("scrolling"), "the mark holds between slow wheel notches (no mask flip per notch)");
+    await tick(600);
     ok(!log.classList.contains("scrolling"), "the mark clears once scrolling stops");
     delete log.scrollHeight;
   }

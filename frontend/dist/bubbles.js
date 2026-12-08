@@ -271,7 +271,10 @@ const Bubbles = (() => {
     log.addEventListener("scroll", () => {
       if (!uq) uq = requestAnimationFrame(upd);
       if (!log.classList.contains("scrolling")) log.classList.add("scrolling");
-      clearTimeout(idle); idle = setTimeout(() => log.classList.remove("scrolling"), 180);
+      // 0.33.1: the fade comes back 900 ms after the last scroll, not 180 ms. A slow wheel sends a notch every few
+      // hundred ms, so at 180 ms the mask went on and off with every notch, and each switch made WebKitGTK rebuild the
+      // log's layer: the text jittered while scrolling slowly. Now a slow scroll is one switch at each end.
+      clearTimeout(idle); idle = setTimeout(() => log.classList.remove("scrolling"), 900);
     }, { passive: true });
     const col = log.querySelector(".col"); watch(col);
   }

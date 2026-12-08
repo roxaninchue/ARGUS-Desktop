@@ -33,11 +33,14 @@ argus-emblem.morb { display: block; flex: none; pointer-events: none; }
 
 /* v0.18.1 StreamOrb + duoShimmer overlays (stream.js): drawn over the reply, never in its layout. */
 .msg.argus { position: relative; }
-.msg.argus > .sdrop, .msg.argus > .sshim { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
-.msg.argus > .sdrop { will-change: transform; }
+/* 0.33.1: the canvases live in .sovl, clipped to the reply (plus room for the halo above and to the sides), so they
+   never add scrollable overflow below it. It sets no z-index, so it makes no stacking context of its own. */
+.msg.argus > .sovl { position: absolute; top: -40px; left: -40px; right: -40px; bottom: 0; overflow: hidden; pointer-events: none; }
+.msg.argus > .sovl > .sdrop, .msg.argus > .sovl > .sshim { position: absolute; left: 40px; top: 40px; pointer-events: none; transform-origin: 0 0; }
+.msg.argus > .sovl > .sdrop { will-change: transform; }
 /* 0.33.1: the shimmer sits behind the reply's words (isolation keeps it above the turn's own ground). */
 .msg.argus.streaming-host { isolation: isolate; }
-.msg.argus > .sshim { z-index: -1; }
+.msg.argus > .sovl > .sshim { z-index: -1; }
 
 
 /* v0.23.1: the drifting edge particles (edge.js) are gone. The body stays the stacking context so the stream
