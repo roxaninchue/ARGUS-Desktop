@@ -176,6 +176,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
 	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
 	vg := newVerifyGate(a, s, lastUserText(s.hist))
+	outOfTime := false // agents plan, step B1: the turn hit its time budget, so its work stays resumable
 	a.mu.Lock()
 	s.handoff = false
 	a.mu.Unlock()
@@ -188,6 +189,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if hand {
 			vh := a.handoffVerify(s, vg) // the user moved on mid-check: a background verifier keeps the lock (pure_handoff.go)
 			a.keepStub(s, vg, vh)        // agents plan, step B: the stopped work stays resumable (pure_agents.go)
+		} else if outOfTime && ctx.Err() == nil {
+			a.keepStubWhy(s, vg, "", "the turn's time budget") // step B1: out of time, the rest can go to an agent
 		}
 	}()
 	contRetries, emptyRetries := 0, 0           // replies that broke off mid-sentence / came back empty, retried by the app
@@ -596,12 +599,16 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					why = fmt.Sprintf("%d steps", pureMaxSteps)
 				case time.Since(started) >= budget:
 					why = fmt.Sprintf("the turn's %d-minute budget", int(budget/time.Minute))
+					outOfTime = a.agentsOffered(s)
 				case stall >= pureStallSteps:
 					why = fmt.Sprintf("the last %d steps ran nothing new", stall)
 				}
 				if why != "" {
 					wrapAt = step + 1 // Unreleased: the wrap-up, before the ceiling
 					res = strings.TrimRight(res, "\n") + "\n" + pureLastStepLine(why)
+					if outOfTime {
+						res += budgetKeptLine
+					}
 				} else if step == pureNudgeStep-1 {
 					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine // 0.37.0: answer, report, or keep going
 				}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
@@ -80,4 +81,64 @@ func TestPureTimeBudgetWrapUp(t *testing.T) {
 // distinctCmd is a command unlike any other step's, so the loop guard never counts it as a repeat.
 func distinctCmd(n int) string {
 	return fmt.Sprintf(`{"command":"echo %x"}`, sha256.Sum256([]byte(fmt.Sprint(n))))
+}
+
+// Agents plan, step B1: a turn that runs out of time keeps its work as a stub, the last result says so as a fact,
+// and the next turn's agent_start continue_stopped carries it on, reading that the turn ended at the budget.
+func TestTimeBudgetKeepsStub(t *testing.T) {
+	a, s, release := agentApp(t, "autopilot", 3)
+	old := pureTurnMinutes
+	pureTurnMinutes = 0 // a zero budget: the first step is the last
+	t.Cleanup(func() { pureTurnMinutes = old })
+	n := 0
+	var seen string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		if len(tl) > 0 {
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", `{"command":"echo one"}`)}, Finish: "tool_calls"}, nil
+		}
+		seen = msgs[len(msgs)-1].Content
+		return &llm.Result{Text: "Done so far: one step. Left: the rest."}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "build the whole game"})
+	a.run(context.Background(), s)
+	if !strings.Contains(seen, "continue_stopped") {
+		t.Fatalf("no kept line: %q", seen)
+	}
+	a.turnStarted(s)
+	r := a.pureRun(context.Background(), s, acall(pureAgentStartName, `{"continue_stopped":true}`))
+	if !strings.HasPrefix(r, "Started background agent") {
+		t.Fatalf("continue: %q", r)
+	}
+	var v agents.View
+	for _, x := range a.agents.List(s.id) {
+		v = x
+	}
+	if v.Task != "build the whole game" {
+		t.Fatalf("task %q", v.Task)
+	}
+	close(release)
+	_ = v
+}
+
+// A turn in a chat with no agents (private, or no manager) gets no kept line and keeps no stub.
+func TestTimeBudgetNoAgentsNoStub(t *testing.T) {
+	a, s, _ := pureToolApp(t, "autopilot")
+	a.agents = nil
+	old := pureTurnMinutes
+	pureTurnMinutes = 0
+	t.Cleanup(func() { pureTurnMinutes = old })
+	var seen string
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		if len(tl) > 0 {
+			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("", `{"command":"echo one"}`)}, Finish: "tool_calls"}, nil
+		}
+		seen = msgs[len(msgs)-1].Content
+		return &llm.Result{Text: "ok"}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "x"})
+	a.run(context.Background(), s)
+	if strings.Contains(seen, "continue_stopped") || s.stub != nil {
+		t.Fatalf("seen %q stub %v", seen, s.stub)
+	}
 }

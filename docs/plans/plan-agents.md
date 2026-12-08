@@ -139,13 +139,22 @@ Cloud runs (the gateway's loop) and Design's Directions on the same agent loop; 
 | Brief too thin (agent can't see the chat) | `agent_start` result echoes the brief it got; `continue_stopped` carries the real history, so no brief is needed there. |
 | User asks "what are my agents doing" | `agent {"action":"list"}` (fact list: handle, state, last step, files claimed). |
 
+## B1 time budget (8 Dec 2026)
+
+A turn that hits its time budget in a chat that can keep agents keeps its work as a stub (`keepStubWhy`, why =
+"the turn's time budget"), and its last tool result gets one fact after the last-step line: the work is kept and
+`agent_start` with `continue_stopped` carries it on. The model still answers that turn (it has no tools left), and the
+next turn decides, with the user's reply in front of it. The agent reads that the turn ended at the budget
+(`stubLineFor`), not that a message stopped it. Not done for a stall (nothing new for 5 steps): an agent would repeat
+the same steps, so the turn just answers, as before. Tests: `TestTimeBudgetKeepsStub`, `TestTimeBudgetNoAgentsNoStub`.
+
 ## Status
 
 | Step | State |
 |---|---|
 | Audit | Done (this doc) |
-| A. One loop | Next |
-| B. When | Decided (see Decisions); after A |
+| A. One loop | Done in 98599ca (WIP): fact-only system line, pure tools + ask_user, pure runner, receipt/claim check on results. Leftover: `agents.Orchestration` and the old loop's `dispatch_*` in app.go (unreached) |
+| B. When | B1 stopped turn: done (98599ca). B1 time budget: done (8 Dec, see below). B2 `agent_start` / `agent`: done (98599ca). B3 "Run in background" on the send menu: next |
 | C. UI | Mostly exists; follows B |
 | D. Eval | Follows A |
 | E. Later | Not started |

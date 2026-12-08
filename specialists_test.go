@@ -19,7 +19,7 @@ func TestSpecialistPermissions(t *testing.T) {
 	plan := &agents.Agent{Handle: "p", Kind: agents.Specialist, Mode: "plan"}
 
 	a := modeApp(t, "build", "auto")
-	if why := a.agentBlock(plan, "run_shell", `{"command":"ls"}`); !strings.HasPrefix(why, "Refused") {
+	if why := a.agentBlock(plan, "run_shell", `{"command":"ls"}`); !strings.HasPrefix(why, "Not run") {
 		t.Errorf("Plan specialist ran a shell command: %q", why)
 	}
 	if why := a.agentBlock(plan, "file_read", `{"path":"a.txt"}`); why != "" {
@@ -40,7 +40,7 @@ func TestSpecialistPermissions(t *testing.T) {
 
 	// The lead switches to Plan: every agent drops to read-only with it.
 	p := modeApp(t, "plan", "auto")
-	if why := p.agentBlock(build, "run_shell", `{"command":"go test ./..."}`); !strings.HasPrefix(why, "Refused") {
+	if why := p.agentBlock(build, "run_shell", `{"command":"go test ./..."}`); !strings.HasPrefix(why, "Not run") {
 		t.Errorf("a Build specialist kept Build while the lead is in Plan: %q", why)
 	}
 	bg := &agents.Agent{Handle: "bg"}

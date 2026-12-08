@@ -63,10 +63,15 @@ func pureAgentTools() []llm.Tool {
 
 // withAgentTools adds agent_start and agent to a turn that sends tools, in a chat that can keep agents.
 func (a *App) withAgentTools(s *session, sent []llm.Tool) []llm.Tool {
-	if !pureAgentsOn || len(sent) == 0 || a.agents == nil || s == nil || isPrivate(s.id) || isAgentConv(s.id) {
+	if len(sent) == 0 || !a.agentsOffered(s) {
 		return sent
 	}
 	return append(sent, pureAgentTools()...)
+}
+
+// agentsOffered: this chat can keep background agents (not private, not an agent's own chat, a manager running).
+func (a *App) agentsOffered(s *session) bool {
+	return pureAgentsOn && a.agents != nil && s != nil && !isPrivate(s.id) && !isAgentConv(s.id)
 }
 
 // ---------------- the resumable stub ----------------
@@ -80,6 +85,7 @@ type stoppedWork struct {
 	steps    int
 	gate     *verifyGate
 	verifier string // the verifier agent its red files went to ("" = none)
+	why      string // "" = a new message stopped it; else why the turn ended with work left (the time budget)
 	turn     int
 	at       time.Time
 }
@@ -98,7 +104,10 @@ func (a *App) turnStarted(s *session) {
 }
 
 // keepStub keeps the stopped turn as a stub. vh is the verifier its red files went to.
-func (a *App) keepStub(s *session, vg *verifyGate, vh string) {
+func (a *App) keepStub(s *session, vg *verifyGate, vh string) { a.keepStubWhy(s, vg, vh, "") }
+
+// keepStubWhy is keepStub with why the turn ended ("" = a new message stopped it).
+func (a *App) keepStubWhy(s *session, vg *verifyGate, vh, why string) {
 	if !pureAgentsOn || isPrivate(s.id) || isAgentConv(s.id) {
 		return
 	}
@@ -115,7 +124,7 @@ func (a *App) keepStub(s *session, vg *verifyGate, vh string) {
 		return
 	}
 	hist := pairCalls(append([]llm.Message(nil), s.hist[from:]...))
-	st := &stoppedWork{hist: hist, request: s.hist[from].Content, gate: vg, verifier: vh, turn: s.turnN, at: stubClock()}
+	st := &stoppedWork{hist: hist, request: s.hist[from].Content, gate: vg, verifier: vh, why: why, turn: s.turnN, at: stubClock()}
 	if e := s.env; e != nil && e.Root != "" {
 		st.folder = e.Root
 	} else if s.folder != "" {
@@ -150,6 +159,18 @@ func (a *App) takeStub(s *session) *stoppedWork {
 
 // stubLine is the fact an agent that took a stub reads after the stopped turn's history.
 const stubLine = "[" + brand.NAME + "] The chat's turn above was stopped here when the user sent a new message, and this work now continues as a background task."
+
+// stubLineFor is stubLine for a stub; one kept at the time budget says the turn ended there instead.
+func stubLineFor(st *stoppedWork) string {
+	if st == nil || st.why == "" {
+		return stubLine
+	}
+	return "[" + brand.NAME + "] The chat's turn above ended here at " + st.why + " with work left, and this work now continues as a background task."
+}
+
+// budgetKeptLine follows the last-step line when a turn runs out of time in a chat that can keep agents: a fact
+// about what the next turn can do, never an instruction (agents plan, step B1).
+const budgetKeptLine = " This turn's work so far is kept for the next turn: agent_start with continue_stopped carries it on in the background."
 
 // ---------------- file claims ----------------
 
@@ -353,7 +374,7 @@ func (a *App) agentStart(s *session, m agentArgs) string {
 			return
 		}
 		hist := append([]llm.Message(nil), st.hist...)
-		hist = append(hist, llm.Message{Role: "user", Content: stubLine})
+		hist = append(hist, llm.Message{Role: "user", Content: stubLineFor(st)})
 		if brief != "" {
 			hist = append(hist, llm.Message{Role: "user", Content: "[Message from the chat] " + brief})
 		}
