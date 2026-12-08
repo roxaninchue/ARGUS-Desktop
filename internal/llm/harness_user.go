@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -154,9 +155,73 @@ func writeUserFile(hs []Harness) error {
 	return os.WriteFile(HarnessFile(), b, 0o644)
 }
 
+// HiddenHarnessFile lists the found programs the user removed (0.33.2): discovery skips them, so a CLI
+// Argus finds by itself (Claude Code, Codex, …) stays gone after Remove instead of coming back at once.
+//
+//	["claude", "codex"]
+func HiddenHarnessFile() string {
+	return filepath.Join(config.Dir(), "desktop", "harnesses-hidden.json")
+}
+
+func readHidden() map[string]bool {
+	var ids []string
+	if b, err := os.ReadFile(HiddenHarnessFile()); err == nil {
+		_ = json.Unmarshal(b, &ids)
+	}
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[strings.TrimPrefix(id, config.HarnessPrefix)] = true
+	}
+	return out
+}
+
+func writeHidden(m map[string]bool) error {
+	ids := []string{}
+	for id := range m {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	b, _ := json.MarshalIndent(ids, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(HiddenHarnessFile()), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(HiddenHarnessFile(), b, 0o644)
+}
+
+// IsHiddenHarness is true for a found program the user removed.
+func IsHiddenHarness(id string) bool {
+	return readHidden()[strings.TrimPrefix(id, config.HarnessPrefix)]
+}
+
+// HideHarness removes a found program from the provider list and keeps discovery from adding it back.
+func HideHarness(id string) error {
+	short := strings.TrimPrefix(id, config.HarnessPrefix)
+	m := readHidden()
+	m[short] = true
+	err := writeHidden(m)
+	full := config.HarnessPrefix + short
+	harnessMu.Lock()
+	delete(harnesses, full)
+	delete(modelMemo, full)
+	harnessMu.Unlock()
+	config.Unregister(full)
+	return err
+}
+
+// UnhideHarness lets discovery find the program again (Add a program with the same program brings it back).
+func UnhideHarness(id string) {
+	short := strings.TrimPrefix(id, config.HarnessPrefix)
+	m := readHidden()
+	if m[short] {
+		delete(m, short)
+		_ = writeHidden(m)
+	}
+}
+
 // SaveUserHarness adds (or replaces) a program in harnesses.json and registers it now.
 func SaveUserHarness(h Harness) error {
 	short := strings.TrimPrefix(h.ID, config.HarnessPrefix)
+	UnhideHarness(short)
 	var keep []Harness
 	for _, u := range readUserFile() {
 		if strings.TrimPrefix(u.ID, config.HarnessPrefix) != short {

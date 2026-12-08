@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## 0.33.2: removable found CLIs, messages mid-run read as a handoff (8 Dec 2026)
+
+- **Remove works on CLIs Argus finds by itself** (Claude Code, Codex, Gemini CLI, …). Remove only took them out of the
+  chain; the program stayed registered and showed as ready, so it seemed impossible to delete. Now a found program is
+  hidden: `~/.argus/desktop/harnesses-hidden.json` lists it, discovery skips it, and it leaves the provider list at once.
+  Adding the same program again with Add a program brings it back (`llm.HideHarness`, `models.go` `RemoveProvider`).
+- **A message sent while Argus works no longer looks like a Stop.** The answer it cuts short ended in "Stopped" with a
+  Continue button, as if the user had cancelled it. It now reads "Picked up your new message", with no Continue: Go
+  keeps that answer's text and steps for the new turn.
+- The new message shows Sent as soon as its turn opens, instead of Sending while Argus thinks (`pills.js`, `runEvents.js`).
+- Tests: `internal/llm` `TestHiddenHarnessStaysRemoved`. (`TestEntriesArgusKeyAlone` and `TestKeylessNeverForTools`
+  fail on the owner's PC before and after this change: they read the machine's own keys.)
+
 ## 0.33.1: no blank chat after a table, steadier slow scrolling (8 Dec 2026)
 
 Seen live on 0.33.0 (Linux, WebKitGTK). Also ships the Unreleased notes below.

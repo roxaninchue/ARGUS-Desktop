@@ -91,7 +91,8 @@
       return p;
     };
   }
-  on("turn", t => { if (!t || t.kind !== "agent") { if (!turnKey) startTurn(); } });
+  // 0.33.2: the turn opening for the user's message means Argus has it: Sent, not Sending while it thinks.
+  on("turn", t => { if (!t || t.kind !== "agent") { if (!turnKey) startTurn(); feed("turn", t); } });
 
   let lastRun = null;                 // the run the latest message started (ack bubble host)
   const runHost = {};                 // run_id -> ack bubble

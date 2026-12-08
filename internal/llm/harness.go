@@ -196,8 +196,9 @@ func findProgram(name string) string {
 // for files, so it is quick enough for startup.
 func DiscoverHarnesses() []Harness {
 	seen := map[string]bool{} // ids and programs already registered
+	hidden := readHidden()    // 0.33.2: found programs the user removed stay removed
 	add := func(s spec) {
-		if seen[s.id] {
+		if seen[s.id] || hidden[strings.TrimPrefix(s.id, config.HarnessPrefix)] {
 			return
 		}
 		if len(s.bins) == 0 && s.npm != "" {
@@ -218,7 +219,7 @@ func DiscoverHarnesses() []Harness {
 		add(s)
 	}
 	for _, u := range userHarnesses() {
-		if seen[u.ID] {
+		if seen[u.ID] || hidden[strings.TrimPrefix(u.ID, config.HarnessPrefix)] {
 			continue
 		}
 		if u.Path = resolveUserPath(u.Path); u.Path != "" {

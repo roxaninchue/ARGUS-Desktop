@@ -925,6 +925,8 @@ async function sendText(text, files, att) {
   if (busy) {
     // Argus is mid-answer: no queue. Go stops that answer (keeping its text) and answers
     // this at once; the "turn" event opens the new answer.
+    // 0.33.2: mark the answer being cut short as handed off, so it doesn't read as if the user stopped it.
+    if (current) current._handoff = true;
     scrollDown(true);
     await API().SendWith(text, files || [], att || []);
     return;
@@ -1427,8 +1429,11 @@ on("stopped", d => {
   thinking(false);
   if (current) { if (current.text) renderAnswer(current, true); finishWork(current); }
   if (current) {
-    const m = h("div", "meta", `<span class="route">Stopped</span><span class="grow"></span>`);
-    if ((d && d.resumable) || current.text) m.append(continueBtn("ghost xs"));
+    // 0.33.2 (the owner, 8 Dec 2026): a message sent while Argus works isn't a Stop. That answer folds into the new
+    // one (Go keeps its text and steps for it), so it says so, with no Continue button.
+    const handoff = !!current._handoff;
+    const m = h("div", "meta" + (handoff ? " handoff" : ""), `<span class="route">${handoff ? "Picked up your new message" : "Stopped"}</span><span class="grow"></span>`);
+    if (!handoff && ((d && d.resumable) || current.text)) m.append(continueBtn("ghost xs"));
     current.el.append(m);
     receiptRow(current.el, d);
   }

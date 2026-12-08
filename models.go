@@ -435,7 +435,11 @@ func (a *App) RemoveProvider(id string) string {
 		a.dropService(id)
 	}
 	if config.IsHarness(id) {
-		llm.RemoveUserHarness(id) // a program added by hand goes from harnesses.json too
+		// A program added by hand goes from harnesses.json. One Argus found by itself (Claude Code, Codex, …) is
+		// hidden instead (0.33.2): before, it stayed registered and showed as ready, so Remove seemed to do nothing.
+		if !llm.RemoveUserHarness(id) {
+			_ = llm.HideHarness(id)
+		}
 	}
 	_ = a.cfg.Save()
 	if _, ok := a.prefs.UseModels[id]; ok {

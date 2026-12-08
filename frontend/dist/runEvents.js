@@ -176,6 +176,7 @@
         // The classic stream has no receipt of its own: thinking is this app getting ready (it
         // happens offline too), so nothing moves until Argus answers; then Sent and Read land together.
         case "thinking": return false;
+        case "turn": return to("sent"); // 0.33.2: Go opened the turn for it, so it arrived
         case "status": case "tool": case "delta": case "route": case "done": case "confirm": { const a = to("sent"), b = to("read"); return a || b; }
         case "error":
           if (m.state === "sending" && offlineLine(d)) { m.offline = true; return true; }
