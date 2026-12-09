@@ -4,6 +4,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Argus knows it is a process.** With a shell, the system line says Argus Desktop's own program and pid (and parent
+  pid), that stopping it ends the chat mid-turn, and, when the working folder is Argus Desktop's own source, that the
+  running app is built from it. A `run_shell` command that would stop Argus itself (`kill <its pid>`, `pkill`/`killall`/
+  `taskkill`/`Stop-Process` on its name or `wails`, `pgrep … | xargs kill`) isn't run, unless the user's newest message
+  asks for Argus to be stopped or restarted.
 - **Leaving a project leaves its folder.** Going back to Chat from a project chat puts the working folder back to the
   one the normal chat had before the project opened (the home folder when that one is gone). Moving from one project
   to another keeps it.

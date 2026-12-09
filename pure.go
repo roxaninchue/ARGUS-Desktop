@@ -247,7 +247,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine(), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName)), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine(), a.pureVoiceFor())

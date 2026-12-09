@@ -924,6 +924,11 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if why := tools.Blocked(cmd); why != "" {
 		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 	}
+	if names := selfNames(); !userAsksSelfStop(a.lastUserLocked(s), names) {
+		if why := pureSelfKill(cmd, os.Getpid(), names); why != "" {
+			return "Not run: " + why // Unreleased (pure_self.go): killing the app ends the turn
+		}
+	}
 	jobs := pureJobsSent(sent) // 0.35.0: a command that keeps running becomes a job
 	if d, ok := pureSleepFor(cmd); ok && jobs {
 		return a.pureSleepRun(ctx, s, d) // Unreleased: a sleep waits in the app, and ends when a job of this chat exits

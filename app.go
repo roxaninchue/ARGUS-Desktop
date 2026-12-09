@@ -41,10 +41,11 @@ type Prefs struct {
 	Recent  []string `json:"recent"`
 	Welcome bool     `json:"welcome_done"`
 	Project string   `json:"project"`     // current project id ("" = General)
+	Design  string   `json:"design_mode"` // ask, always, never
+
 	// Unreleased (the owner, 9 Dec 2026: "exiting a project chat still has me in the same project folder in normal
 	// chat"): the folder the normal chat worked in before a project opened; leaving the project goes back to it.
 	ChatFolder string `json:"chat_folder,omitempty"`
-	Design  string   `json:"design_mode"` // ask, always, never
 
 	NoUpdateCheck bool   `json:"no_update_check"` // don't look for updates on launch
 	SkipUpdate    string `json:"skip_update"`     // a release the user chose to skip, e.g. v0.3.0
