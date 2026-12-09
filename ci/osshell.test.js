@@ -190,6 +190,18 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   ok(br.classList.contains("wm-hidden") && w.eval("Dock.kind") === null && rail.querySelector("[data-app=browser]").classList.contains("run"), "a minimised window is off screen but still running");
   rail.querySelector("[data-app=browser]").click(); await tick(60);
   ok(!br.classList.contains("wm-hidden") && br.dataset.snap === "right", "the rail brings it back where it was");
+  { // a drag whose pointerup is lost (let go over the native browser view) ends at the next press
+    const PE = w.PointerEvent || w.MouseEvent, bar = br.querySelector(".aw-bar"), ttl = br.querySelector(".aw-title");
+    const pe = (t, el, x, y) => el.dispatchEvent(new PE(t, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+    pe("pointerdown", ttl, 900, 40); pe("pointermove", w, 960, 90); await tick(40);
+    ok(d.body.classList.contains("wm-dragging") && br.classList.contains("wm-moving"), "dragging marks the window it moves (wm-moving), so the browser view can follow it");
+    const css = fs.readFileSync(path.join(dist, "wm.css"), "utf8");
+    ok(/body\.wm-dragging \*:not\(input\):not\(textarea\):not\(\[contenteditable\]\)/.test(css), "a drag never makes text fields unselectable (WebKit won't type into them)");
+    pe("pointerdown", d.getElementById("app"), 300, 400); await tick(40);
+    const left = br.style.left; pe("pointermove", w, 1000, 200); await tick(40);
+    ok(!d.body.classList.contains("wm-dragging") && !br.classList.contains("wm-moving") && br.style.left === left, "with its pointerup lost, the next press ends the drag: the window stops following, the page is typeable again");
+    rail.querySelector("[data-app=browser]").click(); await tick(60);
+  }
   const bw = br.style.width;
   key(w, "5"); await tick(60);
   ok(br.classList.contains("wm-hidden") && br.style.width === bw && br.classList.contains("wm-float"), "a window on another workspace keeps its size while hidden (views don't relayout for a 1px window)");

@@ -4,6 +4,14 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The chat box takes typing again.** With the chat left open, a click in the box could stop giving it the keys.
+  Two causes, both fixed. On Linux the built-in browser's view kept the GTK keyboard focus after it was hidden (a tab
+  the agent opened grabs it), so the box got the caret and none of the keys: a click on the app's page now takes the
+  keyboard back, and hiding the browser hands it back too. And a window drag whose release was lost (let go over the
+  native browser view) left the page in its dragging state, where text fields were unselectable: the next press
+  anywhere now ends that drag, and a drag never makes text fields unselectable. Windows being dragged or resized are
+  marked `wm-moving`. Test: `ci/osshell.test.js`.
+
 - **Docs match what's done.** The 2026-12-09 handoff drops its finished fix list and browser to-dos (what's left is
   Chrome parity and the QA pass). CONTINUE.md and PERF.md say the UI and startup work is on main. The overhaul slice
   docs moved to `docs/history/overhaul/`, and the gateway 0.9.53 to 0.10.0 patches, all ported into the gateway

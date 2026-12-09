@@ -7,7 +7,8 @@ html.os-desktop .wm-win.wm-float { background: rgba(14,15,19,.84); -webkit-backd
 html.os-desktop[data-theme=light] .wm-win.wm-float { background: rgba(248,248,251,.86); }
 /* The top bar is the title bar: it drags the window. */
 html.os-desktop .wm-win > #top { cursor: default; user-select: none; touch-action: none; }
-body.wm-dragging, body.wm-dragging * { user-select: none !important; }
+/* Text fields keep their own selection: WebKit won't take typing in a field with user-select: none. */
+body.wm-dragging, body.wm-dragging *:not(input):not(textarea):not([contenteditable]) { user-select: none !important; }
 body.wm-dragging .wm-win { transition: none; }
 body.wm-dragging iframe, body.wm-dragging webview { pointer-events: none; }
 

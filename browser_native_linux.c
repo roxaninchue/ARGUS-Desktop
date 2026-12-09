@@ -95,6 +95,28 @@ static GtkWindow *argus_wk_find_main_window(void) {
     return best;
 }
 
+static GtkWidget *argus_wk_find_host_view(GtkWidget *w);
+
+/* A click on the app's own page takes the keyboard back (Dec 2026). The page stayed clickable but typing went
+   nowhere once the native browser view had held the GTK focus (a tab the agent opened grabs it) and was then hidden
+   or left behind another window: GTK kept the focus in the browser view, so the chat box got the caret and none
+   of the keys. */
+static gboolean argus_wk_host_press(GtkWidget *w, GdkEvent *e, gpointer data) {
+    (void)e;
+    (void)data;
+    if (!gtk_widget_has_focus(w)) gtk_widget_grab_focus(w);
+    return FALSE;
+}
+
+/* argus_wk_give_back_focus hands the keyboard to the app's page when it sits in the browser view. */
+static void argus_wk_give_back_focus(void) {
+    if (!g_wk.win || !g_wk.stack) return;
+    GtkWidget *f = gtk_window_get_focus(g_wk.win);
+    if (!f || (f != g_wk.stack && !gtk_widget_is_ancestor(f, g_wk.stack))) return;
+    GtkWidget *host = argus_wk_find_host_view(g_wk.content);
+    if (host) gtk_widget_grab_focus(host);
+}
+
 static gboolean argus_wk_child_pos(GtkOverlay *ov, GtkWidget *widget, GdkRectangle *alloc, gpointer data) {
     (void)ov;
     (void)data;
@@ -136,6 +158,8 @@ int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *
 
     gtk_widget_show(g_wk.overlay);
     gtk_widget_hide(g_wk.stack);
+    GtkWidget *host = argus_wk_find_host_view(child);
+    if (host) g_signal_connect(host, "button-press-event", G_CALLBACK(argus_wk_host_press), NULL);
 
     WebKitWebsiteDataManager *mgr = webkit_website_data_manager_new(
         "base-data-directory", data_dir,
@@ -418,6 +442,7 @@ void argus_wk_set_bounds(int x, int y, int w, int h, int vw, int vh, int visible
         gtk_widget_show(g_wk.stack);
         gtk_widget_queue_resize(g_wk.overlay);
     } else {
+        argus_wk_give_back_focus();
         gtk_widget_hide(g_wk.stack);
     }
 }

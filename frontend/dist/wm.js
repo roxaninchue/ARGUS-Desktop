@@ -183,6 +183,12 @@ const ArgusWM = (() => {
     Object.assign(ghost.style, { left: r.x + 6 + "px", top: r.y + 6 + "px", width: r.w - 12 + "px", height: r.h - 12 + "px" });
   }
   const NODRAG = "button, a, input, textarea, select, [contenteditable], .tabs, .shpill, .chip, [role=tab], .winctl, [data-pop]";
+  // The drag or resize in progress ends itself (endDrag). A pointerup can be lost (the button let go over the native
+  // browser view, which takes its own pointer events): the next press anywhere ends that drag first, so the window
+  // stops following the pointer and the page is selectable and typeable again.
+  let endDrag = null;
+  addEventListener("pointerdown", () => { if (endDrag) endDrag(); }, true);
+  const moveEnded = () => window.dispatchEvent(new Event("argus-wm-move"));
   function wireDrag(id) {
     const w = wins.get(id);
     w.bar.addEventListener("pointerdown", e => {
@@ -195,7 +201,7 @@ const ArgusWM = (() => {
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
         if (!moved) {
-          moved = true; document.body.classList.add("wm-dragging");
+          moved = true; document.body.classList.add("wm-dragging"); w.el.classList.add("wm-moving");
           if (!r) { // dragging a maximised window: it comes off at its floating size, under the pointer
             const dr = defaultRect(id), fx = Math.min(.9, Math.max(.1, (sx - desk().x) / desk().w));
             r = { x: sx - Math.round(dr.w * fx), y: sy - 16, w: (s.w || dr.w), h: (s.h || dr.h) };
@@ -207,10 +213,12 @@ const ArgusWM = (() => {
         zone = zoneAt(ev.clientX, ev.clientY); showGhost(zone, id);
       };
       const up = () => {
+        endDrag = null;
         removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-        document.body.classList.remove("wm-dragging"); showGhost("");
-        if (moved) { if (zone) snap(id, zone); else { save(); onChange(); } }
+        document.body.classList.remove("wm-dragging"); w.el.classList.remove("wm-moving"); showGhost("");
+        if (moved) { if (zone) snap(id, zone); else { save(); onChange(); } moveEnded(); }
       };
+      endDrag = up;
       addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
     });
     w.bar.addEventListener("dblclick", e => { if (!(e.target.closest && e.target.closest(NODRAG))) toggleMax(id); });
@@ -228,7 +236,7 @@ const ArgusWM = (() => {
         if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
         const s = st(id); if (!s || s.state !== "normal") return;
         const r0 = s.snap ? snapFor(id, s.snap) : clamp(s, id), sx = e.clientX, sy = e.clientY, m = minOf(id);
-        document.body.classList.add("wm-dragging");
+        document.body.classList.add("wm-dragging"); w.el.classList.add("wm-moving");
         const move = ev => {
           const dx = ev.clientX - sx, dy = ev.clientY - sy, r = { ...r0 };
           if (d.includes("e")) r.w = r0.w + dx;
@@ -240,7 +248,12 @@ const ArgusWM = (() => {
         };
         // pointercancel too (a touch taken over by the system, the pointer lost to a native view): without it the
         // window kept following the pointer and the page stayed unselectable (wm-dragging) until the next click.
-        const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); document.body.classList.remove("wm-dragging"); save(); onChange(); };
+        const up = () => {
+          endDrag = null;
+          removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+          document.body.classList.remove("wm-dragging"); w.el.classList.remove("wm-moving"); save(); onChange(); moveEnded();
+        };
+        endDrag = up;
         addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
       });
     });
