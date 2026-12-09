@@ -54,6 +54,9 @@ type steerState struct {
 	open bool           // a turn is running and still takes messages (set in turn, cleared when it ends)
 	q    []agents.Input // messages waiting for the turn's next step, oldest first
 	ch   chan struct{}  // closed while q has messages: the nudge the turn's waits listen to
+	// joined counts the messages this turn took in mid-run (takeSteer); the self-kill guard reads the turn's own
+	// opening message past them (pure_self.go turnAsk), so an interjection like "stop, Argus, wrong file" unlocks nothing.
+	joined int
 }
 
 // nudgeCh is the channel the turn's waits listen to. Call with a.mu held.
@@ -93,6 +96,7 @@ func (a *App) takeSteer(s *session) int {
 		for _, in := range q {
 			s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text, Attach: in.Attach})
 		}
+		s.steer.joined += len(q)
 	}
 	a.mu.Unlock()
 	if len(q) > 0 {

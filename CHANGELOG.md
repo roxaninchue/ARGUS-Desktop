@@ -14,6 +14,12 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   joining it. A message that says to stop ("stop", "wait!", "hold on", "cancel that", "never mind", "stop the build …",
   but not "wait for the build" or "don't stop it") still stops the turn, and so does Send and interrupt
   (Ctrl/Cmd+Enter, or the send button's menu); any messages the stopped turn never read go in front of it.
+- **The self-kill guard covers more ground.** `run_code` is checked too (a bash or Python snippet that runs
+  `pkill -f argus` was let through). It also holds `kill` of the dev launcher that started Argus (`wails dev`, `go run`,
+  `npm`), `kill 0` / `kill -9 -1`, a port kill on a port Argus listens on (`lsof -ti :34115 | xargs kill`,
+  `fuser -k`, `kill-port`), `kill $(cat …argus….pid)` and AppleScript `quit app "Argus"`. Only the message that
+  started the turn unlocks it, never one that joined mid-run, and it has to name Argus Desktop itself: "argus" on
+  its own, "Argus Desktop", "yourself" or "this app". A sibling (`argus-cli`, "argus agent") or "the app" no longer counts.
 - **Argus knows it is a process.** With a shell, the system line says Argus Desktop's own program and pid (and parent
   pid), that stopping it ends the chat mid-turn, and, when the working folder is Argus Desktop's own source, that the
   running app is built from it. A `run_shell` command that would stop Argus itself (`kill <its pid>`, `pkill`/`killall`/

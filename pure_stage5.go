@@ -901,6 +901,9 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	if why := tools.Blocked(code); why != "" {
 		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 	}
+	if why := a.selfKillHeld(s, code); why != "" {
+		return "Not run: " + why // Unreleased (pure_self.go): run_code reaches the same processes run_shell does
+	}
 	prog, ext := pureInterp(lang, code)
 	if prog == "" {
 		return "Not run: " + langLabel[lang] + " isn't installed on this computer."
