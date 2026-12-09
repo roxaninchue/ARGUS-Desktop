@@ -56,7 +56,12 @@ const ArgusWM = (() => {
     } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
     el.querySelectorAll(".winctl [data-w=max]").forEach(b => b.title = s && s.state === "max" ? "Restore" : "Maximise");
     if (id === "main") sized();
+    moved();
   }
+  // A window moved, resized, hid or came forward. The native browser view (browser.js) sits above the page and has to
+  // follow its window or hide behind one in front; one event per frame at most, however many windows changed.
+  let movedRaf = 0;
+  const moved = () => { if (!movedRaf) movedRaf = requestAnimationFrame(() => { movedRaf = 0; window.dispatchEvent(new Event("argus-wm-move")); }); };
   // ---------- window width, not screen width ----------
   // The views were written for a window that fills the screen, so their layout reads the viewport: CSS
   // max-width media queries and window.innerWidth. In desktop mode the Argus window can be half the screen,
@@ -110,9 +115,12 @@ const ArgusWM = (() => {
   let front = "";
   function focus(id) {
     const w = wins.get(id); if (!w) return;
+    // Every click inside a window lands here (pointerdown, capture): nothing to do when it is already in front.
+    if (front === id && w.el.style.zIndex === String(z)) return;
     w.el.style.zIndex = String(++z); front = id;
     wins.forEach((x, k) => x.el.classList.toggle("wm-front", k === id));
     window.dispatchEvent(new CustomEvent("argus-wm-focus", { detail: id })); // the rail marks the app in front
+    moved();
   }
 
   // ---------- the public moves ----------

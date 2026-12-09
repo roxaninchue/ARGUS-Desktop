@@ -64,8 +64,14 @@ const AppWin = (() => {
 
   // Draw the view in the window body. The views were written for #view: mountView (app.js) runs the same
   // function show() would, into this body instead.
-  async function mount(id, v, arg) {
+  // One mount at a time per window: a second open() while a view is still drawing waits for it, so two views never
+  // draw into the same body.
+  function mount(id, v, arg) {
     const w = build(id);
+    w.mounting = true;
+    return (w.q = (w.q || Promise.resolve()).then(() => draw(w, id, v, arg)));
+  }
+  async function draw(w, id, v, arg) {
     w.view = v; w.arg = arg; w.mounting = true;
     w.body.innerHTML = ""; unmounted();
     w.el.querySelector(".aw-title").textContent = (window.ArgusViews && ArgusViews.find(v) && ArgusViews.find(v).name) || APPS[id].name;

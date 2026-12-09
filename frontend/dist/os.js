@@ -147,12 +147,12 @@ const ArgusOS = (() => {
       b.setAttribute("aria-selected", cur ? "true" : "false");
     });
     const running = new Set(WS.filter(used).map(n => n === ws.cur ? v : ws.views[n]));
-    const front = WM() ? WM().front : "";
+    const front = WM() ? WM().front : "", appsOpen = new Set(window.AppWin ? AppWin.openApps() : []); // once per paint, not per button
     railEl.querySelectorAll("[data-app]").forEach(b => {
       const a = APPS.find(x => x.id === b.dataset.app);
       if (a.id !== "chat" && winApp(a.id)) { // its own window: on while it is in front here, running while open anywhere
         b.classList.toggle("on", WM().isOpen(a.id) && front === a.id);
-        b.classList.toggle("run", AppWin.openApps().includes(a.id));
+        b.classList.toggle("run", appsOpen.has(a.id));
         return;
       }
       b.classList.toggle("on", open && a.views.includes(v) && (!WM() || front === "main" || !front));

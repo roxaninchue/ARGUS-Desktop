@@ -111,6 +111,9 @@ const ArgusBrowser = (() => {
     }
   }
 
+  // Desktop mode: a window was dragged, resized or brought forward (wm.js). Moving a window doesn't resize the stage,
+  // so the ResizeObserver misses it; without this the native page would stay where the window was.
+  window.addEventListener("argus-wm-move", () => scheduleBounds(false));
   function scheduleBounds(force) {
     if (!st.native) return;
     if (force) {

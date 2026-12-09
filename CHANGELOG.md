@@ -12,6 +12,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   right. Closing a window lets its session go. The native browser view hides when its window is minimised or covered.
   Views that checked the main view (`view === "music"`) now ask `viewShown()`, which counts app windows. Outside
   Desktop mode nothing changes. Tests: `ci/osshell.test.js`; screenshots: `ci/osshell_shots.py`.
+- **Review fixes for app windows.** The native browser page now follows its window when the window is dragged or
+  another window moves over it (`wm.js` sends `argus-wm-move` at most once a frame; dragging used to leave the page
+  behind, since moving doesn't resize the stage). A click inside the window already in front no longer restacks every
+  window and repaints the rail. Two quick opens of one app (a Settings section, then another) queue instead of
+  drawing two views into one window. The rail works out which app windows are open once per paint, not per button.
 
 - **Layout follows the window, not the screen (OS shell).** In Desktop mode a snapped or floating Argus window used
   the screen's width for its layout, so at half width the side rails stayed open and everything squeezed. `wm.js` now

@@ -100,6 +100,16 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   set.querySelector(".aw-bar").dispatchEvent(new w.MouseEvent("pointerdown", { clientX: 600, clientY: 200, button: 0, bubbles: true })); P("pointerup", 600, 200); await tick();
   files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
   ok(files.classList.contains("wm-front") && parseInt(files.style.zIndex) > parseInt(set.style.zIndex), "clicking a window brings it to the front");
+  let focusEvents = 0; const countFocus = () => focusEvents++; w.addEventListener("argus-wm-focus", countFocus);
+  for (let i = 0; i < 5; i++) files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true }));
+  w.removeEventListener("argus-wm-focus", countFocus);
+  ok(focusEvents === 0, "clicks inside the window in front don't refocus or repaint the rail");
+  let moves = 0; const countMove = () => moves++; w.addEventListener("argus-wm-move", countMove);
+  w.eval('ArgusWM.snap("files", "left"); ArgusWM.snap("files", "right"); ArgusWM.snap("settings", "left")'); await tick(60);
+  w.removeEventListener("argus-wm-move", countMove);
+  ok(moves === 1, "window moves tell the native browser view once per frame (" + moves + ")");
+  w.eval('show("settings", "usage"); show("settings", "appearance")'); await tick(120);
+  ok(set.querySelectorAll(".aw-body > .settings").length === 1, "two quick opens draw one view, not two");
   set.querySelector(".winctl [data-w=close]").click(); files.querySelector(".winctl [data-w=close]").click(); await tick();
   ok(files.classList.contains("wm-hidden") && set.classList.contains("wm-hidden") && !rail.querySelector('[data-ws="2"]').classList.contains("has"), "close takes them off workspace 2");
   rail.querySelector("[data-app=chat]").click(); await tick(60);
