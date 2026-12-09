@@ -213,6 +213,15 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	stall := 0 // steps in a row that ran nothing new
 	seenRes := map[[32]byte]bool{}
 	for step := 0; ; step++ {
+		if a.takeSteer(s) > 0 {
+			// Unreleased (steer.go): a message the user sent mid-turn joined it. It may ask for the same check again,
+			// and a turn that was winding down has something new to answer, so the stall count, the loop guard and
+			// the wrap-up point start over (the time budget still holds).
+			stall, guard, seenRes = 0, &loopGuard{}, map[[32]byte]bool{}
+			if step < pureMaxSteps && time.Since(started) < budget {
+				wrapAt = pureMaxSteps
+			}
+		}
 		if step > wrapAt+pureWrapTries-1 {
 			// The step limit: the turn ends with a plain line, and what ran stays on screen and in the history.
 			// 0.37.0: steps pureMaxSteps on are the wrap-up calls (pureLastStepLine); only a wrap-up that still calls a

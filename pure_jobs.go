@@ -397,10 +397,13 @@ func (a *App) pureJobWait(ctx context.Context, s *session, id int, d time.Durati
 	defer t.Stop()
 	end := time.NewTimer(d)
 	defer end.Stop()
+	nudge := tools.Nudged(ctx) // Unreleased (steer.go): a new message from the user ends the wait
 	for {
 		select {
 		case <-ctx.Done():
 			return jobWaitEnd{waited: time.Since(start), why: "the turn was stopped"}
+		case <-nudge:
+			return jobWaitEnd{waited: time.Since(start), why: steerWhy}
 		case <-end.C:
 			return jobWaitEnd{waited: time.Since(start)}
 		case <-t.C:
@@ -481,6 +484,8 @@ func (a *App) pureSleepRun(ctx context.Context, s *session, d time.Duration) str
 	select {
 	case <-ctx.Done():
 		return "Slept " + jobDur(time.Since(start)) + " of " + jobDur(d) + "; the turn was stopped."
+	case <-tools.Nudged(ctx):
+		return "Slept " + jobDur(time.Since(start)) + " of " + jobDur(d) + "; " + steerWhy + "."
 	case <-time.After(d):
 	}
 	return "Slept " + jobDur(d) + "."

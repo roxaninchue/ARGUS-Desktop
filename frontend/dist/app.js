@@ -898,7 +898,7 @@ function thinking(onOff, text) {
   }
 }
 
-function submit() {
+function submit(now) {
   const input = $("#input", pane);
   let text = input.value.trim();
   if (!text && !ATT.length) return;
@@ -907,14 +907,16 @@ function submit() {
   const q = window.Bubbles && Bubbles.takeQuote ? Bubbles.takeQuote() : null;
   const payload = q && q.text ? `> ${q.text}\n\n${text}` : text;
   input.value = ""; grow();
-  sendText(payload, attachments.slice(), takeAttach());
+  sendText(payload, attachments.slice(), takeAttach(), !!now);
   attachments = []; drawAttach();
 }
 
 // The send button's menu: send now, or hand the message to a background agent.
 function sendItems() {
   return [
-    { name: "Send", icon: "send", desc: "Enter", run: () => submit() },
+    { name: "Send", icon: "send", desc: busy ? "joins what " + BrandName.NAME + " is doing, read at its next step · Enter" : "Enter", run: () => submit() },
+    // Unreleased (steer.go): a message sent mid-answer joins it; this one stops the answer first.
+    ...(busy ? [{ name: "Send and interrupt", icon: "stop", desc: "stops the current answer and answers this · Ctrl+Enter", run: () => submit(true) }] : []),
     { name: "Run in background", icon: "agent", desc: "a background agent works on it while the chat goes on · Alt+Enter", run: () => submitBackground() },
   ];
 }
@@ -939,7 +941,7 @@ async function runCommand(c) {
   await c.run();
 }
 
-async function sendText(text, files, att) {
+async function sendText(text, files, att, now) {
   if (window.Chats && Chats.needsMove()) await Chats.beforeSend(); // 0.28.0: from an older chat, it goes to the newest (only then async)
   const col = $("#log .col", pane);
   const heroEl = $(".hero", col); if (heroEl) heroEl.remove();
@@ -948,12 +950,16 @@ async function sendText(text, files, att) {
   const bubble = userMsg(text + (files || []).map(f => `\n<attached path="${f}"></attached>`).join(""), att);
   col.append(bubble);
   if (busy) {
-    // Argus is mid-answer: no queue. Go stops that answer (keeping its text) and answers
-    // this at once; the "turn" event opens the new answer.
-    // 0.33.2: mark the answer being cut short as handed off, so it doesn't read as if the user stopped it.
-    if (current) current._handoff = true;
+    // Unreleased (the owner, 9 Dec 2026: "new messages not to interrupt current runs unless the message says so";
+    // steer.go): a message sent mid-answer joins that answer. It waits, marked, until Argus reads it at its next step
+    // ("steer_read"), and nothing running is stopped. A message that says to stop ("stop", "wait!", "cancel that"),
+    // or Send and interrupt (Ctrl/Cmd+Enter), stops the answer as before: Go sends "interrupting" first, and the
+    // "turn" event opens the new answer.
+    bubble.classList.add("steer");
     scrollDown(true);
-    await API().SendWith(text, files || [], att || []);
+    const send = now && API().SendNow ? API().SendNow : API().SendWith;
+    const r = await send(text, files || [], att || []);
+    if (r !== "steered") bubble.classList.remove("steer");
     return;
   }
   current = argusMsg(); current.pendingUser = true; col.append(current.el);
@@ -963,6 +969,32 @@ async function sendText(text, files, att) {
   if (r === "queued" && current && current.pendingUser) { current.el.remove(); current = null; bubble.classList.add("queued"); }
 }
 
+// Unreleased (steer.go): the answer in progress is being stopped for a new message (it asked to stop, or Send and
+// interrupt). It reads as handed off, not as stopped by the user (0.33.2), and messages it never read go along with
+// the new one.
+on("interrupting", () => {
+  if (current) current._handoff = true;
+  $$(".msg.user.steer", pane).forEach(b => b.classList.remove("steer"));
+});
+// Argus read n waiting messages at the top of a step. They lose their mark, and the answer goes on below them: the
+// words so far close as their own reply and a new one starts after the newest message read, so an answer never sits
+// above the question it answers.
+on("steer_read", d => {
+  const col = $("#log .col", pane); if (!col) return;
+  const waiting = $$(".msg.user.steer, .msg.user.queued", col).slice(0, Math.max(1, (d && d.n) || 1));
+  waiting.forEach(b => b.classList.remove("steer", "queued"));
+  const lastRead = waiting[waiting.length - 1];
+  if (!current || !lastRead) return;
+  if (!(current.el.compareDocumentPosition(lastRead) & Node.DOCUMENT_POSITION_FOLLOWING)) return; // already below it
+  thinking(false);
+  if (current.text.trim() || current.order.length) {
+    renderAnswer(current, true); finishWork(current); dropFileStreams(current);
+    current = argusMsg(); lastRead.after(current.el);
+  } else {
+    lastRead.after(current.el); // nothing said yet: the answer just moves below the message
+  }
+  setBusy(true); thinking(true); scrollDown();
+});
 // A main turn starts in Go: a user message (maybe queued) or a background agent's result.
 on("turn", t => {
   // 0.28.0: an older chat is read-only; a turn lands in the newest, which opens (its answer picks up there).
@@ -1427,6 +1459,7 @@ function foldConfirm(card, c, choice) {
 }
 on("done", d => {
   thinking(false);
+  $$(".msg.user.steer", pane).forEach(b => { b.classList.remove("steer"); b.classList.add("queued"); }); // Unreleased: read by the next turn (steer.go)
   const log0 = $("#log", pane);
   const following = log0 && log0.scrollHeight - log0.scrollTop - log0.clientHeight < 160;
   const turnEl = current && current.el;
@@ -1475,12 +1508,14 @@ on("argus_msg", m => {
 })();
 on("error", e => {
   thinking(false);
+  $$(".msg.user.steer", pane).forEach(b => { b.classList.remove("steer"); b.classList.add("queued"); }); // Unreleased: read by the next turn (steer.go)
   if (current) { if (current.text) renderAnswer(current, true); finishWork(current); }
   errorCard(current ? current.el : $("#log .col", pane), e);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(true); refreshSide();
 });
 on("stopped", d => {
   thinking(false);
+  $$(".msg.user.steer", pane).forEach(b => { b.classList.remove("steer"); b.classList.add("queued"); }); // Unreleased: read by the next turn (steer.go)
   if (current) { if (current.text) renderAnswer(current, true); finishWork(current); }
   if (current) {
     // 0.33.2 (the owner, 8 Dec 2026): a message sent while Argus works isn't a Stop. That answer folds into the new
@@ -1964,6 +1999,7 @@ function onKey(e) {
     if (window.Bubbles && Bubbles.hasQuote && Bubbles.hasQuote()) { Bubbles.clearQuote(); return; }
   }
   if (e.key === "Enter" && e.altKey && !e.shiftKey) { e.preventDefault(); submitBackground(); return; }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); submit(busy); return; } // Unreleased: Send and interrupt
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
 }
 

@@ -700,19 +700,43 @@ func (a *App) writeWithFiles(b *strings.Builder, text string, files []string) {
 }
 
 // sendBuilt submits a built message to the chat on screen.
-func (a *App) sendBuilt(text string, att []llm.Attach) string {
-	// No queue: a message sent mid-answer stops that chat's answer (its text so far is
-	// kept) and is answered at once. Turns in other chats keep running in the background.
+func (a *App) sendBuilt(text string, att []llm.Attach) string { return a.sendOn(text, att, false) }
+
+// SendNow is SendWith that always stops the answer in progress first (the composer's Send and interrupt).
+func (a *App) SendNow(text string, files []string, att []llm.Attach) string {
+	var b strings.Builder
+	a.writeWithFiles(&b, text, files)
+	att = inlineAttach(&b, att)
+	return a.sendOn(b.String(), att, true)
+}
+
+// sendOn submits a message to the chat on screen. Unreleased (steer.go): a message sent mid-answer joins that answer
+// at its next step ("steered") instead of stopping it, unless it asks to stop (wantsInterrupt) or interrupt is set;
+// then that answer stops (its text so far is kept) and this one is answered at once, with any messages the stopped
+// answer never read in front of it. Turns in other chats keep running in the background either way.
+func (a *App) sendOn(text string, att []llm.Attach, interrupt bool) string {
 	s := a.screen()
+	in := agents.Input{Kind: "user", Text: text, Attach: att}
+	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
+	if s.main().Busy() && !interrupt && !wantsInterrupt(text) {
+		if n, ok := a.steerTo(s, in); ok {
+			a.temit(s, "steer_queued", map[string]any{"n": n})
+			return "steered"
+		}
+	}
 	if s.main().Busy() {
 		a.mu.Lock()
 		s.detach = true  // a Cloud run being waited on moves to the background (runs_app.go)
 		s.handoff = true // red files of the stopped turn go to a verifier agent (pure_handoff.go)
+		unread := s.closeSteer()
 		a.mu.Unlock()
+		if len(unread) > 0 {
+			in = mergeInputs(append(unread, in))
+		}
+		a.temit(s, "interrupting", nil)
 		a.Stop()
 	}
-	cuHaltClear() // a new message lifts a desktop Stop (custop.go)
-	if s.main().Submit(agents.Input{Kind: "user", Text: text, Attach: att}) {
+	if s.main().Submit(in) {
 		return "queued"
 	}
 	return "ok"
@@ -892,6 +916,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		if ln := ac.lateNote(deliver); ln != "" {
 			note = strings.TrimSpace(ln + "\n\n" + note)
 		}
+		a.takeSteer(s) // Unreleased (steer.go): messages the user sent mid-turn join it here
 		a.mu.Lock()
 		full := append([]llm.Message(nil), s.hist...)
 		a.mu.Unlock()

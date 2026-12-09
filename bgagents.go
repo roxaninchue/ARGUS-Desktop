@@ -534,11 +534,23 @@ func (a *App) turn(s *session, in agents.Input) {
 	default:
 		s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text, Attach: in.Attach})
 	}
-	ctx, cancel := context.WithCancel(a.ctx)
+	base := a.ctx
+	if base == nil {
+		base = context.Background() // tests run turns without the app's lifecycle context
+	}
+	ctx, cancel := context.WithCancel(base)
 	a.startSession(s, cancel)
 	a.tagMemoryTurn(s)
 	conv := s.id
+	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
+	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
+	defer func() {
+		a.mu.Lock()
+		unread := s.closeSteer()
+		a.mu.Unlock()
+		a.requeueSteer(s, unread) // what the turn never read starts the next one
+	}()
 	a.temit(s, "turn", map[string]any{"kind": in.Kind, "handle": in.Handle, "conv": conv})
 	if a.bgTurn(ctx, s, in) { // v0.19.14: ack now, work in background (runs_app.go)
 		return

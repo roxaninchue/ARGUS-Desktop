@@ -144,10 +144,22 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 	defer timer.Stop()
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
+	nudge := Nudged(ctx) // Unreleased (nudge.go): a new message keeps the command running, as a job
 	for {
 		select {
 		case <-ended:
 			return finished(), 0
+		case <-nudge:
+			// A command about to finish gets NudgeGrace to do so; one that runs on after it becomes a job.
+			nudge = nil
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(NudgeGrace)
+			continue
 		case <-ctx.Done():
 			j.stop()
 			select {

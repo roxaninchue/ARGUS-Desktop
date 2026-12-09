@@ -64,3 +64,6 @@
 body.orb .agcard { margin: 2px 0 12px; }
 body.orb .ag-task { -webkit-line-clamp: 1; }
 body.orb .ag-time { display: none; }
+/* Unreleased (steer.go): a message sent while Argus works joins the answer at its next step. */
+.msg.user.steer .bubble { opacity: .75; }
+.msg.user.steer::after { content: "Joins the current run"; display: block; text-align: right; font: 500 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin-top: 4px; }

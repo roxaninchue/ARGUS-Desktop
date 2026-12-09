@@ -4,6 +4,16 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
+  (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
+  it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
+  a sleep or a loop-guard back-off ends early, and a command still running in the foreground gets 2 s to finish and
+  then keeps running as a job. The answer so far closes as its own reply and the rest continues under the new
+  message. The turn's stall count, loop guard and wrap-up point start over (the time budget still holds). A message
+  the turn was too late to read (its last reply already streaming, or an error) starts the next turn, with any others
+  joining it. A message that says to stop ("stop", "wait!", "hold on", "cancel that", "never mind", "stop the build …",
+  but not "wait for the build" or "don't stop it") still stops the turn, and so does Send and interrupt
+  (Ctrl/Cmd+Enter, or the send button's menu); any messages the stopped turn never read go in front of it.
 - **Argus knows it is a process.** With a shell, the system line says Argus Desktop's own program and pid (and parent
   pid), that stopping it ends the chat mid-turn, and, when the working folder is Argus Desktop's own source, that the
   running app is built from it. A `run_shell` command that would stop Argus itself (`kill <its pid>`, `pkill`/`killall`/

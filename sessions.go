@@ -39,6 +39,7 @@ type session struct {
 	writes  *chatWrites  // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
 	turnN   int          // agents plan, step B: pure turns this chat has run
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
+	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
 }
 
 // tenv is the env this chat's tools run in.
