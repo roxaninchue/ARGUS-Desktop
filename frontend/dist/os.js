@@ -29,6 +29,25 @@ const ArgusOS = (() => {
     layer("osTint"); layer("osWall");
     paint();
     rail();
+    if (window.ArgusWM) { // step 3: the Argus window (#app) is the first window; the desktop centre sits behind it
+      ArgusWM.buildCentre();
+      const app = document.getElementById("app"), top = document.getElementById("top");
+      if (app) ArgusWM.register("main", app, { bar: top || app, title: "Argus" });
+      ArgusWM.onChange = () => paintRail();
+    }
+  }
+  const WM = () => window.ArgusWM;
+  const mainOpen = () => !WM() || WM().isOpen("main");
+  // Opening an app shows the Argus window first (restored from minimised or reopened after close).
+  const openMain = () => { if (WM() && !WM().isOpen("main")) WM().open("main"); };
+
+  // The window buttons setupFrame (app.js) draws on the top bar act on the Argus window, not the OS window.
+  function frame(ctl) {
+    if (!on || !ctl || !WM()) return;
+    const b = s => ctl.querySelector(`[data-w=${s}]`);
+    if (b("min")) b("min").onclick = e => { e.stopPropagation(); WM().minimise("main"); };
+    if (b("max")) b("max").onclick = e => { e.stopPropagation(); WM().toggleMax("main"); };
+    if (b("close")) { b("close").onclick = e => { e.stopPropagation(); WM().close("main"); }; b("close").title = "Close window"; }
   }
 
   // ---------- the rail (OS shell plan step 2): the taskbar down the left border ----------
@@ -67,10 +86,10 @@ const ArgusOS = (() => {
       <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
       <button type="button" class="or-power" title="Log out to the user picker" aria-label="Log out to the user picker">${svg("power")}</button>`;
     document.body.append(railEl);
-    railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); if (window.Shell && Shell.search) Shell.search(); };
+    railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); openMain(); if (window.Shell && Shell.search) Shell.search(); };
     railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
-    railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const a = APPS.find(x => x.id === b.dataset.app); a && a.open(); });
-    railEl.querySelector(".or-more").onclick = () => { if (window.ArgusViews) ArgusViews.picker(); };
+    railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const a = APPS.find(x => x.id === b.dataset.app); if (!a) return; openMain(); a.open(); });
+    railEl.querySelector(".or-more").onclick = () => { openMain(); if (window.ArgusViews) ArgusViews.picker(); };
     const badge = railEl.querySelector(".or-badge");
     badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
     railEl.querySelector(".or-power").onclick = () => { if (window.Users && Users.switchUser) Users.switchUser(); };
@@ -82,7 +101,9 @@ const ArgusOS = (() => {
     }
     (async () => {
       try { const u = API().UsersState ? await API().UsersState() : null; user = (u && u.current) || ""; } catch (e) {}
-      loadWS(); paintRail(); badgePaint();
+      loadWS();
+      if (WM()) WM().load(user, ws.cur, Object.keys(ws.views).filter(k => ws.views[k] && ws.views[k] !== "home").concat(["1"]));
+      paintRail(); badgePaint();
     })();
     setInterval(badgePaint, 5000); // the account loads after boot and the picture can change; cheap, no IPC
   }
@@ -90,32 +111,36 @@ const ArgusOS = (() => {
   function switchWS(n) {
     if (!WS.includes(n)) return;
     if (n === ws.cur) return paintRail();
-    ws.views[ws.cur] = curView();
+    if (mainOpen()) ws.views[ws.cur] = curView();
     ws.cur = n; saveWS();
-    const v = ws.views[n];
-    switching = true;
-    try {
-      if (v === "work" || v === "design") { window.Shell ? Shell.go("chat") : show("work"); }
-      else if (v && RESTORE.has(v)) show(v);
-      else if (window.Shell) Shell.go("home"); else show("home");
-    } finally { switching = false; }
-    ws.views[n] = curView(); saveWS();
+    if (WM()) WM().workspace(n);
+    if (mainOpen()) { // the Argus window is open here: show what this workspace had in it
+      const v = ws.views[n];
+      switching = true;
+      try {
+        if (v === "work" || v === "design") { window.Shell ? Shell.go("chat") : show("work"); }
+        else if (v && RESTORE.has(v)) show(v);
+        else if (window.Shell) Shell.go("home"); else show("home");
+      } finally { switching = false; }
+      ws.views[n] = curView(); saveWS();
+    }
     paintRail();
   }
 
   function paintRail() {
     if (!railEl) return;
-    const v = curView();
+    const v = curView(), open = mainOpen();
+    const used = n => (WM() ? WM().has(n) : has(n));
     railEl.querySelectorAll("[data-ws]").forEach(b => {
       const n = b.dataset.ws, cur = n === ws.cur;
-      b.classList.toggle("on", cur); b.classList.toggle("has", has(n) || (cur && v && v !== "home"));
+      b.classList.toggle("on", cur); b.classList.toggle("has", used(n));
       b.setAttribute("aria-selected", cur ? "true" : "false");
     });
-    const open = new Set(Object.values(ws.views));
+    const running = new Set(WS.filter(used).map(n => n === ws.cur ? v : ws.views[n]));
     railEl.querySelectorAll("[data-app]").forEach(b => {
       const a = APPS.find(x => x.id === b.dataset.app);
-      b.classList.toggle("on", a.views.includes(v));
-      b.classList.toggle("run", a.views.some(x => open.has(x)));
+      b.classList.toggle("on", open && a.views.includes(v));
+      b.classList.toggle("run", a.views.some(x => running.has(x)));
     });
   }
 
@@ -150,6 +175,6 @@ const ArgusOS = (() => {
     };
     return lab;
   }
-  return { start, paint, renderGroup, switchWS, isOn: () => on, get workspace() { return ws.cur; } };
+  return { start, paint, renderGroup, switchWS, frame, isOn: () => on, get workspace() { return ws.cur; } };
 })();
 window.ArgusOS = ArgusOS;

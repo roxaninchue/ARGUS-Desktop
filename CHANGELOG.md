@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Windows (OS shell plan, step 3).** In Desktop mode the Argus window is a real window on the desktop
+  (`frontend/dist/wm.js`, `wm.css`): its top bar is the title bar, and its minimise, maximise and close buttons act on
+  the window. Drag it by the bar, resize it from any edge or corner, double-click to maximise, and drag it to the left
+  or right edge for a half, into a corner for a quarter or to the top to maximise, with a preview of where it lands.
+  It opens maximised, so nothing changes until you move it. Each workspace keeps which windows are open on it and
+  where they sit (saved per user); an empty workspace shows the desktop centre: the ARGUS wordmark, the time and date,
+  and chips for the workspace and running jobs. Opening an app from the rail brings the window back. Chat is the first
+  windowed app; the others follow in step 4. Test: `ci/osshell.test.js`.
+
 - **The desktop rail (OS shell plan, step 2).** In Desktop mode a rail runs down the left of the frosted border:
   the ARGUS mark (opens search, the launcher until step 5), workspaces 1 to 9 and 0, the pinned apps Chat, Terminal,
   Files and Browser with + for every other app and view, the user badge (the account menu, opening beside the rail)

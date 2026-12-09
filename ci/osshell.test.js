@@ -1,5 +1,6 @@
 // OS shell (docs/design/OS-SHELL-PLAN.md) steps 1 and 2 in jsdom: run with jsdom on NODE_PATH, node ci/osshell.test.js.
 // 1. Desktop mode on: the frosted border layers and the earth wallpaper are drawn; off: nothing changes.
+// 3. Windows: min/max/close, drag, snap, resize, per-workspace layout, the desktop centre.
 // 2. The rail: mark, workspaces 1-9 and 0, Chat/Terminal/Files/Browser and +, badge, power. Opening an app marks
 //    the workspace, Ctrl+2 switches to an empty workspace (Home), Ctrl+1 brings the app back, power opens the picker.
 const fs = require("fs"), path = require("path");
@@ -50,11 +51,45 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   ok(rail.querySelector("[data-app=terminal]").classList.contains("on"), "Terminal shows as the open app");
   ok(rail.querySelector('[data-ws="1"]').classList.contains("has"), "workspace 1 gets its dot");
   key(w, "2"); await tick(60);
-  ok(rail.querySelector('[data-ws="2"]').classList.contains("on") && w.eval("view") === "home", "Ctrl+2: an empty workspace shows Home");
+  const app = d.getElementById("app"), centre = d.getElementById("osCentre");
+  ok(rail.querySelector('[data-ws="2"]').classList.contains("on") && app.classList.contains("wm-hidden"), "Ctrl+2: an empty workspace has no windows");
+  ok(centre && !centre.classList.contains("covered") && /Workspace 2/.test(centre.textContent) && /ARGUS/.test(centre.textContent), "the desktop centre shows: wordmark, time, Workspace 2");
   ok(!rail.querySelector('[data-ws="2"]').classList.contains("has"), "an empty workspace has no dot");
   key(w, "1"); await tick(60);
   ok(w.eval("view") === "terminal", "Ctrl+1 brings workspace 1's Terminal back");
   ok(/"cur":"1"/.test(w.localStorage.getItem("argus.os.ws.u1") || ""), "workspaces are saved per user");
+  // Step 3: the window manager.
+  const WM = w.ArgusWM, P = (t, x, y, el) => (el || w).dispatchEvent(new w.MouseEvent(t, { clientX: x, clientY: y, button: 0, bubbles: true }));
+  ok(app.classList.contains("wm-win") && app.classList.contains("wm-max"), "the Argus window is a window, maximised at first");
+  ok(centre.classList.contains("covered"), "a maximised window covers the desktop centre");
+  d.querySelector('#top .winctl [data-w=min]').click(); await tick();
+  ok(app.classList.contains("wm-hidden") && WM.state("main").state === "min", "minimise hides it");
+  rail.querySelector("[data-app=chat]").click(); await tick(60);
+  ok(!app.classList.contains("wm-hidden") && app.classList.contains("wm-max") && w.eval("view") === "work", "Chat on the rail brings it back, on Chat");
+  d.querySelector('#top .winctl [data-w=max]').click(); await tick();
+  ok(app.classList.contains("wm-float") && parseFloat(app.style.width) >= 520 && app.style.left, "maximise toggles to a floating window with a size");
+  const top = d.getElementById("top"), x0 = parseFloat(app.style.left), y0 = parseFloat(app.style.top);
+  P("pointerdown", x0 + 300, y0 + 20, top); P("pointermove", x0 + 360, y0 + 60); P("pointerup", x0 + 360, y0 + 60); await tick();
+  ok(Math.round(parseFloat(app.style.left) - x0) === 60 && Math.round(parseFloat(app.style.top) - y0) === 40, "dragging the title bar moves it");
+  P("pointerdown", x0 + 360, y0 + 60, top); P("pointermove", 66, 400); P("pointerup", 66, 400); await tick();
+  const dk = WM.desk();
+  ok(app.dataset.snap === "left" && Math.round(parseFloat(app.style.width)) === Math.round(dk.w / 2), "dragging to the left edge snaps to the left half");
+  P("pointerdown", 300, 30, top); P("pointermove", w.innerWidth - 14, 30); P("pointerup", w.innerWidth - 14, 30); await tick();
+  ok(app.dataset.snap === "tr", "the top right corner snaps to a quarter");
+  const rz = app.querySelector(".wm-rz-se"), r0 = { w: parseFloat(app.style.width), h: parseFloat(app.style.height) };
+  P("pointerdown", 1000, 400, rz); P("pointermove", 960, 470); P("pointerup", 960, 470); await tick();
+  ok(Math.round(parseFloat(app.style.width)) === Math.max(520, Math.round(r0.w - 40)) && Math.round(parseFloat(app.style.height)) === Math.round(r0.h + 70), "the corner resizes it");
+  top.dispatchEvent(new w.MouseEvent("dblclick", { bubbles: true })); await tick();
+  ok(app.classList.contains("wm-max"), "double-clicking the title bar maximises");
+  key(w, "2"); await tick(60);
+  ok(app.classList.contains("wm-hidden"), "workspace 2 still has no windows");
+  rail.querySelector("[data-app=files]").click(); await tick(60);
+  ok(!app.classList.contains("wm-hidden") && w.eval("view") === "files" && rail.querySelector('[data-ws="2"]').classList.contains("has"), "Files on workspace 2 opens a window there, and 2 gets its dot");
+  d.querySelector('#top .winctl [data-w=close]').click(); await tick();
+  ok(app.classList.contains("wm-hidden") && !rail.querySelector('[data-ws="2"]').classList.contains("has"), "close takes it off workspace 2");
+  key(w, "1"); await tick(60);
+  ok(!app.classList.contains("wm-hidden") && app.classList.contains("wm-max"), "workspace 1 keeps its window where it was");
+  ok(/"main"/.test(w.localStorage.getItem("argus.os.wm.u1") || ""), "window layouts are saved per user");
   rail.querySelector(".or-power").click(); await tick(120);
   ok(!!d.querySelector(".userpick"), "power opens the user picker");
 

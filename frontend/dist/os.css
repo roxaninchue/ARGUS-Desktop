@@ -29,7 +29,6 @@ html.os-desktop #app { position: fixed; top: var(--os-gap); right: var(--os-gap)
   box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 0 0 4px rgba(255,255,255,.05), 0 14px 40px rgba(0,0,0,.30); }
 /* No OS window here to drag: the top bar stops being a drag handle. */
 html.os-desktop #top { --wails-draggable: no-drag !important; }
-html.os-desktop #top .winctl [data-w=max] { display: none; }
 
 /* The rail (OS shell plan step 2, os.js): the taskbar down the left of the frosted border. */
 html.os-desktop.os-rail { --os-left: 64px; }

@@ -1,0 +1,207 @@
+// The window manager (OS shell plan step 3, docs/design/OS-SHELL-PLAN.md). Desktop mode only (os.js turns it on).
+// A window is any element registered here: it gets a title bar to drag (its own bar element), resize edges,
+// minimise / maximise / close, double-click to maximise, and snapping: drag to the left or right edge for a half,
+// into a corner for a quarter, to the top to maximise. Each workspace keeps which windows are open on it and
+// where they sit, saved per user ("argus.os.wm.<user>"). Chat is the first windowed app: the Argus window (#app)
+// is registered as "main" and opens maximised, so the desktop looks as before until you move it.
+// Behind the windows sits the desktop centre: the ARGUS wordmark, the time and date, and status chips.
+const ArgusWM = (() => {
+  const MIN_W = 520, MIN_H = 360, EDGE = 10, CORNER = 80;
+  const wins = new Map();          // id -> { el, bar, title }
+  let L = {};                      // layout: L[ws][id] = { open, state: "max"|"normal"|"min", x, y, w, h, snap }
+  let cur = "1", user = "", z = 10, ghost = null, centre = null, onChange = () => {};
+  const key = () => "argus.os.wm." + (user || "default");
+  const save = () => { try { localStorage.setItem(key(), JSON.stringify(L)); } catch (e) {} };
+  const px = v => parseFloat(v) || 0;
+
+  // The desk: the inner rectangle inside the frosted border and the rail.
+  function desk() {
+    const cs = getComputedStyle(document.documentElement);
+    const gap = px(cs.getPropertyValue("--os-gap")) || 12, left = px(cs.getPropertyValue("--os-left")) || gap;
+    const W = window.innerWidth || 1280, H = window.innerHeight || 800;
+    return { x: left, y: gap, w: Math.max(200, W - left - gap), h: Math.max(200, H - 2 * gap) };
+  }
+  function snapRect(s) {
+    const d = desk(), hw = Math.round(d.w / 2), hh = Math.round(d.h / 2);
+    return ({
+      left: { x: d.x, y: d.y, w: hw, h: d.h }, right: { x: d.x + hw, y: d.y, w: d.w - hw, h: d.h },
+      tl: { x: d.x, y: d.y, w: hw, h: hh }, tr: { x: d.x + hw, y: d.y, w: d.w - hw, h: hh },
+      bl: { x: d.x, y: d.y + hh, w: hw, h: d.h - hh }, br: { x: d.x + hw, y: d.y + hh, w: d.w - hw, h: d.h - hh },
+      max: d,
+    })[s] || null;
+  }
+  function defaultRect() {
+    const d = desk(), w = Math.min(d.w - 80, Math.max(MIN_W, Math.round(d.w * .72))), h = Math.min(d.h - 60, Math.max(MIN_H, Math.round(d.h * .78)));
+    return { x: d.x + Math.round((d.w - w) / 2), y: d.y + Math.round((d.h - h) / 2), w, h };
+  }
+  function clamp(r) {
+    const d = desk(), w = Math.max(MIN_W, Math.min(r.w, d.w)), h = Math.max(MIN_H, Math.min(r.h, d.h));
+    return { x: Math.max(d.x - w + 120, Math.min(r.x, d.x + d.w - 120)), y: Math.max(d.y, Math.min(r.y, d.y + d.h - 40)), w, h };
+  }
+  const ws = () => (L[cur] = L[cur] || {});
+  const st = id => ws()[id];
+
+  // Draw one window from its layout on the current workspace.
+  function apply(id) {
+    const w = wins.get(id); if (!w) return;
+    const s = st(id), el = w.el;
+    const shown = !!(s && s.open && s.state !== "min");
+    el.classList.toggle("wm-hidden", !shown);
+    el.classList.toggle("wm-max", !!(shown && s.state === "max"));
+    el.classList.toggle("wm-float", !!(shown && s.state === "normal"));
+    el.dataset.snap = (shown && s.state === "normal" && s.snap) || "";
+    if (shown && s.state === "normal") {
+      const r = s.snap ? snapRect(s.snap) : clamp(s);
+      Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", right: "auto", bottom: "auto" });
+    } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
+    el.querySelectorAll(".winctl [data-w=max]").forEach(b => b.title = s && s.state === "max" ? "Restore" : "Maximise");
+  }
+  function applyAll() { wins.forEach((_, id) => apply(id)); paintCentre(); onChange(); }
+  function set(id, patch) { const s = ws()[id] = Object.assign(ws()[id] || { open: true, state: "max", ...defaultRect() }, patch); save(); apply(id); paintCentre(); onChange(); return s; }
+  function focus(id) { const w = wins.get(id); if (w) w.el.style.zIndex = String(++z); }
+
+  // ---------- the public moves ----------
+  function open(id) {
+    const s = st(id);
+    const state = !s ? "max" : s.state === "min" ? (s.prev && s.prev !== "min" ? s.prev : "normal") : s.state;
+    set(id, { open: true, state }); focus(id);
+  }
+  function minimise(id) { const s = st(id); if (s && s.state !== "min") set(id, { prev: s.state, state: "min" }); }
+  function close(id) { set(id, { open: false }); }
+  function toggleMax(id) { const s = st(id); if (!s || !s.open) return open(id); set(id, s.state === "max" ? { state: "normal" } : { state: "max", snap: "" }); }
+  function isOpen(id) { const s = st(id); return !!(s && s.open && s.state !== "min"); }
+  function snap(id, where) { if (where === "max") return set(id, { open: true, state: "max", snap: "" }); set(id, { open: true, state: "normal", snap: where }); }
+
+  // Workspaces: switching shows that workspace's windows where they were.
+  function workspace(n) { cur = String(n); applyAll(); }
+  const has = n => Object.values(L[String(n)] || {}).some(s => s && s.open);
+
+  // ---------- drag, snap and resize ----------
+  function zoneAt(x, y) {
+    const d = desk();
+    const l = x <= d.x + EDGE, r = x >= d.x + d.w - EDGE, t = y <= d.y + EDGE, b = y >= d.y + d.h - EDGE;
+    if (l) return y < d.y + CORNER ? "tl" : y > d.y + d.h - CORNER ? "bl" : "left";
+    if (r) return y < d.y + CORNER ? "tr" : y > d.y + d.h - CORNER ? "br" : "right";
+    if (t) return "max";
+    return b ? "" : "";
+  }
+  function showGhost(z) {
+    if (!z) { if (ghost) ghost.hidden = true; return; }
+    if (!ghost) { ghost = document.createElement("div"); ghost.id = "wmSnap"; ghost.setAttribute("aria-hidden", "true"); document.body.append(ghost); }
+    const r = snapRect(z); ghost.hidden = false;
+    Object.assign(ghost.style, { left: r.x + 6 + "px", top: r.y + 6 + "px", width: r.w - 12 + "px", height: r.h - 12 + "px" });
+  }
+  const NODRAG = "button, a, input, textarea, select, [contenteditable], .tabs, .shpill, .chip, [role=tab], .winctl, [data-pop]";
+  function wireDrag(id) {
+    const w = wins.get(id);
+    w.bar.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest(NODRAG))) return;
+      const s = st(id); if (!s || !s.open) return;
+      focus(id);
+      const sx = e.clientX, sy = e.clientY;
+      let r = s.state === "max" ? null : (s.snap ? snapRect(s.snap) : clamp(s)), moved = false, zone = "";
+      const move = ev => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+        if (!moved) {
+          moved = true; document.body.classList.add("wm-dragging");
+          if (!r) { // dragging a maximised window: it comes off at its floating size, under the pointer
+            const dr = defaultRect(), fx = Math.min(.9, Math.max(.1, (sx - desk().x) / desk().w));
+            r = { x: sx - Math.round(dr.w * fx), y: sy - 16, w: (s.w || dr.w), h: (s.h || dr.h) };
+          }
+          ws()[id] = Object.assign(s, { state: "normal", snap: "" }, r); apply(id);
+        }
+        const nr = { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h };
+        Object.assign(ws()[id], clamp(nr)); apply(id);
+        zone = zoneAt(ev.clientX, ev.clientY); showGhost(zone);
+      };
+      const up = () => {
+        removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+        document.body.classList.remove("wm-dragging"); showGhost("");
+        if (moved) { if (zone) snap(id, zone); else { save(); onChange(); } }
+      };
+      addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    });
+    w.bar.addEventListener("dblclick", e => { if (!(e.target.closest && e.target.closest(NODRAG))) toggleMax(id); });
+    w.el.addEventListener("pointerdown", () => focus(id), true);
+  }
+  function wireResize(id) {
+    const w = wins.get(id);
+    ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(d => {
+      const h = document.createElement("div"); h.className = "wm-rz wm-rz-" + d; h.dataset.d = d; h.setAttribute("aria-hidden", "true");
+      w.el.append(h);
+      h.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
+        const s = st(id); if (!s || s.state !== "normal") return;
+        const r0 = s.snap ? snapRect(s.snap) : clamp(s), sx = e.clientX, sy = e.clientY;
+        document.body.classList.add("wm-dragging");
+        const move = ev => {
+          const dx = ev.clientX - sx, dy = ev.clientY - sy, r = { ...r0 };
+          if (d.includes("e")) r.w = r0.w + dx;
+          if (d.includes("s")) r.h = r0.h + dy;
+          if (d.includes("w")) { r.w = Math.max(MIN_W, r0.w - dx); r.x = r0.x + r0.w - r.w; }
+          if (d.includes("n")) { r.h = Math.max(MIN_H, r0.h - dy); r.y = r0.y + r0.h - r.h; }
+          Object.assign(s, { snap: "" }, clamp(r)); apply(id);
+        };
+        const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.classList.remove("wm-dragging"); save(); onChange(); };
+        addEventListener("pointermove", move); addEventListener("pointerup", up);
+      });
+    });
+  }
+
+  // register(id, el, { bar, title }): el becomes a window; bar is its drag handle.
+  function register(id, el, opts = {}) {
+    if (!el || wins.has(id)) return;
+    el.classList.add("wm-win"); el.dataset.win = id;
+    wins.set(id, { el, bar: opts.bar || el, title: opts.title || id });
+    wireDrag(id); wireResize(id);
+    apply(id); focus(id);
+  }
+
+  // Load this user's layouts. The first time, workspace 1 has the Argus window open, maximised.
+  function load(u, n, fresh) {
+    user = u || ""; cur = String(n || "1");
+    try { L = JSON.parse(localStorage.getItem(key()) || "null") || null; } catch (e) { L = null; }
+    if (!L || typeof L !== "object") { L = {}; (fresh || ["1"]).forEach(k => L[k] = { main: { open: true, state: "max", ...defaultRect() } }); save(); }
+    applyAll();
+  }
+
+  // ---------- the desktop centre ----------
+  function buildCentre() {
+    if (centre) return;
+    centre = document.createElement("div"); centre.id = "osCentre";
+    centre.innerHTML = `<div class="oc-word">ARGUS</div><div class="oc-time"><b></b><i>·</i><span></span></div>
+      <div class="oc-chips"><span class="oc-chip oc-ws"></span><span class="oc-chip oc-agents"><i></i><span>Agents idle</span></span></div>`;
+    document.body.append(centre);
+    tick(); setInterval(tick, 15000);
+    agents(); setInterval(agents, 20000);
+  }
+  function tick() {
+    if (!centre) return;
+    const d = new Date();
+    centre.querySelector(".oc-time b").textContent = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    centre.querySelector(".oc-time span").textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  }
+  async function agents() {
+    if (!centre) return;
+    let n = 0;
+    try { const api = window.go && go.main && go.main.App; const t = String((api && api.Jobs && await api.Jobs()) || ""); n = (t.match(/\[running/g) || []).length; } catch (e) {}
+    const c = centre.querySelector(".oc-agents");
+    c.classList.toggle("live", n > 0);
+    c.querySelector("span").textContent = n ? (n === 1 ? "1 job running" : n + " jobs running") : "Agents idle";
+  }
+  function paintCentre() {
+    if (!centre) return;
+    centre.querySelector(".oc-ws").textContent = "Workspace " + cur;
+    let covered = false;
+    wins.forEach((_, id) => { const s = st(id); if (s && s.open && s.state === "max") covered = true; });
+    centre.classList.toggle("covered", covered);
+  }
+
+  return {
+    register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, buildCentre,
+    set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
+    get workspaceId() { return cur; }, state: id => st(id), desk,
+  };
+})();
+window.ArgusWM = ArgusWM;

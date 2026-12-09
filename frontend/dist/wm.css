@@ -1,0 +1,39 @@
+/* The window manager (OS shell plan step 3, wm.js): glass windows over the desktop, snapping, the desktop centre. */
+html.os-desktop .wm-win { z-index: 10; transition: opacity .18s ease, transform .22s cubic-bezier(.22,1,.36,1); }
+html.os-desktop .wm-win.wm-hidden { visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.97); }
+html.os-desktop .wm-win.wm-float { border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.30), 0 24px 60px rgba(0,0,0,.42), 0 6px 18px rgba(0,0,0,.22); }
+/* The top bar is the title bar: it drags the window. */
+html.os-desktop .wm-win > #top { cursor: default; user-select: none; touch-action: none; }
+body.wm-dragging, body.wm-dragging * { user-select: none !important; }
+body.wm-dragging .wm-win { transition: none; }
+body.wm-dragging iframe, body.wm-dragging webview { pointer-events: none; }
+
+/* Resize edges, only on a floating window. */
+.wm-rz { position: absolute; z-index: 60; display: none; }
+html.os-desktop .wm-win.wm-float > .wm-rz { display: block; }
+.wm-rz-n, .wm-rz-s { left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.wm-rz-n { top: -3px; } .wm-rz-s { bottom: -3px; }
+.wm-rz-e, .wm-rz-w { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.wm-rz-e { right: -3px; } .wm-rz-w { left: -3px; }
+.wm-rz-ne, .wm-rz-nw, .wm-rz-se, .wm-rz-sw { width: 14px; height: 14px; }
+.wm-rz-ne { top: -4px; right: -4px; cursor: nesw-resize; } .wm-rz-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.wm-rz-nw { top: -4px; left: -4px; cursor: nwse-resize; } .wm-rz-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+/* Where a dragged window will snap. */
+#wmSnap { position: fixed; z-index: 9; pointer-events: none; border-radius: 12px; background: rgba(140,170,255,.16);
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); backdrop-filter: blur(6px); transition: all .14s ease; }
+
+/* The desktop centre: wordmark, time and date, status chips (mockup desktop.html .hero). */
+#osCentre { position: fixed; z-index: 1; pointer-events: none; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff;
+  text-shadow: 0 2px 18px rgba(0,0,0,.45); font-family: var(--sans, Inter, system-ui, sans-serif); transition: opacity .2s ease; }
+html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
+#osCentre .oc-word { font-size: 64px; font-weight: 800; letter-spacing: .32em; margin-right: -.32em; line-height: 1; }
+#osCentre .oc-time { font-size: 17px; opacity: .92; display: flex; gap: 10px; align-items: baseline; }
+#osCentre .oc-time b { font-weight: 700; font-variant-numeric: tabular-nums; } #osCentre .oc-time i { font-style: normal; opacity: .6; }
+#osCentre .oc-chips { display: flex; gap: 8px; margin-top: 6px; pointer-events: auto; }
+#osCentre .oc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; text-shadow: none;
+  background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.32); backdrop-filter: blur(14px) saturate(150%); }
+#osCentre .oc-agents i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.6); }
+#osCentre .oc-agents.live i { background: #5ee69a; box-shadow: 0 0 8px #5ee69a; }
+@media (prefers-reduced-motion: reduce) { html.os-desktop .wm-win, #wmSnap, #osCentre { transition: none; } }

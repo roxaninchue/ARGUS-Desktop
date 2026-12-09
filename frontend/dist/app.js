@@ -1751,6 +1751,7 @@ function setupFrame() {
   $("[data-w=max]", ctl).onclick = () => API().ToggleMaximise();
   $("[data-w=close]", ctl).onclick = () => API().CloseWindow();
   top.append(ctl);
+  if (window.ArgusOS && ArgusOS.isOn()) { ArgusOS.frame(ctl); return; } // Desktop mode: they act on the Argus window (wm.js)
   top.addEventListener("dblclick", e => { if (!e.target.closest("button")) API().ToggleMaximise(); });
 }
 
