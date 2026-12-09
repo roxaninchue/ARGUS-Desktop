@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Argus stops jumping over the app you're in.** Every second launch of Argus Desktop brought its window forward,
+  whatever it was for. Commands Argus ran itself (checking `argus-desktop --version`, starting a build of its own
+  source, a job) and a login item's `--background` start count as second launches, so Argus pulled itself over
+  other apps at what looked like random moments. Now a launch from Argus's own shells (they set `ARGUS=1`; `main`
+  adds `--from-argus`), `--background`/`--hidden` and `--version` bring nothing forward. The launcher, the dock, a
+  shortcut, `--orb` and `argus://` sign-in links still do. `--version` / `-v` now prints the version and exits
+  instead of starting the app (`shell.go` `secondShows`, `main.go`). Test: `secondlaunch_test.go`.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
