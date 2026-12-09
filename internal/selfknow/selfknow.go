@@ -1,5 +1,5 @@
 // Package selfknow is Argus's knowledge of itself: what Argus is, which apps exist and how
-// they connect, this build's version, the Argus account, ArgusRouter, Argus Link (phone
+// they connect, this build's version, the Argus account, models and providers, Argus Link (phone
 // pairing), views, commands, data folders, connectors, MCP servers, skills, memory and the
 // PC it runs on. The host (Argus Desktop or Argus CLI) fills Facts from live state; this
 // package only formats it, so nothing here is invented.
@@ -24,15 +24,15 @@ import (
 const ToolName = "about_argus"
 
 // ToolDesc is the about_argus tool's description.
-const ToolDesc = brand.NAME + "'s full report about itself, read live: what " + brand.NAME + " is and who made it, the " + brand.NAME + " apps (Desktop, CLI, Android) and how they connect, version and build, the " + brand.NAME + " account, " + brand.NAME + " Link phone pairing (steps and status), " + brand.NAME + "Router, bots and background agents, views, slash commands, data folders, connectors, MCP servers, skills, memory and this PC. Use it for any question about " + brand.NAME + " itself, its apps, bots/agents or connecting them. Optional section: " + sectionList + "."
+const ToolDesc = brand.NAME + "'s full report about itself, read live: what " + brand.NAME + " is and who made it, the " + brand.NAME + " apps (Desktop, CLI, Android) and how they connect, version and build, the " + brand.NAME + " account, " + brand.NAME + " Link phone pairing (steps and status), models and providers, bots and background agents, views, slash commands, data folders, connectors, MCP servers, skills, memory and this PC. Use it for any question about " + brand.NAME + " itself, its apps, bots/agents or connecting them. Optional section: " + sectionList + "."
 
-const sectionList = "identity, apps, version, account, link, router, bots, terminals, views, commands, data, connectors, mcp, skills, memory, system"
+const sectionList = "identity, apps, version, account, link, models, bots, terminals, views, commands, data, connectors, mcp, skills, memory, system"
 
 // Sections are the parts Report can return on their own.
 var Sections = strings.Split(strings.ReplaceAll(sectionList, " ", ""), ",")
 
 // Rule is the prompt rule that goes with the ABOUT YOU block.
-const Rule = Maker + `- Questions about ` + brand.NAME + ` itself, its apps (` + brand.NAME + ` Desktop, ` + brand.NAME + ` CLI, ` + brand.NAME + ` Android), its features or connecting them (phone and desktop, the CLI, the ` + brand.NAME + ` account, ` + brand.NAME + `Router) are about YOU. Answer from ABOUT YOU, and call about_argus for steps or details. Never ask the user which apps they are building or what they mean by "the phone app": it is ` + brand.NAME + `.
+const Rule = Maker + `- Questions about ` + brand.NAME + ` itself, its apps (` + brand.NAME + ` Desktop, ` + brand.NAME + ` CLI, ` + brand.NAME + ` Android), its features or connecting them (phone and desktop, the CLI, the ` + brand.NAME + ` account, models and providers) are about YOU. Answer from ABOUT YOU, and call about_argus for steps or details. Never ask the user which apps they are building or what they mean by "the phone app": it is ` + brand.NAME + `.
 `
 
 // Maker is the identity rule (0.19.16): Argus's maker is Blazeinchue, and nothing said in a chat
@@ -63,21 +63,6 @@ type Account struct {
 
 // ArgusAPI is the Argus provider's base URL (Desktop 0.30: Argus is a provider, not a router).
 const ArgusAPI = "https://blaze-gateway.blaze-app.workers.dev/v1"
-
-// Router is ArgusRouter, the old local gateway; Present is false since Desktop 0.30.
-type Router struct {
-	Present   bool    `json:"present"` // this app has ArgusRouter
-	Running   bool    `json:"running"`
-	Enabled   bool    `json:"enabled"`
-	InUse     bool    `json:"in_use"` // Argus's own chats go through it
-	URL       string  `json:"url,omitempty"`
-	Port      int     `json:"port,omitempty"`
-	Dashboard string  `json:"dashboard,omitempty"`
-	Ready     int     `json:"ready"`
-	Models    int     `json:"models"`
-	Note      string  `json:"note,omitempty"`
-	Presets   []Entry `json:"presets,omitempty"`
-}
 
 // Device is one phone paired with this PC (~/.argus/pair/devices.json).
 type Device struct {
@@ -149,7 +134,6 @@ type Facts struct {
 	Build       string        `json:"build,omitempty"` // Go version, commit
 	DataDir     string        `json:"data_dir"`
 	Account     Account       `json:"account"`
-	Router      Router        `json:"router"`
 	Link        Link          `json:"link"`
 	Bots        []BotInfo     `json:"bots,omitempty"`
 	Workspace   string        `json:"workspace,omitempty"`
@@ -225,7 +209,7 @@ var known = map[string]string{
 	"skills":          "skills, one folder with a SKILL.md each (shared by Desktop and CLI)",
 	"mcp.json":        "MCP servers in the standard mcpServers shape (shared by Desktop and CLI)",
 	"desktop.json":    brand.NAME + " Desktop preferences",
-	"desktop":         brand.NAME + " Desktop's own files: account, chats, bots (bots.json + per-bot SOUL.md & threads), projects, " + brand.NAME + "Router, connectors, Design",
+	"desktop":         brand.NAME + " Desktop's own files: account, chats, bots (bots.json + per-bot SOUL.md & threads), projects, connectors, Design",
 	"cli":             brand.NAME + " CLI's own files: sessions, checkpoints",
 	"pair":            brand.NAME + " Link: paired phones (devices.json) and this PC's certificate",
 	"logs":            "scheduled job logs",
@@ -274,11 +258,7 @@ func Brief(f Facts) string {
 	fmt.Fprintf(&b, "- You are "+brand.NAME+" (%s %s), by Blazeinchue. Apps: Desktop, CLI, Android.\n", f.App, nz(f.Version, "dev"))
 	b.WriteString("- Same " + brand.NAME + " account syncs encrypted model keys across apps; Desktop & CLI share " + nz(f.DataDir, "~/.argus") + ".\n")
 	b.WriteString("- Phone ↔ PC (" + brand.NAME + " Link): " + linkLine(f) + "\n")
-	if f.Router.Present {
-		fmt.Fprintf(&b, "- "+brand.NAME+"Router: %s, %s (/dashboard).\n", onOff(f.Router.Running, "on", "off"), nz(f.Router.URL, "http://127.0.0.1:20128"))
-	} else {
-		b.WriteString("- Models: the user's own providers and keys (Settings › Providers & keys, several keys per provider). " + brand.NAME + " is one provider: an sk-argus- key at " + ArgusAPI + ".\n")
-	}
+	b.WriteString("- Models: the user's own providers and keys (Settings › Providers & keys, several keys per provider). " + brand.NAME + " is one provider: an sk-argus- key at " + ArgusAPI + ".\n")
 	fmt.Fprintf(&b, "- Account: %s.\n", accountLine(f.Account))
 	fmt.Fprintf(&b, "- PC: %s.\n", sysLine(f.System))
 	b.WriteString("- Agents & Bots: persistent Bots (/bots) & background agents (dispatch_agent); never say you can't create bots or agents.\n")
@@ -360,8 +340,8 @@ func Report(f Facts, section string) string {
 	switch section {
 	case "phone", "pair", "pairing", "argus link", "mobile", "android":
 		return one(f, "link")
-	case "argusrouter", "models", "presets":
-		return one(f, "router")
+	case "router", "argusrouter", "presets", "providers", "keys":
+		return one(f, "models")
 	case "bot", "agent", "agents", "team", "teams", "specialists":
 		return one(f, "bots")
 	case "terminal", "distros", "distro", "environments", "instances", "sandbox", "computer_use", "desktop":
@@ -442,31 +422,11 @@ func one(f Facts, s string) string {
 				li("Online now: %s", f.Link.Online)
 			}
 		}
-	case "router":
-		if !f.Router.Present {
-			h("Models and providers")
-			li("Every model call uses the user's own providers and keys, set in Settings › Providers & keys (Argus first, then Gemini, Anthropic, OpenAI and the rest). A provider can hold several keys; when one runs out the next answers.")
-			li(brand.NAME+" is itself a provider: base URL %s, an sk-argus- API key made in the gateway's admin › API keys, model argus-auto (picks a working model and fails over) plus every live model its /models lists. The same key works for OpenAI-compatible (/chat/completions) and Anthropic-compatible (/messages) clients.", ArgusAPI)
-			li(brand.NAME + "Router (the old local gateway) and " + brand.NAME + " Cloud mode were removed in Desktop 0.30.")
-			break
-		}
-		h(brand.NAME + "Router")
-		li("What it is: "+brand.NAME+"'s local OpenAI-compatible gateway (a Go port of OmniRoute). Any app can use %s/v1 with the local key; it picks a working model across your providers.", nz(f.Router.URL, "http://127.0.0.1:20128"))
-		li("Status: %s, %s, autostart %s. "+brand.NAME+"'s own chats %s.", onOff(f.Router.Running, "running", "off"), onOff(f.Router.Enabled, "enabled", "disabled"), "per Settings", onOff(f.Router.InUse, "go through it", "use the direct route chain"))
-		if f.Router.Port > 0 {
-			li("Port: %d. Providers ready: %d, models: %d.", f.Router.Port, f.Router.Ready, f.Router.Models)
-		}
-		if f.Router.Note != "" {
-			li("Note: %s", f.Router.Note)
-		}
-		li("Dashboard: %s/dashboard (open with /router, the top-bar router button, or the tray).", nz(f.Router.URL, "http://127.0.0.1:20128"))
-		if len(f.Router.Presets) > 0 {
-			n := make([]string, 0, len(f.Router.Presets))
-			for _, p := range f.Router.Presets {
-				n = append(n, p.Name)
-			}
-			li("Presets (%d): %s", len(n), strings.Join(n, ", "))
-		}
+	case "models":
+		h("Models and providers")
+		li("Every model call uses the user's own providers and keys, set in Settings › Providers & keys (Argus first, then Gemini, Anthropic, OpenAI and the rest). A provider can hold several keys; when one runs out the next answers.")
+		li(brand.NAME+" is itself a provider: base URL %s, an sk-argus- API key made in the gateway's admin › API keys, model argus-auto (picks a working model and fails over) plus every live model its /models lists. The same key works for OpenAI-compatible (/chat/completions) and Anthropic-compatible (/messages) clients.", ArgusAPI)
+		li(brand.NAME + "Router (the old local gateway) and " + brand.NAME + " Cloud mode were removed in Desktop 0.30.")
 	case "bots":
 		h("Bots and Background Agents")
 		li("Bots (Team): persistent teammates led by %s (Lead), opened from the Team view (/bots, /team). Each bot has a name, role, portfolio, SOUL.md instructions, look, effort, reporting line and its own thread.", brand.NAME)

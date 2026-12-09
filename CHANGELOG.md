@@ -4,6 +4,12 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Self-knowledge no longer describes ArgusRouter.** The about_argus tool description, the ABOUT YOU rule and the
+  data-folder line still listed ArgusRouter (removed in 0.30.0). The `router` section is now `models` (the user's own
+  providers and keys, Argus as a provider); `router`, `argusrouter`, `providers` and `keys` still find it. The unused
+  `Router` facts and `frontend/dist/router.css` (no element used its classes) are gone. `internal/selfknow`,
+  `selfknow_app.go`, `frontend/dist/index.html`; test `internal/selfknow/selfknow_test.go`.
+
 - **The stall wrap-up waits longer.** A turn now wraps up after 15 steps in a row that brought back nothing new
   (was 5), so repeated checks with a reason behind them get room to finish. The 300-step backstop and the turn's time
   budget are unchanged. `pure_tools.go` (`pureStallSteps`); test: `TestPureStallWrapUp`.

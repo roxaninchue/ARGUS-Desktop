@@ -1,8 +1,8 @@
 package main
 
 // Argus self-knowledge (v0.12+): Argus knows what it is. The ABOUT YOU block in every
-// system prompt carries identity, version, the apps and how they connect, ArgusRouter and
-// Argus Link status and the OS; the about_argus tool returns the full live report. The
+// system prompt carries identity, version, the apps and how they connect, models and
+// providers, Argus Link status and the OS; the about_argus tool returns the full live report. The
 // formatting lives in internal/selfknow (shared with Argus CLI and named like Argus
 // Android's agent/SelfKnowledge.kt); this file reads Desktop's live state into it.
 
@@ -55,8 +55,6 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 		cs.mu.Unlock()
 	}
 	f.Account.KeysSync = config.Keys().LastSync()
-
-	f.Router.Present = false // 0.30: ArgusRouter was removed; models are the user's own providers
 
 	f.Link.InBuild = linkInBuild
 	f.Link.Devices = selfknow.Devices(config.Dir())
