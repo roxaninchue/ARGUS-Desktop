@@ -32,14 +32,15 @@ import (
 // committed or printed. v0.19.6 rotated to this key.
 const PublicKey = "moDRRNAnYCRxRjblqUI1oDlGgfRI13NumGA4sLrd4QI="
 
-// PreviousKey signed v0.19.2 to v0.19.5. v0.19.6 still trusts it (and is signed with it) so those
-// installs can update into v0.19.6; the release after that drops it.
-const PreviousKey = "h+BLX1pI7e4k9Xti6+dRn8tAz+kfZ+GgKqmoiUNkMFo="
+// RetiredKey signed v0.19.2 to v0.19.5. v0.19.6 trusted it for one release so those installs could update; it was
+// meant to be dropped right after but stayed trusted until the 2026-12-09 audit. It is kept here only so a test
+// can check it is no longer accepted. Releases since at least v0.19.16 are signed with PublicKey.
+const RetiredKey = "h+BLX1pI7e4k9Xti6+dRn8tAz+kfZ+GgKqmoiUNkMFo="
 
 // TrustedKeys are the keys a release may be signed with. Normally just PublicKey;
 // during a key rotation one release trusts the old and the new key together (see
 // "Signed updates" in the README).
-var TrustedKeys = []string{PublicKey, PreviousKey}
+var TrustedKeys = []string{PublicKey}
 
 // Keys is a set of trusted public keys; a signature by any one of them is accepted.
 type Keys []ed25519.PublicKey
