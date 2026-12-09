@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Inter;src:url(../../../../mock-fonts/inter_500.ttf);font-weight:500}
+@font-face{font-family:Inter;src:url(../../../../mock-fonts/inter_600.ttf);font-weight:600}
+@font-face{font-family:Inter;src:url(../../../../mock-fonts/inter_700.ttf);font-weight:700}
+:root{--img:url(../../../frontend/dist/looks/img/earth-aurora.jpg);--fg:#eef2ff;--mut:rgba(225,232,255,.66);--glass:rgba(200,215,255,.16);--edge:rgba(255,255,255,.30);--chip:rgba(12,16,28,.42);--rail:rgba(255,255,255,.07)}
+body.light{--fg:#141a2a;--mut:rgba(20,26,42,.6);--glass:rgba(255,255,255,.34);--edge:rgba(255,255,255,.75);--chip:rgba(255,255,255,.55);--rail:rgba(20,30,60,.06)}
+html,body{margin:0;height:100%}
+body{font-family:Inter,sans-serif;color:var(--fg);overflow:hidden;background:#000 var(--img) center/cover}
+.glass{position:fixed;inset:0;background:var(--img) center/cover;filter:blur(16px) saturate(170%) brightness(1.15);transform:scale(1.08)}
+.tint{position:fixed;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%),var(--glass);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+.rail{position:fixed;left:0;top:0;bottom:0;width:64px;display:flex;flex-direction:column;align-items:center;padding:14px 0 12px;gap:4px}
+.rail .mk{width:34px;height:34px;display:grid;place-items:center;margin-bottom:8px}
+.rail .mk img{width:18px;filter:brightness(0) invert(1)}
+.btn{width:36px;height:30px;border-radius:9px;display:grid;place-items:center;font:600 12.5px Inter;color:var(--mut);position:relative}
+.btn.has{color:var(--fg)}.btn.has::before{content:"";position:absolute;left:-6px;width:3px;height:3px;border-radius:50%;background:var(--fg);opacity:.8}
+.btn.on{background:var(--rail);box-shadow:inset 0 0 0 1px var(--edge);color:var(--fg)}
+.sep{width:26px;height:1px;background:var(--edge);margin:8px 0;opacity:.7}
+.app{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;margin:2px 0}
+.app svg{width:17px;height:17px;stroke:var(--fg);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.app.c{background:linear-gradient(145deg,#4f7dff,#7b5cff)}.app.c svg{stroke:#fff}
+.app.t{background:#11151f}.app.t svg{stroke:#7cf5a8}
+.app.f{background:#f2b33d}.app.f svg{stroke:#3a2600}
+.app.b{background:var(--rail);box-shadow:inset 0 0 0 1px var(--edge)}
+.sp{flex:1}
+.av{width:34px;height:34px;border-radius:50%;background:#c76b00;display:grid;place-items:center;font:700 13px Inter;color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.6);margin-bottom:6px}
+.pw{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--rail);box-shadow:inset 0 0 0 1px var(--edge)}
+.pw svg{width:16px;height:16px;stroke:var(--fg);fill:none;stroke-width:2.2;stroke-linecap:round}
+.win{position:fixed;left:64px;top:12px;right:12px;bottom:12px;border-radius:14px;overflow:hidden;background:var(--img) center/cover;box-shadow:0 0 0 1px rgba(255,255,255,.28),0 0 0 4px rgba(255,255,255,.05),0 14px 40px rgba(0,0,0,.30)}
+.search{position:absolute;top:0;left:50%;transform:translateX(-50%);width:620px;height:48px;border-radius:0 0 18px 18px;display:flex;align-items:center;gap:12px;padding:0 20px;box-sizing:border-box;
+ background:var(--chip);backdrop-filter:blur(18px);border:1px solid var(--edge);border-top:0;color:var(--mut);font-size:14.5px}
+.search svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+.gear{position:absolute;top:12px;right:14px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--chip);border:1px solid var(--edge);backdrop-filter:blur(14px)}
+.gear svg{width:16px;height:16px;stroke:var(--fg);fill:none;stroke-width:1.8}
+.hero{position:absolute;left:0;right:0;top:36%;text-align:center;text-shadow:0 2px 24px rgba(0,0,0,.35)}
+body.light .hero{text-shadow:0 1px 18px rgba(255,255,255,.6)}
+.word{font:700 76px Inter;letter-spacing:.42em;margin-right:-.42em;line-height:1}
+.time{margin-top:18px;font:500 17px Inter}.time b{font-weight:700}.time small{font-size:11px;font-weight:600;color:var(--mut);margin-left:3px}.time i{font-style:normal;color:var(--mut);margin:0 10px}
+.chips{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:center;gap:10px}
+.chip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--chip);border:1px solid var(--edge);backdrop-filter:blur(14px);font-size:12.5px;color:var(--mut)}
+.chip b{color:var(--fg);font-weight:700}.chip svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2}
+</style></head><body class="dark">
+<div class="glass"></div><div class="tint"></div>
+<div class="rail">
+ <div class="mk"><img src="../../../frontend/dist/logo.svg"></div>
+ <div class="btn on has">1</div><div class="btn has">2</div><div class="btn">3</div><div class="btn has">4</div><div class="btn">5</div><div class="btn">6</div><div class="btn">7</div><div class="btn">8</div><div class="btn">9</div><div class="btn">0</div>
+ <div class="sep"></div>
+ <div class="app c" title="ARGUS Chat"><svg viewBox="0 0 24 24"><path d="M5 18l-1 3 4-1.6A8.5 8.5 0 1 0 4.5 15"/></svg></div>
+ <div class="app t" title="Terminal"><svg viewBox="0 0 24 24"><path d="M6 8l4 4-4 4M12 16h6"/></svg></div>
+ <div class="app f" title="Files"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v9H3z"/></svg></div>
+ <div class="app b" title="Browser"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/></svg></div>
+ <div class="app b"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></div>
+ <div class="sp"></div>
+ <div class="av">F</div>
+ <div class="pw" title="Log out"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M17.3 6.7a7.5 7.5 0 1 1-10.6 0"/></svg></div>
+</div>
+<div class="win">
+ <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>Search apps, features and chats</div>
+ <div class="gear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></div>
+ <div class="hero"><div class="word">ARGUS</div><div class="time"><b>14:02</b><i>·</i>Wednesday, 9 December</div></div>
+ <div class="chips">
+  <div class="chip"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Workspace <b>1</b></div>
+  <div class="chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Agents <b>idle</b></div>
+  <div class="chip"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>Due today <b>2</b></div>
+ </div>
+</div></body></html>
