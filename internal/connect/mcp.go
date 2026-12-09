@@ -204,6 +204,24 @@ func (c *mcpClient) close() {
 	}
 }
 
+// sameOriginClient is hc that refuses a redirect to another origin (audit 2026-12-09). Go drops Authorization on a
+// cross-host redirect but forwards every other header, so a server's key in a custom header (X-API-Key) followed the
+// redirect to whoever it pointed at, and an https server could redirect to plain http.
+func sameOriginClient(hc *http.Client) *http.Client {
+	c := *hc
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		first := via[0].URL
+		if req.URL.Scheme != first.Scheme || !strings.EqualFold(req.URL.Host, first.Host) {
+			return fmt.Errorf("the server redirected to another origin (%s://%s); not following it with its credentials", req.URL.Scheme, req.URL.Host)
+		}
+		return nil
+	}
+	return &c
+}
+
 // ---------------- Streamable HTTP ----------------
 
 type httpTransport struct {
@@ -515,6 +533,13 @@ func dialSSE(ctx context.Context, hc *http.Client, rawURL string, hdr map[string
 		if err != nil {
 			cancel()
 			return nil, err
+		}
+		// The endpoint must be on the server we connected to (audit 2026-12-09): the headers, which carry the
+		// server's key or token, go with every POST, so an endpoint event naming another host or http:// would hand
+		// them to it.
+		if u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) {
+			cancel()
+			return nil, fmt.Errorf("the SSE server sent an endpoint on another origin (%s://%s), refusing to send its credentials there", u.Scheme, u.Host)
 		}
 		post = u.String()
 	case <-ctx.Done():

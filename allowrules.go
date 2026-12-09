@@ -34,6 +34,33 @@ var noRulePrograms = map[string]bool{
 	"rm": true, "rmdir": true, "del": true, "erase": true, "dd": true, "shred": true, "mkfs": true, "format": true,
 	"diskpart": true, "fdisk": true, "chmod": true, "chown": true, "kill": true, "killall": true, "pkill": true,
 	"shutdown": true, "reboot": true, "curl": true, "wget": true, "ssh": true, "scp": true,
+	// 0.33.x audit: these run code or write files from their arguments alone (find -exec, awk 'BEGIN{system(…)}',
+	// sed 's/x/y/e', fd -x, xdg-open/open/start hand anything to its default app).
+	"find": true, "fd": true, "fdfind": true, "awk": true, "gawk": true, "mawk": true, "nawk": true, "sed": true,
+	"xdg-open": true, "open": true, "start": true,
+}
+
+// subcommandOnly are programs whose rule must name a subcommand (0.33.x audit, 2026-12-09). Alone, "git" covered
+// "git -c alias.x='!sh …' x", "git -c core.sshCommand=… fetch" and the like: options before the subcommand run any
+// program. A card for "git -C dir status" therefore offers no rule, and a saved bare "git" covers nothing.
+var subcommandOnly = map[string]bool{
+	"git": true, "npm": true, "pnpm": true, "yarn": true, "cargo": true, "go": true, "docker": true, "podman": true,
+	"kubectl": true, "gh": true, "glab": true, "dotnet": true, "mvn": true, "gradle": true, "hg": true, "svn": true,
+}
+
+// runsOrWritesFlag are options that run another program or write a file the command names, whatever the program:
+// find -exec/-delete, git log --output, tar --to-command, rsync -e/--rsh, git fetch --upload-pack and the like. A rule
+// never covers a command that carries one, so "find" or "git log" can't be widened into running or overwriting anything.
+var runsOrWritesFlag = regexp.MustCompile(`^(-exec|-execdir|-ok|-okdir|-delete|-fprint|-fprint0|-fprintf|-fls|--output|-o|--exec|--to-command|--checkpoint-action|--use-compress-program|-I|--rsh|-e|--upload-pack|--receive-pack|--config-env|--exec-path|--ext-diff|--textconv|--open-files-in-pager|-O|--run)(=.*)?$`)
+
+// noRuleFlag is true when any word of cmd is a runsOrWritesFlag.
+func noRuleFlag(cmd string) bool {
+	for _, w := range strings.Fields(cmd)[1:] {
+		if runsOrWritesFlag.MatchString(strings.Trim(w, `'"`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // installCmd is true for a command that installs software (0.36.0, Stage 5: installers never get a rule, the same as
@@ -82,6 +109,9 @@ func cmdUnsafeForRule(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n\r;|&<>") || strings.Contains(c, "$(") {
 		return true
 	}
+	if noRuleFlag(c) {
+		return true
+	}
 	return tools.Blocked(c) != ""
 }
 
@@ -105,6 +135,8 @@ func cmdRule(cmd string) string {
 	rule := progName(f[0])
 	if len(f) > 1 && ruleWord.MatchString(f[1]) && !strings.HasPrefix(f[1], "-") {
 		rule += " " + f[1]
+	} else if subcommandOnly[rule] {
+		return ""
 	}
 	return rule
 }
@@ -134,6 +166,9 @@ func normRule(s string) (string, string) {
 	if len(f) == 2 {
 		return p + " " + f[1], ""
 	}
+	if subcommandOnly[p] {
+		return "", p + " needs a subcommand (" + p + " status, " + p + " test …): alone it would allow anything " + p + " can run."
+	}
 	return p, ""
 }
 
@@ -145,7 +180,7 @@ func ruleCovers(rule, cmd string) bool {
 	}
 	r := strings.Fields(rule)
 	f := strings.Fields(cmd)
-	if len(r) == 0 || len(f) < len(r) || noRulePrograms[r[0]] || installCmd(cmd) {
+	if len(r) == 0 || len(f) < len(r) || noRulePrograms[r[0]] || installCmd(cmd) || (len(r) == 1 && subcommandOnly[r[0]]) {
 		return false
 	}
 	if progName(f[0]) != r[0] {

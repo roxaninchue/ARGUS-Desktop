@@ -4,6 +4,23 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Security: "Always allow" can't be widened into running anything.** A click on `git -C . status` saved the bare
+  rule `git`, which then ran `git -c alias.x='!cmd' x` with no card; `find` covered `-exec`/`-delete` and `git log`
+  covered `--output=<any file>`. git, npm, cargo, go, docker and similar now need a subcommand; find, fd, awk, sed and
+  openers never get a rule; and no rule covers an option that runs a program or writes a named file.
+- **Security: updates download into a private folder.** The shared `/tmp/argus-update` (0755) could be pre-made by
+  another local user, who could swap the package between the signature check and the root install. Each download
+  now uses its own 0700 temp folder.
+- **Security: the retired v0.19.2–v0.19.5 signing key is no longer trusted.** It was due to go after v0.19.6.
+- **Security: the phone preview link shows only the design on screen**, not every design in the library, and turning
+  the preview off ends the link; the secret is compared in constant time and the LAN server has timeouts.
+- **Security: the design preview answers only requests addressed to this machine** (no DNS rebinding), with timeouts.
+- **Security: MCP keys stay with their server.** An SSE `endpoint` event on another host, or a redirect to another
+  origin, used to receive the server's headers (a custom `X-API-Key` survives Go's redirect handling). Both are refused.
+- **Security: Auto asks before moving your files away or emptying one.** `mv ~/.ssh /tmp/x`, `mv ~ /tmp/gone`,
+  `truncate -s 0 notes.txt` and `: > thesis.docx` weren't risky, so they ran with no card.
+- **No console flashes from Argus's self-check on Windows.** `pure_self.go` ran tasklist/netstat without
+  `hidecmd.Hide`; `internal/hidecmd` TestEveryCommandHidden passes again.
 - **Each in-app user keeps their own look and wallpaper.** Every user's Argus runs in the same webview storage, so the
   look (and the desktop wallpaper that follows it) was one `argus.look` key: whoever chose last set it for everyone on
   the computer. It is now saved per signed-in user (`argus.look.<user>`, read once from UsersState, since switching
