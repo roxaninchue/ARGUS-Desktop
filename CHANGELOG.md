@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Project chats grouped.** The Chats list puts project chats under a Projects heading, one folder row per project
+  with its chat count, instead of mixing them into Today / Yesterday. A click opens or closes the folder and the
+  choice is kept between launches. The open chat's project opens by itself, a search opens every folder with a
+  match, and a closed folder shows its chats' replying or new-reply dot.
 - **Two-step delete.** A `run_shell` command that deletes files Argus didn't make as scratch is held the first time.
   The result lists what would go (size or lines, age, git state, whether the user named it, ⚠ when it looks important
   such as `.env`, keys, PDFs and tax or contract documents) and asks the model to check it's what the user wants. It

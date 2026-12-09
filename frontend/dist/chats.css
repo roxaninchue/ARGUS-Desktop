@@ -114,3 +114,27 @@
 
 /* An older chat is read-only: no Ask again / Continue there (they act on the newest chat). */
 .chatpane.mc-readonly .acts .rt, .chatpane.mc-readonly .ga[data-a="retry"], .chatpane.mc-readonly .contbtn, .chatpane.mc-readonly .cutrow { display: none !important; }
+
+/* Unreleased (the owner, 9 Dec 2026: "group projects chats properly and make them expandable and collapsable").
+   Projects: one folder row per project, its chats indented under it, open and closed by the row. */
+.mc-grp { margin: 0 0 2px; }
+.mc-gh {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  min-height: 34px; padding: 0 10px 0 6px; box-sizing: border-box;
+  border-radius: 10px; border: 0; background: none; color: var(--ink); text-align: left;
+  font: 500 13px/1.3 var(--sans);
+  transition: background .12s;
+}
+.mc-gh:hover { background: var(--faint); }
+.mc-gh:focus-visible { outline: 2px solid var(--glb); outline-offset: -2px; }
+.mc-gh > .i { flex: none; color: var(--sub); }
+.mc-chev { flex: none; display: inline-grid; place-items: center; width: 14px; color: var(--weak); transition: transform .14s ease; }
+.mc-grp.open .mc-chev { transform: rotate(90deg); }
+.mc-gn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-gc { flex: none; min-width: 18px; padding: 1px 6px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--faint); color: var(--weak); font: 500 10.5px/1.4 var(--sans); text-align: center; }
+.mc-gb { position: relative; margin-left: 13px; padding-left: 8px; }
+.mc-gb::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 1px; background: var(--hair); }
+.mc-gb[hidden] { display: none; }
+.mc-row.mc-in { min-height: 34px; }
+.mc-row.mc-in .mc-open { padding-top: 5px; padding-bottom: 5px; }
+@media (prefers-reduced-motion: reduce) { .mc-chev { transition: none; } }

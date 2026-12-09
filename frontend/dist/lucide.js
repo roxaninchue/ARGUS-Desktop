@@ -143,6 +143,7 @@ const Lucide = (() => {
     "snowflake":["M2 12h20","M12 2v20","m20 16-4-4 4-4","m4 8 4 4-4 4","m16 4-4 4-4-4","m8 20 4-4 4 4"],
     "square-stop":["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z","M9 9h6v6H9z"],
     "arrow-down-to-line":["M12 17V3","m6 11 6 6 6-6","M19 21H5"],
+    "folder-open":["m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"],
     "folder-search":["M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1","m21 21-1.9-1.9","M14 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"]};
   const ALIAS = {"alert-triangle": "triangle-alert", "more-horizontal": "ellipsis", "trash": "trash-2", "ellipsis-h": "ellipsis"};
   const key = n => { n = String(n || "").trim().toLowerCase(); n = ALIAS[n] || n; return P[n] ? n : null; };

@@ -60,6 +60,63 @@ const Chats = (() => {
     return "";
   }
 
+  // Unreleased (the owner, 9 Dec 2026: "group projects chats properly and make them expandable and collapsable").
+  // Project chats leave the date sections and sit together under a Projects heading, one folder row per project
+  // (newest first, its chats newest first). A folder row opens and closes its chats; the choice is kept between
+  // launches. The open chat's project opens by itself (until you close it), a search opens every folder it matches in, and a closed
+  // folder carries its chats' replying / new-reply dot.
+  const OPEN_KEY = "argus.chats.openProjects";
+  let openProj = (() => { try { return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]")); } catch (er) { return new Set(); } })();
+  const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...openProj])); } catch (er) {} };
+  const closedByHand = new Set(); // folders closed this session while they held the open chat stay closed
+  const projKey = e => String(e.project_id || e.project || "");
+
+  function layout() {
+    const groups = [], byId = {}, dated = [];
+    (st.sections || []).forEach(s => {
+      const rest = [];
+      (s.entries || []).forEach(e => {
+        if (e.kind !== "project") { rest.push(e); return; }
+        const id = projKey(e);
+        if (!byId[id]) { byId[id] = { id, name: e.project || "Project", entries: [] }; groups.push(byId[id]); }
+        byId[id].entries.push(e);
+      });
+      if (rest.length) dated.push({ name: s.name, entries: rest });
+    });
+    return { groups, dated };
+  }
+
+  function rowHTML(e, inGroup) {
+    const k = keyOf(e), sub = inGroup ? (e.snippet || "") : rowSub(e);
+    const dot = e.live ? `<span class="mc-dot live" title="Replying"></span>` : e.unseen ? `<span class="mc-dot" title="New reply"></span>` : "";
+    if (renaming === k) {
+      return `<div class="mc-row on edit${inGroup ? " mc-in" : ""}" data-k="${esc(k)}"><input class="mc-ren" maxlength="80" value="${esc(e.title)}" aria-label="Chat name"></div>`;
+    }
+    const spoken = [e.title, e.project ? "in " + e.project : "", e.snippet || "", e.live ? "replying" : e.unseen ? "new reply" : "", e.current ? "open" : ""].filter(Boolean).join(", ");
+    return `<div class="mc-row${inGroup ? " mc-in" : ""}${e.current ? " on" : ""}${menuKey === k ? " mcm" : ""}" role="listitem" data-k="${esc(k)}">
+        <button type="button" class="mc-open" aria-label="${esc(spoken)}" title="${esc(e.title)}">
+          <span class="mc-t">${esc(e.title)}</span>${sub ? `<span class="mc-s">${e.kind === "project" && !e.snippet ? ic("folder", "i xs") : ""}${esc(sub)}</span>` : ""}
+        </button>${dot}
+        <button type="button" class="mc-more" title="More" aria-label="More for ${esc(e.title)}" aria-haspopup="menu">${ic("ellipsis", "i sm")}</button>
+      </div>`;
+  }
+
+  function groupHTML(g) {
+    const searching = !!query.trim();
+    const holdsOpen = g.entries.some(e => e.current);
+    if (holdsOpen && !openProj.has(g.id) && !closedByHand.has(g.id)) { openProj.add(g.id); saveOpen(); }
+    const open = searching || openProj.has(g.id);
+    const live = g.entries.some(e => e.live), unseen = g.entries.some(e => e.unseen);
+    const dot = open ? "" : live ? `<span class="mc-dot live" title="Replying"></span>` : unseen ? `<span class="mc-dot" title="New reply"></span>` : "";
+    const n = g.entries.length;
+    return `<div class="mc-grp${open ? " open" : ""}${holdsOpen ? " has-on" : ""}" data-p="${esc(g.id)}">
+        <button type="button" class="mc-gh" aria-expanded="${open}" aria-label="${esc(g.name)}, ${n} chat${n === 1 ? "" : "s"}${open ? "" : live ? ", replying" : unseen ? ", new reply" : ""}" title="${esc(g.name)}">
+          <span class="mc-chev">${ic("chevron-right", "i xs")}</span>${ic(open ? "folder-open" : "folder", "i sm")}<span class="mc-gn">${esc(g.name)}</span>${dot}<span class="mc-gc">${n}</span>
+        </button>
+        <div class="mc-gb" role="group"${open ? "" : " hidden"}>${g.entries.map(e => rowHTML(e, true)).join("")}</div>
+      </div>`;
+  }
+
   function paint(el) {
     const list = el.querySelector(".mc-list");
     if (!list) return;
@@ -67,20 +124,27 @@ const Chats = (() => {
       list.innerHTML = `<div class="mc-empty">${esc(st.empty || "No chats yet. Say something to start one.")}</div>`;
       return;
     }
-    list.innerHTML = st.sections.map(s => `<div class="mc-sec" role="heading" aria-level="3">${esc(s.name)}</div>` + s.entries.map(e => {
-      const k = keyOf(e), sub = rowSub(e);
-      const dot = e.live ? `<span class="mc-dot live" title="Replying"></span>` : e.unseen ? `<span class="mc-dot" title="New reply"></span>` : "";
-      if (renaming === k) {
-        return `<div class="mc-row on edit" data-k="${esc(k)}"><input class="mc-ren" maxlength="80" value="${esc(e.title)}" aria-label="Chat name"></div>`;
-      }
-      const spoken = [e.title, e.project ? "in " + e.project : "", e.snippet || "", e.live ? "replying" : e.unseen ? "new reply" : "", e.current ? "open" : ""].filter(Boolean).join(", ");
-      return `<div class="mc-row${e.current ? " on" : ""}${menuKey === k ? " mcm" : ""}" role="listitem" data-k="${esc(k)}">
-        <button type="button" class="mc-open" aria-label="${esc(spoken)}" title="${esc(e.title)}">
-          <span class="mc-t">${esc(e.title)}</span>${sub ? `<span class="mc-s">${e.kind === "project" && !e.snippet ? ic("folder", "i xs") : ""}${esc(sub)}</span>` : ""}
-        </button>${dot}
-        <button type="button" class="mc-more" title="More" aria-label="More for ${esc(e.title)}" aria-haspopup="menu">${ic("ellipsis", "i sm")}</button>
-      </div>`;
-    }).join("")).join("");
+    const { groups, dated } = layout();
+    list.innerHTML = (groups.length ? `<div class="mc-sec" role="heading" aria-level="3">Projects</div>` + groups.map(groupHTML).join("") : "")
+      + dated.map(s => `<div class="mc-sec" role="heading" aria-level="3">${esc(s.name)}</div>` + s.entries.map(e => rowHTML(e, false)).join("")).join("");
+    list.querySelectorAll(".mc-grp").forEach(g => {
+      g.querySelector(".mc-gh").onclick = () => {
+        const id = g.dataset.p, open = !g.classList.contains("open");
+        if (open) { openProj.add(id); closedByHand.delete(id); } else { openProj.delete(id); closedByHand.add(id); }
+        saveOpen();
+        g.classList.toggle("open", open);
+        g.querySelector(".mc-gb").hidden = !open;
+        g.querySelector(".mc-gh").setAttribute("aria-expanded", String(open));
+        g.querySelector(".mc-gh > svg")?.replaceWith(document.createRange().createContextualFragment(ic(open ? "folder-open" : "folder", "i sm")));
+        const d = g.querySelector(".mc-gh .mc-dot");
+        if (open && d) d.remove();
+        if (!open) {
+          const es = (layout().groups.find(x => x.id === id) || { entries: [] }).entries;
+          const live = es.some(e => e.live), unseen = es.some(e => e.unseen);
+          if ((live || unseen) && !d) g.querySelector(".mc-gc").insertAdjacentHTML("beforebegin", live ? `<span class="mc-dot live" title="Replying"></span>` : `<span class="mc-dot" title="New reply"></span>`);
+        }
+      };
+    });
     const byKey = {};
     st.sections.forEach(s => s.entries.forEach(e => { byKey[keyOf(e)] = e; }));
     list.querySelectorAll(".mc-row").forEach(r => {
