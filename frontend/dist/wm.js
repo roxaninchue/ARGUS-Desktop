@@ -7,7 +7,11 @@
 // Behind the windows sits the desktop centre: the ARGUS wordmark, the time and date, and status chips.
 const ArgusWM = (() => {
   const MIN_W = 520, MIN_H = 360, EDGE = 10, CORNER = 80;
-  const wins = new Map();          // id -> { el, bar, title }
+  // The smallest each window may get. Below these its layout starts hiding things: the Argus window's side rail
+  // slides over the composer under 720px and the reading column is a strip under 460px; apps pass their own
+  // (appwin.js). A screen smaller than the minimum wins: the window is clamped to the desk instead.
+  const MINS = { main: { w: 720, h: 460 } };
+  const wins = new Map();          // id -> { el, bar, title, min }
   let L = {};                      // layout: L[ws][id] = { open, state: "max"|"normal"|"min", x, y, w, h, snap }
   let cur = "1", user = "", z = 10, ghost = null, centre = null, onChange = () => {};
   const key = () => "argus.os.wm." + (user || "default");
@@ -30,12 +34,25 @@ const ArgusWM = (() => {
       max: d,
     })[s] || null;
   }
-  function defaultRect() {
-    const d = desk(), w = Math.min(d.w - 80, Math.max(MIN_W, Math.round(d.w * .72))), h = Math.min(d.h - 60, Math.max(MIN_H, Math.round(d.h * .78)));
+  // A window's minimum on this screen: its own, never more than the desk.
+  function minOf(id) {
+    const w = wins.get(id), m = (w && w.min) || MINS[id] || {}, d = desk();
+    return { w: Math.min(d.w, Math.max(MIN_W, m.w || 0)), h: Math.min(d.h, Math.max(MIN_H, m.h || 0)) };
+  }
+  // A snapped half or quarter narrower than the window's minimum grows to it, from the side it is snapped to.
+  function snapFor(id, s) {
+    const r = snapRect(s); if (!r || s === "max") return r;
+    const m = minOf(id), d = desk(), out = { ...r };
+    if (out.w < m.w) { out.w = m.w; if (/right|tr|br/.test(s)) out.x = d.x + d.w - m.w; }
+    if (out.h < m.h) { out.h = m.h; if (/bl|br/.test(s)) out.y = d.y + d.h - m.h; }
+    return out;
+  }
+  function defaultRect(id) {
+    const d = desk(), m = minOf(id), w = Math.min(d.w, Math.max(m.w, Math.min(d.w - 80, Math.round(d.w * .72)))), h = Math.min(d.h, Math.max(m.h, Math.min(d.h - 60, Math.round(d.h * .78))));
     return { x: d.x + Math.round((d.w - w) / 2), y: d.y + Math.round((d.h - h) / 2), w, h };
   }
-  function clamp(r) {
-    const d = desk(), w = Math.max(MIN_W, Math.min(r.w, d.w)), h = Math.max(MIN_H, Math.min(r.h, d.h));
+  function clamp(r, id) {
+    const d = desk(), m = minOf(id), w = Math.max(m.w, Math.min(r.w, d.w)), h = Math.max(m.h, Math.min(r.h, d.h));
     return { x: Math.max(d.x - w + 120, Math.min(r.x, d.x + d.w - 120)), y: Math.max(d.y, Math.min(r.y, d.y + d.h - 40)), w, h };
   }
   const ws = () => (L[cur] = L[cur] || {});
@@ -54,7 +71,7 @@ const ArgusWM = (() => {
       el.classList.toggle("wm-float", s.state === "normal");
       el.dataset.snap = (s.state === "normal" && s.snap) || "";
       if (s.state === "normal") {
-        const r = s.snap ? snapRect(s.snap) : clamp(s);
+        const r = s.snap ? snapFor(id, s.snap) : clamp(s, id);
         Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", right: "auto", bottom: "auto" });
       } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
     }
@@ -115,7 +132,7 @@ const ArgusWM = (() => {
   addEventListener("resize", () => { if (!synth && wins.size) { wins.forEach((_, id) => apply(id)); sized(); } });
 
   function applyAll() { wins.forEach((_, id) => apply(id)); paintCentre(); onChange(); }
-  function set(id, patch) { const s = ws()[id] = Object.assign(ws()[id] || { open: true, state: "max", ...defaultRect() }, patch); save(); apply(id); paintCentre(); onChange(); return s; }
+  function set(id, patch) { const s = ws()[id] = Object.assign(ws()[id] || { open: true, state: "max", ...defaultRect(id) }, patch); save(); apply(id); paintCentre(); onChange(); return s; }
   // The window in front gets wm-front (its title bar reads as active); the others dim a little.
   let front = "";
   function focus(id) {
@@ -159,10 +176,10 @@ const ArgusWM = (() => {
     if (t) return "max";
     return b ? "" : "";
   }
-  function showGhost(z) {
+  function showGhost(z, id) {
     if (!z) { if (ghost) ghost.hidden = true; return; }
     if (!ghost) { ghost = document.createElement("div"); ghost.id = "wmSnap"; ghost.setAttribute("aria-hidden", "true"); document.body.append(ghost); }
-    const r = snapRect(z); ghost.hidden = false;
+    const r = id ? snapFor(id, z) : snapRect(z); ghost.hidden = false;
     Object.assign(ghost.style, { left: r.x + 6 + "px", top: r.y + 6 + "px", width: r.w - 12 + "px", height: r.h - 12 + "px" });
   }
   const NODRAG = "button, a, input, textarea, select, [contenteditable], .tabs, .shpill, .chip, [role=tab], .winctl, [data-pop]";
@@ -173,21 +190,21 @@ const ArgusWM = (() => {
       const s = st(id); if (!s || !s.open) return;
       focus(id);
       const sx = e.clientX, sy = e.clientY;
-      let r = s.state === "max" ? null : (s.snap ? snapRect(s.snap) : clamp(s)), moved = false, zone = "";
+      let r = s.state === "max" ? null : (s.snap ? snapFor(id, s.snap) : clamp(s, id)), moved = false, zone = "";
       const move = ev => {
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
         if (!moved) {
           moved = true; document.body.classList.add("wm-dragging");
           if (!r) { // dragging a maximised window: it comes off at its floating size, under the pointer
-            const dr = defaultRect(), fx = Math.min(.9, Math.max(.1, (sx - desk().x) / desk().w));
+            const dr = defaultRect(id), fx = Math.min(.9, Math.max(.1, (sx - desk().x) / desk().w));
             r = { x: sx - Math.round(dr.w * fx), y: sy - 16, w: (s.w || dr.w), h: (s.h || dr.h) };
           }
           ws()[id] = Object.assign(s, { state: "normal", snap: "" }, r); apply(id);
         }
         const nr = { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h };
-        Object.assign(ws()[id], clamp(nr)); apply(id);
-        zone = zoneAt(ev.clientX, ev.clientY); showGhost(zone);
+        Object.assign(ws()[id], clamp(nr, id)); apply(id);
+        zone = zoneAt(ev.clientX, ev.clientY); showGhost(zone, id);
       };
       const up = () => {
         removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
@@ -207,15 +224,16 @@ const ArgusWM = (() => {
       h.addEventListener("pointerdown", e => {
         if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
         const s = st(id); if (!s || s.state !== "normal") return;
-        const r0 = s.snap ? snapRect(s.snap) : clamp(s), sx = e.clientX, sy = e.clientY;
+        const r0 = s.snap ? snapFor(id, s.snap) : clamp(s, id), sx = e.clientX, sy = e.clientY, m = minOf(id);
         document.body.classList.add("wm-dragging");
         const move = ev => {
           const dx = ev.clientX - sx, dy = ev.clientY - sy, r = { ...r0 };
           if (d.includes("e")) r.w = r0.w + dx;
           if (d.includes("s")) r.h = r0.h + dy;
-          if (d.includes("w")) { r.w = Math.max(MIN_W, r0.w - dx); r.x = r0.x + r0.w - r.w; }
-          if (d.includes("n")) { r.h = Math.max(MIN_H, r0.h - dy); r.y = r0.y + r0.h - r.h; }
-          Object.assign(s, { snap: "" }, clamp(r)); apply(id);
+          // Dragging the left or top edge past the minimum stops the window; it doesn't slide it away.
+          if (d.includes("w")) { r.w = Math.max(m.w, r0.w - dx); r.x = r0.x + r0.w - r.w; }
+          if (d.includes("n")) { r.h = Math.max(m.h, r0.h - dy); r.y = r0.y + r0.h - r.h; }
+          Object.assign(s, { snap: "" }, clamp(r, id)); apply(id);
         };
         const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.classList.remove("wm-dragging"); save(); onChange(); };
         addEventListener("pointermove", move); addEventListener("pointerup", up);
@@ -223,11 +241,11 @@ const ArgusWM = (() => {
     });
   }
 
-  // register(id, el, { bar, title }): el becomes a window; bar is its drag handle.
+  // register(id, el, { bar, title, min: { w, h } }): el becomes a window; bar is its drag handle; min its smallest size.
   function register(id, el, opts = {}) {
     if (!el || wins.has(id)) return;
     el.classList.add("wm-win"); el.dataset.win = id;
-    wins.set(id, { el, bar: opts.bar || el, title: opts.title || id });
+    wins.set(id, { el, bar: opts.bar || el, title: opts.title || id, min: opts.min || MINS[id] || null });
     if (id === "main") scopeMedia();
     wireDrag(id); wireResize(id);
     apply(id); focus(id);
@@ -237,7 +255,7 @@ const ArgusWM = (() => {
   function load(u, n, fresh) {
     user = u || ""; cur = String(n || "1");
     try { L = JSON.parse(localStorage.getItem(key()) || "null") || null; } catch (e) { L = null; }
-    if (!L || typeof L !== "object") { L = {}; (fresh || ["1"]).forEach(k => L[k] = { main: { open: true, state: "max", ...defaultRect() } }); save(); }
+    if (!L || typeof L !== "object") { L = {}; (fresh || ["1"]).forEach(k => L[k] = { main: { open: true, state: "max", ...defaultRect("main") } }); save(); }
     applyAll();
   }
 
@@ -285,7 +303,7 @@ const ArgusWM = (() => {
     register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, ids, anywhere, buildCentre,
     get front() { return front; },
     set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
-    get workspaceId() { return cur; }, state: id => st(id), desk, width,
+    get workspaceId() { return cur; }, state: id => st(id), desk, width, minOf,
   };
 })();
 window.ArgusWM = ArgusWM;

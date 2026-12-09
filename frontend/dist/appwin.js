@@ -10,11 +10,11 @@ const AppWin = (() => {
   const APPS = {
     terminal: { name: "Terminal", icon: "square-terminal", single: true },
     files: { name: "Files", icon: "folder" },
-    browser: { name: "Browser", icon: "globe", single: true },
+    browser: { name: "Browser", icon: "globe", single: true, min: { w: 600, h: 420 } },
     music: { name: "Music", icon: "music" },
     video: { name: "Video", icon: "film" },
-    bots: { name: "Bots", icon: "bot" },
-    settings: { name: "Settings", icon: "settings" },
+    bots: { name: "Bots", icon: "bot", min: { w: 600, h: 440 } },
+    settings: { name: "Settings", icon: "settings", min: { w: 680, h: 440 } },
     memory: { name: "Memory", icon: "brain" },
     jobs: { name: "Jobs", icon: "list-checks" },
     schedule: { name: "Schedule", icon: "clock" },
@@ -24,6 +24,8 @@ const AppWin = (() => {
     phone: { name: "Phone", icon: "smartphone" },
     archive: { name: "Archive", icon: "archive" },
   };
+  // min: the smallest the window may be dragged to, where its layout still shows everything (toolbar, sidebar,
+  // settings column). Apps without one get the window manager's 520x360.
   // Views that are one app under another name: the Accounts window shows connector and MCP pages too.
   const ALIAS = { connector: "accounts", connectors: "accounts", mcp: "accounts" };
   const appOf = v => ALIAS[v] || v;
@@ -58,7 +60,7 @@ const AppWin = (() => {
     b("close").onclick = e => { e.stopPropagation(); close(id); };
     w = { el, body: el.querySelector(".aw-body"), view: "", arg: undefined };
     wins.set(id, w);
-    WM().register(id, el, { bar, title: a.name });
+    WM().register(id, el, { bar, title: a.name, min: a.min });
     return w;
   }
 
@@ -83,8 +85,8 @@ const AppWin = (() => {
   }
 
   // The rectangle a window gets the first time it opens on a workspace: cascaded from the centre.
-  function firstRect() {
-    const d = WM().desk(), w = Math.min(d.w - 60, Math.max(560, Math.round(d.w * .62))), h = Math.min(d.h - 40, Math.max(380, Math.round(d.h * .72)));
+  function firstRect(id) {
+    const d = WM().desk(), m = WM().minOf(id), w = Math.min(d.w, Math.max(m.w, Math.min(d.w - 60, Math.max(560, Math.round(d.w * .62))))), h = Math.min(d.h, Math.max(m.h, Math.min(d.h - 40, Math.max(380, Math.round(d.h * .72)))));
     const off = (cascade++ % 6) * 44;
     return { state: "normal", snap: "", x: d.x + Math.round((d.w - w) / 2) - 70 + off, y: d.y + Math.round((d.h - h) / 2) - 40 + off, w, h };
   }
@@ -101,7 +103,7 @@ const AppWin = (() => {
     const w = build(id);
     const fresh = !w.body.firstElementChild;
     const was = WM().state(id);
-    WM().open(id, opts.beside ? { state: "normal", snap: "right" } : firstRect());
+    WM().open(id, opts.beside ? { state: "normal", snap: "right" } : firstRect(id));
     if (opts.beside && (!was || !was.open)) besideChat(id);
     if ((fresh && !w.mounting) || arg !== undefined || w.view !== v) await mount(id, v, arg);
     WM().focus(id);

@@ -85,6 +85,25 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   const rz = app.querySelector(".wm-rz-se"), r0 = { w: parseFloat(app.style.width), h: parseFloat(app.style.height) };
   P("pointerdown", 1000, 400, rz); P("pointermove", 960, 470); P("pointerup", 960, 470); await tick();
   ok(Math.round(parseFloat(app.style.width)) === Math.max(520, Math.round(r0.w - 40)) && Math.round(parseFloat(app.style.height)) === Math.round(r0.h + 70), "the corner resizes it");
+  // Minimum sizes: the Argus window stops at 720x460 (below that its rail slides over the composer), from any edge,
+  // when snapped into a half or quarter too small for it, and never grows past a smaller screen.
+  { const x1 = parseFloat(app.style.left) + parseFloat(app.style.width), y1 = parseFloat(app.style.top) + parseFloat(app.style.height);
+    P("pointerdown", x1, y1, rz); P("pointermove", x1 - 2000, y1 - 2000); P("pointerup", x1 - 2000, y1 - 2000); await tick();
+    ok(Math.round(parseFloat(app.style.width)) === 720 && Math.round(parseFloat(app.style.height)) === 460, "the Argus window can't be resized below 720x460 (" + app.style.width + " x " + app.style.height + ")");
+    const right = parseFloat(app.style.left) + parseFloat(app.style.width), rw = app.querySelector(".wm-rz-nw");
+    P("pointerdown", parseFloat(app.style.left), parseFloat(app.style.top), rw); P("pointermove", parseFloat(app.style.left) + 500, parseFloat(app.style.top) + 300); P("pointerup", 0, 0); await tick();
+    ok(Math.round(parseFloat(app.style.width)) === 720 && Math.round(parseFloat(app.style.left) + parseFloat(app.style.width)) === Math.round(right), "dragging the top-left corner in stops at the minimum without sliding the window");
+    const W0 = w.innerWidth; w.innerWidth = 1100; w.dispatchEvent(new w.Event("resize")); await tick();
+    w.eval('ArgusWM.snap("main", "right")'); await tick();
+    const dk2 = WM.desk();
+    ok(Math.round(parseFloat(app.style.width)) === 720 && Math.round(parseFloat(app.style.left) + 720) === Math.round(dk2.x + dk2.w), "a right half narrower than 720px grows to 720, still against the right edge");
+    w.eval('ArgusWM.snap("main", "br")'); await tick();
+    ok(Math.round(parseFloat(app.style.height)) === 460 && Math.round(parseFloat(app.style.top) + 460) === Math.round(dk2.y + dk2.h), "a bottom quarter shorter than 460px grows to 460 from the bottom");
+    w.innerWidth = 600; w.dispatchEvent(new w.Event("resize")); await tick();
+    const dk3 = WM.desk();
+    ok(parseFloat(app.style.width) <= dk3.w && WM.minOf("main").w === dk3.w, "on a screen smaller than the minimum the window is clamped to the desk");
+    w.innerWidth = W0; w.dispatchEvent(new w.Event("resize")); await tick();
+    ok(WM.minOf("main").w === 720 && WM.minOf("files").w === 520, "Files keeps the default 520x360 minimum"); }
   top.dispatchEvent(new w.MouseEvent("dblclick", { bubbles: true })); await tick();
   ok(app.classList.contains("wm-max"), "double-clicking the title bar maximises");
   key(w, "2"); await tick(60);
@@ -117,6 +136,7 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   const br = d.getElementById("aw-browser");
   ok(br && br.dataset.snap === "right" && app.dataset.snap === "left" && !d.body.classList.contains("has-dock"), "Dock.open: the browser window snaps right, the chat left (no side pane)");
   ok(w.eval("Dock.kind") === "browser", "Dock.kind reports the app in its window");
+  ok(WM.minOf("browser").w === 600 && WM.minOf("browser").h === 420 && WM.minOf("settings").w === 680, "app windows have their own minimum (Browser 600x420, Settings 680x440)");
   br.querySelector(".winctl [data-w=min]").click(); await tick();
   ok(br.classList.contains("wm-hidden") && w.eval("Dock.kind") === null && rail.querySelector("[data-app=browser]").classList.contains("run"), "a minimised window is off screen but still running");
   rail.querySelector("[data-app=browser]").click(); await tick(60);

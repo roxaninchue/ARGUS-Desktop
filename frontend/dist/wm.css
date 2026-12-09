@@ -14,13 +14,15 @@ body.wm-dragging iframe, body.wm-dragging webview { pointer-events: none; }
 /* Resize edges, only on a floating window. */
 .wm-rz { position: absolute; z-index: 60; display: none; }
 html.os-desktop .wm-win.wm-float > .wm-rz { display: block; }
-.wm-rz-n, .wm-rz-s { left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
-.wm-rz-n { top: -3px; } .wm-rz-s { bottom: -3px; }
-.wm-rz-e, .wm-rz-w { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
-.wm-rz-e { right: -3px; } .wm-rz-w { left: -3px; }
-.wm-rz-ne, .wm-rz-nw, .wm-rz-se, .wm-rz-sw { width: 14px; height: 14px; }
-.wm-rz-ne { top: -4px; right: -4px; cursor: nesw-resize; } .wm-rz-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
-.wm-rz-nw { top: -4px; left: -4px; cursor: nwse-resize; } .wm-rz-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+/* Inside the window's edge: windows clip their overflow to their rounded corners, so a handle hanging outside was
+   cut to a 3px sliver and the corner ones could not be grabbed at all. */
+.wm-rz-n, .wm-rz-s { left: 18px; right: 18px; height: 7px; cursor: ns-resize; }
+.wm-rz-n { top: 0; } .wm-rz-s { bottom: 0; }
+.wm-rz-e, .wm-rz-w { top: 18px; bottom: 18px; width: 7px; cursor: ew-resize; }
+.wm-rz-e { right: 0; } .wm-rz-w { left: 0; }
+.wm-rz-ne, .wm-rz-nw, .wm-rz-se, .wm-rz-sw { width: 18px; height: 18px; }
+.wm-rz-ne { top: 0; right: 0; cursor: nesw-resize; } .wm-rz-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.wm-rz-nw { top: 0; left: 0; cursor: nwse-resize; } .wm-rz-se { bottom: 0; right: 0; cursor: nwse-resize; }
 
 /* Where a dragged window will snap. */
 #wmSnap { position: fixed; z-index: 9; pointer-events: none; border-radius: 12px; background: rgba(140,170,255,.16);

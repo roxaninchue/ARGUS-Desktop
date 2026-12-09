@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Windows have a minimum size (Desktop mode).** The Argus window can no longer be dragged smaller than 720x460:
+  below 720px its side rail slid over the composer and the greeting, and below 460px the chat was a strip. App windows
+  have their own where their layout breaks: Browser 600x420, Bots 600x440, Settings 680x440; the rest keep 520x360.
+  The minimum holds from every edge (dragging the left or top edge in stops the window instead of sliding it), when a
+  window is snapped into a half or quarter too small for it (it grows to its minimum from the side it is snapped to,
+  and the snap preview shows that), and on a screen smaller than the minimum the window is clamped to the screen.
+  The resize handles now sit just inside each window's edge: windows clip to their rounded corners, so the corner
+  handles couldn't be grabbed and the edges were a 3px sliver. Outside Desktop mode the Wails minimum (760x520) was
+  checked at the same breakpoints and is enough. Test: `ci/osshell.test.js`.
 - **Desktop widgets (OS shell plan, step 6, part 2).** An empty workspace now shows three glass cards under the
   clock (`frontend/dist/oswidgets.js`). Agents: background agents running, queued or waiting on you (those first),
   else the last ones that finished; a click opens the chat. Due today: scheduled jobs that run today (daily, weekly
