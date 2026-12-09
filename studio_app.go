@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -966,6 +967,7 @@ func (a *App) PhonePreview(on bool) PhoneView {
 			p.lan.Close()
 			p.lan = nil
 		}
+		p.token = "" // audit 2026-12-09: turning the preview off ends its link; the next one gets a new secret
 		return PhoneView{}
 	}
 	ip := lanIP()
@@ -982,7 +984,8 @@ func (a *App) PhonePreview(on bool) PhoneView {
 		if p.token == "" {
 			p.token = randHex(12)
 		}
-		go http.Serve(ln, http.HandlerFunc(p.serveLAN))
+		srv := &http.Server{Handler: http.HandlerFunc(p.serveLAN), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+		go srv.Serve(ln)
 	}
 	path := "/"
 	if p.state.Target.Kind == "file" {
@@ -998,18 +1001,39 @@ func (p *preview) serveLAN(w http.ResponseWriter, r *http.Request) {
 	tok := p.token
 	p.mu.Unlock()
 	ok := false
-	if k := r.URL.Query().Get("k"); k != "" && k == tok {
+	if k := r.URL.Query().Get("k"); k != "" && subtle.ConstantTimeCompare([]byte(k), []byte(tok)) == 1 {
 		http.SetCookie(w, &http.Cookie{Name: "bzk", Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		http.SetCookie(w, &http.Cookie{Name: "bzphone", Value: "1", Path: "/", SameSite: http.SameSiteLaxMode})
 		ok = true
-	} else if c, err := r.Cookie("bzk"); err == nil && c.Value == tok {
+	} else if c, err := r.Cookie("bzk"); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(tok)) == 1 {
 		ok = true
 	}
 	if !ok || tok == "" {
 		http.Error(w, "This preview link has expired. Scan the QR code in "+brand.NAME+" again.", 403)
 		return
 	}
+	if !p.lanAllowed(r.URL.Path) {
+		http.Error(w, "not found", 404)
+		return
+	}
 	p.serve(w, r)
+}
+
+// lanAllowed keeps the phone link to the design on screen (audit 2026-12-09). preview.serve also answers
+// /__design/<id>/… and /__d/<id>/… for every design in the library (the Designs list's thumbnails), so the
+// phone's link, sent in the clear over the Wi-Fi, could read any of them.
+func (p *preview) lanAllowed(path string) bool {
+	if strings.HasPrefix(path, "/__design/") {
+		return false
+	}
+	if strings.HasPrefix(path, "/__d/") {
+		id, _, _ := strings.Cut(strings.TrimPrefix(path, "/__d/"), "/")
+		p.mu.Lock()
+		cur := p.design
+		p.mu.Unlock()
+		return id != "" && id == cur
+	}
+	return true
 }
 
 // special serves Argus's own endpoints: hot reload and comments.
