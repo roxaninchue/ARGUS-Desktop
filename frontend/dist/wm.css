@@ -71,8 +71,13 @@ html.os-desktop .aw.wm-max { top: var(--os-gap); right: var(--os-gap); bottom: v
 .aw-ic svg { width: 13px; height: 13px; }
 .aw-ic-terminal { background: #11151f; color: #7cf5a8; } .aw-ic-files { background: #f2b33d; color: #3a2600; }
 .aw-ic-browser { background: #2f6bff; color: #fff; } .aw-ic-music { background: #ff4f7b; color: #fff; } .aw-ic-video { background: #8a5cff; color: #fff; }
-.aw-bar .winctl { display: flex; gap: 2px; }
-.aw-bar .winctl button { width: 30px; height: 26px; border-radius: 7px; border: 0; background: none; color: var(--sub, #aab); display: grid; place-items: center; cursor: pointer; }
+/* App windows' min / max / close (Dec 2026): the main window's .winctl (style.css) pulls itself 14px past the bar's
+   right padding to sit flush with a title bar's edge; in an app window that pushed the close button into the
+   rounded corner, partly cut off. Here they sit inside the bar, a little bigger, in the text colour. */
+.aw-bar .winctl { display: flex; align-items: center; align-self: center; gap: 4px; margin: 0 2px 0 4px; }
+.aw-bar .winctl button { width: 32px; height: 28px; border-radius: 7px; border: 0; background: none; color: var(--ink); opacity: .78; display: grid; place-items: center; cursor: pointer; }
+.aw-bar .winctl button svg.i { width: 15px; height: 15px; stroke-width: 1.8; }
+.aw-bar .winctl button:hover { opacity: 1; }
 .aw-bar .winctl button:hover { background: var(--faint2, rgba(255,255,255,.08)); color: var(--ink); }
 .aw-bar .winctl .close:hover { background: #e5484d; color: #fff; }
 .aw:not(.wm-front) .aw-bar { opacity: .72; }

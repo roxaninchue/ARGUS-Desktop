@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **App window buttons are inside the bar and easier to see.** Terminal, Files, Browser and the other app windows
+  took the main window's `.winctl` margin, which pulls the buttons 14px past the bar's padding, so close sat in the
+  rounded corner, partly cut off. They now sit inside the bar, a little bigger, in the text colour.
+
 - **The chat box takes typing again.** With the chat left open, a click in the box could stop giving it the keys.
   Two causes, both fixed. On Linux the built-in browser's view kept the GTK keyboard focus after it was hidden (a tab
   the agent opened grabs it), so the box got the caret and none of the keys: a click on the app's page now takes the

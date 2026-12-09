@@ -196,6 +196,7 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
     pe("pointerdown", ttl, 900, 40); pe("pointermove", w, 960, 90); await tick(40);
     ok(d.body.classList.contains("wm-dragging") && br.classList.contains("wm-moving"), "dragging marks the window it moves (wm-moving), so the browser view can follow it");
     const css = fs.readFileSync(path.join(dist, "wm.css"), "utf8");
+    ok(/\.aw-bar \.winctl \{[^}]*margin: 0 2px 0 4px/.test(css), "app windows' min / max / close sit inside the bar, not pushed into the corner");
     ok(/body\.wm-dragging \*:not\(input\):not\(textarea\):not\(\[contenteditable\]\)/.test(css), "a drag never makes text fields unselectable (WebKit won't type into them)");
     pe("pointerdown", d.getElementById("app"), 300, 400); await tick(40);
     const left = br.style.left; pe("pointermove", w, 1000, 200); await tick(40);
