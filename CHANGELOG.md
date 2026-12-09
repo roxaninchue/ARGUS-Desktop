@@ -4,6 +4,17 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Built-in browser says which GStreamer plugins web video needs (Linux).** WebKitGTK plays video through
+  GStreamer, and a computer without gst-plugins-good (audio sink, MP4/WebM demuxers), gst-plugins-bad (the video
+  parsers YouTube's player needs) or gst-libav (H.264/AAC decoders) got "Your browser can't play this video" with no
+  hint why. Argus now checks the plugin folders for each part (`browser_gst_linux.go`, `gstScan`) and the Browser
+  view keeps a banner above the page with the exact install command for the distro: Arch `sudo pacman -S --needed
+  gst-plugins-good gst-plugins-bad gst-libav`, Debian/Ubuntu `sudo apt install gstreamer1.0-plugins-good
+  gstreamer1.0-plugins-bad gstreamer1.0-libav`, Fedora `sudo dnf install gstreamer1-plugins-good
+  gstreamer1-plugins-bad-free gstreamer1-plugin-libav` (plus a note that H.264/AAC need RPM Fusion's ffmpeg), openSUSE
+  via zypper; only the missing packages are listed. Copy command and Hide (for this run) buttons. Package names
+  checked against archlinux.org, packages.debian.org/ubuntu.com and packages.fedoraproject.org. Replaces the
+  one-time toast for a missing audio sink. Test: `browser_gst_linux_test.go`.
 - **Windows have a minimum size (Desktop mode).** The Argus window can no longer be dragged smaller than 720x460:
   below 720px its side rail slid over the composer and the greeting, and below 460px the chat was a strip. App windows
   have their own where their layout breaks: Browser 600x420, Bots 600x440, Settings 680x440; the rest keep 520x360.

@@ -112,6 +112,22 @@ func wkCrashNotice(reason int, retried bool) string {
 	}
 }
 
+var (
+	wkHintOnce sync.Once
+	wkHintMsg  string
+	wkHintCmd  string
+)
+
+// MediaHint is the banner the Browser view keeps while GStreamer lacks what web video needs (the audio
+// sink, the good/bad demuxers and parsers, or libav's decoders), with the install command for this distro.
+func (b *linuxWebKitBrowser) MediaHint() (string, string) {
+	wkHintOnce.Do(func() {
+		rel, _ := os.ReadFile("/etc/os-release")
+		wkHintMsg, wkHintCmd = wkMediaHint(string(rel), wkMediaScan(), false)
+	})
+	return wkHintMsg, wkHintCmd
+}
+
 // Notice is the last crash message and its number, for the Browser view to show once.
 func (b *linuxWebKitBrowser) Notice() (string, int) {
 	b.mu.Lock()
@@ -334,10 +350,6 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 			C.argus_wk_set_no_media(1) // before the first tab, so no page can hit WebKit's audio abort
 		}
 		b.mu.Lock()
-		if noSink && !b.inited {
-			b.notice = wkNoAudioNotice()
-			b.noticeID++
-		}
 		b.inited = true
 		needTab := len(b.tabs) == 0
 		var tabID int

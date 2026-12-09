@@ -156,6 +156,7 @@ const ArgusBrowser = (() => {
           </div>
         </div>
         <div class="ab-col">
+          <div class="ab-media" role="status" hidden><span class="ab-media-msg"></span><code class="ab-media-cmd"></code><button type="button" class="btn sm ab-media-copy">Copy command</button><button type="button" class="ab-ib ab-media-x" title="Hide" aria-label="Hide">${ic("x")}</button></div>
           <div class="ab-stage" aria-label="Web page">
             <canvas class="ab-img" aria-hidden="true" hidden></canvas>
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
@@ -388,6 +389,30 @@ const ArgusBrowser = (() => {
     paintChrome();
     paintWho();
     paintPill();
+    paintMedia();
+  }
+
+  // Missing GStreamer plugins (Linux WebKit): a banner with the install command, kept until hidden for this run.
+  function paintMedia() {
+    if (!isLive()) return;
+    const bar = q(".ab-media", hostEl);
+    if (!bar) return;
+    const msg = st.media_msg || "", cmd = st.media_cmd || "";
+    let hidden = !msg;
+    try { hidden = hidden || sessionStorage.getItem("argus.browser.mediaHidden") === msg; } catch (e) {}
+    if (bar.hidden !== hidden) { bar.hidden = hidden; if (st.native) scheduleBounds(false); }
+    if (hidden) return;
+    q(".ab-media-msg", bar).textContent = msg;
+    const code = q(".ab-media-cmd", bar), copy = q(".ab-media-copy", bar);
+    code.textContent = cmd; code.hidden = !cmd; copy.hidden = !cmd;
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(cmd); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select and copy"; }
+      setTimeout(() => { copy.textContent = "Copy command"; }, 1600);
+    };
+    q(".ab-media-x", bar).onclick = () => {
+      try { sessionStorage.setItem("argus.browser.mediaHidden", msg); } catch (e) {}
+      bar.hidden = true; if (st.native) scheduleBounds(false);
+    };
   }
 
   function paintChrome() {
