@@ -135,8 +135,8 @@ func TestLoopGuardNoteAtThree(t *testing.T) {
 	}
 }
 
-// The sixth similar call doesn't run (here: a command that would add a line to a file), whatever the mode.
-func TestLoopGuardBlocksAtSix(t *testing.T) {
+// The guard never holds a call (9 Dec 2026): the sixth similar call runs too, with its "Same as" line.
+func TestLoopGuardNeverHolds(t *testing.T) {
 	a, s, tp := pureToolApp(t, "autopilot")
 	var calls []llm.ToolCall
 	for i := 0; i < 6; i++ {
@@ -146,10 +146,7 @@ func TestLoopGuardBlocksAtSix(t *testing.T) {
 	if len(res) != 6 {
 		t.Fatalf("results: %q", res)
 	}
-	if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") { // then the stall wrap-up line
-		t.Fatalf("sixth: %q", res[5])
-	}
-	for i := 2; i < 5; i++ {
+	for i := 2; i < 6; i++ {
 		if !strings.Contains(res[i], fmt.Sprintf("[Same as %d earlier calls this turn (", i)) {
 			t.Fatalf("call %d: %q", i+1, res[i])
 		}
@@ -159,10 +156,10 @@ func TestLoopGuardBlocksAtSix(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(a.prefs.Folder, f))
 		lines += strings.Count(string(b), "\n")
 	}
-	if lines != 5 {
-		t.Fatalf("%d commands ran, want 5", lines)
+	if lines != 6 {
+		t.Fatalf("%d commands ran, want 6", lines)
 	}
-	if len(guards) != 4 || guards[3]["ran"] != false || guards[3]["count"] != 6 || guards[3]["sim"].(int) < 85 {
+	if len(guards) != 4 || guards[3]["ran"] != true || guards[3]["count"] != 6 || guards[3]["sim"].(int) < 85 {
 		t.Fatalf("events: %+v", guards)
 	}
 	// A new turn starts with no record.
@@ -174,7 +171,7 @@ func TestLoopGuardBlocksAtSix(t *testing.T) {
 
 // Every text the guard writes is a fact: no instruction words.
 func TestLoopGuardTextHasNoInstructions(t *testing.T) {
-	texts := []string{loopNoteLine(2, 0.89), loopNoteLine(4, 1), loopNoteLine(1, 0.9), loopBlockLine(5), loopBlockLine(9)}
+	texts := []string{loopNoteLine(2, 0.89), loopNoteLine(4, 1), loopNoteLine(1, 0.9)}
 	for _, x := range texts {
 		l := strings.ToLower(x)
 		for _, w := range []string{"verify", "should", "must", "do not", "don't", "try", "instead", "please", "avoid", "stop "} {
@@ -183,7 +180,7 @@ func TestLoopGuardTextHasNoInstructions(t *testing.T) {
 			}
 		}
 	}
-	if loopNoteAt != 3 || loopBlockAt != 6 || loopSimilar != 0.85 {
+	if loopNoteAt != 3 || loopSimilar != 0.85 {
 		t.Fatal("thresholds changed")
 	}
 }
@@ -201,7 +198,7 @@ func TestLoopGuardSearchRewordings(t *testing.T) {
 		return v
 	}
 	same := run("Zambia passport cost 2024", "Zambia passport cost 2023", "Zambian passport fee", "Zambia passport price", "\"Zambia\" passport \"K500\" cost", "Zambia passports fees")
-	if want := []string{"", "", "note", "note", "note", "block"}; fmt.Sprint(same) != fmt.Sprint(want) {
+	if want := []string{"", "", "note", "note", "note", "note"}; fmt.Sprint(same) != fmt.Sprint(want) {
 		t.Fatalf("rewordings %q", same)
 	}
 	fair := run("Mike's Kitchen Lusaka opening hours menu prices", "Ocean Basket Lusaka trading hours menu prices",
@@ -230,7 +227,6 @@ func TestLoopGuardPagingAFile(t *testing.T) {
 		if n != 0 {
 			t.Fatalf("section %d counted as a repeat of %d", i+1, n)
 		}
-		g.done(fmt.Sprintf("lines %d…", 580+140*i))
 	}
 	// The shapes other models send (start_line/end_line, view_range) are read the same way.
 	g = &loopGuard{}
@@ -256,36 +252,18 @@ func TestLoopGuardPagingAFile(t *testing.T) {
 	}
 }
 
-// Unreleased: the 6th similar call still runs while every earlier one brought back something new; a call whose
-// similar calls came back the same is held as before; nothing runs past loopHardBlockAt.
-func TestLoopGuardLetsProgressThrough(t *testing.T) {
+// 9 Dec 2026: no similar call is held, whether its results moved or came back the same.
+func TestLoopGuardLetsEveryCallRun(t *testing.T) {
 	cmd := func(i int) string { return fmt.Sprintf(`{"command":"go test ./internal/tools -run TestFoo%d -v"}`, i) }
 	g := &loopGuard{}
 	var v []string
 	for i := 0; i < 13; i++ {
 		n, _ := g.see("run_shell", cmd(i%10))
-		x := g.loopVerdictFor(n)
-		v = append(v, x)
-		if x == "block" {
-			g.done(loopBlockLine(n))
-		} else {
-			g.done(fmt.Sprintf("ok %d", i))
-		}
+		v = append(v, loopVerdict(n))
 	}
-	want := []string{"", "", "note", "note", "note", "note", "note", "note", "note", "note", "note", "block", "block"}
+	want := []string{"", "", "note", "note", "note", "note", "note", "note", "note", "note", "note", "note", "note"}
 	if fmt.Sprint(v) != fmt.Sprint(want) {
-		t.Fatalf("progress: %q", v)
-	}
-	// The same output twice: held at the 6th.
-	g = &loopGuard{}
-	v = nil
-	for i := 0; i < 6; i++ {
-		n, _ := g.see("run_shell", cmd(i))
-		v = append(v, g.loopVerdictFor(n))
-		g.done(fmt.Sprintf("FAIL %d", i%3))
-	}
-	if v[5] != "block" {
-		t.Fatalf("stuck: %q", v)
+		t.Fatalf("verdicts: %q", v)
 	}
 }
 
@@ -313,11 +291,9 @@ func TestLoopGuardRecentOnly(t *testing.T) {
 	g := &loopGuard{}
 	for i := 0; i < 4; i++ {
 		g.see("run_shell", `{"command":"python test_app.py"}`)
-		g.done(fmt.Sprint("fail ", i%2))
 	}
 	for i := 0; i < loopWindow; i++ {
 		g.see("file_list", fmt.Sprintf(`{"path":"dir%d"}`, i))
-		g.done(fmt.Sprint(i))
 	}
 	if n, _ := g.see("run_shell", `{"command":"python test_app.py"}`); n != 0 {
 		t.Fatalf("calls from long ago counted: %d", n)
@@ -328,6 +304,5 @@ func TestLoopGuardRecentOnly(t *testing.T) {
 		if n, _ := g.seeState("run_shell", `{"command":"python test_app.py"}`, fmt.Sprint(e)); n != 0 {
 			t.Fatalf("test run after edit %d counted: %d", e, n)
 		}
-		g.done("FAIL")
 	}
 }

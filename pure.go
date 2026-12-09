@@ -532,7 +532,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			t0 := time.Now()
 			a.temit(s, "tool", map[string]string{"id": c.ID, "name": c.Function.Name, "args": c.Function.Arguments})
-			// 0.34.0: the loop guard (loopguard.go). A repeat runs with a fact line; the 6th repeat doesn't run.
+			// 0.34.0: the loop guard (loopguard.go). A repeat runs with a fact line; since 9 Dec 2026 no repeat is held.
 			state := ""
 			if c.Function.Name == pureLogName {
 				state = a.pureJobFingerprint(s, c.Function.Arguments) // 0.35.0: a poll whose result moved isn't a repeat
@@ -555,7 +555,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
-			verdict := guard.loopVerdictFor(same) // Unreleased: repeats that keep bringing back something new still run
+			verdict := loopVerdict(same)
 			// Unreleased (the owner, 9 Dec 2026: "make it smarter"): waiting on a running job isn't a loop, and a poll of
 			// a running job backs off instead of being held (loopguard.go, pure_jobs.go).
 			waitJob, waitArg := pureWaitTarget(c)
@@ -594,9 +594,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			} else {
 				backup := delBackup(delPaths)
 				switch verdict {
-				case "block":
-					res = loopBlockLine(same)
-					guard.skip() // Unreleased: a held call isn't a result
 				case "note":
 					res = a.pureRunStoppable(rctx, s, c)
 					raw = res
@@ -618,9 +615,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 						a.temit(s, "delete_backup", map[string]any{"id": c.ID, "dir": backup})
 					}
 				}
-			}
-			if verdict != "block" {
-				guard.done(raw) // Unreleased: remembered so the guard can tell work still producing something from a loop
 			}
 			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested
 			if v := verdict; v != "" {

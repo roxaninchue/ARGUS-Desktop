@@ -513,23 +513,6 @@ func TestPureJobWait(t *testing.T) {
 	}
 }
 
-// Unreleased: a held call isn't remembered as a result, so it doesn't make the next similar calls look stuck.
-func TestLoopGuardHeldIsNotAResult(t *testing.T) {
-	g := &loopGuard{}
-	for i := 0; i < 5; i++ {
-		g.see("run_shell", `{"command":"ls target"}`)
-		g.done("same")
-	}
-	n, _ := g.see("run_shell", `{"command":"ls target"}`)
-	if g.loopVerdictFor(n) != "block" {
-		t.Fatal("6th identical not held")
-	}
-	g.skip()
-	if n, _ := g.see("run_shell", `{"command":"ls target"}`); n != 5 {
-		t.Fatalf("a held call counted: %d", n)
-	}
-}
-
 // Unreleased: commands that change files from the shell (so the checks after them aren't repeats).
 func TestPureShellEdits(t *testing.T) {
 	for _, c := range []string{"sed -i 's/a/b/' x.rs", "perl -pi -e 's/a/b/' f", "patch -p1 < fix.diff", "git checkout -- src", "npm install left-pad",
@@ -573,11 +556,11 @@ func TestPureJobShellChecksBackOff(t *testing.T) {
 	if !strings.Contains(res[7], "[Waited ") || len(guards) != 6 || guards[5]["ran"] != true {
 		t.Fatalf("8th: %q events %v", res[7], guards)
 	}
-	// With no job running, the same command is held at the 6th as before.
+	// With no job running, the 6th runs at once with its "Same as" line (9 Dec 2026: nothing is held).
 	a.env.Jobs.StopAll()
 	waitFor(5*time.Second, func() bool { return !a.pureRunningJobs(s, 0) })
 	res, _ = loopGuardTurn(t, a, s, tp, calls[:6])
-	if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") {
+	if pureNotRun(res[5]) || !strings.Contains(res[5], "[Same as 5 earlier calls this turn") {
 		t.Fatalf("no job: %q", res[5])
 	}
 }

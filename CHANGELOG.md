@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The loop guard never cancels a call.** Near-identical calls used to stop running at the 6th in a turn ("Not run:
+  this call matches 5 earlier calls this turn"), which cut off legitimate work such as paging a large listing through
+  `app_run`. Every call now runs; from the 3rd similar call its result still carries the "[Same as N earlier calls
+  this turn]" fact line, and a poll of a running job still waits for it to change first. A turn that truly goes
+  nowhere still ends through the stall check, the step limit and the time budget. Tests: `loopguard_test.go`
+  (`TestLoopGuardNeverHolds`, `TestLoopGuardLetsEveryCallRun`), `pure_jobs_test.go`.
+
 - **"Open in system browser" for pages the built-in browser can't handle yet.** On Google's sign-in page (Google
   refuses embedded browsers on every engine) and on DRM video services (Netflix, Disney+, Prime Video, Max, Hulu,
   Spotify and others; WebKitGTK has no Widevine and headless Chromium doesn't load it) the Browser view shows a bar

@@ -89,7 +89,7 @@ file_read, file_list and file_search beside run_shell, under the Stage 1 rules. 
 
 file_write (create or replace) and file_edit (one exact match, or nothing is written and the result says why) join the Stage 2 set, under the Stage 1 rules (`pure_writes.go`, `pureWritesOn`). Writes ask in Ask and Auto, with a unified diff on the card and no "Always allow". Full access writes without asking, and Plan mode answers "Not written: Plan mode." A declined write or command holds for the rest of the turn. The system line names six tools, one clause each. Other agents' names (write_file, edit_file, str_replace, str_replace_editor …) and argument keys are mapped in code.
 
-The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
+The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). Since 9 Dec 2026 nothing is held: every similar call runs with that line (owner: "remove the cancelling of the commands"). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
 
 Next stage: long jobs (job_log, job_input, job_stop).
 

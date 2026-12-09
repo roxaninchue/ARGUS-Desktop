@@ -5,7 +5,7 @@ package main
 // to the same tool this turn is counted. The guard is code and facts only: it never tells the model what to do.
 //
 //	3rd similar call (loopNoteAt):  it runs, and its result gets one fact line: "[Same as 2 earlier calls this turn (~89% alike).]"
-//	6th similar call (loopBlockAt): it doesn't run. Its result is "Not run: this call matches 5 earlier calls this turn."
+//	(until 9 Dec 2026 the 6th similar call didn't run; see "never held" below)
 //
 // Read-only tools count too. The screen shows a quiet "Loop guard" row (the "loopguard" event).
 //
@@ -44,9 +44,14 @@ package main
 //   - run_shell's state counts shell edits (sed -i, patch, git checkout, npm install …, pureShellEdits) and this chat's
 //     jobs starting or ending (pureJobsShape), so the checks after a fix or a server restart aren't repeats.
 
+// Unreleased, never held (the owner, 9 Dec 2026: "The loop guard is not earning its keep … smart models don't often
+// get stuck in loops and have reasons for looping commands. Let's remove the cancelling of the commands"). A live turn
+// paged a large app_run listing and its 7th near-identical call was "Not run". The guard no longer holds any call:
+// every similar call runs, and from the 3rd its result carries the "Same as" fact line. A poll of a running job still
+// backs off before it runs (loopBackoff). A turn that really goes nowhere is still ended by the stall check
+// (pureStallSteps), the step limit and the time budget in pure.go, which wrap the turn up without cancelling a call.
+
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -61,7 +66,6 @@ import (
 const (
 	loopSimilar  = 0.85 // arguments at least this alike (0..1) count as the same call
 	loopNoteAt   = 3    // the similar call that gets the "Same as" line (this one included)
-	loopBlockAt  = 6    // the similar call that doesn't run (this one included)
 	loopLevenMax = 2000 // canonical arguments longer than this are compared by their words instead
 
 	// 0.37.0: web_search queries are compared by their words (searchSimilarity), at least this alike. Tuned on the
@@ -69,10 +73,6 @@ const (
 	// the 4th and two don't run; per-restaurant searches ("Mike's Kitchen Lusaka opening hours", "Ocean Basket Lusaka
 	// trading hours") and the Ndola research are never counted past one.
 	loopSearchSimilar = 2.0 / 3
-
-	// Unreleased: similar calls that each brought back something new run up to this many (this one included); the
-	// next is held whatever its results were. pureMaxSteps and the stall check still bound the turn.
-	loopHardBlockAt = 12
 
 	// Unreleased (the owner, 7 Dec 2026: "it's kicking in for a part of this turn that was long ago"): a call is
 	// compared with the last loopWindow calls of the turn only. A long build turn reads, edits and tests the same files
@@ -83,13 +83,10 @@ const (
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
 type loopGuard struct {
 	calls []loopCall
-	last  []int // indexes of the earlier calls the latest call matched
 }
 
 type loopCall struct {
 	name, args, state string
-	res               string // hash of the call's result ("" until done, or when it didn't run)
-	held              bool   // Unreleased: the guard held it; it isn't compared with later calls
 }
 
 // see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
@@ -101,11 +98,10 @@ func (g *loopGuard) see(name, args string) (n int, sim float64) { return g.seeSt
 func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	c := loopCall{name: name, args: canonArgs(args), state: state}
 	total := 0.0
-	g.last = g.last[:0]
 	from := max(0, len(g.calls)-loopWindow) // Unreleased: only the recent calls count, not the start of a long turn
 	for i := from; i < len(g.calls); i++ {
 		e := g.calls[i]
-		if e.held || e.name != c.name || e.state != c.state {
+		if e.name != c.name || e.state != c.state {
 			continue
 		}
 		s, bar := argSimilarity(e.args, c.args), loopSimilar
@@ -119,7 +115,6 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 			s = readSimilarity(e.args, c.args)
 		}
 		if s >= bar {
-			g.last = append(g.last, i)
 			n++
 			total += s
 		}
@@ -131,36 +126,13 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	return n, sim
 }
 
-// loopVerdict is what the guard does with a call that matches n earlier calls: "" (nothing), "note" or "block".
+// loopVerdict is what the guard does with a call that matches n earlier calls: "" (nothing) or "note" (it runs, and
+// its result gets the "Same as" line). It never holds a call (9 Dec 2026).
 func loopVerdict(n int) string {
-	switch {
-	case n+1 >= loopBlockAt:
-		return "block"
-	case n+1 >= loopNoteAt:
+	if n+1 >= loopNoteAt {
 		return "note"
 	}
 	return ""
-}
-
-// done records the result of the latest call seen. A call that didn't run leaves its result empty.
-func (g *loopGuard) done(res string) {
-	if len(g.calls) == 0 {
-		return
-	}
-	if pureNotRun(res) || strings.TrimSpace(res) == "" {
-		g.calls[len(g.calls)-1].res = ""
-		return
-	}
-	h := sha256.Sum256([]byte(res))
-	g.calls[len(g.calls)-1].res = hex.EncodeToString(h[:8])
-}
-
-// skip marks the latest call seen as held by the guard (Unreleased): it ran nothing, so it says nothing about whether
-// the work is going anywhere, and later calls aren't compared with it.
-func (g *loopGuard) skip() {
-	if len(g.calls) > 0 {
-		g.calls[len(g.calls)-1].held, g.calls[len(g.calls)-1].res = true, ""
-	}
 }
 
 // loopBackoff is how long a repeat waits for a running job to change before it runs (Unreleased): 10s for the 3rd
@@ -203,33 +175,6 @@ func pureShellEdits(cmd string) bool {
 	}
 	c := fdRedirRe.ReplaceAllString(devNullRe.ReplaceAllString(cmd, ""), "")
 	return fileRedir.MatchString(c)
-}
-
-// allNew reports whether every earlier call the latest call matched ran and brought back a result none of the others
-// did: repeated calls that are still producing something.
-func (g *loopGuard) allNew() bool {
-	if len(g.last) == 0 {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, i := range g.last {
-		r := g.calls[i].res
-		if r == "" || seen[r] {
-			return false
-		}
-		seen[r] = true
-	}
-	return true
-}
-
-// loopVerdictFor is loopVerdict for the latest call seen: a block becomes a note while every earlier similar call
-// brought back something new, up to loopHardBlockAt.
-func (g *loopGuard) loopVerdictFor(n int) string {
-	v := loopVerdict(n)
-	if v == "block" && n+1 < loopHardBlockAt && g.allNew() {
-		return "note"
-	}
-	return v
 }
 
 // readSimilarity compares two file_read calls by what they read (Unreleased): 0 for other files, otherwise how much
@@ -293,10 +238,6 @@ func loopNoteLine(n int, sim float64) string {
 }
 
 // loopBlockLine is the result of a call the guard didn't run.
-func loopBlockLine(n int) string {
-	return fmt.Sprintf("Not run: this call matches %d earlier call%s this turn.", n, plural(n))
-}
-
 // canonArgs is the call's arguments as canonical JSON (keys sorted, no spacing), lower case with runs of white space
 // made one space, so the same call written two ways compares equal.
 func canonArgs(raw string) string {
