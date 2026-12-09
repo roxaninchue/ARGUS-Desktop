@@ -188,6 +188,30 @@
     return out;
   }
 
+  // closing is a reply's final paragraph that reads as its conclusion: a plain paragraph short enough to read at a
+  // glance (a question, an offer, or the one-line bottom line). Lists, tables, code and long paragraphs stay detail.
+  const CLOSE_MAX = 600;
+  function closing(b) {
+    return !!b && b.type === "p" && b.text.length <= CLOSE_MAX && !IMGLINE.test(b.text.split("\n")[0]);
+  }
+
+  // liftClosing: a reply that ends inside a card ("…Want me to dig into any file next?" as the card's last
+  // paragraph) gets that paragraph moved below the card, where it shows without expanding anything.
+  function liftClosing(p) {
+    if (!p.cards.length || !p.parts.length) return p;
+    const lastPart = p.parts[p.parts.length - 1];
+    if (lastPart.card == null) return p;
+    const c = p.cards[lastPart.card];
+    if (!c || c.live) return p;
+    const bl = blocks(c.body);
+    if (bl.length < 2 || !closing(bl[bl.length - 1])) return p;
+    const end = bl[bl.length - 1].text;
+    c.body = bl.slice(0, -1).map(b => b.text).join("\n\n");
+    p.parts.push({ text: end });
+    p.rest = (p.rest ? p.rest + "\n\n" : "") + end;
+    return p;
+  }
+
   // Fallback when the model ignored the card format: a long reply (or one with a table)
   // keeps its opening as the short answer and the rest goes into one card.
   function autoFold(src) {
@@ -202,10 +226,11 @@
     if (k > 0 && k < bl.length && len <= 600) lead = bl.slice(0, k);  // text before the first table/heading
     else lead = bl[0] && bl[0].type === "p" ? [bl[0]] : [];           // just the first paragraph
     let moved = bl.slice(lead.length);
-    // A closing question ("Want me to commit it?") stays with the short answer.
+    // The closing words stay with the short answer, out of the card (the owner, 9 Dec 2026: the final summary and
+    // "Want me to dig into any specific file next?" sat at the bottom of the box, so reading the answer meant expanding it).
     let tail = [];
     const last = moved[moved.length - 1];
-    if (moved.length > 1 && last.type === "p" && last.text.length < 240 && /\?\s*$/.test(last.text)) { tail = [last]; moved = moved.slice(0, -1); }
+    if (moved.length > 1 && closing(last)) { tail = [last]; moved = moved.slice(0, -1); }
     if (!moved.length) return null;
     // v0.19.15: a picture on its own (the chart of a CSV report) stays with the short answer, shown
     // whole, instead of being folded into the card below a table where only its top shows.
@@ -248,8 +273,8 @@
     }
     const p = parseCards(src, o.final);
     if (!p.cards.length && o.final) return autoFold(src) || p;
-    return p;
+    return o.final ? liftClosing(p) : p;
   }
 
-  window.MD = { render, esc, answer, blocks, splitFollowups, opts };
+  window.MD = { render, esc, answer, blocks, splitFollowups, opts, closing };
 })();
