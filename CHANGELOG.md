@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **A page that loads blank is reloaded once.** YouTube, opened first in a browser session, could stay white until
+  a reload by hand. On Linux, a page that still shows nothing (no text, picture, video or canvas) 4 seconds after it
+  finished loading is reloaded once; one reload per page per session. Test: `TestNativeWebKitLinux`.
+
 - **The browser page moves with its window.** Dragging the Browser window left the native page behind, offset from
   the frame. Its position goes over IPC once per frame and each call ran on its own goroutine, so an older position
   could land after a newer one. `BrowserSetBounds` now takes a sequence number and drops a call older than the last

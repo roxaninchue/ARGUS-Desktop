@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"context"
 	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -51,6 +54,9 @@ func TestNativeWebKitLinux(t *testing.T) {
 
 	a, _, _ := deskTest(t)
 	shop := webShop(t)
+	oldWait := blankWait
+	blankWait = 300 * time.Millisecond
+	t.Cleanup(func() { blankWait = oldWait })
 	t.Cleanup(func() {
 		hostBrowser.Stop()
 		linuxWKTestStop()
@@ -119,6 +125,28 @@ func TestNativeWebKitLinux(t *testing.T) {
 	cv := a.BrowserCloseTab(nv.Current)
 	if len(cv.Tabs) != len(nv.Tabs)-1 {
 		t.Fatalf("native close tab: got %d tabs, had %d", len(cv.Tabs), len(nv.Tabs))
+	}
+
+	// A page that still shows nothing after it loaded is reloaded once, and only once (YouTube's first load stayed
+	// white until a reload by hand).
+	var hits atomic.Int32
+	blank := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<!doctype html><title>Blank</title><body></body>`))
+	}))
+	defer blank.Close()
+	a.BrowserNavigate(blank.URL + "/")
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end) && hits.Load() < 2; {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if n := hits.Load(); n != 2 {
+		t.Fatalf("blank page loads = %d, want 2 (one reload, then left alone)", n)
 	}
 
 	// Native snapshot -> JPEG conversion works cleanly.

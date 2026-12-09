@@ -70,6 +70,8 @@ type linuxWebKitBrowser struct {
 	nextReq uintptr
 	evalCh  map[uintptr]chan wkEvalRes
 	snapCh  map[uintptr]chan wkSnapRes
+
+	revived map[string]bool // pages already reloaded once for staying blank (reviveBlank), by URL
 }
 
 var linuxWK = &linuxWebKitBrowser{
@@ -256,11 +258,58 @@ func argusWKTabChanged(tabID C.int, uri, title *C.char, loading, finished C.int)
 	b.mu.Unlock()
 	if finished != 0 && target != nil && strings.HasPrefix(u, "http") {
 		go b.fetchFavicon(int(tabID))
+		go b.reviveBlank(int(tabID), u)
 	}
 	if cb != nil {
 		go cb()
 	}
 }
+
+// blankProbe is "1" when a page shows something: a body with height and some text, a picture, a video or a canvas.
+const blankProbe = `(() => { const b = document.body; if (!b) return "0"; const r = b.getBoundingClientRect();
+  const t = (b.innerText || "").trim().length, m = document.querySelectorAll("img, video, canvas, svg").length;
+  return r.height > 0 && (t > 0 || m > 0) ? "1" : "0"; })()`
+
+// reviveBlank reloads a page once when it still shows nothing a few seconds after it finished loading (Dec 2026).
+// YouTube, opened first in a fresh browser session, could stay white until a reload by hand; a second load of the
+// same page drew. One reload per page per session, so a page that is meant to be empty isn't reloaded in a loop.
+func (b *linuxWebKitBrowser) reviveBlank(tabID int, u string) {
+	if blankWait <= 0 {
+		return
+	}
+	time.Sleep(blankWait)
+	b.mu.Lock()
+	if b.revived == nil {
+		b.revived = map[string]bool{}
+	}
+	if b.revived[u] {
+		b.mu.Unlock()
+		return
+	}
+	same := false
+	for _, t := range b.tabs {
+		if t.id == tabID {
+			same = t.url == u && !t.loading
+			break
+		}
+	}
+	b.mu.Unlock()
+	if !same {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if got, err := b.evalOnTab(ctx, tabID, blankProbe); err != nil || strings.Trim(got, `" `) != "0" {
+		return
+	}
+	b.mu.Lock()
+	b.revived[u] = true
+	b.mu.Unlock()
+	_, _ = b.evalOnTab(ctx, tabID, "(location.reload(), 1)")
+}
+
+// blankWait is how long a finished page may show nothing before reviveBlank reloads it.
+var blankWait = 4 * time.Second
 
 //export argusWKEvalDone
 func argusWKEvalDone(reqID C.uintptr_t, result, errMsg *C.char) {
