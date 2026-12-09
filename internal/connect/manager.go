@@ -1657,9 +1657,9 @@ func (m *Manager) client(ctx context.Context, s MCPServer) (*mcpClient, error) {
 	var tr transport
 	switch s.Transport {
 	case "http":
-		tr = &httpTransport{url: s.URL, hdr: m.mcpHeaders(s), hc: m.hc}
+		tr = &httpTransport{url: s.URL, hdr: m.mcpHeaders(s), hc: sameOriginClient(m.hc)}
 	case "sse":
-		p, err := dialSSE(ctx, m.hc, s.URL, m.mcpHeaders(s))
+		p, err := dialSSE(ctx, sameOriginClient(m.hc), s.URL, m.mcpHeaders(s))
 		if err != nil {
 			return nil, err
 		}
