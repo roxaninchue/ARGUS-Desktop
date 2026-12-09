@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Launcher message results say who and where again.** In the launcher's "In messages" section the subtitle
+  ("You · Chat", "Argus · Set up a Postgres container") was swallowed by a `// plain text, not markdown` comment on
+  the same line, so rows showed only the snippet. The comment is on its own line now. Test: `ci/launcher.test.js`.
 - **Desktop widgets don't draw a stale Due today.** At start-up the widgets read schedules and flashcard decks even
   when the chat covered the desktop, and the 5-minute cache then kept that first copy when the desktop was uncovered.
   They are now read at start-up only if the desktop shows; otherwise the first refresh after it is uncovered reads

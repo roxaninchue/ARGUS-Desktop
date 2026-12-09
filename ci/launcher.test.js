@@ -70,6 +70,8 @@ const enter = (w, inp, k = "Enter") => inp.dispatchEvent(new w.KeyboardEvent("ke
   ok([...L.querySelectorAll(".ol-h")].some(h => h.textContent === "Chats") && /Float Rounding/.test(L.textContent), "chats are found by title");
   await type(w, inp, "postgres 16"); await tick(260);
   ok([...L.querySelectorAll(".ol-h")].some(h => h.textContent === "In messages") && /Postgres 16 container/.test(L.textContent), "chats are found by what was said in them");
+  { const m = [...L.querySelectorAll(".ol-r")].find(r => /Postgres 16 container/.test(r.querySelector(".ol-t").textContent));
+    ok(m && m.querySelector(".ol-d").textContent === "You · Set up a Postgres container", "a message row says who said it and where (" + (m ? m.querySelector(".ol-d").textContent : "none") + ")"); }
   await type(w, inp, "p"); await type(w, inp, "po"); await type(w, inp, "zzzqx"); await tick(260);
   ok(![...L.querySelectorAll(".ol-h")].some(h => h.textContent === "In messages"), "a slow answer for an older query is dropped");
 

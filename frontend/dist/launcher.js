@@ -107,7 +107,9 @@ const ArgusLauncher = (() => {
       sec("Settings and actions", rank(q, FEATURES, f => f.kw));
       sec("Chats", rank(q, chats, c => "").map(c => ({ ...c, desc: "Chat" + (c.when ? " · " + c.when : "") })));
       sec("In messages", hits.map(x => ({
-        name: (x.snippet || "").replace(/[`*_#>]+/g, "").replace(/\s+/g, " ").trim(), icon: "message-square", // plain text, not markdown desc: (x.role === "user" ? "You" : NAME()) + " · " + (x.conv === "main" ? "Chat" : (x.title || "Earlier chat")),
+        // plain text, not markdown
+        name: (x.snippet || "").replace(/[`*_#>]+/g, "").replace(/\s+/g, " ").trim(), icon: "message-square",
+        desc: (x.role === "user" ? "You" : NAME()) + " · " + (x.conv === "main" ? "Chat" : (x.title || "Earlier chat")),
         run: () => { openMain(); if (x.conv === "main" && window.OneChat && OneChat.jumpTo) OneChat.jumpTo(x.index, x.chat); else show("archive", x.conv); },
       })));
       // Ask ARGUS: the top row when nothing matched, the last one otherwise.
