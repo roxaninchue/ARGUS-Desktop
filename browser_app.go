@@ -98,6 +98,7 @@ type BrowserView struct {
 	MediaCmd string       `json:"media_cmd,omitempty"` // the install command for it
 	Missing  bool         `json:"missing,omitempty"`   // no Chrome-family browser on this computer
 	Name     string       `json:"name,omitempty"`      // which browser runs it (WebKit, WebView2, Chrome…)
+	Engine   string       `json:"engine,omitempty"`    // webkitgtk, wkwebview, webview2 or chromium (browser_engine.go)
 	URL      string       `json:"url"`
 	Title    string       `json:"title"`
 	Loading  bool         `json:"loading"`
@@ -223,8 +224,18 @@ func (b *hostBrowserT) ensure(ctx context.Context) (string, error) {
 	}
 	winW, winH := max(b.castW, 320), max(b.castH, 240)
 	liveDPR := clampLiveDPR(b.castDPR)
+	// Headless by default. ARGUS_CHROMIUM_HEADLESS=0 (Chromium engine prototype) runs a real windowed browser
+	// parked off screen instead, which loads Chrome's components (Widevine in Google Chrome builds); the view
+	// still streams it the same way. On Wayland the compositor may ignore the position and show the window.
+	mode := "--headless=new"
+	if strings.TrimSpace(os.Getenv("ARGUS_CHROMIUM_HEADLESS")) == "0" {
+		mode = "--window-position=-32000,-32000"
+	}
 	args := []string{
-		"--headless=new", "--remote-debugging-address=127.0.0.1", fmt.Sprintf("--remote-debugging-port=%d", port),
+		mode, "--remote-debugging-address=127.0.0.1", fmt.Sprintf("--remote-debugging-port=%d", port),
+		// navigator.webdriver stays false, as in the user's own browser: sites (Google sign-in among them)
+		// treat a page that says it is automated as a bot.
+		"--disable-blink-features=AutomationControlled",
 		"--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,MediaRouter",
 		"--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--noerrdialogs", "--password-store=basic",
 		fmt.Sprintf("--window-size=%d,%d", winW, winH), "--force-color-profile=srgb", "--disable-smooth-scrolling",
@@ -680,7 +691,7 @@ func (b *hostBrowserT) view() BrowserView {
 	b.mu.Lock()
 	driving := b.driving || time.Since(b.lastAct) < 2500*time.Millisecond
 	action, taken := b.action, b.taken
-	v := BrowserView{OK: b.base != "", Name: b.name, URL: b.lastURL, Title: b.lastTitle, Loading: b.loading, Current: b.castTarget,
+	v := BrowserView{OK: b.base != "", Name: b.name, Engine: engineLabel(false), URL: b.lastURL, Title: b.lastTitle, Loading: b.loading, Current: b.castTarget,
 		Driving: driving, Action: action, Taken: taken}
 	base := b.base
 	b.mu.Unlock()
@@ -700,6 +711,7 @@ func (b *hostBrowserT) view() BrowserView {
 			OK:      true,
 			Native:  true,
 			Name:    nb.Name(),
+			Engine:  engineLabel(true),
 			URL:     curURL,
 			Title:   curTitle,
 			Loading: loading,

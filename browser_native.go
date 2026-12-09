@@ -59,9 +59,10 @@ type mediaHinter interface {
 var platformNativeBrowser nativeBrowser
 
 // activeNativeBrowser returns the OS native webview backend when a live desktop window is
-// available (unless overridden by ARGUS_BROWSER_MODE=cdp for headless CDP tests).
+// available, unless the Chromium engine is chosen (browser_engine.go; ARGUS_BROWSER_MODE=cdp for the
+// headless CDP tests, ARGUS_BROWSER_ENGINE=chromium or the saved setting for users).
 func activeNativeBrowser() nativeBrowser {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("ARGUS_BROWSER_MODE")), "cdp") {
+	if browserEngine() == engineChromium {
 		return nil
 	}
 	if platformNativeBrowser != nil && platformNativeBrowser.Available() {
