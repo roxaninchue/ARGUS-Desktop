@@ -4,6 +4,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **App windows can come in front of Chat (Desktop mode).** The holder for app windows (`#osApps`) was a fixed layer
+  with its own z-index, so every app window sat in one stacking layer and clicking Files or Settings never raised it
+  over the Argus window. The holder now draws no box (`display: contents`), so app windows and the Argus window share
+  one focus counter and the one clicked last is in front. Test: `ci/osshell.test.js` checks both share one stacking
+  layer and that clicking each brings it in front of the other.
 - **Windows have a minimum size (Desktop mode).** The Argus window can no longer be dragged smaller than 720x460:
   below 720px its side rail slid over the composer and the greeting, and below 460px the chat was a strip. App windows
   have their own where their layout breaks: Browser 600x420, Bots 600x440, Settings 680x440; the rest keep 520x360.

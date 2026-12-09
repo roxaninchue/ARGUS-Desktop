@@ -45,7 +45,10 @@ html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
 
 /* App windows (OS shell plan step 4, appwin.js): Terminal, Files, Browser and every app but Chat get a glass
    window of their own. The view sits in the body as it does in #view; the bar is the title bar. */
-#osApps { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+/* #osApps is only a holder: it draws no box, so it makes no stacking layer of its own. With position:fixed and a
+   z-index it did, and every app window sat in that one layer under or over the Argus window (#app) as a block: an
+   app window could never come in front of Chat. Now app windows and #app share one focus counter (wm.js focus()). */
+#osApps { display: contents; }
 html:not(.os-desktop) #osApps { display: none; }
 .aw { position: fixed; pointer-events: auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   color: var(--ink); font-family: var(--sans, Inter, system-ui, sans-serif);

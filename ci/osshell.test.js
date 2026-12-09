@@ -119,6 +119,24 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   set.querySelector(".aw-bar").dispatchEvent(new w.MouseEvent("pointerdown", { clientX: 600, clientY: 200, button: 0, bubbles: true })); P("pointerup", 600, 200); await tick();
   files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
   ok(files.classList.contains("wm-front") && parseInt(files.style.zIndex) > parseInt(set.style.zIndex), "clicking a window brings it to the front");
+  // Z-order: app windows and the Argus window (#app) are in one stacking layer, so the one focused last is in front.
+  const stackRoot = el => { // nearest ancestor that makes a stacking context (the ones this shell's CSS could set)
+    for (let p = el.parentElement; p && p !== d.documentElement; p = p.parentElement) {
+      const cs = w.getComputedStyle(p);
+      if (cs.display === "contents") continue;
+      if (cs.position === "fixed" || cs.position === "sticky" || (cs.position !== "static" && cs.zIndex !== "auto" && cs.zIndex !== "")) return p;
+      if ((cs.opacity && cs.opacity !== "1") || (cs.transform && cs.transform !== "none") || (cs.filter && cs.filter !== "none") || cs.isolation === "isolate") return p;
+    }
+    return d.documentElement;
+  };
+  const host = d.getElementById("osApps");
+  ok(host && w.getComputedStyle(host).display === "contents" && stackRoot(files) === stackRoot(app), "app windows and the Argus window share one stacking layer (#osApps makes none)");
+  { const s0 = w.eval('ArgusWM.workspaceId'); key(w, "1"); await tick(60);
+    w.eval('ArgusWM.open("files")'); w.eval('ArgusWM.focus("main")'); await tick();
+    ok(parseInt(app.style.zIndex) > parseInt(files.style.zIndex), "focusing Chat puts it in front of an app window");
+    files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
+    ok(parseInt(files.style.zIndex) > parseInt(app.style.zIndex) && files.classList.contains("wm-front"), "clicking an app window brings it in front of Chat");
+    w.eval('ArgusWM.close("files")'); key(w, s0); await tick(60); }
   let focusEvents = 0; const countFocus = () => focusEvents++; w.addEventListener("argus-wm-focus", countFocus);
   for (let i = 0; i < 5; i++) files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true }));
   w.removeEventListener("argus-wm-focus", countFocus);
