@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **"Open in system browser" for pages the built-in browser can't handle yet.** On Google's sign-in page (Google
+  refuses embedded browsers on every engine) and on DRM video services (Netflix, Disney+, Prime Video, Max, Hulu,
+  Spotify and others; WebKitGTK has no Widevine and headless Chromium doesn't load it) the Browser view shows a bar
+  above the page with an Open in system browser button, which hands the page's address to the user's own browser.
+  Hide keeps it away for that site until the view reopens. WKWebView and WebView2 aren't flagged for DRM (FairPlay /
+  Edge's DRM may work). Interim until a Chromium engine with Widevine ships (`docs/plans/plan-chromium-engine.md`).
+  `browserSystemHint` in `browser_engine.go`, test `browser_engine_test.go`.
 - **Chromium engine for the built-in browser (opt-in prototype).** `ARGUS_BROWSER_ENGINE=chromium` (or a saved
   choice via `BrowserSetEngine("chromium")`, kept in `~/.argus/browser-engine`) runs the Browser view on a real
   Chrome-family browser found on the computer (Chrome, Chromium, Edge, Brave, Vivaldi, or `ARGUS_BROWSER_BIN`)

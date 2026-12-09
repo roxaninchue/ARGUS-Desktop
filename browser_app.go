@@ -96,6 +96,7 @@ type BrowserView struct {
 	NoticeID int          `json:"notice_id,omitempty"` // changes with each new notice
 	MediaMsg string       `json:"media_msg,omitempty"` // a banner kept while web video can't fully play (missing GStreamer plugins)
 	MediaCmd string       `json:"media_cmd,omitempty"` // the install command for it
+	System   string       `json:"system,omitempty"`    // why this page should open in the user's own browser (DRM, Google sign-in)
 	Missing  bool         `json:"missing,omitempty"`   // no Chrome-family browser on this computer
 	Name     string       `json:"name,omitempty"`      // which browser runs it (WebKit, WebView2, Chrome…)
 	Engine   string       `json:"engine,omitempty"`    // webkitgtk, wkwebview, webview2 or chromium (browser_engine.go)
@@ -727,6 +728,7 @@ func (b *hostBrowserT) view() BrowserView {
 		if m, ok := nb.(mediaHinter); ok {
 			nv.MediaMsg, nv.MediaCmd = m.MediaHint()
 		}
+		nv.System = browserSystemHint(nv.URL, nv.Engine)
 		return nv
 	}
 	if base != "" {
@@ -739,6 +741,7 @@ func (b *hostBrowserT) view() BrowserView {
 	if v.Tabs == nil {
 		v.Tabs = []BrowserTab{}
 	}
+	v.System = browserSystemHint(v.URL, v.Engine)
 	return v
 }
 
