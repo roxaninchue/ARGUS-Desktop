@@ -247,8 +247,13 @@ func (a *App) progress(stage string, pct int, text string) {
 }
 
 func (a *App) download(as ghAsset) (string, error) {
-	dir := filepath.Join(os.TempDir(), "argus-update")
-	_ = os.MkdirAll(dir, 0o755)
+	// A fresh private folder per download (0700, a random name): a fixed shared one (/tmp/argus-update, 0755)
+	// could be made first by another user on the machine, who could then swap the file after the signature check and
+	// before pkexec installs it as root (audit 2026-12-09).
+	dir, err := os.MkdirTemp("", "argus-update-")
+	if err != nil {
+		return "", errors.New("Couldn't save the download: " + err.Error())
+	}
 	dst := filepath.Join(dir, filepath.Base(as.Name))
 
 	req, _ := http.NewRequest("GET", as.Download, nil)
@@ -256,6 +261,7 @@ func (a *App) download(as ghAsset) (string, error) {
 	req.Header.Set("User-Agent", brand.NAME+"-Desktop/"+version)
 	res, err := (&http.Client{Timeout: 30 * time.Minute}).Do(req)
 	if err != nil {
+		_ = os.RemoveAll(dir)
 		return "", errors.New("The download failed. Check your connection and try again.")
 	}
 	defer res.Body.Close()
