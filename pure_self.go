@@ -21,6 +21,7 @@ import (
 	"sync"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 )
 
 const selfModule = "github.com/lacksonkapapahue/argus-desktop"
@@ -250,7 +251,7 @@ func isDevLauncher(name string) bool {
 func procName(pid int) string {
 	p := strconv.Itoa(pid)
 	if runtime.GOOS == "windows" {
-		out, err := exec.Command("tasklist", "/FI", "PID eq "+p, "/FO", "CSV", "/NH").Output()
+		out, err := hidecmd.Hide(exec.Command("tasklist", "/FI", "PID eq "+p, "/FO", "CSV", "/NH")).Output()
 		if err != nil {
 			return ""
 		}
@@ -260,7 +261,7 @@ func procName(pid int) string {
 	if b, err := os.ReadFile("/proc/" + p + "/comm"); err == nil {
 		return strings.TrimSpace(string(b))
 	}
-	out, err := exec.Command("ps", "-o", "comm=", "-p", p).Output()
+	out, err := hidecmd.Hide(exec.Command("ps", "-o", "comm=", "-p", p)).Output()
 	if err != nil {
 		return ""
 	}
@@ -274,13 +275,13 @@ func selfPorts() []int {
 	pids := selfPids()
 	var out []byte
 	if runtime.GOOS == "windows" {
-		out, _ = exec.Command("netstat", "-ano", "-p", "TCP").Output()
+		out, _ = hidecmd.Hide(exec.Command("netstat", "-ano", "-p", "TCP")).Output()
 	} else {
 		ps := make([]string, len(pids))
 		for i, p := range pids {
 			ps[i] = strconv.Itoa(p)
 		}
-		out, _ = exec.Command("lsof", "-nP", "-a", "-p", strings.Join(ps, ","), "-iTCP", "-sTCP:LISTEN", "-Fn").Output()
+		out, _ = hidecmd.Hide(exec.Command("lsof", "-nP", "-a", "-p", strings.Join(ps, ","), "-iTCP", "-sTCP:LISTEN", "-Fn")).Output()
 	}
 	return parsePorts(string(out), pids, runtime.GOOS == "windows")
 }
