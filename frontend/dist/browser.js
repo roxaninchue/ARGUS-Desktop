@@ -17,6 +17,10 @@ const ArgusBrowser = (() => {
   let viewing = false;
   let resizeObs = null, bodyObs = null, resizeTimer = 0, lastSize = "";
   let boundsRaf = 0, lastBoundsKey = "", winResize = null;
+  // boundsSeq orders the native view's moves (Go drops one older than the last applied). still is the picture shown
+  // in place of the native page while its window is dragged or resized; peeking while it's being taken.
+  let boundsSeq = 0, still = null, peeking = false;
+  const setBounds = (x, y, w, h, show, vw, vh) => api().BrowserSetBounds(x, y, w, h, show, vw, vh, ++boundsSeq);
   let pending = [], sending = false, moveRaf = 0, lastMove = null, wheelRaf = 0, wheelAcc = null;
   let frameBusy = false, queuedFrame = null, lastFrameSeq = 0;
   let editingUrl = false;
@@ -77,6 +81,7 @@ const ArgusBrowser = (() => {
   }
 
   function teardownObservers() {
+    if (still) { still.remove(); still = null; }
     if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
     if (bodyObs) { bodyObs.disconnect(); bodyObs = null; }
     if (winResize) { window.removeEventListener("resize", winResize); winResize = null; }
@@ -88,7 +93,7 @@ const ArgusBrowser = (() => {
     if (!st.native || typeof api().BrowserSetBounds !== "function") return;
     if (lastBoundsKey !== "0") {
       lastBoundsKey = "0";
-      api().BrowserSetBounds(0, 0, 0, 0, false, 0, 0);
+      setBounds(0, 0, 0, 0, false, 0, 0);
     }
   }
 
@@ -98,20 +103,49 @@ const ArgusBrowser = (() => {
       teardownObservers();
       lastBoundsKey = "0";
       if (viewing) { viewing = false; if (api().BrowserClose) api().BrowserClose(); }
-      else api().BrowserSetBounds(0, 0, 0, 0, false, 0, 0);
+      else setBounds(0, 0, 0, 0, false, 0, 0);
       return;
     }
     if (document.hidden) { hideNative(); return; }
     const stage = q(".ab-stage", hostEl);
     if (!stage || windowHidden(stage)) { hideNative(); return; }
+    // Its window is being dragged or resized (wm.js): the native page can't keep up frame by frame and drifts off
+    // the window, so a still picture of it moves with the window instead, and the live page comes back on release.
+    if (stage.closest(".wm-moving") && !isBlank(st.url)) {
+      if (still) { hideNative(); return; }
+      if (!peeking) freeze(stage);
+    } else if (still && !peeking) {
+      const pic = still; still = null;
+      lastBoundsKey = "";
+      syncBounds(true);
+      setTimeout(() => pic.remove(), 120); // the live page is in place before the picture goes
+      return;
+    }
     const r = stage.getBoundingClientRect();
     const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r, stage) && !coveredByWindow(stage, r);
     const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
     const key = show ? `${x},${y},${w},${h},${window.innerWidth},${window.innerHeight},1` : "0";
     if (force || key !== lastBoundsKey) {
       lastBoundsKey = key;
-      api().BrowserSetBounds(x, y, w, h, show, Math.round(window.innerWidth), Math.round(window.innerHeight));
+      setBounds(x, y, w, h, show, Math.round(window.innerWidth), Math.round(window.innerHeight));
     }
+  }
+  // freeze takes the picture; until it comes the native page keeps following as best it can. With no picture (no
+  // backend support, an error) the stage is left empty for the move rather than showing a page off the window.
+  function freeze(stage) {
+    peeking = true;
+    const done = url => {
+      peeking = false;
+      if (!stage.isConnected || !stage.closest(".wm-moving")) { scheduleBounds(true); return; }
+      const pic = document.createElement("img");
+      pic.className = "ab-still"; pic.alt = ""; pic.draggable = false;
+      if (url) pic.src = url;
+      stage.append(pic);
+      still = pic;
+      scheduleBounds(true);
+    };
+    const p = typeof api().BrowserPeek === "function" ? api().BrowserPeek() : null;
+    if (p && p.then) p.then(done, () => done("")); else done("");
   }
 
   // Desktop mode: a window was dragged, resized or brought forward (wm.js). Moving a window doesn't resize the stage,

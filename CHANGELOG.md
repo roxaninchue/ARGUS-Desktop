@@ -4,6 +4,12 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The browser page moves with its window.** Dragging the Browser window left the native page behind, offset from
+  the frame. Its position goes over IPC once per frame and each call ran on its own goroutine, so an older position
+  could land after a newer one. `BrowserSetBounds` now takes a sequence number and drops a call older than the last
+  applied, and calls apply one at a time. While the window is dragged or resized, a still picture of the page
+  (`BrowserPeek`) moves with it, and the live page comes back on release.
+
 - **App window buttons are inside the bar and easier to see.** Terminal, Files, Browser and the other app windows
   took the main window's `.winctl` margin, which pulls the buttons 14px past the bar's padding, so close sat in the
   rounded corner, partly cut off. They now sit inside the bar, a little bigger, in the text colour.

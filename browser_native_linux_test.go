@@ -65,7 +65,7 @@ func TestNativeWebKitLinux(t *testing.T) {
 	// sits at GTK (11,44) 880x616. Before, the native view landed at the CSS numbers taken as GTK pixels: up and
 	// left of the stage on this window, and on the owner's 2 Dec 2026 screenshot 10% too far right/down and too big,
 	// over the side panel.
-	if !a.BrowserSetBounds(10, 40, 800, 560, true, 0, 0) {
+	if !a.BrowserSetBounds(10, 40, 800, 560, true, 0, 0, 0) {
 		t.Fatal("BrowserSetBounds returned false")
 	}
 	near := func(got, want int) bool { return got >= want-2 && got <= want+2 }
@@ -75,17 +75,17 @@ func TestNativeWebKitLinux(t *testing.T) {
 	if _, _, _, _, hw, hh := linuxWKTestBounds(); hw > 0 && hh > 0 {
 		// With the page's own viewport size, the scale is the host's GTK size over its CSS size.
 		vw, vh := int(float64(hw)/1.1+0.5), int(float64(hh)/1.1+0.5)
-		a.BrowserSetBounds(10, 40, 800, 560, true, vw, vh)
+		a.BrowserSetBounds(10, 40, 800, 560, true, vw, vh, 0)
 		if x, y, w, h, _, _ := linuxWKTestBounds(); !near(x, 11) || !near(y, 44) || !near(w, 880) || !near(h, 616) {
 			t.Fatalf("viewport-mapped bounds = %d,%d %dx%d, want ~11,44 880x616", x, y, w, h)
 		}
 		// Never past the window: a stage reaching the right edge is clipped to it.
-		a.BrowserSetBounds(10, 40, vw, 560, true, vw, vh)
+		a.BrowserSetBounds(10, 40, vw, 560, true, vw, vh, 0)
 		if x, _, w, _, _, _ := linuxWKTestBounds(); x+w > hw+1 {
 			t.Fatalf("native view spills past the window: right edge %d > %d", x+w, hw)
 		}
 	}
-	if !a.BrowserSetBounds(10, 40, 960, 620, true, 0, 0) {
+	if !a.BrowserSetBounds(10, 40, 960, 620, true, 0, 0, 0) {
 		t.Fatal("BrowserSetBounds returned false")
 	}
 

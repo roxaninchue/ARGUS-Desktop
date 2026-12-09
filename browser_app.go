@@ -786,13 +786,30 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 	return b.view()
 }
 
+// boundsMu and boundsSeq keep the native view's moves in order. Each binding call runs on its own goroutine, so
+// while a window is dragged (one call per frame) an older position could land after a newer one and leave the page
+// where the window used to be. Calls apply one at a time, and one older than the last applied is dropped.
+var (
+	boundsMu  sync.Mutex
+	boundsSeq int64
+)
+
 // BrowserSetBounds positions and shows or hides the native OS webview over the .ab-stage rect.
 // Coordinates are CSS pixels relative to the Argus window's content area; vw x vh is the page's CSS viewport
-// (window.innerWidth x innerHeight), so a backend can map CSS pixels to its own (0 when unknown).
-func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int) bool {
+// (window.innerWidth x innerHeight), so a backend can map CSS pixels to its own (0 when unknown). seq counts up
+// from the page for each call (0: no order, always applied).
+func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int, seq int64) bool {
 	nb := activeNativeBrowser()
 	if nb == nil {
 		return false
+	}
+	boundsMu.Lock()
+	defer boundsMu.Unlock()
+	if seq > 0 {
+		if seq <= boundsSeq {
+			return true // a newer position already landed
+		}
+		boundsSeq = seq
 	}
 	if va, ok := nb.(viewportAware); ok {
 		va.SetViewport(vw, vh)
@@ -811,6 +828,27 @@ func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int) bool {
 	return nb.SetBounds(x, y, w, h, visible) == nil
 }
 
+// BrowserPeek returns the visible page as a JPEG data: URL, or "" when there's none. While its window is dragged or
+// resized the page shows this still picture in place of the native view, which can't follow the window frame by
+// frame and would drift away from it.
+func (a *App) BrowserPeek() string {
+	nb := activeNativeBrowser()
+	if nb == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	raw, err := nb.Screenshot(ctx)
+	if err != nil || len(raw) == 0 {
+		return ""
+	}
+	jpg, err := nativePNGToJPEG(raw)
+	if err != nil {
+		return ""
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpg)
+}
+
 // BrowserClose stops the picture (the view left the screen); the browser keeps running.
 func (a *App) BrowserClose() bool {
 	b := hostBrowser
@@ -820,7 +858,9 @@ func (a *App) BrowserClose() bool {
 	c := b.cast
 	b.mu.Unlock()
 	if nb := activeNativeBrowser(); nb != nil {
+		boundsMu.Lock()
 		_ = nb.SetBounds(0, 0, 0, 0, false)
+		boundsMu.Unlock()
 		return true
 	}
 	if c != nil {
