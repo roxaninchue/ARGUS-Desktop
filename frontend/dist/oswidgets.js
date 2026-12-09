@@ -127,7 +127,9 @@ const ArgusWidgets = (() => {
     if (!window.ArgusOS || !ArgusOS.isOn() || !build()) return;
     try { ((API().Agents ? await API().Agents("") : []) || []).forEach(v => agents.set(v.handle, v)); } catch (e) {}
     dirty = { a: 1, d: 1, m: 1 };
-    await read(true);
+    // Read schedules and decks only if the desktop shows; covered (the chat maximised, the usual start), the first
+    // refresh() after it is uncovered reads them, so a 5-minute-old copy from boot is never what it draws.
+    if (visible()) await read(true);
     refresh();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

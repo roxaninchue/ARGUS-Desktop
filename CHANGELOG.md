@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Desktop widgets don't draw a stale Due today.** At start-up the widgets read schedules and flashcard decks even
+  when the chat covered the desktop, and the 5-minute cache then kept that first copy when the desktop was uncovered.
+  They are now read at start-up only if the desktop shows; otherwise the first refresh after it is uncovered reads
+  them. `ci/oswidgets.test.js` sets its fake backend before the page boots (21/21, was 18/21).
 - **The rail fits short screens (Desktop mode).** At 1093x614 (1366x768 at 125%) the bell, the user badge and power
   (the only log out) were below the bottom of the screen, and at 1280x720 every rail icon was squeezed. The workspaces
   and apps now sit in a middle section that shrinks and scrolls (workspace buttons 22–30px tall by screen height,

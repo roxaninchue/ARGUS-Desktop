@@ -8,7 +8,7 @@ const dist = path.join(__dirname, "..", "frontend", "dist");
 let fails = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { fails++; console.log("FAIL " + m); } else console.log("ok   " + m); };
 
-async function load(desktop) {
+async function load(desktop, setup) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const page = html
@@ -23,6 +23,7 @@ async function load(desktop) {
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};
       w.eval(mock);
+      if (setup) setup(w); // backend fakes in place before the page boots, as the real backend is
     },
   });
   const w = dom.window;
@@ -36,17 +37,19 @@ const fire = (w, ev, v) => (w.__ev[ev] || []).forEach(f => f(v));
 const pad = n => String(n).padStart(2, "0");
 
 (async () => {
-  const w = await load(true), d = w.document;
-  const A = w.go.main.App, now = new Date(), ymd = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const now = new Date(), ymd = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const day = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][now.getDay()], tmr = new Date(now.getTime() + 86400000);
-  A.Schedules = async () => [
-    { name: "late report", when: "daily 23:59", command: "x" },
-    { name: "weekly sync", when: "weekly " + day + " 00:00", prompt: "summarise the week" },
-    { name: "essay due", when: "once " + ymd + " 23:58", prompt: "remind me" },
-    { name: "poll", when: "hourly", command: "y" },
-    { name: "tomorrow", when: `once ${tmr.getFullYear()}-${pad(tmr.getMonth() + 1)}-${pad(tmr.getDate())} 09:00`, command: "z" },
-    { name: "raw", when: "*/5 * * * *", command: "c" }];
-  A.Agents = async () => [];
+  const w = await load(true, w => { const A = w.go.main.App;
+    A.Schedules = async () => [
+      { name: "late report", when: "daily 23:59", command: "x" },
+      { name: "weekly sync", when: "weekly " + day + " 00:00", prompt: "summarise the week" },
+      { name: "essay due", when: "once " + ymd + " 23:58", prompt: "remind me" },
+      { name: "poll", when: "hourly", command: "y" },
+      { name: "tomorrow", when: `once ${tmr.getFullYear()}-${pad(tmr.getMonth() + 1)}-${pad(tmr.getDate())} 09:00`, command: "z" },
+      { name: "raw", when: "*/5 * * * *", command: "c" }];
+    A.Agents = async () => [];
+  }), d = w.document;
+  const A = w.go.main.App;
   for (let i = 0; i < 100 && !d.getElementById("osCentre"); i++) await tick();
   await tick(150);
   const centre = d.getElementById("osCentre");
