@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -362,6 +363,13 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		if wkSafeGraphics() {
 			C.argus_wk_set_safe(1)
 		}
+		ua := browserUAOverride()
+		if ua == "" {
+			ua = webkitSafariUA(runtime.GOOS, runtime.GOARCH, "")
+		}
+		cUA := C.CString(ua)
+		C.argus_wk_set_user_agent(cUA) // before the first tab; popups are configured the same way
+		C.free(unsafe.Pointer(cUA))
 		if wkNoAudioSink() && !wkMutedVideo {
 			C.argus_wk_set_no_media(1) // before the first tab, so no page can hit WebKit's audio abort
 		}

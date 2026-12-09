@@ -17,6 +17,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +73,41 @@ var darwinWK = &darwinWKBrowser{
 
 func init() {
 	platformNativeBrowser = darwinWK
+}
+
+var (
+	macUAOnce sync.Once
+	macUA     string
+)
+
+// macBrowserUA is the user agent the built-in browser sends: ARGUS_BROWSER_UA, else Safari's own with the
+// installed Safari's version (WKWebView is that same WebKit, so the version is true). Without a "Version/…
+// Safari/…" token, WKWebView's default makes sites treat it as an unknown embedded browser.
+func macBrowserUA() string {
+	macUAOnce.Do(func() {
+		if macUA = browserUAOverride(); macUA != "" {
+			return
+		}
+		v := ""
+		for _, p := range []string{"/Applications/Safari.app/Contents/Info.plist",
+			"/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/Info.plist"} {
+			if b, err := os.ReadFile(p); err == nil {
+				if v = safariPlistVersion(string(b)); v != "" {
+					break
+				}
+			}
+		}
+		if v == "" { // a binary plist: let defaults read it
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			out, err := exec.CommandContext(ctx, "defaults", "read", "/Applications/Safari.app/Contents/Info", "CFBundleShortVersionString").Output()
+			cancel()
+			if err == nil {
+				v = safariPlistVersion("<key>CFBundleShortVersionString</key><string>" + strings.TrimSpace(string(out)) + "</string>")
+			}
+		}
+		macUA = webkitSafariUA(runtime.GOOS, runtime.GOARCH, v)
+	})
+	return macUA
 }
 
 func (b *darwinWKBrowser) Name() string { return "WebKit" }
@@ -240,6 +278,9 @@ func (b *darwinWKBrowser) Ensure(onChange func()) error {
 			initErr = errors.New("could not attach native WKWebView to window")
 			return
 		}
+		cUA := C.CString(macBrowserUA())
+		C.argus_mac_set_user_agent(cUA) // before the first tab
+		C.free(unsafe.Pointer(cUA))
 		b.mu.Lock()
 		b.inited = true
 		needTab := len(b.tabs) == 0

@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Built-in browser sends a real browser's user agent on every OS.** Linux (WebKitGTK) now sends a current
+  Safari-style UA (`X11; Linux x86_64 … Version/27.2 Safari/605.1.15`) and macOS (WKWebView) Safari's exact UA with
+  the installed Safari's version (read from Safari.app's Info.plist, else `defaults read`); WKWebView's default names
+  no browser at all, which made sites treat it as an unknown embedded view. Windows (WebView2) keeps its own Edge UA
+  with the runtime's real version and only adds an `Edg/` token if a runtime left it out. No Chromium UA on WebKit.
+  `ARGUS_BROWSER_UA` overrides it everywhere. Popups get the same UA. Pure logic in `browser_ua.go`, test
+  `browser_ua_test.go`.
 - **Built-in browser turns on the web's media and graphics features (Linux WebKitGTK).** Every tab now sets MSE
   (`enable-mediasource`, which YouTube's player needs), encrypted media (EME; WebKitGTK only has ClearKey, no
   Widevine), media capabilities, WebGL, fullscreen video, getUserMedia and WebRTC (2.38+) explicitly, so a distro

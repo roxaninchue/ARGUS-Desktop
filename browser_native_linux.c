@@ -39,6 +39,13 @@ static int g_wk_safe = 0;
 static int g_wk_no_media = 0;
 void argus_wk_set_no_media(int on) { g_wk_no_media = on ? 1 : 0; }
 
+/* The user agent every tab sends (Go sets it before the first tab: a Safari-style UA, or ARGUS_BROWSER_UA). */
+static char *g_wk_ua = NULL;
+void argus_wk_set_user_agent(const char *ua) {
+    g_free(g_wk_ua);
+    g_wk_ua = (ua && ua[0]) ? g_strdup(ua) : NULL;
+}
+
 static gboolean argus_wk_idle_cb(gpointer data) {
     argusWKRunTask((uintptr_t)data);
     return G_SOURCE_REMOVE;
@@ -157,6 +164,7 @@ static void argus_wk_configure_view(WebKitWebView *wv) {
         webkit_settings_set_enable_smooth_scrolling(s, TRUE);
         webkit_settings_set_enable_developer_extras(s, TRUE);
         webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
+        if (g_wk_ua) webkit_settings_set_user_agent(s, g_wk_ua);
         webkit_settings_set_enable_webgl(s, TRUE);
         webkit_settings_set_enable_media(s, TRUE);
         webkit_settings_set_enable_webaudio(s, TRUE);
