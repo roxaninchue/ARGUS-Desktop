@@ -10,7 +10,7 @@ const ArgusLink = (() => {
       ("Link " + BrandName.NAME + " on Android to this PC. From the phone you can ask this PC to do things, and " + BrandName.NAME + " here can text, call and check your phone, always with your approval there. Same Wi-Fi, or anywhere when both are on Tailscale."));
     const body = h("div", "lnk"); col.append(body);
     const draw = async () => {
-      if (view !== "phone") { clearInterval(timer); timer = null; return; }
+      if (!viewShown("phone")) { clearInterval(timer); timer = null; return; }
       let st = {};
       try { st = await API().PairStatus() || {}; } catch (e) {}
       body.innerHTML = "";

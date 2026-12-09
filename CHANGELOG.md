@@ -4,6 +4,22 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Notifications in the shell (OS shell plan, step 6, part 1).** In Desktop mode every notification Argus sends also
+  slides in at the top right (`frontend/dist/osnotify.js`), below the window title bars so it never covers a close
+  button. Up to three stack, newest on top; each goes after 6 seconds (critical ones stay), pauses while the pointer is
+  on it, and opens the chat, bot thread or suggestion it came from when clicked. A bell on the rail counts the ones not
+  seen yet (per user) and opens a history panel, grouped Today and Earlier, with Clear. The launcher finds
+  "Notifications" and "Notification settings". Nothing polls: toasts follow the existing `notified` event and the
+  history is read when the panel opens. Known gap: where the system also shows the notification, it appears twice;
+  skipping the system one in Desktop mode is a Go change for the next slice.
+- **Hidden windows keep their size.** A window on another workspace, or minimised, used to lose its size while
+  hidden, so views that measure themselves laid out for a 1px-wide window: the memory graph came back zoomed right out
+  after a workspace switch. Hidden windows now keep their place and size. The Maximise/Restore tooltip is only
+  rewritten when the state changes, not on every drag move.
+- **Views that checked the main view now check their window.** Several views asked "is my view the main one?", which
+  is never true once they open as windows in Desktop mode: the Phone pairing screen stopped polling at once, Accounts,
+  connectors and MCP didn't redraw after a change, the Memory window ignored Esc and Space, and the Video, Bots and
+  computer-use checks misjudged where they were. They use `viewShown()` now, and a test fails if a new one appears.
 - **Launcher search (OS shell plan, step 5).** In Desktop mode, Super/Ctrl+Space or the ARGUS mark on the rail opens a
   search pill over the desktop (`frontend/dist/launcher.js`). It finds apps, settings pages and actions ("change
   wallpaper", "add account", "new chat", "fullscreen"), chats by title, and chats by what was said in them

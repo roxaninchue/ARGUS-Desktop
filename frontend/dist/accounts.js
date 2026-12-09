@@ -133,7 +133,7 @@ function accountsView(el, tabArg) {
   const pg = h("div", "page acctpage"); const col = h("div", "col"); pg.append(col); el.append(pg);
   col.append(h("div", "phead", `<div class="ph"><div class="label acc">Accounts</div><h1>Accounts</h1><p class="lead">What ${BrandName.NAME} can use for you: your apps, logins, MCP servers and model keys.</p></div>`));
   const body = h("div");
-  const redraw = async () => { if (view === "accounts") await drawAccounts(body, redraw); };
+  const redraw = async () => { if (viewShown("accounts")) await drawAccounts(body, redraw); };
   col.append(acctTabs(redraw), body);
   connRedraw = redraw;
   drawAccounts(body, redraw);

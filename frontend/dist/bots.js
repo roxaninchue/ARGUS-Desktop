@@ -490,7 +490,7 @@ const Bots = (() => {
   }
 
   function render() {
-    if (!hostEl || view !== "bots") return;
+    if (!hostEl || !viewShown("bots")) return;
     const shell = hostEl.querySelector(".bots-shell");
     if (!shell) return;
     const bots = state.bots || [];

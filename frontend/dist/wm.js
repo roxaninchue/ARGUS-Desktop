@@ -47,14 +47,19 @@ const ArgusWM = (() => {
     const s = st(id), el = w.el;
     const shown = !!(s && s.open && s.state !== "min");
     el.classList.toggle("wm-hidden", !shown);
-    el.classList.toggle("wm-max", !!(shown && s.state === "max"));
-    el.classList.toggle("wm-float", !!(shown && s.state === "normal"));
-    el.dataset.snap = (shown && s.state === "normal" && s.snap) || "";
-    if (shown && s.state === "normal") {
-      const r = s.snap ? snapRect(s.snap) : clamp(s);
-      Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", right: "auto", bottom: "auto" });
-    } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
-    el.querySelectorAll(".winctl [data-w=max]").forEach(b => b.title = s && s.state === "max" ? "Restore" : "Maximise");
+    // A hidden window (another workspace, minimised) keeps its size and place: dropping them would shrink its view to
+    // nothing, and views that measure themselves (the memory graph, terminals) would lay out for a 1px window.
+    if (shown) {
+      el.classList.toggle("wm-max", s.state === "max");
+      el.classList.toggle("wm-float", s.state === "normal");
+      el.dataset.snap = (s.state === "normal" && s.snap) || "";
+      if (s.state === "normal") {
+        const r = s.snap ? snapRect(s.snap) : clamp(s);
+        Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", right: "auto", bottom: "auto" });
+      } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
+    }
+    const maxT = s && s.state === "max" ? "Restore" : "Maximise";
+    if (w.maxT !== maxT) { w.maxT = maxT; el.querySelectorAll(".winctl [data-w=max]").forEach(b => b.title = maxT); } // not on every drag move
     if (id === "main") sized();
     moved();
   }

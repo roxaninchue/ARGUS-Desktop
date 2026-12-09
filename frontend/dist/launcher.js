@@ -36,6 +36,8 @@ const ArgusLauncher = (() => {
     { name: "Check for updates", icon: "download", kw: "update version upgrade", run: () => show("settings", "updates") },
     { name: "New chat", icon: "square-pen", kw: "conversation start", run: () => { openMain(); if (typeof newChat === "function") newChat(); else if (window.Shell) Shell.go("chat"); } },
     { name: "Search messages", icon: "history", kw: "history find said", run: () => { openMain(); show("history"); } },
+    { name: "Notifications", icon: "bell", kw: "alerts history recent", run: () => window.ArgusNotes && ArgusNotes.open() },
+    { name: "Notification settings", icon: "bell", kw: "quiet hours alerts proactive", run: () => show("settings", "notifications") },
     { name: "Fullscreen", icon: "maximize", kw: "f11 full screen", run: () => API().ToggleFullscreen && API().ToggleFullscreen() },
     { name: "Switch user", icon: "users", kw: "account profile power sign out", run: () => window.Users && Users.switchUser && Users.switchUser() },
   ];

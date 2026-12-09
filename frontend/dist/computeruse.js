@@ -265,7 +265,7 @@ const ComputerUse = (() => {
     const isHost = !wsState.workspace || wsState.workspace === "host" || !inst;
     const folderPath = curFolder();
     const where = isHost ? showFolder(folderPath) : stateWord(inst.state);
-    const inTerminal = typeof view !== "undefined" && view === "terminal";
+    const inTerminal = viewShown("terminal");
     const key = [isHost ? "host" : inst.id, isHost ? "" : inst.state, where, creating ? creating.status + creating.percent : "", inTerminal].join("|");
     if (bar.__key === key) return;   // v0.23.1: repaint only when something shown changed
     bar.__key = key;

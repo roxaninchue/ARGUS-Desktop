@@ -106,7 +106,7 @@ const ArgusVideo = (() => {
 
   // ---------------------------------------------------------------- the player
   async function play(v, at) {
-    if (view !== "video") show("video");
+    if (!viewShown("video")) show("video");
     await M().init();
     M().pause();
     const box = root && $(".mzvplayer", root); if (!box) return;

@@ -240,7 +240,7 @@ const Rails = (() => {
 
   function openNewBot() {
     if (window.Bots && Bots.openNewChooser) {
-      if (typeof view !== "undefined" && view !== "bots" && typeof show === "function") {
+      if (!viewShown("bots") && typeof show === "function") {
         show("bots").then(() => setTimeout(() => Bots.openNewChooser(), 40));
       } else {
         Bots.openNewChooser();

@@ -35,7 +35,7 @@ function connAction(c, after) {
   const go = async () => {
     b.disabled = true; const r = await API().ConnectorConnect(c.id); b.disabled = false;
     if (r && r.status === "error") toast(r.error, "error");
-    if (r && r.user_code && view !== "connector") { show("connector", c.id); return; }
+    if (r && r.user_code && !viewShown("connector")) { show("connector", c.id); return; }
     after && after(r);
   };
   if (c.status === "connected") { b.className = "btn line sm"; b.textContent = "Manage"; b.onclick = () => show("connector", c.id); }
@@ -127,7 +127,7 @@ async function connectorView(el, id) {
   col.append(back);
   const head = h("div", "phead chead", `${cicon(c.id, true)}<div class="ph"><div class="label acc">Connector</div><h1>${esc(c.name)}</h1><div class="lead">${esc(c.blurb)} · ${statusLine(c)}</div></div>`);
   const acts = h("div", "acts"); head.append(acts); col.append(head);
-  const redraw = () => { if (view === "connector") show("connector", id); };
+  const redraw = () => { if (viewShown("connector")) show("connector", id); };
   connRedraw = redraw;
 
   if (c.status === "connected" || c.status === "expired") {
@@ -267,7 +267,7 @@ async function mcpView(el, id) {
   const where = s.transport === "stdio" ? [s.command].concat(s.args || []).join(" ") : s.url;
   const head = h("div", "phead chead", `${cicon(s.transport === "stdio" ? "local" : "mcp", true)}<div class="ph"><div class="label acc">MCP server · ${esc(s.transport === "stdio" ? "local" : s.transport)}</div><h1>${esc(s.name)}</h1><div class="lead mono small">${esc(where)}</div></div>`);
   const acts = h("div", "acts");
-  const redraw = () => { if (view === "mcp") show("mcp", id); };
+  const redraw = () => { if (viewShown("mcp")) show("mcp", id); };
   connRedraw = redraw;
   const rf = h("button", "btn line sm", `${icon("retry", "i sm")}Refresh tools`);
   rf.onclick = async () => { rf.disabled = true; rf.textContent = "Checking…"; const r = await API().MCPRefresh(id); if (r && r.error) toast(r.error, "error"); redraw(); };

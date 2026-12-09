@@ -38,6 +38,14 @@ with sync_playwright() as p:
     pg.keyboard.press("Control+Space"); pg.wait_for_timeout(300); pg.keyboard.type("set"); shot("os-5-launcher.png")
     # 6. Message search: a query that matches what was said in a chat.
     pg.fill(".ol-in", ""); pg.keyboard.type("postgres"); pg.wait_for_timeout(500); shot("os-6-launcher-messages.png")
+    # 7. Notifications (step 6): two toasts at the top right over workspace 3, the bell counting them.
+    pg.keyboard.press("Escape"); pg.keyboard.press("Control+3"); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { const now = new Date().toISOString(), f = e => (window.__ev.notified || []).forEach(x => x(e));
+      f({ id: 's1', kind: 'job', title: 'Scheduled job \u201cbackup-notes\u201d finished', body: 'Sent 1,204 files to the NAS.', at: now });
+      f({ id: 's2', kind: 'task', title: 'Argus finished', body: 'All 42 tests pass now. The rounding fix is in price.ts.', chat: 'c1', at: now }); }""")
+    shot("os-7-notifications.png")
+    # 8. The history panel from the bell.
+    pg.click("#osRail .or-bell"); shot("os-8-notification-panel.png")
     b.close()
 print("\n".join(errs) if errs else "no page errors")
 sys.exit(1 if errs else 0)

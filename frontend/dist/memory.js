@@ -295,7 +295,8 @@
       this.mo = new MutationObserver(() => { this.readColors(); this.drawSpark(); this.kick(); });
       this.mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       this.onKey = e => {
-        if (view !== "memory") return;
+        // Desktop mode: only while the Memory window is the one in front (keys reach every window).
+        if (!(view === "memory" || (window.ArgusWM && ArgusWM.front === "memory" && viewShown("memory")))) return;
         if (e.key === "Escape" && document.activeElement !== this.input) { if (this.sel >= 0) this.closePanel(); else if (this.R.on) this.stopReplay(); }
         if (e.key === " " && e.target === document.body) { e.preventDefault(); this.togglePlay(); }
       };

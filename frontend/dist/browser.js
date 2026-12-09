@@ -23,7 +23,7 @@ const ArgusBrowser = (() => {
   let lastAct = 0;
   let lastNotice = 0;
   let winUp = null;
-  const OVERLAY_SEL = ".pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on";
+  const OVERLAY_SEL = ".ostoast, .pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on";
 
   const isBlank = u => !u || u === "about:blank" || /^chrome:\/\/newtab/.test(u);
   const hostOf = u => { try { const p = new URL(u); return p.host.replace(/^www\./, ""); } catch (e) { return ""; } };

@@ -517,8 +517,8 @@ on("account", async st => {
   bioLockScreen(ACCT); bioOffer(ACCT);
   if (document.body.classList.contains("onboarding") && window.Onboard) { if (window.CloudModels) await CloudModels.load(); Onboard.redraw(); return; } // setup's sign-in step
   if (view === "signin") { if (ACCT.signed_in) show("settings", "account"); else show("signin"); }
-  if (view === "settings" && settingsSection === "account") show("settings", "account");
-  if (view === "accounts" && connRedraw) connRedraw();
+  if (viewShown("settings") && settingsSection === "account") show("settings", "account");
+  if (viewShown("accounts") && connRedraw) connRedraw();
 });
 
 COMMANDS.splice(COMMANDS.findIndex(c => c.name === "accounts"), 0, { name: "account", desc: "Your Argus account: sign in, sign out", run: () => { loadAccount().then(a => show(a.signed_in ? "settings" : "signin", a.signed_in ? "account" : undefined)); } });

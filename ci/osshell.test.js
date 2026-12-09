@@ -121,6 +121,10 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   ok(br.classList.contains("wm-hidden") && w.eval("Dock.kind") === null && rail.querySelector("[data-app=browser]").classList.contains("run"), "a minimised window is off screen but still running");
   rail.querySelector("[data-app=browser]").click(); await tick(60);
   ok(!br.classList.contains("wm-hidden") && br.dataset.snap === "right", "the rail brings it back where it was");
+  const bw = br.style.width;
+  key(w, "5"); await tick(60);
+  ok(br.classList.contains("wm-hidden") && br.style.width === bw && br.classList.contains("wm-float"), "a window on another workspace keeps its size while hidden (views don't relayout for a 1px window)");
+  key(w, "4"); await tick(60);
   br.querySelector(".winctl [data-w=close]").click(); d.querySelector('#top .winctl [data-w=close]').click(); await tick();
   key(w, "1"); await tick(60);
   ok(!app.classList.contains("wm-hidden") && app.classList.contains("wm-max"), "workspace 1 keeps its window where it was");
