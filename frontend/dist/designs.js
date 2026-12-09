@@ -42,12 +42,9 @@
     const conv = r.conv || {};
     convId = conv.id;
     if (conv.folder && S && S.prefs) { S.prefs.folder = conv.folder; if (typeof setFolder === "function") setFolder(conv.folder); }
-    loadConv(conv);
+    const liveTurn = loadConv(conv);
     if (!conv.messages || !conv.messages.length) designHello(r.design && r.design.current);
-    if (conv.running) {
-      const col = $("#log .col", pane);
-      if (col) { const hr = $(".hero", col); if (hr) hr.remove(); current = argusMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…"); }
-    }
+    if (conv.running) resumeLive(liveTurn); // Finn, 2026-12-09: back to where the turn is now (app.js)
     D = r.design; viewing = 0; compare = []; selection = null;
     if (view === "design") { drawDesign(); }
     refreshList();

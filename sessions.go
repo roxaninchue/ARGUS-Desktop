@@ -38,6 +38,7 @@ type session struct {
 	wmu     sync.Mutex
 	writes  *chatWrites  // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
 	turnN   int          // agents plan, step B: pure turns this chat has run
+	turnAt  time.Time    // when the running turn started; a chat opened mid-turn keeps its clock (Finn, 2026-12-09)
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
 }

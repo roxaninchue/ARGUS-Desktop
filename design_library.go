@@ -468,6 +468,9 @@ func (a *App) OpenDesign(id string) DesignOpen {
 	}
 	if s != nil {
 		c.Messages, c.Running = append([]llm.Message(nil), s.hist...), s.running()
+		if c.Running && !s.turnAt.IsZero() {
+			c.RunningSince = s.turnAt.UnixMilli()
+		}
 	} else {
 		if len(c.Messages) == 0 {
 			// 0.26.2: a design made in another chat brings that request and reply with it, even

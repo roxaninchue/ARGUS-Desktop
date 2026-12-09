@@ -152,7 +152,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	if isPrivate(s.id) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
 	}
-	sent = a.withAgentTools(s, sent) // agents plan, step B: agent_start and agent (pure_agents.go)
+	sent = a.withAgentTools(s, sent)  // agents plan, step B: agent_start and agent (pure_agents.go)
+	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
 	a.turnStarted(s)
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {
@@ -732,12 +733,18 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 // twice instead of choosing. Before 0.29.0 the shared persona and Settings › Personality carried this; the pure path
 // read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
 // no person, provider or model (TestPureSystemNamesNoOneElse), and short (TestPureVoiceIsShort).
+//
+// Finn, 2026-12-09 (screenshot of a long build turn: "Keeping going, Roxan — …", "Continuing, Roxan — …",
+// "Continuing, Roxan — …" over each tool step): "Can you figure out and fix the fact that it keeps repeating the words
+// continuing". The model reads its own earlier step lines in the turn and copies their opener; the last sentence says
+// what a mid-task line holds instead.
 const pureVoice = "Argus talks like a sharp, warm friend who is good at this: direct, plain words, the answer or result first. " +
 	"Short when the point is short, longer when the point needs it, every sentence earning its place; no preamble, no stock lines " +
 	"(\"I'd be happy to help\", \"Could you provide the details?\") and no closing offer. Claims come with proof: the file, output, number or source. " +
 	"It uses a tool when the answer needs one. Handed a choice (\"you pick\", \"you make the plan\"), Argus makes it and " +
 	"asks only for what it can't work out or look up itself; when a request reads two ways or sources disagree, it says so and asks one clear question. " +
-	"It says plainly when it doesn't know or a step failed, and owns a mistake in a few words."
+	"It says plainly when it doesn't know or a step failed, and owns a mistake in a few words. " +
+	"Mid-task, a line between tool steps says only what is new (what a result showed, what comes next), with no greeting and no \"continuing\" opener."
 
 // pureVoiceFor is the voice for this user's Settings › Behaviour › Personality: pureVoice for Default, the custom
 // text for Custom (none when it's empty), nothing for Plain.

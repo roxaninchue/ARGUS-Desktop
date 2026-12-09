@@ -35,6 +35,10 @@ type runMarker struct {
 	Started time.Time `json:"started"`
 	Files   []string  `json:"files,omitempty"` // design files written so far (absolute)
 	Step    string    `json:"step,omitempty"`  // the last tool that ran
+	// Tools: every tool the turn ran, in order, once each. Finn, 2026-12-09, on a cut-off turn that had
+	// pulled, built and installed but was told "Nothing was saved yet": "is there anything we need to fix
+	// ourselves". The note counted design files only, so shell work never showed.
+	Tools []string `json:"tools,omitempty"`
 }
 
 var runMarkMu sync.Mutex
@@ -72,6 +76,9 @@ func markProgress(conv, step string, files []string) {
 	}
 	if step != "" {
 		m.Step = step
+		if !containsStr(m.Tools, step) {
+			m.Tools = append(m.Tools, step)
+		}
 	}
 	for _, f := range files {
 		if !containsStr(m.Files, f) {
@@ -149,6 +156,14 @@ func interruptedNote(m runMarker) string {
 			names = append(names[:4], fmt.Sprintf("and %d more", len(names)-4))
 		}
 		fmt.Fprintf(&b, " I had written %s, but I hadn't checked it.", strings.Join(names, ", "))
+	} else if len(m.Tools) > 0 {
+		// Commands may have changed files, git or installed programs; the note says so instead of
+		// claiming nothing happened (2026-12-09).
+		tools := m.Tools
+		if len(tools) > 4 {
+			tools = append(append([]string{}, tools[:4]...), fmt.Sprintf("and %d more", len(tools)-4))
+		}
+		fmt.Fprintf(&b, " I had already used %s, so some changes may be in place.", strings.Join(tools, ", "))
 	} else {
 		b.WriteString(" Nothing was saved yet.")
 	}

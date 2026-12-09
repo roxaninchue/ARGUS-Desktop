@@ -18,11 +18,14 @@ const OneChat = (() => {
   const ctxSep = () => h("div", "ctxsep", `<span class="label">Fresh context</span><span class="d">${BrandName.NAME} looks older things up from memory</span>`);
 
   // Renders messages with the chat's own renderer (loadConv) into a detached column; returns its nodes.
-  function render(msgs, agents, start, ctxFrom) {
+  // live: { running, running_since } for the newest page of a chat whose turn is still going; render.live is then
+  // that turn's answer, to carry on in (app.js resumeLive).
+  function render(msgs, agents, start, ctxFrom, live) {
     const real = $("#log .col", pane), log = $("#log", pane);
     const keep = log ? log.scrollTop : 0;
     const tmp = h("div", "col"); real.replaceWith(tmp);
-    try { loadConv({ messages: msgs, agents: agents || [] }); } finally { tmp.replaceWith(real); if (log) log.scrollTop = keep; }
+    render.live = null;
+    try { render.live = loadConv({ messages: msgs, agents: agents || [], ...(live || {}) }) || null; } finally { tmp.replaceWith(real); if (log) log.scrollTop = keep; }
     const hr = $(".hero", tmp); if (hr && !msgs.length) hr.remove();
     // Tag each user message with its index in the conversation (search jumps to it).
     const users = []; msgs.forEach((m, i) => { if (m.role === "user") users.push(start + i); });
@@ -123,14 +126,11 @@ const OneChat = (() => {
     if (!msgs.length) hero();
     else {
       col.innerHTML = "";
-      render(msgs, ag, st.start, st.ctxFrom > st.chatFrom ? st.ctxFrom : 0).forEach(n => col.append(n));
+      render(msgs, ag, st.start, st.ctxFrom > st.chatFrom ? st.ctxFrom : 0, pg.running ? { running: true, running_since: pg.running_since || 0 } : null).forEach(n => col.append(n));
       if (st.ctxFrom && st.ctxFrom > st.chatFrom && st.ctxFrom >= st.total) col.append(ctxSep()); // cleared, nothing sent since
     }
     topBar();
-    if (pg.running) {
-      const hr = $(".hero", col); if (hr) hr.remove();
-      current = argusMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…");
-    }
+    if (pg.running) resumeLive(msgs.length ? render.live : null); // Finn, 2026-12-09: back to where the turn is now
     show(tab === "design" ? "design" : "work");
     scrollDown(true);
     if (window.Chats) { Chats.banner(); Chats.refresh(); }

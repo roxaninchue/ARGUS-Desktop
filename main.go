@@ -45,6 +45,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "__screen" {
 		os.Exit(screen.HelperMain(os.Args[2:])) // the screen-reading helper (internal/screen)
 	}
+	if parseFlags(os.Args[1:]).version {
+		fmt.Println(brand.NAME + " Desktop " + version) // no window, no second-launch hand-over (shell.go secondShows)
+		return
+	}
+	if os.Getenv(brand.UPPER) == "1" {
+		// Argus's own shells set ARGUS=1 (internal/tools/shell.go). A launch from one is marked, so the running
+		// Argus doesn't jump over the app the user is in (Finn, 2026-12-09; shell.go secondShows).
+		os.Args = append(os.Args, "--from-argus")
+	}
 	app := NewApp()
 	app.flags = parseFlags(os.Args[1:])
 	if app.flags.relaunch {

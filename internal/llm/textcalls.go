@@ -64,6 +64,11 @@ func ExtractTextCalls(text string, known []string) (string, []ToolCall) {
 	}
 	rest := text
 
+	// 0. "[I called: run_shell({…}); file_read({…})]": the form Flatten writes past calls in. A model that read its
+	// history flattened wrote its next call the same way, and nothing ran (Finn's screenshot, 2026-12-09: a reply
+	// ending "[I called: run_shell({"command":"grep -n …"})]").
+	rest = calledNotes(rest, add)
+
 	// 1. <tool_call>{json}</tool_call> and friends.
 	rest = reTagCall.ReplaceAllStringFunc(rest, func(m string) string {
 		g := reTagCall.FindStringSubmatch(m)
@@ -437,4 +442,61 @@ func LooksLikeToolText(text string, known []string) bool {
 		}
 	}
 	return false
+}
+
+var reCalled = regexp.MustCompile(`(?s)\[I called: (.*?)\]\s*$`)
+
+// calledNotes turns a trailing "[I called: name(args); name(args)]" (Flatten's form) into calls. A list it can't read
+// whole stays as text.
+func calledNotes(text string, add func(name, args string) bool) string {
+	m := reCalled.FindStringSubmatchIndex(text)
+	if m == nil {
+		return text
+	}
+	body := text[m[2]:m[3]]
+	var items []string
+	depth, inStr, esc, start := 0, false, false, 0
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		switch {
+		case esc:
+			esc = false
+		case inStr && c == '\\':
+			esc = true
+		case c == '"':
+			inStr = !inStr
+		case inStr:
+		case c == '(' || c == '{' || c == '[':
+			depth++
+		case c == ')' || c == '}' || c == ']':
+			depth--
+		case c == ';' && depth == 0:
+			items = append(items, body[start:i])
+			start = i + 1
+		}
+	}
+	items = append(items, body[start:])
+	type call struct{ name, args string }
+	var got []call
+	for _, it := range items {
+		it = strings.TrimSpace(it)
+		open := strings.Index(it, "(")
+		if open <= 0 || !strings.HasSuffix(it, ")") {
+			return text
+		}
+		args := it[open+1 : len(it)-1]
+		if strings.HasSuffix(strings.TrimSpace(args), "…") {
+			// Flatten cuts long arguments at 300 characters and marks the cut with "…". A model copying a cut call
+			// copied the cut too (Finn's second screenshot, 2026-12-09: `… rustc --vers…)]`); run as is, it would be
+			// a different command. It stays text.
+			return text
+		}
+		got = append(got, call{strings.TrimSpace(it[:open]), args})
+	}
+	for _, c := range got {
+		if !add(c.name, c.args) {
+			return text
+		}
+	}
+	return text[:m[0]]
 }

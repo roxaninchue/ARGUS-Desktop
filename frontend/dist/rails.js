@@ -69,7 +69,7 @@ const Rails = (() => {
     if (!top) return;
 
     if (!$("#teamRailBtn")) {
-      const btn = h("button", "chip shicon rail-toggle", ic("panel-left", "i sm"));
+      const btn = h("button", "chip shicon rail-toggle", `${ic("panel-left", "i sm")}<span class="rail-dot" hidden></span>`);
       btn.id = "teamRailBtn";
       btn.type = "button";
       btn.title = "Toggle the left panel";
@@ -155,15 +155,25 @@ const Rails = (() => {
       if (isOpen(id) !== !anyOpen) id === "team" ? toggleTeam() : toggleOverview();
     });
   }
+  let ovActivity = ""; // what the Overview has going on ("2 jobs running"), set by renderOverview
   function syncToggles() {
     [["left", "#teamRailBtn"], ["right", "#overviewRailBtn"]].forEach(([side, sel]) => {
       const b = $(sel); if (!b) return;
       const mine = sideMembers(side);
       const names = mine.map(id => id === "team" ? "Team" : "Overview").join(" and ");
-      const t = names ? `Toggle ${names}` : `Nothing docked on the ${side}`;
-      b.title = t; b.setAttribute("aria-label", t);
+      // Finn, 2026-12-09: "can we make the docker on the side with nothing disappear and appear only when something
+      // is actually there". A side with no panel docked on it shows no toggle at all (it used to show a dead one).
+      b.hidden = !mine.length;
       b.disabled = !mine.length;
       b.classList.toggle("on", mine.some(isOpen));
+      // Finn, 2026-12-09: "the right dock expander has a green dot but nothing is docked there". The dot is the
+      // Overview's activity (changes, running agents, background jobs), so it sits on the toggle that opens the
+      // Overview, wherever it is docked, and the tooltip says what is going on.
+      const dot = b.querySelector(".rail-dot");
+      const ovHere = mine.includes("overview");
+      if (dot) dot.hidden = !(ovHere && ovActivity);
+      const t = names ? `Toggle ${names}` + (ovHere && ovActivity ? ` (${ovActivity})` : "") : `Nothing docked on the ${side}`;
+      b.title = t; b.setAttribute("aria-label", t);
     });
   }
   window.addEventListener("panels:layout", () => syncToggles());
@@ -422,8 +432,13 @@ const Rails = (() => {
     const runningSubs = subList.filter(r => r && r.v && (r.v.status === "running" || r.v.status === "queued"));
     const jobCount = jobsCache.length;
 
-    const dot = $("#overviewRailBtn .rail-dot");
-    if (dot) dot.hidden = !(diffCount > 0 || runningSubs.length > 0 || jobCount > 0);
+    const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    ovActivity = [
+      diffCount > 0 ? plural(diffCount, "changed file", "changed files") : "",
+      runningSubs.length > 0 ? plural(runningSubs.length, "agent running", "agents running") : "",
+      jobCount > 0 ? plural(jobCount, "job running", "jobs running") : "",
+    ].filter(Boolean).join(", ");
+    syncToggles();
 
     const el = $("#overviewRail");
     if (!el || !overOpen) return;

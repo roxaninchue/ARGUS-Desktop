@@ -4,6 +4,38 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Side toggles only show for a side with something on it.** The top bar's left and right panel toggles used to stay
+  (greyed out) with nothing docked on their side; now that toggle is gone, and it comes back when a panel docks there.
+  The green dot is the Overview's activity (changed files, running agents, background jobs): it now sits on whichever
+  toggle opens the Overview, and the tooltip says what is going on ("Toggle Overview (2 jobs running)"). Before, it
+  always sat on the right toggle, even with the Overview closed or docked on the left (`rails.js`, `rails.css`).
+  Test: `ci/raildock.test.js`.
+- **A cut-off turn says what it had done.** When Argus closed mid-turn, the note in the chat said "Nothing was saved
+  yet" whenever no design file had been written, even after commands had pulled, built or installed things. The
+  turn's marker now lists every tool it ran, and the note names them ("I had already used run_shell, file_edit, so
+  some changes may be in place.") instead. A turn that ran no tools still says nothing was saved.
+- **Back to a running chat where it is now.** Opening a chat whose turn was still going collapsed that turn behind
+  "Worked · N steps", as if it had finished, and added an empty answer that said "Still working…" with a fresh clock.
+  Now the running turn stays one live answer: its words and steps so far, the step in progress still running, the
+  working line with its clock from when the turn started, and every step after that lands in it. A turn that hasn't
+  written anything yet still opens on "Still working…". Works in the Chat tab, project chats and design chats
+  (`app.js` `loadConv` returns the live turn, `resumeLive`; `onechat.js`, `designs.js`; `Conv`/`ChatPage`
+  `running_since`, `session.turnAt`). Test: `ci/resumelive.test.js`.
+- **Argus stops jumping over the app you're in.** Every second launch of Argus Desktop brought its window forward,
+  whatever it was for. Commands Argus ran itself (checking `argus-desktop --version`, starting a build of its own
+  source, a job) and a login item's `--background` start count as second launches, so Argus pulled itself over
+  other apps at what looked like random moments. Now a launch from Argus's own shells (they set `ARGUS=1`; `main`
+  adds `--from-argus`), `--background`/`--hidden` and `--version` bring nothing forward. The launcher, the dock, a
+  shortcut, `--orb` and `argus://` sign-in links still do. `--version` / `-v` now prints the version and exits
+  instead of starting the app (`shell.go` `secondShows`, `main.go`). Test: `secondlaunch_test.go`.
+- **No more "Continuing…" over every step.** On long tool turns some models opened each step's line the same way
+  ("Keeping going, Roxan —", "Continuing, Roxan —"), copying their own earlier lines in the turn. The Default voice now
+  says what a mid-task line holds: only what is new, with no greeting and no "continuing" opener (`pure.go`
+  `pureVoice`). The model decides in the end; this steers it.
+- **A call written as "[I called: …]" runs.** When a conversation is replayed as text (a provider refused its shape,
+  or a CLI harness), past calls read `[I called: run_shell({…})]`, and a model copied that form for its next call,
+  so the reply ended on raw call text and nothing ran. That form is now read as tool calls like the other text forms
+  (`internal/llm/textcalls.go` `calledNotes`). A copied call whose arguments carry the replay's 300-character cut (`…`) stays text, since running it would be a different command. Test: `internal/llm/textcalls_called_test.go`.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
@@ -14,6 +46,19 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   joining it. A message that says to stop ("stop", "wait!", "hold on", "cancel that", "never mind", "stop the build …",
   but not "wait for the build" or "don't stop it") still stops the turn, and so does Send and interrupt
   (Ctrl/Cmd+Enter, or the send button's menu); any messages the stopped turn never read go in front of it.
+- **Argus can fix itself through ARGUS CLI.** In Argus Desktop's own source, a turn also gets `hand_to_cli`. It writes
+  `~/.argus/handoff/<id>.json` (the task, the chat so far, this app's pid, program and how to start it again) and
+  opens ARGUS CLI in its own terminal window with `argus handoff <file>` (Terminal on macOS, `$TERMINAL` or the first
+  of x-terminal-emulator, gnome-terminal, konsole, … on Linux, `start` on Windows). The CLI outlives the app, so it
+  can stop Argus Desktop, rebuild it and start it again; under `wails dev` it leaves the restart to the dev launcher.
+  Its result comes back to the chat that asked, at once if the app is still running, or on the next start. With no
+  CLI installed the tool says so and how to install it. The self-kill guard's refusal mentions it.
+- **The self-kill guard covers more ground.** `run_code` is checked too (a bash or Python snippet that runs
+  `pkill -f argus` was let through). It also holds `kill` of the dev launcher that started Argus (`wails dev`, `go run`,
+  `npm`), `kill 0` / `kill -9 -1`, a port kill on a port Argus listens on (`lsof -ti :34115 | xargs kill`,
+  `fuser -k`, `kill-port`), `kill $(cat …argus….pid)` and AppleScript `quit app "Argus"`. Only the message that
+  started the turn unlocks it, never one that joined mid-run, and it has to name Argus Desktop itself: "argus" on
+  its own, "Argus Desktop", "yourself" or "this app". A sibling (`argus-cli`, "argus agent") or "the app" no longer counts.
 - **Argus knows it is a process.** With a shell, the system line says Argus Desktop's own program and pid (and parent
   pid), that stopping it ends the chat mid-turn, and, when the working folder is Argus Desktop's own source, that the
   running app is built from it. A `run_shell` command that would stop Argus itself (`kill <its pid>`, `pkill`/`killall`/

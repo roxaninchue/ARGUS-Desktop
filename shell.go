@@ -53,6 +53,8 @@ type startFlags struct {
 	background bool // --background: start hidden (login items use this)
 	orb        bool // --orb: open the quick-ask orb
 	relaunch   bool // --relaunch: an update restarted us
+	fromArgus  bool // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
+	version    bool // --version / -v: print the version and exit (main), never a window
 }
 
 func parseFlags(args []string) startFlags {
@@ -65,6 +67,10 @@ func parseFlags(args []string) startFlags {
 			f.orb = true
 		case "relaunch":
 			f.relaunch = true
+		case "from-argus":
+			f.fromArgus = true
+		case "version", "v":
+			f.version = true
 		}
 	}
 	return f
@@ -110,11 +116,30 @@ func (a *App) secondInstance(args []string) {
 			return
 		}
 	}
-	if parseFlags(args).orb {
+	switch secondShows(args) {
+	case "orb":
 		a.ShowOrb()
-	} else {
+	case "main":
 		a.ShowMain()
 	}
+}
+
+// secondShows is what a second launch brings forward: "main", "orb", or "" (nothing).
+//
+// Finn, 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using ...
+// randomly it seems". Every second launch showed the main window, whatever it was for. A command Argus ran itself
+// (checking `argus-desktop --version`, starting a fresh build of its own source, a job) or a login item's
+// `--background` start is a second launch too, and it pulled Argus over the app in use with nobody asking.
+// Now only a launch the user made (the launcher, the dock, a shortcut, `--orb`) brings a window forward.
+func secondShows(args []string) string {
+	f := parseFlags(args)
+	switch {
+	case f.fromArgus, f.background, f.version:
+		return ""
+	case f.orb:
+		return "orb"
+	}
+	return "main"
 }
 
 // ---------------- window ----------------
