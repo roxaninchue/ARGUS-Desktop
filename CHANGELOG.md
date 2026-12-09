@@ -11,7 +11,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **A call written as "[I called: …]" runs.** When a conversation is replayed as text (a provider refused its shape,
   or a CLI harness), past calls read `[I called: run_shell({…})]`, and a model copied that form for its next call,
   so the reply ended on raw call text and nothing ran. That form is now read as tool calls like the other text forms
-  (`internal/llm/textcalls.go` `calledNotes`). Test: `internal/llm/textcalls_called_test.go`.
+  (`internal/llm/textcalls.go` `calledNotes`). A copied call whose arguments carry the replay's 300-character cut (`…`) stays text, since running it would be a different command. Test: `internal/llm/textcalls_called_test.go`.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
