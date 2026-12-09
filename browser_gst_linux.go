@@ -253,3 +253,20 @@ func wkMediaHint(osRelease string, m gstMedia, mutedVideo bool) (msg, cmd string
 	}
 	return msg, cmd
 }
+
+// wkMutedVideoPlan decides whether video may play without sound when autoaudiosink is missing, instead
+// of turning media off. WebKit's own audio mixer (WEBKIT_GST_ENABLE_AUDIO_MIXER=1) gives each player an
+// interaudiosink, so WebKit's RELEASE_ASSERT(audioSink) in createAudioSink is never reached; the mixer's
+// own output has no sink and stays silent. It needs GStreamer's inter (bad) and audiomixer (base)
+// plugins. Off when the user set ARGUS_WK_MUTED_VIDEO=0, and after a page crashed the browser while
+// it was on (the safe-graphics mark then says muted-video), so a computer where it fails falls back to
+// media off on the next start.
+func wkMutedVideoPlan(m gstMedia, optOut, safeMark string) bool {
+	if !m.Known || m.AudioSink || !m.Mixer {
+		return false
+	}
+	if strings.TrimSpace(optOut) == "0" {
+		return false
+	}
+	return !strings.Contains(safeMark, "muted-video")
+}

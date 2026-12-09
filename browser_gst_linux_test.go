@@ -113,3 +113,22 @@ func TestWkMediaHint(t *testing.T) {
 		t.Fatalf("codecs: %q %q", m, c)
 	}
 }
+
+func TestWkMutedVideoPlan(t *testing.T) {
+	noSink := gstMedia{Known: true, Good: false, Mixer: true}
+	if !wkMutedVideoPlan(noSink, "", "") {
+		t.Fatal("no sink + mixer plugins: muted video")
+	}
+	if wkMutedVideoPlan(gstMedia{Known: true, AudioSink: true, Mixer: true}, "", "") {
+		t.Fatal("a working sink needs no muted mode")
+	}
+	if wkMutedVideoPlan(gstMedia{Known: true}, "", "") {
+		t.Fatal("without inter/audiomixer the mixer can't stand in")
+	}
+	if wkMutedVideoPlan(noSink, "0", "") {
+		t.Fatal("ARGUS_WK_MUTED_VIDEO=0 opts out")
+	}
+	if wkMutedVideoPlan(noSink, "", "2026-12-09T10:00:00Z\naudio-sink=missing (muted-video)\n") {
+		t.Fatal("a crash while muted video was on falls back to media off")
+	}
+}
