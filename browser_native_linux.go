@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,6 +88,17 @@ func init() {
 			_ = os.Remove(wkSafeFile())
 		}
 	}
+	// No audio sink but WebKit's audio mixer can stand in: play video without sound instead of turning
+	// media off (wkMutedVideoPlan). The env var must be set before WebKit's web processes start.
+	if wkNoAudioSink() {
+		mark, _ := os.ReadFile(wkSafeFile())
+		if wkMutedVideoPlan(wkMediaScan(), os.Getenv("ARGUS_WK_MUTED_VIDEO"), string(mark)) {
+			wkMutedVideo = true
+			if os.Getenv("WEBKIT_GST_ENABLE_AUDIO_MIXER") == "" {
+				_ = os.Setenv("WEBKIT_GST_ENABLE_AUDIO_MIXER", "1")
+			}
+		}
+	}
 	// An earlier run's page crashed WebKit's web process: start with WebKit's DMA-BUF renderer off too
 	// (the usual cause on some GPU drivers / Wayland setups). Read before GTK and WebKit start; an
 	// explicit setting by the user wins.
@@ -112,6 +124,25 @@ func wkCrashNotice(reason int, retried bool) string {
 	}
 }
 
+// wkMutedVideo: no audio sink, and video plays without sound through WebKit's audio mixer (set in init).
+var wkMutedVideo bool
+
+var (
+	wkHintOnce sync.Once
+	wkHintMsg  string
+	wkHintCmd  string
+)
+
+// MediaHint is the banner the Browser view keeps while GStreamer lacks what web video needs (the audio
+// sink, the good/bad demuxers and parsers, or libav's decoders), with the install command for this distro.
+func (b *linuxWebKitBrowser) MediaHint() (string, string) {
+	wkHintOnce.Do(func() {
+		rel, _ := os.ReadFile("/etc/os-release")
+		wkHintMsg, wkHintCmd = wkMediaHint(string(rel), wkMediaScan(), wkMutedVideo)
+	})
+	return wkHintMsg, wkHintCmd
+}
+
 // Notice is the last crash message and its number, for the Browser view to show once.
 func (b *linuxWebKitBrowser) Notice() (string, int) {
 	b.mu.Lock()
@@ -125,6 +156,9 @@ func argusWKCrashed(tabID, reason, retried C.int) {
 	sink := "ok"
 	if wkNoAudioSink() {
 		sink = "missing (media off)"
+		if wkMutedVideo {
+			sink = "missing (muted-video)" // next start falls back to media off (wkMutedVideoPlan)
+		}
 	}
 	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\naudio-sink="+sink+"\n"), 0o600)
 	b := linuxWK
@@ -329,15 +363,17 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		if wkSafeGraphics() {
 			C.argus_wk_set_safe(1)
 		}
-		noSink := wkNoAudioSink()
-		if noSink {
+		ua := browserUAOverride()
+		if ua == "" {
+			ua = webkitSafariUA(runtime.GOOS, runtime.GOARCH, "")
+		}
+		cUA := C.CString(ua)
+		C.argus_wk_set_user_agent(cUA) // before the first tab; popups are configured the same way
+		C.free(unsafe.Pointer(cUA))
+		if wkNoAudioSink() && !wkMutedVideo {
 			C.argus_wk_set_no_media(1) // before the first tab, so no page can hit WebKit's audio abort
 		}
 		b.mu.Lock()
-		if noSink && !b.inited {
-			b.notice = wkNoAudioNotice()
-			b.noticeID++
-		}
 		b.inited = true
 		needTab := len(b.tabs) == 0
 		var tabID int

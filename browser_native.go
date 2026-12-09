@@ -49,13 +49,20 @@ type noticer interface {
 	Notice() (string, int)
 }
 
+// mediaHinter is a native browser that can't play all web video on this computer (WebKitGTK without
+// GStreamer's good/bad/libav plugins): a banner to keep showing and the command that fixes it.
+type mediaHinter interface {
+	MediaHint() (msg, cmd string)
+}
+
 // platformNativeBrowser is populated by the OS-specific init() on Linux, macOS, and Windows.
 var platformNativeBrowser nativeBrowser
 
 // activeNativeBrowser returns the OS native webview backend when a live desktop window is
-// available (unless overridden by ARGUS_BROWSER_MODE=cdp for headless CDP tests).
+// available, unless the Chromium engine is chosen (browser_engine.go; ARGUS_BROWSER_MODE=cdp for the
+// headless CDP tests, ARGUS_BROWSER_ENGINE=chromium or the saved setting for users).
 func activeNativeBrowser() nativeBrowser {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("ARGUS_BROWSER_MODE")), "cdp") {
+	if browserEngine() == engineChromium {
 		return nil
 	}
 	if platformNativeBrowser != nil && platformNativeBrowser.Available() {

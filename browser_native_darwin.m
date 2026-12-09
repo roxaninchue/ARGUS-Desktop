@@ -36,6 +36,12 @@ static ArgusMacWebDelegate *g_macDelegate = nil;
 static WKWebsiteDataStore  *g_macStore    = nil;
 static WKWebView           *g_macActive   = nil;
 static int                  g_macVisible  = 0;
+static NSString            *g_macUA       = nil; /* Safari's own UA (Go sets it): WKWebView's default names no browser */
+
+void argus_mac_set_user_agent(const char *ua) {
+    [g_macUA release];
+    g_macUA = (ua && ua[0]) ? [[NSString alloc] initWithUTF8String:ua] : nil;
+}
 
 static void argus_mac_notify_tab(WKWebView *wv, int finished) {
     if (!wv) return;
@@ -55,6 +61,7 @@ static void argus_mac_wire_webview(WKWebView *wv, int tabId) {
     wv.frame = g_macHost.bounds;
     wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     wv.allowsBackForwardNavigationGestures = YES;
+    if (g_macUA) wv.customUserAgent = g_macUA;
     [wv addObserver:g_macDelegate forKeyPath:@"URL" options:NSKeyValueObservingOptionNew context:NULL];
     [wv addObserver:g_macDelegate forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:NULL];
     [wv addObserver:g_macDelegate forKeyPath:@"loading" options:NSKeyValueObservingOptionNew context:NULL];
@@ -182,6 +189,12 @@ void *argus_mac_new_tab(int tabId, const char *uri) {
     WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
     if (g_macStore) {
         cfg.websiteDataStore = g_macStore;
+    }
+    /* Media (Dec 2026): nothing here turns media off; WKWebView plays MSE, H.264/HEVC/AAC and FairPlay itself.
+     * Element fullscreen is off by default, so YouTube's and Vimeo's fullscreen buttons did nothing. Popups
+     * inherit this configuration (createWebViewWithConfiguration). */
+    if (@available(macOS 12.3, *)) {
+        cfg.preferences.elementFullscreenEnabled = YES;
     }
     WKWebView *wv = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:cfg];
     [cfg release];

@@ -4,6 +4,63 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **"Open in system browser" for pages the built-in browser can't handle yet.** On Google's sign-in page (Google
+  refuses embedded browsers on every engine) and on DRM video services (Netflix, Disney+, Prime Video, Max, Hulu,
+  Spotify and others; WebKitGTK has no Widevine and headless Chromium doesn't load it) the Browser view shows a bar
+  above the page with an Open in system browser button, which hands the page's address to the user's own browser.
+  Hide keeps it away for that site until the view reopens. WKWebView and WebView2 aren't flagged for DRM (FairPlay /
+  Edge's DRM may work). Interim until a Chromium engine with Widevine ships (`docs/plans/plan-chromium-engine.md`).
+  `browserSystemHint` in `browser_engine.go`, test `browser_engine_test.go`.
+- **Chromium engine for the built-in browser (opt-in prototype).** `ARGUS_BROWSER_ENGINE=chromium` (or a saved
+  choice via `BrowserSetEngine("chromium")`, kept in `~/.argus/browser-engine`) runs the Browser view on a real
+  Chrome-family browser found on the computer (Chrome, Chromium, Edge, Brave, Vivaldi, or `ARGUS_BROWSER_BIN`)
+  instead of the OS webview, through the existing DevTools path: `Page.startScreencast` frames served at
+  `/argus/browser/frame/`, the user's input through `Input.dispatch*`, Argus's tool through `desk_cdp.go`. The older
+  `ARGUS_BROWSER_MODE=cdp` test switch still works. The Chromium launch now keeps `navigator.webdriver` false
+  (`--disable-blink-features=AutomationControlled`), and `ARGUS_CHROMIUM_HEADLESS=0` runs it windowed off screen so
+  Chrome's components (Widevine in Google Chrome builds) can load. The view reports which engine draws the page
+  (`engine`). Default stays the OS webview. Measured in a sandbox (Chrome 159 headless): ~52 frames/s, ~8 ms per
+  input event, MSE H.264/VP9 on. Findings and the CEF vs CDP trade-offs: `docs/plans/plan-chromium-engine.md`. Test: `browser_engine_test.go`.
+- **Fullscreen video works in the built-in browser on macOS.** WKWebView ships with element fullscreen off, so a
+  player's fullscreen button did nothing; it is now on (macOS 12.3+), for popups too. Checked while here: nothing
+  turns media off on macOS or Windows (WKWebView and WebView2 play MSE/H.264/AAC themselves), and sign-ins persist on
+  all three: Linux uses a persistent WebKitWebsiteDataManager under `~/.argus/browser-webkit` (data, cache and a
+  SQLite cookie jar), macOS a persistent WKWebsiteDataStore (its own identifier on macOS 14+, the default store
+  before), Windows a WebView2 user data folder in `~/.argus/browser-webview2`; popups share the same store.
+- **Built-in browser sends a real browser's user agent on every OS.** Linux (WebKitGTK) now sends a current
+  Safari-style UA (`X11; Linux x86_64 … Version/27.2 Safari/605.1.15`) and macOS (WKWebView) Safari's exact UA with
+  the installed Safari's version (read from Safari.app's Info.plist, else `defaults read`); WKWebView's default names
+  no browser at all, which made sites treat it as an unknown embedded view. Windows (WebView2) keeps its own Edge UA
+  with the runtime's real version and only adds an `Edg/` token if a runtime left it out. No Chromium UA on WebKit.
+  `ARGUS_BROWSER_UA` overrides it everywhere. Popups get the same UA. Pure logic in `browser_ua.go`, test
+  `browser_ua_test.go`.
+- **Built-in browser turns on the web's media and graphics features (Linux WebKitGTK).** Every tab now sets MSE
+  (`enable-mediasource`, which YouTube's player needs), encrypted media (EME; WebKitGTK only has ClearKey, no
+  Widevine), media capabilities, WebGL, fullscreen video, getUserMedia and WebRTC (2.38+) explicitly, so a distro
+  default or an older WebKit can't leave them off. Hardware acceleration follows WebKit's own default (ALWAYS on
+  2.38+, ON_DEMAND before) and is NEVER only in safe graphics after a crash. A page's media-key-system request is
+  allowed (WebKit denies it when unhandled, which broke every EME page); camera, microphone, location and
+  notification requests still get WebKit's default deny. `browser_native_linux.c`.
+- **Video plays muted instead of being switched off when only the audio sink is missing (Linux).** 0.33.1 turned
+  media off in the built-in browser when GStreamer had no autoaudiosink, because WebKit aborts its web process
+  (RELEASE_ASSERT in createAudioSink). When GStreamer's inter (gst-plugins-bad) and audiomixer (gst-plugins-base)
+  plugins are present, Argus now sets `WEBKIT_GST_ENABLE_AUDIO_MIXER=1` before WebKit starts: each player gets
+  WebKit's interaudiosink, so the assert is never reached, and video plays without sound (`wkMutedVideoPlan`). The
+  banner says "Video plays without sound" with the install command. Safety net: a crash while this is on writes
+  `audio-sink=missing (muted-video)` into the safe-graphics mark, and the next start falls back to media off.
+  `ARGUS_WK_MUTED_VIDEO=0` opts out. Based on WebKit's GStreamerAudioMixer/GStreamerCommon source; not run-tested
+  on a machine without an audio sink yet. Test: `browser_gst_linux_test.go`.
+- **Built-in browser says which GStreamer plugins web video needs (Linux).** WebKitGTK plays video through
+  GStreamer, and a computer without gst-plugins-good (audio sink, MP4/WebM demuxers), gst-plugins-bad (the video
+  parsers YouTube's player needs) or gst-libav (H.264/AAC decoders) got "Your browser can't play this video" with no
+  hint why. Argus now checks the plugin folders for each part (`browser_gst_linux.go`, `gstScan`) and the Browser
+  view keeps a banner above the page with the exact install command for the distro: Arch `sudo pacman -S --needed
+  gst-plugins-good gst-plugins-bad gst-libav`, Debian/Ubuntu `sudo apt install gstreamer1.0-plugins-good
+  gstreamer1.0-plugins-bad gstreamer1.0-libav`, Fedora `sudo dnf install gstreamer1-plugins-good
+  gstreamer1-plugins-bad-free gstreamer1-plugin-libav` (plus a note that H.264/AAC need RPM Fusion's ffmpeg), openSUSE
+  via zypper; only the missing packages are listed. Copy command and Hide (for this run) buttons. Package names
+  checked against archlinux.org, packages.debian.org/ubuntu.com and packages.fedoraproject.org. Replaces the
+  one-time toast for a missing audio sink. Test: `browser_gst_linux_test.go`.
 - **Security: "Always allow" can't be widened into running anything.** A click on `git -C . status` saved the bare
   rule `git`, which then ran `git -c alias.x='!cmd' x` with no card; `find` covered `-exec`/`-delete` and `git log`
   covered `--output=<any file>`. git, npm, cargo, go, docker and similar now need a subcommand; find, fd, awk, sed and

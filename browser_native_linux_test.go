@@ -167,8 +167,10 @@ func TestWKCrashNotice(t *testing.T) {
 	}
 }
 
+// The one-time wkNoAudioNotice toast became the media banner (wkMediaHint); it still says what is off and to restart.
 func TestWKNoAudioNotice(t *testing.T) {
-	if m := wkNoAudioNotice(); !strings.Contains(m, "Video and sound are off") || !strings.Contains(m, "restart") {
+	noSink := gstMedia{Known: true, Good: true, Bad: true, Libav: true}
+	if m, _ := wkMediaHint("ID=arch\n", noSink, false); !strings.Contains(m, "Video and sound are off") || !strings.Contains(m, "restart") {
 		t.Fatalf("no-audio notice: %q", m)
 	}
 }

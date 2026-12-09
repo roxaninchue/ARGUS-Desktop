@@ -334,6 +334,21 @@ func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL string) (*winTab, 
 		return nil, errors.New("WebView2 Embed failed")
 	}
 
+	// User agent (Dec 2026): WebView2's own is Edge's, with the runtime's real version; keep it (edgeUA only adds
+	// an Edg/ token a runtime left out), or use ARGUS_BROWSER_UA. Media is never turned off here: WebView2 plays
+	// MSE/H.264/AAC itself, and PlayReady/Widevine follow the installed Edge runtime.
+	if st, err := ch.GetSettings(); err == nil && st != nil {
+		if cur, err := st.GetUserAgent(); err == nil {
+			want := browserUAOverride()
+			if want == "" {
+				want = edgeUA(cur)
+			}
+			if want != "" && want != cur {
+				_ = st.PutUserAgent(want)
+			}
+		}
+	}
+
 	// Inject lightweight metadata reporter so URL, title, and favicon stay live even on SPA updates.
 	initScript := fmt.Sprintf(`(() => {
 		const ping = () => {
