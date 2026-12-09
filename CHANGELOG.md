@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Leaving a project leaves its folder.** Going back to Chat from a project chat puts the working folder back to the
+  one the normal chat had before the project opened (the home folder when that one is gone). Moving from one project
+  to another keeps it.
 - **Project chats grouped.** The Chats list puts project chats under a Projects heading, one folder row per project
   with its chat count, instead of mixing them into Today / Yesterday. A click opens or closes the folder and the
   choice is kept between launches. The open chat's project opens by itself, a search opens every folder with a

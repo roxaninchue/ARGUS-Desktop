@@ -102,7 +102,14 @@ func (a *App) OpenProject(id string) Project {
 		}
 	}
 	saveProjects(ps)
+	was := a.prefs.Project
+	if was == "" && out.ID != "" {
+		a.prefs.ChatFolder = a.prefs.Folder // the normal chat's folder, for when the project is left
+	}
 	a.prefs.Project = out.ID
+	if out.ID == "" && was != "" {
+		out.Folder = a.chatFolderBack() // leaving a project: back to the normal chat's folder
+	}
 	if out.Folder != "" {
 		a.SetFolder(out.Folder)
 	} else {
@@ -110,6 +117,20 @@ func (a *App) OpenProject(id string) Project {
 	}
 	a.NewConversation()
 	return out
+}
+
+// chatFolderBack is the folder the normal chat goes back to when a project is left: the one it had before the project
+// opened, when it still exists, else the home folder. "" keeps the current folder (no home folder either).
+func (a *App) chatFolderBack() string {
+	if f := a.prefs.ChatFolder; f != "" {
+		if st, err := os.Stat(f); err == nil && st.IsDir() {
+			return f
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		return h
+	}
+	return ""
 }
 
 func (a *App) UpdateProject(id, name, instructions string) {

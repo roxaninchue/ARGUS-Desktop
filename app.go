@@ -41,6 +41,9 @@ type Prefs struct {
 	Recent  []string `json:"recent"`
 	Welcome bool     `json:"welcome_done"`
 	Project string   `json:"project"`     // current project id ("" = General)
+	// Unreleased (the owner, 9 Dec 2026: "exiting a project chat still has me in the same project folder in normal
+	// chat"): the folder the normal chat worked in before a project opened; leaving the project goes back to it.
+	ChatFolder string `json:"chat_folder,omitempty"`
 	Design  string   `json:"design_mode"` // ask, always, never
 
 	NoUpdateCheck bool   `json:"no_update_check"` // don't look for updates on launch
@@ -564,7 +567,9 @@ func (a *App) NewConversation() {
 	a.mu.Lock()
 	a.convID, a.cur = "", &session{}
 	a.mu.Unlock()
-	a.conn.ResetLoaded()
+	if a.conn != nil {
+		a.conn.ResetLoaded()
+	}
 }
 
 // OpenMain opens the Chat-mode chat on screen.
