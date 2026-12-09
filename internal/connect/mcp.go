@@ -204,6 +204,24 @@ func (c *mcpClient) close() {
 	}
 }
 
+// sameOriginClient is hc that refuses a redirect to another origin (audit 2026-12-09). Go drops Authorization on a
+// cross-host redirect but forwards every other header, so a server's key in a custom header (X-API-Key) followed the
+// redirect to whoever it pointed at, and an https server could redirect to plain http.
+func sameOriginClient(hc *http.Client) *http.Client {
+	c := *hc
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		first := via[0].URL
+		if req.URL.Scheme != first.Scheme || !strings.EqualFold(req.URL.Host, first.Host) {
+			return fmt.Errorf("the server redirected to another origin (%s://%s); not following it with its credentials", req.URL.Scheme, req.URL.Host)
+		}
+		return nil
+	}
+	return &c
+}
+
 // ---------------- Streamable HTTP ----------------
 
 type httpTransport struct {
