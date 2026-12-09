@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Video plays muted instead of being switched off when only the audio sink is missing (Linux).** 0.33.1 turned
+  media off in the built-in browser when GStreamer had no autoaudiosink, because WebKit aborts its web process
+  (RELEASE_ASSERT in createAudioSink). When GStreamer's inter (gst-plugins-bad) and audiomixer (gst-plugins-base)
+  plugins are present, Argus now sets `WEBKIT_GST_ENABLE_AUDIO_MIXER=1` before WebKit starts: each player gets
+  WebKit's interaudiosink, so the assert is never reached, and video plays without sound (`wkMutedVideoPlan`). The
+  banner says "Video plays without sound" with the install command. Safety net: a crash while this is on writes
+  `audio-sink=missing (muted-video)` into the safe-graphics mark, and the next start falls back to media off.
+  `ARGUS_WK_MUTED_VIDEO=0` opts out. Based on WebKit's GStreamerAudioMixer/GStreamerCommon source; not run-tested
+  on a machine without an audio sink yet. Test: `browser_gst_linux_test.go`.
 - **Built-in browser says which GStreamer plugins web video needs (Linux).** WebKitGTK plays video through
   GStreamer, and a computer without gst-plugins-good (audio sink, MP4/WebM demuxers), gst-plugins-bad (the video
   parsers YouTube's player needs) or gst-libav (H.264/AAC decoders) got "Your browser can't play this video" with no
