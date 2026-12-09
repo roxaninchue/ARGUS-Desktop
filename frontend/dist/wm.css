@@ -1,7 +1,10 @@
 /* The window manager (OS shell plan step 3, wm.js): glass windows over the desktop, snapping, the desktop centre. */
 html.os-desktop .wm-win { z-index: 10; transition: opacity .18s ease, transform .22s cubic-bezier(.22,1,.36,1); }
 html.os-desktop .wm-win.wm-hidden { visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.97); }
-html.os-desktop .wm-win.wm-float { border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.30), 0 24px 60px rgba(0,0,0,.42), 0 6px 18px rgba(0,0,0,.22); }
+/* A floating window carries its own glass: the app is drawn on see-through layers over the wallpaper. */
+html.os-desktop .wm-win.wm-float { background: rgba(14,15,19,.84); -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
+  border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.30), 0 24px 60px rgba(0,0,0,.42), 0 6px 18px rgba(0,0,0,.22); }
+html.os-desktop[data-theme=light] .wm-win.wm-float { background: rgba(248,248,251,.86); }
 /* The top bar is the title bar: it drags the window. */
 html.os-desktop .wm-win > #top { cursor: default; user-select: none; touch-action: none; }
 body.wm-dragging, body.wm-dragging * { user-select: none !important; }

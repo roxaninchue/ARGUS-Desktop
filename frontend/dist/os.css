@@ -39,7 +39,9 @@ html:not(.os-desktop) #osRail { display: none; }
 #osRail button:focus-visible { outline: 2px solid var(--brand, #7aa2ff); outline-offset: 2px; }
 #osRail .or-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 8px; }
 #osRail .or-mark img { width: 18px; height: 18px; filter: brightness(0) invert(1); }
-html.os-desktop[data-theme=light] #osRail .or-mark img { filter: none; }
+html.os-desktop[data-theme=light] #osRail { color: #161a22; }
+html.os-desktop[data-theme=light] #osRail .or-mark img { filter: brightness(0); opacity: .85; }
+html.os-desktop[data-theme=light] #osRail .or-app.run::after { background: #161a22; }
 #osRail .or-mark:hover { background: rgba(255,255,255,.10); }
 #osRail .or-ws { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 #osRail [data-ws] { position: relative; width: 36px; height: 30px; border-radius: 9px; display: grid; place-items: center;

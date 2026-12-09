@@ -272,8 +272,9 @@ function openPop(anchor, build, opts = {}) {
   left = Math.max(8, Math.min(left, innerWidth - w - 8));
   p.style.left = left + "px"; p.style.top = (r.bottom + 6) + "px";
   if (anchor.closest && anchor.closest("#osRail")) { // the desktop rail (os.js): open to its right, kept on screen
-    p.style.left = (r.right + 10) + "px";
-    p.style.top = Math.max(8, Math.min(r.top, innerHeight - p.offsetHeight - 8)) + "px";
+    p.style.left = (r.right + 10) + "px"; p.style.top = "auto"; // bottom-aligned with the button, never off screen
+    p.style.bottom = Math.max(8, innerHeight - r.bottom) + "px";
+    p.style.maxHeight = (innerHeight - 16) + "px"; p.style.overflowY = "auto";
   }
   return p;
 }
