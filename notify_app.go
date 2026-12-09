@@ -228,6 +228,16 @@ func (a *App) send(n notify.Note) (notify.Entry, error) {
 	n.ID = newID()
 	n.Clean()
 	e.Note = n
+	if a.inShellNotify(n) {
+		// Desktop mode with the shell on screen: the shell shows it (osnotify.js, from the "notified" event). A system
+		// notification as well would show the same thing twice.
+		e.Method = "shell"
+		notify.Record(e)
+		if a.ctx != nil {
+			wr.EventsEmit(a.ctx, "notified", e)
+		}
+		return e, nil
+	}
 	c := a.notifyCache()
 	err := a.sendWith(c.Primary, n)
 	if err != nil {
@@ -253,6 +263,17 @@ func (a *App) send(n notify.Note) (notify.Entry, error) {
 		wr.EventsEmit(a.ctx, "notified", e)
 	}
 	return e, err
+}
+
+// inShellNotify: this launch is the desktop shell and its window is on screen, so the shell's own toast is the
+// notification. "Send a test" in Settings still goes to the system, since that is what it tests.
+func (a *App) inShellNotify(n notify.Note) bool {
+	if !launchDesktop || n.Kind == "test" {
+		return false
+	}
+	a.sh.mu.Lock()
+	defer a.sh.mu.Unlock()
+	return a.sh.visible
 }
 
 func (a *App) sendWith(m *notify.Method, n notify.Note) error {

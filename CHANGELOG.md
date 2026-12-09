@@ -10,8 +10,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   on it, and opens the chat, bot thread or suggestion it came from when clicked. A bell on the rail counts the ones not
   seen yet (per user) and opens a history panel, grouped Today and Earlier, with Clear. The launcher finds
   "Notifications" and "Notification settings". Nothing polls: toasts follow the existing `notified` event and the
-  history is read when the panel opens. Known gap: where the system also shows the notification, it appears twice;
-  skipping the system one in Desktop mode is a Go change for the next slice.
+  history is read when the panel opens.
+- **One notification, not two, in Desktop mode.** When Argus runs as the desktop shell and its window is on screen,
+  `send` (notify_app.go) no longer also asks the system to show the notification: the shell's toast is the
+  notification, recorded in the history with method "shell". Hidden, outside Desktop mode, or "Send a test" in
+  Settings, it goes to the system as before (`notify_shell_test.go`).
 - **Hidden windows keep their size.** A window on another workspace, or minimised, used to lose its size while
   hidden, so views that measure themselves laid out for a 1px-wide window: the memory graph came back zoomed right out
   after a workspace switch. Hidden windows now keep their place and size. The Maximise/Restore tooltip is only
