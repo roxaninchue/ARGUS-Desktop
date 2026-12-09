@@ -49,7 +49,8 @@ package main
 // paged a large app_run listing and its 7th near-identical call was "Not run". The guard no longer holds any call:
 // every similar call runs, and from the 3rd its result carries the "Same as" fact line. A poll of a running job still
 // backs off before it runs (loopBackoff). A turn that really goes nowhere is still ended by the stall check
-// (pureStallSteps), the step limit and the time budget in pure.go, which wrap the turn up without cancelling a call.
+// (pureStallSteps, raised from 5 to 15 the same day), the step limit and the time budget in pure.go, which wrap the
+// turn up without cancelling a call.
 
 import (
 	"encoding/json"

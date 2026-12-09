@@ -1306,13 +1306,13 @@ var (
 // "I can see it getting annoying for users to have to keep telling Argus to continue on long tasks"). A turn no longer
 // stops at a fixed 20 steps. It runs while it makes progress, and wraps up (no tools sent, answer from what it found)
 // when one of these is true:
-//   - pureStallSteps steps in a row ran nothing new (every call a loop-guard repeat or not run);
+//   - pureStallSteps steps in a row ran nothing new (every result one the turn had already seen, or not run);
 //   - the turn has run for its time budget (Composer.TurnMinutes, default pureTurnMinutes);
 //   - pureMaxSteps steps, a backstop for a runaway turn, far past any real job's need.
 var (
 	pureMaxSteps    = 300
 	pureTurnMinutes = 30
-	pureStallSteps  = 5
+	pureStallSteps  = 15 // 9 Dec 2026: was 5; with the loop guard no longer holding calls, only a turn truly stuck on one result wraps up
 )
 
 // pureTurnBudget is how long a turn may call tools.
