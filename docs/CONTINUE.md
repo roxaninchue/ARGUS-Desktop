@@ -1,12 +1,14 @@
 # How to continue (state as of 5 Dec 2026)
 
+> Newer: `docs/HANDOFF-2026-12-09.md` (OS shell, v1.0 target, built-in browser). Read that first.
+
 A short handoff for whoever picks Argus Desktop up next. Release notes are in `CHANGELOG.md`; the design of the
 "pure" agent loop, tools and harness models is in `docs/PURE-MODELS.md`. Older handoffs: `docs/history/HANDOFF-argus-desktop.md`
 (0.20.0) and the `docs/history/PROGRESS-*.md` files.
 
 ## Where things stand
 
-- `VERSION` is 0.33.0. Work since then is in CHANGELOG under "Unreleased" entries, newest first.
+- `VERSION` is 0.33.2. Work since then is in CHANGELOG under "Unreleased" entries, newest first.
 - The test suite is green with `go test ./...` (see "Running checks"). `TestBotComputerTakeOverHandBack` skips
   without `bwrap`; `testenv_test.go` gives tests an empty key store unless `ARGUS_LIVE_PROVIDER` is set.
 - `main` takes commits from two places: release merges from GitHub and work pushed straight to GitLab. Always pull and

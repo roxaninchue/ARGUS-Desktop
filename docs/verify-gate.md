@@ -1,6 +1,6 @@
 # Verify gate, critic and streaming file writes
 
-Status: in progress on branch `verify-gate` (not merged). Last updated 6 Dec 2026.
+Status: on `main` (`pure_verify.go`, `pure_review.go`); the `verify-gate` branch is gone. Notes last updated 6 Dec 2026.
 
 ## What the owner asked for
 

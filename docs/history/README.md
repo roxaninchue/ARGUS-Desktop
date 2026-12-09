@@ -1,6 +1,7 @@
 # History
 
-Older handoffs and workstream logs, moved here from the repo root in Dec 2026 so the root holds only what a newcomer needs (README, CHANGELOG, LICENSE, notices). They describe the state at the time they were written; for the current state read `docs/CONTINUE.md`.
+Older handoffs, plans and workstream logs. They describe the state at the time they were written. For the current
+state read `docs/HANDOFF-2026-12-09.md`, then `docs/CONTINUE.md`.
 
 | File | What it is |
 |---|---|
@@ -11,3 +12,11 @@ Older handoffs and workstream logs, moved here from the repo root in Dec 2026 so
 | `PROGRESS-cloud.md` | v0.19 workstream C: Argus Cloud routing + custom models |
 | `PROGRESS-media.md` | v0.19 workstream D: Music and Video |
 | `PROGRESS-stage7.md` | Stage 7, memory as tools (0.38.0 candidate) |
+| `backlog-quality.md` | release log and quirks up to v0.16 (was `notes/`) |
+| `plans/STATUS.md` | the October 2026 1.0 plan's status: every step merged |
+| `plans/plan-v1.0-redesign.md` | that October 1.0 plan |
+| `plans/plan-v0.*.md` | per-release plans, v0.2.0 to v0.19 |
+| `plans/plan-*.md` | shipped feature plans: ArgusRouter (removed in 0.30.0), redesign A, long chat, student pack, marketer pack, self-knowledge, mobile design, glass, mobile look |
+
+Plans still in `docs/plans/`: agents, smarter tools and the design studio, plus `plan-one-mind.md` and
+`plan-argus-link.md`, which code comments point to as the schema and protocol references.

@@ -2,8 +2,7 @@
 
 Argus, the Android assistant, as a desktop app for **Windows, macOS and Linux**, with dark frosted glass, rounded everything, and the drop in its gold halo.
 
-Built with [Wails](https://wails.io) on the same Go core as Argus CLI (PC detection, free model router,
-tools, scheduler). Settings, keys, memory and skills live in `~/.argus` and are shared with the CLI.
+Built with [Wails](https://wails.io) on the same Go core as Argus CLI (PC detection, models, tools, scheduler). Settings, keys, memory and skills live in `~/.argus` and are shared with the CLI.
 
 ## Install (latest release)
 - **Windows**: `Argus-…-windows-amd64-setup.exe` (or the portable exe). SmartScreen: More info › Run anyway.
@@ -13,23 +12,38 @@ tools, scheduler). Settings, keys, memory and skills live in `~/.argus` and are 
 - **Other Linux**: unpack the tar.gz and run `argus-desktop` (needs GTK 3 + WebKitGTK 4.1).
 
 ## What it does
-- **Chat that works on your computer**: streaming answers with plain-English steps, Plan and Build modes, Auto or Autopilot approvals, and a daily spend cap.
-- **ArgusRouter**: a local OpenAI-compatible gateway on `127.0.0.1:20128` that starts with Argus and routes every chat across your free providers, falling back when one is rate-limited or out of quota. Every OmniRoute `auto/*` preset (auto/best-free, auto/best-coding, auto/chaos…), your own combos, keys, usage and quota live on its dashboard (the Router button in the top bar). Point Cursor, Claude Code or any OpenAI client at it too.
-- **Any model**: pick an ArgusRouter preset, a provider and model, or the classic Auto chain, with live health, several keys per provider, and usage per model.
-- **Design studio**: live preview at phone, tablet and desktop widths, edits that write back to your source, Directions as live branches, brand kit, the critic, visual history, phone preview, and one-click ship to Cloudflare or GitHub Pages.
-- **3D mockups**: any 3D request starts as a Three.js mockup in Design. Click a part to recolour, scale, turn or nudge it, with every change written back to the file. When you named a program (Blender, FreeCAD, OpenSCAD and others), Argus builds it there next, from the same parts.
-- **Specialists on request**: Argus does your tasks itself. Ask it to split a big task and parallel agents each work on their own git worktree, reviewed before anything lands.
-- **Lives in the background**: tray icon, quick ask from anywhere (Ctrl+Shift+Space, Option+Space on a Mac), native notifications, and optional proactive suggestions.
-- **Sees and hears**: reads the front window, attaches images, files and folders, and turns speech into text with Whisper on your own PC.
-- **Memory and skills**: learns facts and workflows as you go, with 40 bundled skills (including a student pack: study planner, tutor with flashcards, lecture notes, essay coach, group projects and Google Classroom sync; and a seller pack: content calendar, product listings, ad lab, competitor briefs, WhatsApp replies and a weekly store digest) you can edit or turn off. Argus combines them when a request falls between skills (a hand-drawn poster, a pixel-art game with music), and saves a combination that keeps coming up as a skill of its own.
-- **Connected**: one-click Google, GitHub, Spotify, Notion and Slack, MCP servers shared with Argus CLI (`~/.argus/mcp.json`), and keys that sync through your Argus account.
-- **Argus Link**: pair Argus for Android by QR code (Phone view, `/phone`). Ask the phone to work on your PC, or let Argus here text, WhatsApp or call through the phone, always with your approval there. Direct and encrypted on your Wi-Fi or Tailscale.
-- **Updates itself** from the Argus downloads site (blazeinchue.pages.dev), only installing releases whose SHA256SUMS carry a valid signature.
+- **Chat that works on your computer**: separate chats and project folders, with plain-English steps. Four modes:
+  Ask (asks before every command), Auto (read-only commands run, the rest ask), Full access, and Plan (reads and
+  plans, changes nothing). "Always allow" rules for similar commands, a daily spend cap, and Stop that stops.
+- **Tools**: terminal, files (read, write with a live preview and a diff card, edit), git, run code, install a tool,
+  web search and page reading, background jobs, the built-in browser, and memory (remember, recall, forget).
+  Code it writes is checked before it says it's done: syntax and a passing run, then a review.
+- **Your own models**: every call goes through your providers and keys. Argus (the gateway's `argus-auto`) is first,
+  then Gemini, Anthropic, OpenAI and the rest, each with a ring of keys. Installed agent programs (Claude Code,
+  Codex, Gemini CLI, OpenCode, Antigravity, or any program you add) can be used as models.
+- **Desktop mode**: a full-screen shell with a user picker, a rail with workspaces, apps as windows you can snap,
+  a launcher search, notifications and desktop widgets. Each in-app user keeps their own look and wallpaper.
+- **Apps beside the chat**: Files, Terminal and Browser panels you can dock or float, Designs (each design with its
+  own chat and live preview), Bots (a team with their own Linux computers you can watch and take over), Music and
+  Video, Learn (flashcards), Post kit, and writing tools for selected text.
+- **Lives in the background**: tray icon, quick ask from anywhere (Ctrl+Shift+Space, Option+Space on a Mac) and
+  native notifications.
+- **Hears you**: speech to text with whisper.cpp on your own PC.
+- **Skills**: 41 bundled skills (`skills/`), including a student pack (study planner, tutor, lecture notes, essay
+  coach, group projects, Google Classroom sync) and a seller pack (content calendar, product listings, ad lab,
+  research briefs, WhatsApp replies, weekly digest). Edit or turn them off.
+- **Connected**: sign in with your Argus account (required), one-tap apps from Argus Connect (Accounts › Apps), MCP
+  servers shared with Argus CLI (`~/.argus/mcp.json`), and keys that sync through your account. Unlock with
+  Windows Hello or Touch ID.
+- **Argus Link**: pair Argus for Android by QR code (Phone view), direct and encrypted on your Wi-Fi or Tailscale.
+- **Updates itself** from the Argus downloads site (blazeinchue.pages.dev), only installing releases whose SHA256SUMS
+  carry a valid signature.
 
-What changed in each version: [`CHANGELOG.md`](CHANGELOG.md).
+What changed in each version: [`CHANGELOG.md`](CHANGELOG.md). Where work stands now: [`docs/HANDOFF-2026-12-09.md`](docs/HANDOFF-2026-12-09.md)
+and [`docs/CONTINUE.md`](docs/CONTINUE.md). Older plans and handoffs: [`docs/history/`](docs/history/README.md).
 
 ## Credits
-ArgusRouter is a Go port of [OmniRoute](https://github.com/diegosouzapw/OmniRoute) by diegosouzapw (MIT). See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Third-party code and its licences: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Signed updates (v0.15.1)
 Every release since v0.15.1 carries two extra files:
