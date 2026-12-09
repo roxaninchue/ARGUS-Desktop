@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **A cut-off turn says what it had done.** When Argus closed mid-turn, the note in the chat said "Nothing was saved
+  yet" whenever no design file had been written, even after commands had pulled, built or installed things. The
+  turn's marker now lists every tool it ran, and the note names them ("I had already used run_shell, file_edit, so
+  some changes may be in place.") instead. A turn that ran no tools still says nothing was saved.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
