@@ -4,6 +4,16 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Side toggles only show for a side with something on it.** The top bar's left and right panel toggles used to stay
+  (greyed out) with nothing docked on their side; now that toggle is gone, and it comes back when a panel docks there.
+  The green dot is the Overview's activity (changed files, running agents, background jobs): it now sits on whichever
+  toggle opens the Overview, and the tooltip says what is going on ("Toggle Overview (2 jobs running)"). Before, it
+  always sat on the right toggle, even with the Overview closed or docked on the left (`rails.js`, `rails.css`).
+  Test: `ci/raildock.test.js`.
+- **A cut-off turn says what it had done.** When Argus closed mid-turn, the note in the chat said "Nothing was saved
+  yet" whenever no design file had been written, even after commands had pulled, built or installed things. The
+  turn's marker now lists every tool it ran, and the note names them ("I had already used run_shell, file_edit, so
+  some changes may be in place.") instead. A turn that ran no tools still says nothing was saved.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,
