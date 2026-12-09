@@ -22,6 +22,11 @@ func TestCmdRule(t *testing.T) {
 		"ls -la":                      "ls",
 		"ls src":                      "ls src",
 		"make":                        "make",
+		"git -C . status":             "",
+		"git -c alias.x=!sh x":        "",
+		"find . -name x":              "",
+		"git log --output=/tmp/x":     "",
+		"awk '{print $1}' f":          "",
 		"python3 script.py":           "",
 		"python3 -m pytest":           "",
 		"bash -lc 'echo hi'":          "",
@@ -51,7 +56,6 @@ func TestRuleCovers(t *testing.T) {
 		{"npm test", "npm test"},
 		{"npm test", "npm test -- --watch"},
 		{"git status", "git status -s"},
-		{"git", "git push origin main"},
 		{"git status", "/usr/bin/git status"},
 		{"go test", "go.exe test ./..."},
 	}
@@ -67,6 +71,17 @@ func TestRuleCovers(t *testing.T) {
 		{"rm", "rm -rf build"}, // a hand-edited prefs file can't smuggle one in
 		{"bash", "bash -c 'anything'"},
 		{"ls", "ls\nrm x"},
+		// 0.33.x audit: a bare program rule can't be widened into running or writing anything.
+		{"git", "git push origin main"},
+		{"git", "git -c alias.x=!touch /tmp/pwned x"},
+		{"git", "git -c core.sshCommand=evil fetch"},
+		{"git log", "git log --output=/home/u/.bashrc"},
+		{"git fetch", "git fetch --upload-pack=evil origin"},
+		{"find", "find . -exec touch /tmp/pwned {} +"},
+		{"find", "find . -name x -delete"},
+		{"tar xzf", "tar xzf a.tgz --to-command=sh"},
+		{"rsync", "rsync -e evil a b"},
+		{"sed", "sed s/a/b/e f"},
 	}
 	for _, c := range yes {
 		if !ruleCovers(c[0], c[1]) {
@@ -88,7 +103,7 @@ func TestNormRule(t *testing.T) {
 			t.Errorf("normRule(%q) = %q %q", in, got, why)
 		}
 	}
-	for _, in := range []string{"", "git commit -m", "sudo apt", "rm", "npm test && x", "python3", "ls -la", "a/b c"} {
+	for _, in := range []string{"", "git commit -m", "sudo apt", "rm", "npm test && x", "python3", "ls -la", "a/b c", "git", "find", "sed"} {
 		if got, why := normRule(in); got != "" || why == "" {
 			t.Errorf("normRule(%q) accepted: %q", in, got)
 		}
