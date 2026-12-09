@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -548,10 +549,19 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				continue
 			}
 			raw := "" // the result before any loop-guard note, for the progress check
-			if kept := vg.heldDelete(c); kept != "" {
+			delHeld, delPaths := "", []string(nil)
+			kept := vg.heldDelete(c)
+			if kept == "" {
+				delHeld, delPaths = vg.delGate(c) // Unreleased: a delete runs on its second call in a row (pure_delgate.go)
+			}
+			if kept != "" {
 				verdict = "" // Unreleased: a delete of the turn's own file doesn't run (pure_keep.go)
 				res = kept
+			} else if delHeld != "" {
+				verdict = ""
+				res = delHeld
 			} else {
+				backup := delBackup(delPaths)
 				switch verdict {
 				case "block":
 					res = loopBlockLine(same)
@@ -564,6 +574,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				default:
 					res = a.pureRunStoppable(rctx, s, c)
 					raw = res
+				}
+				if backup != "" {
+					if pureNotRun(res) {
+						_ = os.RemoveAll(backup) // declined or not run: nothing was deleted
+					} else {
+						res = strings.TrimRight(res, "\n") + "\n" + delBackupLine(backup)
+						a.temit(s, "delete_backup", map[string]any{"id": c.ID, "dir": backup})
+					}
 				}
 			}
 			guard.done(raw)             // Unreleased: remembered so the guard can tell work still producing something from a loop

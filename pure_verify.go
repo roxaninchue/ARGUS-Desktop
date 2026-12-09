@@ -107,6 +107,7 @@ type verifyGate struct {
 	ran     []string       // checks that ran this turn, for the critic: "exit 0 · go test ./..."
 	job     *critJob       // the review started early, once every file went green (pure_review.go)
 	last    []criticIssue  // what the last review found, for the next one
+	delHeld *delHold       // the delete held for its second call (pure_delgate.go)
 }
 
 func newVerifyGate(a *App, s *session, request string) *verifyGate {

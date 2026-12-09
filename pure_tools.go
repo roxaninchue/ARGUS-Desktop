@@ -51,6 +51,7 @@ func pureShellTool() llm.Tool {
 		"type": "object",
 		"properties": map[string]any{
 			"command": map[string]any{"type": "string", "description": "The command to run"},
+			"reason":  map[string]any{"type": "string", "description": "Held delete: user's words"},
 		},
 		"required": []string{"command"},
 	}
