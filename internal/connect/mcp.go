@@ -516,6 +516,13 @@ func dialSSE(ctx context.Context, hc *http.Client, rawURL string, hdr map[string
 			cancel()
 			return nil, err
 		}
+		// The endpoint must be on the server we connected to (audit 2026-12-09): the headers, which carry the
+		// server's key or token, go with every POST, so an endpoint event naming another host or http:// would hand
+		// them to it.
+		if u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) {
+			cancel()
+			return nil, fmt.Errorf("the SSE server sent an endpoint on another origin (%s://%s), refusing to send its credentials there", u.Scheme, u.Host)
+		}
 		post = u.String()
 	case <-ctx.Done():
 		cancel()
