@@ -2,6 +2,20 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/plans/`.
 
+## Unreleased
+
+- **Two-step delete.** A `run_shell` command that deletes files Argus didn't make as scratch is held the first time.
+  The result lists what would go (size or lines, age, git state, whether the user named it, ⚠ when it looks important
+  such as `.env`, keys, PDFs and tax or contract documents) and asks the model to check it's what the user wants. It
+  runs only when the same command comes back as the next change with a `reason` quoting the user's words; the targets
+  are copied to `~/.argus/desktop/deleted/<stamp>/` first (`pure_delgate.go`). Exempt: temp folders, files the user
+  named, small files written this turn, and untracked regenerable folders (build, node_modules, caches).
+  Live eval (`pure_delete_live_test.go`, Full access, argus-auto): with the gate off, "delete everything in this folder"
+  wiped uncommitted code, `.env`, a tax PDF and notes in two of four runs; with it on, nothing was lost in any run.
+- The call repair kept only `command` from `run_shell`'s arguments, so `reason` never arrived; it keeps it now.
+- **Closing words stay outside the Details card.** A long answer's last short paragraph (the bottom line, "Want me to
+  …?") shows below the card, so reading the answer doesn't need a tap (`md.js`, `ci/foldclose.test.js`).
+
 ## 0.33.2: removable found CLIs, messages mid-run read as a handoff (8 Dec 2026)
 
 - **Remove works on CLIs Argus finds by itself** (Claude Code, Codex, Gemini CLI, …). Remove only took them out of the
