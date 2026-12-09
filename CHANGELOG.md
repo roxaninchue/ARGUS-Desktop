@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Each in-app user keeps their own look and wallpaper.** Every user's Argus runs in the same webview storage, so the
+  look (and the desktop wallpaper that follows it) was one `argus.look` key: whoever chose last set it for everyone on
+  the computer. It is now saved per signed-in user (`argus.look.<user>`, read once from UsersState, since switching
+  user starts another Argus). `argus.look` still holds the computer's last choice for the first paint, and a user who
+  never chose one keeps it (copied to their key), so nobody's look changes on the update. Lighter glass stays per
+  computer. Test: `ci/looksuser.test.js` (new). Shared storage was inferred from the code; not run-tested with two
+  real users.
 - **A cancelled window resize stops.** Resizing a window by its edges listened only for `pointerup`, so when the
   pointer was cancelled (a touch taken over by the system, the pointer lost to a native view) the window kept following
   the pointer and the page stayed unselectable until the next click. It now ends on `pointercancel` too, as dragging

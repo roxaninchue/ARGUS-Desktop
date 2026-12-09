@@ -1,5 +1,6 @@
 // Looks (Settings › Appearance › Look): five full styles over Classic. Each keeps the glass panels and an Earth
-// behind them and sets its own fonts, colours and corners, in a light and a dark version. Saved in localStorage ("argus.look").
+// behind them and sets its own fonts, colours and corners, in a light and a dark version. Saved in localStorage per user
+// ("argus.look.<user>"); "argus.look" keeps the last one chosen on this computer, for the first paint before the user is known.
 // Also runs the looks' motion layer: new messages, pages, panels and cards ease in. Reduce motion turns it off.
 const ArgusLooks = (() => {
   const KEY = "argus.look";
@@ -13,7 +14,12 @@ const ArgusLooks = (() => {
   ];
   const find = id => LOOKS.find(l => l.id === id) || LOOKS[0];
   const DEFAULT = "graphite"; // Dec 2026: Night Lights is the default desktop; Classic is saved as "classic"
-  function get() { try { const v = localStorage.getItem(KEY); return v === null ? DEFAULT : v === "classic" ? "" : find(v).id; } catch (e) { return DEFAULT; } }
+  // Every in-app user's Argus runs in the same webview storage, so one key made the look (and the desktop wallpaper)
+  // follow whoever chose last. The key is namespaced by the signed-in user once known (UsersState, read below).
+  let user = "";
+  const ukey = () => user ? KEY + "." + user : KEY;
+  function raw() { try { const v = localStorage.getItem(ukey()); return v !== null || !user ? v : localStorage.getItem(KEY); } catch (e) { return null; } }
+  function get() { const v = raw(); return v === null ? DEFAULT : v === "classic" ? "" : find(v).id; }
   function current() { return find(get()); }
   // 0.39.0 Lighter glass: "on", "off", or unset (auto: on under Linux's WebKitGTK and when the system asks for less
   // transparency). looks.css drops the blur from the many small surfaces; the big chrome stays frosted.
@@ -32,7 +38,7 @@ const ArgusLooks = (() => {
   }
   try { matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", apply); } catch (e) {}
   function set(id) {
-    try { localStorage.setItem(KEY, id || "classic"); } catch (e) {}
+    try { localStorage.setItem(ukey(), id || "classic"); localStorage.setItem(KEY, id || "classic"); } catch (e) {}
     const r = document.documentElement; r.classList.add("themefade");
     apply();
     setTimeout(() => r.classList.remove("themefade"), 320);
@@ -42,6 +48,18 @@ const ArgusLooks = (() => {
     document.querySelectorAll(".lk-strip button").forEach(b => { const on = b.dataset.look === (id || "classic"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   }
   apply();
+  // Who is signed in: switching user starts another Argus process, so it is read once. A user without a look of their
+  // own keeps the one this computer had (copied to their key), so nobody's look changes on the update.
+  (async () => {
+    for (let i = 0; i < 100 && !(window.go && go.main && go.main.App && go.main.App.UsersState); i++) await new Promise(r => setTimeout(r, 50));
+    try {
+      const u = await go.main.App.UsersState(), id = String((u && u.current) || "");
+      if (!id || id === user) return;
+      user = id;
+      if (localStorage.getItem(ukey()) === null && localStorage.getItem(KEY) !== null) localStorage.setItem(ukey(), localStorage.getItem(KEY));
+      if (raw() !== localStorage.getItem(KEY)) apply(); // only a different look repaints
+    } catch (e) {}
+  })();
 
   // Life tab: the same looks as a row of small swatches beside the greeting.
   // perf (Dec 2026): swatches and tiles use 192x108 thumbnails (looks/img/thumb/); the 1920 px photos are
