@@ -145,21 +145,62 @@ int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *
     return 1;
 }
 
+/* Web media and graphics for parity with a desktop browser (Dec 2026): MSE (YouTube's player), EME (ClearKey;
+ * WebKitGTK has no Widevine, so Netflix-style DRM still fails and the view offers the system browser), WebGL,
+ * media capabilities, fullscreen video, getUserMedia and WebRTC. Hardware acceleration follows WebKit's own
+ * default (ALWAYS since 2.38, ON_DEMAND before) and is NEVER only in safe graphics, after a page crashed the
+ * web process. With no audio sink and no mixer to stand in (g_wk_no_media), media and Web Audio stay off. */
 static void argus_wk_configure_view(WebKitWebView *wv) {
     WebKitSettings *s = webkit_web_view_get_settings(wv);
     if (s) {
         webkit_settings_set_enable_javascript(s, TRUE);
         webkit_settings_set_enable_smooth_scrolling(s, TRUE);
         webkit_settings_set_enable_developer_extras(s, TRUE);
-        /* WebKit's own default unless a page crashed the web process; then software rendering. */
-        if (g_wk_safe) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
         webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
+        webkit_settings_set_enable_webgl(s, TRUE);
+        webkit_settings_set_enable_media(s, TRUE);
+        webkit_settings_set_enable_webaudio(s, TRUE);
+        webkit_settings_set_enable_mediasource(s, TRUE);
+        webkit_settings_set_enable_encrypted_media(s, TRUE);
+        webkit_settings_set_enable_media_capabilities(s, TRUE);
+        webkit_settings_set_enable_fullscreen(s, TRUE);
+        webkit_settings_set_enable_media_stream(s, TRUE);
+#if WEBKIT_CHECK_VERSION(2, 38, 0)
+        webkit_settings_set_enable_webrtc(s, TRUE);
+#endif
+        if (g_wk_safe) {
+            webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+        } else {
+#if WEBKIT_CHECK_VERSION(2, 38, 0)
+            webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_ALWAYS);
+#else
+            webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_ON_DEMAND);
+#endif
+        }
         if (g_wk_no_media) {
             webkit_settings_set_enable_media(s, FALSE);
             webkit_settings_set_enable_webaudio(s, FALSE);
             webkit_settings_set_enable_mediasource(s, FALSE);
+            webkit_settings_set_enable_encrypted_media(s, FALSE);
         }
     }
+}
+
+/* A page asked for something only the user can grant. EME's key-system request (navigator.requestMediaKeySystemAccess)
+ * is allowed, as Chrome does without asking; WebKit would otherwise deny it and every EME page fails. Everything else
+ * (camera, microphone, location, notifications) keeps WebKit's default, which denies it. */
+static gboolean argus_wk_on_permission(WebKitWebView *wv, WebKitPermissionRequest *req, gpointer data) {
+    (void)wv;
+    (void)data;
+#if WEBKIT_CHECK_VERSION(2, 32, 0)
+    if (WEBKIT_IS_MEDIA_KEY_SYSTEM_PERMISSION_REQUEST(req)) {
+        webkit_permission_request_allow(req);
+        return TRUE;
+    }
+#else
+    (void)req;
+#endif
+    return FALSE;
 }
 
 static void argus_wk_notify_state(WebKitWebView *wv, int finished) {
@@ -236,6 +277,7 @@ static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_signal_connect(wv, "load-changed", G_CALLBACK(argus_wk_on_load_changed), NULL);
     g_signal_connect(wv, "create", G_CALLBACK(argus_wk_on_create), NULL);
     g_signal_connect(wv, "web-process-terminated", G_CALLBACK(argus_wk_on_terminated), NULL);
+    g_signal_connect(wv, "permission-request", G_CALLBACK(argus_wk_on_permission), NULL);
     char name[32];
     snprintf(name, sizeof(name), "t%d", tabId);
     gtk_stack_add_named(GTK_STACK(g_wk.stack), GTK_WIDGET(wv), name);

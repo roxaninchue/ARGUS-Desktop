@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Built-in browser turns on the web's media and graphics features (Linux WebKitGTK).** Every tab now sets MSE
+  (`enable-mediasource`, which YouTube's player needs), encrypted media (EME; WebKitGTK only has ClearKey, no
+  Widevine), media capabilities, WebGL, fullscreen video, getUserMedia and WebRTC (2.38+) explicitly, so a distro
+  default or an older WebKit can't leave them off. Hardware acceleration follows WebKit's own default (ALWAYS on
+  2.38+, ON_DEMAND before) and is NEVER only in safe graphics after a crash. A page's media-key-system request is
+  allowed (WebKit denies it when unhandled, which broke every EME page); camera, microphone, location and
+  notification requests still get WebKit's default deny. `browser_native_linux.c`.
 - **Video plays muted instead of being switched off when only the audio sink is missing (Linux).** 0.33.1 turned
   media off in the built-in browser when GStreamer had no autoaudiosink, because WebKit aborts its web process
   (RELEASE_ASSERT in createAudioSink). When GStreamer's inter (gst-plugins-bad) and audiomixer (gst-plugins-base)
