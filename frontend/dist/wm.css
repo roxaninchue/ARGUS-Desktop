@@ -40,3 +40,29 @@ html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
 #osCentre .oc-agents i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.6); }
 #osCentre .oc-agents.live i { background: #5ee69a; box-shadow: 0 0 8px #5ee69a; }
 @media (prefers-reduced-motion: reduce) { html.os-desktop .wm-win, #wmSnap, #osCentre { transition: none; } }
+
+/* App windows (OS shell plan step 4, appwin.js): Terminal, Files, Browser and every app but Chat get a glass
+   window of their own. The view sits in the body as it does in #view; the bar is the title bar. */
+#osApps { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+html:not(.os-desktop) #osApps { display: none; }
+.aw { position: fixed; pointer-events: auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  color: var(--ink); font-family: var(--sans, Inter, system-ui, sans-serif);
+  background: rgba(14,15,19,.86); -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
+  border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.26), 0 24px 60px rgba(0,0,0,.42), 0 6px 18px rgba(0,0,0,.22); }
+html[data-theme=light] .aw { background: rgba(248,248,251,.88); }
+html.os-desktop .aw.wm-max { top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius); }
+.aw-bar { flex: none; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 8px 0 12px; cursor: default; user-select: none; touch-action: none;
+  border-bottom: 1px solid var(--hair, rgba(255,255,255,.08)); }
+.aw-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-bar .grow { flex: 1; }
+.aw-ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex: none; background: rgba(255,255,255,.08); }
+.aw-ic svg { width: 13px; height: 13px; }
+.aw-ic-terminal { background: #11151f; color: #7cf5a8; } .aw-ic-files { background: #f2b33d; color: #3a2600; }
+.aw-ic-browser { background: #2f6bff; color: #fff; } .aw-ic-music { background: #ff4f7b; color: #fff; } .aw-ic-video { background: #8a5cff; color: #fff; }
+.aw-bar .winctl { display: flex; gap: 2px; }
+.aw-bar .winctl button { width: 30px; height: 26px; border-radius: 7px; border: 0; background: none; color: var(--sub, #aab); display: grid; place-items: center; cursor: pointer; }
+.aw-bar .winctl button:hover { background: var(--faint2, rgba(255,255,255,.08)); color: var(--ink); }
+.aw-bar .winctl .close:hover { background: #e5484d; color: #fff; }
+.aw:not(.wm-front) .aw-bar { opacity: .72; }
+.aw-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.aw-body > .page, .aw-body > .settings { flex: 1; min-height: 0; overflow: auto; }

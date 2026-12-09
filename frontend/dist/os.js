@@ -33,10 +33,11 @@ const ArgusOS = (() => {
       ArgusWM.buildCentre();
       const app = document.getElementById("app"), top = document.getElementById("top");
       if (app) ArgusWM.register("main", app, { bar: top || app, title: "Argus" });
-      ArgusWM.onChange = () => paintRail();
+      ArgusWM.onChange = () => { if (window.AppWin) AppWin.restore(); paintRail(); }; // step 4: app windows come back with their workspace
     }
   }
   const WM = () => window.ArgusWM;
+  const winApp = v => !!(window.AppWin && AppWin.handles(v));
   const mainOpen = () => !WM() || WM().isOpen("main");
   // Opening an app shows the Argus window first (restored from minimised or reopened after close).
   const openMain = () => { if (WM() && !WM().isOpen("main")) WM().open("main"); };
@@ -88,15 +89,24 @@ const ArgusOS = (() => {
     document.body.append(railEl);
     railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); openMain(); if (window.Shell && Shell.search) Shell.search(); };
     railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
-    railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const a = APPS.find(x => x.id === b.dataset.app); if (!a) return; openMain(); a.open(); });
+    // Chat lives in the Argus window; every other app opens its own window (step 4, appwin.js).
+    railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => {
+      const a = APPS.find(x => x.id === b.dataset.app); if (!a) return;
+      if (a.id === "chat" || !winApp(a.id)) openMain();
+      a.open();
+    });
     railEl.querySelector(".or-more").onclick = e => { e.stopPropagation(); openMain(); if (window.ArgusViews) ArgusViews.picker(); };
     const badge = railEl.querySelector(".or-badge");
     badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
     railEl.querySelector(".or-power").onclick = () => { if (window.Users && Users.switchUser) Users.switchUser(); };
-    // Every view change lands on the current workspace (show is app.js's global view switch).
+    // Every view change lands on the current workspace (show is app.js's global view switch). An app that has a
+    // window of its own (step 4) opens there and leaves the Argus window as it is.
     if (typeof show === "function" && !show.osWrapped) {
       const orig = show;
-      show = function (v, arg) { const r = orig.apply(this, arguments); if (!switching) { ws.views[ws.cur] = curView(); saveWS(); } paintRail(); return r; };
+      show = function (v, arg) {
+        if (winApp(v)) { const r = AppWin.open(v, arg); Promise.resolve(r).then(paintRail); return r; }
+        const r = orig.apply(this, arguments); if (!switching) { ws.views[ws.cur] = curView(); saveWS(); } paintRail(); return r;
+      };
       show.osWrapped = true;
     }
     (async () => {
@@ -119,7 +129,7 @@ const ArgusOS = (() => {
       switching = true;
       try {
         if (v === "work" || v === "design") { window.Shell ? Shell.go("chat") : show("work"); }
-        else if (v && RESTORE.has(v)) show(v);
+        else if (v && RESTORE.has(v) && !winApp(v)) show(v);
         else if (window.Shell) Shell.go("home"); else show("home");
       } finally { switching = false; }
       ws.views[n] = curView(); saveWS();
@@ -137,9 +147,15 @@ const ArgusOS = (() => {
       b.setAttribute("aria-selected", cur ? "true" : "false");
     });
     const running = new Set(WS.filter(used).map(n => n === ws.cur ? v : ws.views[n]));
+    const front = WM() ? WM().front : "";
     railEl.querySelectorAll("[data-app]").forEach(b => {
       const a = APPS.find(x => x.id === b.dataset.app);
-      b.classList.toggle("on", open && a.views.includes(v));
+      if (a.id !== "chat" && winApp(a.id)) { // its own window: on while it is in front here, running while open anywhere
+        b.classList.toggle("on", WM().isOpen(a.id) && front === a.id);
+        b.classList.toggle("run", AppWin.openApps().includes(a.id));
+        return;
+      }
+      b.classList.toggle("on", open && a.views.includes(v) && (!WM() || front === "main" || !front));
       b.classList.toggle("run", a.views.some(x => running.has(x)));
     });
   }
@@ -159,6 +175,7 @@ const ArgusOS = (() => {
     e.preventDefault(); switchWS(e.key);
   });
   window.addEventListener("arguslook", paint);
+  window.addEventListener("argus-wm-focus", () => paintRail());
   window.addEventListener("keydown", e => {
     if (on && e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (API().ToggleFullscreen) API().ToggleFullscreen(); }
   });

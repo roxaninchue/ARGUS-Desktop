@@ -1,6 +1,7 @@
 // OS shell (docs/design/OS-SHELL-PLAN.md) steps 1 and 2 in jsdom: run with jsdom on NODE_PATH, node ci/osshell.test.js.
 // 1. Desktop mode on: the frosted border layers and the earth wallpaper are drawn; off: nothing changes.
 // 3. Windows: min/max/close, drag, snap, resize, per-workspace layout, the desktop centre.
+// 4. Apps as windows: Terminal, Files, Settings and Browser open windows of their own; Dock.open snaps beside the chat.
 // 2. The rail: mark, workspaces 1-9 and 0, Chat/Terminal/Files/Browser and +, badge, power. Opening an app marks
 //    the workspace, Ctrl+2 switches to an empty workspace (Home), Ctrl+1 brings the app back, power opens the picker.
 const fs = require("fs"), path = require("path");
@@ -46,17 +47,22 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   ok(rail && rail.querySelector(".or-badge") && rail.querySelector(".or-power"), "user badge and power button");
   ok(rail && rail.querySelector('[data-ws="1"]').classList.contains("on"), "workspace 1 is current at first");
   await tick(80);
+  const chatView = w.eval("view");
   rail.querySelector("[data-app=terminal]").click(); await tick(60);
-  ok(w.eval("view") === "terminal", "Terminal opens from the rail");
+  const term = d.getElementById("aw-terminal");
+  ok(term && term.classList.contains("wm-win") && !term.classList.contains("wm-hidden") && term.querySelector(".aw-body").children.length > 0, "Terminal opens from the rail in a window of its own");
+  ok(w.eval("view") === chatView && !d.getElementById("app").classList.contains("wm-hidden"), "the Argus window keeps its view beside it");
   ok(rail.querySelector("[data-app=terminal]").classList.contains("on"), "Terminal shows as the open app");
   ok(rail.querySelector('[data-ws="1"]').classList.contains("has"), "workspace 1 gets its dot");
   key(w, "2"); await tick(60);
   const app = d.getElementById("app"), centre = d.getElementById("osCentre");
-  ok(rail.querySelector('[data-ws="2"]').classList.contains("on") && app.classList.contains("wm-hidden"), "Ctrl+2: an empty workspace has no windows");
+  ok(rail.querySelector('[data-ws="2"]').classList.contains("on") && app.classList.contains("wm-hidden") && term.classList.contains("wm-hidden"), "Ctrl+2: an empty workspace has no windows");
   ok(centre && !centre.classList.contains("covered") && /Workspace 2/.test(centre.textContent) && /ARGUS/.test(centre.textContent), "the desktop centre shows: wordmark, time, Workspace 2");
   ok(!rail.querySelector('[data-ws="2"]').classList.contains("has"), "an empty workspace has no dot");
   key(w, "1"); await tick(60);
-  ok(w.eval("view") === "terminal", "Ctrl+1 brings workspace 1's Terminal back");
+  ok(!term.classList.contains("wm-hidden") && w.eval("viewShown('terminal')"), "Ctrl+1 brings workspace 1's Terminal window back");
+  term.querySelector(".winctl [data-w=close]").click(); await tick();
+  ok(term.classList.contains("wm-hidden") && term.querySelector(".aw-body").children.length === 0 && !rail.querySelector("[data-app=terminal]").classList.contains("run"), "closing the Terminal window lets its session go");
   ok(/"cur":"1"/.test(w.localStorage.getItem("argus.os.ws.u1") || ""), "workspaces are saved per user");
   // Step 3: the window manager.
   const WM = w.ArgusWM, P = (t, x, y, el) => (el || w).dispatchEvent(new w.MouseEvent(t, { clientX: x, clientY: y, button: 0, bubbles: true }));
@@ -84,9 +90,28 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   key(w, "2"); await tick(60);
   ok(app.classList.contains("wm-hidden"), "workspace 2 still has no windows");
   rail.querySelector("[data-app=files]").click(); await tick(60);
-  ok(!app.classList.contains("wm-hidden") && w.eval("view") === "files" && rail.querySelector('[data-ws="2"]').classList.contains("has"), "Files on workspace 2 opens a window there, and 2 gets its dot");
-  d.querySelector('#top .winctl [data-w=close]').click(); await tick();
-  ok(app.classList.contains("wm-hidden") && !rail.querySelector('[data-ws="2"]').classList.contains("has"), "close takes it off workspace 2");
+  const files = d.getElementById("aw-files");
+  ok(files && !files.classList.contains("wm-hidden") && files.classList.contains("wm-float") && app.classList.contains("wm-hidden") && rail.querySelector('[data-ws="2"]').classList.contains("has"), "Files on workspace 2 opens its window there (floating), and 2 gets its dot");
+  // Step 4: show() of an app view opens its window; a view argument redraws it; the Dock folds into windows.
+  w.eval('show("settings", "appearance")'); await tick(80);
+  const set = d.getElementById("aw-settings");
+  ok(set && !set.classList.contains("wm-hidden") && set.querySelector(".settings") && w.eval("view") !== "settings", "show(settings) opens the Settings window, not the Argus window");
+  ok(parseInt(set.style.zIndex) > parseInt(files.style.zIndex) && set.classList.contains("wm-front") && !files.classList.contains("wm-front"), "the newest window is in front");
+  set.querySelector(".aw-bar").dispatchEvent(new w.MouseEvent("pointerdown", { clientX: 600, clientY: 200, button: 0, bubbles: true })); P("pointerup", 600, 200); await tick();
+  files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
+  ok(files.classList.contains("wm-front") && parseInt(files.style.zIndex) > parseInt(set.style.zIndex), "clicking a window brings it to the front");
+  set.querySelector(".winctl [data-w=close]").click(); files.querySelector(".winctl [data-w=close]").click(); await tick();
+  ok(files.classList.contains("wm-hidden") && set.classList.contains("wm-hidden") && !rail.querySelector('[data-ws="2"]').classList.contains("has"), "close takes them off workspace 2");
+  rail.querySelector("[data-app=chat]").click(); await tick(60);
+  await w.eval('Dock.open("browser")'); await tick(80);
+  const br = d.getElementById("aw-browser");
+  ok(br && br.dataset.snap === "right" && app.dataset.snap === "left" && !d.body.classList.contains("has-dock"), "Dock.open: the browser window snaps right, the chat left (no side pane)");
+  ok(w.eval("Dock.kind") === "browser", "Dock.kind reports the app in its window");
+  br.querySelector(".winctl [data-w=min]").click(); await tick();
+  ok(br.classList.contains("wm-hidden") && w.eval("Dock.kind") === null && rail.querySelector("[data-app=browser]").classList.contains("run"), "a minimised window is off screen but still running");
+  rail.querySelector("[data-app=browser]").click(); await tick(60);
+  ok(!br.classList.contains("wm-hidden") && br.dataset.snap === "right", "the rail brings it back where it was");
+  br.querySelector(".winctl [data-w=close]").click(); d.querySelector('#top .winctl [data-w=close]').click(); await tick();
   key(w, "1"); await tick(60);
   ok(!app.classList.contains("wm-hidden") && app.classList.contains("wm-max"), "workspace 1 keeps its window where it was");
   ok(/"main"/.test(w.localStorage.getItem("argus.os.wm.u1") || ""), "window layouts are saved per user");

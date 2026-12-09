@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Apps as windows (OS shell plan, step 4).** In Desktop mode every app except Chat opens in a glass window of its
+  own (`frontend/dist/appwin.js`): Terminal, Files, Browser, Music, Video, Bots, Settings, Memory, Jobs, Schedule,
+  Accounts, Doctor, Learn, Phone and Archive. Each one drags, resizes, snaps, minimises and keeps its place per
+  workspace like the Chat window, and the rail brings it back. Opening one from the rail floats it over the desktop;
+  the Dock's side pane is folded in, so opening Terminal or Browser beside a chat snaps the chat left and the app
+  right. Closing a window lets its session go. The native browser view hides when its window is minimised or covered.
+  Views that checked the main view (`view === "music"`) now ask `viewShown()`, which counts app windows. Outside
+  Desktop mode nothing changes. Tests: `ci/osshell.test.js`; screenshots: `ci/osshell_shots.py`.
+
 - **Layout follows the window, not the screen (OS shell).** In Desktop mode a snapped or floating Argus window used
   the screen's width for its layout, so at half width the side rails stayed open and everything squeezed. `wm.js` now
   copies each `(max-width: N)` rule under `html.ww-lt-N` and sets those classes from the window's own width, and the

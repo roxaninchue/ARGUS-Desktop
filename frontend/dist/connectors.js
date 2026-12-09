@@ -313,7 +313,7 @@ function chatCard(html) {
 }
 
 on("toast", t => toast(t.text, t.kind));
-on("connectors", async () => { await loadConnectors(); refreshConnCount(); if (connRedraw && ["accounts", "connector", "mcp"].includes(view)) connRedraw(); if (view === "settings" && settingsSection === "accounts") show("settings", "accounts"); if (window.Onboard) Onboard.refresh(); });
+on("connectors", async () => { await loadConnectors(); refreshConnCount(); if (connRedraw && ["accounts", "connector", "mcp"].some(viewShown)) connRedraw(); if (viewShown("settings") && settingsSection === "accounts") show("settings", "accounts"); if (window.Onboard) Onboard.refresh(); });
 on("connector_suggest", d => {
   const enable = d.action === "enable";
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${enable ? "Turn on" : "Connect"} ${esc(d.name)}</span></div><div>${esc(d.reason || "")}</div>

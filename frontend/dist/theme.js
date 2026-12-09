@@ -22,7 +22,7 @@ const Theme = (() => {
     applyTheme();
     setTimeout(() => document.documentElement.classList.remove("themefade"), 320);
     try { await API().SetTheme(t); } catch (e) {}
-    if (view === "settings" && typeof settingsSection !== "undefined" && settingsSection === "appearance") show("settings", "appearance");
+    if (viewShown("settings") && typeof settingsSection !== "undefined" && settingsSection === "appearance") show("settings", "appearance");
   }
   function setMotion(on) {
     localStorage.setItem('argus.reduceMotion', on ? '0' : '1');

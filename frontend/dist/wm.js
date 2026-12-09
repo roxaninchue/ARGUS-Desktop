@@ -106,11 +106,21 @@ const ArgusWM = (() => {
 
   function applyAll() { wins.forEach((_, id) => apply(id)); paintCentre(); onChange(); }
   function set(id, patch) { const s = ws()[id] = Object.assign(ws()[id] || { open: true, state: "max", ...defaultRect() }, patch); save(); apply(id); paintCentre(); onChange(); return s; }
-  function focus(id) { const w = wins.get(id); if (w) w.el.style.zIndex = String(++z); }
+  // The window in front gets wm-front (its title bar reads as active); the others dim a little.
+  let front = "";
+  function focus(id) {
+    const w = wins.get(id); if (!w) return;
+    w.el.style.zIndex = String(++z); front = id;
+    wins.forEach((x, k) => x.el.classList.toggle("wm-front", k === id));
+    window.dispatchEvent(new CustomEvent("argus-wm-focus", { detail: id })); // the rail marks the app in front
+  }
 
   // ---------- the public moves ----------
-  function open(id) {
+  // open(id, first): first is the layout a window gets the first time it opens on this workspace
+  // (default maximised; app windows pass a floating rectangle or a snap, appwin.js).
+  function open(id, first) {
     const s = st(id);
+    if (!s && first) { set(id, Object.assign({ open: true }, first)); focus(id); return; }
     const state = !s ? "max" : s.state === "min" ? (s.prev && s.prev !== "min" ? s.prev : "normal") : s.state;
     set(id, { open: true, state }); focus(id);
   }
@@ -123,6 +133,9 @@ const ArgusWM = (() => {
   // Workspaces: switching shows that workspace's windows where they were.
   function workspace(n) { cur = String(n); applyAll(); }
   const has = n => Object.values(L[String(n)] || {}).some(s => s && s.open);
+  // Windows open on this workspace (minimised ones too), and whether a window is open on any workspace.
+  const ids = () => Object.keys(ws()).filter(id => ws()[id] && ws()[id].open);
+  const anywhere = id => Object.values(L).some(w => w && w[id] && w[id].open);
 
   // ---------- drag, snap and resize ----------
   function zoneAt(x, y) {
@@ -254,7 +267,8 @@ const ArgusWM = (() => {
   }
 
   return {
-    register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, buildCentre,
+    register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, ids, anywhere, buildCentre,
+    get front() { return front; },
     set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
     get workspaceId() { return cur; }, state: id => st(id), desk, width,
   };

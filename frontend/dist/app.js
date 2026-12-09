@@ -434,11 +434,16 @@ function show(v, arg) {
   $("#tabs").classList.toggle("dim", v !== "work" && v !== "design");
   if (v === "design") $("#designDot").className = "";
   const el = $("#view"); pane.remove(); el.innerHTML = ""; closeMenu(); closePop();
-  // Views from other files (accounts.js, onboard.js…) register in window.VIEWS.
-  ((window.VIEWS && window.VIEWS[v]) || ({ work: workView, design: designView, settings: settingsView, doctor: doctorView, jobs: jobsView, schedule: scheduleView, project: projectView, newproject: newProjectView, memory: (e, a) => memoryView(e, a) })[v])(el, arg);
+  mountView(v, el, arg);
   $$("#chats .chat").forEach(b => b.classList.remove("on"));
   if (window.Router) Router.paint();
   if (window.Shell) Shell.sync();
+}
+
+// Draw view v into el: #view for show(), an app window's body in desktop mode (appwin.js).
+// Views from other files (accounts.js, onboard.js…) register in window.VIEWS.
+function mountView(v, el, arg) {
+  return ((window.VIEWS && window.VIEWS[v]) || ({ work: workView, design: designView, settings: settingsView, doctor: doctorView, jobs: jobsView, schedule: scheduleView, project: projectView, newproject: newProjectView, memory: (e, a) => memoryView(e, a) })[v])(el, arg);
 }
 
 function workView(el) {

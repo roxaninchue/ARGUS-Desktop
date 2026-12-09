@@ -48,6 +48,19 @@ const ArgusBrowser = (() => {
   ];
 
   // ---------- Native OS WebView bounds ----------
+  // Desktop mode (wm.js): the native page sits above the web layer, so it hides while its window is hidden
+  // (minimised, on another workspace) or while another window in front of it overlaps the page.
+  function windowHidden(stage) { const w = stage.closest(".wm-win"); return !!(w && w.classList.contains("wm-hidden")); }
+  function coveredByWindow(stage, r) {
+    const mine = stage.closest(".wm-win"); if (!mine) return false;
+    const zi = el => parseInt(el.style.zIndex, 10) || 0, mz = zi(mine);
+    for (const o of document.querySelectorAll(".wm-win:not(.wm-hidden)")) {
+      if (o === mine || zi(o) <= mz) continue;
+      const b = o.getBoundingClientRect();
+      if (b.right > r.left + 1 && b.left < r.right - 1 && b.bottom > r.top + 1 && b.top < r.bottom - 1) return true;
+    }
+    return false;
+  }
   function stageObscured(r) {
     const els = document.querySelectorAll(OVERLAY_SEL);
     for (let i = 0; i < els.length; i++) {
@@ -87,9 +100,9 @@ const ArgusBrowser = (() => {
     }
     if (document.hidden) { hideNative(); return; }
     const stage = q(".ab-stage", hostEl);
-    if (!stage) { hideNative(); return; }
+    if (!stage || windowHidden(stage)) { hideNative(); return; }
     const r = stage.getBoundingClientRect();
-    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r);
+    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r) && !coveredByWindow(stage, r);
     const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
     const key = show ? `${x},${y},${w},${h},${window.innerWidth},${window.innerHeight},1` : "0";
     if (force || key !== lastBoundsKey) {
@@ -575,7 +588,7 @@ const ArgusBrowser = (() => {
   let peekTimer = 0;
   function paintPeek(v) {
     let pk = document.getElementById("brPeek");
-    const want = v && v.driving && !isLive();
+    const want = v && v.driving && (!isLive() || (window.AppWin && AppWin.handles("browser") && !AppWin.shows("browser")));
     clearTimeout(peekTimer);
     if (!want) { if (pk) peekTimer = setTimeout(() => { const p = document.getElementById("brPeek"); if (p) p.remove(); }, 2500); return; }
     if (!pk) {
@@ -591,7 +604,8 @@ const ArgusBrowser = (() => {
   // where it already is). 0.24.5: links in the chat come here. An empty new tab is reused; otherwise the address
   // gets a tab of its own, so the page you were on stays.
   async function open(url) {
-    if (!isLive()) {
+    const hiddenWin = window.AppWin && AppWin.handles("browser") && !AppWin.shows("browser"); // desktop mode: bring the window up
+    if (!isLive() || hiddenWin) {
       if (window.Dock && Dock.roomy()) await Dock.open("browser");
       else if (typeof window.show === "function") await window.show("browser");
     }

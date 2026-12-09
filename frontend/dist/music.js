@@ -67,7 +67,7 @@ const ArgusMusic = (() => {
     try { lib = Object.assign(lib, await API().MediaLibrary() || {}); } catch (e) {}
     byKey = new Map([...(lib.songs || []), ...(lib.videos || [])].map(t => [t.k, t]));
     window.dispatchEvent(new CustomEvent("argusmedia:library"));
-    if (view === "music") paint();
+    if (viewShown("music")) paint();
   }
   const soon = () => { clearTimeout(reloadT); reloadT = setTimeout(reload, 250); };
   const track = k => byKey.get(k);
@@ -629,7 +629,7 @@ const ArgusMusic = (() => {
     window.dispatchEvent(new CustomEvent("argusmedia:player", { detail: state() }));
   }
   function miniSync() {
-    const t = cur(), hide = !t || view === "music";
+    const t = cur(), hide = !t || viewShown("music");
     if (!mini) {
       mini = h("div", "mzmini glass-high"); mini.id = "mzMini";
       document.body.append(mini);

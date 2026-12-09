@@ -351,9 +351,11 @@ const ArgusVideo = (() => {
       const s = V.subs.find(x => x.id === c.value); if (s) subOn(s);
     } else if (c.op === "subs_off") subOn(null);
   }
-  window.addEventListener("argusmedia:library", () => { if (view === "video" && !V.track) paint(); });
+  window.addEventListener("argusmedia:library", () => { if (viewShown("video") && !V.track) paint(); });
   const vw = document.getElementById("view");
-  if (vw) new MutationObserver(() => { if (V.el && !V.el.isConnected) { save(true); V.el = null; V.track = null; } }).observe(vw, { childList: true });
+  const gone = () => { if (V.el && !V.el.isConnected) { save(true); V.el = null; V.track = null; } };
+  if (vw) new MutationObserver(gone).observe(vw, { childList: true });
+  window.addEventListener("argus-appwin-unmount", gone); // desktop mode: the Video window was closed or redrawn (appwin.js)
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.video = (el, arg) => videoView(el, arg);

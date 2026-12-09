@@ -13,7 +13,10 @@ const Dock = (() => {
   let kind = null;      // what the pane shows now (null: closed)
   let pane = null, body = null;
 
-  const roomy = () => vw() >= NARROW;
+  // OS shell step 4: in Desktop mode the side pane folds into the window manager. "Beside the chat" is the app's
+  // own window snapped to the right half, the Argus window on the left (appwin.js); there is always room.
+  const desk = () => !!(window.ArgusOS && ArgusOS.isOn() && window.AppWin);
+  const roomy = () => desk() || vw() >= NARROW;
   const isOpen = () => !!(kind && pane && !pane.hidden);
 
   function build() {
@@ -77,6 +80,7 @@ const Dock = (() => {
   // Open a view in the pane. A narrow window has no room for it, so it opens full instead.
   async function open(k, opts = {}) {
     if (!DOCKABLE.has(k)) return;
+    if (desk()) { if (isOpen()) close(); await AppWin.open(k, undefined, { beside: true }); return; }
     if (!roomy() && !opts.force) { await origShow(k); return; }
     build(); if (!pane) { await origShow(k); return; }
     // The same view can't live in two places (Terminal and Browser are one each): leave its full view first.
@@ -122,7 +126,7 @@ const Dock = (() => {
   }
   function chip() {
     const ex = document.getElementById("exitChip");
-    if (!ex) return;
+    if (!ex || desk()) return;
     let b = document.getElementById("dockBtn");
     const want = typeof view !== "undefined" && DOCKABLE.has(view) && roomy();
     if (!want) { if (b) b.remove(); return; }
@@ -155,13 +159,15 @@ const Dock = (() => {
     hook();
     build();
     // Bring back the pane that was open last time (only beside the chat, only when there is room).
+    // In Desktop mode the saved window layout brings app windows back instead (wm.js, appwin.js).
     if (localStorage.getItem(OPEN_KEY) === "1" && roomy()) {
       const k = localStorage.getItem(KIND_KEY);
-      if (DOCKABLE.has(k)) setTimeout(() => open(k), 400);
+      if (DOCKABLE.has(k)) setTimeout(() => { if (!desk()) open(k); }, 400);
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
-  return { open, close, full, get kind() { return isOpen() ? kind : null; }, roomy, DOCKABLE };
+  const deskKind = () => KINDS.map(x => x[0]).find(k => window.AppWin.shows(k)) || null;
+  return { open, close, full, get kind() { return desk() ? deskKind() : isOpen() ? kind : null; }, roomy, DOCKABLE };
 })();
 window.Dock = Dock;

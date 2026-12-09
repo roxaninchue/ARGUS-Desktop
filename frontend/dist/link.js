@@ -63,7 +63,7 @@ const ArgusLink = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.phone = phoneView;
   COMMANDS.push({ name: "phone", desc: "Argus Link: pair your Android phone with this PC", run: () => show("phone") });
-  if (window.runtime) on("paired", name => { if (typeof toast === "function") toast("Paired with " + name); if (view === "phone") show("phone"); });
+  if (window.runtime) on("paired", name => { if (typeof toast === "function") toast("Paired with " + name); if (viewShown("phone")) show("phone"); });
   return { phoneView };
 })();
 window.ArgusLink = ArgusLink;

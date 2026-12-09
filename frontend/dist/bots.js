@@ -298,7 +298,7 @@ const Bots = (() => {
 
   // A bot that needs you while you're elsewhere: one toast that opens it.
   function noticeBot(id, what) {
-    if (activeBotId === id && typeof view !== "undefined" && view === "bots") return;
+    if (activeBotId === id && viewShown("bots")) return;
     const b = state.bots.find(x => x.id === id);
     if (typeof toast === "function") toast(`${b ? b.name : "A bot"} ${what}. Open Team to answer.`, "warn");
   }
@@ -752,7 +752,7 @@ const Bots = (() => {
     const inp = hostEl && hostEl.querySelector(".bot-tinput"); if (inp) inp.focus();
   }
   // A drop anywhere while a bot's thread is open goes to that bot (composer.js asks first).
-  function dropTarget() { return view === "bots" && activeBotId && activeDetail && activeDetail.bot ? activeBotId : ""; }
+  function dropTarget() { return viewShown("bots") && activeBotId && activeDetail && activeDetail.bot ? activeBotId : ""; }
   function dropFiles(paths) { const id = dropTarget(); if (id) stageFiles(id, paths); return !!id; }
 
   // ---------------- Dedicated Bot Thread Pane (BotThreadScreen parity) ----------------
