@@ -152,7 +152,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	if isPrivate(s.id) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
 	}
-	sent = a.withAgentTools(s, sent) // agents plan, step B: agent_start and agent (pure_agents.go)
+	sent = a.withAgentTools(s, sent)  // agents plan, step B: agent_start and agent (pure_agents.go)
+	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
 	a.turnStarted(s)
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {

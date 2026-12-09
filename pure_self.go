@@ -179,7 +179,7 @@ func pureSelfKill(cmd string, pids []int, names []string, ports []int) string {
 	if hit == "" {
 		return ""
 	}
-	return fmt.Sprintf("this command stops %s itself (%s; %s runs as pid %d), which closes the app and ends this chat mid-turn. Nothing was run. The user can quit and reopen %s themselves.", brand.NAME, hit, brand.NAME, pid, brand.NAME)
+	return fmt.Sprintf("this command stops %s itself (%s; %s runs as pid %d), which closes the app and ends this chat mid-turn. Nothing was run. The user can quit and reopen %s themselves; in %s Desktop's own source, %s hands the work to %s CLI in its own terminal, which outlives the app.", brand.NAME, hit, brand.NAME, pid, brand.NAME, brand.NAME, pureToCLIName, brand.NAME)
 }
 
 // selfPids is this app's pid, then its parent's when that parent is a dev launcher worth guarding (wails dev, go run):

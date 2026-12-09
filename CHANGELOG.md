@@ -14,6 +14,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   joining it. A message that says to stop ("stop", "wait!", "hold on", "cancel that", "never mind", "stop the build …",
   but not "wait for the build" or "don't stop it") still stops the turn, and so does Send and interrupt
   (Ctrl/Cmd+Enter, or the send button's menu); any messages the stopped turn never read go in front of it.
+- **Argus can fix itself through ARGUS CLI.** In Argus Desktop's own source, a turn also gets `hand_to_cli`. It writes
+  `~/.argus/handoff/<id>.json` (the task, the chat so far, this app's pid, program and how to start it again) and
+  opens ARGUS CLI in its own terminal window with `argus handoff <file>` (Terminal on macOS, `$TERMINAL` or the first
+  of x-terminal-emulator, gnome-terminal, konsole, … on Linux, `start` on Windows). The CLI outlives the app, so it
+  can stop Argus Desktop, rebuild it and start it again; under `wails dev` it leaves the restart to the dev launcher.
+  Its result comes back to the chat that asked, at once if the app is still running, or on the next start. With no
+  CLI installed the tool says so and how to install it. The self-kill guard's refusal mentions it.
 - **The self-kill guard covers more ground.** `run_code` is checked too (a bash or Python snippet that runs
   `pkill -f argus` was let through). It also holds `kill` of the dev launcher that started Argus (`wails dev`, `go run`,
   `npm`), `kill 0` / `kill -9 -1`, a port kill on a port Argus listens on (`lsof -ti :34115 | xargs kill`,

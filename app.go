@@ -144,6 +144,7 @@ func (a *App) startup(ctx context.Context) {
 	// perf (Dec 2026): background work nothing on screen waits for runs after the first paint
 	// (startup_defer.go), so it doesn't take the CPU from the webview while the page loads.
 	a.armAfterBoot()
+	a.afterBoot(a.deliverHandoffs)      // Unreleased (handoff_cli.go): results ARGUS CLI wrote while the app was closed
 	defer a.afterBoot(a.checkChatModel) // 0.31.0: the tool check for the chat model, once (toolcheck.go)
 	a.ctx = ctx
 	cleanupOldBinary()

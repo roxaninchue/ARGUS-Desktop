@@ -875,6 +875,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureAgentTool(c.Function.Name) {
 		return a.pureAgentRun(ctx, s, c) // agents plan, step B (pure_agents.go)
 	}
+	if c.Function.Name == pureToCLIName {
+		return a.pureToCLIRun(ctx, s, c) // Unreleased (handoff_cli.go): sent per turn (withHandoffTool), checked again there
+	}
 	if isPureWrite(c.Function.Name) {
 		if held := a.claimHeld(s, c); held != "" {
 			return held // a file a background agent is working on (pure_agents.go)
