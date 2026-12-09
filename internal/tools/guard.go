@@ -249,6 +249,9 @@ func risky(cmd string) bool {
 	if removesUserFiles(cmd) { // 0.26.1: any delete of the user's files asks first
 		return true
 	}
+	if movesOrEmpties(cmd) { // audit 2026-12-09: mv ~/.ssh away or : > thesis.docx ran with no card in Auto
+		return true
+	}
 	ts, none := destructive(cmd)
 	if none {
 		return true
@@ -397,3 +400,49 @@ func Blocked(cmd string) string { return blocked(cmd) }
 
 // Risky reports a command that can change or delete things, or reach the network.
 func Risky(cmd string) bool { return risky(cmd) }
+
+// movers rename or move files; moving one out of the project is as good as deleting it there.
+var movers = map[string]bool{"mv": true, "move": true, "move-item": true, "mi": true, "ren": true, "rename-item": true, "rni": true}
+
+// movesOrEmpties is true for a command that moves a file or folder from outside the project (mv ~/.ssh /tmp/x,
+// mv ~ /tmp/gone), or empties a file (truncate -s 0 f, : > f, > f, Clear-Content f). risky missed all of these:
+// deleters has no mv, and an empty redirect has no command name (audit 2026-12-09).
+func movesOrEmpties(cmd string) bool {
+	for _, seg := range segSplit.Split(normalize(stripHeredocBodies(cmd)), -1) {
+		f := fields(seg)
+		for len(f) > 0 && (cmdName(f[0]) == "sudo" || cmdName(f[0]) == "command") {
+			f = f[1:]
+		}
+		if len(f) == 0 {
+			continue
+		}
+		name := cmdName(f[0])
+		switch {
+		case name == "truncate" || name == "clear-content" || name == "clc":
+			return true
+		case f[0] == ":" || f[0] == "true":
+			if len(f) > 1 && strings.HasPrefix(f[1], ">") && !strings.HasPrefix(f[1], ">>") {
+				return true
+			}
+		case strings.HasPrefix(f[0], ">") && !strings.HasPrefix(f[0], ">>"):
+			return true
+		case movers[name]:
+			var args []string
+			for _, a := range f[1:] {
+				if strings.HasPrefix(a, "-") {
+					continue
+				}
+				args = append(args, a)
+			}
+			if len(args) < 2 {
+				continue
+			}
+			for _, src := range args[:len(args)-1] {
+				if unsafeTarget(src) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
