@@ -144,7 +144,26 @@ func (p *preview) start() {
 		return
 	}
 	p.port = ln.Addr().(*net.TCPAddr).Port
-	go http.Serve(ln, http.HandlerFunc(p.serve))
+	srv := &http.Server{Handler: loopbackOnly(http.HandlerFunc(p.serve)), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	go srv.Serve(ln)
+}
+
+// loopbackOnly refuses a request whose Host isn't this machine (audit 2026-12-09). The preview serves project files
+// on 127.0.0.1 with no key, so without this a web page could DNS-rebind its own name to 127.0.0.1:<port> and read
+// them, or post comments.
+func loopbackOnly(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if hh, _, err := net.SplitHostPort(host); err == nil {
+			host = hh
+		}
+		switch strings.Trim(strings.ToLower(host), "[]") {
+		case "localhost", "127.0.0.1", "::1":
+			h.ServeHTTP(w, r)
+		default:
+			http.Error(w, "forbidden", http.StatusForbidden)
+		}
+	})
 }
 
 func (p *preview) base() string { return "http://localhost:" + strconv.Itoa(p.port) }
