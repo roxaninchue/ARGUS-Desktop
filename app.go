@@ -58,6 +58,10 @@ type Prefs struct {
 	ShowSteps  bool   `json:"show_steps"`           // show every tool step instead of one status line
 	FoldCards  *bool  `json:"fold_cards,omitempty"` // fold long answers into expandable cards (default on)
 
+	// OS shell step 1 (Finn, 9 Dec 2026, docs/design/OS-SHELL-PLAN.md): Desktop mode starts Argus fullscreen and
+	// frameless with the wallpaper and frosted border (desktopmode.go, os.js). Default on; off is today's window.
+	DesktopMode *bool `json:"desktop_mode,omitempty"`
+
 	AutoTitles *bool `json:"auto_titles,omitempty"` // AI chat titles from the chat's dominant theme (default on, titles.go)
 
 	Personality       string `json:"personality"`        // "" / default, plain (no block), custom

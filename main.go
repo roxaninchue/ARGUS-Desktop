@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -55,7 +54,8 @@ func main() {
 		os.Args = append(os.Args, "--from-argus")
 	}
 	flags := parseFlags(os.Args[1:])
-	chooseHome(flags) // the user picker: which user's home this launch opens (users_app.go), before anything reads config.Dir()
+	chooseHome(flags)                          // the user picker: which user's home this launch opens (users_app.go), before anything reads config.Dir()
+	launchDesktop = desktopModeAtLaunch(flags) // read before the window exists: fullscreen and frameless are fixed at start
 	app := NewApp()
 	app.flags = flags
 	if app.flags.relaunch {
@@ -69,14 +69,15 @@ func main() {
 		Height:           780,
 		MinWidth:         760,
 		MinHeight:        520,
-		BackgroundColour: &options.RGBA{R: 252, G: 252, B: 252, A: 255},
+		BackgroundColour: launchBackground(),
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(imageHandler(csvChartHandler(mediaHandler())))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		OnDomReady:       func(ctx context.Context) { traceMark("dom_ready"); hostTune(ctx) },
 		OnBeforeClose:    func(ctx context.Context) bool { return app.beforeClose(ctx) },
 		StartHidden:      app.flags.background,
-		Frameless:        runtime.GOOS == "windows", // custom title-bar buttons in #top
+		Frameless:        launchFrameless(),   // Windows always (custom title-bar buttons in #top); every OS in Desktop mode
+		WindowStartState: launchWindowState(), // Desktop mode: fullscreen over the whole screen (desktopmode.go)
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               "com.argus.desktop",
 			OnSecondInstanceLaunch: func(d options.SecondInstanceData) { go app.secondInstance(d.Args) },

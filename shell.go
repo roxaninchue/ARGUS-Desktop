@@ -44,6 +44,8 @@ type DesktopView struct {
 	NeedsAccess bool           `json:"needs_access"` // macOS Accessibility permission missing
 	Wayland     bool           `json:"wayland"`
 	Frameless   bool           `json:"frameless"`
+	DesktopMode bool           `json:"desktop_mode"`    // the saved setting (next launch)
+	DesktopLive bool           `json:"desktop_mode_on"` // this launch runs as the desktop shell (os.js draws it)
 	Orb         bool           `json:"orb"`
 	Presets     []HotkeyPreset `json:"presets"`
 }
@@ -56,6 +58,7 @@ type startFlags struct {
 	fromArgus  bool   // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
 	version    bool   // --version / -v: print the version and exit (main), never a window
 	user       string // --user=<id>: open as this user, past the user picker (users_app.go)
+	windowed   bool   // --windowed: open as a normal window this launch, whatever Desktop mode says (desktopmode.go)
 }
 
 func parseFlags(args []string) startFlags {
@@ -76,6 +79,8 @@ func parseFlags(args []string) startFlags {
 			f.fromArgus = true
 		case "version", "v":
 			f.version = true
+		case "windowed":
+			f.windowed = true
 		}
 	}
 	return f
@@ -355,7 +360,8 @@ func (a *App) desktopView() DesktopView {
 	hk := a.hotkeyStatus()
 	d := DesktopView{OS: runtime.GOOS, Tray: tray, TrayNote: trayErr, Background: a.backgroundOn(), Autostart: a.prefs.Autostart,
 		AutostartOK: autostartEnabled(), Hotkey: a.hotkeyID(), HotkeyOK: hk.ok, HotkeyNote: hk.note, NeedsAccess: hk.needsAccess,
-		Wayland: isWayland(), Frameless: runtime.GOOS == "windows", Orb: orb, Presets: presets()}
+		Wayland: isWayland(), Frameless: launchFrameless(), Orb: orb, Presets: presets(),
+		DesktopMode: a.desktopModeOn(), DesktopLive: launchDesktop}
 	if p, ok := presetByID(d.Hotkey); ok {
 		d.HotkeyLabel = p.Label
 	}
