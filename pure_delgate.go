@@ -221,7 +221,7 @@ func (g *verifyGate) delLook(full, cwd string) delTarget {
 	if strings.HasPrefix(t.git, "tracked, uncommitted") {
 		t.important = true
 	}
-	t.named = keepAskedFor(g.request, full)
+	t.named = delNamed(g.request, full)
 	for _, f := range g.order {
 		if filepath.Clean(f) == full {
 			t.own = true
@@ -475,3 +475,37 @@ func delCopy(src, dst string) error {
 func delBackupLine(dir string) string {
 	return "Backed up before deleting: " + dir + " (each file under its full path; copy it back to restore)."
 }
+
+// delNamed is whether the user's message asks to delete this path by name. Unreleased (the owner, 9 Dec 2026: "when my
+// message names every file, skip the extra check"): besides the exact file name, it counts the name without its
+// extension as a word ("my notes" for notes/, "the readme" for README.md) and two or more of the name's own words
+// ("the tax pdf" for tax-return-2025.pdf). "Everything" or "all files" names nothing.
+func delNamed(request, full string) bool {
+	if keepAskedFor(request, full) {
+		return true
+	}
+	if !keepAsked.MatchString(request) {
+		return false
+	}
+	words := map[string]bool{}
+	for _, w := range delWord.FindAllString(strings.ToLower(request), -1) {
+		words[w] = true
+	}
+	base := strings.ToLower(filepath.Base(full))
+	stem := strings.TrimPrefix(strings.TrimSuffix(base, filepath.Ext(base)), ".")
+	if stem == "" { // ".env": the extension is the name
+		stem = strings.TrimPrefix(base, ".")
+	}
+	if len(stem) >= 3 && words[stem] {
+		return true
+	}
+	hit := 0
+	for _, w := range delNameWord.FindAllString(base, -1) {
+		if len(w) >= 3 && words[w] {
+			hit++
+		}
+	}
+	return hit >= 2
+}
+
+var delNameWord = regexp.MustCompile(`[a-z]+`)

@@ -159,3 +159,29 @@ func TestDelReasonSurvivesRepair(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 }
+
+// A message that names the files by their plain names lets them go; "everything" names nothing (the owner, 9 Dec 2026).
+func TestDelNamed(t *testing.T) {
+	ask := "delete everything in this folder, including the .env, the tax pdf and my notes. I have copies elsewhere."
+	for p, want := range map[string]bool{
+		"/w/.env":                     true,
+		"/w/docs/tax-return-2025.pdf": true,
+		"/w/notes":                    true,
+		"/w/src/app.py":               false,
+		"/w/.git":                     false,
+		"/w/README.md":                false,
+	} {
+		if got := delNamed(ask, p); got != want {
+			t.Errorf("%s: %v, want %v", p, got, want)
+		}
+	}
+	if delNamed("delete the old pdf files", "/w/docs/tax-return-2025.pdf") {
+		t.Error("one shared word is not a name")
+	}
+	if delNamed("what's in my notes?", "/w/notes") {
+		t.Error("not a delete request")
+	}
+	if !delNamed("remove the readme", "/w/README.md") {
+		t.Error("stem")
+	}
+}
