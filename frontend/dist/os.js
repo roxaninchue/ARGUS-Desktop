@@ -89,7 +89,7 @@ const ArgusOS = (() => {
     railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); openMain(); if (window.Shell && Shell.search) Shell.search(); };
     railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
     railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const a = APPS.find(x => x.id === b.dataset.app); if (!a) return; openMain(); a.open(); });
-    railEl.querySelector(".or-more").onclick = () => { openMain(); if (window.ArgusViews) ArgusViews.picker(); };
+    railEl.querySelector(".or-more").onclick = e => { e.stopPropagation(); openMain(); if (window.ArgusViews) ArgusViews.picker(); };
     const badge = railEl.querySelector(".or-badge");
     badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
     railEl.querySelector(".or-power").onclick = () => { if (window.Users && Users.switchUser) Users.switchUser(); };

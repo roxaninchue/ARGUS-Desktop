@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Layout follows the window, not the screen (OS shell).** In Desktop mode a snapped or floating Argus window used
+  the screen's width for its layout, so at half width the side rails stayed open and everything squeezed. `wm.js` now
+  copies each `(max-width: N)` rule under `html.ww-lt-N` and sets those classes from the window's own width, and the
+  rails and side panes (`rails.js`, `dock.js`) measure the window. A real screen change re-fits every window.
+- **Fixes found in a screenshot sweep.** The desktop centre moves to the free half when a window is snapped to one
+  side. The rail's + button opens the views picker again (the same click closed it). Design: the floating toolbar no
+  longer wraps into a column of buttons over the gallery on a narrow stage, and under 900px the design library opens
+  over the stage instead of crushing it to a sliver.
+
 - **Windows (OS shell plan, step 3).** In Desktop mode the Argus window is a real window on the desktop
   (`frontend/dist/wm.js`, `wm.css`): its top bar is the title bar, and its minimise, maximise and close buttons act on
   the window. Drag it by the bar, resize it from any edge or corner, double-click to maximise, and drag it to the left

@@ -61,3 +61,12 @@
 .dhello p { margin: 0; color: var(--sub); font-size: 13px; line-height: 1.5; }
 
 @media (max-width: 1180px) { .design.studio.withlib { grid-template-columns: 68px 210px minmax(0, 1fr) 5px var(--dside, 340px); } }
+/* A narrow window (under 900px, a snapped half included): the library, the stage and the design chat did not
+   fit side by side, so the stage shrank to a sliver and its text ran into the chat. The library now opens over
+   the stage (the Designs button still shows and hides it), and the chat is a little narrower. */
+@media (max-width: 900px) {
+  .design.studio { position: relative; }
+  .design.studio, .design.studio.withlib { grid-template-columns: 68px minmax(0, 1fr) 5px var(--dside, 300px); }
+  .design.studio.withlib .dlib { position: absolute; z-index: 40; left: 68px; top: 0; bottom: 0; width: 240px; background: #121318; box-shadow: var(--shadow); }
+  html[data-theme=light] .design.studio.withlib .dlib { background: #f7f7f9; }
+}

@@ -55,7 +55,55 @@ const ArgusWM = (() => {
       Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", right: "auto", bottom: "auto" });
     } else { ["left", "top", "width", "height", "right", "bottom"].forEach(p => el.style.removeProperty(p)); }
     el.querySelectorAll(".winctl [data-w=max]").forEach(b => b.title = s && s.state === "max" ? "Restore" : "Maximise");
+    if (id === "main") sized();
   }
+  // ---------- window width, not screen width ----------
+  // The views were written for a window that fills the screen, so their layout reads the viewport: CSS
+  // max-width media queries and window.innerWidth. In desktop mode the Argus window can be half the screen,
+  // so each simple (max-width: N) rule is copied under html.ww-lt-N, the original is switched off, and the
+  // classes follow the window's own width. A synthetic resize event tells the JS layouts (rails, dock) to re-measure.
+  const BPS = new Set();
+  let scoped = false, synth = false, raf = 0;
+  const scopeSel = (sel, c) => sel.split(",").map(x => {
+    x = x.trim();
+    if (/^html\b/.test(x)) return x.replace(/^html/, "html." + c);
+    if (/^:root\b/.test(x)) return x.replace(/^:root/, ":root." + c);
+    return "html." + c + " " + x;
+  }).join(", ");
+  function scopeMedia() {
+    if (scoped) return; scoped = true;
+    for (const sh of Array.from(document.styleSheets)) {
+      let rules; try { rules = sh.cssRules; } catch (e) { continue; }
+      for (let i = rules.length - 1; i >= 0; i--) {
+        const r = rules[i];
+        if (!(r instanceof CSSMediaRule)) continue;
+        const m = /^\(max-width:\s*(\d+)px\)$/.exec((r.conditionText || r.media.mediaText || "").trim());
+        if (!m) continue;
+        const n = +m[1], c = "ww-lt-" + n; BPS.add(n);
+        const copies = [];
+        for (const inner of Array.from(r.cssRules)) if (inner instanceof CSSStyleRule) copies.push(scopeSel(inner.selectorText, c) + " { " + inner.style.cssText + " }");
+        try { r.media.mediaText = "not all"; } catch (e) {}
+        copies.reverse().forEach(t => { try { sh.insertRule(t, i + 1); } catch (e) {} });
+      }
+    }
+  }
+  function width() {
+    const m = wins.get("main");
+    if (!m || !document.documentElement.classList.contains("os-desktop")) return window.innerWidth;
+    return Math.round(m.el.getBoundingClientRect().width) || window.innerWidth;
+  }
+  function sized() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const w = width(), root = document.documentElement;
+      BPS.forEach(n => root.classList.toggle("ww-lt-" + n, w <= n));
+      root.style.setProperty("--win-w", w + "px");
+      synth = true; try { window.dispatchEvent(new Event("resize")); } finally { synth = false; }
+    });
+  }
+  // A real screen change (resolution, a second monitor) re-fits every window.
+  addEventListener("resize", () => { if (!synth && wins.size) { wins.forEach((_, id) => apply(id)); sized(); } });
+
   function applyAll() { wins.forEach((_, id) => apply(id)); paintCentre(); onChange(); }
   function set(id, patch) { const s = ws()[id] = Object.assign(ws()[id] || { open: true, state: "max", ...defaultRect() }, patch); save(); apply(id); paintCentre(); onChange(); return s; }
   function focus(id) { const w = wins.get(id); if (w) w.el.style.zIndex = String(++z); }
@@ -154,6 +202,7 @@ const ArgusWM = (() => {
     if (!el || wins.has(id)) return;
     el.classList.add("wm-win"); el.dataset.win = id;
     wins.set(id, { el, bar: opts.bar || el, title: opts.title || id });
+    if (id === "main") scopeMedia();
     wireDrag(id); wireResize(id);
     apply(id); focus(id);
   }
@@ -196,12 +245,18 @@ const ArgusWM = (() => {
     let covered = false;
     wins.forEach((_, id) => { const s = st(id); if (s && s.open && s.state === "max") covered = true; });
     centre.classList.toggle("covered", covered);
+    // A window snapped to one side: the centre moves to the free half, so the wordmark is never cut in two.
+    let side = "";
+    wins.forEach((_, id) => { const s = st(id); if (s && s.open && s.state === "normal" && s.snap) side = side || ({ left: "r", tl: "r", bl: "r", right: "l", tr: "l", br: "l" })[s.snap] || ""; });
+    const d = desk(), half = Math.round(d.w / 2);
+    centre.style.left = side === "r" ? (d.x + half) + "px" : "";
+    centre.style.right = side === "l" ? (window.innerWidth - d.x - half) + "px" : "";
   }
 
   return {
     register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, buildCentre,
     set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
-    get workspaceId() { return cur; }, state: id => st(id), desk,
+    get workspaceId() { return cur; }, state: id => st(id), desk, width,
   };
 })();
 window.ArgusWM = ArgusWM;

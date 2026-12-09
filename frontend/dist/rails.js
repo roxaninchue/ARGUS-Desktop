@@ -4,6 +4,8 @@
 // 2. Right Side: Floating frosted-glass Overview card (Browser, Files, Changes/Diffs, Terminal, Connectors,
 //    Subagents, Background Tasks) modeled after the compact right-hand workspace drawer.
 const Rails = (() => {
+  const vw = () => (window.ArgusWM && ArgusWM.width) ? ArgusWM.width() : window.innerWidth; // window width in desktop mode
+
   const TEAM_KEY = "argus-team-rail";
   const OVER_KEY = "argus-overview-rail";
   const FILTER_KEY = "argus-team-filter";
@@ -18,7 +20,7 @@ const Rails = (() => {
   let teamState = teamSaved || (onChats0 ? "expanded" : "compact");
   if (!["expanded", "compact", "closed"].includes(teamState)) teamState = "expanded";
   let overOpen = localStorage.getItem(OVER_KEY);
-  overOpen = overOpen === null ? window.innerWidth >= 1180 : overOpen === "open";
+  overOpen = overOpen === null ? vw() >= 1180 : overOpen === "open";
   const savedFilter = localStorage.getItem(FILTER_KEY);
   let teamFilter = ["agents", "teams", "chats"].includes(savedFilter) ? savedFilter : "chats";
   let chatsBox = null; // the Chats tab's list, kept across renders so search keeps its focus (chats.js)
@@ -95,16 +97,16 @@ const Rails = (() => {
   // middle never gets squeezed to a sliver; widen the window and it opens again.
   const NARROW = 1040;
   let userWide = false; // the user opened it anyway while narrow
-  const effTeam = () => (teamState === "expanded" && window.innerWidth < NARROW && !userWide) ? "compact" : teamState;
+  const effTeam = () => (teamState === "expanded" && vw() < NARROW && !userWide) ? "compact" : teamState;
   let lastEff = null;
   // The Overview floats over the page when narrow, so it starts closed there until it is opened.
   const OV_NARROW = 1240;
   let overNarrowOpen = false;
-  const effOver = () => overOpen && (window.innerWidth >= OV_NARROW || overNarrowOpen);
+  const effOver = () => overOpen && (vw() >= OV_NARROW || overNarrowOpen);
   let lastOver = null;
   window.addEventListener("resize", () => {
-    if (window.innerWidth >= NARROW) userWide = false;
-    if (window.innerWidth >= OV_NARROW) overNarrowOpen = false;
+    if (vw() >= NARROW) userWide = false;
+    if (vw() >= OV_NARROW) overNarrowOpen = false;
     if (effTeam() === lastEff && effOver() === lastOver) return;
     applyState(); renderTeam();
   });
@@ -181,7 +183,7 @@ const Rails = (() => {
 
   function toggleTeam() {
     if (teamState === "closed") setTeamState("expanded");
-    else if (effTeam() === "compact") setTeamState(window.innerWidth < NARROW ? "closed" : "expanded");
+    else if (effTeam() === "compact") setTeamState(vw() < NARROW ? "closed" : "expanded");
     else setTeamState("closed");
   }
 
@@ -193,7 +195,7 @@ const Rails = (() => {
   }
 
   function toggleOverview() {
-    if (window.innerWidth < OV_NARROW) { const open = !effOver(); overNarrowOpen = open; if (open && !overOpen) setOverview(true); else { applyState(); if (open) refreshOverview(); } return; }
+    if (vw() < OV_NARROW) { const open = !effOver(); overNarrowOpen = open; if (open && !overOpen) setOverview(true); else { applyState(); if (open) refreshOverview(); } return; }
     setOverview(!overOpen);
   }
 
@@ -213,7 +215,7 @@ const Rails = (() => {
         if (res && Array.isArray(res.bots) && res.bots.length) {
           teamName = res.team_name || "My team";
           botsCache = res.bots;
-          if (!teamSaved && teamState === "compact" && res.bots.length > 1 && window.innerWidth >= 1080) teamState = "expanded";
+          if (!teamSaved && teamState === "compact" && res.bots.length > 1 && vw() >= 1080) teamState = "expanded";
         }
       }
     } catch (e) {}
@@ -278,10 +280,10 @@ const Rails = (() => {
         </div>
       `;
       const exp = $('[data-a="expand"]', el);
-      if (exp) exp.onclick = () => { if (teamState === "expanded" && window.innerWidth < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
+      if (exp) exp.onclick = () => { if (teamState === "expanded" && vw() < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
       const add = $('[data-a="new"]', el);
       if (add) add.onclick = openNewBot;
-      $('[data-a="chats"]', el).onclick = () => { teamFilter = "chats"; try { localStorage.setItem(FILTER_KEY, teamFilter); } catch (e) {} if (window.innerWidth < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
+      $('[data-a="chats"]', el).onclick = () => { teamFilter = "chats"; try { localStorage.setItem(FILTER_KEY, teamFilter); } catch (e) {} if (vw() < NARROW) { userWide = true; applyState(); renderTeam(); } else setTeamState("expanded"); };
       $('[data-a="newchat"]', el).onclick = () => window.Chats && Chats.newChat();
       $$(".rt-corb", el).forEach(b => b.onclick = () => openBotThread(b.dataset.id));
       return;
@@ -524,7 +526,7 @@ const Rails = (() => {
       </div>
     `;
 
-    $('[data-a="close"]', el).onclick = () => { if (window.innerWidth < OV_NARROW) { overNarrowOpen = false; applyState(); } else setOverview(false); };
+    $('[data-a="close"]', el).onclick = () => { if (vw() < OV_NARROW) { overNarrowOpen = false; applyState(); } else setOverview(false); };
     // 0.24.5: Files, Terminal and Browser open in the side pane beside the chat; the ⤢ on a row opens it full.
     const dockOr = k => { if (window.Dock) Dock.open(k); else if (typeof show === "function") show(k); };
     $$(".ov-full", el).forEach(f => f.onclick = ev => { ev.stopPropagation(); if (typeof show === "function") show(f.dataset.full); });

@@ -100,3 +100,6 @@
 .iacts .btn[disabled] { opacity: .45; pointer-events: none; }
 .bcols { border-top: 1px solid var(--hair); padding-top: 12px; }
 .bcols > .btn { align-self: flex-start; }
+/* A narrow stage (a snapped window, or the side rails open): "100% - 260px" left the floating toolbar almost no
+   width, so it wrapped into a column of buttons over the gallery. Below 560px it may use the stage's full width. */
+@container (max-width: 560px) { .design.studio .dbar.ft-tl { max-width: calc(100% - 24px); } }

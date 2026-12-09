@@ -3,6 +3,8 @@
 // old full-window view, with "Dock beside chat" in its Exit chip to come back) and Close. Its kind and width are
 // remembered. In a narrow window there is no room beside the chat, so these open full as before.
 const Dock = (() => {
+  const vw = () => (window.ArgusWM && ArgusWM.width) ? ArgusWM.width() : window.innerWidth; // window width in desktop mode
+
   const KINDS = [["files", "Files", "folder"], ["terminal", "Terminal", "square-terminal"], ["browser", "Browser", "globe"]];
   const DOCKABLE = new Set(KINDS.map(k => k[0]));
   const KIND_KEY = "argus-dock-kind", W_KEY = "argus-dock-width", OPEN_KEY = "argus-dock-open";
@@ -11,7 +13,7 @@ const Dock = (() => {
   let kind = null;      // what the pane shows now (null: closed)
   let pane = null, body = null;
 
-  const roomy = () => window.innerWidth >= NARROW;
+  const roomy = () => vw() >= NARROW;
   const isOpen = () => !!(kind && pane && !pane.hidden);
 
   function build() {
@@ -43,13 +45,13 @@ const Dock = (() => {
   // Width: remembered; never so wide that the chat gets less than MIN_CHAT.
   function maxW() {
     const ws = document.getElementById("workspace");
-    const total = ws ? ws.getBoundingClientRect().width : window.innerWidth;
+    const total = ws ? ws.getBoundingClientRect().width : vw();
     const others = [...(ws ? ws.children : [])].filter(c => c !== pane && !c.contains(pane) && c.id !== "view" && !c.hidden && !c.classList.contains("pg-over") && c.dataset.place !== "float").reduce((s, c) => s + c.getBoundingClientRect().width, 0);
     return Math.max(MIN_W, total - others - MIN_CHAT);
   }
   function applyWidth(w) {
     if (!pane) return;
-    if (!w) w = Math.round(window.innerWidth * 0.42);
+    if (!w) w = Math.round(vw() * 0.42);
     w = Math.max(MIN_W, Math.min(maxW(), w));
     pane.style.width = w + "px";
     return w;
