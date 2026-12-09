@@ -12,7 +12,8 @@ const ArgusLooks = (() => {
     { id: "daylight", name: "Daylight", fonts: "Geist", img: "looks/img/earth-day.jpg" },
   ];
   const find = id => LOOKS.find(l => l.id === id) || LOOKS[0];
-  function get() { try { return find(localStorage.getItem(KEY) || "").id; } catch (e) { return ""; } }
+  const DEFAULT = "graphite"; // Dec 2026: Night Lights is the default desktop; Classic is saved as "classic"
+  function get() { try { const v = localStorage.getItem(KEY); return v === null ? DEFAULT : v === "classic" ? "" : find(v).id; } catch (e) { return DEFAULT; } }
   function current() { return find(get()); }
   // 0.39.0 Lighter glass: "on", "off", or unset (auto: on under Linux's WebKitGTK and when the system asks for less
   // transparency). looks.css drops the blur from the many small surfaces; the big chrome stays frosted.
@@ -30,7 +31,7 @@ const ArgusLooks = (() => {
   }
   try { matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", apply); } catch (e) {}
   function set(id) {
-    try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {}
+    try { localStorage.setItem(KEY, id || "classic"); } catch (e) {}
     const r = document.documentElement; r.classList.add("themefade");
     apply();
     setTimeout(() => r.classList.remove("themefade"), 320);

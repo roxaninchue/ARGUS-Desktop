@@ -51,4 +51,4 @@ Design reference: `docs/design/mockups/desktop-*.png` (Zephium-style frosted bor
 
 ## Open decisions
 - Name for workspaces 1 to 0: computer-use already uses "workspace" (`computeruse.js`).
-- Default earth.
+- Default earth: Night Lights (graphite), set in looks.js.
