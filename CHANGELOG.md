@@ -4,6 +4,14 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The desktop rail (OS shell plan, step 2).** In Desktop mode a rail runs down the left of the frosted border:
+  the ARGUS mark (opens search, the launcher until step 5), workspaces 1 to 9 and 0, the pinned apps Chat, Terminal,
+  Files and Browser with + for every other app and view, the user badge (the account menu, opening beside the rail)
+  and a power button that logs out to the user picker. Until the window manager lands an app opens as today's view;
+  each workspace remembers what was open on it, a dot marks the ones in use, and Ctrl or Super + 1..9, 0 switches.
+  Saved per user. The top bar's logo and avatar step aside for the rail's (`frontend/dist/os.js`, `os.css`;
+  test `ci/osshell.test.js`).
+
 - **Desktop mode: ARGUS opens like a desktop (OS shell plan, step 1).** A new setting, Settings › Appearance ›
   Desktop mode, on by default: the window starts fullscreen and frameless on Windows, macOS and Linux, so no OS title
   bar shows, over the current Look's earth (Night Lights for Classic) seen through a frosted, translucent border, with

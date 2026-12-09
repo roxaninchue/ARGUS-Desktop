@@ -36,7 +36,8 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     prefs: { theme: window.__theme || "light", folder: "/home/luke/code/homeglow", design_mode: "ask", project: "p1", show_steps: false, fold_cards: true, autostart: false, hotkey: "" },
     modes: { work_mode: "build", approval: "auto" }, vision_model: window.__novision ? "" : "Google Gemini · gemini-3.8-flash",
     desktop: { os, tray: true, tray_note: "In the system tray", background: true, autostart: false, autostart_ok: false, hotkey: "ctrl+shift+space", hotkey_label: "Ctrl+Shift+Space", hotkey_ok: true,
-      hotkey_note: "Press Ctrl+Shift+Space anywhere for quick ask", needs_access: false, wayland: false, frameless: os === "windows", orb: false,
+      hotkey_note: "Press Ctrl+Shift+Space anywhere for quick ask", needs_access: false, wayland: false, frameless: os === "windows" || !!window.__desktop, orb: false,
+      desktop_mode: !!window.__desktop, desktop_mode_on: !!window.__desktop, // Desktop mode (os.js): set window.__desktop to draw the OS shell
       presets: [{ id: "ctrl+shift+space", label: "Ctrl+Shift+Space" }, { id: "alt+space", label: "Alt+Space" }, { id: "ctrl+alt+space", label: "Ctrl+Alt+Space" }, { id: "ctrl+shift+b", label: "Ctrl+Shift+B" }] }, model: "Auto · Google Gemini · gemini-3.8-flash",
     project: { id: "p1", name: "HomeGlow", folder: "/home/luke/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }, yolo: false, persona: "", keyless: true, skills: ["deploy-site: build and push the HomeGlow theme"], memory: "- Uses pnpm, not npm (2026-10-09)" };
   // Accounts / connectors (PR #6 data, v0.4.x)
@@ -230,7 +231,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     InstallUpdate: () => new Promise(() => { [8, 42].forEach((p, i) => setTimeout(() => fire("update", { stage: "download", pct: p, text: "" }), 150 + i * 150)); }),
     Files: async () => ["assets/theme.css", "design/option-a.html", "design/option-b.html", "layout/theme.liquid", "package.json", "sections/hero.liquid"],
     Design: async () => ({ base: window.__sample, target: { kind: "file", path: "index.html" }, files: ["index.html", "design/option-a.html"], tracked: ["index.html"], versions: [{ n: 1, summary: "First pass at the landing page", when: "21:02" }, { n: 2, summary: "Warmer palette and rounded cards", when: "21:10" }, { n: 3, summary: "Bigger hero headline", when: "21:18" }] }),
-    SetHotkey: async id => ({ ...state.desktop, hotkey: id }), RetryHotkey: async () => state.desktop, SetAutostart: async () => "",
+    SetHotkey: async id => ({ ...state.desktop, hotkey: id }), RetryHotkey: async () => state.desktop, SetAutostart: async () => "", SetDesktopMode: async on => ({ ...state.desktop, desktop_mode: on }), ToggleFullscreen: async () => true,
     MemoryGraph: async () => window.__memEmpty ? { nodes: [], edges: [], cats: [] } : window.__memGraph,
     EditMemory: async (id, text) => { const n = window.__memGraph.nodes.find(x => x.id === id); if (n) n.text = text; return { id }; },
     ForgetMemory: async () => "", SortMemories: async () => "", SetMemoryAISort: async () => {},

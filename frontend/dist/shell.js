@@ -175,7 +175,7 @@ const Shell = (() => {
     }, { width: 300 });
   }
 
-  return { build, sync, setMode, go, search, tabOf, get mode() { return mode; }, get launch() { return launch; } };
+  return { build, sync, setMode, go, search, tabOf, avatarMenu, get mode() { return mode; }, get launch() { return launch; } };
 })();
 window.Shell = Shell;
 // Two icons the shell needs that app.js didn't have.

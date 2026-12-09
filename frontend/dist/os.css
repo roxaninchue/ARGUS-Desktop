@@ -30,3 +30,43 @@ html.os-desktop #app { position: fixed; top: var(--os-gap); right: var(--os-gap)
 /* No OS window here to drag: the top bar stops being a drag handle. */
 html.os-desktop #top { --wails-draggable: no-drag !important; }
 html.os-desktop #top .winctl [data-w=max] { display: none; }
+
+/* The rail (OS shell plan step 2, os.js): the taskbar down the left of the frosted border. */
+html.os-desktop.os-rail { --os-left: 64px; }
+#osRail { position: fixed; left: 0; top: 0; bottom: 0; width: 64px; z-index: 40; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 14px 0 12px; box-sizing: border-box; color: var(--ink, #eef2ff); font-family: var(--sans, Inter, system-ui, sans-serif); }
+html:not(.os-desktop) #osRail { display: none; }
+#osRail button { appearance: none; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; font: inherit; }
+#osRail button:focus-visible { outline: 2px solid var(--brand, #7aa2ff); outline-offset: 2px; }
+#osRail .or-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 8px; }
+#osRail .or-mark img { width: 18px; height: 18px; filter: brightness(0) invert(1); }
+html.os-desktop[data-theme=light] #osRail .or-mark img { filter: none; }
+#osRail .or-mark:hover { background: rgba(255,255,255,.10); }
+#osRail .or-ws { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#osRail [data-ws] { position: relative; width: 36px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 600; opacity: .62; transition: background-color .16s ease, opacity .16s ease; }
+#osRail [data-ws]:hover { opacity: 1; background: rgba(255,255,255,.08); }
+#osRail [data-ws].has { opacity: .95; }
+#osRail [data-ws].has::before { content: ""; position: absolute; left: -6px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: currentColor; opacity: .85; }
+#osRail [data-ws].on { opacity: 1; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--os-rim); }
+#osRail .or-sep { width: 26px; height: 1px; background: var(--os-rim); margin: 8px 0; opacity: .7; }
+#osRail .or-apps { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#osRail .or-app { position: relative; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--os-rim); transition: transform .2s cubic-bezier(.22,1,.36,1); }
+#osRail .or-app:hover { transform: translateY(-1px); }
+#osRail .or-app svg { width: 17px; height: 17px; }
+#osRail .or-chat { background: linear-gradient(145deg, #4f7dff, #7b5cff); color: #fff; box-shadow: none; }
+#osRail .or-terminal { background: #11151f; color: #7cf5a8; box-shadow: none; }
+#osRail .or-files { background: #f2b33d; color: #3a2600; box-shadow: none; }
+#osRail .or-app.run::after { content: ""; position: absolute; left: -9px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: var(--ink, #fff); }
+#osRail .or-app.on::after { height: 14px; margin-top: -7px; border-radius: 2px; }
+#osRail .or-grow { flex: 1; }
+#osRail .or-badge { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; margin-bottom: 6px;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); background: rgba(255,255,255,.07); }
+#osRail .or-badge .uav { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+#osRail .or-badge img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+#osRail .or-badge svg, #osRail .or-power svg { width: 16px; height: 16px; }
+#osRail .or-power { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--os-rim); }
+#osRail .or-power:hover { background: rgba(255,80,80,.22); }
+/* The rail has the mark and the badge: the top bar's copies step aside. */
+html.os-rail #top .brand, html.os-rail #top #avatar { display: none; }

@@ -28,7 +28,111 @@ const ArgusOS = (() => {
     if (!on) return;
     layer("osTint"); layer("osWall");
     paint();
+    rail();
   }
+
+  // ---------- the rail (OS shell plan step 2): the taskbar down the left border ----------
+  // ARGUS mark (search, the launcher until step 5), workspaces 1-9 and 0, pinned apps, the user badge and the
+  // power button. Until the window manager (step 3) an app opens as today's full view, and a workspace remembers
+  // the view that was open on it: switching shows it again. A dot marks a workspace that has something open.
+  // Saved per user in localStorage ("argus.os.ws.<user>"). Ctrl or Super + 1..9, 0 switches.
+  const WS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+  const APPS = [
+    { id: "chat", name: "Chat", icon: "message-circle", views: ["work", "design", "history", "project"], open: () => window.Shell ? Shell.go("chat") : show("work") },
+    { id: "terminal", name: "Terminal", icon: "square-terminal", views: ["terminal"], open: () => show("terminal") },
+    { id: "files", name: "Files", icon: "folder", views: ["files"], open: () => show("files") },
+    { id: "browser", name: "Browser", icon: "globe", views: ["browser"], open: () => show("browser") },
+  ];
+  const RESTORE = new Set(["home", "work", "terminal", "files", "browser", "bots", "projects", "music", "video", "settings", "memory", "jobs", "schedule"]);
+  let user = "", ws = { cur: "1", views: {} }, railEl = null, switching = false;
+  const wsKey = () => "argus.os.ws." + (user || "default");
+  const svg = (n, c) => (window.Lucide && Lucide.svg ? Lucide.svg(n, c || "i") : "");
+  const curView = () => (typeof view !== "undefined" ? view : "");
+  function loadWS() {
+    try { const v = JSON.parse(localStorage.getItem(wsKey()) || "null"); if (v && WS.includes(v.cur)) ws = { cur: v.cur, views: v.views || {} }; } catch (e) {}
+  }
+  function saveWS() { try { localStorage.setItem(wsKey(), JSON.stringify(ws)); } catch (e) {} }
+  const has = n => { const v = ws.views[n]; return !!v && v !== "home"; };
+
+  function rail() {
+    if (railEl) return;
+    document.documentElement.classList.add("os-rail");
+    railEl = document.createElement("nav"); railEl.id = "osRail"; railEl.setAttribute("aria-label", "Desktop");
+    railEl.innerHTML = `<button type="button" class="or-mark" title="Search apps, features and chats (Ctrl+K)" aria-label="Search"><img src="logo.svg" alt=""></button>
+      <div class="or-ws" role="tablist" aria-label="Workspaces">${WS.map(n => `<button type="button" role="tab" data-ws="${n}" title="Workspace ${n} (Ctrl+${n})">${n}</button>`).join("")}</div>
+      <span class="or-sep"></span>
+      <div class="or-apps">${APPS.map(a => `<button type="button" class="or-app or-${a.id}" data-app="${a.id}" title="${a.name}" aria-label="${a.name}">${svg(a.icon)}</button>`).join("")}
+        <button type="button" class="or-app or-more" title="All apps and views" aria-label="All apps and views">${svg("plus")}</button></div>
+      <span class="or-grow"></span>
+      <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
+      <button type="button" class="or-power" title="Log out to the user picker" aria-label="Log out to the user picker">${svg("power")}</button>`;
+    document.body.append(railEl);
+    railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); if (window.Shell && Shell.search) Shell.search(); };
+    railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
+    railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => { const a = APPS.find(x => x.id === b.dataset.app); a && a.open(); });
+    railEl.querySelector(".or-more").onclick = () => { if (window.ArgusViews) ArgusViews.picker(); };
+    const badge = railEl.querySelector(".or-badge");
+    badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
+    railEl.querySelector(".or-power").onclick = () => { if (window.Users && Users.switchUser) Users.switchUser(); };
+    // Every view change lands on the current workspace (show is app.js's global view switch).
+    if (typeof show === "function" && !show.osWrapped) {
+      const orig = show;
+      show = function (v, arg) { const r = orig.apply(this, arguments); if (!switching) { ws.views[ws.cur] = curView(); saveWS(); } paintRail(); return r; };
+      show.osWrapped = true;
+    }
+    (async () => {
+      try { const u = API().UsersState ? await API().UsersState() : null; user = (u && u.current) || ""; } catch (e) {}
+      loadWS(); paintRail(); badgePaint();
+    })();
+    setInterval(badgePaint, 5000); // the account loads after boot and the picture can change; cheap, no IPC
+  }
+
+  function switchWS(n) {
+    if (!WS.includes(n)) return;
+    if (n === ws.cur) return paintRail();
+    ws.views[ws.cur] = curView();
+    ws.cur = n; saveWS();
+    const v = ws.views[n];
+    switching = true;
+    try {
+      if (v === "work" || v === "design") { window.Shell ? Shell.go("chat") : show("work"); }
+      else if (v && RESTORE.has(v)) show(v);
+      else if (window.Shell) Shell.go("home"); else show("home");
+    } finally { switching = false; }
+    ws.views[n] = curView(); saveWS();
+    paintRail();
+  }
+
+  function paintRail() {
+    if (!railEl) return;
+    const v = curView();
+    railEl.querySelectorAll("[data-ws]").forEach(b => {
+      const n = b.dataset.ws, cur = n === ws.cur;
+      b.classList.toggle("on", cur); b.classList.toggle("has", has(n) || (cur && v && v !== "home"));
+      b.setAttribute("aria-selected", cur ? "true" : "false");
+    });
+    const open = new Set(Object.values(ws.views));
+    railEl.querySelectorAll("[data-app]").forEach(b => {
+      const a = APPS.find(x => x.id === b.dataset.app);
+      b.classList.toggle("on", a.views.includes(v));
+      b.classList.toggle("run", a.views.some(x => open.has(x)));
+    });
+  }
+
+  function badgePaint() {
+    const b = railEl && railEl.querySelector(".or-badge"); if (!b) return;
+    const u = typeof ACCT !== "undefined" && ACCT && ACCT.signed_in && ACCT.user;
+    const key = u ? (u.avatar_url || "") + "|" + (u.name || u.email || "") : "-";
+    if (b.dataset.key === key) return;
+    b.dataset.key = key; b.innerHTML = "";
+    if (u && typeof avatar === "function") b.append(avatar(u)); else b.innerHTML = svg("user");
+  }
+
+  window.addEventListener("keydown", e => {
+    if (!railEl || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || !WS.includes(e.key)) return;
+    if (document.body.classList.contains("orb")) return;
+    e.preventDefault(); switchWS(e.key);
+  });
   window.addEventListener("arguslook", paint);
   window.addEventListener("keydown", e => {
     if (on && e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (API().ToggleFullscreen) API().ToggleFullscreen(); }
@@ -46,6 +150,6 @@ const ArgusOS = (() => {
     };
     return lab;
   }
-  return { start, paint, renderGroup, isOn: () => on };
+  return { start, paint, renderGroup, switchWS, isOn: () => on, get workspace() { return ws.cur; } };
 })();
 window.ArgusOS = ArgusOS;

@@ -271,6 +271,10 @@ function openPop(anchor, build, opts = {}) {
   let left = opts.align === "left" ? r.left : r.right - w;
   left = Math.max(8, Math.min(left, innerWidth - w - 8));
   p.style.left = left + "px"; p.style.top = (r.bottom + 6) + "px";
+  if (anchor.closest && anchor.closest("#osRail")) { // the desktop rail (os.js): open to its right, kept on screen
+    p.style.left = (r.right + 10) + "px";
+    p.style.top = Math.max(8, Math.min(r.top, innerHeight - p.offsetHeight - 8)) + "px";
+  }
   return p;
 }
 
