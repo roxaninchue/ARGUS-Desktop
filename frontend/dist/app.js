@@ -70,7 +70,7 @@ async function boot() {
   await refreshSide();
   hero();
   if (window.OneChat) await OneChat.boot(); // v0.19: one infinite chat + Home tab (onechat.js)
-  else { show("work"); if (oneMind() && API().OpenMain) { const c = await API().OpenMain(); convId = "main"; if (c && c.messages && c.messages.length) loadConv(c); } }
+  else { show("work"); if (oneMind() && API().OpenMain) { const c = await API().OpenMain(); convId = "main"; if (c && c.messages && c.messages.length) { const lt = loadConv(c); if (c.running) resumeLive(lt); } } }
   if (window.Onboard && Onboard.shouldOpen(S)) show("setup"); // first run, or still no model
   setInterval(() => { if (!document.hidden) refreshJobCount(); }, 4000);   // v0.23.1: no IPC while the window is hidden
   if (window.refreshConnCount) refreshConnCount(S.connected);
@@ -392,13 +392,24 @@ async function openChat(id) {
   const conv = await API().OpenConversation(id);
   convId = id;
   if (conv.folder) { S.prefs.folder = conv.folder; setFolder(conv.folder); }
-  loadConv(conv);
-  if (conv.running) { // still answering: pick the live answer back up
-    const col = $("#log .col", pane);
-    if (col) { const hr = $(".hero", col); if (hr) hr.remove(); current = argusMsg(); col.append(current.el); setBusy(true); thinking(true, "Still working…"); }
-  }
+  const liveTurn = loadConv(conv);
+  if (conv.running) resumeLive(liveTurn);
   show(tab === "design" ? "design" : "work");
   refreshSide();
+}
+
+// A chat opened mid-turn: carry on in its running answer (loadConv's live turn) where it is now, or start an empty
+// one when the turn hasn't written anything yet. Finn, 2026-12-09 (see loadConvInner).
+function resumeLive(liveTurn) {
+  const col = $("#log .col", pane);
+  if (!col) return;
+  const hr = $(".hero", col); if (hr) hr.remove();
+  if (liveTurn && liveTurn.el.isConnected) current = liveTurn;
+  else { current = argusMsg(); col.append(current.el); }
+  setBusy(true);
+  const inProgress = [...current.el.querySelectorAll(".step.run .ph")].pop();
+  thinking(true, inProgress ? inProgress.textContent.trim() : current.order.length ? "Working on it" : "Still working…");
+  scrollDown(true);
 }
 
 async function refreshJobCount() {
@@ -534,19 +545,23 @@ function hero() {
 // Messages loaded from a saved chat have no time; live ones are stamped (bubbles.js groups by it).
 let LOADING = false;
 const stampNow = () => LOADING ? 0 : Date.now();
+// Returns the turn still running (conv.running) as a live answer to carry on in, or null.
 function loadConv(conv) {
   LOADING = true;
-  try { loadConvInner(conv); } finally { LOADING = false; }
+  try { return loadConvInner(conv); } finally { LOADING = false; }
 }
 function loadConvInner(conv) {
   const col = $("#log .col", pane); col.innerHTML = "";
-  if (!conv || !conv.messages || !conv.messages.length) { hero(); return; }
+  if (!conv || !conv.messages || !conv.messages.length) { hero(); return null; }
   let turn = null;
   const turns = [];
   const results = {};
   const anchors = {}; // agent handle -> the turn that dispatched it (its card goes right after)
   conv.messages.forEach(m => { if (m.role === "tool") results[m.tool_call_id] = m.content; });
-  conv.messages.forEach(m => {
+  // The running turn is what comes after the last user message (only when conv.running).
+  let tailFrom = Infinity;
+  if (conv.running) { tailFrom = 0; conv.messages.forEach((m, i) => { if (m.role === "user") tailFrom = i + 1; }); }
+  conv.messages.forEach((m, mi) => {
     if (m.role === "user" && isAgentResult(m.content)) { col.append(agentNote(m.content)); turn = null; }
     else if (m.role === "user") { col.append(userMsg(m.content, m.attach)); turn = null; }
     else if (m.role === "assistant") {
@@ -559,19 +574,31 @@ function loadConvInner(conv) {
           if ((tc.function.name === "dispatch_agent" || tc.function.name === "agent_start") && hm) anchors[hm[1]] = turn.el;
           return;
         }
-        const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments); finishStep(turn, s, results[tc.id] || "");
+        const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments);
+        // A call with no result yet, in a turn still running, is the step in progress: it stays running and its
+        // tool_done finishes it. A saved chat has no such step (an unanswered call there is shown done, as before).
+        if (mi >= tailFrom && !(tc.id in results)) { s._t0 = Date.now(); return; }
+        finishStep(turn, s, results[tc.id] || "");
       });
       // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined (above).
     }
   });
-  turns.forEach(t => renderAnswer(t, true));
+  // Finn, 2026-12-09: "when I leave the chat and return the current final steps are replaced with "still working" and
+  // the time. Can we make it so I return to what I left or how far we've moved while I was away". The running turn
+  // (the Argus reply after the last user message) was collapsed behind "Worked · N steps" like a finished one, and a
+  // new empty answer said "Still working…". Now it stays open as the live answer: its steps so far, the step in
+  // progress, its clock from when the turn started, and whatever comes next lands in it.
+  const live = conv.running && turn && turns[turns.length - 1] === turn ? turn : null;
+  if (live && conv.running_since) live.started = conv.running_since;
+  turns.forEach(t => renderAnswer(t, t !== live));
   // Background agents: each card right after the turn that started it.
   const seen = new Set();
   Object.keys(anchors).forEach(k => { const v = (conv.agents || []).find(a => a.handle === k); if (v) { Agents.load([v], col, { [k]: anchors[k] }); seen.add(k); } });
   Agents.load((conv.agents || []).filter(a => !seen.has(a.handle)), col);
   // Saved chats: steps collapsed behind "Worked · N steps" (no timing is saved).
-  turns.forEach(t => finishWork(t, null, STEPS.workedLine(t.order.length, null)));
+  turns.forEach(t => { if (t !== live) finishWork(t, null, STEPS.workedLine(t.order.length, null)); });
   scrollDown(true);
+  return live;
 }
 
 // Where a background agent's result came back into the chat (a platform message, not the user).

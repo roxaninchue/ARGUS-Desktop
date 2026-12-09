@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Back to a running chat where it is now.** Opening a chat whose turn was still going collapsed that turn behind
+  "Worked · N steps", as if it had finished, and added an empty answer that said "Still working…" with a fresh clock.
+  Now the running turn stays one live answer: its words and steps so far, the step in progress still running, the
+  working line with its clock from when the turn started, and every step after that lands in it. A turn that hasn't
+  written anything yet still opens on "Still working…". Works in the Chat tab, project chats and design chats
+  (`app.js` `loadConv` returns the live turn, `resumeLive`; `onechat.js`, `designs.js`; `Conv`/`ChatPage`
+  `running_since`, `session.turnAt`). Test: `ci/resumelive.test.js`.
 - **New messages join the run instead of stopping it.** A message sent while Argus works no longer stops the turn
   (a build in the foreground was killed with exit 130). It waits, marked "Joins the current run", and the turn reads
   it at its next step, right after the latest tool results. To get there fast without stopping anything, a job wait,

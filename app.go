@@ -417,6 +417,8 @@ type Conv struct {
 	Messages []llm.Message `json:"messages"`
 	Agents   []agents.View `json:"agents,omitempty"`  // this chat's background agents (filled when opened)
 	Running  bool          `json:"running,omitempty"` // its turn is still going (opened mid-turn, sessions.go)
+	// RunningSince: when that turn started (Unix ms), so the reopened chat's working line keeps its clock.
+	RunningSince int64 `json:"running_since,omitempty"`
 
 	TitleSource string `json:"title_source,omitempty"` // auto (AI, titles.go) or manual (renamed); "" = first prompt
 	TitleTurns  int    `json:"title_turns,omitempty"`  // user turns when the auto title was last evaluated
@@ -495,6 +497,9 @@ func (a *App) OpenConversation(id string) Conv {
 	s := a.live[c.ID]
 	if s != nil && c.ID != "" { // its turn is still running: show it as it is now
 		c.Messages, c.Running = append([]llm.Message(nil), s.hist...), s.running()
+		if c.Running && !s.turnAt.IsZero() {
+			c.RunningSince = s.turnAt.UnixMilli()
+		}
 	} else {
 		s = &session{id: c.ID, hist: c.Messages, folder: c.Folder, project: c.Project, started: c.ID != "", ctxFrom: c.ContextFrom}
 	}
@@ -806,6 +811,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			lastUser = m.Content
 		}
 	}
+	s.turnAt = time.Now()
 	a.mu.Unlock()
 	if s.bg == nil {
 		a.mu.Lock()

@@ -17,15 +17,16 @@ import (
 
 // ChatPage is one page of the main conversation: Messages are msgs[Start:Start+len(Messages)].
 type ChatPage struct {
-	ID          string        `json:"id"`
-	Title       string        `json:"title"`
-	Folder      string        `json:"folder"`
-	Messages    []llm.Message `json:"messages"`
-	Start       int           `json:"start"`
-	Total       int           `json:"total"`
-	Agents      []agents.View `json:"agents,omitempty"`
-	Running     bool          `json:"running,omitempty"`
-	ContextFrom int           `json:"context_from,omitempty"`
+	ID           string        `json:"id"`
+	Title        string        `json:"title"`
+	Folder       string        `json:"folder"`
+	Messages     []llm.Message `json:"messages"`
+	Start        int           `json:"start"`
+	Total        int           `json:"total"`
+	Agents       []agents.View `json:"agents,omitempty"`
+	Running      bool          `json:"running,omitempty"`
+	RunningSince int64         `json:"running_since,omitempty"` // when the running turn started (Unix ms)
+	ContextFrom  int           `json:"context_from,omitempty"`
 	// 0.28.0 multiple chats (mainchats.go): the chat on screen, where its window opens, and whether it is
 	// an older, read-only one.
 	Chat      int    `json:"chat"`
@@ -49,7 +50,7 @@ func (a *App) OpenMainPage(turns int) ChatPage {
 	}
 	a.mu.Unlock()
 	return ChatPage{ID: mainConv, Title: c.Title, Folder: c.Folder, Messages: c.Messages[start:end], Start: start, Total: end,
-		Agents: c.Agents, Running: c.Running, ContextFrom: ctx, Chat: info.Chat, ChatTitle: info.ChatTitle, Conv: c.ID}
+		Agents: c.Agents, Running: c.Running, RunningSince: c.RunningSince, ContextFrom: ctx, Chat: info.Chat, ChatTitle: info.ChatTitle, Conv: c.ID}
 }
 
 // OpenMainConv opens the Chat-mode chat with conversation id on its last turns (a chat picked by its id).
