@@ -33,6 +33,11 @@ with sync_playwright() as p:
 
     # 4. An empty workspace: the desktop centre, with the rail marking 1-3 as in use.
     pg.keyboard.press("Control+4"); shot("os-4-empty-workspace.png")
+
+    # 5. The launcher (step 5) over the empty desktop: "set" finds apps, settings and actions.
+    pg.keyboard.press("Control+Space"); pg.wait_for_timeout(300); pg.keyboard.type("set"); shot("os-5-launcher.png")
+    # 6. Message search: a query that matches what was said in a chat.
+    pg.fill(".ol-in", ""); pg.keyboard.type("postgres"); pg.wait_for_timeout(500); shot("os-6-launcher-messages.png")
     b.close()
 print("\n".join(errs) if errs else "no page errors")
 sys.exit(1 if errs else 0)

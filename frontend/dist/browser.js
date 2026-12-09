@@ -61,11 +61,14 @@ const ArgusBrowser = (() => {
     }
     return false;
   }
-  function stageObscured(r) {
+  function stageObscured(r, stage) {
     const els = document.querySelectorAll(OVERLAY_SEL);
     for (let i = 0; i < els.length; i++) {
       const el = els[i];
       if (!el.isConnected || el.hidden) continue;
+      // Desktop mode: app windows are role=dialog too. The stage's own window never covers it, and other windows are
+      // judged by their stacking order (coveredByWindow).
+      if (stage && (el.contains(stage) || el.classList.contains("wm-win"))) continue;
       const o = el.getBoundingClientRect();
       if (o.width < 2 || o.height < 2) continue;
       if (o.right > r.left + 1 && o.left < r.right - 1 && o.bottom > r.top + 1 && o.top < r.bottom - 1) return true;
@@ -102,7 +105,7 @@ const ArgusBrowser = (() => {
     const stage = q(".ab-stage", hostEl);
     if (!stage || windowHidden(stage)) { hideNative(); return; }
     const r = stage.getBoundingClientRect();
-    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r) && !coveredByWindow(stage, r);
+    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r, stage) && !coveredByWindow(stage, r);
     const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
     const key = show ? `${x},${y},${w},${h},${window.innerWidth},${window.innerHeight},1` : "0";
     if (force || key !== lastBoundsKey) {

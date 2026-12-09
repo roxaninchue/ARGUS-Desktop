@@ -78,7 +78,7 @@ const ArgusOS = (() => {
     if (railEl) return;
     document.documentElement.classList.add("os-rail");
     railEl = document.createElement("nav"); railEl.id = "osRail"; railEl.setAttribute("aria-label", "Desktop");
-    railEl.innerHTML = `<button type="button" class="or-mark" title="Search apps, features and chats (Ctrl+K)" aria-label="Search"><img src="logo.svg" alt=""></button>
+    railEl.innerHTML = `<button type="button" class="or-mark" title="Search apps, settings and chats (Ctrl+Space)" aria-label="Search"><img src="logo.svg" alt=""></button>
       <div class="or-ws" role="tablist" aria-label="Workspaces">${WS.map(n => `<button type="button" role="tab" data-ws="${n}" title="Workspace ${n} (Ctrl+${n})">${n}</button>`).join("")}</div>
       <span class="or-sep"></span>
       <div class="or-apps">${APPS.map(a => `<button type="button" class="or-app or-${a.id}" data-app="${a.id}" title="${a.name}" aria-label="${a.name}">${svg(a.icon)}</button>`).join("")}
@@ -87,7 +87,7 @@ const ArgusOS = (() => {
       <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
       <button type="button" class="or-power" title="Log out to the user picker" aria-label="Log out to the user picker">${svg("power")}</button>`;
     document.body.append(railEl);
-    railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); openMain(); if (window.Shell && Shell.search) Shell.search(); };
+    railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); if (window.ArgusLauncher) ArgusLauncher.toggle(); else { openMain(); if (window.Shell && Shell.search) Shell.search(); } }; // step 5: the launcher
     railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
     // Chat lives in the Argus window; every other app opens its own window (step 4, appwin.js).
     railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => {

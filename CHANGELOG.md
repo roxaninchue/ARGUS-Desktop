@@ -4,6 +4,17 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Launcher search (OS shell plan, step 5).** In Desktop mode, Super/Ctrl+Space or the ARGUS mark on the rail opens a
+  search pill over the desktop (`frontend/dist/launcher.js`). It finds apps, settings pages and actions ("change
+  wallpaper", "add account", "new chat", "fullscreen"), chats by title, and chats by what was said in them
+  (`SearchHistory`). Enter opens the top result and the arrows move; with no match the only row is "Ask ARGUS", which
+  sends the query in Chat. The chat list is read once per opening, message search waits for a pause in typing and
+  drops answers to older queries, and each keystroke draws the list once. The native browser page hides under it.
+  Outside Desktop mode Ctrl+K search is unchanged. Test: `ci/launcher.test.js`.
+- **Fix: the browser page never showed in a Browser window.** App windows are `role=dialog`, which the native
+  browser's overlay check read as something covering the page, including the page's own window. Windows are now left
+  to the stacking-order check.
+
 - **Apps as windows (OS shell plan, step 4).** In Desktop mode every app except Chat opens in a glass window of its
   own (`frontend/dist/appwin.js`): Terminal, Files, Browser, Music, Video, Bots, Settings, Memory, Jobs, Schedule,
   Accounts, Doctor, Learn, Phone and Archive. Each one drags, resizes, snaps, minimises and keeps its place per
