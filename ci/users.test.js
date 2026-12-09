@@ -48,16 +48,20 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok(d.body.classList.contains("userpicking"), "the app behind is hidden");
     p.querySelector(".upnav.add").click(); await tick(60);
     const pk = d.querySelector(".userpick");
-    ok(pk.querySelector(".upopt.inst") && pk.querySelector(".upopt.acct"), "plus offers another instance or a new account");
+    ok(pk.querySelector(".upin.empty .upghost") && pk.querySelector(".upname").textContent === "New user", "plus moves over to an empty badge for the new user");
+    ok(pk.querySelector(".upopt.inst") && pk.querySelector(".upopt.acct"), "with the two ways to add one under it");
+    ok(!pk.querySelector(".upenter") && pk.querySelector(".upnav.back"), "no Continue on the empty badge, an arrow back");
     ok(/Another instance of Finn/.test(pk.querySelector(".upopt.inst").textContent), "the instance option names the user");
     pk.querySelector(".upopt.inst").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "instance" && c[2] === "main"), "another instance of this user");
     pk.querySelector(".upopt.acct").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "account"), "or a new account with its own sign-in");
     key(w, "Escape"); await tick();
-    ok(!pk.querySelector(".upopt"), "Esc closes the choice");
-    d.querySelector(".upenter").click(); await tick(60);
-    ok(!d.querySelector(".userpick") && !d.body.classList.contains("userpicking"), "Continue goes in and the picker leaves");
+    ok(!pk.querySelector(".upopt") && pk.querySelector(".upname").textContent === "Finn", "Esc goes back to the user");
+    pk.querySelector(".upnav.add").click(); await tick(); pk.querySelector(".upnav.back").click(); await tick();
+    ok(!pk.querySelector(".upopt"), "the back arrow goes back too");
+    d.querySelector(".upav.go").click(); await tick(60);
+    ok(!d.querySelector(".userpick") && !d.body.classList.contains("userpicking"), "clicking the badge goes in and the picker leaves");
     ok(!errs.length, "no script errors (" + errs.slice(0, 2).join(" | ") + ")");
   }
   // Several users: arrows switch, the PIN is asked, a wrong PIN says so.

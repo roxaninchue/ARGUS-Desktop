@@ -7,7 +7,8 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **A user picker on every launch, like an operating system.** Once a user has finished their first sign-in, ARGUS
   opens on a picker: their badge in a silver ring in the middle of the screen, the name their Argus knows them by under
   it (a remembered nickname, else the account's first name), a clock, and arrows either side to switch users. With only
-  one user the arrows are pluses that add a new user. The plus asks which kind: **another instance of the same user**
+  one user the arrows are pluses that add a new user. Clicking the badge (or Enter) opens that user. The plus moves the
+  picker over to an empty badge for the new user, with two cards under it (← or Esc goes back): **another instance of the same user**
   (same account and model keys, no sign-in, its own chats and memory) or **a new account**, which signs in with
   Google, GitHub, email or a code on its first boot and gets a keychain of its own (`ARGUS_KEYCHAIN_NS`), so it never
   sees the first user's keys or session. Enter (or Continue) goes in; a user can set a PIN for the picker

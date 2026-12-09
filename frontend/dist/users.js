@@ -4,7 +4,7 @@
 // that add a user. The first sign-in screen (account.js signGate) and the Windows Hello / Touch ID lock
 // (bioLockScreen) are unchanged: the picker sits over them and goes away once a user comes in.
 (function () {
-  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false;
+  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "";
   const ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -19,8 +19,11 @@
     document.body.classList.remove("userpicking");
   }
 
+  const PERSON = '<svg class="upghost" viewBox="0 0 64 64" fill="currentColor"><circle cx="32" cy="24" r="11"/><path d="M12 54c2-11 10-17 20-17s18 6 20 17z"/></svg>';
+
   function badge(u) {
     const b = h("div", "upav");
+    if (!u) { const inner = h("div", "upin empty"); inner.innerHTML = PERSON; b.append(inner); return b; } // the new user's slot
     const inner = h("div", "upin");
     inner.style.background = avColor(u); inner.textContent = avLetter(u);
     if (/^(https:\/\/|data:image\/)/.test(u.avatar || "")) {
@@ -48,20 +51,24 @@
       clockT = setInterval(tick, 10000);
     }
     const u = sel(), n = st.users.length;
-    const side = many() ? ["prev", ARROW_L, "Previous user", "next", ARROW_R, "Next user"] : ["add", PLUS, "Add a user", "add", PLUS, "Add a user"];
-    const line = !u.signed_in ? "New account · not set up yet" : u.kind === "instance" ? `Instance ${u.num || 2} · same account` : many() ? `${u.current ? "Signed in" : esc(u.email || "User")} · ${idx + 1} of ${n}` : "Only user on this computer";
+    const side = adding ? ["back", ARROW_L, "Back to " + u.name, "none", "", ""] : many() ? ["prev", ARROW_L, "Previous user", "next", ARROW_R, "Next user"] : ["add", PLUS, "Add a user", "add", PLUS, "Add a user"];
+    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.kind === "instance" ? `Instance ${u.num || 2} · same account` : many() ? `${u.current ? "Signed in" : esc(u.email || "User")} · ${idx + 1} of ${n}` : "Only user on this computer";
     el.innerHTML = `<div class="upbrand"><img class="logo" src="logo.svg" alt=""><span>${BrandName.UPPER}</span></div>
       <div class="upclock"><div class="upt"></div><div class="upd"></div></div>
       <div class="upstage">
         <div class="uprow"><button class="upnav ${side[0]}" aria-label="${side[2]}" title="${side[2]}">${side[1]}</button><div class="upslot"></div><button class="upnav ${side[3]}" aria-label="${side[5]}" title="${side[5]}">${side[4]}</button></div>
-        <div class="upname">${esc(u.name)}</div>
+        <div class="upname">${adding ? "New user" : esc(u.name)}</div>
         <div class="upline">${line}</div>
-        ${many() ? `<div class="updots">${st.users.map((_, i) => `<i class="${i === idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
+        ${many() && !adding ? `<div class="updots">${st.users.map((_, i) => `<i class="${i === idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
         <div class="upgo"></div>
         <div class="out small upout" role="alert">${msg ? esc(msg) : ""}</div>
         <div class="uplinks"></div>
       </div>`;
-    $(".upslot", el).append(badge(u));
+    const slot = $(".upslot", el);
+    slot.append(badge(adding ? null : u));
+    if (slide) { slot.classList.add(slide); $(".upname", el).classList.add(slide); slide = ""; }
+    // Clicking the badge opens that user, like Enter.
+    if (!adding && !setting) { const av = $(".upav", slot); av.classList.add("go"); av.setAttribute("role", "button"); av.setAttribute("aria-label", "Open as " + u.name); av.tabIndex = -1; av.onclick = () => enter($(".upfield input", el) ? $(".upfield input", el).value : ""); }
     tick();
     const go = $(".upgo", el), links = $(".uplinks", el);
     if (adding) {
@@ -74,8 +81,7 @@
       $(".acct", go).onclick = () => add("account");
       if (!u.signed_in) $(".inst", go).disabled = true;
       setTimeout(() => { const f = $(".upopt:not([disabled])", go); if (f) f.focus(); }, 30);
-      links.innerHTML = `<button class="btn ghost xs cancel">Cancel</button>`;
-      $(".cancel", links).onclick = () => { adding = false; draw(); };
+      links.innerHTML = `<span class="uphint">← or Esc goes back to ${esc(u.name)}</span>`;
     } else if (setting) {
       go.innerHTML = `<div class="upfield"><input class="mono" type="password" inputmode="numeric" maxlength="12" placeholder="New PIN (4 to 12 digits)" autocomplete="new-password"><button class="upbtn" aria-label="Save PIN">${GO}</button></div>`;
       const inp = $("input", go);
@@ -110,11 +116,14 @@
     $$(".upnav.prev", el).forEach(b => b.onclick = () => move(-1));
     $$(".upnav.next", el).forEach(b => b.onclick = () => move(1));
     $$(".upnav.add", el).forEach(b => b.onclick = choose);
+    $$(".upnav.back", el).forEach(b => b.onclick = back);
   }
 
-  function choose() { if (busy) return; setting = false; adding = true; draw(); }
+  // The plus: the picker moves over to an empty badge for the new user, with the two ways to add one under it.
+  function choose() { if (busy) return; setting = false; adding = true; slide = "fromr"; draw(); }
+  function back() { if (!adding) return; adding = false; slide = "froml"; draw(); }
 
-  function move(d) { if (!many() || busy) return; setting = false; adding = false; idx = (idx + d + st.users.length) % st.users.length; draw(); }
+  function move(d) { if (busy) return; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
 
   async function enter(pin) {
     if (busy) return;
@@ -155,7 +164,7 @@
     if (!el) return;
     if (e.key === "ArrowLeft" && !(e.target && e.target.tagName === "INPUT" && e.target.value)) { e.preventDefault(); move(-1); }
     else if (e.key === "ArrowRight" && !(e.target && e.target.tagName === "INPUT" && e.target.value)) { e.preventDefault(); move(1); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (adding || setting) { adding = setting = false; draw(); } }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (adding) back(); else if (setting) { setting = false; draw(); } }
     if (!el.contains(e.target)) { e.stopPropagation(); }
   }, true);
   document.addEventListener("focusin", e => {

@@ -46,3 +46,12 @@ body.signwait > .userpick { visibility: visible; }
 .upopt b { font: 600 14px var(--display); }
 .upopt span { font-size: 12.5px; color: var(--sub); line-height: 1.4; }
 .upopt[disabled] { opacity: .5; }
+.upnav.none { visibility: hidden; }
+.upav.go { cursor: pointer; transition: transform .14s; }
+.upav.go:hover { transform: scale(1.03); }
+.upin.empty { background: linear-gradient(var(--faint2), var(--faint2)), var(--ground) !important; color: var(--weak); border-style: dashed; border-color: var(--hair2); }
+.upghost { width: 92px; height: 92px; }
+.fromr { animation: upfromr .26s cubic-bezier(.2,.8,.2,1); }
+.froml { animation: upfroml .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes upfromr { from { opacity: 0; transform: translateX(48px); } }
+@keyframes upfroml { from { opacity: 0; transform: translateX(-48px); } }
