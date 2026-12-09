@@ -60,6 +60,7 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   ok(centre && !centre.classList.contains("covered") && /Workspace 2/.test(centre.textContent) && /ARGUS/.test(centre.textContent), "the desktop centre shows: wordmark, time, Workspace 2");
   { const chip = centre.querySelector(".oc-jobs");
     ok(chip && /^(No jobs running|\d+ jobs? running)$/.test(chip.textContent.trim()) && !/Agents/.test(centre.querySelector(".oc-chips").textContent), "the status chip counts jobs and says so (" + (chip ? chip.textContent.trim() : "none") + "); agents have their own widget"); }
+  ok(/html\[data-theme=light\] #osCentre \{ color: var\(--ink/.test(fs.readFileSync(path.join(dist, "wm.css"), "utf8")), "light theme: the centre's wordmark, time and chips use --ink, not white");
   ok(!rail.querySelector('[data-ws="2"]').classList.contains("has"), "an empty workspace has no dot");
   key(w, "1"); await tick(60);
   ok(!term.classList.contains("wm-hidden") && w.eval("viewShown('terminal')"), "Ctrl+1 brings workspace 1's Terminal window back");

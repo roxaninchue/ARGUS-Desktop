@@ -41,6 +41,12 @@ html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
   background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.32); backdrop-filter: blur(14px) saturate(150%); }
 #osCentre .oc-jobs i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.6); }
 #osCentre .oc-jobs.live i { background: #5ee69a; box-shadow: 0 0 8px #5ee69a; }
+/* Light theme: the wallpaper is pale behind the centre, so white text and chips washed out. They take the theme's ink,
+   with a soft light halo instead of the dark shadow, and the chips a whiter glass with a dark hairline. */
+html[data-theme=light] #osCentre { color: var(--ink, #161a22); text-shadow: 0 1px 14px rgba(255,255,255,.55); }
+html[data-theme=light] #osCentre .oc-chip { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+html[data-theme=light] #osCentre .oc-jobs i { background: rgba(0,0,0,.35); }
+html[data-theme=light] #osCentre .oc-jobs.live i { background: #1f9d5a; box-shadow: 0 0 6px rgba(31,157,90,.6); }
 @media (prefers-reduced-motion: reduce) { html.os-desktop .wm-win, #wmSnap, #osCentre { transition: none; } }
 
 /* App windows (OS shell plan step 4, appwin.js): Terminal, Files, Browser and every app but Chat get a glass

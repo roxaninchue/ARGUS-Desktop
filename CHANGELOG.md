@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The desktop centre is readable in the light theme.** The ARGUS wordmark, the time and date and the status chips
+  were hard-coded white with a dark shadow, which washed out on the pale light-theme wallpaper. In the light theme they
+  now use the theme's `--ink` with a soft light halo, and the chips a whiter glass with a dark hairline; the dark theme
+  is unchanged. Checked in Chromium at 1280x720 (`frontend/dist/wm.css`); test: `ci/osshell.test.js`.
 - **The desktop status chip says "jobs", not "agents".** The chip under the clock counted background jobs (the Jobs
   list) but said "Agents idle" when there were none, so it could read "Agents idle" while the Agents widget below it
   showed an agent running. It now reads "No jobs running" / "1 job running" / "N jobs running" with a "Background
