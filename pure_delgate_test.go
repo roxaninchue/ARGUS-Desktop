@@ -57,11 +57,11 @@ func TestDelGateTwoCalls(t *testing.T) {
 		t.Fatal(h)
 	}
 	// no reason: still held
-	if h, _ := g.delGate(delCall("rm notes.md", "")); !strings.Contains(h, "quotes the user's own words") {
+	if h, _ := g.delGate(delCall("rm notes.md", "")); !strings.Contains(h, `no "reason" field`) {
 		t.Fatal(h)
 	}
 	// a made-up reason: still held
-	if h, _ := g.delGate(delCall("rm  notes.md", "the file is no longer needed")); !strings.Contains(h, "quotes the user's own words") {
+	if h, _ := g.delGate(delCall("rm  notes.md", "the file is no longer needed")); !strings.Contains(h, "doesn't quote the user's message") {
 		t.Fatal(h)
 	}
 	h, paths := g.delGate(delCall("rm  notes.md", `user said "clean it up"`))
@@ -145,5 +145,17 @@ func TestDelReasonOK(t *testing.T) {
 		if got := delReasonOK(c.reason, c.req); got != c.ok {
 			t.Errorf("%q / %q: %v", c.reason, c.req, got)
 		}
+	}
+}
+
+// The call repair keeps a delete's reason (live eval, 9 Dec 2026: it rebuilt run_shell's arguments as {command} only,
+// so every confirmed delete stayed held).
+func TestDelReasonSurvivesRepair(t *testing.T) {
+	c := llm.ToolCall{}
+	c.Function.Name = pureShellName
+	c.Function.Arguments = `{"command":"rm a.txt","reason":"delete everything in here"}`
+	out, _ := pureFixCalls([]llm.ToolCall{c}, pureShellName)
+	if len(out) != 1 || delReason(out[0].Function.Arguments) != "delete everything in here" {
+		t.Fatalf("%+v", out)
 	}
 }

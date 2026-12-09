@@ -436,6 +436,9 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 			if toolNamed(sent, pureLogName) && pureShellBackground(c.Function.Arguments) {
 				fixed["background"] = true // 0.35.0: run_in_background and the like start a job at once
 			}
+			if r := delReason(c.Function.Arguments); r != "" {
+				fixed["reason"] = r // Unreleased (live eval, 9 Dec 2026): the two-step delete reads it; dropping it here held every confirmed delete
+			}
 			b, _ := json.Marshal(fixed)
 			if string(b) != c.Function.Arguments {
 				repairs = append(repairs, "arguments → command")

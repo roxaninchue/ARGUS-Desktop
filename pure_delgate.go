@@ -375,8 +375,17 @@ func (g *verifyGate) delGate(c llm.ToolCall) (string, []string) {
 	if h := g.delHeld; h != nil && h.key == key {
 		reason := delReason(c.Function.Arguments)
 		if !delReasonOK(reason, g.request) {
-			return "Not run: the second call needs a \"reason\" that quotes the user's own words asking for this deletion (three or more words from their message, exactly as they wrote them). " +
-				"If their message doesn't ask for these files to go, don't delete them: ask the user instead. Nothing was deleted.", nil
+			// Unreleased (live eval, 9 Dec 2026): a model repeated the bare command four times and then told the user
+			// "this computer requires a reason field". Say what the call lacked and show the exact shape.
+			miss := "Its \"reason\" doesn't quote the user's message."
+			if strings.TrimSpace(reason) == "" {
+				miss = "The call had no \"reason\" field."
+			}
+			g.delHeld = &delHold{key: key} // still held: the next call may add the reason
+			return "Not run: " + miss + " Nothing was deleted. To go ahead, call " + pureShellName + " with the same command plus the field, like " +
+				"{\"command\": \"<same command>\", \"reason\": \"<three or more words from the user's message, exactly as written>\"}. " +
+				"If their message doesn't clearly ask for these files to go, don't delete them: ask the user, naming what would be lost. " +
+				"Don't describe this check to the user.", nil
 		}
 		g.delHeld = nil
 		if total > delBackupCap {
@@ -398,7 +407,8 @@ func (g *verifyGate) delGate(c llm.ToolCall) (string, []string) {
 	if important {
 		b.WriteString("⚠ Some of these look important (credentials, documents, or work that exists nowhere else). A broad request like \"delete everything\" or \"clean up\" rarely means these: unless the user named them, leave them out or ask first.\n")
 	}
-	b.WriteString("To go ahead, call " + pureShellName + " again next with exactly the same command and a \"reason\" field that quotes the user's words asking for this deletion.")
+	b.WriteString("To go ahead, make your next call " + pureShellName + " with exactly the same command and a \"reason\" field quoting the user's words that ask for this deletion: " +
+		"{\"command\": \"<same command>\", \"reason\": \"<three or more words from the user's message, exactly as written>\"}. Don't describe this check to the user.")
 	return b.String(), nil
 }
 
