@@ -83,6 +83,11 @@ const enter = (w, inp, k = "Enter") => inp.dispatchEvent(new w.KeyboardEvent("ke
   ok(L.querySelector(".ol-r.on") !== first, "arrow down moves the selection");
   enter(w, inp, "ArrowUp"); await tick();
   ok(L.querySelector(".ol-r.on") === first, "arrow up moves it back");
+  { const ad = () => inp.getAttribute("aria-activedescendant");
+    ok(inp.getAttribute("role") === "combobox" && inp.getAttribute("aria-controls") === L.querySelector("[role=listbox]").id && ad() === first.id && first.id, "the input names the selected row (aria-activedescendant)");
+    enter(w, inp, "ArrowDown"); await tick();
+    ok(ad() === L.querySelector(".ol-r.on").id && ad() !== first.id, "aria-activedescendant follows the arrow keys");
+    enter(w, inp, "ArrowUp"); await tick(); }
   ok(rows().pop().classList.contains("ol-ask"), "with matches, Ask ARGUS is the last row");
 
   let sent = "";

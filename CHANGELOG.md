@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Windows by keyboard (Desktop mode).** Tabbing into a window now brings it to the front, as a click does; focus a
+  view moves on its own in the background (no key pressed in the last 0.8s) doesn't, so a window never jumps in front
+  of the one in use. Super+Arrows move the window in front: Left/Right snap it to a half (a quarter moves across), Up
+  maximises (a half goes to its top quarter), Down restores a maximised window, takes a half to its bottom quarter and
+  minimises a floating one. Some Linux desktops keep Super+Arrows for themselves; there they never reach Argus. The
+  launcher's input is a combobox whose `aria-activedescendant` names the selected row, so screen readers follow the
+  arrow keys. Tests: `ci/osshell.test.js`, `ci/launcher.test.js`; also checked in Chromium.
 - **Launcher message results say who and where again.** In the launcher's "In messages" section the subtitle
   ("You · Chat", "Argus · Set up a Postgres container") was swallowed by a `// plain text, not markdown` comment on
   the same line, so rows showed only the snippet. The comment is on its own line now. Test: `ci/launcher.test.js`.

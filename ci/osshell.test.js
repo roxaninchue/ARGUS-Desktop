@@ -137,6 +137,29 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
     files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
     ok(parseInt(files.style.zIndex) > parseInt(app.style.zIndex) && files.classList.contains("wm-front"), "clicking an app window brings it in front of Chat");
     w.eval('ArgusWM.close("files")'); key(w, s0); await tick(60); }
+  // Keyboard: Super+Arrows move the window in front; tabbing into a window raises it, background focus doesn't.
+  { const sup = k => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true }));
+    files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
+    sup("ArrowLeft"); await tick();
+    ok(files.dataset.snap === "left", "Super+Left snaps the window in front to the left half");
+    sup("ArrowUp"); await tick();
+    ok(files.dataset.snap === "tl", "Super+Up from the left half goes to the top-left quarter");
+    sup("ArrowRight"); await tick();
+    ok(files.dataset.snap === "tr", "Super+Right moves a quarter across");
+    sup("ArrowUp"); await tick();
+    ok(files.classList.contains("wm-max"), "Super+Up maximises");
+    sup("ArrowDown"); await tick();
+    ok(files.classList.contains("wm-float") && !files.dataset.snap && !files.classList.contains("wm-hidden"), "Super+Down restores a maximised window");
+    sup("ArrowDown"); await tick();
+    ok(files.classList.contains("wm-hidden"), "Super+Down minimises a floating window");
+    w.eval('ArgusWM.open("files")'); await tick();
+    const fb = d.createElement("button"); fb.textContent = "x"; set.querySelector(".aw-body").append(fb);
+    ok(files.classList.contains("wm-front"), "opening a minimised window brings it back in front");
+    await tick(850); fb.focus(); await tick(); // well after the last key press
+    ok(files.classList.contains("wm-front") && !set.classList.contains("wm-front"), "focus moved by a view in the background doesn't raise its window");
+    files.focus(); w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Tab", bubbles: true })); fb.blur(); fb.focus(); await tick();
+    ok(set.classList.contains("wm-front") && parseInt(set.style.zIndex) > parseInt(files.style.zIndex), "tabbing into a window brings it to the front");
+    fb.remove(); files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick(); }
   let focusEvents = 0; const countFocus = () => focusEvents++; w.addEventListener("argus-wm-focus", countFocus);
   for (let i = 0; i < 5; i++) files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true }));
   w.removeEventListener("argus-wm-focus", countFocus);

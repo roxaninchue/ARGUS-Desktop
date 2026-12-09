@@ -215,6 +215,9 @@ const ArgusWM = (() => {
     });
     w.bar.addEventListener("dblclick", e => { if (!(e.target.closest && e.target.closest(NODRAG))) toggleMax(id); });
     w.el.addEventListener("pointerdown", () => focus(id), true);
+    // Tabbing into a window brings it forward too. Only focus that follows a key press: a view that focuses its own
+    // input in the background (a chat finishing, a terminal starting) must not jump in front of the window in use.
+    w.el.addEventListener("focusin", () => { if (Date.now() - lastKey < 800 && !w.el.classList.contains("wm-hidden")) focus(id); });
   }
   function wireResize(id) {
     const w = wins.get(id);
@@ -240,6 +243,35 @@ const ArgusWM = (() => {
       });
     });
   }
+
+  // ---------- keyboard ----------
+  // Super+Arrows move the window in front: Left/Right snap it to a half (a quarter moves across), Up maximises (a half
+  // goes to its top quarter), Down restores a maximised window, takes a half to its bottom quarter and a quarter to its
+  // half, and minimises a floating window. Some desktops keep Super+Arrows for their own windows; there these never arrive.
+  let lastKey = 0;
+  addEventListener("keydown", () => { lastKey = Date.now(); }, true);
+  const KEYMOVE = {
+    ArrowLeft: { tr: "tl", br: "bl", "": "left", right: "left", tl: "left", bl: "left", left: "left", max: "left" },
+    ArrowRight: { tl: "tr", bl: "br", "": "right", left: "right", tr: "right", br: "right", right: "right", max: "right" },
+    ArrowUp: { left: "tl", right: "tr", bl: "left", br: "right", tl: "max", tr: "max", "": "max", max: "max" },
+    ArrowDown: { max: "restore", tl: "left", tr: "right", left: "bl", right: "br", bl: "min", br: "min", "": "min" },
+  };
+  function keyMove(id, k) {
+    const s = st(id), m = KEYMOVE[k]; if (!s || !s.open || s.state === "min" || !m) return false;
+    const at = s.state === "max" ? "max" : (s.snap || ""), to = m[at];
+    if (!to) return false;
+    if (to === "restore") set(id, { state: "normal", snap: "" });
+    else if (to === "min") minimise(id);
+    else snap(id, to);
+    if (to !== "min") focus(id);
+    return true;
+  }
+  addEventListener("keydown", e => {
+    if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !KEYMOVE[e.key]) return;
+    if (!wins.size || !document.documentElement.classList.contains("os-desktop")) return;
+    if (window.ArgusLauncher && ArgusLauncher.isOpen) return;
+    if (front && keyMove(front, e.key)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
 
   // register(id, el, { bar, title, min: { w, h } }): el becomes a window; bar is its drag handle; min its smallest size.
   function register(id, el, opts = {}) {
@@ -300,7 +332,7 @@ const ArgusWM = (() => {
   }
 
   return {
-    register, load, open, close, minimise, toggleMax, snap, focus, workspace, isOpen, has, ids, anywhere, buildCentre,
+    register, load, open, close, minimise, toggleMax, snap, focus, keyMove, workspace, isOpen, has, ids, anywhere, buildCentre,
     get front() { return front; },
     set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
     get workspaceId() { return cur; }, state: id => st(id), desk, width, minOf,

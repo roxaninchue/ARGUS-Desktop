@@ -67,7 +67,7 @@ const ArgusLauncher = (() => {
   function build() {
     if (el) return;
     el = document.createElement("div"); el.id = "osLaunch"; el.hidden = true;
-    el.innerHTML = `<div class="ol-box" role="dialog" aria-label="Search"><div class="ol-pill">${svg("search")}<input type="text" class="ol-in" placeholder="Search apps, settings and chats" aria-label="Search apps, settings and chats" autocomplete="off" spellcheck="false"><kbd class="kbd">Esc</kbd></div><div class="ol-out" role="listbox"></div></div>`;
+    el.innerHTML = `<div class="ol-box" role="dialog" aria-label="Search"><div class="ol-pill">${svg("search")}<input type="text" class="ol-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="olList" placeholder="Search apps, settings and chats" aria-label="Search apps, settings and chats" autocomplete="off" spellcheck="false"><kbd class="kbd">Esc</kbd></div><div class="ol-out" id="olList" role="listbox" aria-label="Results"></div></div>`;
     document.body.append(el);
     inp = el.querySelector(".ol-in"); out = el.querySelector(".ol-out");
     el.addEventListener("pointerdown", e => { if (e.target === el) close(); });
@@ -120,11 +120,14 @@ const ArgusLauncher = (() => {
     if (!pick.includes(sel)) sel = pick[0] ?? 0;
     out.innerHTML = rows.map((r, i) => r.head !== undefined
       ? (r.head ? `<div class="ol-h">${E(r.head)}</div>` : `<div class="ol-sep"></div>`)
-      : `<div class="ol-r${r.ask ? " ol-ask" : ""}" role="option" data-i="${i}"><span class="ol-ic">${svg(r.icon || "circle")}</span><span class="ol-t">${E(r.name)}</span><span class="ol-d">${E(r.desc || "")}</span></div>`).join("");
+      : `<div class="ol-r${r.ask ? " ol-ask" : ""}" role="option" id="olR${i}" data-i="${i}"><span class="ol-ic">${svg(r.icon || "circle")}</span><span class="ol-t">${E(r.name)}</span><span class="ol-d">${E(r.desc || "")}</span></div>`).join("");
     mark();
   }
   function mark() {
-    out.querySelectorAll(".ol-r").forEach(r => { const on = +r.dataset.i === sel; r.classList.toggle("on", on); r.setAttribute("aria-selected", on ? "true" : "false"); if (on && r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); });
+    let cur = "";
+    out.querySelectorAll(".ol-r").forEach(r => { const on = +r.dataset.i === sel; r.classList.toggle("on", on); r.setAttribute("aria-selected", on ? "true" : "false"); if (on) { cur = r.id; if (r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); } });
+    // Focus stays in the input; a screen reader follows the selected row through aria-activedescendant.
+    if (cur) inp.setAttribute("aria-activedescendant", cur); else inp.removeAttribute("aria-activedescendant");
   }
   function move(d) {
     const pick = rows.map((r, i) => r.head === undefined ? i : -1).filter(i => i >= 0);
