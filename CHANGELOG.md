@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The desktop status chip says "jobs", not "agents".** The chip under the clock counted background jobs (the Jobs
+  list) but said "Agents idle" when there were none, so it could read "Agents idle" while the Agents widget below it
+  showed an agent running. It now reads "No jobs running" / "1 job running" / "N jobs running" with a "Background
+  jobs" tooltip; agents are the Agents widget's job. Test: `ci/osshell.test.js`.
 - **Windows by keyboard (Desktop mode).** Tabbing into a window now brings it to the front, as a click does; focus a
   view moves on its own in the background (no key pressed in the last 0.8s) doesn't, so a window never jumps in front
   of the one in use. Super+Arrows move the window in front: Left/Right snap it to a half (a quarter moves across), Up

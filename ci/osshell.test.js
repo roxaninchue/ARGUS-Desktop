@@ -58,6 +58,8 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   const app = d.getElementById("app"), centre = d.getElementById("osCentre");
   ok(rail.querySelector('[data-ws="2"]').classList.contains("on") && app.classList.contains("wm-hidden") && term.classList.contains("wm-hidden"), "Ctrl+2: an empty workspace has no windows");
   ok(centre && !centre.classList.contains("covered") && /Workspace 2/.test(centre.textContent) && /ARGUS/.test(centre.textContent), "the desktop centre shows: wordmark, time, Workspace 2");
+  { const chip = centre.querySelector(".oc-jobs");
+    ok(chip && /^(No jobs running|\d+ jobs? running)$/.test(chip.textContent.trim()) && !/Agents/.test(centre.querySelector(".oc-chips").textContent), "the status chip counts jobs and says so (" + (chip ? chip.textContent.trim() : "none") + "); agents have their own widget"); }
   ok(!rail.querySelector('[data-ws="2"]').classList.contains("has"), "an empty workspace has no dot");
   key(w, "1"); await tick(60);
   ok(!term.classList.contains("wm-hidden") && w.eval("viewShown('terminal')"), "Ctrl+1 brings workspace 1's Terminal window back");

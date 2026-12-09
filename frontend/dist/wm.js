@@ -296,10 +296,10 @@ const ArgusWM = (() => {
     if (centre) return;
     centre = document.createElement("div"); centre.id = "osCentre";
     centre.innerHTML = `<div class="oc-word">ARGUS</div><div class="oc-time"><b></b><i>·</i><span></span></div>
-      <div class="oc-chips"><span class="oc-chip oc-ws"></span><span class="oc-chip oc-agents"><i></i><span>Agents idle</span></span></div>`;
+      <div class="oc-chips"><span class="oc-chip oc-ws"></span><span class="oc-chip oc-jobs" title="Background jobs"><i></i><span>No jobs running</span></span></div>`;
     document.body.append(centre);
     tick(); setInterval(tick, 15000);
-    agents(); setInterval(agents, 20000);
+    jobs(); setInterval(jobs, 20000);
   }
   function tick() {
     if (!centre) return;
@@ -307,13 +307,15 @@ const ArgusWM = (() => {
     centre.querySelector(".oc-time b").textContent = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
     centre.querySelector(".oc-time span").textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   }
-  async function agents() {
+  // The chip counts background jobs (the Jobs list), not agents: agents have their own widget below it
+  // (oswidgets.js), so this chip never says "Agents idle" while that widget shows one running.
+  async function jobs() {
     if (!centre || centre.classList.contains("covered") || document.hidden) return; // nobody sees it: no Jobs call
     let n = 0;
     try { const api = window.go && go.main && go.main.App; const t = String((api && api.Jobs && await api.Jobs()) || ""); n = (t.match(/\[running/g) || []).length; } catch (e) {}
-    const c = centre.querySelector(".oc-agents");
+    const c = centre.querySelector(".oc-jobs");
     c.classList.toggle("live", n > 0);
-    c.querySelector("span").textContent = n ? (n === 1 ? "1 job running" : n + " jobs running") : "Agents idle";
+    c.querySelector("span").textContent = n ? (n === 1 ? "1 job running" : n + " jobs running") : "No jobs running";
   }
   function paintCentre() {
     if (!centre) return;
@@ -322,7 +324,7 @@ const ArgusWM = (() => {
     wins.forEach((_, id) => { const s = st(id); if (s && s.open && s.state === "max") covered = true; });
     const was = centre.classList.contains("covered");
     centre.classList.toggle("covered", covered);
-    if (was && !covered) agents(); // uncovered: bring the jobs chip up to date now, not at the next 20s poll
+    if (was && !covered) jobs(); // uncovered: bring the jobs chip up to date now, not at the next 20s poll
     // A window snapped to one side: the centre moves to the free half, so the wordmark is never cut in two.
     let side = "";
     wins.forEach((_, id) => { const s = st(id); if (s && s.open && s.state === "normal" && s.snap) side = side || ({ left: "r", tl: "r", bl: "r", right: "l", tr: "l", br: "l" })[s.snap] || ""; });
