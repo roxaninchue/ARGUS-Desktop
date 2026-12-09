@@ -33,6 +33,19 @@ import (
 // Service is the OS keychain service name both apps use.
 const Service = "argus-cli"
 
+// NSEnv names the keychain namespace of the user Argus runs as (the user picker, users_app.go). Empty for the
+// first user, who keeps the keychain entries Argus always had; a user added as a separate account gets their own,
+// so they never see the first user's keys or session.
+const NSEnv = "ARGUS_KEYCHAIN_NS"
+
+// ServiceName is the keychain service this run reads and writes: Service, or Service#<namespace>.
+func ServiceName() string {
+	if ns := strings.TrimSpace(os.Getenv(NSEnv)); ns != "" {
+		return Service + "#" + ns
+	}
+	return Service
+}
+
 // ExtraSuffix marks the account holding a provider's extra keys (JSON list).
 const ExtraSuffix = "#extra"
 
@@ -60,9 +73,9 @@ type Backend interface {
 
 type osKeyring struct{}
 
-func (osKeyring) Get(a string) (string, error) { return keyring.Get(Service, a) }
-func (osKeyring) Set(a, v string) error        { return keyring.Set(Service, a, v) }
-func (osKeyring) Delete(a string) error        { return keyring.Delete(Service, a) }
+func (osKeyring) Get(a string) (string, error) { return keyring.Get(ServiceName(), a) }
+func (osKeyring) Set(a, v string) error        { return keyring.Set(ServiceName(), a, v) }
+func (osKeyring) Delete(a string) error        { return keyring.Delete(ServiceName(), a) }
 
 // Keychain is the backend Open uses. Tests set it to a fake.
 var Keychain Backend = osKeyring{}

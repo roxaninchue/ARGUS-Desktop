@@ -4,6 +4,21 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **A user picker on every launch, like an operating system.** Once a user has finished their first sign-in, ARGUS
+  opens on a picker: their badge in a silver ring in the middle of the screen, the name their Argus knows them by under
+  it (a remembered nickname, else the account's first name), a clock, and arrows either side to switch users. With only
+  one user the arrows are pluses that add a new user. The plus asks which kind: **another instance of the same user**
+  (same account and model keys, no sign-in, its own chats and memory) or **a new account**, which signs in with
+  Google, GitHub, email or a code on its first boot and gets a keychain of its own (`ARGUS_KEYCHAIN_NS`), so it never
+  sees the first user's keys or session. Enter (or Continue) goes in; a user can set a PIN for the picker
+  (4 to 12 digits, kept as a salted PBKDF2-SHA256 hash). The first sign-in (Google, GitHub, email, a code) is unchanged
+  and still shows on a user's first boot, and the Windows Hello / Touch ID lock still follows the picker when it is on.
+  Nothing moves for the first user: they keep `~/.argus`. Added users get a home of their own (`~/.argus-users/<id>`);
+  switching starts Argus again as that user (`--user=<id>`). A plain launch opens as whoever used Argus last. The list
+  lives outside every home, in the OS config folder (`argus/users.json`). The `/switch-user` command brings the picker
+  back. (`internal/users`, `users_app.go`, `users.js`, `users.css`.) Tests: `internal/users`, `users_app_test.go`,
+  `ci/users.test.js`.
+
 - **Side toggles only show for a side with something on it.** The top bar's left and right panel toggles used to stay
   (greyed out) with nothing docked on their side; now that toggle is gone, and it comes back when a panel docks there.
   The green dot is the Overview's activity (changed files, running agents, background jobs): it now sits on whichever

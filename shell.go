@@ -50,16 +50,21 @@ type DesktopView struct {
 
 // startFlags come from the command line (and from a second launch).
 type startFlags struct {
-	background bool // --background: start hidden (login items use this)
-	orb        bool // --orb: open the quick-ask orb
-	relaunch   bool // --relaunch: an update restarted us
-	fromArgus  bool // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
-	version    bool // --version / -v: print the version and exit (main), never a window
+	background bool   // --background: start hidden (login items use this)
+	orb        bool   // --orb: open the quick-ask orb
+	relaunch   bool   // --relaunch: an update restarted us
+	fromArgus  bool   // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
+	version    bool   // --version / -v: print the version and exit (main), never a window
+	user       string // --user=<id>: open as this user, past the user picker (users_app.go)
 }
 
 func parseFlags(args []string) startFlags {
 	var f startFlags
 	for _, a := range args {
+		if k, v, ok := strings.Cut(strings.TrimLeft(a, "-"), "="); ok && k == "user" {
+			f.user = strings.TrimSpace(v)
+			continue
+		}
 		switch strings.TrimLeft(a, "-") {
 		case "background", "hidden":
 			f.background = true

@@ -45,11 +45,13 @@ function signGate(st) {
 // Nothing behind the gate keeps focus (the chat input grabs it on load).
 document.addEventListener("focusin", e => {
   if (!signGateEl || !document.body.classList.contains("signgated") || signGateEl.contains(e.target)) return;
+  if (document.body.classList.contains("userpicking")) return; // the user picker (users.js) is on top and keeps focus
   const f = sgFirst(); if (f) f.focus();
 }, true);
 // Keep keyboard focus inside the gate and swallow Esc so nothing behind it opens.
 document.addEventListener("keydown", e => {
   if (!signGateEl || !document.body.classList.contains("signgated")) return;
+  if (document.body.classList.contains("userpicking")) return; // the user picker (users.js) takes the keys
   if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); return; }
   if (!signGateEl.contains(e.target) && e.key !== "Tab") { e.stopImmediatePropagation(); e.preventDefault(); }
   if (e.key === "Tab") {

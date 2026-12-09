@@ -36,14 +36,23 @@ type keychain struct{}
 
 const service = "argus-cli"
 
-func (keychain) Get(k string) (string, error) { return keyring.Get(service, k) }
+// svc is the keychain service for the user Argus runs as (keystore.ServiceName: the user picker gives a user
+// added as a separate account a namespace of their own, ARGUS_KEYCHAIN_NS).
+func svc() string {
+	if ns := strings.TrimSpace(os.Getenv("ARGUS_KEYCHAIN_NS")); ns != "" {
+		return service + "#" + ns
+	}
+	return service
+}
+
+func (keychain) Get(k string) (string, error) { return keyring.Get(svc(), k) }
 func (keychain) Set(k, v string) error {
-	if err := keyring.Set(service, k, v); err != nil {
+	if err := keyring.Set(svc(), k, v); err != nil {
 		return errors.New("couldn't save to the system keychain (" + err.Error() + "). On Linux, install and unlock a Secret Service such as GNOME Keyring or KWallet")
 	}
 	return nil
 }
-func (keychain) Delete(k string) error { return keyring.Delete(service, k) }
+func (keychain) Delete(k string) error { return keyring.Delete(svc(), k) }
 
 // MemSecrets is an in-memory store for tests.
 type MemSecrets struct {
@@ -402,7 +411,7 @@ func (k *kcFile) write(m map[string]string) error {
 }
 
 func (k *kcFile) Get(key string) (string, error) {
-	if v, err := keyring.Get(service, key); err == nil && v != "" {
+	if v, err := keyring.Get(svc(), key); err == nil && v != "" {
 		return v, nil
 	}
 	k.mu.Lock()
@@ -417,7 +426,7 @@ func (k *kcFile) Set(key, value string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	m := k.read()
-	if err := keyring.Set(service, key, value); err == nil {
+	if err := keyring.Set(svc(), key, value); err == nil {
 		if _, ok := m[key]; ok {
 			delete(m, key)
 			_ = k.write(m)
@@ -432,7 +441,7 @@ func (k *kcFile) Set(key, value string) error {
 }
 
 func (k *kcFile) Delete(key string) error {
-	err := keyring.Delete(service, key)
+	err := keyring.Delete(svc(), key)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	m := k.read()
@@ -441,7 +450,7 @@ func (k *kcFile) Delete(key string) error {
 		return k.write(m)
 	}
 	if err != nil && err != keyring.ErrNotFound {
-		if _, gerr := keyring.Get(service, key); gerr == nil {
+		if _, gerr := keyring.Get(svc(), key); gerr == nil {
 			return err // still in a working keychain: a real failure
 		}
 	}

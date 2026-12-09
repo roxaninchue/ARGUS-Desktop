@@ -101,6 +101,7 @@ func (a *App) emitAccount() {
 		setTrayLock(st.Bio != nil && st.Bio.On && !st.Locked)
 		wr.EventsEmit(a.ctx, "account", st)
 	}
+	go a.syncUserProfile() // the user picker's name and picture (users_app.go)
 }
 
 // checkSession confirms a saved session is still good (signed out elsewhere, deleted…).

@@ -1,0 +1,99 @@
+// jsdom test for the user picker (users.js): every launch after the first sign-in opens on the
+// user's badge, their name under it and arrows to switch users, or pluses when they are the only
+// user; Enter goes in, a wrong PIN says so, + adds a user. Run: node ci/users.test.js (jsdom on NODE_PATH)
+const fs = require("fs"), path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+const dist = path.join(__dirname, "..", "frontend", "dist");
+let fails = 0, n = 0;
+const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg); } else console.log("ok   " + msg); };
+
+async function page(users) {
+  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
+  const vc = new VirtualConsole(); const errs = [];
+  vc.on("jsdomError", e => errs.push(String(e && (e.detail || e.message || e))));
+  const src = html
+    .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
+    .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<style>" + fs.readFileSync(path.join(dist, f), "utf8") + "</style>" : "");
+  const dom = new JSDOM(src, {
+    url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+      w.HTMLCanvasElement.prototype.getContext = () => null;
+      w.Element.prototype.scrollIntoView = function () {};
+      w.eval(mock);
+      w.__acct.signed_in = true;
+      w.__acct.user = { id: "u1", name: "Finn Blaze", email: "finn@example.com", avatar_url: "", providers: ["google"], created_at: 1760000000 };
+      w.__users = users;
+    },
+  });
+  const w = dom.window;
+  if (w.document.readyState !== "complete") await new Promise(r => w.addEventListener("load", r));
+  return { w, d: w.document, errs };
+}
+const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const wait = async (f, tries = 100) => { for (let i = 0; i < tries && !f(); i++) await tick(40); return f(); };
+const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true }));
+
+(async () => {
+  // One user: the badge, the name, pluses either side.
+  {
+    const { w, d, errs } = await page({ show: true, current: "main", users: [{ id: "main", name: "Finn", email: "finn@example.com", avatar: "", has_pin: false, signed_in: true, current: true }] });
+    await wait(() => d.querySelector(".userpick"));
+    let p = d.querySelector(".userpick");
+    ok(!!p, "picker opens after the first sign-in");
+    ok(p && p.querySelector(".upav .upin").textContent === "F", "badge shows the letter");
+    ok(p && p.querySelector(".upname").textContent === "Finn", "name under the badge");
+    ok(p && p.querySelectorAll(".upnav.add").length === 2 && !p.querySelector(".upnav.prev"), "one user: a plus either side, no arrows");
+    ok(d.body.classList.contains("userpicking"), "the app behind is hidden");
+    p.querySelector(".upnav.add").click(); await tick(60);
+    const pk = d.querySelector(".userpick");
+    ok(pk.querySelector(".upopt.inst") && pk.querySelector(".upopt.acct"), "plus offers another instance or a new account");
+    ok(/Another instance of Finn/.test(pk.querySelector(".upopt.inst").textContent), "the instance option names the user");
+    pk.querySelector(".upopt.inst").click(); await tick(60);
+    ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "instance" && c[2] === "main"), "another instance of this user");
+    pk.querySelector(".upopt.acct").click(); await tick(60);
+    ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "account"), "or a new account with its own sign-in");
+    key(w, "Escape"); await tick();
+    ok(!pk.querySelector(".upopt"), "Esc closes the choice");
+    d.querySelector(".upenter").click(); await tick(60);
+    ok(!d.querySelector(".userpick") && !d.body.classList.contains("userpicking"), "Continue goes in and the picker leaves");
+    ok(!errs.length, "no script errors (" + errs.slice(0, 2).join(" | ") + ")");
+  }
+  // Several users: arrows switch, the PIN is asked, a wrong PIN says so.
+  {
+    const { w, d } = await page({ show: true, current: "main", users: [
+      { id: "main", name: "Finn", email: "finn@example.com", has_pin: true, pin: "2468", signed_in: true, current: true },
+      { id: "u2", name: "Roxan", email: "roxan@example.com", has_pin: false, signed_in: true, current: false, kind: "account" },
+      { id: "u3", name: "New user", has_pin: false, signed_in: false, current: false, kind: "account" },
+      { id: "u4", name: "Finn · 2", has_pin: false, signed_in: true, current: false, kind: "instance", num: 2 }] });
+    await wait(() => d.querySelector(".userpick"));
+    const p = () => d.querySelector(".userpick");
+    ok(p().querySelector(".upnav.prev") && p().querySelector(".upnav.next"), "several users: arrows either side");
+    ok(p().querySelectorAll(".updots i").length === 4, "a dot per user");
+    ok(!!p().querySelector(".upfield input"), "a user with a PIN is asked for it");
+    const inp = p().querySelector(".upfield input"); inp.value = "1111"; p().querySelector(".upbtn").click();
+    await wait(() => /PIN isn't right/.test(p().textContent), 30);
+    ok(/PIN isn't right/.test(p().textContent), "wrong PIN says so and stays");
+    p().querySelector(".upnav.next").click(); await tick();
+    ok(p().querySelector(".upname").textContent === "Roxan", "right arrow shows the next user");
+    key(w, "ArrowRight"); await tick();
+    ok(p().querySelector(".upname").textContent === "New user" && /Set up/.test(p().querySelector(".upenter").textContent), "a user not set up yet offers Set up");
+    key(w, "ArrowRight"); await tick();
+    ok(p().querySelector(".upname").textContent === "Finn · 2" && /Instance 2/.test(p().querySelector(".upline").textContent), "an instance says which one");
+    key(w, "ArrowRight"); await tick();
+    ok(p().querySelector(".upname").textContent === "Finn", "arrows wrap around");
+    key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick();
+    p().querySelector(".upenter").click(); await tick(60);
+    ok((w.__userCalls || []).some(c => c[0] === "enter" && c[1] === "u2"), "entering another user asks for their Argus");
+    ok(!!p().querySelector(".addu"), "an Add a user link with several users");
+  }
+  // First boot (not signed in, one user): no picker, the sign-in screen as before.
+  {
+    const { d } = await page({ show: false, current: "main", users: [{ id: "main", name: "", signed_in: false, current: true }] });
+    await tick(400);
+    ok(!d.querySelector(".userpick") && !d.body.classList.contains("userwait"), "first boot: no picker, nothing held hidden");
+  }
+  console.log(`\n${n - fails}/${n} passed`);
+  process.exit(fails ? 1 : 0);
+})();

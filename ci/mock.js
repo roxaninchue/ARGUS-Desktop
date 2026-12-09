@@ -321,6 +321,12 @@ if (/\/internal\/router\/web\//.test(location.href)) {
   window.__signIn = () => { Object.assign(window.__acct, { signed_in: true, user: acctUser, pending: "" }); };
   Object.assign(A, {
     AccountState: async () => ({ ...window.__acct }),
+    // The user picker (users.js): window.__users is { show, current, users: [...] }; calls land in window.__userCalls.
+    UsersState: async () => (window.__users || { show: false, current: "main", users: [] }),
+    UsersEnter: async (id, pin) => { (window.__userCalls = window.__userCalls || []).push(["enter", id, pin]); const u = ((window.__users || {}).users || []).find(x => x.id === id); return u && u.pin && u.pin !== pin ? "That PIN isn't right." : ""; },
+    UsersAdd: async (kind, of) => { (window.__userCalls = window.__userCalls || []).push(["add", kind, of]); return ""; },
+    UsersSetPIN: async pin => { (window.__userCalls = window.__userCalls || []).push(["pin", pin]); return ""; },
+    UsersSwitch: async () => ({ ...(window.__users || { users: [] }), show: true }),
     WritingMenu: async () => ({ tones: ["Clearer", "Shorter", "Friendlier", "More formal"], languages: ["English", "French", "Swahili"] }),
     // v0.19.11 Post kit (postkit.js): a valid argus.postkit/1 kit for an idea or a photo.
     PostKitOptions: async () => ({ platforms: [{ id: "x", name: "X", limit: 280 }, { id: "instagram", name: "Instagram", limit: 2200 }, { id: "tiktok", name: "TikTok", limit: 4000 }, { id: "linkedin", name: "LinkedIn", limit: 3000 }, { id: "threads", name: "Threads", limit: 500 }, { id: "youtube_shorts", name: "YouTube Shorts", limit: 100 }, { id: "reddit", name: "Reddit", limit: 40000, title: 300 }], languages: [{ tag: "en", name: "English" }, { tag: "fr", name: "French" }, { tag: "sw", name: "Swahili" }], ratios: ["1:1", "4:5", "9:16", "16:9"], default_platforms: ["instagram", "tiktok", "x"] }),

@@ -193,6 +193,7 @@ func (a *App) startup(ctx context.Context) {
 	a.newEnv()
 	a.startConnectors()
 	a.startCloud()
+	a.startUsers()                                // the user picker's list (users_app.go)
 	a.startCloudModels()                          // 0.30: the account gateway only (plan badge, weather); models are local (cloudmodels_app.go)
 	a.startBgRuns()                               // v0.19.14: ack now, work in background, report when done (runs_app.go)
 	a.afterBoot(a.startComposer)                  // clears old pasted files

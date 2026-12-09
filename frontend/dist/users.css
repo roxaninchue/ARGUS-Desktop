@@ -1,0 +1,48 @@
+/* The user picker (users.js, users_app.go): over the sign-in screen and the lock (both z 9000). */
+.userpick { position: fixed; inset: 0; z-index: 9500; display: grid; grid-template-rows: auto auto 1fr; justify-items: center; overflow: auto;
+  background: var(--ground); background-image: radial-gradient(1100px 640px at 50% 42%, var(--brand-soft), transparent 70%), linear-gradient(180deg, var(--ground-top), var(--ground));
+  color: var(--ink); animation: upin .22s ease-out; --wails-draggable: drag; }
+@keyframes upin { from { opacity: 0; } }
+body.userpicking > :not(.userpick):not(script):not(#toasts) { visibility: hidden; }
+.userpick button, .userpick input { --wails-draggable: no-drag; }
+.upbrand { justify-self: start; display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 22px; font: 600 13px var(--display); letter-spacing: .04em; }
+.upbrand .logo { width: 18px; height: 18px; }
+.upclock { text-align: center; margin-top: 6vh; }
+.upt { font: 500 clamp(56px, 9vw, 88px)/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.upd { margin-top: 10px; font: 500 12px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--sub); }
+.upstage { display: flex; flex-direction: column; align-items: center; align-self: center; padding: 28px 16px 48px; }
+.uprow { display: flex; align-items: center; gap: clamp(28px, 5vw, 56px); }
+.upav { width: 168px; height: 168px; border-radius: 50%; padding: 5px; flex: none;
+  background: conic-gradient(from 210deg, #F7F9FB, #8E98A3, #EDF0F3, #B9C1CA, #F7F9FB); box-shadow: 0 20px 60px var(--brand-soft); }
+.upin { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; overflow: hidden; border: 4px solid var(--ground);
+  color: #fff; font: 600 64px var(--display); }
+.upin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.upnav { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--hair2); background: var(--raised); color: var(--ink);
+  transition: background .12s, transform .12s; }
+.upnav:hover { background: var(--faint2); transform: scale(1.05); }
+.upnav svg { width: 22px; height: 22px; }
+.upname { margin-top: 26px; font: 600 30px var(--display); letter-spacing: -.01em; text-align: center; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upline { margin-top: 6px; font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sub); }
+.updots { margin-top: 16px; display: flex; gap: 7px; }
+.updots i { width: 6px; height: 6px; border-radius: 50%; background: var(--hair2); }
+.updots i.on { background: var(--ink); }
+.upgo { margin-top: 28px; min-height: 44px; }
+.upfield { width: 300px; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 16px; border: 1px solid var(--hair2); background: var(--raised); border-radius: var(--r-pill); }
+.upfield input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 15px; letter-spacing: .2em; }
+.upfield input::placeholder { letter-spacing: normal; color: var(--weak); font-family: var(--sans); font-size: 14px; }
+.upbtn { width: 32px; height: 32px; display: grid; place-items: center; background: var(--ink); color: var(--on-ink); border-radius: 50%; }
+.upbtn svg, .upgi svg { width: 16px; height: 16px; display: block; }
+.upenter { min-width: 220px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border-radius: var(--r-pill); }
+.upout { margin-top: 10px; min-height: 18px; text-align: center; }
+.uplinks { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.uphint { font: 500 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); }
+@media (max-height: 640px) { .upclock { margin-top: 2vh; } .upav { width: 128px; height: 128px; } .upin { font-size: 48px; } }
+body.userwait > :not(script):not(.userpick) { visibility: hidden; }
+body.signwait > .userpick { visibility: visible; }
+.upchoose { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.upopt { width: 250px; text-align: left; padding: 14px 16px; border: 1px solid var(--hair2); background: var(--raised); color: var(--ink); border-radius: var(--r-sm);
+  display: flex; flex-direction: column; gap: 4px; transition: border-color .12s, background .12s; }
+.upopt:hover:not([disabled]), .upopt:focus-visible { border-color: var(--brand); background: var(--faint2); }
+.upopt b { font: 600 14px var(--display); }
+.upopt span { font-size: 12.5px; color: var(--sub); line-height: 1.4; }
+.upopt[disabled] { opacity: .5; }

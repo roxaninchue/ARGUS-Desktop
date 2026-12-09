@@ -54,8 +54,10 @@ func main() {
 		// Argus doesn't jump over the app the user is in (Finn, 2026-12-09; shell.go secondShows).
 		os.Args = append(os.Args, "--from-argus")
 	}
+	flags := parseFlags(os.Args[1:])
+	chooseHome(flags) // the user picker: which user's home this launch opens (users_app.go), before anything reads config.Dir()
 	app := NewApp()
-	app.flags = parseFlags(os.Args[1:])
+	app.flags = flags
 	if app.flags.relaunch {
 		// An update restarted us: give the old copy time to quit and free the single-instance lock.
 		time.Sleep(2500 * time.Millisecond)
