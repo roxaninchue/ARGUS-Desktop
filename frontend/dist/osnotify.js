@@ -86,7 +86,7 @@ const ArgusNotes = (() => {
   function draw() {
     if (!panel) return;
     const body = panel.querySelector(".on-list");
-    if (!list.length) { body.innerHTML = `<div class="on-empty">${svg("bell-off", "i")}<b>No notifications</b><span>Finished tasks, jobs and suggestions show up here.</span></div>`; return; }
+    if (!list.length) { body.innerHTML = `<div class="on-empty">${svg("bell", "i")}<b>No notifications</b><span>Finished tasks, jobs and suggestions show up here.</span></div>`; return; }
     const today = new Date().toDateString();
     let last = "";
     body.innerHTML = list.map((e, i) => {

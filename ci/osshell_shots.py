@@ -46,6 +46,17 @@ with sync_playwright() as p:
     shot("os-7-notifications.png")
     # 8. The history panel from the bell.
     pg.click("#osRail .or-bell"); shot("os-8-notification-panel.png")
+    # 9. Desktop widgets (step 6): agents at work, what's due today, now playing, on an empty workspace.
+    pg.keyboard.press("Escape"); pg.keyboard.press("Control+5"); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { const f = (ev, v) => (window.__ev[ev] || []).forEach(x => x(v));
+      f('agent', { handle: 'a1', task: 'Fix the rounding in price.ts', conv: 'c1', status: 'running', started: 1 });
+      f('agent', { handle: 'a2', task: 'Approve: push to staging', conv: 'c1', status: 'waiting', started: 2 });
+      f('agent', { handle: 'a3', task: 'Write the release notes', conv: 'c1', status: 'queued', started: 3 });
+      let on = true;
+      window.ArgusMusic = Object.assign({}, window.ArgusMusic, { cur: () => ({ k: 't', t: 'Teardrop', a: 'Massive Attack \u00b7 Mezzanine' }), playing: () => on,
+        state: () => ({ pos_ms: 101000, dur_ms: 330000 }), cover: () => '<span class="mzart sm" style="background:linear-gradient(135deg,#4b3b8f,#c0587e)"></span>', toggle: () => { on = !on; } });
+      window.dispatchEvent(new CustomEvent('argusmedia:player')); }""")
+    shot("os-9-widgets.png")
     b.close()
 print("\n".join(errs) if errs else "no page errors")
 sys.exit(1 if errs else 0)

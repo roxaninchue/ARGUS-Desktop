@@ -4,6 +4,14 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Desktop widgets (OS shell plan, step 6, part 2).** An empty workspace now shows three glass cards under the
+  clock (`frontend/dist/oswidgets.js`). Agents: background agents running, queued or waiting on you (those first),
+  else the last ones that finished; a click opens the chat. Due today: scheduled jobs that run today (daily, weekly
+  on today, once today) in time order, past ones marked Done, plus flashcards due; a click opens Schedule or the deck.
+  Now playing: the song in Argus Music with its cover, progress, play/pause and skip, or "Open Music". Agents and
+  music follow their events; schedules and decks are read when the desktop shows and at most every 5 minutes; nothing
+  is drawn while a maximised window covers the desktop, and it catches up the moment it is uncovered. The jobs chip
+  under the clock no longer polls while the desktop is covered or the app is hidden.
 - **Notifications in the shell (OS shell plan, step 6, part 1).** In Desktop mode every notification Argus sends also
   slides in at the top right (`frontend/dist/osnotify.js`), below the window title bars so it never covers a close
   button. Up to three stack, newest on top; each goes after 6 seconds (critical ones stay), pauses while the pointer is
