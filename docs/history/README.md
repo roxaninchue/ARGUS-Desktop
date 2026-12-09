@@ -6,12 +6,13 @@ state read `docs/HANDOFF-2026-12-09.md`, then `docs/CONTINUE.md`.
 | File | What it is |
 |---|---|
 | `HANDOFF-argus-desktop.md` | 0.20.0 handoff (`feat/argus-everything`) |
-| `overhaul.md` | the desktop ARGUS overhaul plan and handoff log; slice docs are in `docs/overhaul/` |
+| `overhaul.md` | the desktop ARGUS overhaul plan and handoff log; slice docs are in `overhaul/` |
 | `PROGRESS-shell-home.md` | v0.19 workstream A: one infinite chat + Home |
 | `PROGRESS-topic-memory.md` | v0.19 workstream B: topic-aware memory |
 | `PROGRESS-cloud.md` | v0.19 workstream C: Argus Cloud routing + custom models |
 | `PROGRESS-media.md` | v0.19 workstream D: Music and Video |
 | `PROGRESS-stage7.md` | Stage 7, memory as tools (0.38.0 candidate) |
+| `gateway/` | gateway 0.9.53 to 0.10.0 patches and READMEs, all ported into the gateway source (argus-agent `gateway/src`) |
 | `backlog-quality.md` | release log and quirks up to v0.16 (was `notes/`) |
 | `plans/STATUS.md` | the October 2026 1.0 plan's status: every step merged |
 | `plans/plan-v1.0-redesign.md` | that October 1.0 plan |

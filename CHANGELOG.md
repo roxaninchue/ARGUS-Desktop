@@ -4,6 +4,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Docs match what's done.** The 2026-12-09 handoff drops its finished fix list and browser to-dos (what's left is
+  Chrome parity and the QA pass). CONTINUE.md and PERF.md say the UI and startup work is on main. The overhaul slice
+  docs moved to `docs/history/overhaul/`, and the gateway 0.9.53 to 0.10.0 patches, all ported into the gateway
+  source, to `docs/history/gateway/`. PURE-MODELS.md notes the stall wrap-up change.
+
 - **Self-knowledge no longer describes ArgusRouter.** The about_argus tool description, the ABOUT YOU rule and the
   data-folder line still listed ArgusRouter (removed in 0.30.0). The `router` section is now `models` (the user's own
   providers and keys, Argus as a provider); `router`, `argusrouter`, `providers` and `keys` still find it. The unused
@@ -1361,7 +1366,7 @@ The owner (2026-12-02): "Strip everything Argus in gateway and in app, detail th
 - **Chat is the model and the conversation** (`pure.go`, `pureChat = true`, called from `App.run`): the request is the user's messages (with attached files) and the model's earlier replies, nothing else: no system prompt, persona, tools, topic notes, memory lines or notes. One call; the reply streams and is saved as it came (no text guard, no continue/proof/verify retries, no owner-name rewrite).
 - **No after-turn model passes**: memory save-as-you-go and the skill reflection are off in pure mode (titles stay).
 - Kept: Stop, Retry, Continue on a cut reply, the context shrink when a chat is too long for the model, the model picker, the Direct lane and failover.
-- **Gateway 0.10.0 deployed** (pure: nothing added to a request or changed in a reply; routing, failover, quotas stay). Patch: `docs/gateway/gateway-0.10.0.patch` (source lives in argus-agent `gateway/`).
+- **Gateway 0.10.0 deployed** (pure: nothing added to a request or changed in a reply; routing, failover, quotas stay). Patch: `docs/history/gateway/gateway-0.10.0.patch` (source lives in argus-agent `gateway/`).
 - Not yet pure: bot teams, background agents, Cloud runs, Design (Phase 1 in the plan).
 - Tests: `pure_test.go` (`TestPureHistory`, `TestRunPureSendsOnlyTheConversation`: one call, zero tools, one user message, reply saved as sent). The agent-loop tests run with `pureChat` off and still pass.
 
@@ -1459,7 +1464,7 @@ Mark (2026-11-30): "Why does it feel like Argus is so dumb? When I use the model
   - BACKGROUND AGENTS and SPECIALISTS show only once the chat has one. When to start one is now in `dispatch_agent`'s and `dispatch_specialist`'s descriptions.
 - **Rules ride on their tools** (`internal/tools/workrules.go`): the tidy rule is on `file_inventory`. The data rule is on `csv_report` and `run_code`, and the scratch-file rule on `run_code`. The skill-combining rule is on `load_skill`. The model reads each one when that work starts.
 - **No forced tool calls from keywords** (`app.go`): `actionIntent` no longer sends `tool_choice: "required"` on the first step. The model picks its tools. The proof check on a "Done" with no tool behind it stays.
-- **Gateway 0.9.55 and 0.9.56** (deployed 2026-11-30; READMEs and patches in `docs/gateway/`):
+- **Gateway 0.9.55 and 0.9.56** (deployed 2026-11-30; READMEs and patches in `docs/history/gateway/`):
   - The gateway no longer drops earlier turns it judged off-topic (`pruneContext` is opt-in).
   - It adds no rulebook to Argus apps' prompts.
   - Its keyword check no longer forces a tool call or swaps models on Argus requests.

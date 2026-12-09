@@ -1,8 +1,8 @@
 # ARGUS Overhaul — Desktop (Argus-desktop × A-team × Bot HQ)
 
-> Living handoff. If you're picking this up mid-way: read **Status** and **Handoff log** first, then the slice docs in `docs/overhaul/`.
+> Living handoff. If you're picking this up mid-way: read **Status** and **Handoff log** first, then the slice docs in `docs/history/overhaul/`.
 > Rules: commit straight to `main`, every commit title ends with `[skip ci]`, no build until the owner says build.
-> Sister plan: [argus-mobile `overhaul.md`](https://gitlab.com/blazeinchue/argus-mobile/-/blob/main/overhaul.md) and its `docs/overhaul/`. Desktop does the same overhaul; where mobile already decided something (D1–D12, the agent ecosystem, team.db, rows, jobs, the design language), desktop follows it unless a desktop reason says otherwise, and that reason is written down.
+> Sister plan: [argus-mobile `overhaul.md`](https://gitlab.com/blazeinchue/argus-mobile/-/blob/main/overhaul.md) and its `docs/history/overhaul/`. Desktop does the same overhaul; where mobile already decided something (D1–D12, the agent ecosystem, team.db, rows, jobs, the design language), desktop follows it unless a desktop reason says otherwise, and that reason is written down.
 
 ## Goal
 One unified ARGUS desktop app (this repo, `Blaze-dekstop` / Argus Desktop, Go + Wails, `frontend/dist`) that contains:
@@ -16,11 +16,11 @@ One unified ARGUS desktop app (this repo, `Blaze-dekstop` / Argus Desktop, Go + 
 ## Specialist slices (each writes its own doc, then this file is merged)
 | # | Slice | Doc | Status |
 |---|---|---|---|
-| 1–2 | Bot HQ + A-team inventories (reuse mobile's 01/02) + desktop port notes for every feature | `docs/overhaul/01-02-sources-desktop.md` | in progress |
-| 3 | Argus Desktop inventory, architecture & merge map | `docs/overhaul/03-argus-desktop-map.md` | in progress |
-| 4 | Design system + information architecture for desktop (A-team look, every feature placed) | `docs/overhaul/04-design-ia.md` | in progress |
-| 5 | Agent ecosystem on desktop (mobile's 05 + Go runtime, desktop computers, parity and sync with mobile) | `docs/overhaul/05-agent-ecosystem.md` | in progress |
-| 6 | Integrated team plan: phases, workstreams, owners, milestones, risks, tests | `docs/overhaul/06-team-plan.md` | waits on 1–5 |
+| 1–2 | Bot HQ + A-team inventories (reuse mobile's 01/02) + desktop port notes for every feature | `docs/history/overhaul/01-02-sources-desktop.md` | in progress |
+| 3 | Argus Desktop inventory, architecture & merge map | `docs/history/overhaul/03-argus-desktop-map.md` | in progress |
+| 4 | Design system + information architecture for desktop (A-team look, every feature placed) | `docs/history/overhaul/04-design-ia.md` | in progress |
+| 5 | Agent ecosystem on desktop (mobile's 05 + Go runtime, desktop computers, parity and sync with mobile) | `docs/history/overhaul/05-agent-ecosystem.md` | in progress |
+| 6 | Integrated team plan: phases, workstreams, owners, milestones, risks, tests | `docs/history/overhaul/06-team-plan.md` | waits on 1–5 |
 
 ## Status
 - 2026-11-12: Desktop overhaul kicked off from argus-desktop@main (0.20.0, 38a5161d). Slices 1–5 dispatched in parallel.

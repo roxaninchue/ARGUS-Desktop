@@ -5,7 +5,7 @@ Frontend only (`frontend/dist`). No Go, `internal/`, prefs or `~/.argus` change.
 
 ## Source on mobile
 `ui/argus/ArgusTokens.kt` (palette, type scale, radii, glass levels, motion), `ui/argus/kit/*` (ShellSpec: top bar,
-composer 58 dp, chips), `docs/overhaul/04-design-ia.md` §2 (A-team v2 + liquid glass). That is the only look on mobile
+composer 58 dp, chips), argus-mobile `docs/overhaul/04-design-ia.md` §2 (A-team v2 + liquid glass). That is the only look on mobile
 since 16 Nov 2026 (`argus_look` switch retired).
 
 ## Mapping

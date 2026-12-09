@@ -1,6 +1,6 @@
 # UI performance: typing, splitter drags, scrolling (Dec 2026)
 
-Branch `perf/smooth-ui`, from `main` at `a8c8130b`. Frontend only (`frontend/dist`). No Go changes, and `VERSION` stays
+Made on branch `perf/smooth-ui` (from `main` at `a8c8130b`), now on main; the branch was deleted on 2026-12-09. Frontend only (`frontend/dist`). No Go changes, and `VERSION` stays
 0.33.0.
 
 ## What the owner saw

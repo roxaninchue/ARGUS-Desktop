@@ -16,7 +16,7 @@ A short handoff for whoever picks Argus Desktop up next. Release notes are in `C
 
 ## UI performance (6 Dec 2026)
 
-Branch `perf/smooth-ui`: typing lag, splitter drag lag and scroll jitter in long chats are fixed, frontend only. Read
+On main: typing lag, splitter drag lag and scroll jitter in long chats are fixed, frontend only. Read
 `docs/PERF.md` before adding a page-wide `MutationObserver`, a window-level `wheel`/`scroll` listener or per-key
 layout reads. `ci/perf.test.js` enforces the budgets.
 
@@ -25,7 +25,7 @@ layout reads. `ci/perf.test.js` enforces the budgets.
 | Area | What | Main files |
 |---|---|---|
 | Web search | race fixed, relevance gate and ranking | `pure_web.go` |
-| Long jobs | progress turn budget (stall 5, 30 min, 300-step backstop) | `pure.go` |
+| Long jobs | progress turn budget (stall 15 since 9 Dec, 30 min, 300-step backstop) | `pure.go` |
 | Writes | no file card for files nobody asked for (`fileAsked`) | `pure_writes.go` |
 | Auto mode | read-only commands (also inside `sh -c`) and loopback checks run without a card | `pure_tools.go`, `allowrules.go` |
 | Stage 9 | `screen_look` / `screen_act` on Linux instances only, menus and dialogs read with points | `pure_screen*.go` |
@@ -33,7 +33,7 @@ layout reads. `ci/perf.test.js` enforces the budgets.
 | Discovery | agents found by what they are: npm/Python packages on an ACP library are probed once and cached; ACP registry; Antigravity starts as `agy acp`; model lists read from the agent's `model` config option | `harness_scan.go`, `harness_acp.go` |
 | Add a program | Settings › Providers & keys › Add a program: any program, ACP or plain stdin/stdout command, saved to `~/.argus/desktop/harnesses.json` | `programs_app.go`, `harness_user.go`, `frontend/dist/addprov.js` |
 
-## Startup time (5 Dec 2026, branch `perf/startup-time`)
+## Startup time (5 Dec 2026, on main)
 
 - Measure: `ARGUS_STARTUP_TRACE=<file>` writes stage marks; `ci/startup/measure.sh <bin> <runs> [warm|cold]` and
   `ci/startup/compare.sh <A> <B> <rounds> [stage]` (alternating, use this for decisions; `SEED_HOME=<dir>` for a
@@ -90,7 +90,8 @@ Keep each run under 20 minutes (`-test.timeout 18m`) and split categories over r
 ## House rules
 
 - Fixes must be general (tools, results, checks) and checked on held-out tasks for the same ability.
-- The loop guard works on code and facts only; it never tells the model what to do.
+- The loop guard works on code and facts only; it never tells the model what to do, and since 9 Dec 2026 it never
+  holds a call.
 - Every push gets a CHANGELOG entry and a note in `docs/PURE-MODELS.md`.
 - No personal names in commits, code, tests or docs. Commit author: "Argus Dev".
 - Never weaken the network/LAN guard; screen tools never touch the user's own screen.

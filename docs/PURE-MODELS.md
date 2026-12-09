@@ -18,7 +18,7 @@ and a model-name scrub on the way back. When a reply was bad nobody could say wh
 them, then one at a time.
 
 ## Phase 0 (shipped: app 0.29.0, gateway 0.10.0, deployed 2 Dec 2026)
-**Gateway 0.10.0** (`src/pure.ts`, `PURE = true`; patch in docs/gateway/gateway-0.10.0.patch):
+**Gateway 0.10.0** (`src/pure.ts`, `PURE = true`; patch in docs/history/gateway/gateway-0.10.0.patch):
 - Off: `insertSystem` (every server system line), `ensureAssistantRules`, `guardIdentity`, `selfMessage`,
   `addDateHint`, YouTube notes, `pruneContext`, `trimTools`, catalog tool drop, Design re-tasking, language re-route,
   `defaultTemperature`, DeepSeek thinking off, gpt-oss low effort, the tool and plain normalizers (and their forced
@@ -89,7 +89,7 @@ file_read, file_list and file_search beside run_shell, under the Stage 1 rules. 
 
 file_write (create or replace) and file_edit (one exact match, or nothing is written and the result says why) join the Stage 2 set, under the Stage 1 rules (`pure_writes.go`, `pureWritesOn`). Writes ask in Ask and Auto, with a unified diff on the card and no "Always allow". Full access writes without asking, and Plan mode answers "Not written: Plan mode." A declined write or command holds for the rest of the turn. The system line names six tools, one clause each. Other agents' names (write_file, edit_file, str_replace, str_replace_editor …) and argument keys are mapped in code.
 
-The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). Since 9 Dec 2026 nothing is held: every similar call runs with that line (owner: "remove the cancelling of the commands"). The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
+The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). Since 9 Dec 2026 nothing is held: every similar call runs with that line (owner: "remove the cancelling of the commands"). The stall wrap-up (`pureStallSteps`) went from 5 to 15 steps with nothing new the same day. The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
 
 Next stage: long jobs (job_log, job_input, job_stop).
 

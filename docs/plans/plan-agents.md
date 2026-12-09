@@ -108,7 +108,7 @@ claim the receipt can't back is marked. Score per model; nothing ships that lowe
 ### E. Later
 
 Cloud runs (the gateway's loop) and Design's Directions on the same agent loop; the overhaul's team/jobs queue
-(docs/overhaul/05-agent-ecosystem.md) builds on B.
+(docs/history/overhaul/05-agent-ecosystem.md) builds on B.
 
 ## Decisions (8 Dec 2026; the owner: "you choose please! What makes the most sense and think of edge cases")
 
