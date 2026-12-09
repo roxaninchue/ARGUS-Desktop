@@ -4,6 +4,12 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Fullscreen video works in the built-in browser on macOS.** WKWebView ships with element fullscreen off, so a
+  player's fullscreen button did nothing; it is now on (macOS 12.3+), for popups too. Checked while here: nothing
+  turns media off on macOS or Windows (WKWebView and WebView2 play MSE/H.264/AAC themselves), and sign-ins persist on
+  all three: Linux uses a persistent WebKitWebsiteDataManager under `~/.argus/browser-webkit` (data, cache and a
+  SQLite cookie jar), macOS a persistent WKWebsiteDataStore (its own identifier on macOS 14+, the default store
+  before), Windows a WebView2 user data folder in `~/.argus/browser-webview2`; popups share the same store.
 - **Built-in browser sends a real browser's user agent on every OS.** Linux (WebKitGTK) now sends a current
   Safari-style UA (`X11; Linux x86_64 … Version/27.2 Safari/605.1.15`) and macOS (WKWebView) Safari's exact UA with
   the installed Safari's version (read from Safari.app's Info.plist, else `defaults read`); WKWebView's default names

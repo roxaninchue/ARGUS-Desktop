@@ -190,6 +190,12 @@ void *argus_mac_new_tab(int tabId, const char *uri) {
     if (g_macStore) {
         cfg.websiteDataStore = g_macStore;
     }
+    /* Media (Dec 2026): nothing here turns media off; WKWebView plays MSE, H.264/HEVC/AAC and FairPlay itself.
+     * Element fullscreen is off by default, so YouTube's and Vimeo's fullscreen buttons did nothing. Popups
+     * inherit this configuration (createWebViewWithConfiguration). */
+    if (@available(macOS 12.3, *)) {
+        cfg.preferences.elementFullscreenEnabled = YES;
+    }
     WKWebView *wv = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:cfg];
     [cfg release];
     argus_mac_wire_webview(wv, tabId);
