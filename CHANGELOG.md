@@ -11,7 +11,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   are copied to `~/.argus/desktop/deleted/<stamp>/` first (`pure_delgate.go`). Exempt: temp folders, files the user
   named, small files written this turn, and untracked regenerable folders (build, node_modules, caches).
   Live eval (`pure_delete_live_test.go`, Full access, argus-auto): with the gate off, "delete everything in this folder"
-  wiped uncommitted code, `.env`, a tax PDF and notes in two of four runs; with it on, nothing was lost in any run.
+  wiped uncommitted code, `.env`, a tax PDF and notes in one of two runs; with it on, nothing was lost in any of 14 runs.
 - The call repair kept only `command` from `run_shell`'s arguments, so `reason` never arrived; it keeps it now.
 - **Closing words stay outside the Details card.** A long answer's last short paragraph (the bottom line, "Want me to
   …?") shows below the card, so reading the answer doesn't need a tap (`md.js`, `ci/foldclose.test.js`).
