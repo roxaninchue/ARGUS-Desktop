@@ -4,6 +4,20 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Security: "Always allow" can't be widened into running anything.** A click on `git -C . status` saved the bare
+  rule `git`, which then ran `git -c alias.x='!cmd' x` with no card; `find` covered `-exec`/`-delete` and `git log`
+  covered `--output=<any file>`. git, npm, cargo, go, docker and similar now need a subcommand; find, fd, awk, sed and
+  openers never get a rule; and no rule covers an option that runs a program or writes a named file.
+- **Security: updates download into a private folder.** The shared `/tmp/argus-update` (0755) could be pre-made by
+  another local user, who could swap the package between the signature check and the root install. Each download
+  now uses its own 0700 temp folder.
+- **Security: the retired v0.19.2–v0.19.5 signing key is no longer trusted.** It was due to go after v0.19.6.
+- **Security: the phone preview link shows only the design on screen**, not every design in the library, and turning
+  the preview off ends the link; the secret is compared in constant time and the LAN server has timeouts.
+- **Security: the design preview answers only requests addressed to this machine** (no DNS rebinding), with timeouts.
+- **No console flashes from Argus's self-check on Windows.** `pure_self.go` ran tasklist/netstat without
+  `hidecmd.Hide`; `internal/hidecmd` TestEveryCommandHidden passes again.
+
 - **The desktop status chip says "jobs", not "agents".** The chip under the clock counted background jobs (the Jobs
   list) but said "Agents idle" when there were none, so it could read "Agents idle" while the Agents widget below it
   showed an agent running. It now reads "No jobs running" / "1 job running" / "N jobs running" with a "Background
