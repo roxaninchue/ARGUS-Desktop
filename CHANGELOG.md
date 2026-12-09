@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **A cancelled window resize stops.** Resizing a window by its edges listened only for `pointerup`, so when the
+  pointer was cancelled (a touch taken over by the system, the pointer lost to a native view) the window kept following
+  the pointer and the page stayed unselectable until the next click. It now ends on `pointercancel` too, as dragging
+  already did. Test: `ci/osshell.test.js`.
 - **The desktop centre is readable in the light theme.** The ARGUS wordmark, the time and date and the status chips
   were hard-coded white with a dark shadow, which washed out on the pale light-theme wallpaper. In the light theme they
   now use the theme's `--ink` with a soft light halo, and the chips a whiter glass with a dark hairline; the dark theme

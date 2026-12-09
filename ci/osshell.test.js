@@ -88,6 +88,11 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   const rz = app.querySelector(".wm-rz-se"), r0 = { w: parseFloat(app.style.width), h: parseFloat(app.style.height) };
   P("pointerdown", 1000, 400, rz); P("pointermove", 960, 470); P("pointerup", 960, 470); await tick();
   ok(Math.round(parseFloat(app.style.width)) === Math.max(520, Math.round(r0.w - 40)) && Math.round(parseFloat(app.style.height)) === Math.round(r0.h + 70), "the corner resizes it");
+  { const r1 = { w: parseFloat(app.style.width), h: parseFloat(app.style.height) };
+    P("pointerdown", 1000, 400, rz); P("pointermove", 1030, 430); P("pointercancel", 1030, 430); await tick();
+    const r2 = { w: parseFloat(app.style.width), h: parseFloat(app.style.height) };
+    P("pointermove", 1200, 600); await tick();
+    ok(r2.w === r1.w + 30 && parseFloat(app.style.width) === r2.w && parseFloat(app.style.height) === r2.h && !d.body.classList.contains("wm-dragging"), "a cancelled resize stops: the window no longer follows the pointer"); }
   // Minimum sizes: the Argus window stops at 720x460 (below that its rail slides over the composer), from any edge,
   // when snapped into a half or quarter too small for it, and never grows past a smaller screen.
   { const x1 = parseFloat(app.style.left) + parseFloat(app.style.width), y1 = parseFloat(app.style.top) + parseFloat(app.style.height);

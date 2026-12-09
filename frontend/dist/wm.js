@@ -238,8 +238,10 @@ const ArgusWM = (() => {
           if (d.includes("n")) { r.h = Math.max(m.h, r0.h - dy); r.y = r0.y + r0.h - r.h; }
           Object.assign(s, { snap: "" }, clamp(r, id)); apply(id);
         };
-        const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.classList.remove("wm-dragging"); save(); onChange(); };
-        addEventListener("pointermove", move); addEventListener("pointerup", up);
+        // pointercancel too (a touch taken over by the system, the pointer lost to a native view): without it the
+        // window kept following the pointer and the page stayed unselectable (wm-dragging) until the next click.
+        const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); document.body.classList.remove("wm-dragging"); save(); onChange(); };
+        addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
       });
     });
   }
