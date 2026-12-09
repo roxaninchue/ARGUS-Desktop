@@ -15,6 +15,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Security: the phone preview link shows only the design on screen**, not every design in the library, and turning
   the preview off ends the link; the secret is compared in constant time and the LAN server has timeouts.
 - **Security: the design preview answers only requests addressed to this machine** (no DNS rebinding), with timeouts.
+- **Security: MCP keys stay with their server.** An SSE `endpoint` event on another host, or a redirect to another
+  origin, used to receive the server's headers (a custom `X-API-Key` survives Go's redirect handling). Both are refused.
+- **Security: Auto asks before moving your files away or emptying one.** `mv ~/.ssh /tmp/x`, `mv ~ /tmp/gone`,
+  `truncate -s 0 notes.txt` and `: > thesis.docx` weren't risky, so they ran with no card.
 - **No console flashes from Argus's self-check on Windows.** `pure_self.go` ran tasklist/netstat without
   `hidecmd.Hide`; `internal/hidecmd` TestEveryCommandHidden passes again.
 
