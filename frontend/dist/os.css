@@ -1,0 +1,32 @@
+/* Desktop mode (OS shell plan step 1, docs/design/OS-SHELL-PLAN.md; os.js turns it on).
+   The whole screen is the earth wallpaper seen through a frosted, translucent border (Zephium style: blurred
+   wallpaper, white tint, bright 1px rim). The app sits inside it as the inner rounded desktop. The rail (step 2)
+   will widen the left side through --os-left. */
+html.os-desktop {
+  --os-gap: 12px; --os-left: 12px; --os-radius: 14px;
+  --os-wall: url(looks/img/earth-graphite.jpg); --os-wall-soft: url(looks/img/thumb/earth-graphite.jpg);
+  --os-glass: rgba(200,215,255,.16); --os-rim: rgba(255,255,255,.30);
+  background: #0c0d10;
+}
+html.os-desktop[data-theme=light] { --os-glass: rgba(255,255,255,.34); --os-rim: rgba(255,255,255,.75); }
+html.os-desktop body { background: transparent; overflow: hidden; }
+
+/* The border: the 192 px thumbnail stretched to the screen is already soft, so a small blur finishes it
+   without the cost of blurring the full photo (perf: docs/PERF.md). */
+#osWall, #osTint { position: fixed; inset: 0; pointer-events: none; }
+#osWall { z-index: -3; inset: -24px; background: #0c0d10 var(--os-wall-soft) center/cover no-repeat; filter: blur(10px) saturate(160%) brightness(1.12); }
+#osTint { z-index: -2; background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,0) 40%), var(--os-glass);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), inset 0 1px 0 rgba(255,255,255,.5); }
+html:not(.os-desktop) #osWall, html:not(.os-desktop) #osTint { display: none; }
+
+/* The inner desktop: the sharp wallpaper (the looks' own Earth layer, clipped to the inner rectangle). */
+html.os-desktop body::before { content: ""; position: fixed; z-index: -1; pointer-events: none;
+  top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius);
+  background: var(--earth-tint, linear-gradient(transparent, transparent)), var(--earth, var(--os-wall)) center/cover no-repeat; }
+html.os-desktop:not([data-look]) body::before { background: linear-gradient(90deg, rgba(10,10,11,.55), rgba(10,10,11,.25) 70%), var(--os-wall) center/cover no-repeat; }
+html.os-desktop #app { position: fixed; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); height: auto;
+  border-radius: var(--os-radius); overflow: hidden; isolation: isolate;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 0 0 4px rgba(255,255,255,.05), 0 14px 40px rgba(0,0,0,.30); }
+/* No OS window here to drag: the top bar stops being a drag handle. */
+html.os-desktop #top { --wails-draggable: no-drag !important; }
+html.os-desktop #top .winctl [data-w=max] { display: none; }

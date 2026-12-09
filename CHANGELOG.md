@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Desktop mode: ARGUS opens like a desktop (OS shell plan, step 1).** A new setting, Settings › Appearance ›
+  Desktop mode, on by default: the window starts fullscreen and frameless on Windows, macOS and Linux, so no OS title
+  bar shows, over the current Look's earth (Night Lights for Classic) seen through a frosted, translucent border, with
+  the app as the inner rounded desktop (`desktopmode.go`, `frontend/dist/os.js`, `os.css`). F11 leaves fullscreen and
+  comes back. Turning the setting off brings back the normal window at the next launch; `--windowed` (or
+  `ARGUS_WINDOWED=1`) skips it for one launch, and a `--background` start stays a normal hidden window.
+
 - **A user picker on every launch, like an operating system.** Once a user has finished their first sign-in, ARGUS
   opens on a picker: their badge in a silver ring in the middle of the screen, the name their Argus knows them by under
   it (a remembered nickname, else the account's first name), a clock, and arrows either side to switch users. With only

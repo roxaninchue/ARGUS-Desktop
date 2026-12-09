@@ -1738,6 +1738,7 @@ function particleOrbSVG(svg, size) {
 function setupFrame() {
   const os = (S.desktop && S.desktop.os) || S.info.os;
   document.body.classList.add("os-" + os);
+  if (window.ArgusOS) ArgusOS.start(S.desktop); // Desktop mode: wallpaper and frosted border (os.js)
   if (!(S.desktop && S.desktop.frameless)) return;
   const top = $("#top");
   const ctl = h("div", "winctl", `<button data-w="min" title="Minimise"><svg class="i sm" viewBox="0 0 16 16"><path d="M3.5 8.5h9"/></svg></button><button data-w="max" title="Maximise"><svg class="i sm" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg></button><button data-w="close" class="close" title="Close">${icon("x", "i sm")}</button>`);
@@ -2936,7 +2937,7 @@ async function setAppearance(col, redraw) {
     else if (window.ArgusMotion) window.ArgusMotion.enabled = !e.target.checked;
     document.documentElement.classList.toggle('reduce-motion', e.target.checked);
   };
-  bx.append(compact, motion); more.append(bx);
+  bx.append(...(window.ArgusOS ? [ArgusOS.renderGroup()] : []), compact, motion); more.append(bx);
   col.append(...(window.ArgusLooks ? [ArgusLooks.renderGroup(redraw)] : []), mode, ...(sc ? [size] : []), more);
 }
 

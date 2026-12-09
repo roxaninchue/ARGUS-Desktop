@@ -28,6 +28,7 @@ const ArgusLooks = (() => {
     if (l.id) r.dataset.look = l.id; else delete r.dataset.look;
     r.classList.toggle("lite-glass", liteGlass());
     paintStrips();
+    try { window.dispatchEvent(new Event("arguslook")); } catch (e) {} // the desktop wallpaper follows (os.js)
   }
   try { matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", apply); } catch (e) {}
   function set(id) {
