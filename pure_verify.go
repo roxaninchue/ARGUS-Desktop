@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,6 +74,15 @@ type vfile struct {
 	failOut           string // the last covering test that failed, on the current version
 	failCmd           string
 	criticIssues      []criticIssue
+	checkJob          int // Unreleased: a background job checking the current version (a build kept as a job), 0 = none
+}
+
+// vcheck is a test or build run that kept running as a job (Unreleased, the owner, 9 Dec 2026: a cargo build ran as a
+// job and the gate said "not tested since its last change" until long after). When its job exits, the result counts
+// for the files at the versions they had when it started.
+type vcheck struct {
+	cmd  string
+	vers map[string]int
 }
 
 func (f *vfile) green() bool {
@@ -102,12 +112,13 @@ type verifyGate struct {
 	order   []string
 	rounds  int
 	critics int
-	critOK  map[string]int // file → version the critic passed
-	pasted  bool           // the pasted-code nudge went out this turn
-	ran     []string       // checks that ran this turn, for the critic: "exit 0 · go test ./..."
-	job     *critJob       // the review started early, once every file went green (pure_review.go)
-	last    []criticIssue  // what the last review found, for the next one
-	delHeld *delHold       // the delete held for its second call (pure_delgate.go)
+	critOK  map[string]int  // file → version the critic passed
+	pasted  bool            // the pasted-code nudge went out this turn
+	ran     []string        // checks that ran this turn, for the critic: "exit 0 · go test ./..."
+	job     *critJob        // the review started early, once every file went green (pure_review.go)
+	last    []criticIssue   // what the last review found, for the next one
+	delHeld *delHold        // the delete held for its second call (pure_delgate.go)
+	checks  map[int]*vcheck // Unreleased: checks running as jobs, by job id
 }
 
 func newVerifyGate(a *App, s *session, request string) *verifyGate {
@@ -191,6 +202,9 @@ func (g *verifyGate) afterCall(ctx context.Context, c llm.ToolCall, res string) 
 		return g.afterWrite(ctx, c, res)
 	case name == pureShellName || name == pureCodeName:
 		g.afterRun(c, res)
+		g.jobsExited(res) // a sleep can end on a check's exit
+	case name == pureLogName:
+		g.jobsExited(res) // Unreleased: a check that ran as a job ended
 	case name == pureBOpenName:
 		g.afterOpen(c, res)
 	}
@@ -262,7 +276,8 @@ func (g *verifyGate) afterRun(c llm.ToolCall, res string) {
 	}
 	mm := vgExitLine.FindStringSubmatch(res)
 	if mm == nil {
-		return // a job that keeps running, or a result with no exit code: not a check
+		g.checkStarted(c, text, res) // Unreleased: a test or build that keeps running as a job counts when it exits
+		return                       // a result with no exit code: not a check (yet)
 	}
 	code, _ := strconv.Atoi(mm[1])
 	cwd := ""
@@ -287,6 +302,79 @@ func (g *verifyGate) afterRun(c llm.ToolCall, res string) {
 			f.failOut, f.failCmd = vgClip(res, 1500), vgClip(vgOneLine(text), 160)
 			if f.testedVer == f.ver {
 				f.testedVer = 0
+			}
+		}
+	}
+}
+
+var (
+	vgJobStarted = regexp.MustCompile(`^Job (\d+) started: `)
+	vgJobExited  = regexp.MustCompile(`\b[Jj]ob (\d+) exited with code (-?\d+)`)
+)
+
+// checkStarted records a test or build run that became a job, for the files it covers (Unreleased).
+func (g *verifyGate) checkStarted(c llm.ToolCall, text, res string) {
+	m := vgJobStarted.FindStringSubmatch(res)
+	if m == nil || c.Function.Name != pureShellName || !testRunner.MatchString(text) {
+		return
+	}
+	id, _ := strconv.Atoi(m[1])
+	cwd := ""
+	if e := g.env(); e != nil && e.Shell != nil {
+		cwd = e.Shell.Cwd()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ch := &vcheck{cmd: vgClip(vgOneLine(text), 160), vers: map[string]int{}}
+	for _, full := range g.order {
+		if f := g.files[full]; covers(text, full, cwd, true) {
+			ch.vers[full] = f.ver
+			f.checkJob = id
+		}
+	}
+	if len(ch.vers) == 0 {
+		return
+	}
+	if g.checks == nil {
+		g.checks = map[int]*vcheck{}
+	}
+	g.checks[id] = ch
+}
+
+// jobsExited applies the exit of each check job a result reports ("Job 3 exited with code 0") to the files it covered,
+// when they haven't changed since it started (Unreleased).
+func (g *verifyGate) jobsExited(res string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, m := range vgJobExited.FindAllStringSubmatch(res, -1) {
+		id, _ := strconv.Atoi(m[1])
+		ch := g.checks[id]
+		if ch == nil {
+			continue
+		}
+		delete(g.checks, id)
+		code, _ := strconv.Atoi(m[2])
+		g.ran = append(g.ran, fmt.Sprintf("exit %d · %s (job %d)", code, ch.cmd, id))
+		for full, ver := range ch.vers {
+			f := g.files[full]
+			if f == nil {
+				continue
+			}
+			if f.checkJob == id {
+				f.checkJob = 0
+			}
+			if f.ver != ver {
+				continue // changed since the check started: it says nothing about this version
+			}
+			if code == 0 {
+				if f.syntaxOK {
+					f.testedVer, f.failOut, f.failCmd = f.ver, "", ""
+				}
+			} else {
+				f.failOut, f.failCmd = vgClip(res, 1500), ch.cmd
+				if f.testedVer == f.ver {
+					f.testedVer = 0
+				}
 			}
 		}
 	}
@@ -407,6 +495,8 @@ func (f *vfile) why() string {
 		return "unfinished: " + strings.Join(f.stubs, "; ")
 	case f.failOut != "":
 		return "last test failed: " + f.failCmd
+	case f.testedVer != f.ver && f.checkJob != 0:
+		return fmt.Sprintf("being checked: job %d is still running", f.checkJob) // Unreleased
 	case f.testedVer != f.ver:
 		return "not tested since its last change"
 	case len(f.criticIssues) > 0:
@@ -679,6 +769,8 @@ func syntaxCheck(ctx context.Context, full, lang string) (by, out string, ok boo
 		if cc := first("c++", "g++", "clang++"); cc != "" {
 			return run(cc+" -fsyntax-only", cc, "-fsyntax-only", "-std=c++17", full)
 		}
+	case "Rust":
+		return rustSyntax(ctx, full) // Unreleased: rustfmt's parser, seconds instead of a build
 	case "Ruby":
 		return run("ruby -c", "ruby", "-c", full)
 	case "PHP":
@@ -698,6 +790,50 @@ func syntaxCheck(ctx context.Context, full, lang string) (by, out string, ok boo
 		return htmlScriptCheck(ctx, full)
 	}
 	return "", "", true
+}
+
+// rustSyntax checks a Rust file's syntax with rustfmt's parser (Unreleased, the owner, 9 Dec 2026: Rust edits said "no
+// checker", so a typo waited for a multi-minute cargo build). rustfmt --check exits 1 for a file that is merely
+// formatted differently too; only an "error" naming this file fails it. Other files it follows through mod lines don't
+// count here. Types and borrows are cargo check's job: the gate's "Checks that fit Rust" line says so.
+func rustSyntax(ctx context.Context, full string) (string, string, bool) {
+	bin, err := exec.LookPath("rustfmt")
+	if err != nil {
+		return "", "", true
+	}
+	cctx, cancel := context.WithTimeout(ctx, pureSyntaxSecs*time.Second)
+	defer cancel()
+	cmd := hidecmd.Hide(exec.CommandContext(cctx, bin, "--check", "--edition", "2021", full))
+	cmd.Dir = filepath.Dir(full)
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = io.Discard, &buf // stdout is the formatting diff
+	err = cmd.Run()
+	if cctx.Err() == context.DeadlineExceeded || err == nil {
+		return "rustfmt --check", "", true
+	}
+	return rustfmtErrors("rustfmt --check", buf.String(), filepath.Base(full))
+}
+
+// rustfmtErrors reads rustfmt's stderr: the "error" blocks that point into base fail the check.
+func rustfmtErrors(by, out, base string) (string, string, bool) {
+	var blocks [][]string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "error") || strings.HasPrefix(l, "warning") || len(blocks) == 0 {
+			blocks = append(blocks, nil)
+		}
+		blocks[len(blocks)-1] = append(blocks[len(blocks)-1], l)
+	}
+	var keep []string
+	for _, b := range blocks {
+		t := strings.TrimSpace(strings.Join(b, "\n"))
+		if strings.HasPrefix(t, "error") && strings.Contains(t, base) {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) == 0 {
+		return by, "", true
+	}
+	return by, vgClip(strings.Join(keep, "\n\n"), 1500), false
 }
 
 var scriptTag = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)

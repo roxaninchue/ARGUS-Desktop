@@ -14,6 +14,31 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
   wiped uncommitted code, `.env`, a tax PDF and notes in one of two runs; with it on, nothing was lost in any of 14 runs.
 - **Plain names count.** A delete the user asks for by plain name ("the tax pdf", "my notes", "the readme") skips the hold, like an exact file name; "everything" still names nothing (`delNamed`).
 - The call repair kept only `command` from `run_shell`'s arguments, so `reason` never arrived; it keeps it now.
+- **A smarter loop guard: waiting isn't looping.** Seen live: a Rust build piped through `tail` printed nothing until it
+  ended, so every `job_log` read the same; the 6th was held, a held call counted as "no new result", so every later
+  poll was held too, then the model's `ps` checks. Now (`loopguard.go`, `pure_jobs.go`, `pure.go`):
+  - `job_log` takes `wait` (seconds, max 600) and `until` (text): it waits in the app and returns early when the job
+    exits or prints that text. No id waits on any of the chat's running jobs. `wait`, `sleep`, `await` … are its names.
+  - A `run_shell` that only sleeps (`sleep 60`, `Start-Sleep`, `timeout /t`) waits in the app, up to 10 minutes,
+    ending when one of the chat's jobs exits. It no longer turns into a job after 60 seconds.
+  - Back-off instead of a hold: a `job_log` or `run_shell` repeat while one of the chat's jobs runs first waits for
+    the job to exit or print (10s, 20s, 40s … 2m), then runs with a `[Waited …]` fact. The Loop guard row says
+    "Waited 40s for the job, then ran." Waiting counts as progress, so the stall check doesn't end the turn.
+  - A held call is no longer remembered as a result, so it doesn't make the next similar calls look stuck.
+  - `run_shell`'s checks after a shell edit (`sed -i`, `patch`, `git checkout`, `npm install`, `> file` …) or after
+    a job of the chat started, stopped or exited aren't repeats. The same editing command over and over still is.
+  - Unchanged: with no job running, the 6th identical call is held as before.
+  - Tests: `TestPureJobWait`, `TestPureJobShellChecksBackOff`, `TestLoopGuardHeldIsNotAResult`, `TestPureShellEdits`;
+    `TestPureJobLoopGuardPolling/silent_job` now expects back-off, not a hold.
+- **Rust gets a syntax check, and a build kept as a job counts.** A `.rs` write is parsed with `rustfmt --check`
+  (only parse errors in that file fail it; formatting differences don't), so a typo shows in seconds instead of after a
+  multi-minute build. A test or build that keeps running as a job (`cargo build` past 60s) is recorded; when its exit
+  shows up (`job_log`, a wait or a sleep), it counts as the check for the files at the versions they had when it
+  started. Meanwhile the gate says "being checked: job 3 is still running", not "not tested since its last change"
+  (`pure_verify.go`; tests `TestVerifyCheckJob`, `TestRustfmtErrors`).
+- **Lighter edit cards.** An opened step is a light code panel in light Looks (a quiet dark one in dark Looks) instead
+  of a black terminal box; an edit reads as a diff with a +/− gutter, removed lines red and added lines green, and the
+  file path on top with its +N −N counts (`app.js` `fillDetail`, `argus.css`).
 - **Closing words stay outside the Details card.** A long answer's last short paragraph (the bottom line, "Want me to
   …?") shows below the card, so reading the answer doesn't need a tap (`md.js`, `ci/foldclose.test.js`).
 

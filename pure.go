@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -164,6 +165,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	var receipt []receiptItem // Unreleased (plan step 4): each call as it happened, shown under the reply
 	changed := 0              // 0.36.0: calls that ran and may have changed something (the loop guard's state for git reads)
 	edits := 0                // Unreleased: file_write/file_edit calls that ran (the loop guard's state for run_shell)
+	shEdits := 0              // Unreleased: run_shell calls that ran and may have changed files (pureShellEdits)
 	guard := &loopGuard{}
 	var view []tools.Image // 0.39.0: the browser's picture, for the next request only (never saved)
 	defer func() {
@@ -531,12 +533,31 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			} else if c.Function.Name == pureBReadName || c.Function.Name == pureBShotName {
 				state = pureBrowserState(changed) // 0.39.0: a read after a click, a typed field or an open isn't a repeat
 			} else if c.Function.Name == pureShellName {
-				state = fmt.Sprint(edits) // Unreleased: running the checks again after fixing a file isn't a repeat
+				// Unreleased: running the checks again after fixing a file isn't a repeat, nor after a job of this chat
+				// started, stopped or exited. A command that edits from the shell counts only the file tools' edits, so
+				// the same sed -i or echo >> run over and over is still a repeat; the checks after it count both.
+				if pureShellEdits(pureCommand(c.Function.Arguments)) {
+					state = fmt.Sprint(edits) + "|" + a.pureJobsShape(s)
+				} else {
+					state = fmt.Sprint(edits, "+", shEdits) + "|" + a.pureJobsShape(s)
+				}
 			} else if isPureFile(c.Function.Name) {
 				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			verdict := guard.loopVerdictFor(same) // Unreleased: repeats that keep bringing back something new still run
+			// Unreleased (the owner, 9 Dec 2026: "make it smarter"): waiting on a running job isn't a loop, and a poll of
+			// a running job backs off instead of being held (loopguard.go, pure_jobs.go).
+			waitJob, waitArg := pureWaitTarget(c)
+			backoff := jobWaitEnd{}
+			if verdict != "" && waitJob >= 0 && step < wrapAt && a.pureRunningJobs(s, waitJob) {
+				if waitArg {
+					verdict = "" // job_log with wait, or a sleep: it waits in the app
+				} else {
+					backoff = a.pureJobWait(ctx, s, waitJob, loopBackoff(same+1), "", true)
+					verdict = "note"
+				}
+			}
 			var res string
 			if step >= wrapAt { // 0.37.0: the wrap-up call called a tool anyway
 				res = pureLimitNotRun
@@ -565,11 +586,15 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				switch verdict {
 				case "block":
 					res = loopBlockLine(same)
+					guard.skip() // Unreleased: a held call isn't a result
 				case "note":
 					res = a.pureRunStoppable(rctx, s, c)
 					raw = res
 					if !pureNotRun(res) {
 						res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
+						if l := backoff.line(); l != "" {
+							res += "\n[" + l + "]"
+						}
 					}
 				default:
 					res = a.pureRunStoppable(rctx, s, c)
@@ -584,10 +609,16 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					}
 				}
 			}
-			guard.done(raw)             // Unreleased: remembered so the guard can tell work still producing something from a loop
+			if verdict != "block" {
+				guard.done(raw) // Unreleased: remembered so the guard can tell work still producing something from a loop
+			}
 			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested
 			if v := verdict; v != "" {
-				a.temit(s, "loopguard", map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"})
+				ev := map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"}
+				if backoff.waited > 0 {
+					ev["waited"] = int(backoff.waited.Round(time.Second) / time.Second) // Unreleased: it waited for a job first
+				}
+				a.temit(s, "loopguard", ev)
 			}
 			if !pureNotRun(res) {
 				if pureChanges(c.Function.Name, c.Function.Arguments) {
@@ -595,6 +626,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName {
 					edits++ // Unreleased: files the model changed itself, for run_shell's loop-guard state
+				} else if c.Function.Name == pureShellName && pureShellEdits(pureCommand(c.Function.Arguments)) {
+					shEdits++ // Unreleased: and the ones it changed from the shell (sed -i, patch, npm install …)
 				}
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
@@ -603,6 +636,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				k := sha256.Sum256([]byte(c.Function.Name + "\x00" + raw))
 				if !seenRes[k] {
 					seenRes[k], fresh = true, true
+				}
+				if backoff.waited > 0 || (waitArg && waitJob >= 0) {
+					fresh = true // Unreleased: time spent waiting on a running job is the work, not a stall
 				}
 			}
 			if ci == len(calls)-1 {
@@ -771,4 +807,22 @@ func (a *App) pureTurnCwd() {
 	if env != nil && env.Shell != nil {
 		env.Shell.SetBareCdOnly(true) // only a bare `cd DIR` moves the shell (shell.go)
 	}
+}
+
+// pureWaitTarget is the job a call waits on or polls (Unreleased): job_log's id (0 = every job of this chat), and 0 for
+// run_shell (any of this chat's jobs); -1 for every other call. waitArg is true for a call that asks to wait: job_log
+// with wait or until, or a run_shell that only sleeps.
+func pureWaitTarget(c llm.ToolCall) (job int, waitArg bool) {
+	switch c.Function.Name {
+	case pureLogName:
+		m := map[string]any{}
+		_ = json.Unmarshal([]byte(c.Function.Arguments), &m)
+		id, _ := jobID(m)
+		u, _ := m["until"].(string)
+		return max(id, 0), jobWaitSecs(m) > 0 || u != ""
+	case pureShellName:
+		_, sleep := pureSleepFor(pureCommand(c.Function.Arguments))
+		return 0, sleep
+	}
+	return -1, false
 }

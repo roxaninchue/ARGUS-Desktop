@@ -345,7 +345,8 @@ func TestPureJobsOffIs034Set(t *testing.T) {
 	}
 	pureJobsOn = old
 	jb, _ := json.Marshal(pureJobTools())
-	if len(jb) > 900 || len(on)-len(w) > 1200 {
+	// Unreleased (9 Dec 2026): job_log's wait and until add ~180 bytes.
+	if len(jb) > 1100 || len(on)-len(w) > 1400 {
 		t.Fatalf("job schemas are %d bytes (%d added)", len(jb), len(on)-len(w))
 	}
 	for _, tl := range append(pureJobTools(), pureShellJobTool()) {
@@ -439,15 +440,144 @@ func TestPureJobLoopGuardPolling(t *testing.T) {
 		}
 	})
 	t.Run("silent job", func(t *testing.T) {
+		// Unreleased (the owner, 9 Dec 2026): a build piped through tail prints nothing until it ends. Polling it is no
+		// longer held: from the 3rd poll each one first waits for the job to change (loopBackoff), then runs.
+		oldUnit := loopBackoffUnit
+		loopBackoffUnit = 150 * time.Millisecond
+		defer func() { loopBackoffUnit = oldUnit }()
 		res, guards := poll(t, "echo once; sleep 30", 0)
 		if len(res) != 6 || len(guards) != 4 {
 			t.Fatalf("results %q guards %v", res, guards)
 		}
-		if strings.Contains(res[1], "[Same as") || !strings.HasSuffix(res[2], "[Same as 2 earlier calls this turn (identical).]") {
+		for i, r := range res {
+			if pureNotRun(r) || !strings.Contains(r, "Job 1 is running (") {
+				t.Fatalf("poll %d: %q", i+1, r)
+			}
+		}
+		if strings.Contains(res[1], "[Waited") || !strings.Contains(res[2], "[Same as 2 earlier calls this turn (identical).]\n[Waited 0s.]") {
 			t.Fatalf("3rd poll: %q", res[2])
 		}
-		if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") { // then the stall wrap-up line
-			t.Fatalf("6th poll: %q", res[5])
+		if strings.Contains(res[5], "last tool step") { // waiting on a running job isn't a stall
+			t.Fatalf("6th poll wrapped the turn up: %q", res[5])
 		}
 	})
+}
+
+// Unreleased (the owner, 9 Dec 2026: "give Argus a tool to wait"): job_log's wait ends when the job exits or prints the
+// until text; a sleep in run_shell waits in the app and ends when a job of this chat exits.
+func TestPureJobWait(t *testing.T) {
+	a, s, _ := pureJobApp(t, "autopilot")
+	ctx := withDeclines(context.Background())
+	id := startJob(t, a, s, "sleep 1.5; echo built; sleep 0.3")
+	t0 := time.Now()
+	res := a.pureRun(ctx, s, jobCall("w1", "job_log", fmt.Sprintf(`{"id":%d,"wait":20}`, id)))
+	if time.Since(t0) > 8*time.Second || !strings.Contains(res, fmt.Sprintf("; job %d exited with code 0.", id)) || !strings.Contains(res, "built") {
+		t.Fatalf("wait for exit: %q after %s", res, time.Since(t0))
+	}
+	id = startJob(t, a, s, "sleep 1.2; echo Listening on 4000; sleep 30")
+	res = a.pureRun(ctx, s, jobCall("w2", "job_log", pureJobArgsFor(pureLogName, fmt.Sprintf(`{"bash_id":"%d","until":"Listening","timeout":"1m"}`, id))))
+	if !strings.Contains(res, fmt.Sprintf(`job %d printed "Listening"`, id)) || !strings.Contains(res, "is running") {
+		t.Fatalf("wait until: %q", res)
+	}
+	// A model's own name for a wait, with no id: it ends when one of this chat's running jobs exits.
+	quick := startJob(t, a, s, "sleep 1.2; echo bye")
+	if pureJobAliases["wait"] != pureLogName || pureJobAliases["sleep"] != pureLogName {
+		t.Fatal("wait names")
+	}
+	res = a.pureRun(ctx, s, jobCall("w3", "job_log", pureJobArgsFor(pureLogName, `{"seconds":30}`)))
+	if !strings.Contains(res, fmt.Sprintf("job %d exited with code 0", quick)) || !strings.Contains(res, "Jobs in this chat:") {
+		t.Fatalf("wait for any: %q", res)
+	}
+	// sleep in run_shell, while a job runs: ends when it exits.
+	startJob(t, a, s, "sleep 1.2")
+	t0 = time.Now()
+	res = a.pureRun(ctx, s, shellCall("s1", `{"command":"sleep 120"}`))
+	if time.Since(t0) > 8*time.Second || !strings.HasPrefix(res, "Slept ") || !strings.Contains(res, " of 2m0s; job ") {
+		t.Fatalf("sleep with a job: %q after %s", res, time.Since(t0))
+	}
+	a.env.Jobs.StopAll()
+	waitFor(5*time.Second, func() bool { return !a.pureRunningJobs(s, 0) })
+	if res := a.pureRun(ctx, s, shellCall("s2", `{"command":"sleep 0.3"}`)); res != "Slept 0s." {
+		t.Fatalf("plain sleep: %q", res)
+	}
+	for cmd, want := range map[string]time.Duration{"sleep 30": 30 * time.Second, "Start-Sleep -Seconds 5": 5 * time.Second,
+		"timeout /t 10 /nobreak > nul": 10 * time.Second, "sleep 2m": 2 * time.Minute, "sleep 99999": pureJobMaxWait} {
+		if d, ok := pureSleepFor(cmd); !ok || d != want {
+			t.Fatalf("%q: %v %v", cmd, d, ok)
+		}
+	}
+	for _, cmd := range []string{"sleep 5 && cargo build", "sleep", "echo sleep 5", "sleep $N"} {
+		if _, ok := pureSleepFor(cmd); ok {
+			t.Fatalf("%q read as a sleep", cmd)
+		}
+	}
+}
+
+// Unreleased: a held call isn't remembered as a result, so it doesn't make the next similar calls look stuck.
+func TestLoopGuardHeldIsNotAResult(t *testing.T) {
+	g := &loopGuard{}
+	for i := 0; i < 5; i++ {
+		g.see("run_shell", `{"command":"ls target"}`)
+		g.done("same")
+	}
+	n, _ := g.see("run_shell", `{"command":"ls target"}`)
+	if g.loopVerdictFor(n) != "block" {
+		t.Fatal("6th identical not held")
+	}
+	g.skip()
+	if n, _ := g.see("run_shell", `{"command":"ls target"}`); n != 5 {
+		t.Fatalf("a held call counted: %d", n)
+	}
+}
+
+// Unreleased: commands that change files from the shell (so the checks after them aren't repeats).
+func TestPureShellEdits(t *testing.T) {
+	for _, c := range []string{"sed -i 's/a/b/' x.rs", "perl -pi -e 's/a/b/' f", "patch -p1 < fix.diff", "git checkout -- src", "npm install left-pad",
+		"pip install requests", "cargo fmt", "echo hi > out.txt", "cat a >> b.log", "go mod tidy", "prettier --write src", "Set-Content a.txt hi", "rm -rf target/debug/incremental"} {
+		if !pureShellEdits(c) {
+			t.Errorf("%q not an edit", c)
+		}
+	}
+	for _, c := range []string{"cargo build 2>&1 | tail -20", "ps aux | grep rustc", "ls target/debug/deps", "go test ./... > /dev/null", "cat file.txt", "git status", "npm run build", "curl -s localhost:3000/health", "tail -n 50 build.log"} {
+		if pureShellEdits(c) {
+			t.Errorf("%q read as an edit", c)
+		}
+	}
+	if loopBackoff(2) != 0 || loopBackoff(3) != loopBackoffUnit || loopBackoff(5) != 4*loopBackoffUnit || loopBackoff(30) != 12*loopBackoffUnit {
+		t.Fatal("backoff steps")
+	}
+}
+
+// Unreleased (the owner's screenshot, 9 Dec 2026): with a silent build running, the model checked it from the shell
+// eight times ("ps aux | grep rustc"); from the 7th every check was "Not run". Now each repeat waits for the job to
+// change first and runs, and the turn isn't wrapped up as stalled.
+func TestPureJobShellChecksBackOff(t *testing.T) {
+	oldUnit := loopBackoffUnit
+	loopBackoffUnit = 100 * time.Millisecond
+	defer func() { loopBackoffUnit = oldUnit }()
+	a, s, tp := pureJobApp(t, "autopilot")
+	startJob(t, a, s, "echo compiling; sleep 30")
+	var calls []llm.ToolCall
+	for i := 0; i < 8; i++ {
+		calls = append(calls, shellCall(fmt.Sprintf("c%d", i+1), `{"command":"echo still building"}`))
+	}
+	res, guards := loopGuardTurn(t, a, s, tp, calls)
+	if len(res) != 8 {
+		t.Fatalf("results: %q", res)
+	}
+	for i, r := range res {
+		if pureNotRun(r) || strings.Contains(r, "last tool step") {
+			t.Fatalf("check %d: %q", i+1, r)
+		}
+	}
+	if !strings.Contains(res[7], "[Waited ") || len(guards) != 6 || guards[5]["ran"] != true {
+		t.Fatalf("8th: %q events %v", res[7], guards)
+	}
+	// With no job running, the same command is held at the 6th as before.
+	a.env.Jobs.StopAll()
+	waitFor(5*time.Second, func() bool { return !a.pureRunningJobs(s, 0) })
+	res, _ = loopGuardTurn(t, a, s, tp, calls[:6])
+	if !strings.HasPrefix(res[5], "Not run: this call matches 5 earlier calls this turn.") {
+		t.Fatalf("no job: %q", res[5])
+	}
 }

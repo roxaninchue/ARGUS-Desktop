@@ -560,7 +560,8 @@
     const sim = Math.round(+d.sim || 0);
     return {
       title: `Loop guard · near-identical calls ×${+d.count || 0} (${d.name || "tool"})`,
-      sub: `Argument similarity ${sim >= 100 ? "" : "~"}${sim}%. ${d.ran ? "Ran; result noted as a repeat." : "Not run."}`,
+      // Unreleased (9 Dec 2026): a poll of a running job waited for it to change first ({ waited: seconds }).
+      sub: `Argument similarity ${sim >= 100 ? "" : "~"}${sim}%. ${d.waited ? `Waited ${clock(+d.waited)} for the job, then ran.` : d.ran ? "Ran; result noted as a repeat." : "Not run."}`,
     };
   }
 

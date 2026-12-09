@@ -925,6 +925,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		return "Not run: " + why + ". " + brand.NAME + " doesn't run this in any mode."
 	}
 	jobs := pureJobsSent(sent) // 0.35.0: a command that keeps running becomes a job
+	if d, ok := pureSleepFor(cmd); ok && jobs {
+		return a.pureSleepRun(ctx, s, d) // Unreleased: a sleep waits in the app, and ends when a job of this chat exits
+	}
 	if tools.LooksLikeServer(cmd) && !jobs {
 		return "Not run: this looks like a server or another command that keeps running. Commands that keep running aren't available in this chat yet; each command stops after " + fmt.Sprint(pureShellTimeout) + " seconds."
 	}
@@ -1108,7 +1111,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureEditName:
 			parts = append(parts, pureEditName+", which replaces one exact piece of text in a file")
 		case pureLogName:
-			parts = append(parts, pureLogName+", which returns a job's recent output and whether it is running or exited with its code")
+			parts = append(parts, pureLogName+", which returns a job's recent output and whether it is running or exited with its code, after waiting up to wait seconds for it to exit when the call gives wait")
 		case pureInputName:
 			parts = append(parts, pureInputName+", which writes a line to a running job's stdin")
 		case pureStopName:

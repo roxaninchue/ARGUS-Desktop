@@ -990,12 +990,41 @@ function addStep(turn, id, name, args) {
   if (!turn.inline && (showSteps() || turn.open)) turn.stepsEl.style.display = "";
   const s = h("div", "step run", `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
-  $(".cmd", s).textContent = STEPS.detail(name, args);
+  fillDetail($(".cmd", s), name, args);
   s.dataset.tool = name; s._args = args;
   if (/^(file_write|write_file|create_file|file_edit|edit_file|str_replace)$/.test(name || "")) s.classList.add("writes"); // code, not a "$ command"
   box.append(s); turn.steps[id] = s; turn.order.push(s);
   if (!turn.inline) foldSteps(turn);
   return s;
+}
+
+// Unreleased (the owner, 9 Dec 2026: "a lighter background and green and red for lines added and removed"): an edit's
+// opened row is a diff, one line per row, removed lines red and added lines green with a +/− gutter; a written file is
+// its numbered lines. The path sits on top with the counts. Anything else stays plain text.
+function fillDetail(pre, name, args) {
+  const text = STEPS.detail(name, args);
+  const edit = /^(file_edit|edit_file|str_replace)$/.test(name || ""), write = /^(file_write|write_file|create_file)$/.test(name || "");
+  if (!edit && !write) { pre.textContent = text; return; }
+  let lines = String(text).split("\n"), path = "";
+  const isBody = l => /^[+-] /.test(l) || /^\s*\d+  /.test(l);
+  if (lines.length > 2 && lines[1] === "" && !isBody(lines[0])) { path = lines[0]; lines = lines.slice(2); }
+  if (edit && !lines.some(l => /^[+-] /.test(l))) { pre.textContent = text; return; } // not the +/- shape (raw JSON)
+  pre.textContent = ""; pre.classList.add("diff");
+  let add = 0, del = 0;
+  const rows = lines.map(l => {
+    let cls = "d-ctx", g = "", code = l, m;
+    if (edit && l.startsWith("+ ")) { cls = "d-add"; g = "+"; code = l.slice(2); add++; }
+    else if (edit && l.startsWith("- ")) { cls = "d-del"; g = "\u2212"; code = l.slice(2); del++; }
+    else if (write && (m = /^(\s*\d+)  ([\s\S]*)$/.exec(l))) { g = m[1].trim(); code = m[2]; add++; }
+    const r = h("span", "dl " + cls); const gs = h("span", "g"); gs.textContent = g; const cs = h("span", "c"); cs.textContent = code || " ";
+    r.append(gs, cs); return r;
+  });
+  if (path) {
+    const head = h("span", "dpath"); const p = h("span", "dp"); p.textContent = path;
+    const n = h("span", "dn"); n.innerHTML = (add ? `<b class="na">+${add}</b>` : "") + (del ? `<b class="nd">\u2212${del}</b>` : "");
+    head.append(p, n); pre.append(head);
+  }
+  pre.append(...rows);
 }
 
 // Older steps fold behind one "N earlier steps" line.

@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ const (
 	pureBgWait      = 2 * time.Second         // an explicit background=true's wait for first output (the old loop's)
 	pureInputWait   = 1500 * time.Millisecond // output collected after job_input (the old handler's)
 	pureStopWait    = 3 * time.Second         // how long job_stop waits for the job to end
+	pureJobMaxWait  = 10 * time.Minute        // Unreleased: the longest one job_log wait or sleep waits
 )
 
 // pureJobAfter is how long a command runs in the foreground before it keeps running as a job (run_shell's own
@@ -62,8 +64,8 @@ func isPureJob(name string) bool {
 // pureJobTools are the three schemas. Descriptions say what each does and returns, nothing about when to use it.
 func pureJobTools() []llm.Tool {
 	return []llm.Tool{
-		pureTool(pureLogName, "A job's recent output and whether it is running or exited, with its exit code. No id: this chat's jobs.",
-			map[string]any{"id": num("Job id"), "lines": num("Lines, default " + strconv.Itoa(pureJobLines))}),
+		pureTool(pureLogName, "A job's recent output and whether it is running or exited, with its exit code. No id: this chat's jobs. Waits first for wait seconds, ending early on exit or until.",
+			map[string]any{"id": num("Job id"), "lines": num("Lines, default " + strconv.Itoa(pureJobLines)), "wait": num("Seconds, max 600"), "until": str("Text in new output")}),
 		pureTool(pureInputName, "Write text and a newline to a running job's stdin. Returns the output that follows.",
 			map[string]any{"id": num("Job id"), "text": str("What to write")}, "id", "text"),
 		pureTool(pureStopName, "Stop a job this chat started, with its child processes.",
@@ -90,12 +92,17 @@ var pureJobAliases = map[string]string{
 	"killbash": pureStopName, "killprocess": pureStopName, "stopprocess": pureStopName, "terminate": pureStopName,
 	"sendinput": pureInputName, "writestdin": pureInputName, "processinput": pureInputName, "jobinput": pureInputName,
 	"stdin": pureInputName, "sendtojob": pureInputName, "writeinput": pureInputName, "typeinput": pureInputName,
+	// Unreleased (the owner, 9 Dec 2026: "give Argus a tool to wait"): the names models give a wait are job_log's wait.
+	"wait": pureLogName, "waitjob": pureLogName, "jobwait": pureLogName, "waitforjob": pureLogName, "await": pureLogName,
+	"sleep": pureLogName, "waitfor": pureLogName, "waitjobs": pureLogName, "awaitjob": pureLogName,
 }
 
 var (
 	jobIDKeys   = []string{"id", "job_id", "jobId", "jobid", "shell_id", "shellId", "bash_id", "bashId", "pid", "job", "process_id", "task_id"}
 	jobLineKeys = []string{"lines", "n", "tail", "last", "limit", "count", "max_lines", "num_lines"}
 	jobTextKeys = []string{"text", "input", "data", "chars", "keys", "stdin", "line", "content", "message", "command"}
+	jobWaitKeys = []string{"wait", "wait_s", "wait_seconds", "seconds", "secs", "timeout", "timeout_s", "duration", "block_s", "sleep"}
+	jobTillKeys = []string{"until", "wait_for", "pattern", "match", "expect", "contains"}
 )
 
 var firstDigits = regexp.MustCompile(`\d+`)
@@ -137,6 +144,12 @@ func pureJobArgsFor(tool, raw string) string {
 	case pureLogName:
 		if n, ok := firstInt(m, jobLineKeys); ok && n > 0 {
 			out["lines"] = n
+		}
+		if w := jobWaitSecs(m); w > 0 {
+			out["wait"] = w
+		}
+		if t, ok := rawStr(m, jobTillKeys); ok && strings.TrimSpace(t) != "" {
+			out["until"] = t
 		}
 	case pureInputName:
 		if t, ok := rawStr(m, jobTextKeys); ok {
@@ -282,6 +295,197 @@ func (a *App) pureJobFingerprint(s *session, args string) string {
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 
+// ---------------- waiting (Unreleased) ----------------
+//
+// The owner, 9 Dec 2026 (a Rust build piped through tail: job_log said the same thing 14 times, the loop guard held
+// the rest, and the model fell back to `ps` until that was held too): "give Argus a tool to wait … we don't want to
+// eliminate [the guard], just make it smarter". Three ways to wait, none of them a loop:
+//
+//   - job_log {"id": 1, "wait": 120, "until": "Finished"}: waits up to wait seconds, ending early when the job exits or
+//     until shows up in output it prints from now on. No id: ends when any of this chat's running jobs exits.
+//   - run_shell {"command": "sleep 60"} (and Start-Sleep, timeout /t): waits in the app instead of the shell, ending
+//     early when one of this chat's jobs exits, up to pureJobMaxWait. It asks nothing: it changes nothing.
+//   - the loop guard's back-off (pure.go): a poll that would be a repeat while a job is still running waits for the
+//     job to change first (loopBackoff) and then runs, instead of being held.
+
+// jobWaitSecs reads a wait in seconds however a model wrote it: 30, "30", "30s", "2m", true (= the longest).
+func jobWaitSecs(m map[string]any) int {
+	for _, k := range jobWaitKeys {
+		switch v := m[k].(type) {
+		case float64:
+			if v > 0 {
+				return min(int(math.Ceil(v)), int(pureJobMaxWait/time.Second))
+			}
+		case bool:
+			if v {
+				return int(pureJobMaxWait / time.Second)
+			}
+		case string:
+			if d, ok := parseWaitDur(v); ok && d > 0 {
+				return min(int(math.Ceil(d.Seconds())), int(pureJobMaxWait/time.Second))
+			}
+		}
+	}
+	return 0
+}
+
+var waitDurRe = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|secs|seconds?|m|min|mins|minutes?|h)?\s*$`)
+
+// parseWaitDur is "30", "30s", "1.5m", "2 minutes" as a duration.
+func parseWaitDur(s string) (time.Duration, bool) {
+	m := waitDurRe.FindStringSubmatch(strings.ToLower(s))
+	if m == nil {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	switch u := m[2]; {
+	case u == "ms":
+		return time.Duration(f * float64(time.Millisecond)), true
+	case strings.HasPrefix(u, "m"):
+		return time.Duration(f * float64(time.Minute)), true
+	case u == "h":
+		return time.Duration(f * float64(time.Hour)), true
+	}
+	return time.Duration(f * float64(time.Second)), true
+}
+
+// sleepCmdRe is a command that only waits: sleep 30, sleep 2m, Start-Sleep -Seconds 30, Start-Sleep 30, timeout /t 30.
+var sleepCmdRe = regexp.MustCompile(`(?i)^\s*(?:sleep|start-sleep(?:\s+-s(?:econds)?)?|timeout(?:\.exe)?\s+/t)\s+(\d+(?:\.\d+)?[smh]?)(?:\s+/nobreak)?(?:\s*>\s*nul)?\s*;?\s*$`)
+
+// pureSleepFor is how long a run_shell command that only waits asks to wait (ok false for any other command).
+func pureSleepFor(cmd string) (time.Duration, bool) {
+	m := sleepCmdRe.FindStringSubmatch(cmd)
+	if m == nil {
+		return 0, false
+	}
+	d, ok := parseWaitDur(m[1])
+	return min(d, pureJobMaxWait), ok
+}
+
+// jobChange is why a wait ended: "" when it ran its full time.
+type jobWaitEnd struct {
+	waited time.Duration
+	why    string // "job 1 exited with code 0", "job 1 printed \"Finished\"", "job 1 printed new output", "" (the full time)
+}
+
+// pureJobWait waits up to d on this chat's job id (0: any of its running jobs). It ends early when a watched job exits,
+// when until (if set) shows up in output printed after the wait began, when anyOutput is set and a watched job prints
+// anything new, or when ctx ends. Jobs that weren't running when it began aren't watched.
+func (a *App) pureJobWait(ctx context.Context, s *session, id int, d time.Duration, until string, anyOutput bool) jobWaitEnd {
+	start := time.Now()
+	env := a.tenv(s)
+	if env == nil || env.Jobs == nil || d <= 0 {
+		return jobWaitEnd{}
+	}
+	owner := pureJobOwner(s)
+	watch := map[int]int{} // job id → output length when the wait began
+	for _, v := range env.Jobs.Views(owner) {
+		if v.Running && (id <= 0 || v.ID == id) {
+			watch[v.ID] = len(v.Output)
+		}
+	}
+	if len(watch) == 0 {
+		return jobWaitEnd{}
+	}
+	if env.Status != nil {
+		env.Status(fmt.Sprintf("Waiting up to %s for a background job", jobDur(d)))
+	}
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	end := time.NewTimer(d)
+	defer end.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return jobWaitEnd{waited: time.Since(start), why: "the turn was stopped"}
+		case <-end.C:
+			return jobWaitEnd{waited: time.Since(start)}
+		case <-t.C:
+		}
+		for jid, from := range watch {
+			v, ok := env.Jobs.View(jid, owner)
+			if !ok {
+				continue
+			}
+			if !v.Running {
+				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d %s", v.ID, jobState(v))}
+			}
+			fresh := ""
+			if from < len(v.Output) {
+				fresh = v.Output[from:] // a log that shrank (its cwd marker taken off, or trimmed) has nothing new to say
+			}
+			if until != "" && strings.Contains(fresh, until) {
+				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d printed %q", v.ID, until)}
+			}
+			if anyOutput && strings.TrimSpace(fresh) != "" {
+				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d printed new output", v.ID)}
+			}
+		}
+	}
+}
+
+// waitedLine is the fact a wait adds to a result: "Waited 42s; job 1 exited with code 0." / "Waited 2m0s."
+func (w jobWaitEnd) line() string {
+	if w.waited <= 0 {
+		return ""
+	}
+	if w.why == "" {
+		return "Waited " + jobDur(w.waited) + "."
+	}
+	return "Waited " + jobDur(w.waited) + "; " + w.why + "."
+}
+
+// pureRunningJobs reports whether this chat has a running job (id 0: any; otherwise that job).
+func (a *App) pureRunningJobs(s *session, id int) bool {
+	env := a.tenv(s)
+	if env == nil || env.Jobs == nil {
+		return false
+	}
+	for _, v := range env.Jobs.Views(pureJobOwner(s)) {
+		if v.Running && (id <= 0 || v.ID == id) {
+			return true
+		}
+	}
+	return false
+}
+
+// pureJobsShape is this chat's jobs as the loop guard's state for run_shell: each job's id and whether it runs. A
+// command after a job started, stopped or exited (curl the dev server after restarting it) isn't a repeat of the
+// ones before.
+func (a *App) pureJobsShape(s *session) string {
+	env := a.tenv(s)
+	if env == nil || env.Jobs == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, v := range env.Jobs.Views(pureJobOwner(s)) {
+		fmt.Fprintf(&b, "%d:%v,", v.ID, v.Running)
+	}
+	return b.String()
+}
+
+// pureSleepRun is run_shell for a command that only waits: the wait happens in the app, ends early when one of this
+// chat's jobs exits, and is never longer than pureJobMaxWait.
+func (a *App) pureSleepRun(ctx context.Context, s *session, d time.Duration) string {
+	if a.pureRunningJobs(s, 0) {
+		w := a.pureJobWait(ctx, s, 0, d, "", false)
+		if w.why == "" {
+			return "Slept " + jobDur(w.waited) + "."
+		}
+		return "Slept " + jobDur(w.waited) + " of " + jobDur(d) + "; " + w.why + "."
+	}
+	start := time.Now()
+	select {
+	case <-ctx.Done():
+		return "Slept " + jobDur(time.Since(start)) + " of " + jobDur(d) + "; the turn was stopped."
+	case <-time.After(d):
+	}
+	return "Slept " + jobDur(d) + "."
+}
+
 // ---------------- running a call ----------------
 
 // pureJobsSent is true when this turn sent the job tools (run_shell then keeps long commands as jobs).
@@ -323,13 +527,27 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 	}
 	owner := pureJobOwner(s)
 	id, hasID := jobID(m)
+	waited := ""
+	if name == pureLogName {
+		until, _ := m["until"].(string)
+		w := jobWaitSecs(m)
+		if w == 0 && until != "" {
+			w = int(pureJobMaxWait / time.Second / 2) // until alone: wait for it, up to 5 minutes
+		}
+		if w > 0 {
+			waited = a.pureJobWait(ctx, s, max(id, 0), time.Duration(w)*time.Second, until, false).line()
+			if waited != "" {
+				waited += " "
+			}
+		}
+	}
 	if name == pureLogName && (!hasID || id <= 0) {
 		vs := env.Jobs.Views(owner)
 		if len(vs) == 0 {
 			return "No jobs in this chat."
 		}
 		var b strings.Builder
-		b.WriteString("Jobs in this chat:")
+		b.WriteString(waited + "Jobs in this chat:")
 		for _, v := range vs {
 			fmt.Fprintf(&b, "\nJob %d %s: %s", v.ID, jobState(v), jobCmd(v.Cmd))
 		}
@@ -352,11 +570,12 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 		if l, ok := firstInt(m, []string{"lines"}); ok && l > 0 {
 			n = min(l, pureJobMaxLines)
 		}
+		v, _ = env.Jobs.View(id, owner) // after a wait, the job as it is now
 		head := fmt.Sprintf("Job %d %s", v.ID, jobState(v))
 		if u := v.URL(); u != "" && v.Running {
 			head += " and serves on " + u
 		}
-		return capOutput(head+". "+jobLines(v, n), pureOutCap)
+		return capOutput(waited+head+". "+jobLines(v, n), pureOutCap)
 	case pureStopName:
 		if !v.Running {
 			if v.Stopped {

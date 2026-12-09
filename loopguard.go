@@ -29,6 +29,21 @@ package main
 //     (loopVerdictFor). Work that keeps producing something new is let through up to loopHardBlockAt similar calls;
 //     a call whose similar calls returned the same thing twice is held as before.
 
+// Unreleased, waiting (the owner, 9 Dec 2026, a Rust build piped through tail: "fix the strictness on the loop guard …
+// we don't want to eliminate it, just make it smarter"). The build printed nothing until it ended, so every job_log
+// read the same; the 6th was held, and since a held call has no result, every later poll counted as "going nowhere"
+// and was held too, then the model's `ps` checks were held the same way. Four changes:
+//
+//   - Waiting is not looping. A job_log with wait, or a run_shell that only sleeps, while one of this chat's jobs is
+//     running isn't counted (pure.go). Both wait in the app and end early when the job exits (pure_jobs.go).
+//   - Back off instead of holding. A job_log or run_shell that would be noted or held while one of this chat's jobs is
+//     still running first waits for that job to exit or print something (loopBackoff: 10s, 20s, 40s … 2m), then runs
+//     with a "Waited …" fact. A busy-poll becomes a slow poll; the turn's time budget still ends it.
+//   - A held call isn't remembered as a result (skip): it no longer makes every later similar call look stuck, and it
+//     doesn't count toward the next one.
+//   - run_shell's state counts shell edits (sed -i, patch, git checkout, npm install …, pureShellEdits) and this chat's
+//     jobs starting or ending (pureJobsShape), so the checks after a fix or a server restart aren't repeats.
+
 import (
 	"crypto/sha256"
 	"encoding/hex"
@@ -36,8 +51,10 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -72,6 +89,7 @@ type loopGuard struct {
 type loopCall struct {
 	name, args, state string
 	res               string // hash of the call's result ("" until done, or when it didn't run)
+	held              bool   // Unreleased: the guard held it; it isn't compared with later calls
 }
 
 // see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
@@ -87,7 +105,7 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	from := max(0, len(g.calls)-loopWindow) // Unreleased: only the recent calls count, not the start of a long turn
 	for i := from; i < len(g.calls); i++ {
 		e := g.calls[i]
-		if e.name != c.name || e.state != c.state {
+		if e.held || e.name != c.name || e.state != c.state {
 			continue
 		}
 		s, bar := argSimilarity(e.args, c.args), loopSimilar
@@ -135,6 +153,56 @@ func (g *loopGuard) done(res string) {
 	}
 	h := sha256.Sum256([]byte(res))
 	g.calls[len(g.calls)-1].res = hex.EncodeToString(h[:8])
+}
+
+// skip marks the latest call seen as held by the guard (Unreleased): it ran nothing, so it says nothing about whether
+// the work is going anywhere, and later calls aren't compared with it.
+func (g *loopGuard) skip() {
+	if len(g.calls) > 0 {
+		g.calls[len(g.calls)-1].held, g.calls[len(g.calls)-1].res = true, ""
+	}
+}
+
+// loopBackoff is how long a repeat waits for a running job to change before it runs (Unreleased): 10s for the 3rd
+// similar call, doubling to at most 2 minutes. A test can make it shorter.
+var loopBackoffUnit = 10 * time.Second
+
+func loopBackoff(count int) time.Duration {
+	if count < loopNoteAt {
+		return 0
+	}
+	d := loopBackoffUnit << min(count-loopNoteAt, 6)
+	return min(d, 12*loopBackoffUnit)
+}
+
+// shellEditRe matches a command that changes files or packages (Unreleased): run_shell's checks after one of these
+// aren't repeats of the checks before it, as after a file_write or file_edit.
+var shellEditRe = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`\bsed\b[^|;&]*\s-[a-z]*i`, `\bperl\b[^|;&]*\s-[a-z]*i`, `\bpatch\b`, `\bapply_patch\b`,
+	`\bgit\s+(apply|checkout|restore|reset|stash|pull|merge|rebase|cherry-pick|am|switch|revert)\b`,
+	`\b(mv|cp|rm|touch|mkdir|ln|truncate|unzip|tar\s+-?x\w*)\b`, `\btee\b`,
+	`\b(npm|pnpm|yarn|bun)\s+(i|install|add|remove|rm|uninstall|update|upgrade|ci|link)\b`,
+	`\b(pip3?|uv\s+pip)\s+install\b`, `\b(uv|poetry|pdm)\s+(add|remove|sync|install|lock)\b`,
+	`\bcargo\s+(add|remove|update|fmt|fix|clean)\b`, `\bgo\s+(get|mod\s+tidy|fmt|generate|work)\b`, `\bgofmt\b[^|;&]*\s-w\b`,
+	`\b(prettier|biome)\b[^|;&]*--write\b`, `\beslint\b[^|;&]*--fix\b`, `\bruff\b[^|;&]*(--fix|\bformat\b)`,
+	`\b(black|rustfmt|isort|autopep8)\b`, `\bclang-format\b[^|;&]*\s-i\b`, `\bdotnet\s+(add|restore|format)\b`,
+	`\b(set-content|add-content|out-file|new-item|remove-item|move-item|copy-item)\b`,
+}, "|"))
+
+// devNullRe and fdRedirRe are redirections that write no file: > /dev/null, 2>&1, > nul.
+var (
+	devNullRe = regexp.MustCompile(`\d*>>?\s*(/dev/null|nul)\b`)
+	fdRedirRe = regexp.MustCompile(`\d*>&\d`)
+	fileRedir = regexp.MustCompile(`(^|[^-=<>])>>?\s*[^\s&|>]`)
+)
+
+// pureShellEdits is true for a shell command that may change files: an editing command, or output sent to a file.
+func pureShellEdits(cmd string) bool {
+	if shellEditRe.MatchString(cmd) {
+		return true
+	}
+	c := fdRedirRe.ReplaceAllString(devNullRe.ReplaceAllString(cmd, ""), "")
+	return fileRedir.MatchString(c)
 }
 
 // allNew reports whether every earlier call the latest call matched ran and brought back a result none of the others

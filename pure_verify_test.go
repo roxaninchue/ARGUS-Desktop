@@ -13,6 +13,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // ---------------- streaming ----------------
@@ -475,5 +476,52 @@ func TestGatePastedCode(t *testing.T) {
 	a.run(context.Background(), s)
 	if n != 1 {
 		t.Fatalf("question got held: %d calls", n)
+	}
+}
+
+// Unreleased (the owner, 9 Dec 2026): a cargo build kept as a job counts as the files' check when the job exits,
+// for the versions they had when it started; until then the gate says it is being checked.
+func TestVerifyCheckJob(t *testing.T) {
+	root := t.TempDir()
+	env := &tools.Env{Shell: tools.NewShell("bash", "bash", root)}
+	g := &verifyGate{files: map[string]*vfile{}, critOK: map[string]int{}, env: func() *tools.Env { return env }}
+	full := filepath.Join(root, "src", "page_assist.rs")
+	g.files[full] = &vfile{full: full, shown: "src/page_assist.rs", lang: "Rust", ver: 1, syntaxOK: true}
+	g.order = []string{full}
+	build := fileCall("b", pureShellName, `{"command":"cargo build -p zephium-desktop 2>&1 | tail -20"}`)
+	g.afterCall(context.Background(), build, "Job 3 started: cargo build -p zephium-desktop 2>&1 | tail -20 was still running after 60 seconds, so it keeps running. No output yet.")
+	if w := g.files[full].why(); w != "being checked: job 3 is still running" {
+		t.Fatalf("while running: %q", w)
+	}
+	g.afterCall(context.Background(), fileCall("l", pureLogName, `{"id":3}`), "Job 3 exited with code 0. Last line:\nFinished")
+	if f := g.files[full]; !f.green() || f.checkJob != 0 {
+		t.Fatalf("after exit 0: %q", f.why())
+	}
+	// A file changed while the build ran isn't covered by it; a failed build marks the file it covered.
+	g.files[full].ver = 2
+	g.afterCall(context.Background(), build, "Job 4 started: cargo build. No output yet.")
+	g.files[full].ver = 3
+	g.afterCall(context.Background(), fileCall("l", pureLogName, `{"id":4}`), "Job 4 exited with code 101. Last line:\nerror[E0412]")
+	if f := g.files[full]; f.failOut != "" || f.why() != "not tested since its last change" {
+		t.Fatalf("changed meanwhile: %q / %q", f.why(), f.failOut)
+	}
+	g.afterCall(context.Background(), build, "Job 5 started: cargo build. No output yet.")
+	g.afterCall(context.Background(), fileCall("s", pureShellName, `{"command":"sleep 300"}`), "Slept 40s of 5m0s; job 5 exited with code 101.")
+	if f := g.files[full]; !strings.HasPrefix(f.why(), "last test failed: cargo build") {
+		t.Fatalf("failed build: %q", f.why())
+	}
+}
+
+// Unreleased: rustfmt's parse errors fail a Rust file; a formatting difference or an error in another file doesn't.
+func TestRustfmtErrors(t *testing.T) {
+	out := "error: expected one of `,`, `::`, `as`, or `}`, found `WorkModelError`\n --> /p/src/page_assist.rs:3:40\n  |\n3 | use a::{B C};\n\nwarning: something\n --> /p/src/page_assist.rs:9:1\n"
+	if by, o, ok := rustfmtErrors("rustfmt --check", out, "page_assist.rs"); ok || by == "" || !strings.Contains(o, "page_assist.rs:3:40") || strings.Contains(o, "warning") {
+		t.Fatalf("parse error: %v %q", ok, o)
+	}
+	if _, _, ok := rustfmtErrors("rustfmt --check", out, "lib.rs"); !ok {
+		t.Fatal("another file's error failed this one")
+	}
+	if _, _, ok := rustfmtErrors("rustfmt --check", "", "lib.rs"); !ok {
+		t.Fatal("formatting diff only failed")
 	}
 }

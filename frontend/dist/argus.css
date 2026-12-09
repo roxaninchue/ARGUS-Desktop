@@ -212,6 +212,45 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .step.writes .body pre.cmd { white-space: pre; overflow-x: auto; max-height: 420px; overflow-y: auto; }
 .msg.argus .step.bad .body pre.res { color: #FF8085; }
 
+/* Unreleased (the owner, 9 Dec 2026: "instead of a black box maybe a lighter color background and green and red for lines
+   added and removed"). The opened row is a light code panel in light Looks and a quiet dark one in dark Looks, from the
+   Look's own tokens; an edit reads as a diff. */
+.msg.argus .step .body {
+  background: color-mix(in srgb, var(--ground) 45%, #fff); border: 1px solid var(--hair2);
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+:root[data-theme=dark] .msg.argus .step .body { background: color-mix(in srgb, var(--ground) 80%, #fff 4%); border-color: var(--hair); box-shadow: none; }
+.msg.argus .step .blk + .blk { border-top: 1px solid var(--hair); background: var(--faint); }
+.msg.argus .step .body pre, .msg.argus .step .body pre.cmd { color: var(--ink); }
+.msg.argus .step .body pre.res { color: var(--sub); }
+.msg.argus .step .body pre.cmd::before { color: var(--weak); }
+.msg.argus .step.bad .body pre.res { color: var(--error); }
+.msg.argus .step .body pre.diff { white-space: pre; margin: -10px -14px; padding: 0 0 8px; max-height: 420px; overflow: auto; tab-size: 4; }
+.msg.argus .step .body pre.diff::before { content: none; }
+.msg.argus .step .body pre.diff .dpath {
+  position: sticky; top: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; padding: 8px 14px;
+  font: 500 12px/1.4 var(--sans); color: var(--sub); background: inherit; border-bottom: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--ground) 45%, #fff);
+}
+:root[data-theme=dark] .msg.argus .step .body pre.diff .dpath { background: color-mix(in srgb, var(--ground) 80%, #fff 4%); }
+.msg.argus .step .body pre.diff .dp { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.msg.argus .step .body pre.diff .dn { display: inline-flex; gap: 8px; font: 600 11.5px var(--mono); flex: none; }
+.msg.argus .step .body pre.diff .dn .na { color: var(--success); font-weight: 600; }
+.msg.argus .step .body pre.diff .dn .nd { color: var(--error); font-weight: 600; }
+.msg.argus .step .body pre.diff .dl { display: block; min-width: max-content; padding-right: 14px; }
+.msg.argus .step .body pre.diff .dl .g {
+  display: inline-block; width: 3.2em; padding-right: 10px; margin-right: 10px; text-align: right; color: var(--weak);
+  border-right: 1px solid var(--hair); user-select: none; -webkit-user-select: none;
+}
+.msg.argus .step .body pre.diff .dl.d-add { background: color-mix(in srgb, var(--success) 11%, transparent); }
+.msg.argus .step .body pre.diff .dl.d-add .g { color: var(--success); border-right-color: color-mix(in srgb, var(--success) 35%, transparent); }
+.msg.argus .step .body pre.diff .dl.d-del { background: color-mix(in srgb, var(--error) 10%, transparent); }
+.msg.argus .step .body pre.diff .dl.d-del .g { color: var(--error); border-right-color: color-mix(in srgb, var(--error) 35%, transparent); }
+.msg.argus .step .body pre.diff .dl.d-del .c { color: color-mix(in srgb, var(--ink) 78%, var(--error)); }
+/* the file being typed, the same light panel */
+.step.filestream .fs-code { background: color-mix(in srgb, var(--ground) 45%, #fff); border: 1px solid var(--hair2); color: var(--ink); opacity: 1; }
+:root[data-theme=dark] .step.filestream .fs-code { background: color-mix(in srgb, var(--ground) 80%, #fff 4%); border-color: var(--hair); }
+
 /* follow-ups and inline cards */
 .fup { background: var(--spec), var(--gl2); border: 1px solid var(--glb); color: var(--ink); font-weight: 500; }
 .fup:hover { border-color: var(--glb2); background: var(--spec), var(--gl2); }
