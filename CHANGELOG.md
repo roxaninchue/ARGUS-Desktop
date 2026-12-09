@@ -4,6 +4,11 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The rail fits short screens (Desktop mode).** At 1093x614 (1366x768 at 125%) the bell, the user badge and power
+  (the only log out) were below the bottom of the screen, and at 1280x720 every rail icon was squeezed. The workspaces
+  and apps now sit in a middle section that shrinks and scrolls (workspace buttons 22–30px tall by screen height,
+  2px apart), while the mark at the top and bell, badge and power at the bottom are pinned and keep their size.
+  Checked in Chromium at 1093x614, 1280x720 and 1600x940 (`frontend/dist/os.css`, `os.js`).
 - **App windows can come in front of Chat (Desktop mode).** The holder for app windows (`#osApps`) was a fixed layer
   with its own z-index, so every app window sat in one stacking layer and clicking Files or Settings never raised it
   over the Argus window. The holder now draws no box (`display: contents`), so app windows and the Argus window share

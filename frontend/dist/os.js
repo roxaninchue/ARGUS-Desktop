@@ -79,10 +79,12 @@ const ArgusOS = (() => {
     document.documentElement.classList.add("os-rail");
     railEl = document.createElement("nav"); railEl.id = "osRail"; railEl.setAttribute("aria-label", "Desktop");
     railEl.innerHTML = `<button type="button" class="or-mark" title="Search apps, settings and chats (Ctrl+Space)" aria-label="Search"><img src="logo.svg" alt=""></button>
+      <div class="or-mid">
       <div class="or-ws" role="tablist" aria-label="Workspaces">${WS.map(n => `<button type="button" role="tab" data-ws="${n}" title="Workspace ${n} (Ctrl+${n})">${n}</button>`).join("")}</div>
       <span class="or-sep"></span>
       <div class="or-apps">${APPS.map(a => `<button type="button" class="or-app or-${a.id}" data-app="${a.id}" title="${a.name}" aria-label="${a.name}">${svg(a.icon)}</button>`).join("")}
         <button type="button" class="or-app or-more" title="All apps and views" aria-label="All apps and views">${svg("plus")}</button></div>
+      </div>
       <span class="or-grow"></span>
       <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
       <button type="button" class="or-power" title="Log out to the user picker" aria-label="Log out to the user picker">${svg("power")}</button>`;
