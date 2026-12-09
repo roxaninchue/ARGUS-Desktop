@@ -49,6 +49,12 @@ type noticer interface {
 	Notice() (string, int)
 }
 
+// mediaHinter is a native browser that can't play all web video on this computer (WebKitGTK without
+// GStreamer's good/bad/libav plugins): a banner to keep showing and the command that fixes it.
+type mediaHinter interface {
+	MediaHint() (msg, cmd string)
+}
+
 // platformNativeBrowser is populated by the OS-specific init() on Linux, macOS, and Windows.
 var platformNativeBrowser nativeBrowser
 

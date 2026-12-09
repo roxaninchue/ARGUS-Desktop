@@ -94,6 +94,8 @@ type BrowserView struct {
 	Error    string       `json:"error,omitempty"`
 	Notice   string       `json:"notice,omitempty"`    // shown once: a page crashed and was reloaded (native WebKit)
 	NoticeID int          `json:"notice_id,omitempty"` // changes with each new notice
+	MediaMsg string       `json:"media_msg,omitempty"` // a banner kept while web video can't fully play (missing GStreamer plugins)
+	MediaCmd string       `json:"media_cmd,omitempty"` // the install command for it
 	Missing  bool         `json:"missing,omitempty"`   // no Chrome-family browser on this computer
 	Name     string       `json:"name,omitempty"`      // which browser runs it (WebKit, WebView2, Chrome…)
 	URL      string       `json:"url"`
@@ -709,6 +711,9 @@ func (b *hostBrowserT) view() BrowserView {
 		}
 		if n, ok := nb.(noticer); ok {
 			nv.Notice, nv.NoticeID = n.Notice()
+		}
+		if m, ok := nb.(mediaHinter); ok {
+			nv.MediaMsg, nv.MediaCmd = m.MediaHint()
 		}
 		return nv
 	}
