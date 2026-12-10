@@ -138,6 +138,11 @@ func (a *App) startSession(s *session, cancel context.CancelFunc) {
 // endSession marks s's turn as finished.
 func (a *App) endSession(s *session) {
 	a.mu.Lock()
+	// QA 2026-12-10 (GC-13): release the turn's context. Dropping the func without calling it left
+	// every finished turn's child registered on the app context for the life of the app.
+	if c := s.cancel; c != nil {
+		defer c()
+	}
 	s.cancel = nil
 	// The Mainline flips to idle just after this returns; a chat with nothing queued is done.
 	if s.ml == nil || s.ml.Pending() == 0 {
