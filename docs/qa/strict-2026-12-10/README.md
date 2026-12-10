@@ -44,6 +44,8 @@ Reviewed, nothing to fix: browser_native_* has no page-to-app message handler (p
 |---|---|
 | GC-13 | endSession now calls the turn's cancel (after unlocking), so finished turns no longer stay registered on the app context. Test: TestEndSessionCancelsTurnContext. |
 | GC-14 | Mainline's recover now logs the panic with its stack instead of dropping it, and turn() ends the session and shows the error when a panic escapes outside run() (bgTurn, the steer requeue), so the chat no longer stays "working". |
+| GC-09 | llm.PrimaryArg was reassigned on every step while other chats read it (data race). Now published atomically with llm.SetPrimaryArg; the plain var stays only for tests. Test: TestSetPrimaryArgConcurrent (-race). |
+| GC-11 | saveConv no longer marshals and writes the transcript while holding a.mu; it snapshots under a.mu, takes convWriteMu, then releases a.mu, so long chats stop stalling every chat's streaming and saves stay in order. |
 | QS-09 (S4, new) | models.go ConnectOpenRouter: the local callback took any request on its port as the answer, so the tab's /favicon.ico or a page probing localhost could end the sign-in as failed. Now only /callback counts; ReadHeaderTimeout added. |
 
 ## govulncheck (2026-12-10)

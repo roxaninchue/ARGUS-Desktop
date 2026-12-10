@@ -663,8 +663,8 @@ func (a *App) DeleteConversation(id string) {
 
 func (a *App) saveConv(s *session) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if isPrivate(s.id) || s.deleted {
+		a.mu.Unlock()
 		return // private chats are never written (private_app.go); a deleted chat stays deleted
 	}
 	a.nameSession(s)
@@ -680,9 +680,13 @@ func (a *App) saveConv(s *session) {
 	if s.started {
 		project = s.project
 	}
-	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(), Messages: s.hist,
+	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(), Messages: append([]llm.Message(nil), s.hist...),
 		TitleSource: src, TitleTurns: turns, ContextFrom: s.ctxFrom}
+	// QA 2026-12-10 (GC-11): marshal and write without a.mu. Holding it here stalled every chat's
+	// streamed events (temit takes a.mu) for as long as a long transcript took to encode and write.
+	// convWriteMu is taken before a.mu is released, so saves still land in order.
 	convWriteMu.Lock()
+	a.mu.Unlock()
 	defer convWriteMu.Unlock()
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -987,7 +991,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			all = append(all, waitCallsTool()) // 0.27.0: only while calls of this turn are still running
 		}
 		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather", waitCallsName), teamToolNames...)
-		llm.PrimaryArg = primaryArgs(all)
+		llm.SetPrimaryArg(primaryArgs(all)) // GC-09: atomic, other chats read it concurrently
 		a.temit(s, "thinking", step)
 		var partial strings.Builder // what streamed, kept if the reply breaks off
 		var sent []llm.Tool
