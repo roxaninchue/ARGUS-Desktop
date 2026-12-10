@@ -233,7 +233,7 @@ func (a *App) send(n notify.Note) (notify.Entry, error) {
 		e.Note, e.Method = n, "seen"
 		return e, nil
 	}
-	if !noteDedupe.first(noteKey(n), e.At) {
+	if dedupes(n.Kind) && !noteDedupe.first(noteKey(n), e.At) {
 		e.Note, e.Method = n, "duplicate"
 		return e, nil
 	}

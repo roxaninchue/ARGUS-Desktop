@@ -166,6 +166,10 @@ func noteKey(n notify.Note) string {
 	return n.Kind + "\x00" + n.Chat + "\x00" + n.Title + "\x00" + n.Body
 }
 
+// dedupes: kinds the same-note window applies to. "Send a test" is pressed on purpose, and each approval or
+// question is its own card the work waits on, so those always go out.
+func dedupes(kind string) bool { return kind != "test" && kind != "approval" }
+
 // first is true the first time key is seen within the window.
 func (d *dedupe) first(key string, now time.Time) bool {
 	d.mu.Lock()

@@ -16,7 +16,8 @@ Every event goes through `App.send`, which asks `notifyRoute` with the window as
 
 The window state: `sh.visible` (shown or hidden to the tray, kept by shell.go), focus and page visibility from the
 frontend (`SetFocused`, app.js), minimised from the runtime, and the view and bot thread on screen (`SetScreen`,
-app.js `reportScreen`, bots.js). The same kind + chat + title + body within 10 s shows once.
+app.js `reportScreen`, bots.js). The same kind + chat + title + body within 10 s shows once (not "Send a test"
+or an approval / question: each of those always goes out).
 
 Settings: *Show notifications* off stops system notifications only; the in-app toast is part of the window. *When a
 chat or background job finishes* off stops system notifications for finished answers and jobs; approvals,

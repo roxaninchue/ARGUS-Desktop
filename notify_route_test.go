@@ -460,3 +460,28 @@ func TestWindowsCommandToastPayload(t *testing.T) {
 		t.Fatalf("payload: %s", b)
 	}
 }
+
+// The same-note window never swallows "Send a test" pressed twice, or a second identical approval: each is a new
+// card the work is blocked on.
+func TestNotifyDedupeSparesTestsAndApprovals(t *testing.T) {
+	r := newNotifyRig(t)
+	a := r.a
+	winFocused.Store(false)
+	for i := 0; i < 2; i++ {
+		if e, err := a.send(notify.Note{Kind: "test", Title: "test"}); err != nil || e.Method != "rec" {
+			t.Fatalf("test %d: %+v %v", i, e, err)
+		}
+		if e, err := a.send(notify.Note{Kind: "approval", Chat: "c1", Title: "approve", Body: "Run this command?: npm test"}); err != nil || e.Method != "rec" {
+			t.Fatalf("approval %d: %+v %v", i, e, err)
+		}
+	}
+	if got := strings.Join(r.ranTitles(), ","); got != "test,approve,test,approve" {
+		t.Fatalf("shown: %s", got)
+	}
+	if e, _ := a.send(notify.Note{Kind: "task", Chat: "c1", Title: "done"}); e.Method != "rec" {
+		t.Fatalf("first task: %+v", e)
+	}
+	if e, _ := a.send(notify.Note{Kind: "task", Chat: "c1", Title: "done"}); e.Method != "duplicate" {
+		t.Fatalf("other kinds still show once: %+v", e)
+	}
+}
