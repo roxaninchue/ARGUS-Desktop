@@ -17,6 +17,10 @@ func init() {
 		[]prop{p("path", "string", "File path (relative to the current folder, or absolute, ~ allowed)"), p("offset", "integer", "First line, 1-based"), p("limit", "integer", "Max lines, default 400")},
 		[]string{"path"}, func(e *Env, a args) string {
 			path := expand(e, a.s("path"))
+			// QA 2026-12-10: a key or password file outside the project asks first (Autopilot still reads it).
+			if !inside(e.Root, path) && SecretPath(path) && !e.Ask("Read a key or password file", path) {
+				return "Refused: the user didn't approve reading " + path + ". It holds keys or passwords; don't try another way to read it."
+			}
 			f, err := os.Open(path)
 			if err != nil {
 				return "Error: " + err.Error() + "\n[hint: use file_list to see what's there]"

@@ -36,6 +36,10 @@ const GROUP: Record<string, string> = {
   "/v1/auth/password/forgot": "forgot", "/v1/auth/password/reset": "reset", "/v1/auth/password/set": "pwset",
   "/v1/auth/device/start": "devstart", "/v1/auth/device/approve": "devapprove", "/v1/auth/device/deny": "devdeny",
   "/v1/auth/device/info": "devinfo", "/v1/me/avatar": "avatar", "/v1/me/avatar/delete": "avatar",
+  // QA 2026-12-10 (QS-10): turning 2FA on or off checks a code with only a session; those checks had
+  // just the per-isolate softLimit, which a spread-out attacker with a stolen session gets round.
+  "/v1/auth/2fa/enable": "mfaset", "/v1/auth/2fa/disable": "mfaset",
+  "/v1/auth/2fa/email/enable": "mfaset", "/v1/auth/2fa/email/disable": "mfaset",
   "/v1/auth/web/redeem": "redeem", "/v1/auth/redeem": "redeem", "/oauth/redeem": "redeem",
 };
 
@@ -54,7 +58,7 @@ export async function guard(req: Request, env: Env, path: string): Promise<void>
   else if (g === "reset") acct = await field(req, ["token"]);
   else if (g === "verify" || g === "verifysend") acct = await field(req, ["verify_token"]);
   else if (g === "signup") acct = await field(req, ["email"]);
-  if (!acct && (g === "mfasend" || g === "avatar" || g === "pwset" || g === "devapprove")) {
+  if (!acct && (g === "mfasend" || g === "avatar" || g === "pwset" || g === "mfaset" || g === "devapprove")) {
     const a = req.headers.get("Authorization") || "";
     acct = a ? a : await field(req, ["mfa_token", "token"]);
   }

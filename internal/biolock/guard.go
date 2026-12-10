@@ -43,12 +43,17 @@ func NewGuard(inner Store, v Vault, key string, p Prefs, save func(Prefs)) *Guar
 	}
 	if p.On {
 		if !v.Status().Available {
-			// Hello or Touch ID went away (policy, hardware): keep what is sealed, but don't lock the
-			// user out of a plain copy; with nothing plain they sign in again.
+			// Hello or Touch ID went away (policy, hardware, or the tripwire marker): switch the lock
+			// off and sign out here; the user signs in again. In presence-only mode the session sits in
+			// the plain keychain, so handing it over now would open Argus with no prompt at all: anyone
+			// at an unlocked computer could create the tripwire marker (biolock.calling) and restart
+			// Argus to get past the lock screen. The plain copy goes too.
 			g.prefs.On = false
 			g.save(g.prefs)
 			if p.KeyBound {
 				_ = v.Forget()
+			} else {
+				_ = inner.Delete(key)
 			}
 		} else if p.KeyBound {
 			g.locked = v.Sealed()

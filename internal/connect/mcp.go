@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -574,11 +575,12 @@ func dialSSE(ctx context.Context, hc *http.Client, rawURL string, hdr map[string
 func dialStdio(command string, argv []string, dir string, env map[string]string) (*streamPeer, *ringBuf, error) {
 	cmd := hidecmd.Hide(exec.Command(command, argv...))
 	cmd.Dir = dir
-	if len(env) > 0 {
-		cmd.Env = os.Environ()
-		for k, v := range expandEnv(env) {
-			cmd.Env = append(cmd.Env, k+"="+v)
-		}
+	// QA 2026-12-10 (QS-04): a local server is third-party code. It used to inherit Argus's whole
+	// environment, model keys (GROQ_API_KEY, OPENAI_API_KEY, …) and cloud credentials included.
+	// It now gets the environment without secret-looking variables, plus what its own config sets.
+	cmd.Env = mcpBaseEnv(os.Environ())
+	for k, v := range expandEnv(env) {
+		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	hideWindow(cmd)
 	stdin, err := cmd.StdinPipe()
@@ -602,7 +604,12 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 		_, err := stdin.Write(append(b, '\n'))
 		return err
 	}
+	// Only this goroutine calls cmd.Wait (exec.Cmd allows one Wait); closeFn waits on exited.
+	// Before 2026-12-10 closeFn called Wait a second time, a data race on the Cmd that -race
+	// flagged in TestMCPConfigStdioEnv and that could return before the process was reaped.
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 32<<20)
 		for sc.Scan() {
@@ -620,13 +627,13 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 	}()
 	p.closeFn = func() {
 		_ = stdin.Close()
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
 		select {
-		case <-done:
+		case <-exited:
 		case <-time.After(2 * time.Second):
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
+			_ = cmd.Process.Kill()
+			select { // a grandchild holding stdout open must not hang Close
+			case <-exited:
+			case <-time.After(2 * time.Second):
 			}
 		}
 	}
@@ -676,3 +683,18 @@ func mcpToolName(server, tool string) string {
 
 // mcpPrefix starts every tool name of one server.
 func mcpPrefix(server string) string { return "mcp__" + server + "__" }
+
+// mcpSecretVar names environment variables a local MCP server doesn't get unless its config sets them.
+var mcpSecretVar = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|_PAT$|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^OPENAI|^ANTHROPIC|^SSH_AUTH_SOCK$)`)
+
+func mcpBaseEnv(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, kv := range in {
+		k, _, _ := strings.Cut(kv, "=")
+		if k == "" || mcpSecretVar.MatchString(k) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}

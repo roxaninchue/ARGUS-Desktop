@@ -3,6 +3,8 @@ package agents
 import (
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"log"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,7 +52,13 @@ func (m *Mainline) Submit(in Input) (queued bool) {
 func (m *Mainline) loop(in Input) {
 	for {
 		func() {
-			defer func() { _ = recover() }()
+			defer func() {
+				// QA 2026-12-10 (GC-14): a panic here used to vanish with no trace. Log it so the
+				// chat stuck on "working" afterwards can be explained.
+				if r := recover(); r != nil {
+					log.Printf("mainline: turn panicked: %v\n%s", r, debug.Stack())
+				}
+			}()
 			m.Run(in)
 		}()
 		m.mu.Lock()

@@ -26,3 +26,18 @@ func TestTraceScrubsCloudUpstream(t *testing.T) {
 		t.Fatal("scrub must not mutate the turn's own record")
 	}
 }
+
+// QA 2026-12-10: errors and Server-Timing carried the upstream too.
+func TestTraceScrubsUpstreamInErrorsAndTiming(t *testing.T) {
+	in := []cloudai.Step{{Provider: "groq", Model: "llama-3.3-70b-versatile", Error: "HTTP 503: groq: llama-3.3-70b-versatile over capacity; tried openrouter, Gemini 2.5 Flash", ServerTiming: "upstream;dur=812;desc=\"cerebras gpt-oss-120b\""},
+		{Provider: "x-co", Model: "vendor/secret-model-9", Error: "HTTP 429: secret-model-9 rate limited by X-Co"}}
+	b, _ := json.Marshal(scrubAttempts(in))
+	for _, leak := range []string{"groq", "llama", "openrouter", "gemini", "cerebras", "gpt-oss", "secret-model", "x-co"} {
+		if strings.Contains(strings.ToLower(string(b)), leak) {
+			t.Fatalf("trace leaks %q: %s", leak, b)
+		}
+	}
+	if !strings.Contains(string(b), "HTTP 503") || !strings.Contains(string(b), "dur=812") {
+		t.Fatalf("scrub ate the useful part: %s", b)
+	}
+}
