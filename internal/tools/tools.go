@@ -50,6 +50,10 @@ type Env struct {
 	JobOwner string
 	// OnJob is told about each background job this Env starts (id, the command as written). 0.25.2.
 	OnJob func(id int, cmd string)
+	// Agent is who runs these tools, for saved secrets' access lists: "argus" (default) or "bot:<id>". 0.40.0.
+	Agent string
+	// Secrets fills {{secret:…}} references in a call and cleans every result (secrets.go). nil = no secrets. 0.40.0.
+	Secrets SecretFiller
 }
 
 func (e *Env) ctx() context.Context {
@@ -155,6 +159,19 @@ func Run(e *Env, name, rawArgs string) (out string) {
 	d, ok := registry[name]
 	if !ok {
 		return "Error: there is no tool called " + name + ". Use one of the listed tools."
+	}
+	// 0.40.0: saved secrets are filled in here, right before the handler, and cleaned out of what it returns.
+	rawArgs, senv, scrub, refused := e.fillSecrets(name, rawArgs)
+	if refused != "" {
+		return refused
+	}
+	if len(senv) > 0 {
+		ec := *e
+		ec.Ctx = WithEnv(e.ctx(), senv)
+		e = &ec
+	}
+	if e != nil && e.Secrets != nil {
+		defer func() { out = e.scrubOut(out, scrub) }()
 	}
 	a := args{}
 	if strings.TrimSpace(rawArgs) != "" {

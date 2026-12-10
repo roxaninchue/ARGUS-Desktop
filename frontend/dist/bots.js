@@ -515,11 +515,14 @@ const Bots = (() => {
           <button type="button" data-v="teams" class="${viewMode === "teams" ? "on" : ""}">Teams</button>
           <button type="button" data-v="agents" class="${viewMode === "agents" ? "on" : ""}">Agents</button>
         </div>` : ""}
+        ${window.SecretForm ? `<button type="button" class="btn line sm bots-secbtn" title="The team's saved secrets">${Lucide.svg("lock", "i sm")}<span>Secrets</span></button>` : ""}
         <button type="button" class="btn accent sm bots-newbtn">${Lucide.svg("plus", "i sm")}<span>New bot</span></button>
       </div>
     `);
     $(".bots-tname", hd).onclick = () => renameTeamModal();
     $(".bots-newbtn", hd).onclick = () => openNewChooser();
+    const secBtn = $(".bots-secbtn", hd); // 0.40.0: the team's saved secrets (secretform.js)
+    if (secBtn) secBtn.onclick = () => { const body = h("div", "sf-modal"); openModal("Team secrets", body, null, "sf-modal-wrap"); SecretForm.manager(body); };
     $$(".bots-vseg button", hd).forEach(b => b.onclick = () => {
       viewMode = b.dataset.v;
       localStorage.setItem("argus.bots.view", viewMode);
@@ -1412,6 +1415,7 @@ const Bots = (() => {
       };
       const up = $(".bf-unpick", form); if (up) up.onclick = () => { draft.folder = ""; drawForm(); };
       wireRoutines(form, draft, drawForm);
+      if (!isNew && window.SecretForm) form.append(SecretForm.botAccess(draft.id)); // 0.40.0: which secrets it can use
       $$(".bf-chip", form).forEach(b => b.onclick = () => {
         draft.reports_to = b.dataset.rep;
         $$(".bf-chip", form).forEach(x => x.classList.toggle("on", x.dataset.rep === draft.reports_to));

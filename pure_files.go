@@ -260,6 +260,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 	if t := pureMemoryResolve(n); t != "" && has(t) { // 0.38.0: memory_search, save_memory, delete_memory …
 		return t, n
 	}
+	if t := pureBrowserAliases[n]; t != "" && has(t) { // 0.40.0: browser_navigate, playwright, evaluate_js …
+		return t, n
+	}
 	if t := pureWebResolve(n); t != "" && has(t) { // 0.37.0: google_search, fetch_url, browse …
 		return t, n
 	}

@@ -587,6 +587,9 @@ function loadConvInner(conv) {
           if ((tc.function.name === "dispatch_agent" || tc.function.name === "agent_start") && hm) anchors[hm[1]] = turn.el;
           return;
         }
+        if (tc.function.name === "request_secret" && window.SecretForm && tc.id in results) { // 0.40.0: a saved chat shows the pill, never a form
+          const p = SecretForm.fromResult(results[tc.id] || ""); if (p) { (turn.inline ? inlineGroup(turn) : turn.el).append(p); return; }
+        }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments);
         // A call with no result yet, in a turn still running, is the step in progress: it stays running and its
         // tool_done finishes it. A saved chat has no such step (an unanswered call there is shown done, as before).
@@ -1284,6 +1287,7 @@ on("tool", t => {
   if (!current) return;
   dropFileStreams(current); // Unreleased: the live preview gives way to the real step and its approval card
   if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" || t.name === "agent_start" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
+  if (t.name === "request_secret") { thinking(false); return; } // 0.40.0: its form card is the step (secret_form)
   thinking(false);
   if (current.text) current.text += "\n\n";
   addStep(current, t.id, t.name, t.args)._t0 = Date.now();
@@ -1369,6 +1373,7 @@ function verifyRow(target, d) {
 on("tool_done", t => {
   if (!current) return;
   const s = current.steps[t.id];
+  if (!s && /^(Saved|Replaced|Not saved)/.test(String(t.result || ""))) { thinking(true); return; } // request_secret's card already folded
   finishStep(current, s, t.result);
   if (view === "design" && s && /^file_(write|edit)$/.test(s.dataset.tool)) reloadPreview();
 });
@@ -1483,6 +1488,21 @@ on("confirm_gone", d => {
   if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
   foldConfirm(o.card, o.c, "no");
 });
+// 0.40.0 Secure forms (secretform.js): the card sits in the turn like an approval card, right after the step that
+// asked; the values go straight to Go and never through an event. Saved, it folds to a pill.
+on("secret_form", f => {
+  if (!f || !window.SecretForm) return;
+  thinking(false);
+  SecretForm.show(f, card => {
+    if (current && current.mdEl && current.mdEl.parentNode === current.el) {
+      if (current.inline) { freezeSeg(current); current.group = null; }
+      current.el.insertBefore(card, current.mdEl);
+    } else (current ? current.el : $("#log .col", pane)).append(card);
+    scrollDown(true);
+  });
+});
+on("secret_form_done", d => { if (window.SecretForm) SecretForm.done(d); thinking(true); });
+on("secret_form_gone", d => { if (window.SecretForm) SecretForm.gone(d); });
 // v0.24.1: an answered approval folds to one line ("✓ Approved · Run a risky command · rm -rf …") that opens on a
 // click, so a run with many approvals doesn't push its reply off screen.
 function foldConfirm(card, c, choice) {
@@ -2586,7 +2606,7 @@ async function buildProviderPanel(x, p, redraw) {
 
 // ---------- settings ----------
 const SECTIONS = [
-  ["models", "Models", "layers"], ["providers", "Providers & keys", "key"], ["usage", "Usage", "chart"],
+  ["models", "Models", "layers"], ["providers", "Providers & keys", "key"], ["secrets", "Secrets", "lock"], ["usage", "Usage", "chart"],
   ["behaviour", "Behaviour", "sliders"], ["appearance", "Appearance", "palette"], ["memory", "Memory", "brain"],
   ["skills", "Skills", "book"], ["computer", "This computer", "cpu"], ["updates", "Updates", "dl"],
 ];
@@ -2596,7 +2616,7 @@ let settingsSection = "models";
 // shows: one no group names lands in System, so a section added by a module is never dropped.
 const SETTINGS_GROUPS = [
   ["", ["usage", "memory"]],
-  [BrandName.NAME, ["models", "providers", "behaviour"]],
+  [BrandName.NAME, ["models", "providers", "secrets", "behaviour"]],
   ["Apps & skills", ["accounts", "mcp", "skills"]],
   ["You & this computer", ["notifications", "appearance", "computer"]],
   ["System", ["updates", "about"]],
@@ -2608,6 +2628,7 @@ function settingsValue(id) {
   if (id === "providers") return String((S.providers || []).filter(p => p.has_key).length || "");
   if (id === "appearance") return ({ light: "Light", dark: "Dark" })[S.prefs && S.prefs.theme] || "Match system";
   if (id === "updates") return S.version || "";
+  if (id === "secrets" && window.SecretForm) { const n = (SecretForm.cached || []).length; return n ? String(n) : ""; }
   return "";
 }
 function settingsNav(nav, onPick) {

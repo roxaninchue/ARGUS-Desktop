@@ -115,6 +115,9 @@ func pureSet() []llm.Tool {
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
 	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureSecretsOn {
+		out = append(out, pureSecretTools()...) // 0.40.0: secure forms (pure_secrets.go)
+	}
 	return out
 }
 
@@ -971,7 +974,7 @@ var pureRunHook func(ctx context.Context, s *session, c llm.ToolCall) string
 // is dropped.
 func (a *App) pureRunStoppable(ctx context.Context, s *session, c llm.ToolCall) string {
 	done := make(chan string, 1)
-	run := a.pureRun
+	run := a.pureCall // 0.40.0: saved secrets filled in, every result scrubbed (pure_secrets.go)
 	if pureRunHook != nil {
 		run = pureRunHook
 	}
@@ -1017,6 +1020,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
+	}
+	if isPureSecret(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureSecretRun(ctx, s, c)
 	}
 	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWebRun(ctx, s, c)
@@ -1281,6 +1287,14 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureSActName+", which clicks, types, presses keys, scrolls, drags and opens programs or pages on that desktop")
 		case pureStatusName:
 			parts = append(parts, pureStatusName+", which returns "+brand.NAME+"'s own state: version, models, and where each API key is stored")
+		case pureReqSecretName:
+			parts = append(parts, pureReqSecretName+", which shows the user a secure form for a credential and returns its id, never its value")
+		case pureListSecretName:
+			parts = append(parts, pureListSecretName+", which lists saved credentials without their values")
+		case pureUpdSecretName:
+			parts = append(parts, pureUpdSecretName+", which renames a saved credential, changes who may use it or asks for a new value")
+		case pureRmSecretName:
+			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
 		case connect.AppToolsName:
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
 		case connect.AppRunName:

@@ -348,6 +348,7 @@ func botTools(b Bot) []llm.Tool {
 			out = append(out, botNarrowSchema(b, t))
 		}
 	}
+	out = append(out, botSecretTool()) // 0.40.0: the secrets shared with this bot, metadata only
 	out = append(out, agents.AskTool(), botStatusTool())
 	if reps := botReports(b.ID); len(reps) > 0 {
 		var names []string
@@ -631,6 +632,7 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 	e.Status = func(s string) { a.botEmit("bot_status", map[string]any{"id": id, "line": s}) }
 	e.JobOwner = "bot:" + id
 	e.OnJob = func(jid int, cmd string) { a.botEmitJobs(id) }
+	e.Agent, e.Secrets = "bot:"+id, a.secretFiller() // 0.40.0: the team's saved secrets this bot may use
 	if botPlace(b) == "sandbox" {
 		e.ExecOverride = func(ctx context.Context, cmd string, to time.Duration) (string, bool) {
 			inst, err := x.instance(ctx)
@@ -725,7 +727,7 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 		args = string(raw)
 	}
 	if a.conn != nil && a.conn.Handles(name) {
-		return a.conn.Run(ctx, name, args)
+		return a.scrubSecrets(a.conn.Run(ctx, name, args))
 	}
 	return tools.RunCtx(ctx, x.envFor(ctx), name, args)
 }
