@@ -466,8 +466,31 @@ func (a *App) termDefaultCwd() string {
 	return "."
 }
 
-// termEmitHook lets tests watch terminal events (v0.23.1); nil in the app.
-var termEmitHook func(name string, payload any)
+// termEmitHook lets tests watch terminal events (v0.23.1); nil in the app. It is read from PTY and browser
+// goroutines that can outlive a test, so it is set and read atomically (setTermEmitHook, termEmitHookFn).
+var termEmitHookP atomic.Pointer[func(name string, payload any)]
+
+// setTermEmitHook installs f (nil removes it) and returns the hook it replaced.
+func setTermEmitHook(f func(name string, payload any)) func(name string, payload any) {
+	var old *func(name string, payload any)
+	if f == nil {
+		old = termEmitHookP.Swap(nil)
+	} else {
+		old = termEmitHookP.Swap(&f)
+	}
+	if old == nil {
+		return nil
+	}
+	return *old
+}
+
+// termEmitHookFn is the installed hook, or nil.
+func termEmitHookFn() func(name string, payload any) {
+	if p := termEmitHookP.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
 
 func (a *App) termEmit(name string, payload any) {
 	// 0.25.0: a bot's own computer: its desktop card belongs on the bot's thread, not the main chat.
@@ -480,8 +503,8 @@ func (a *App) termEmit(name string, payload any) {
 			}
 		}
 	}
-	if termEmitHook != nil {
-		termEmitHook(name, payload)
+	if h := termEmitHookFn(); h != nil {
+		h(name, payload)
 	}
 	if a != nil && a.ctx != nil {
 		wailsrt.EventsEmit(a.ctx, name, payload)

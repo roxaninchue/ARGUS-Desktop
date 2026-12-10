@@ -14,7 +14,7 @@ Branch `feat/v019-shell-home` (from `fix/glass-v0.18.1` 9d9a246). Clone: /worksp
   - Projects keep their own threads: Projects tab = projects list (new `projects` view) → project page → project chat (with a "‹ Project · Project chat" crumb). The Chat tab always leaves the project and shows the one conversation (mobile ChatNav rule).
   - `openChat("main")` anywhere is routed to the paged open.
 - **Home tab** (home.js/home.css + home_app.go + internal/home):
-  - Greeting ("Good afternoon, Luke." — name from memory), date, "Updated … ago", quick ask (sends to Chat), Refresh, Add a card (plain words + example chips).
+  - Greeting ("Good afternoon, Sam." — name from memory), date, "Updated … ago", quick ask (sends to Chat), Refresh, Add a card (plain words + example chips).
   - Board in category stacks (collapsed = peeking cards + "+N", tap expands, Show less), sizes S/M/L (L spans two columns), card menu: Refresh, Move up/down, Size, Change city, Ask Argus to change it, Remove. Skeletons, Stale tag, plain error lines, action buttons (Type a city, Tell Argus what you're into, Ask Argus).
   - Cards ported: weather (Open-Meteo, city or IP-based location via ipwho.is), news (Google News RSS + Bing pictures, or any RSS/Atom feed), prices (CoinGecko crypto, open.er-api FX, Yahoo chart stocks), sports (TheSportsDB), GitHub repo activity, custom, "into" starter. Desktop-only: **Schedule** (sched jobs/reminders = mobile routines), **Deadlines** (reminders + memories), **Pick up where you left off** (last chat message, recent projects, recent folders).
   - Lazy refresh: due cards (>50 min, local cards always) refresh on open, max 3 at a time, again every 10 min while Home is open.

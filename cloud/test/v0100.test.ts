@@ -152,16 +152,16 @@ describe("one account per inbox (canonical email)", () => {
 
 describe("sign-up -> emailed code -> verify", () => {
   it("202 without a session, then the code signs in", async () => {
-    const s = await signup("Luke@Example.com", { name: "Luke", client: "Argus Android", device: "install-1" });
+    const s = await signup("Sam@Example.com", { name: "Sam", client: "Argus Android", device: "install-1" });
     expect(s.status).toBe(202);
     expect(Object.keys(s.body).sort()).toEqual(["email_hint", "verify_required", "verify_token"]);
-    expect(s.body).toMatchObject({ verify_required: true, email_hint: "l**e@example.com" });
+    expect(s.body).toMatchObject({ verify_required: true, email_hint: "s*m@example.com" });
     expect(s.body.verify_token).toMatch(/^vt_/);
     expect(kv.keys("sess:").length).toBe(0);
     expect(mb.mails.length).toBe(1);
-    expect(mb.mails[0]).toMatchObject({ to: "luke@example.com" });
+    expect(mb.mails[0]).toMatchObject({ to: "sam@example.com" });
     expect(mb.mails[0]!.text).toMatch(/Your Argus code is \d{6}/);
-    const u = JSON.parse(kv.m.get(`user:${kv.m.get("email:luke@example.com")!.v}`)!.v);
+    const u = JSON.parse(kv.m.get(`user:${kv.m.get("email:sam@example.com")!.v}`)!.v);
     expect(u.email_verified).toBe(false);
     const bad = mb.lastCode() === "000000" ? "111111" : "000000";
     expect(await j(await call("POST", "/v1/auth/signup/verify", { verify_token: s.body.verify_token, code: bad }))).toEqual({ error: "invalid_code", tries_left: 4 });
@@ -169,10 +169,10 @@ describe("sign-up -> emailed code -> verify", () => {
     expect(r.status).toBe(200);
     const v = await j(r);
     expect(v.token).toMatch(/^bz_/);
-    expect(v.user).toMatchObject({ email: "luke@example.com", name: "Luke", email_verified: true, has_password: true });
+    expect(v.user).toMatchObject({ email: "sam@example.com", name: "Sam", email_verified: true, has_password: true });
     expect((await call("GET", "/v1/me", undefined, auth(v.token))).status).toBe(200);
     expect((await j(await call("POST", "/v1/auth/signup/verify", { verify_token: s.body.verify_token, code: mb.lastCode() }))).error).toBe("verify_expired"); // single use
-    expect((await call("POST", "/v1/auth/login", { email: "luke@example.com", password: PW })).status).toBe(200);
+    expect((await call("POST", "/v1/auth/login", { email: "sam@example.com", password: PW })).status).toBe(200);
   });
   it("5 wrong codes kill the token", async () => {
     const s = await signup("five@example.com");
@@ -246,7 +246,7 @@ describe("Google / GitHub sign-in", () => {
   function stubGitHub(emails: { email: string; primary?: boolean; verified: boolean }[], subject = 42) {
     vi.stubGlobal("fetch", async (u: string) => {
       if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-      if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "luke", name: "Luke", avatar_url: "" }));
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "sam", name: "Sam", avatar_url: "" }));
       if (u.endsWith("/user/emails")) return new Response(JSON.stringify(emails));
       return new Response("{}", { status: 404 });
     });

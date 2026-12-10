@@ -72,12 +72,12 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   $(".pk-add").click(); await tick(40);
   ok($(".pk-photo.has") && /1200 × 800/.test($(".pk-photo").textContent), "photo added with its size");
   $(".pk-make").click(); await tick(100);
-  ok(w.__pkReq.photo === "/home/luke/Pictures/market.jpg", "photo path sent");
+  ok(w.__pkReq.photo === "/home/sam/Pictures/market.jpg", "photo path sent");
   ok(/Crops/.test($(".pk-crops").textContent) && $$(".pk-frame img").length === 4, "photo: crops drawn over the photo");
   const sq = $('.pk-frame[data-ratio="1:1"] img');
   ok(sq && sq.style.width === "150%" && sq.style.left === "-50%", "1:1 crop positioned from the kit's rectangle");
   $(".pk-export").click(); await tick(40);
-  ok(w.__pkExport.photo === "/home/luke/Pictures/market.jpg" && /Saved 6 files/.test($(".pk-saved").textContent), "export with photo saves crops too");
+  ok(w.__pkExport.photo === "/home/sam/Pictures/market.jpg" && /Saved 6 files/.test($(".pk-saved").textContent), "export with photo saves crops too");
 
   // 4. Errors keep the form, and a stale answer is ignored.
   w.__pkResult = { error: "Argus couldn't reach the model right now. Try again in a moment." };

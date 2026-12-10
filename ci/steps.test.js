@@ -55,13 +55,13 @@ const cases = [
   ["cd ~/Projects/argus", "Opening argus"],
 ];
 const tools = [
-  [["file_read", '{"path":"/home/luke/code/homeglow/src/index.html"}'], "Reading index.html"],
+  [["file_read", '{"path":"/home/sam/code/homeglow/src/index.html"}'], "Reading index.html"],
   [["file_edit", '{"path":"app.go"}'], "Editing app.go"],
   [["file_list", '{"path":"."}'], "Looking through the project folder"],
   [["web_search", '{"query":"wails v2 tray icon"}'], 'Searching the web for "wails v2 tray icon"'],
   [["fetch_page", '{"url":"https://www.example.com/a"}'], "Reading example.com"],
   [["git", '{"args":"diff --stat"}'], "Checking what changed"],
-  [["gmail_search", '{"q":"from:gloria"}'], "Searching your email"],
+  [["gmail_search", '{"q":"from:rhea"}'], "Searching your email"],
   [["connector_tools", '{"group":"mcp:linear"}'], "Getting Linear ready"],
   [["mcp_linear_list_issues", "{}"], "Using Linear: list issues"],
   [["mcp__linear__list_issues", "{}"], "Using Linear: list issues"],
@@ -79,7 +79,7 @@ const status = [
   ["pip install requests", "Installing dependencies"],
   ["Searching: vite slow build", 'Searching the web for "vite slow build"'],
   ["Google Gemini is cooling down, back in 30s", "Google Gemini is cooling down, back in 30s"],
-  ["Wrote /home/luke/code/x/index.html", "Writing index.html"],
+  ["Wrote /home/sam/code/x/index.html", "Writing index.html"],
   ["some {json: 1}", ""],
 ];
 let fail = 0, n = 0;

@@ -53,7 +53,7 @@ function gateway() {
 function stubGitHub(email: string, subject = 42) {
   vi.stubGlobal("fetch", async (u: string) => {
     if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "luke", name: "Luke", avatar_url: "https://a/x.png" }));
+    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "sam", name: "Sam", avatar_url: "https://a/x.png" }));
     if (u.endsWith("/user/emails")) return new Response(JSON.stringify([{ email, primary: true, verified: true }]));
     return new Response("{}", { status: 404 });
   });
@@ -72,11 +72,11 @@ const frag = (u: URL, k: string) => new URLSearchParams(u.hash.slice(1)).get(k);
 
 const send = (p: string, b: unknown) => call("POST", p, b);
 /** 0.10.0: a verified account with its first session. */
-async function signup(email = "luke@example.com", password = "hunter2hunter2") {
+async function signup(email = "sam@example.com", password = "hunter2hunter2") {
   return signUpVerified(send, env, { email, password });
 }
 /** Marks an account unverified in KV, like one made before 0.10.0 (sign-up gave a session at once). */
-function makeLegacyUnverified(email = "luke@example.com") {
+function makeLegacyUnverified(email = "sam@example.com") {
   const id = kv.m.get(`email:${email}`)!.v;
   const e = kv.m.get(`user:${id}`)!;
   const u = JSON.parse(e.v); u.email_verified = false; kv.m.set(`user:${id}`, { v: JSON.stringify(u), exp: 0 });
@@ -140,9 +140,9 @@ describe("web sign-in: GET /v1/auth/{google|github}/web + POST /v1/auth/web/rede
     expect(st).toMatchObject({ flow: "web", redirect: SITE + "/" });
   });
   it("redirects back with a one-time code that redeems once for a session, on the same account as app sign-in", async () => {
-    stubGitHub("luke@example.com");
-    expect((await signUpOnly(send, env, { email: "luke@example.com", password: "hunter2hunter2" })).status).toBe(202); // unverified password account: the verified GitHub email takes it over
-    const pre = { user: { id: kv.m.get("email:luke@example.com")!.v } };
+    stubGitHub("sam@example.com");
+    expect((await signUpOnly(send, env, { email: "sam@example.com", password: "hunter2hunter2" })).status).toBe(202); // unverified password account: the verified GitHub email takes it over
+    const pre = { user: { id: kv.m.get("email:sam@example.com")!.v } };
     const back = await webLogin();
     expect(back.origin + back.pathname + back.search).toBe(SITE + "/account?x=1");
     const code = frag(back, "bz_oauth") as string;
@@ -159,7 +159,7 @@ describe("web sign-in: GET /v1/auth/{google|github}/web + POST /v1/auth/web/rede
     expect(s2.user.id).toBe(pre.user.id);
   });
   it("refuses a code redeemed from another origin, and expires codes after 120 s", async () => {
-    stubGitHub("luke@example.com");
+    stubGitHub("sam@example.com");
     let back = await webLogin();
     expect((await call("POST", "/v1/auth/web/redeem", { code: frag(back, "bz_oauth") }, { Origin: "https://blazeinchue.netlify.app" })).status).toBe(400);
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -188,40 +188,40 @@ describe("password: forgot / reset / set", () => {
     expect(await j(r)).toEqual({ ok: true });
     expect(mails.length).toBe(0);
     await signup();
-    r = await call("POST", "/v1/auth/password/forgot", { email: "Luke@Example.com", return: "https://blazeinchue.netlify.app/plans" });
+    r = await call("POST", "/v1/auth/password/forgot", { email: "Sam@Example.com", return: "https://blazeinchue.netlify.app/plans" });
     expect(await j(r)).toEqual({ ok: true });
     expect(mails.length).toBe(1);
     expect(mails[0]!.url).toBe("https://gateway/internal/mail");
     expect(mails[0]!.token).toBe(TOKEN);
-    expect(mails[0]!.body).toMatchObject({ to: "luke@example.com", subject: "Set a new password for your Argus account" });
+    expect(mails[0]!.body).toMatchObject({ to: "sam@example.com", subject: "Set a new password for your Argus account" });
     expect(mails[0]!.body.text).toContain("Set a new password for your Argus account");
     expect(mails[0]!.body.text).toContain("If you signed up with Google or GitHub, this lets you add a password");
     expect(mails[0]!.body.text).toMatch(/https:\/\/blazeinchue\.netlify\.app\/\?reset=[A-Za-z0-9_-]{40,}#reset/);
-    await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com", return: "https://evil.example/" });
+    await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com", return: "https://evil.example/" });
     expect(mails[1]!.body.text).toContain(SITE + "/?reset="); // a foreign return falls back to the site
     expect(kv.keys("reset:").length).toBe(2);
   });
   it("forgot is rate limited per email and per IP, and 503 without the mailer", async () => {
     await signup();
-    for (let i = 0; i < 6; i++) expect(await j(await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com" }))).toEqual({ ok: true });
+    for (let i = 0; i < 6; i++) expect(await j(await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com" }))).toEqual({ ok: true });
     expect(mails.length).toBe(5); // per address: the 6th answers the same but sends nothing
     for (let i = 0; i < 4; i++) await call("POST", "/v1/auth/password/forgot", { email: `x${i}@example.com` });
     expect((await call("POST", "/v1/auth/password/forgot", { email: "y@example.com" })).status).toBe(429); // 10 per IP an hour
     ipN++;
     delete env.INTERNAL_TOKEN;
-    expect((await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com" })).status).toBe(503);
+    expect((await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com" })).status).toBe(503);
     expect((await call("POST", "/v1/auth/password/forgot", { email: "bad" })).status).toBe(400);
   });
   it("reset sets the password, verifies the email, ends every session and is single use", async () => {
     const s = await signup();
-    await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com" });
+    await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com" });
     const tok = /reset=([A-Za-z0-9_-]+)#/.exec(mails[0]!.body.text)![1]!;
     expect((await call("POST", "/v1/auth/password/reset", { token: tok, password: "short" })).status).toBe(400);
     let r = await call("POST", "/v1/auth/password/reset", { token: tok, password: "brand-new-pass" });
     expect(await j(r)).toEqual({ ok: true });
     expect((await call("GET", "/v1/me", undefined, auth(s.token))).status).toBe(401);
-    expect((await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" })).status).toBe(401);
-    r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "brand-new-pass" });
+    expect((await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" })).status).toBe(401);
+    r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "brand-new-pass" });
     expect(r.status).toBe(200);
     expect((await j(r)).user).toMatchObject({ email_verified: true, has_password: true });
     expect((await call("POST", "/v1/auth/password/reset", { token: tok, password: "another-pass-1" })).status).toBe(400);
@@ -230,7 +230,7 @@ describe("password: forgot / reset / set", () => {
   it("reset links expire after an hour", async () => {
     await signup();
     vi.useFakeTimers({ toFake: ["Date"] });
-    await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com" });
+    await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com" });
     const tok = /reset=([A-Za-z0-9_-]+)#/.exec(mails[0]!.body.text)![1]!;
     vi.setSystemTime(Date.now() + 3601_000);
     expect((await call("POST", "/v1/auth/password/reset", { token: tok, password: "brand-new-pass" })).status).toBe(400);
@@ -278,7 +278,7 @@ describe("two-factor (TOTP)", () => {
     expect((await call("POST", "/v1/auth/2fa/setup")).status).toBe(401);
     const st = await j(await call("POST", "/v1/auth/2fa/setup", {}, auth(s.token)));
     expect(st.secret).toMatch(/^[A-Z2-7]{32}$/);
-    expect(st.otpauth_uri).toBe(`otpauth://totp/Argus:luke%40example.com?secret=${st.secret}&issuer=Argus`);
+    expect(st.otpauth_uri).toBe(`otpauth://totp/Argus:sam%40example.com?secret=${st.secret}&issuer=Argus`);
     expect((await call("POST", "/v1/auth/2fa/enable", { code: "000000" }, auth(s.token))).status).toBe(400);
     const en = await j(await call("POST", "/v1/auth/2fa/enable", { code: await totpAt(st.secret, timeStep()) }, auth(s.token)));
     expect(en.recovery_codes).toHaveLength(10);
@@ -292,7 +292,7 @@ describe("two-factor (TOTP)", () => {
   }
   const tick = () => vi.setSystemTime(Date.now() + 30_000);
   async function mfaLogin() {
-    const r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
+    const r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(401);
     const d = await j(r);
     expect(d.error).toBe("mfa_required");
@@ -308,7 +308,7 @@ describe("two-factor (TOTP)", () => {
     const code = await totpAt(secret, timeStep());
     const v = await j(await call("POST", "/v1/auth/2fa/verify", { mfa_token: m, code }));
     expect(v.token).toMatch(/^bz_/);
-    expect(v.user).toMatchObject({ email: "luke@example.com", two_factor: true });
+    expect(v.user).toMatchObject({ email: "sam@example.com", two_factor: true });
     expect((await call("POST", "/v1/auth/2fa/verify", { mfa_token: m, code })).status).toBe(401); // token single use
     const m2 = await mfaLogin();
     const r = await call("POST", "/v1/auth/2fa/verify", { mfa_token: m2, code }); // same step again
@@ -361,7 +361,7 @@ describe("two-factor (TOTP)", () => {
   it("a verified provider email taking over an unverified account also drops that account's 2FA", async () => {
     await enabled();
     makeLegacyUnverified(); // 0.10.0: only an account from before verification can be unverified with 2FA
-    stubGitHub("luke@example.com");
+    stubGitHub("sam@example.com");
     const r = await call("POST", "/v1/auth/web/redeem", { code: frag(await webLogin(), "bz_oauth") });
     expect(r.status).toBe(200);
     expect((await j(r)).user).toMatchObject({ has_password: false, two_factor: false });
@@ -372,7 +372,7 @@ describe("two-factor (TOTP)", () => {
     let r = await call("POST", "/v1/auth/2fa/disable", { code: codes[3] }, auth(s.token));
     expect((await j(r)).user.two_factor).toBe(false);
     expect((await call("POST", "/v1/auth/2fa/disable", { code: codes[4] }, auth(s.token))).status).toBe(400); // not enabled
-    expect((await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" })).status).toBe(200);
+    expect((await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" })).status).toBe(200);
     // and again with TOTP
     const st = await j(await call("POST", "/v1/auth/2fa/setup", {}, auth(s.token)));
     tick();
@@ -388,18 +388,18 @@ describe("two-factor (TOTP)", () => {
     env.GATEWAY = gateway();
     env.INTERNAL_TOKEN = TOKEN;
     const resetOnce = async (pw: string) => {
-      await call("POST", "/v1/auth/password/forgot", { email: "luke@example.com" });
+      await call("POST", "/v1/auth/password/forgot", { email: "sam@example.com" });
       const tok = /reset=([A-Za-z0-9_-]+)#/.exec(mails[mails.length - 1]!.body.text)![1]!;
       expect((await call("POST", "/v1/auth/password/reset", { token: tok, password: pw })).status).toBe(200);
     };
     await resetOnce("owner-password-1");
-    let l = await j(await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "owner-password-1" }));
+    let l = await j(await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "owner-password-1" }));
     expect(l.user).toMatchObject({ email_verified: true, two_factor: false });
     const st = await j(await call("POST", "/v1/auth/2fa/setup", {}, auth(l.token)));
     tick();
     await call("POST", "/v1/auth/2fa/enable", { code: await totpAt(st.secret, timeStep()) }, auth(l.token));
     await resetOnce("owner-password-2");
-    const r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "owner-password-2" });
+    const r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "owner-password-2" });
     expect((await j(r)).error).toBe("mfa_required");
   });
   it("enable needs setup first", async () => {

@@ -1,6 +1,6 @@
 # Marketer and seller pack (v0.17.0)
 
-Plan part D of `plan-v1.0-redesign.md`. Purpose: help Luke run and grow an online store (his HomeGlow Shopify dropshipping store) and its social media from inside Argus, on free tools.
+Plan part D of `plan-v1.0-redesign.md`. Purpose: help Sam run and grow an online store (his HomeGlow Shopify dropshipping store) and its social media from inside Argus, on free tools.
 
 ## What shipped
 Six skills in the shared `skills/` pack (Argus Android reuses the same files); 40 bundled skills now.

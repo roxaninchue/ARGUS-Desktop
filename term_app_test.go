@@ -204,7 +204,7 @@ func TestTermInstanceLifecycleIsolationAndDesktop(t *testing.T) {
 }
 
 // termTestSeed points at a pre-staged rootfs under $ARGUS_TEST_SEED (default ~/.argus-local-test).
-// v0.23.1: was a hard-coded /home/luke path, so the container tests skipped on every other machine.
+// v0.23.1: was a hard-coded /home/sam path, so the container tests skipped on every other machine.
 func termTestSeed(rel string) string {
 	root := os.Getenv("ARGUS_TEST_SEED")
 	if root == "" {

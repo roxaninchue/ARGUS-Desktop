@@ -47,7 +47,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const fu = MD.splitFollowups("Done.\n\n<<follow-ups: Open a PR | Run the tests | Show the diff>>", true);
   ok(fu.text === "Done." && fu.followups.length === 3 && fu.followups[0] === "Open a PR", "follow-ups: parsed and cut from the text");
   ok(MD.splitFollowups("Done. <<follow-u", false).text === "Done.", "follow-ups: a half-typed marker is hidden while streaming");
-  const hints = w.Hints.build({ connectors: ["google", "github"], projects: ["HomeGlow"], folder: "/home/luke/code/homeglow" });
+  const hints = w.Hints.build({ connectors: ["google", "github"], projects: ["HomeGlow"], folder: "/home/sam/code/homeglow" });
   ok(hints[0] === "Check my Gmail…" && hints.includes("Check my GitHub notifications…") && hints.includes("Pick up HomeGlow…") && hints.some(h => /homeglow/.test(h)) && hints.length <= w.Hints.MAX, "hints: from connected accounts, recent projects and the open folder");
   ok(w.Hints.build({}).length >= 5 && w.Hints.build({ connectors: ["spotify"] })[0] === "Play something on Spotify…", "hints: generic fallbacks fill the rest");
 
@@ -93,7 +93,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(!ib.classList.contains("has-text") && w.getComputedStyle(d.querySelector("#mic")).display !== "none" && w.getComputedStyle(send).display === "none", "composer: empty shows the mic, not Send");
   let sent = ""; A.SendWith = async t => { sent = t; return "ok"; };
   bl.querySelector(".fups .fup").click(); await tick(30);
-  ok(sent === "Commit it", "follow-ups: a pill sends itself");
+  ok(sent === "Commit it", "follow-ups: a pill sends itself: " + JSON.stringify(sent));
   w.fire("done", { route: "x" }); await tick(30);
   ok(!bl.classList.contains("newest"), "follow-ups: an older answer gives up the pills");
   ok(!!d.querySelector(".chatpane .jump"), "thread: a round jump-to-newest button");

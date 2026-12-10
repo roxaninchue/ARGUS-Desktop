@@ -29,7 +29,7 @@ TERM_MOCK = r"""
   const add = () => {
     const A = window.go && window.go.main && window.go.main.App; if (!A) return setTimeout(add, 5);
     Object.assign(A, {
-      TermInfo: async () => ({ user: 'luke', host: 'pc', shell: '/bin/bash', default_cwd: '~/Projects', distros: [], instances: [inst], tabs: [host, tab], checkpoints: [] }),
+      TermInfo: async () => ({ user: 'sam', host: 'pc', shell: '/bin/bash', default_cwd: '~/Projects', distros: [], instances: [inst], tabs: [host, tab], checkpoints: [] }),
       TermOpen: async () => tab, TermOpenTab: async () => tab, TermClose: async () => ({ ok: true }),
       TermSnapshot: async () => ({ data_b64: '', seq: 0, alive: true }), TermInput: async () => ({ ok: true }), TermResize: async () => ({ ok: true }),
       TermTabCwd: async () => '', TermCheckpointList: async () => [],
@@ -65,7 +65,7 @@ with sync_playwright() as p:
         # 1. Approval cards.
         pg.evaluate("""show('work'); loadConv(window.__conv);
           fire('turn', {});
-          fire('confirm', {id: 'c1', title: 'Edit a file outside this project?', detail: '/home/luke/.config/hypr/hyprland.lua'});""")
+          fire('confirm', {id: 'c1', title: 'Edit a file outside this project?', detail: '/home/sam/.config/hypr/hyprland.lua'});""")
         pg.wait_for_timeout(200)
         pg.evaluate("[...document.querySelectorAll('#log .card.confirm .yes')].pop().click()")
         pg.evaluate("""fire('confirm', {id: 'c2', title: 'Run a risky command?', detail: 'rm -rf ~/.config/conky && echo "conky config removed"; ls -d ~/.config/conky 2>/dev/null || echo gone; cat ~/.config/hypr/autostart.lua'});""")

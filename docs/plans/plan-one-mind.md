@@ -1,6 +1,6 @@
 # One mind (v0.16.0)
 
-Luke's top priority for 1.0: Argus has **one continuous conversation** instead of separate chats, and a memory that is the source of truth for what it knows. Projects keep their own threads. Argus Android mirrors the schema and the shared prompt text below, word for word.
+Sam's top priority for 1.0: Argus has **one continuous conversation** instead of separate chats, and a memory that is the source of truth for what it knows. Projects keep their own threads. Argus Android mirrors the schema and the shared prompt text below, word for word.
 
 ## What the user sees
 - **One conversation.** In Chat mode the sidebar shows *Argus* (the main thread, conversation id `main`) and *Archive*. No "New chat" outside projects. `/clear` opens a fresh context window on the same thread; nothing is deleted.
@@ -35,7 +35,7 @@ END;
 CREATE TABLE IF NOT EXISTS memories(
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL,             -- profile | preference | person | project | decision | fact
-  subject TEXT NOT NULL,          -- who/what it is about: 'Luke', 'HomeGlow', 'food'
+  subject TEXT NOT NULL,          -- who/what it is about: 'Sam', 'HomeGlow', 'food'
   text TEXT NOT NULL,             -- one line, the user's conditions kept; '(inferred)' when inferred
   related TEXT NOT NULL DEFAULT '', -- comma-separated subjects
   source_turn INTEGER NOT NULL DEFAULT 0, -- journal.id it came from (0 = typed or imported)
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - **Inferences are marked** with "(inferred)" in `text`.
 - Kinds, in pinned-core order: `profile, preference, person, project, decision, fact` (unknown → `fact`).
 - **Pinned core** (`Core`, 1600 chars): every profile line (newest 20) then the newest 12 preferences.
-- **Subject index** (`Index`, 14 per kind): `person: Gloria (3), Mutale (1)`.
+- **Subject index** (`Index`, 14 per kind): `person: Rhea (3), Jonah (1)`.
 
 ## Tools
 - `memory_search(query, kind?)` — FTS over subject + text.
@@ -117,7 +117,7 @@ Block format:
 WHAT YOU KNOW (pinned core; memory_search for the rest)
 - [kind] Subject: text
 MEMORY INDEX (subjects you have notes on; look them up)
-- person: Gloria (3), Mutale (1)
+- person: Rhea (3), Jonah (1)
 ```
 
 ## Code

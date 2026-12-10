@@ -10,7 +10,7 @@ const STATE = "s".repeat(24), CC = "c".repeat(43);
 beforeEach(() => { n++; env = { KV: new KV() as unknown as KVNamespace, BASE_URL: BASE, PBKDF2_ITERATIONS: "10000", ALLOWED_ORIGINS: "", GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "y" } as Env;
   vi.stubGlobal("fetch", async (u: string) => {
     if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: 7, login: "luke", name: "Luke", avatar_url: "" }));
+    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: 7, login: "sam", name: "Sam", avatar_url: "" }));
     if (u.endsWith("/user/emails")) return new Response(JSON.stringify([{ email: "l@example.com", primary: true, verified: true }]));
     return new Response("{}", { status: 404 });
   });

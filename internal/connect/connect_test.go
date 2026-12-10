@@ -177,7 +177,7 @@ func newFake(t *testing.T) *fakeProvider {
 			io.WriteString(w, `{"error":"unauthorized"}`)
 			return
 		}
-		io.WriteString(w, `{"name":"luke@example.com"}`)
+		io.WriteString(w, `{"name":"sam@example.com"}`)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -288,7 +288,7 @@ func TestOAuthLoopbackFlow(t *testing.T) {
 	}
 	connectFake(t, m, rec)
 	v := m.Views().Connectors[0]
-	if v.Status != "connected" || v.Account != "luke@example.com" {
+	if v.Status != "connected" || v.Account != "sam@example.com" {
 		t.Fatalf("view after connect: %+v", v)
 	}
 	if !rec.has("toast:Finishing Fake setup") || !rec.has("toast:Fake is now connected") {
@@ -366,7 +366,7 @@ func TestRefreshAndReauth(t *testing.T) {
 	tok := m.Store().Token("fake")
 	tok.ExpiresAt = time.Now().Add(-time.Minute).UnixMilli()
 	_ = m.Store().SetToken("fake", tok)
-	if out := m.Run(ctx, "fake_me", "{}"); out != "luke@example.com" {
+	if out := m.Run(ctx, "fake_me", "{}"); out != "sam@example.com" {
 		t.Fatalf("after refresh: %s", out)
 	}
 	if f.refreshes != 1 || m.Store().Token("fake").AccessToken != "at-2" || m.Store().Token("fake").RefreshToken != "rt-1" {
@@ -376,7 +376,7 @@ func TestRefreshAndReauth(t *testing.T) {
 	f.mu.Lock()
 	f.access = "rotated"
 	f.mu.Unlock()
-	if out := m.Run(ctx, "fake_me", "{}"); out != "luke@example.com" {
+	if out := m.Run(ctx, "fake_me", "{}"); out != "sam@example.com" {
 		t.Fatalf("after 401 retry: %s", out)
 	}
 	// Refresh refused -> expired, the model is told, the UI gets a Reconnect card.
@@ -533,7 +533,7 @@ func TestSaveTokenAndDisconnect(t *testing.T) {
 	if err := m.SaveToken("fake", "at-1"); err != nil {
 		t.Fatal(err)
 	}
-	if v := m.Views().Connectors[0]; v.Status != "connected" || v.Account != "luke@example.com" {
+	if v := m.Views().Connectors[0]; v.Status != "connected" || v.Account != "sam@example.com" {
 		t.Fatalf("%+v", v)
 	}
 	m.Disconnect("fake")

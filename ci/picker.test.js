@@ -49,7 +49,7 @@ eq(F.hl("slide-<deck>", [0, 1, 2]), '<mark class="hit">sli</mark>de-&lt;deck&gt;
   for (let i = 0; i < 100 && !d.querySelector("#input"); i++) await tick(30);
   if (!d.querySelector("#input")) { console.log(errs.slice(0,5).join("\n")); w.eval("show(\"work\")"); await tick(100); }
   ok(!!d.querySelector("#input"), "page: composer is up");
-  // Put slide-deck in the usable list, as on Luke's machine (the mock has it removed).
+  // Put slide-deck in the usable list, as on a user's machine (the mock has it removed).
   const st = await w.go.main.App.State();
   const sd = w.__skills.find(s => s.name === "slide-deck");
   if (!st.skills.some(s => s.startsWith("slide-deck:"))) st.skills.push("slide-deck: " + sd.description);
@@ -67,7 +67,7 @@ eq(F.hl("slide-<deck>", [0, 1, 2]), '<mark class="hit">sli</mark>de-&lt;deck&gt;
   await type("/sk"); ok(shown()[0] === "skills", "slash menu: '/sk' ranks skills first");
   await key("Enter"); await tick(60);
   eq(shown().length, total, "skills picker: opens with all " + total + " skills");
-  // Luke's bug: typing "sli" must narrow the list.
+  // A user's bug: typing "sli" must narrow the list.
   await type("s"); const afterS = shown().length;
   ok(afterS < total && afterS > 1, "filter: 's' narrows (" + afterS + " of " + total + ")");
   await type("sli");

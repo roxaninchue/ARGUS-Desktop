@@ -30,14 +30,13 @@ func browserTest(t *testing.T) (*App, func() []string) {
 	a, _, _ := deskTest(t)
 	var mu sync.Mutex
 	var evs []string
-	old := termEmitHook
-	termEmitHook = func(name string, payload any) {
+	old := setTermEmitHook(func(name string, payload any) {
 		mu.Lock()
 		evs = append(evs, name)
 		mu.Unlock()
-	}
+	})
 	t.Cleanup(func() {
-		termEmitHook = old
+		setTermEmitHook(old)
 		hostBrowser.Stop()
 		hostBrowser = &hostBrowserT{castW: 1280, castH: 800, castDPR: 1}
 	})

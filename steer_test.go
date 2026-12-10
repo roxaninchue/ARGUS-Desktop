@@ -58,7 +58,10 @@ func TestSteerJoinsRunningTurn(t *testing.T) {
 		t.Fatalf("first send: %q", r)
 	}
 	if !waitFor(5*time.Second, func() bool {
-		return a.pureRunningJobs(s, 0) || strings.Contains(strings.Join(tp.events(), ","), "tool")
+		a.mu.Lock() // the turn sets s.env under a.mu (startSession); read it the same way
+		running := a.pureRunningJobs(s, 0)
+		a.mu.Unlock()
+		return running || strings.Contains(strings.Join(tp.events(), ","), "tool")
 	}) {
 		t.Fatalf("the command never started: %v", tp.events())
 	}

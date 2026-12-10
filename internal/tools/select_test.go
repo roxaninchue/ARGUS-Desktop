@@ -91,7 +91,7 @@ func TestTokenSavings(t *testing.T) {
 	var md strings.Builder
 	n := 0
 	for i := 0; n < 200; i++ {
-		f := fmt.Sprintf("For %s Luke %s %s (case %d)", subjects[i%10], verbs[(i/10)%10], things[(i*7)%10], i)
+		f := fmt.Sprintf("For %s Sam %s %s (case %d)", subjects[i%10], verbs[(i/10)%10], things[(i*7)%10], i)
 		if _, st, _ := d.Add(f, "", "", time.Time{}); st == store.Added {
 			md.WriteString("- " + f + " (2026-10-09)\n")
 			n++

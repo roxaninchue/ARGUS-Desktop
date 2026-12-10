@@ -1,8 +1,11 @@
 # Blaze accounts + one-click connector broker. Free tier only: Workers + one KV namespace.
+# TEMPLATE: render-config.sh writes wrangler.toml (gitignored) from this file. The Cloudflare
+# account and the KV namespace id come from the environment, never from the repo:
+#   CLOUDFLARE_ACCOUNT_ID   the account (wrangler reads it from the env; no account_id line here)
+#   BLAZE_KV_ID             the KV namespace bound as KV (live accounts and sessions)
 name = "blaze-auth"
 main = "src/index.ts"
 compatibility_date = "2025-10-01"
-account_id = "ef895b6795ee39066c863c39a42ec8b6"
 workers_dev = true
 
 [vars]
@@ -32,7 +35,7 @@ simple = { limit = 120, period = 60 }  # 0.9.7: CLI polls every 1 s (or long-pol
 
 [[kv_namespaces]]
 binding = "KV"
-id = "03a2047f64234d28946816100f97e46a"
+id = "${BLAZE_KV_ID}"
 
 # blaze-gateway (0.6.3+): password-reset mail goes out through its POST /internal/mail (Brevo).
 # Workers on one account can't fetch each other's *.workers.dev URL, so this is a service binding.

@@ -4,7 +4,8 @@ Argus accounts and the one-click OAuth connector broker for Argus Desktop, on
 Cloudflare's **free** tier: one Worker and one KV namespace. No D1, no paid add-ons.
 
 - Live: `https://blaze-auth.blaze-app.workers.dev` (`GET /health` → `{"ok":true}`)
-- Account: `ef895b6795ee39066c863c39a42ec8b6`, KV namespace `KV` = `03a2047f64234d28946816100f97e46a`
+- Account and KV namespace ids are not in the repo: set `CLOUDFLARE_ACCOUNT_ID` and `BLAZE_KV_ID`
+  (the live `KV` namespace id) and `render-config.sh` writes `wrangler.toml` from `wrangler.template.toml`.
 
 Provider client secrets live only as Worker secrets. The desktop binary and this
 repo hold no secrets, and the Worker never stores provider access tokens: they sit
@@ -152,13 +153,14 @@ the GitHub Actions file of a new app it builds.
 cd cloud
 npm install
 export CLOUDFLARE_API_TOKEN=…            # token with Workers Scripts:Edit + Workers KV Storage:Edit
-export CLOUDFLARE_ACCOUNT_ID=ef895b6795ee39066c863c39a42ec8b6
+export CLOUDFLARE_ACCOUNT_ID=…           # the Cloudflare account
+export BLAZE_KV_ID=…                     # the live KV namespace id (wrangler kv namespace list)
 npx tsc --noEmit && npx vitest run       # type check + tests
 
-# First time only (already done; the id is in wrangler.toml):
-npx wrangler kv namespace create KV      # put the printed id in wrangler.toml
+# First time only (already done):
+npx wrangler kv namespace create KV      # the printed id is BLAZE_KV_ID
 
-npx wrangler deploy
+npm run deploy                           # render-config.sh, then wrangler deploy
 curl https://blaze-auth.blaze-app.workers.dev/health
 ```
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"strings"
 	"testing"
 	"time"
@@ -128,7 +129,10 @@ func TestPureSystem(t *testing.T) {
 // 0.29.2: the system line names no person, provider or model.
 func TestPureSystemNamesNoOneElse(t *testing.T) {
 	line := strings.ToLower(pureSystem(nil, time.Now())[0].Content)
-	banned := []string{"finn", "lackson", "kapapa", "blazeinchue", strings.ToLower(brand.MAKER), "owner", "developer", "created by", "made by",
+	if privacy.LeaksOwner(line) {
+		t.Errorf("system line names the owner: %q", line)
+	}
+	banned := []string{"finn", "blazeinchue", strings.ToLower(brand.MAKER), "owner", "developer", "created by", "made by",
 		"glm", "z.ai", "zhipu", "openai", "gpt", "chatgpt", "anthropic", "claude", "google", "gemini", "gemma", "meta", "llama",
 		"mistral", "deepseek", "qwen", "alibaba", "moonshot", "kimi", "xai", "grok", "cohere", "microsoft", "phi-", "groq",
 		"cerebras", "openrouter", "nvidia", "minimax", "blaze"}

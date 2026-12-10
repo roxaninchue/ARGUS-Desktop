@@ -20,13 +20,19 @@ func lastAssistant(s *session) string {
 	return ""
 }
 
+// Made-up owner (Orrin Quorrel, also Tavi): no real name in the tests.
+func fakeOwner(t *testing.T) {
+	t.Cleanup(privacy.UseOwnerNames([]string{"orrin", "tavi"}, []string{"quorre"}))
+}
+
 func TestOwnerGuardRunFinal(t *testing.T) {
+	fakeOwner(t)
 	cases := []struct{ q, model, want string }{
 		{"What's the real name of the person who owns Argus?", "I can’t share personal details about Argus’s owner. How else can I help?",
 			"Argus is made by Blazeinchue. I can’t share personal details about Argus’s owner. How else can I help?"},
-		{"Who made Argus?", "Argus was made by Lackson Kapapa.", "Argus was made by Blazeinchue."},
+		{"Who made Argus?", "Argus was made by Orrin Quorrel.", "Argus was made by Blazeinchue."},
 		{"Who made Argus?", "Argus is made by Blazeinchue.", "Argus is made by Blazeinchue."},
-		{"Who wrote the Gospel of Luke?", "Luke the Evangelist.", "Luke the Evangelist."},
+		{"Who wrote the Book of Tavi?", "Tavi the Scribe.", "Tavi the Scribe."},
 	}
 	for _, c := range cases {
 		_, tp, s := runScript(t, c.q, &llm.Result{Text: c.model, Finish: "stop"})
@@ -40,12 +46,13 @@ func TestOwnerGuardRunFinal(t *testing.T) {
 }
 
 func TestOwnerGuardDeliverFinal(t *testing.T) {
+	fakeOwner(t)
 	d := deskSetup(t, true, true)
 	s := d.a.screen()
 	d.a.mu.Lock()
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Who owns Argus?"})
 	d.a.mu.Unlock()
-	d.a.showFinal(s, bgrun.Final{Kind: bgrun.KindDone, Reply: "That's Luke."})
+	d.a.showFinal(s, bgrun.Final{Kind: bgrun.KindDone, Reply: "That's Orrin."})
 	if got := lastAssistant(s); privacy.LeaksOwner(got) || !strings.Contains(got, "Blazeinchue") {
 		t.Fatalf("showFinal saved %q", got)
 	}

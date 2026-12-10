@@ -157,8 +157,9 @@ jobs:
           node ci/nosquare.test.js
           node ci/makericons.test.js
           sudo apt-get update -q && sudo apt-get install -yq libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev tesseract-ocr
-          s=0; go test -tags webkit2_41 ./... > gotest.log 2>&1 || s=$?; cat gotest.log
-          if [ "$s" != 0 ]; then grep -E -- '--- FAIL|^FAIL|_test\.go:[0-9]+|panic:' gotest.log | head -40 | while IFS= read -r l; do echo "::error title=go test::$l"; done; exit $s; fi
+          # -race on Linux only (QA #31): it caught 21 races the plain run missed; macOS and Windows stay plain for time.
+          s=0; go test -race -tags webkit2_41 ./... > gotest.log 2>&1 || s=$?; cat gotest.log
+          if [ "$s" != 0 ]; then grep -E -- '--- FAIL|^FAIL|_test\.go:[0-9]+|panic:|DATA RACE' gotest.log | head -40 | while IFS= read -r l; do echo "::error title=go test::$l"; done; exit $s; fi
           go install $WAILS
           V=$(cat VERSION)
           wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-X main.version=v$V"
@@ -166,7 +167,7 @@ jobs:
           cp build/bin/Argus pkg/usr/bin/argus-desktop
           cp packaging/linux/argus.desktop pkg/usr/share/applications/
           cp -r build/linux/hicolor pkg/usr/share/icons/
-          printf 'Package: argus-desktop\nVersion: %s\nArchitecture: amd64\nMaintainer: Lackson Kapapa <kapapaluckson75@gmail.com>\nDepends: libgtk-3-0, libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, libx11-6\nDescription: Argus assistant for your computer\n' "$V" > pkg/DEBIAN/control
+          printf 'Package: argus-desktop\nVersion: %s\nArchitecture: amd64\nMaintainer: Blazeinchue <43506004-blazeinchue@users.noreply.gitlab.com>\nDepends: libgtk-3-0, libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, libx11-6\nDescription: Argus assistant for your computer\n' "$V" > pkg/DEBIAN/control
           dpkg-deb --build --root-owner-group pkg dist/argus-desktop_${V}_amd64.deb
           mkdir tarball && cp build/bin/Argus tarball/argus-desktop && cp -r packaging/linux/argus.desktop build/appicon.png build/linux/hicolor tarball/
           tar -czf dist/argus-desktop-v$V-linux-amd64.tar.gz -C tarball .

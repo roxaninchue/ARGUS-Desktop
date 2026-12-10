@@ -8,7 +8,7 @@ Includes 0.9.54 (held text no longer lands after the tool call). The patch is ag
 Before, every chat request with 3+ earlier exchanges went through a word-overlap filter. Any
 message that shared fewer than two rare words with an earlier exchange counted as a topic
 "shift", and the gateway deleted all the earlier turns before the model saw them. Reproduced with the
-Debian/luke chat: "Will login fail even in Debian" reached the model as the system prompt plus that
+Debian/sam chat: "Will login fail even in Debian" reached the model as the system prompt plus that
 one line (10 messages -> 2). That's why Argus had to guess ("You're asking about the su login...
 right?") and why it feels like it forgets things. It now runs only when the client sends
 `blaze_context: "prune"`. The app has its own long-chat handling.

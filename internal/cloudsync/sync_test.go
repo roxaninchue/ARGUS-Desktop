@@ -513,7 +513,7 @@ func TestIdempotentRePull(t *testing.T) {
 	g := newFakeGateway(t)
 	key := setUp(t, g)
 	ph := newPhone(g, key)
-	for i, f := range []string{"Allergic to penicillin", "Lives in Lusaka", "Works at Northrise"} {
+	for i, f := range []string{"Allergic to penicillin", "Lives in Lusaka", "Works at Riverbend"} {
 		ph.mem.Add(MemLine{Kind: "profile", Subject: "me", Text: f, Updated: int64(1000 + i)})
 	}
 	ph.chats.PutHead(ChatHead{ID: "main", Title: "Chat", Updated: 5000})

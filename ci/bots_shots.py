@@ -141,7 +141,7 @@ with sync_playwright() as p:
             # 0.25.1: files handed to a bot show as chips on the message; staged ones sit over the composer.
             pg = page("window.__novaFiles=true;")
             pg.evaluate("show('bots','nova')"); pg.wait_for_timeout(500)
-            pg.evaluate("Bots.dropFiles(['/home/luke/Downloads/q4-deck.pdf', '/home/luke/Downloads/notes.txt'])"); pg.wait_for_timeout(300)
+            pg.evaluate("Bots.dropFiles(['/home/sam/Downloads/q4-deck.pdf', '/home/sam/Downloads/notes.txt'])"); pg.wait_for_timeout(300)
             chips = pg.evaluate("document.querySelectorAll('.bot-files .bot-file').length")
             staged = pg.evaluate("document.querySelectorAll('.bot-tstaged:not([hidden]) .bot-file').length")
             if chips != 2: errs.append(f"{theme} files: {chips} chips on the message, want 2")
@@ -181,7 +181,7 @@ with sync_playwright() as p:
                   const tab = { id: 't3', env_id: 'alpine-3', env_name: "Nova's computer", instance_id: 'alpine-3', alive: true, shell: 'sh', cwd: '/root', owner: 'nova', owner_name: 'Nova', owner_color: '#22C55E' };
                   const host = { id: 't0', env_id: 'host', env_name: 'This PC', alive: true, shell: 'bash', cwd: '~/Projects' };
                   Object.assign(window.__botA, {
-                    TermInfo: async () => ({ user: 'luke', host: 'pc', shell: '/bin/bash', default_cwd: '~/Projects', distros: [], instances: [inst], tabs: [host, tab], checkpoints: [] }),
+                    TermInfo: async () => ({ user: 'sam', host: 'pc', shell: '/bin/bash', default_cwd: '~/Projects', distros: [], instances: [inst], tabs: [host, tab], checkpoints: [] }),
                     TermOpen: async () => tab, TermOpenTab: async () => tab, TermClose: async () => ({ ok: true }),
                     TermSnapshot: async () => ({ data_b64: '', seq: 0, alive: true }), TermInput: async () => ({ ok: true }), TermResize: async () => ({ ok: true }),
                     TermTabCwd: async () => '', TermCheckpointList: async () => [],

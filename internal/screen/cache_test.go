@@ -134,7 +134,7 @@ func TestDiff(t *testing.T) {
 func TestEncodeSkipsSecrets(t *testing.T) {
 	tr := &Tree{Win: Win{App: "Firefox", Title: "Sign in"}, Nodes: []Flat{
 		{D: 0, Role: "document", Name: "Sign in"},
-		{D: 1, Role: "entry", Name: "Email", Value: "luke@example.com", Focus: true},
+		{D: 1, Role: "entry", Name: "Email", Value: "sam@example.com", Focus: true},
 		{D: 1, Role: "password text", Name: "Password", Value: "hunter2", Secret: true},
 		{D: 1, Role: "button", Name: "Continue"},
 	}}

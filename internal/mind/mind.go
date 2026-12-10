@@ -871,7 +871,7 @@ func SubjectIn(subject, query string) bool {
 	return false
 }
 
-// Index lists the subjects Argus knows about, per kind with counts ("person: Gloria (3), Mutale (1)").
+// Index lists the subjects Argus knows about, per kind with counts ("person: Rhea (3), Jonah (1)").
 func (d *DB) Index(maxPerKind int) map[string][]string {
 	rows, err := d.sql.Query(`SELECT kind, subject, count(*), max(updated) FROM memories WHERE `+activeWhere("")+` GROUP BY kind, lower(subject) ORDER BY max(updated) DESC`, Now().Unix())
 	if err != nil {

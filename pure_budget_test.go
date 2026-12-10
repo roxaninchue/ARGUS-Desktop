@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
@@ -119,6 +120,10 @@ func TestTimeBudgetKeepsStub(t *testing.T) {
 	}
 	close(release)
 	_ = v
+	// Let the agent finish before Cleanup puts the hooks back: it reads them (go test -race).
+	if !waitFor(5*time.Second, func() bool { r, q := a.agents.Running(); return r == 0 && q == 0 }) {
+		t.Error("the continued agent never finished")
+	}
 }
 
 // A turn in a chat with no agents (private, or no manager) gets no kept line and keeps no stub.

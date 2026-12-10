@@ -52,7 +52,7 @@ function gateway() {
 function stubGitHub(email: string, subject = 42) {
   vi.stubGlobal("fetch", async (u: string) => {
     if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "luke", name: "Luke", avatar_url: "https://a/x.png" }));
+    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "sam", name: "Sam", avatar_url: "https://a/x.png" }));
     if (u.endsWith("/user/emails")) return new Response(JSON.stringify([{ email, primary: true, verified: true }]));
     return new Response("{}", { status: 404 });
   });
@@ -70,7 +70,7 @@ async function webLogin(ret = SITE + "/account?x=1#old"): Promise<URL> {
 const frag = (u: URL, k: string) => new URLSearchParams(u.hash.slice(1)).get(k);
 
 /** 0.10.0: a verified account with its first session (signup -> emailed code -> verify). */
-async function signup(email = "luke@example.com", password = "hunter2hunter2") {
+async function signup(email = "sam@example.com", password = "hunter2hunter2") {
   return signUpVerified((p: string, b: unknown) => call("POST", p, b), env, { email, password });
 }
 
@@ -93,7 +93,7 @@ afterEach(() => {
 
 describe("0.9.2 device sign-in", () => {
   it("start -> pending -> approve -> one session, single use", async () => {
-    const s = await signup("luke@example.com");
+    const s = await signup("sam@example.com");
     let r = await call("POST", "/v1/auth/device/start", { client: "Argus CLI" });
     const d = await j(r);
     expect(d.device_code.length).toBeGreaterThanOrEqual(32);
@@ -112,7 +112,7 @@ describe("0.9.2 device sign-in", () => {
     r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code, client: "Argus CLI" });
     expect(r.status).toBe(200);
     const ok = await j(r);
-    expect(ok.user.email).toBe("luke@example.com");
+    expect(ok.user.email).toBe("sam@example.com");
     expect((await call("GET", "/v1/me", undefined, auth(ok.token))).status).toBe(200);
     vi.setSystemTime(Date.now() + 6000);
     r = await call("POST", "/v1/auth/device/poll", { device_code: d.device_code });

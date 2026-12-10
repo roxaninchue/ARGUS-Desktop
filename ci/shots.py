@@ -67,7 +67,7 @@ with sync_playwright() as p:
             errs.append("Home should open on launch with its cards")
         if pg.evaluate("!!document.querySelector('#side, #chats, #newChat')"):
             errs.append("the chats sidebar should be gone")
-        if "Good afternoon, Luke." not in pg.evaluate("document.querySelector('.hgreet').textContent"):
+        if "Good afternoon, Sam." not in pg.evaluate("document.querySelector('.hgreet').textContent"):
             errs.append("Home greeting missing")
         if pg.evaluate("[...document.querySelectorAll('#pill button')].map(b => b.textContent).join('|')") != "Chat|Life|Desk":
             errs.append("tabs should be Chat | Life | Desk")
@@ -118,7 +118,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"menu-{theme}.png"))
         pg.evaluate("closeMenu(); document.querySelector('#input').value='@hero'; onType()"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"files-{theme}.png"))
-        # v0.7.4: pickers narrow as you type. /skills then "sli" leaves slide-deck (Luke's bug report).
+        # v0.7.4: pickers narrow as you type. /skills then "sli" leaves slide-deck (a user's bug report).
         pg.evaluate("""async () => { closeMenu(); const st = await go.main.App.State(); const sd = window.__skills.find(s => s.name === 'slide-deck');
           window.__sdWas = { state: sd.state, enabled: sd.enabled }; window.__sdAdded = !st.skills.some(s => s.startsWith('slide-deck:'));
           if (window.__sdAdded) st.skills.push('slide-deck: ' + sd.description); Object.assign(sd, { state: 'bundled', enabled: true });
@@ -485,8 +485,8 @@ with sync_playwright() as p:
         zp.locator(".msg.argus").first.screenshot(path=str(out / f"marks-{theme}.png"))
         if zp.evaluate("document.querySelectorAll('.msg.argus argus-emblem.morb').length") < 3:
             errs.append("mini orb marks missing")
-        zp.evaluate("""newChat().then(() => { sendText('Remember that my name is Luke', []);
-          fire('tool', {id: 'm1', name: 'remember', args: '{"fact":"Name is Luke"}'}); fire('tool_done', {id: 'm1', result: 'Remembered.'});
+        zp.evaluate("""newChat().then(() => { sendText('Remember that my name is Sam', []);
+          fire('tool', {id: 'm1', name: 'remember', args: '{"fact":"Name is Sam"}'}); fire('tool_done', {id: 'm1', result: 'Remembered.'});
           fire('tool', {id: 'm2', name: 'file_read', args: '{"path":"notes.md"}'}); document.querySelector('.work').click(); })""")
         zp.wait_for_timeout(700)
         zp.locator(".msg.argus").first.screenshot(path=str(out / f"marks-live-{theme}.png"))
@@ -714,10 +714,10 @@ with sync_playwright() as p:
             errs.append("sign-in screen should offer Google and GitHub")
         pg.evaluate("document.querySelector('.signbox .sw').click()"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"account-signup-{theme}.png"))
-        pg.fill(".signform input[name=email]", "kapapaluckson75@gmail.com"); pg.fill(".signform input[name=password]", "correct-horse-battery")
+        pg.fill(".signform input[name=email]", "sam.rivera@example.com"); pg.fill(".signform input[name=password]", "correct-horse-battery")
         pg.evaluate("document.querySelector('.signform .go').click()"); pg.wait_for_timeout(900)
         pg.screenshot(path=str(out / f"account-signed-in-{theme}.png"))
-        if pg.evaluate("(document.querySelector('.ucard .un') || {}).textContent") != "Lackson Kapapa":
+        if pg.evaluate("(document.querySelector('.ucard .un') || {}).textContent") != "Sam Rivera":
             errs.append("Settings › Account doesn't show the signed-in user")
         pg.evaluate("show('accounts', 'all')"); pg.wait_for_timeout(700)
         pg.screenshot(path=str(out / f"accounts-signed-in-{theme}.png"))
@@ -728,7 +728,7 @@ with sync_playwright() as p:
         pg.set_viewport_size({"width": 1280, "height": 820})
         pg.evaluate("""show('work'); loadConv(window.__conv);
           fire('connector_reauth', {id: 'github', name: 'GitHub'});
-          fire('confirm', {id: 'k1', title: 'Send this email from Gmail?', detail: 'To: gloria@example.com\\nSubject: Fees plan', always: true});
+          fire('confirm', {id: 'k1', title: 'Send this email from Gmail?', detail: 'To: rhea@example.com\\nSubject: Fees plan', always: true});
           fire('connector_suggest', {id: 'slack', name: 'Slack', action: 'connect', reason: 'Argus needs Slack to read #general for this.'});
           fire('toast', {text: 'Google is now connected', kind: 'ok'});"""); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"connector-cards-{theme}.png"))

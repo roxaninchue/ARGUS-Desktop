@@ -41,7 +41,7 @@
 .mpmenu .mpdot.off { background: transparent; border: 1px solid var(--hair2); box-sizing: border-box; }
 .mpmenu .mpdot.auto, .mpmenu .mpdot.plus { flex: 0 0 16px; width: 16px; height: 16px; background: transparent; display: inline-flex; align-items: center; justify-content: center; color: var(--sub); margin: 0 -4px; }
 .mpmenu .mpdot .i { width: 13px; height: 13px; }
-.mpmenu .mprow.add { margin-top: 4px; color: var(--sub); border-top: 1px solid var(--hair); border-radius: 0 0 var(--r-sm) var(--r-sm); }
+.mpmenu .mprow.add { margin-top: 4px; color: var(--sub); border-top: 1px solid var(--hair); border-bottom-left-radius: var(--r-sm); border-bottom-right-radius: var(--r-sm); }
 .mpmenu .mprow.add:hover { color: var(--ink); }
 .mpmenu .mpempty { padding: 12px 10px; color: var(--sub); font-size: 12.5px; }
 .mpmenu .mpnote { margin: 2px 12px 4px; padding: 7px 10px; border-radius: var(--r-sm); background: var(--faint2); color: var(--ink); font-size: 12px; line-height: 1.35; }

@@ -945,7 +945,31 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	var argv []string
 	switch lang {
 	case "go":
-		argv = []string{prog, "run", name}
+		// Build first, outside the run's wait: a cold `go run` spends most of the wait compiling, so even a
+		// hello-world came back as "Job started, no output yet". The build gets its own budget.
+		bin := strings.TrimSuffix(name, ext) + ".bin"
+		if runtime.GOOS == "windows" {
+			bin = strings.TrimSuffix(name, ext) + ".exe"
+		}
+		binFull := filepath.Join(filepath.Dir(full), bin)
+		if env.Status != nil {
+			env.Status("Building Go")
+		}
+		bctx, cancel := context.WithTimeout(ctx, goBuildBudget)
+		cmd := hidecmd.Hide(exec.CommandContext(bctx, prog, "build", "-o", bin, name))
+		cmd.Dir = filepath.Dir(full)
+		out, err := cmd.CombinedOutput()
+		cancel()
+		_ = os.Remove(full)
+		if err != nil {
+			_ = os.Remove(binFull)
+			if bctx.Err() == context.DeadlineExceeded {
+				return fmt.Sprintf("Not run: the Go build took longer than %s.", goBuildBudget)
+			}
+			return "exit 1 · build failed\n" + strings.TrimSpace(string(out))
+		}
+		full = binFull
+		argv = []string{"." + string(filepath.Separator) + bin}
 	case "powershell":
 		argv = []string{prog, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", name}
 	default:
@@ -973,6 +997,9 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	_ = os.Remove(full)
 	return res
 }
+
+// goBuildBudget is how long run_code waits for `go build` before giving up; separate from the run's own wait.
+var goBuildBudget = 2 * time.Minute
 
 // ---------------- install_tool ----------------
 

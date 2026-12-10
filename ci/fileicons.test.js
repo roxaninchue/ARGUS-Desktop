@@ -49,7 +49,7 @@ const files = [
   "Blaze-Projects/index.html",
   "Pictures/cat.png",
 ];
-const opts = { root: "/home/luke", home: "/home/luke", rank: PickFilter.rank, matchName: PickFilter.matchName };
+const opts = { root: "/home/sam", home: "/home/sam", rank: PickFilter.rank, matchName: PickFilter.matchName };
 
 // 1. Empty "@" puts top-level folders first with file counts, then files
 const atEmpty = FI.discover(files, "", opts);
@@ -65,16 +65,16 @@ eq(drilled.items.map(x => [x.label, x.dir, !!x.isUp]), [
   ["index.html", false, false],
 ], "@Blaze-Projects/: parent .., child folder design, and index.html");
 
-// 3. Typing "@/home" discovers /home/luke AND its top-level folders (fixes screenshot 3!)
+// 3. Typing "@/home" discovers /home/sam AND its top-level folders (fixes screenshot 3!)
 const atHome = FI.discover(files, "/home", opts);
-ok(!atHome.externalPath, "@/home: recognized as prefix of /home/luke, not external dead-end");
-ok(atHome.items[0].dir && atHome.items[0].fullPath === "/home/luke", "@/home: surfaces /home/luke root folder first");
-ok(atHome.items.some(x => x.dir && x.label === "Blaze-Projects"), "@/home: includes subfolders under /home/luke");
+ok(!atHome.externalPath, "@/home: recognized as prefix of /home/sam, not external dead-end");
+ok(atHome.items[0].dir && atHome.items[0].fullPath === "/home/sam", "@/home: surfaces /home/sam root folder first");
+ok(atHome.items.some(x => x.dir && x.label === "Blaze-Projects"), "@/home: includes subfolders under /home/sam");
 
-// 4. Typing "@/home/luke/Blaze-Projects/des" finds the design folder and its html files
-const atFull = FI.discover(files, "/home/luke/Blaze-Projects/des", opts);
-ok(atFull.items.some(x => x.dir && x.label === "design"), "@/home/luke/Blaze-Projects/des: finds design folder");
-ok(atFull.items.some(x => !x.dir && x.name === "Blaze-Projects/design/mixed.html"), "@/home/luke/Blaze-Projects/des: finds html files inside");
+// 4. Typing "@/home/sam/Blaze-Projects/des" finds the design folder and its html files
+const atFull = FI.discover(files, "/home/sam/Blaze-Projects/des", opts);
+ok(atFull.items.some(x => x.dir && x.label === "design"), "@/home/sam/Blaze-Projects/des: finds design folder");
+ok(atFull.items.some(x => !x.dir && x.name === "Blaze-Projects/design/mixed.html"), "@/home/sam/Blaze-Projects/des: finds html files inside");
 
 // 5. Typing "@~/Pictures/" drills directly into Pictures
 const atTilde = FI.discover(files, "~/Pictures/", opts);

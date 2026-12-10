@@ -12,7 +12,7 @@ rstate = (root / "ci" / "router-state.json").read_text()
 mock = f"window.__routerDash='{rdash}';window.__routerState={rstate};" + mock
 # Record what the terminal sends to Go.
 REC = "setTimeout(function w(){ const A = window.go && window.go.main && window.go.main.App; if (!A || !A.TermInfo) return setTimeout(w, 5); window.__sent = []; A.TermInput = async (id, d) => { window.__sent.push(d); await new Promise(r => setTimeout(r, d.length > 20 ? 60 : 1)); return true; }; }, 0);"
-OUTPUT = "\x1b[1;32mluke@pc\x1b[0m \x1b[1;34m~/Projects\x1b[0m \x1b[35m❯\x1b[0m ls --color\r\n\x1b[34mblobs\x1b[0m  \x1b[36mmodels--unsloth--Qwen3.5-4B-GGUF\x1b[0m  \x1b[33mnotes.md\x1b[0m  \x1b[31mbuild.log\x1b[0m  \x1b[32mrun.sh\x1b[0m\r\n" + "".join(f"\x1b[3{i}m██ color {i} \x1b[9{i}m██ bright {i}\x1b[0m\r\n" for i in range(8)) + "\x1b[1;32mluke@pc\x1b[0m \x1b[1;34m~/Projects\x1b[0m \x1b[35m❯\x1b[0m \x1b[?2004h"
+OUTPUT = "\x1b[1;32msam@pc\x1b[0m \x1b[1;34m~/Projects\x1b[0m \x1b[35m❯\x1b[0m ls --color\r\n\x1b[34mblobs\x1b[0m  \x1b[36mmodels--unsloth--Qwen3.5-4B-GGUF\x1b[0m  \x1b[33mnotes.md\x1b[0m  \x1b[31mbuild.log\x1b[0m  \x1b[32mrun.sh\x1b[0m\r\n" + "".join(f"\x1b[3{i}m██ color {i} \x1b[9{i}m██ bright {i}\x1b[0m\r\n" for i in range(8)) + "\x1b[1;32msam@pc\x1b[0m \x1b[1;34m~/Projects\x1b[0m \x1b[35m❯\x1b[0m \x1b[?2004h"
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch()

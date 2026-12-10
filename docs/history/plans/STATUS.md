@@ -30,10 +30,10 @@ Done: pair.go (port of PR #3, protocol = Android DesktopLink.kt, documented in p
 
 ## Step 4 — Student pack (PR #51, branch `student-pack`, v0.15.0) — MERGED (066940b), released v0.15.0 (6 assets)
 Done: classroom_courses/classroom_coursework (on-demand scopes), schedule `once`, 6 skills (34 total, index + README), flashcards pkg + tools + Learn view, low-data mode (prompt, see_screen hidden, MB per task), tests, mock + shots student-*, CHANGELOG, plan-student-pack.md, VERSION/wails.json 0.15.0.
-Manual for Luke: add Classroom scopes + enable Classroom API in Cloud project argus-511220 (one-click Google broker).
+Manual for Sam: add Classroom scopes + enable Classroom API in Cloud project argus-511220 (one-click Google broker).
 
 ## Signed updates (PR #23, branch `signed-updates`, v0.15.1) — MERGED (ad34ff3), released v0.15.1 (8 assets incl. SHA256SUMS + SHA256SUMS.sig; signature verified against updsig.PublicKey)
-Rebased onto main after v0.15.0; ed25519-signed SHA256SUMS + SHA256SUMS.sig in the release job (ci/sign, ci/verify), internal/updsig (PublicKey A/yWqdv1xeM1tQhvGj/2uzF2bFpp6OTBrONLxkkctUA=), updater refuses unsigned updates. BLAZE_UPDATE_SIGNING_KEY secret added by Luke. Publish-once-per-VERSION guard kept.
+Rebased onto main after v0.15.0; ed25519-signed SHA256SUMS + SHA256SUMS.sig in the release job (ci/sign, ci/verify), internal/updsig (PublicKey A/yWqdv1xeM1tQhvGj/2uzF2bFpp6OTBrONLxkkctUA=), updater refuses unsigned updates. BLAZE_UPDATE_SIGNING_KEY secret added by Sam. Publish-once-per-VERSION guard kept.
 
 ## One mind (PR #52, branch `one-mind`, v0.16.0) — MERGED (3ba375c), released v0.16.0 (8 assets incl. SHA256SUMS + .sig)
 Done: internal/mind (journal + memories with FTS5, dedupe/newest wins, pinned core + subject index, ladder, shared prompt text); mind_app.go (one-time migration of old chats + argus.db memories, save-as-you-go after each turn, idle review on ArgusRouter auto/best-free with llm.Quick fallback, memory_search/save/update, WHAT YOU KNOW block); search_chat/read_turn over the journal; ladder in longContext; main thread "main", /clear = fresh context; Archive view (read-only); Memory graph on the new table; Settings toggle; tests; mock + shots mind-*; CHANGELOG; plan-one-mind.md (schema + prompt text for Android); VERSION/wails.json 0.16.0.

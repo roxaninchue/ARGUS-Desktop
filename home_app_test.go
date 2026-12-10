@@ -9,7 +9,7 @@ func TestHomeLocale(t *testing.T) {
 			t.Errorf("splitLocale(%q) = %q %q", in, l, c)
 		}
 	}
-	if baseName("/home/luke/HomeGlow/") != "HomeGlow" || baseName(`C:\work\site`) != "site" {
+	if baseName("/home/sam/HomeGlow/") != "HomeGlow" || baseName(`C:\work\site`) != "site" {
 		t.Error("baseName")
 	}
 }

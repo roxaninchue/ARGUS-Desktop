@@ -31,7 +31,7 @@ func TestBrowserBridge(t *testing.T) {
 	a, _ := browserTest(t)
 	var mu sync.Mutex
 	subs := map[chan string]bool{}
-	termEmitHook = func(name string, payload any) {
+	setTermEmitHook(func(name string, payload any) {
 		b, _ := json.Marshal(map[string]any{"name": name, "data": payload})
 		mu.Lock()
 		for ch := range subs {
@@ -41,7 +41,7 @@ func TestBrowserBridge(t *testing.T) {
 			}
 		}
 		mu.Unlock()
-	}
+	})
 	cors := func(w http.ResponseWriter) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "*")
