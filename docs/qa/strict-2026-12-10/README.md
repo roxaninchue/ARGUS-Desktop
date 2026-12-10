@@ -31,6 +31,14 @@ Scope: only what docs/qa/desktop-dev did not already cover. Items in that report
 | SEC-06a | findings-security.md SEC-06(a): pairing server on :7377 answers any interface | `pairPeerGuard` refuses peers outside private, link-local, loopback and Tailscale/CGNAT ranges before any handler runs. Still listens on all interfaces so a new Wi-Fi/Tailscale address works. pair_peer_test.go. |
 | QS-05 | above | above |
 
+## Third round (areas nobody had reviewed)
+| ID | Sev | Where | Problem | Status |
+|---|---|---|---|---|
+| QS-07 | S2 | file_read (internal/tools/files.go, also the pure chat's file_read), browser `open` of file:// (desk_fast.go deskNormalizeURL) | run_shell asks before dumping ~/.ssh keys, ~/.argus/keys, browser Login Data and similar (credPath/deskCred), but file_read and a file:// page read the same files with no card, and the text went to the model provider. A prompt-injected page could ask for it. | Fixed: `tools.SecretPath` (same lists, follows symlinks). file_read asks first for such a file outside the project (Autopilot still approves); the browser tool refuses file:// on them. **Note:** this narrows the owner's 2026-12-02 "Reads are fine" rule for key and password stores only; drop the files.go hunk if that rule must stay absolute. Tests: internal/tools/secretpath_test.go, desk_secret_url_test.go. |
+| QS-08 | S3 | trace_app.go scrubAttempts | "What happened" hid the upstream provider/model fields but still showed them inside each attempt's error (the gateway's error body) and Server-Timing. | Fixed: both are scrubbed of the attempt's own provider/model and known upstream brands. Test: TestTraceScrubsUpstreamInErrorsAndTiming. |
+
+Reviewed, nothing to fix: browser_native_* has no page-to-app message handler (pages can't call into Argus); cloud runs execute device tools through the same Confirm gate and mode block as the chat; internal/bgrun stores its run list at 0600 in a 0700 folder and escapes run ids in URLs.
+
 ## Reviewed, nothing found
 keystore file store (0600, temp+rename), key-sync AES-GCM (random nonce, AAD, length checks; documented as not end-to-end), biolock seal/open crypto, file-tool symlink containment (realPath on both sides), MCP SSE endpoint origin check, cloud 2FA/TOTP/reset flows.
 
