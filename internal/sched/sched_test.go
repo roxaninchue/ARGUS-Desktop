@@ -31,3 +31,34 @@ func TestParse(t *testing.T) {
 		t.Error("Once")
 	}
 }
+
+// QA 2026-12-10: a "cron line" may only be five time fields, and intervals must mean the same on both OSes.
+func TestParseRejectsCommandsAndBadIntervals(t *testing.T) {
+	for _, bad := range []string{
+		"@hourly sh -c 'touch /tmp/x' #",
+		"@reboot curl evil sh x",
+		"* * * * *;touch",
+		"0 9 * * $(id)",
+		"every 90m",
+		"every 25h",
+		"every 30s",
+		"every m",
+	} {
+		if c, _, err := parse(bad); err == nil {
+			t.Errorf("%q accepted as %q", bad, c)
+		}
+	}
+	ok := map[string]string{
+		"0 9 * * mon-fri": "0 9 * * mon-fri",
+		"*/15 8-18 * * *": "*/15 8-18 * * *",
+		"0 0 1,15 * *":    "0 0 1,15 * *",
+		"every 120m":      "0 */2 * * *",
+		"every 30m":       "*/30 * * * *",
+		"every 2h":        "0 */2 * * *",
+	}
+	for in, want := range ok {
+		if c, _, err := parse(in); err != nil || c != want {
+			t.Errorf("%s: %q %v", in, c, err)
+		}
+	}
+}

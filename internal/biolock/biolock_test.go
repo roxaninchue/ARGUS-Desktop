@@ -296,3 +296,31 @@ func TestTripwireTurnsOffAfterCrash(t *testing.T) {
 		t.Fatalf("after crash: %+v", st)
 	}
 }
+
+// QA 2026-12-10: in presence-only mode the session is in the plain keychain. When the platform
+// prompt becomes unavailable (or the tripwire marker is planted), the lock must not open by itself.
+func TestPresenceOnlyUnavailableSignsOutInsteadOfUnlocking(t *testing.T) {
+	inner := memStore{sk: "tok-1"}
+	v := &fakeVault{store: memStore{}, keyID: "k1", avail: false, noKeyBound: true}
+	g, saved := newGuard(t, v, inner, Prefs{On: true, KeyBound: false})
+	if saved.On {
+		t.Fatal("the lock should be switched off when the authenticator is gone")
+	}
+	if tok, _ := g.Get(sk); tok != "" {
+		t.Fatalf("presence-only session handed over without any prompt: %q", tok)
+	}
+}
+
+func TestTripwireMarkerCannotBypassPresenceLock(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "biolock.calling")
+	if err := os.WriteFile(marker, []byte("planted"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inner := memStore{sk: "tok-1"}
+	v := Tripwire(&fakeVault{store: memStore{}, keyID: "k1", avail: true, noKeyBound: true}, marker)
+	g := NewGuard(inner, v, sk, Prefs{On: true, KeyBound: false}, nil)
+	if tok, _ := g.Get(sk); tok != "" {
+		t.Fatalf("a planted tripwire marker unlocked the session: %q", tok)
+	}
+}
