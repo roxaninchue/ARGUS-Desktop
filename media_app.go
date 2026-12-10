@@ -65,7 +65,7 @@ func mediaGet() *media.Media {
 		}
 		m.Notify = func(title, body string) {
 			if a := theApp; a != nil {
-				_, _ = a.send(notify.Note{Title: title, Body: body, Urgency: "low", Kind: "job"})
+				_, _ = a.send(notify.Note{Title: title, Body: body, Urgency: "low", Kind: "media"})
 			}
 		}
 		if s, err := m.Listen(); err == nil {

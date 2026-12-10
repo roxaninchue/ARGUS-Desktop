@@ -492,3 +492,20 @@ func TestStepLimitWording(t *testing.T) {
 		t.Fatalf("note: %q", n)
 	}
 }
+
+// Seen is per chat: a final for the chat on screen is quiet, one for another chat notifies (once), even while the
+// window is focused; without Seen, Focused decides as before.
+func TestNotifierSeenPerChat(t *testing.T) {
+	var sent []string
+	n := &bgrun.Notifier{Focused: func() bool { return true }, Seen: func(chat string) bool { return chat == "on" }, Send: func(chat, _ string) { sent = append(sent, chat) }}
+	if n.Land("r1", "on", bgrun.Final{}) || !n.Land("r2", "off", bgrun.Final{}) || n.Land("r2", "off", bgrun.Final{}) {
+		t.Fatal("seen chat: quiet; other chat: once")
+	}
+	if len(sent) != 1 || sent[0] != "off" {
+		t.Fatalf("sent %v", sent)
+	}
+	m := &bgrun.Notifier{Focused: func() bool { return true }, Send: func(chat, _ string) { sent = append(sent, chat) }}
+	if m.Land("r3", "any", bgrun.Final{}) {
+		t.Fatal("no Seen: focused is quiet")
+	}
+}

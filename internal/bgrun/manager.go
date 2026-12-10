@@ -117,10 +117,12 @@ func (s *Store) All() []Entry {
 	return s.load()
 }
 
-// Notifier sends at most ONE desktop notification per final, and only when the window isn't
-// focused. No "working" notices ever go through it.
+// Notifier sends at most ONE notification per final, and only when the user isn't looking at its chat:
+// the window isn't focused, or (with Seen) another chat or view is on screen. No "working" notices ever
+// go through it.
 type Notifier struct {
-	Focused func() bool             // the window is on screen and focused
+	Focused func() bool             // the window is on screen and focused (used when Seen is nil)
+	Seen    func(chat string) bool  // the user is in the app looking at chat (wins over Focused)
 	Send    func(chat, text string) // shows one desktop notification (chat: the chat it opens)
 	mu      sync.Mutex
 	sent    map[string]bool
@@ -131,7 +133,11 @@ func (n *Notifier) Land(key, chat string, f Final) bool {
 	if n == nil || n.Send == nil {
 		return false
 	}
-	if n.Focused != nil && n.Focused() {
+	if n.Seen != nil {
+		if n.Seen(chat) {
+			return false
+		}
+	} else if n.Focused != nil && n.Focused() {
 		return false
 	}
 	n.mu.Lock()

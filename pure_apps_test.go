@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -8,13 +9,15 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// 0.34.0: apps from the gateway reach the pure chat as two tools, app_tools and app_run.
+// 0.34.0: apps from the gateway reach the pure chat as two tools, app_tools and app_run; connected accounts and
+// app_connect joined them (internal/connect/lean.go).
 func TestPureAppToolsLine(t *testing.T) {
 	old := pureAppNamesHook
 	pureAppNamesHook = func() []string { return []string{"GitHub", "Gmail"} }
 	defer func() { pureAppNamesHook = old }()
-	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureShellName, connect.AppToolsName, connect.AppRunName)
-	if !strings.Contains(line, "app_tools, which lists the tools of the user's connected apps (GitHub, Gmail)") || !strings.Contains(line, "app_run, which runs one of those app tools") {
+	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureShellName, connect.AppToolsName, connect.AppRunName, connect.AppConnectName)
+	if !strings.Contains(line, "Four tools are connected") || !strings.Contains(line, "app_tools, which lists the tools of the user's connected accounts and apps (GitHub, Gmail)") ||
+		!strings.Contains(line, "app_run, which runs one of those tools") || !strings.Contains(line, "and app_connect, which shows the user a card to connect an account or app that isn't connected yet") {
 		t.Fatalf("line: %s", line)
 	}
 }
@@ -35,5 +38,17 @@ func TestPureFixCallsAppName(t *testing.T) {
 	out, _ = pureFixCalls(calls, pureShellName, connect.AppToolsName, connect.AppRunName)
 	if out[0].Function.Name != connect.AppRunName || out[0].Function.Arguments != `{"name":"github_list_repos"}` {
 		t.Fatalf("app_run: %+v", out[0])
+	}
+}
+
+// app_run in Plan mode carries the mark connect refuses writes by; other modes don't.
+func TestPureAppPlanCtx(t *testing.T) {
+	if !connect.InPlan(appCtx(context.Background(), "plan")) {
+		t.Fatal("plan not marked")
+	}
+	for _, m := range []string{"", "ask", "auto", "autopilot", "full"} {
+		if connect.InPlan(appCtx(context.Background(), m)) {
+			t.Fatalf("%q marked as plan", m)
+		}
 	}
 }

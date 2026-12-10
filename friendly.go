@@ -72,6 +72,12 @@ func friendlyTool(name, rawArgs string) string {
 		s = "Editing " + file()
 	case "file_write":
 		s = "Writing " + file()
+	case "doc_read":
+		s = "Reading " + file()
+	case "doc_write":
+		s = "Writing " + file()
+	case "doc_edit":
+		s = "Editing " + file()
 	case "file_delete": // 0.26.3: it goes to the Trash, so it never says "Deleted"
 		s = "Moving " + file() + " to the Trash"
 	case "file_trash":

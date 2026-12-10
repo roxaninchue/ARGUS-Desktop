@@ -13,6 +13,7 @@ package notify
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,7 +53,7 @@ type Cache struct {
 	LastErr  string    `json:"last_error,omitempty"`
 }
 
-const CacheVersion = 2
+const CacheVersion = 3 // 3: the Windows command toast uses Argus's own AppUserModelID and carries a click payload
 
 func Path() string { return filepath.Join(config.Dir(), "notify.json") }
 
@@ -179,8 +180,11 @@ func have(bin string) bool { _, err := exec.LookPath(bin); return err == nil }
 
 // ExecCandidates are the command methods for this OS, best first, that exist here.
 // missing lists what was looked for and isn't installed.
-func ExecCandidates() (out []Method, missing []string) {
-	switch runtime.GOOS {
+func ExecCandidates() (out []Method, missing []string) { return execCandidates(runtime.GOOS) }
+
+// execCandidates is ExecCandidates for goos (tests read every OS's templates on one machine).
+func execCandidates(goos string) (out []Method, missing []string) {
+	switch goos {
 	case "linux":
 		if have("notify-send") {
 			out = append(out, Method{Kind: "exec", Name: "notify-send", Argv: []string{"notify-send", "--app-name=" + brand.NAME, "--urgency={urgency}", "--icon={icon}", "{title}", "{body}"}})
@@ -196,13 +200,19 @@ func ExecCandidates() (out []Method, missing []string) {
 		}
 		out = append(out, Method{Kind: "exec", Name: "osascript", Argv: []string{"/usr/bin/osascript", "-e", "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run", "{title}", "{body}"}})
 	case "windows":
+		// The toast goes out under Argus's own AppUserModelID when the app has registered it (the first native
+		// notification does, notify_windows.go), so it shows Argus's name and icon and a click opens Argus; until
+		// then it borrows PowerShell's, which Windows always knows.
 		out = append(out, Method{Kind: "exec", Name: "PowerShell toast", Escape: "ps-xml",
 			Argv: []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", "-"},
 			Stdin: `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
+$id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+$app = '{aumid}'
+if ($app -ne '' -and (Test-Path -LiteralPath ('HKCU:\Software\Classes\AppUserModelId\' + $app))) { $id = $app }
 $x = New-Object Windows.Data.Xml.Dom.XmlDocument
-$x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>{title}</text><text>{body}</text></binding></visual></toast>')
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))
+$x.LoadXml('<toast launch="{launch}" activationType="foreground"><visual><binding template="ToastGeneric"><text>{title}</text><text>{body}</text></binding></visual></toast>')
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))
 `})
 	}
 	return out, missing
@@ -211,8 +221,28 @@ $x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>{title}</text>
 // fill substitutes the placeholders. Argv entries are passed straight to the program
 // (no shell), so no quoting is needed there; stdin scripts escape per method.
 func fill(s string, n Note, esc func(string) string) string {
-	r := strings.NewReplacer("{title}", esc(n.Title), "{body}", esc(n.Body), "{urgency}", n.Urgency, "{icon}", IconPath(), "{app}", brand.NAME)
+	r := strings.NewReplacer("{title}", esc(n.Title), "{body}", esc(n.Body), "{urgency}", n.Urgency, "{icon}", IconPath(), "{app}", brand.NAME,
+		"{aumid}", esc(AppID), "{launch}", LaunchArg(n))
 	return r.Replace(s)
+}
+
+// AppID is Argus's Windows AppUserModelID (its executable's file name, as the native toasts register it);
+// "" elsewhere. Set at startup by the app (notify_windows.go).
+var AppID string
+
+// LaunchArg is what a Windows toast hands back to Argus when it's clicked: the same base64 JSON the native toasts
+// carry ({"action":…,"payload":{id,title,body,data}}), so a click on a command-sent toast opens the right chat too.
+// Base64 only, so it is safe inside the XML attribute and the PowerShell string.
+func LaunchArg(n Note) string {
+	data := map[string]any{"kind": n.Kind, "note": n.ID}
+	if n.Chat != "" {
+		data["chat"] = n.Chat
+	}
+	b, err := json.Marshal(map[string]any{"action": "DEFAULT_ACTION", "payload": map[string]any{"id": n.ID, "title": n.Title, "body": n.Body, "data": data}})
+	if err != nil {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(b)
 }
 
 func psXML(s string) string {

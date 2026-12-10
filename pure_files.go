@@ -272,6 +272,9 @@ func pureResolveIn(name string, sent []string) (string, string) {
 	if t, ok := pureJobAliases[n]; ok && has(t) { // 0.35.0: bash_output, kill_shell, send_input …
 		return t, n
 	}
+	if t := pureDocResolve(n); t != "" && has(t) { // read_pdf, create_docx, edit_excel …
+		return t, n
+	}
 	if t, ok := pureFileAliases[n]; ok && has(t) {
 		return t, n
 	}
@@ -290,6 +293,10 @@ func pureResolveIn(name string, sent []string) (string, string) {
 
 // pureFileRun answers one file call: the tool's real output, or why it didn't run. Every answer is a fact.
 func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if d := pureDocFor(c.Function.Name, c.Function.Arguments); d != "" {
+		c.Function.Name = d // a PDF, Word, Excel or PowerPoint file is read as a document (pure_docs.go)
+		return a.pureDocRun(ctx, s, c)
+	}
 	m := map[string]any{}
 	_ = json.Unmarshal([]byte(c.Function.Arguments), &m)
 	name := c.Function.Name
@@ -362,8 +369,13 @@ func (a *App) pureReadMany(ctx context.Context, s *session, m map[string]any, pa
 			}
 		}
 		raw, _ := json.Marshal(one)
-		out := pureFileFacts(tools.RunCtx(ctx, &env, pureReadName, string(raw)))
-		out += pureWholeFile(&env, one, out)
+		var out string
+		if pureDocFor(pureReadName, string(raw)) != "" {
+			out = a.pureDocRead(ctx, s, p, map[string]any{}) // a document among the files (pure_docs.go)
+		} else {
+			out = pureFileFacts(tools.RunCtx(ctx, &env, pureReadName, string(raw)))
+			out += pureWholeFile(&env, one, out)
+		}
 		if i > 0 {
 			b.WriteString("\n\n")
 		}

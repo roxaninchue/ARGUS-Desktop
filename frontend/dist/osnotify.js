@@ -9,7 +9,7 @@ const ArgusNotes = (() => {
   const on = () => !!(window.ArgusOS && ArgusOS.isOn());
   const svg = (n, c) => (window.Lucide && Lucide.svg ? Lucide.svg(Lucide.has(n) ? n : "bell", c || "i sm") : "");
   const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const KIND = { task: "circle-check", job: "clock", suggest: "sparkles", tool: "wrench", test: "bell" };
+  const KIND = { task: "circle-check", job: "clock", suggest: "sparkles", tool: "wrench", test: "bell", approval: "shield-alert", error: "circle-alert", media: "download" };
   const SHOW = 3;            // toasts on screen at once
   const LIFE = 6000;         // ms a toast stays (critical ones stay until closed)
   let user = "default"; // the signed-in user (UsersState), read at boot: each user has their own "seen" mark
@@ -47,7 +47,7 @@ const ArgusNotes = (() => {
   }
   function toast(e) {
     const el = document.createElement("div");
-    el.className = "ostoast" + (e.urgency === "critical" ? " crit" : ""); el.setAttribute("role", "status");
+    el.className = "ostoast" + (e.urgency === "critical" || e.kind === "approval" ? " crit" : ""); el.setAttribute("role", "status");
     el.innerHTML = `<span class="ot-ic">${svg(KIND[e.kind] || "bell")}</span><div class="ot-main"><div class="ot-t">${E(e.title || "Argus")}</div>${e.body ? `<div class="ot-b">${E(e.body)}</div>` : ""}</div><button type="button" class="ot-x" title="Dismiss" aria-label="Dismiss">${svg("x")}</button>`;
     const h = stack(); h.prepend(el);
     [...h.children].slice(SHOW).forEach(drop);

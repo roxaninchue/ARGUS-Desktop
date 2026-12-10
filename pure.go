@@ -155,6 +155,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	sent = a.withAgentTools(s, sent)  // agents plan, step B: agent_start and agent (pure_agents.go)
 	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
 	a.turnStarted(s)
+	a.mu.Lock()
+	s.found = nil // find_tools loads last one turn (pure_lookup.go)
+	a.mu.Unlock()
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {
 		names = append(names, t.Function.Name)
@@ -302,9 +305,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		// Tool syntax a model writes as text is held back while it streams, never shown (llm.TextGuard).
 		var tg *llm.TextGuard
 		if len(sent) > 0 {
-			tg = &llm.TextGuard{Known: pureTextNames(names), Out: out}
+			tg = &llm.TextGuard{Known: pureTextNames(append(names, pureFindName)), Out: out}
 		}
-		offer := sent
+		a.mu.Lock()
+		offer := pureOffer(s, sent) // the core and the groups find_tools loaded, with lookup on (pure_lookup.go)
+		a.mu.Unlock()
 		if step >= wrapAt {
 			// 0.37.0: the wrap-up call is sent no tools. With them sent, argus-auto kept calling after the fact line
 			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
@@ -551,7 +556,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				} else {
 					state = fmt.Sprint(edits, "+", shEdits) + "|" + a.pureJobsShape(s)
 				}
-			} else if isPureFile(c.Function.Name) {
+			} else if isPureFile(c.Function.Name) || c.Function.Name == pureDocReadName {
 				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
@@ -628,7 +633,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				if pureChanges(c.Function.Name, c.Function.Arguments) {
 					changed++
 				}
-				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName {
+				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName || isPureDocWrite(c.Function.Name) {
 					edits++ // Unreleased: files the model changed itself, for run_shell's loop-guard state
 				} else if c.Function.Name == pureShellName && pureShellEdits(pureCommand(c.Function.Arguments)) {
 					shEdits++ // Unreleased: and the ones it changed from the shell (sed -i, patch, npm install …)

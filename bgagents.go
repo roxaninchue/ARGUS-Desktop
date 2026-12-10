@@ -345,7 +345,7 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	c := llm.ToolCall{ID: "agent", Type: "function"}
 	c.Function.Name, c.Function.Arguments = name, args
 	res := a.pureRunStoppable(ctx, s, c)
-	if isPureWrite(name) && ag.Iso == nil && !pureNotRun(res) {
+	if (isPureWrite(name) || isPureDocWrite(name)) && ag.Iso == nil && !pureNotRun(res) {
 		if full := a.writePath(s, args); full != "" {
 			a.agents.AddClaim(h, full) // file claims (agents plan, step B)
 		}
@@ -393,6 +393,7 @@ func (a *App) askAgentCtx(ctx context.Context, handle, title, detail string) boo
 	a.agents.SetWaiting(handle, true, "Waiting for your approval")
 	defer a.agents.SetWaiting(handle, false, "Working on it")
 	a.emit("confirm", map[string]any{"id": id, "title": title, "detail": detail, "agent": handle})
+	a.needsYou(a.agentConv(handle), "Agent "+handle+" needs your OK", cardLine(title, detail))
 	select {
 	case v := <-ch:
 		return v > 0
@@ -443,6 +444,7 @@ func (a *App) agentQuestion(ctx context.Context, handle, raw string) string {
 	a.agents.SetWaiting(handle, true, "Waiting for your answer")
 	defer a.agents.SetWaiting(handle, false, "Working on it")
 	a.emit("agent_question", map[string]any{"id": id, "agent": handle, "question": q.Question, "choices": q.Choices})
+	a.needsYou(a.agentConv(handle), "Agent "+handle+" has a question", q.Question)
 	select {
 	case ans := <-ch:
 		return "The user answered: " + ans

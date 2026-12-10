@@ -192,7 +192,8 @@ func TestHubRunApproval(t *testing.T) {
 func TestHubPureTools(t *testing.T) {
 	m, f, _ := newHubManager(t, true)
 	ts := m.AppTools()
-	if len(ts) != 2 || ts[0].Function.Name != AppToolsName || ts[1].Function.Name != AppRunName {
+	// tavily needs a key and has none, so app_connect is sent beside the two (lean.go).
+	if len(ts) != 3 || ts[0].Function.Name != AppToolsName || ts[1].Function.Name != AppRunName || ts[2].Function.Name != AppConnectName {
 		t.Fatalf("app tools: %+v", ts)
 	}
 	list := m.RunAppTool(context.Background(), AppToolsName, `{"query":"issue"}`)

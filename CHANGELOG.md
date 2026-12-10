@@ -7,6 +7,27 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Desktop mode on Windows and macOS has minimise, full screen and close for the real window.** They sit at the top of the rail, in each system's own order (macOS traffic lights: close, minimise, full screen; Windows: minimise, full screen, close). Out of full screen, the frosted border along the top and the empty part of the rail drag the window, and a double-click there goes back to full screen. Minimise on macOS leaves full screen first, since macOS drops a minimise of a full screen window. Linux is unchanged.
 - **Shut down.** The rail's power button opens Shut down / Log out, and Shut down is also in the account menu, the launcher (Ctrl+Space) and the command menu (`/quit`), on every OS and in every mode. It quits Argus completely, even with "keep running in the background" on; running agents are saved so the next launch offers Resume.
 - A normal (Desktop mode off) window on Windows gets a full screen button beside minimise, maximise and close, and F11 works there too. The launcher's Fullscreen entry shows its icon again.
+- **Argus reads, writes and edits documents on this computer, with nothing else installed.** Three new chat tools:
+  `doc_read` reads a PDF, Word (.docx), Excel (.xlsx, .xlsm) or PowerPoint (.pptx) file as text (PDF pages and slides
+  numbered, workbook rows with their cell addresses and formulas); `doc_write` creates a PDF, Word, Excel or Markdown
+  file from Markdown or rows; `doc_edit` replaces one passage in a Word or Markdown file, adds to its end, or sets
+  cells and adds rows in a workbook, keeping the rest of the file as it was. Writes ask like file writes, with the
+  document's text as the diff on the card. `file_read`, `file_write` and `file_edit` on one of these formats are
+  answered by the document tools, so a .pdf never gets Markdown written into it. A PDF, Word, Excel or PowerPoint
+  file attached to a message now travels as its text instead of a bare path (internal/dockit).
+
+- **find_tools, off by default.** With `pureLookupOn` the pure chat sends a core of 16 tools plus find_tools, and the rest wait in groups (browser actions, secrets, job input/stop, media, status, install, forget) that the model loads by name for the rest of the turn. Measured on the current set: 31 tools and 15.0 KB of schema per call become 17 and 8.3 KB. It stays off until `go run ./cmd/tool-usage -top 5` on real chats confirms the groups (pure_lookup.go).
+- **The chat can open views and use the players again.** Two short tools in the pure chat (pure_views.go): open_view, and media, which reaches music_play, music_ops and video_ops by action. About 1.3 KB of schema a call, against 4.8 KB for the four old-loop tools, and the same bytes every turn so the prompt cache holds. Asking for Music, Files, Accounts, Design and the rest opens them. open_view also takes files, browser, terminal, bots, learn, archive, skills, usage and postkit, and router now opens Settings › providers instead of nothing. Plan mode refuses music_ops import and fix_tags.
+- **Connected accounts are tools in the chat.** app_tools and app_run now cover Google (Gmail, Calendar, Drive, Contacts, Classroom), GitHub, Spotify, Notion, Slack and MCP servers, not only the gateway's apps, through the same approval gate. New app_connect shows the Connect, Turn on or Reconnect card when a request needs an account that isn't ready; its schema is fixed (no list of ids), about 0.5 KB.
+- **Notifications come whenever something needs you, wherever you are.** A finished answer, a background agent, a
+  bot, a job, an approval card or a question now tells you when Argus is minimised, behind another app, hidden in the
+  tray, or open on another chat or view. Before, a shown but unfocused window, or another chat on screen, got
+  nothing. While you're in Argus it's a note at the top right that opens where it came from (and the system
+  notification too, for another chat); for the chat in front of you there is none. Approval cards and questions
+  notify (the work waits on you), a failed turn says it couldn't finish instead of repeating the last answer, the
+  same notification twice shows once, and a bot's background job opens its thread. Windows toasts show "Argus" as
+  their app, and scheduled-job toasts use Argus's own entry with click-through. The macOS app is sealed (ad-hoc) in
+  CI so Notification Center accepts it. Details: docs/NOTIFICATIONS.md.
 
 - **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.

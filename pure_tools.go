@@ -109,7 +109,7 @@ var pureAppsOn = true
 // long jobs (0.35.0 candidate, pure_jobs.go), with run_shell's description saying what becomes a job, then git,
 // run_code and install_tool (0.36.0 candidate, pure_stage5.go), then web_search and fetch_page (0.37.0 candidate,
 // pure_web.go), then recall, remember and forget (0.38.0 candidate, pure_memory.go), then the five browser tools
-// (0.39.0 candidate, pure_browser.go).
+// (0.39.0 candidate, pure_browser.go), then argus_status, the secure forms and the three document tools (pure_docs.go).
 func pureSet() []llm.Tool {
 	out := pureBrowserSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
@@ -117,6 +117,12 @@ func pureSet() []llm.Tool {
 	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureSecretsOn {
 		out = append(out, pureSecretTools()...) // 0.40.0: secure forms (pure_secrets.go)
+	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureDocsOn {
+		out = append(out, pureDocTools()...) // PDF, Word, Excel and PowerPoint (pure_docs.go)
+	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureViewsOn {
+		out = append(out, pureViewTools()...) // views and the players (pure_views.go)
 	}
 	return out
 }
@@ -353,6 +359,29 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 		}
 		if isPureWrite(n) || alias == "strreplaceeditor" || alias == "strreplacebasededittool" {
 			n = pureWriteResolve(n, alias, c.Function.Arguments)
+		}
+		if isPureFile(n) || isPureWrite(n) { // a text-file tool on a .pdf, .docx, .xlsx or .pptx path: the document tool answers
+			args := c.Function.Arguments
+			if isPureFile(n) {
+				args = pureFileArgsFor(n, alias, args)
+			} else {
+				args = pureWriteArgsFor(n, args)
+			}
+			if d := pureDocFor(n, args); d != "" && toolNamed(sent, d) {
+				n, c.Function.Arguments = d, args
+			}
+		}
+		if isPureDoc(n) && toolNamed(sent, n) { // read_pdf, create_docx, edit_excel …
+			if c.Function.Name != n {
+				repairs = append(repairs, c.Function.Name+" → "+n)
+			}
+			c.Function.Name = n
+			if a := pureDocArgsFor(n, c.Function.Arguments); a != c.Function.Arguments {
+				c.Function.Arguments = a
+				repairs = append(repairs, "arguments → "+n)
+			}
+			out = append(out, c)
+			continue
 		}
 		if isPureWrite(n) && toolNamed(sent, n) {
 			if c.Function.Name != n {
@@ -889,6 +918,14 @@ func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	return v > 0
 }
 
+// appCtx marks an app_run call made in Plan mode, so connect refuses its writes and runs its reads.
+func appCtx(ctx context.Context, mode string) context.Context {
+	if mode == "plan" {
+		return connect.WithPlan(ctx)
+	}
+	return ctx
+}
+
 // pureConfirmCard shows one approval card (a command, or a file tool's path) and waits for the user, or for Stop.
 // 0.32.0: a card that Stop ends leaves the screen's waiting state ("confirm_gone"), so it can't be answered after
 // the turn is over.
@@ -936,6 +973,7 @@ func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule strin
 		payload["always_rule"] = rule
 	}
 	emit(a.ctx, "confirm", payload)
+	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
 	done := context.Background().Done()
 	if a.ctx != nil {
 		done = a.ctx.Done()
@@ -1000,14 +1038,19 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if c.Function.Name == pureToCLIName {
 		return a.pureToCLIRun(ctx, s, c) // Unreleased (handoff_cli.go): sent per turn (withHandoffTool), checked again there
 	}
-	if isPureWrite(c.Function.Name) {
+	if isPureWrite(c.Function.Name) || isPureDocWrite(c.Function.Name) {
 		if held := a.claimHeld(s, c); held != "" {
 			return held // a file a background agent is working on (pure_agents.go)
 		}
 	}
 	sent := a.pureToolsFor(a.turnCfg(s))
+	if c.Function.Name == pureFindName && pureLookupOn {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return pureFindRun(s, sent, c.Function.Arguments)
+	}
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
-		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
+		return a.conn.RunAppTool(appCtx(ctx, a.workMode()), c.Function.Name, c.Function.Arguments)
 	}
 	if isPureBrowser(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureBrowserRun(ctx, s, c)
@@ -1024,6 +1067,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureSecret(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureSecretRun(ctx, s, c)
 	}
+	if isPureView(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureViewRun(ctx, s, c)
+	}
 	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWebRun(ctx, s, c)
 	}
@@ -1032,6 +1078,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	}
 	if isPureJob(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureJobRun(ctx, s, c)
+	}
+	if isPureDoc(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureDocRun(ctx, s, c)
 	}
 	if isPureWrite(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWriteRun(ctx, s, c)
@@ -1241,6 +1290,12 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureWriteName+", which creates or replaces a text file")
 		case pureEditName:
 			parts = append(parts, pureEditName+", which replaces one exact piece of text in a file")
+		case pureDocReadName:
+			parts = append(parts, pureDocReadName+", which reads a PDF, Word, Excel or PowerPoint file as text")
+		case pureDocWriteName:
+			parts = append(parts, pureDocWriteName+", which creates or replaces a PDF, Word, Excel or Markdown file")
+		case pureDocEditName:
+			parts = append(parts, pureDocEditName+", which changes a Word, Excel or Markdown file in place")
 		case pureLogName:
 			parts = append(parts, pureLogName+", which returns a job's recent output and whether it is running or exited with its code, after waiting up to wait seconds for it to exit when the call gives wait")
 		case pureInputName:
@@ -1295,10 +1350,16 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureUpdSecretName+", which renames a saved credential, changes who may use it or asks for a new value")
 		case pureRmSecretName:
 			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
+		case pureViewName:
+			parts = append(parts, pureViewName+", which switches the app's window to one of its views")
+		case pureMediaName:
+			parts = append(parts, pureMediaName+", which plays and controls music and video in the app's players")
+		case connect.AppConnectName:
+			parts = append(parts, connect.AppConnectName+", which shows the user a card to connect an account or app that isn't connected yet")
 		case connect.AppToolsName:
-			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
+			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected accounts and apps"+pureAppNames())
 		case connect.AppRunName:
-			parts = append(parts, connect.AppRunName+", which runs one of those app tools")
+			parts = append(parts, connect.AppRunName+", which runs one of those tools")
 		case "ask_user":
 			parts = append(parts, "ask_user, which shows the user a question on this task's card and returns their answer")
 		case pureAgentStartName:
@@ -1475,7 +1536,7 @@ func pureAppNames() string {
 	if pureAppNamesHook != nil {
 		names = pureAppNamesHook()
 	} else if theApp != nil && theApp.conn != nil {
-		names = theApp.conn.HubReadyNames()
+		names = theApp.conn.ReadyNames()
 	}
 	if len(names) == 0 {
 		return ""

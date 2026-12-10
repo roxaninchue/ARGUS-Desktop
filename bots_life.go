@@ -480,12 +480,9 @@ func (a *App) botNotify(b Bot, title, body, kind string) (string, error) {
 // botNotifySink catches notifications in tests.
 var botNotifySink func(notify.Note)
 
-// botAppHidden: Argus's window isn't on screen (the user is elsewhere).
-var botAppHidden = func(a *App) bool {
-	a.sh.mu.Lock()
-	defer a.sh.mu.Unlock()
-	return !a.sh.visible
-}
+// botAppHidden: the bot's thread isn't in front of the user (another app, Argus minimised or hidden, or another
+// view or bot on screen), so a finished task tells them (notifyRoute decides toast or system notification).
+var botAppHidden = func(a *App, bot string) bool { return !a.seenNow("bot:" + bot) }
 
 // botAfterRun: a task (or routine) finished while you were away: one notification, like the chat.
 // Tasks from Argus come back through Argus's own reply, so they don't notify twice.
@@ -493,7 +490,7 @@ func (a *App) botAfterRun(b Bot, job botJob, reply string, stopped bool, took ti
 	if stopped || job.From == "lead" || job.Done != nil || strings.TrimSpace(reply) == "" {
 		return
 	}
-	if a.prefs.Notify.Off || a.prefs.Notify.NoTasks || !botAppHidden(a) {
+	if !botAppHidden(a, b.ID) {
 		return
 	}
 	if job.From != "routine" && took < 15*time.Second {
