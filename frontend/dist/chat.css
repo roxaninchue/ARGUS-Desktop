@@ -189,6 +189,7 @@ body.shell .inbox:not(.has-text):not(.busy) #mic.rec ~ #send { display: none; }
 /* pictures */
 .md .rimg img, .md .rgroup img, .md .rside img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: var(--inset); object-fit: cover; }
 .md .rimg { max-width: 480px; }
+.md img.rext { cursor: pointer; }
 .md .rgroup { display: grid; gap: 6px; grid-template-columns: repeat(var(--n, 2), 1fr); }
 .md .rgroup img, .md .rside img, .md .rimg img { aspect-ratio: 4 / 3; }
 /* v0.19.15: a single picture (a chart, a screenshot) is shown whole, never cropped; 2-3 side by side and the deck stay 4:3 cover */
