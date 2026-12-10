@@ -7,8 +7,9 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "config": "sh render-config.sh",
+    "dev": "sh render-config.sh --local && wrangler dev",
+    "deploy": "sh render-config.sh && wrangler deploy"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261006.1",
