@@ -585,7 +585,7 @@ body.orb #log { padding-top: 16px; }
 .acard .atitle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; align-self: stretch; padding: 0 8px 0 14px; text-align: left; cursor: default; }
 .acard.tall .atitle { cursor: pointer; }
 .acard .amk { width: 6px; height: 6px; background: var(--accent); flex: none; }
-.acard .att { font: 600 14px/1.3 var(--display); color: var(--ink); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acard .att { font: 600 14px/1.3 var(--display); color: var(--ink); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 2px; } /* the tight tracking let the last glyph overhang the clip: "v1.0" lost half its 0 */
 .acard .aico { width: 30px; height: 30px; display: grid; place-items: center; color: var(--weak); flex: none; }
 .acard .aico:hover { color: var(--ink); }
 .acard .aico:hover { background: var(--faint2); }

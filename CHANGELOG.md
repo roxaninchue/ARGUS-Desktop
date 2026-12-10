@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Answer card titles keep their last letter.** The title's tight tracking let its last glyph hang past the clip, so
+  "Release checklist for v1.0" ended in half a zero.
+
 - **The main window's minimise, maximise and close are easier to see.** They used the faint secondary text colour,
   which almost vanished over the wallpaper in light theme. They now match the app windows' buttons.
 
