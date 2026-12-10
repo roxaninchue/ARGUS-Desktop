@@ -3,6 +3,8 @@ package agents
 import (
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,7 +52,11 @@ func (m *Mainline) Submit(in Input) (queued bool) {
 func (m *Mainline) loop(in Input) {
 	for {
 		func() {
-			defer func() { _ = recover() }()
+			defer func() {
+				if r := recover(); r != nil { // the loop keeps serving the chat, but the panic is no longer silent
+					fmt.Fprintf(os.Stderr, "mainline panic: %v\n%s", r, debug.Stack())
+				}
+			}()
 			m.Run(in)
 		}()
 		m.mu.Lock()

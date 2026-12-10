@@ -461,7 +461,7 @@ func (a *App) OpenDesign(id string) DesignOpen {
 			c.ID, c.Title, c.Folder, c.Updated, c.Messages = cid, e.Name, e.Folder, time.Now(), seed
 			convWriteMu.Lock()
 			if b, err := json.Marshal(c); err == nil {
-				_ = os.WriteFile(filepath.Join(convDir(), cid+".json"), b, 0o600)
+				_ = writeConvAtomic(filepath.Join(convDir(), cid+".json"), b)
 			}
 			convWriteMu.Unlock()
 		}
@@ -481,7 +481,7 @@ func (a *App) OpenDesign(id string) DesignOpen {
 				c.ID, c.Title, c.Folder, c.Updated = cid, e.Name, e.Folder, time.Now()
 				convWriteMu.Lock()
 				if b, err := json.Marshal(c); err == nil {
-					_ = os.WriteFile(filepath.Join(convDir(), cid+".json"), b, 0o600)
+					_ = writeConvAtomic(filepath.Join(convDir(), cid+".json"), b)
 				}
 				convWriteMu.Unlock()
 			}
@@ -898,7 +898,7 @@ func (a *App) seedDesignChat(e DesignEntry, s *session) {
 	convWriteMu.Lock()
 	defer convWriteMu.Unlock()
 	b, _ := json.Marshal(c)
-	_ = os.WriteFile(path, b, 0o600)
+	_ = writeConvAtomic(path, b)
 }
 
 // liveHist is a chat's history as this run has it (nil when it isn't open).

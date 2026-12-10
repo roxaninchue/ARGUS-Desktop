@@ -8,6 +8,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -545,6 +546,19 @@ func (a *App) turn(s *session, in agents.Input) {
 	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
 	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
+	// A panic outside run()'s own recover (bgTurn, the steer requeue) was swallowed by the Mainline with no log,
+	// and endSession never ran: the chat showed "working" forever. Say so, log it and end the turn.
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintf(os.Stderr, "turn panic: %v\n%s", r, debug.Stack())
+			if panicTap != nil {
+				panicTap(r)
+			}
+			a.temit(s, "error", fmt.Sprint(brand.NAME+" hit an internal error: ", r))
+			cancel()
+			a.endSession(s)
+		}
+	}()
 	defer func() {
 		a.mu.Lock()
 		unread := s.closeSteer()
@@ -574,7 +588,7 @@ func appendToConv(id string, m llm.Message) {
 	c.Messages = append(c.Messages, m)
 	c.Updated = time.Now()
 	out, _ := json.Marshal(c)
-	_ = os.WriteFile(p, out, 0o600)
+	_ = writeConvAtomic(p, out)
 }
 
 func isAgentResult(m llm.Message) bool {

@@ -654,8 +654,8 @@ func (a *App) DeleteConversation(id string) {
 
 func (a *App) saveConv(s *session) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if isPrivate(s.id) {
+		a.mu.Unlock()
 		return // private chats are never written (private_app.go)
 	}
 	a.nameSession(s)
@@ -671,12 +671,16 @@ func (a *App) saveConv(s *session) {
 	if s.started {
 		project = s.project
 	}
-	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(), Messages: s.hist,
-		TitleSource: src, TitleTurns: turns, ContextFrom: s.ctxFrom}
+	// GC-11: only the snapshot is taken under a.mu. Encoding and writing a long chat (MBs of tool output) held it,
+	// which froze every chat's streaming and the Stop button. convWriteMu is taken before a.mu is let go, so
+	// saves of one chat still land in order.
+	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(),
+		Messages: append([]llm.Message(nil), s.hist...), TitleSource: src, TitleTurns: turns, ContextFrom: s.ctxFrom}
 	convWriteMu.Lock()
+	a.mu.Unlock()
 	defer convWriteMu.Unlock()
 	b, _ := json.Marshal(c)
-	_ = os.WriteFile(filepath.Join(convDir(), s.id+".json"), b, 0o600)
+	_ = writeConvAtomic(filepath.Join(convDir(), s.id+".json"), b)
 }
 
 // ---------------- chat ----------------

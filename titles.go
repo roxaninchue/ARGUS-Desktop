@@ -41,6 +41,22 @@ var titles = struct {
 // convWriteMu serialises writes of chat files (saveConv and title patches).
 var convWriteMu sync.Mutex
 
+// writeConvAtomic writes a chat file whole or not at all (a temp file, then a rename): os.WriteFile truncates
+// first, so a crash or power cut in the middle of saving a long chat left it empty or cut off. Call with
+// convWriteMu held.
+func writeConvAtomic(p string, b []byte) error {
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
 func getTitle(id string) (titleMeta, bool) {
 	titles.Lock()
 	defer titles.Unlock()
@@ -117,7 +133,7 @@ func patchConvTitle(id string, m titleMeta) string {
 		c.Title = promptTitle(c.Messages)
 	}
 	if out, err := json.Marshal(c); err == nil {
-		_ = os.WriteFile(p, out, 0o600)
+		_ = writeConvAtomic(p, out)
 	}
 	return c.Title
 }
