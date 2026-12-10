@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The bell's count and the launcher's Ask icon show in light theme.** Both drew dark text on the dark accent, so
+  the rail bell showed a black dot with no number and "Ask Argus" in Ctrl+Space a black square. They use the accent's
+  own text colour now.
+
 - **No stray "Basic" pill in the top bar.** In desktop mode the account picture moves to the rail, but its plan pill
   stayed behind in the top bar, hanging off the side-panel button. It is hidden with the picture now.
 
