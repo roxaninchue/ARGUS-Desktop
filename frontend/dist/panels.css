@@ -44,7 +44,7 @@
 .pg-edge::after { content: ""; position: absolute; left: 4px; top: 50%; height: 44px; margin-top: -22px; width: 3px; border-radius: 3px; background: var(--hair2, var(--hair)); opacity: 0; transition: opacity .15s; }
 .pg-col:hover > .pg-edge::after, body.pg-sizing .pg-edge::after { opacity: 1; }
 .pg-col[data-place="float"] > .pg-edge { top: auto; left: auto; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
-.pg-col[data-place="float"] > .pg-edge::after { left: auto; top: auto; right: 4px; bottom: 4px; margin: 0; width: 7px; height: 7px; border-radius: 0; background: none; border-right: 2px solid var(--weak, var(--hair2)); border-bottom: 2px solid var(--weak, var(--hair2)); opacity: .7; }
+.pg-col[data-place="float"] > .pg-edge::after { left: auto; top: auto; right: 4px; bottom: 4px; margin: 0; width: 7px; height: 7px; border-radius: 1px 1px 3px 1px; background: none; border-right: 2px solid var(--weak, var(--hair2)); border-bottom: 2px solid var(--weak, var(--hair2)); opacity: .7; }
 body.pg-sizing, body.pg-sizing * { cursor: col-resize !important; user-select: none !important; }
 body.pg-sizing2, body.pg-sizing2 * { cursor: nwse-resize !important; user-select: none !important; }
 body.pg-sizing .pg-stack, body.pg-sizing2 .pg-stack, body.pg-dragging .pg-stack, body.pg-dragging #view { pointer-events: none; }
