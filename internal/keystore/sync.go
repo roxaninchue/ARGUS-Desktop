@@ -155,6 +155,9 @@ func (s *Store) local() map[string]Entry {
 // Merge combines this computer's entries with the account's. It returns the merged
 // set, what to apply here (provider -> entry), and whether the account needs the
 // merged set. now stamps entries whose local age was unknown.
+// maxClockSkewMs is how far ahead of this computer's clock an entry's stamp may be (one day).
+const maxClockSkewMs = 24 * 60 * 60 * 1000
+
 func Merge(local, remote map[string]Entry, now int64) (merged map[string]Entry, apply map[string]Entry, push bool) {
 	merged, apply = map[string]Entry{}, map[string]Entry{}
 	ids := map[string]bool{}
@@ -168,6 +171,16 @@ func Merge(local, remote map[string]Entry, now int64) (merged map[string]Entry, 
 		l, lok := local[p]
 		r, rok := remote[p]
 		l.K, r.K = clean(l.K), clean(r.K)
+		// QA 2026-12-10 (QS-06): newest stamp wins, so a device whose clock ran far ahead won every
+		// sync after it, even against later edits. A stamp more than a day in the future can't be
+		// trusted, so it counts as the oldest possible (1; 0 means "saved before sync") and loses to the
+		// other side's real stamp; the result is pushed so the account copy stops carrying it.
+		if lok && l.T > now+maxClockSkewMs {
+			l.T, push = 1, true
+		}
+		if rok && r.T > now+maxClockSkewMs {
+			r.T, push = 1, true
+		}
 		switch {
 		case !rok:
 			if l.T == 0 {
