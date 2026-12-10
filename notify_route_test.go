@@ -406,6 +406,11 @@ func TestJobDoneNotes(t *testing.T) {
 	if e := r.shown[1]; e.Chat != "bot:juno" || e.Urgency != "normal" {
 		t.Fatalf("a bot's job: %+v", e)
 	}
+	// A job tagged with the chat it started in (pure-mode tools) opens that chat, not the one open now.
+	a.jobDone(4, "go test ./...", pureJobOwner(&session{id: "c9"}), 0, 60)
+	if len(r.shown) != 3 || r.shown[2].Chat != "c9" {
+		t.Fatalf("a chat's job: %+v", r.shown)
+	}
 }
 
 // ---------------- clicks ----------------

@@ -32,7 +32,7 @@ questions and failures still notify.
 - An approval card or question waits: main chat (`pureChoiceWith`, `ask`), background agents (`askAgentCtx`,
   `agentQuestion`), bots (`botAsk`, `botQuestion`) via `needsYou`.
 - A bot finished a task or routine (`botAfterRun`) or used its notify tool (`botNotify`).
-- A background job ran 30 s or more (`jobDone`; a bot's opens its thread).
+- A background job ran 30 s or more (`jobDone`; a bot's opens its thread, one started from a chat that chat).
 - Media downloads, the notify tool, proactive suggestions, scheduled jobs (`jobNotify`, its own process).
 
 Private chats never put their words in a notification.

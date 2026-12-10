@@ -480,14 +480,16 @@ func (a *App) agentConv(handle string) string {
 // needsYouTap lets tests see approval notifications.
 var needsYouTap func(notify.Note)
 
-// jobDone: a background job (server, build, watcher) ended after a while. A bot's job opens its thread; Argus's
-// own opens the chat that was open when it ended (jobs don't keep the chat they started in).
+// jobDone: a background job (server, build, watcher) ended after a while. A bot's job opens its thread, a job
+// tagged with its chat ("chat:<id>") that chat; any other opens the chat that was open when it ended.
 func (a *App) jobDone(id int, cmd, owner string, code int, took float64) {
 	if took < 30 {
 		return
 	}
 	conv := owner
-	if !strings.HasPrefix(conv, "bot:") {
+	if c, ok := strings.CutPrefix(owner, "chat:"); ok {
+		conv = c // a job the pure-mode tools started keeps its chat (pureJobOwner)
+	} else if !strings.HasPrefix(conv, "bot:") {
 		a.mu.Lock()
 		conv = a.convID
 		a.mu.Unlock()
