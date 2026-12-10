@@ -116,6 +116,11 @@ func (a *App) startSession(s *session, cancel context.CancelFunc) {
 		s.folder, s.project, s.started, s.tab = a.prefs.Folder, a.prefs.Project, true, a.tab
 		if a.env != nil && (s.env == nil || s.env.Root != a.env.Root) {
 			e := *a.env
+			if e.Shell != nil {
+				// Its own shell: two chats in one folder shared one, so one chat's `cd` (and each new turn's reset)
+				// moved the other chat's commands to the wrong folder.
+				e.Shell = e.Shell.Clone()
+			}
 			e.Status = func(st string) { a.temit(s, "status", st) }
 			id := s.id
 			e.Conv = func() string { return "chat:" + id } // this chat's tools, search and brief (not the one on screen)
