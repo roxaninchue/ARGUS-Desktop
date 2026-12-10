@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,6 +87,8 @@ var termBox struct {
 	readyAt  time.Time // last time the box was seen running
 	lastUse  time.Time
 	stopping bool
+	owner    string // uid:gid bwrap runs as in the box (the owner of the shared files as the box sees them)
+	session  bool   // this run of Argus has checked the box (owner, leftovers)
 }
 
 // termBoxOn: this computer runs instances in the Linux box rather than with bwrap directly.
@@ -108,22 +111,33 @@ func termBoxRuntime() string {
 }
 
 func termBoxFindRuntime() string {
+	if c := termBoxCandidates(); len(c) > 0 {
+		return c[0]
+	}
+	return ""
+}
+
+// termBoxCandidates lists the container CLIs on this Mac, docker first (OrbStack, colima, Docker Desktop).
+func termBoxCandidates() []string {
+	var out []string
 	home, _ := os.UserHomeDir()
 	dirs := []string{"/usr/local/bin", "/opt/homebrew/bin", "/opt/local/bin",
 		filepath.Join(home, ".orbstack", "bin"), filepath.Join(home, ".rd", "bin"),
 		"/Applications/Docker.app/Contents/Resources/bin", "/opt/podman/bin"}
 	for _, name := range []string{"docker", "podman"} {
 		if p, err := exec.LookPath(name); err == nil {
-			return p
+			out = append(out, p)
+			continue
 		}
 		for _, d := range dirs {
 			p := filepath.Join(d, name)
 			if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-				return p
+				out = append(out, p)
+				break
 			}
 		}
 	}
-	return ""
+	return out
 }
 
 // termBoxEnv gives the CLI a PATH that finds its helpers (docker-credential-*, colima's lima) even when
@@ -201,21 +215,23 @@ func termBoxEnsure(ctx context.Context) error {
 	if fresh {
 		return nil
 	}
-	if out, err := termBoxRun(ctx, 15*time.Second, "info"); err != nil {
+	if err := termBoxPickRuntime(ctx); err != nil {
 		termBox.mu.Lock()
 		termBox.ready = false
 		termBox.mu.Unlock()
-		return fmt.Errorf("the container runtime isn't running. %s, then try again (%s)", termBoxNotRunningHint(), termBoxFirstLine(out, err))
+		return err
 	}
-	state, _ := termBoxRun(ctx, 10*time.Second, "inspect", "-f", "{{.State.Running}} {{index .Config.Labels \""+termBoxLabel+"\"}}", termBoxName)
+	state, ierr := termBoxRun(ctx, 15*time.Second, "inspect", "-f", "{{.State.Running}} {{index .Config.Labels \""+termBoxLabel+"\"}}", termBoxName)
 	state = strings.TrimSpace(state)
+	started := false
 	switch {
-	case state == "true "+termBoxVersion:
-	case state == "false "+termBoxVersion:
-		if out, err := termBoxRun(ctx, 60*time.Second, "start", termBoxName); err != nil {
+	case ierr == nil && state == "true "+termBoxVersion:
+	case ierr == nil && state == "false "+termBoxVersion:
+		if out, err := termBoxRun(ctx, 90*time.Second, "start", termBoxName); err != nil {
 			return fmt.Errorf("couldn't start the Linux box: %s", termBoxFirstLine(out, err))
 		}
-	default:
+		started = true
+	case ierr == nil || strings.Contains(strings.ToLower(state), "no such"):
 		// Missing, or made by an older Argus: (re)create it. Instances live on the Mac, so nothing is lost.
 		_, _ = termBoxRun(ctx, 30*time.Second, "rm", "-f", termBoxName)
 		root := termDesktopRoot()
@@ -230,8 +246,12 @@ func termBoxEnsure(ctx context.Context) error {
 		if out, err := termBoxRun(ctx, 5*time.Minute, args...); err != nil {
 			return fmt.Errorf("couldn't create the Linux box: %s", termBoxFirstLine(out, err))
 		}
+		started = true
+	default:
+		// The runtime answered but inspect failed for another reason: never remove a box we can't see.
+		return fmt.Errorf("couldn't check the Linux box: %s", termBoxFirstLine(state, ierr))
 	}
-	if _, err := termBoxShell(ctx, 10*time.Second, "test -f "+termBoxStamp); err != nil {
+	if _, err := termBoxShell(ctx, 15*time.Second, "test -f "+termBoxStamp); err != nil {
 		setup := "set -e; apk add --no-cache bubblewrap >/dev/null; mkdir -p " + termBoxTmpRoot + "; chmod 1777 " + termBoxTmpRoot +
 			"; cat > /usr/local/bin/argus-sig; chmod 755 /usr/local/bin/argus-sig; mkdir -p /usr/local/share; touch " + termBoxStamp
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
@@ -244,9 +264,89 @@ func termBoxEnsure(ctx context.Context) error {
 		}
 	}
 	termBox.mu.Lock()
+	firstThisRun := !termBox.session
+	termBox.mu.Unlock()
+	if started || firstThisRun {
+		// Who owns the shared instance files as the box sees them: bwrap runs as that user, so root in an
+		// instance is the files' owner, exactly as on Linux. Non-root needs unprivileged user namespaces,
+		// which some VMs (Ubuntu 24.04 under colima) restrict; the box is privileged, so it lifts that in
+		// its own VM.
+		owner, err := termBoxShell(ctx, 15*time.Second, `stat -c %u:%g "$0"`, termLinuxFS())
+		owner = strings.TrimSpace(owner)
+		if err != nil || !termBoxOwnerOK(owner) {
+			return fmt.Errorf("the Linux box can't see %s (share your home folder with the container runtime): %s", termLinuxFS(), termBoxFirstLine(owner, err))
+		}
+		// The Linux files must be the Mac's, not an empty folder: some runtimes don't share every folder,
+		// or a mounted volume inside one.
+		token := termBoxMarker()
+		probe := filepath.Join(termLinuxFS(), ".argus-box-probe")
+		if err := os.WriteFile(probe, []byte(token), 0o644); err != nil {
+			return err
+		}
+		seen, _ := termBoxShell(ctx, 15*time.Second, `cat "$0" 2>/dev/null`, probe)
+		_ = os.Remove(probe)
+		if strings.TrimSpace(seen) != token {
+			return fmt.Errorf("the Linux box can't see %s. Share your home folder with %s (its file-sharing settings), then try again", termLinuxFS(), filepath.Base(termBoxRuntime()))
+		}
+		if owner != "0:0" {
+			_, _ = termBoxShell(ctx, 15*time.Second, "sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1; "+
+				"[ \"$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)\" = 0 ] && sysctl -w user.max_user_namespaces=15000 >/dev/null 2>&1; "+
+				"[ -e /proc/sys/kernel/unprivileged_userns_clone ] && sysctl -w kernel.unprivileged_userns_clone=1 >/dev/null 2>&1; true")
+		}
+		if firstThisRun && !started {
+			// Left over from an earlier run of Argus (on Linux they die with it): nothing here owns them now.
+			_, _ = termBoxRun(ctx, 15*time.Second, "exec", termBoxName, "/usr/local/bin/argus-sig", "KILL", "^bwrap ")
+		}
+		// Every instance's /tmp starts empty, as after a reboot: no stale X locks or sockets.
+		_, _ = termBoxShell(ctx, 15*time.Second, "rm -rf "+termBoxTmpRoot+"/* "+termBoxTmpRoot+"/.[!.]* 2>/dev/null; true")
+		termBox.mu.Lock()
+		termBox.owner, termBox.session = owner, true
+		termBox.mu.Unlock()
+	}
+	termBox.mu.Lock()
 	termBox.ready, termBox.readyAt, termBox.stopping = true, time.Now(), false
 	termBox.mu.Unlock()
 	return nil
+}
+
+// termBoxOwnerOK: "uid:gid", both numbers.
+func termBoxOwnerOK(s string) bool {
+	u, g, ok := strings.Cut(s, ":")
+	if !ok {
+		return false
+	}
+	if _, err := strconv.Atoi(u); err != nil {
+		return false
+	}
+	_, err := strconv.Atoi(g)
+	return err == nil
+}
+
+// termBoxPickRuntime keeps the runtime that answers: with both Docker and Podman installed, whichever is
+// running is used.
+func termBoxPickRuntime(ctx context.Context) error {
+	cur := termBoxRuntime()
+	out, err := termBoxRun(ctx, 20*time.Second, "info")
+	if err == nil {
+		return nil
+	}
+	for _, alt := range termBoxCandidates() {
+		if alt == cur {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		c := hidecmd.Hide(exec.CommandContext(cctx, alt, "info"))
+		c.Env = termBoxEnv()
+		aerr := c.Run()
+		cancel()
+		if aerr == nil {
+			termBox.rtMu.Lock()
+			termBox.rt, termBox.rtAt = alt, time.Now()
+			termBox.rtMu.Unlock()
+			return nil
+		}
+	}
+	return fmt.Errorf("the container runtime isn't running. %s, then try again (%s)", termBoxNotRunningHint(), termBoxFirstLine(out, err))
 }
 
 func termBoxFirstLine(out string, err error) string {
@@ -328,9 +428,40 @@ func termBoxExecArgs(tty bool, args []string) []string {
 	if tty {
 		out = append(out, "-t")
 	}
-	out = append(out, termBoxName, "sh", "-c", `mkdir -p "$0" && chmod 1777 "$0" && exec bwrap "$@"`, vmTmp,
+	if u := termBoxUser(); u != "" {
+		out = append(out, "-u", u)
+	}
+	out = append(out, termBoxName, "sh", "-c", `mkdir -p "$0" 2>/dev/null; chmod 1777 "$0" 2>/dev/null; exec bwrap "$@"`, vmTmp,
 		"--setenv", "ARGUS_RUN", marker)
 	return append(out, args...)
+}
+
+// termBoxUser is the -u for commands that run bwrap: the files' owner, or "" for root.
+func termBoxUser() string {
+	termBox.mu.Lock()
+	defer termBox.mu.Unlock()
+	if termBox.owner == "" || termBox.owner == "0:0" {
+		return ""
+	}
+	return termBox.owner
+}
+
+// termBoxJobArgs is the box command for a background job (a bot's server) that a shell on the Mac runs
+// and later stops by killing its process group. That can't reach into the box, so the job watches its
+// stdin there: when the Mac side goes, stdin closes and the job's process tree is killed. jobShell runs
+// the CLI with a stdin that stays open until the job ends (see termInstanceJobCmd).
+func termBoxJobArgs(args []string) []string {
+	out := termBoxExecArgs(false, args)
+	for i, a := range out {
+		if strings.HasPrefix(a, "mkdir -p") && i > 0 && out[i-1] == "-c" {
+			out[i] = `mkdir -p "$0" 2>/dev/null; chmod 1777 "$0" 2>/dev/null; m="$3"; ` +
+				`bwrap "$@" </dev/null & p=$!; ` +
+				`(cat >/dev/null; /usr/local/bin/argus-sig KILL "[a]${m#a}") & w=$!; ` +
+				`wait "$p"; rc=$?; kill "$w" 2>/dev/null; exit "$rc"`
+			break
+		}
+	}
+	return out
 }
 
 // termBoxReap kills, inside the box, the process tree a box command started. A no-op for anything else.
@@ -447,8 +578,13 @@ func termTmpPrep(dir string, stale ...string) {
 		}
 		return
 	}
-	script := `mkdir -p "$0" && chmod 1777 "$0" && cd "$0" && for s in "$@"; do rm -rf -- "$s"; done`
-	_, _ = termBoxShell(context.Background(), 15*time.Second, script, append([]string{termBoxPath(dir)}, stale...)...)
+	_ = termBoxEnsure(context.Background()) // the box may have been stopped while nothing ran
+	own := termBoxUser()
+	if own == "" {
+		own = "0:0"
+	}
+	script := `mkdir -p "$0" && chown "$1" "$0" && chmod 1777 "$0" && cd "$0" && shift && for s in "$@"; do rm -rf -- "$s"; done`
+	_, _ = termBoxShell(context.Background(), 15*time.Second, script, append([]string{termBoxPath(dir), own}, stale...)...)
 }
 
 // termTmpWriteFIFO writes one line to the launcher FIFO inside the box.
@@ -470,6 +606,12 @@ type termBoxFB struct {
 }
 
 func (f *termBoxFB) close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closeLocked()
+}
+
+func (f *termBoxFB) closeLocked() {
 	if f.in != nil {
 		_ = f.in.Close()
 	}
@@ -511,7 +653,7 @@ func (f *termBoxFB) read(p string) ([]byte, error) {
 		if err == nil {
 			return raw, nil
 		}
-		f.close()
+		f.closeLocked()
 		if attempt == 1 {
 			return nil, err
 		}
@@ -573,18 +715,20 @@ func (a *App) termBoxIdleTick() {
 	if !idle {
 		return
 	}
-	for _, inst := range a.TermInstances() {
-		if inst.State == "running" || inst.State == "idle" || inst.DesktopRunning {
-			return
-		}
-	}
+	// What runs is what counts, not the saved states (they outlive a restart): desktops and tabs this run
+	// started, then any bwrap left in the box (an idle instance's paused desktop, a bot's server).
 	mgr := getTermMgr()
 	mgr.mu.Lock()
 	busy := len(mgr.desktops) > 0
 	for _, ts := range mgr.tabs {
-		if ts != nil && ts.tab.InstanceID != "" && ts.tab.Alive {
+		if ts == nil {
+			continue
+		}
+		ts.mu.Lock()
+		if ts.tab.InstanceID != "" && ts.tab.Alive {
 			busy = true
 		}
+		ts.mu.Unlock()
 	}
 	mgr.mu.Unlock()
 	if busy {
@@ -623,4 +767,91 @@ func termBoxBootReader(dp *termDesktopProc) *termDesktopProc {
 		return dp
 	}
 	return nil
+}
+
+// termBoxTabBusy: an instance's terminal tab has a command running (the shell has children in the box).
+// On the Mac the tab's foreground process is the container CLI, so the PTY can't tell.
+func termBoxTabBusy(cmd *exec.Cmd) bool {
+	m := termBoxMarkerOf(cmd)
+	if m == "" {
+		return false
+	}
+	script := `for r in $(pgrep -f -- "$0"); do for sh in $(pgrep -P "$r"); do pgrep -P "$sh" >/dev/null && echo busy; done; done; true`
+	out, err := termBoxShell(context.Background(), 10*time.Second, script, termBoxPattern(m))
+	return err != nil || strings.Contains(out, "busy") // unsure counts as busy: never freeze a running build
+}
+
+// termBoxShutdown, when Argus quits: end everything in the box and stop it (on Linux, --die-with-parent
+// does this). Bounded so quitting never hangs.
+func termBoxShutdown() {
+	if !termBoxOn() {
+		return
+	}
+	termBox.mu.Lock()
+	ready := termBox.ready
+	termBox.mu.Unlock()
+	if !ready {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	_, _ = termBoxRun(ctx, 3*time.Second, "exec", termBoxName, "/usr/local/bin/argus-sig", "KILL", "^bwrap ")
+	_, _ = termBoxRun(ctx, 5*time.Second, "stop", "-t", "1", termBoxName)
+}
+
+// ---------- Reaching a port inside the box ----------
+
+// termBoxDial connects to addr (127.0.0.1:port) inside the box through the container CLI: Chromium's
+// DevTools port in an instance is on the box's localhost, which Docker Desktop and Podman don't forward
+// to the Mac. The returned conn is one end of a net.Pipe, so deadlines work as usual.
+func termBoxDial(ctx context.Context, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if host == "localhost" {
+		host = "127.0.0.1"
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		return nil, fmt.Errorf("bad port %q", port)
+	}
+	if err := termBoxEnsure(ctx); err != nil {
+		return nil, err
+	}
+	cmd := termBoxCLI(nil, "exec", "-i", termBoxName, "nc", host, port)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	mine, theirs := net.Pipe()
+	var once sync.Once
+	end := func() {
+		once.Do(func() {
+			_ = theirs.Close()
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			go func() { _ = cmd.Wait() }()
+		})
+	}
+	go func() { _, _ = io.Copy(stdin, theirs); end() }()
+	go func() { _, _ = io.Copy(theirs, stdout); end() }()
+	return mine, nil
+}
+
+// deskDialContext dials like net.Dialer, except that on the Mac a loopback address means the box's.
+func deskDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	if termBoxOn() {
+		if host, _, err := net.SplitHostPort(addr); err == nil && (host == "127.0.0.1" || host == "localhost" || host == "::1") {
+			return termBoxDial(ctx, addr)
+		}
+	}
+	var d net.Dialer
+	return d.DialContext(ctx, network, addr)
 }

@@ -587,7 +587,7 @@ func termReadFB(dp *termDesktopProc, path string) ([]byte, error) {
 			return termTmpReadFile(path)
 		}
 		if dp.boxFB == nil {
-			dp.boxFB = &termBoxFB{}
+			return termTmpReadFile(path)
 		}
 		return dp.boxFB.read(path)
 	}
@@ -976,6 +976,9 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		streamSubs: map[string]bool{},
 		nudgeCh:    make(chan struct{}, 1),
 	}
+	if termBoxOn() {
+		proc.boxFB = &termBoxFB{}
+	}
 
 	mgr.mu.Lock()
 	mgr.desktops[instanceID] = proc
@@ -1249,7 +1252,9 @@ func termRunDesktopCmd(ctx context.Context, rf, tmpDir, instanceID, shellCmd str
 		termDistroShell(rf), "-c", shellCmd,
 	)
 	cmd := termSandboxCommand(ctx, false, args...)
-	termKillTree(cmd)
+	if termBoxOn() {
+		termKillTree(cmd) // a timeout must reach the processes in the box
+	}
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if cmd.ProcessState != nil {

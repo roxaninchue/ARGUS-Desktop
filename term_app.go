@@ -278,10 +278,21 @@ func termNextID(prefix string) string {
 	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixMilli(), termSeq.Add(1))
 }
 
-func termDesktopRoot() string        { return filepath.Join(config.Dir(), "desktop") }
-func termLinuxRoot() string          { return filepath.Join(termDesktopRoot(), "linux") }
+func termDesktopRoot() string { return filepath.Join(config.Dir(), "desktop") }
+
+// termLinuxFS holds the Linux files (distros and instances). On macOS it is its own case-sensitive
+// volume (term_box_volume_darwin.go); elsewhere it is the desktop folder itself.
+func termLinuxFS() string {
+	if runtime.GOOS != "darwin" {
+		return termDesktopRoot()
+	}
+	d := filepath.Join(termDesktopRoot(), "linuxfs")
+	termPrepareLinuxFS(d)
+	return d
+}
+func termLinuxRoot() string          { return filepath.Join(termLinuxFS(), "linux") }
 func termDistroDir(id string) string { return filepath.Join(termLinuxRoot(), id) }
-func termInstancesRoot() string      { return filepath.Join(termDesktopRoot(), "instances") }
+func termInstancesRoot() string      { return filepath.Join(termLinuxFS(), "instances") }
 func termInstanceDir(id string) string {
 	return filepath.Join(termInstancesRoot(), id)
 }
@@ -576,15 +587,22 @@ func (a *App) termWatchdogTick() {
 		if inst.State == "running" && age >= termIdleThreshold {
 			// Check if any foreground non-shell child is running inside PTY before idling.
 			busy := false
+			var boxCmd *exec.Cmd
 			mgr.mu.Lock()
 			if inst.TabID != "" {
 				if ts, ok := mgr.tabs[inst.TabID]; ok && ts != nil {
 					ts.mu.Lock()
 					busy = ts.tab.Alive && termForegroundBusy(ts.ptmx, ts.pid)
+					if ts.tab.Alive && termBoxOn() {
+						boxCmd = ts.cmd
+					}
 					ts.mu.Unlock()
 				}
 			}
 			mgr.mu.Unlock()
+			if !busy && boxCmd != nil {
+				busy = termBoxTabBusy(boxCmd) // macOS: the PTY only sees the container CLI
+			}
 			if !busy {
 				if a.TermInstanceSetState(inst.ID, "idle").OK {
 					changed = true
@@ -1216,19 +1234,26 @@ func (a *App) termInstanceJobCmd(instanceID, command string) (string, error) {
 	_ = os.MkdirAll(tmp, 0o777)
 	cwd, _ := termLiveCwd(rf, inst.SavedCwd)
 	args := append(termBwrapBaseArgs(rf, tmp, instanceID), "--die-with-parent", "--chdir", cwd, termDistroShell(rf), "-c", command)
+	quote := func(xs []string) string {
+		q := make([]string, len(xs))
+		for i, x := range xs {
+			q[i] = "'" + strings.ReplaceAll(x, "'", `'"'"'`) + "'"
+		}
+		return strings.Join(q, " ")
+	}
 	if termBoxOn() {
+		// macOS: the job runs in the Linux box. Stopping the job kills this shell's process group on the
+		// Mac; the CLI's stdin then closes in the box, and the job there ends with it (termBoxJobArgs).
+		// The loop holds stdin open until the job ends by itself.
 		if err := termBoxEnsure(context.Background()); err != nil {
 			return "", err
 		}
-		args = append([]string{termBoxRuntime()}, termBoxExecArgs(false, args)...)
-	} else {
-		args = append([]string{"bwrap"}, args...)
+		cli := quote(append([]string{termBoxRuntime()}, termBoxJobArgs(args)...))
+		return `f=$(mktemp -u "${TMPDIR:-/tmp}/argusjob.XXXXXX"); ` +
+			`(while [ ! -e "$f" ]; do sleep 1; done) | { ` + cli + `; rc=$?; : > "$f"; exit $rc; }; ` +
+			`rc=$?; rm -f "$f"; exit $rc`, nil
 	}
-	q := make([]string, len(args))
-	for i, x := range args {
-		q[i] = "'" + strings.ReplaceAll(x, "'", `'"'"'`) + "'"
-	}
-	return "exec " + strings.Join(q, " "), nil
+	return "exec " + quote(append([]string{"bwrap"}, args...)), nil
 }
 
 // termExecInstanceCommand executes a non-interactive shell command inside an isolated instance,

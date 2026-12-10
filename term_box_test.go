@@ -70,3 +70,17 @@ func TestTermBoxPattern(t *testing.T) {
 		t.Fatal("pattern matches another command")
 	}
 }
+
+// A background job's box script finds its marker as $3 (after vmTmp as $0 and --setenv ARGUS_RUN).
+func TestTermBoxJobArgs(t *testing.T) {
+	args := []string{"--bind", "/r", "/", "--bind", "/var/argus/tmp/a-1", "/tmp", "/bin/sh", "-c", "serve"}
+	out := termBoxJobArgs(args)
+	i := 0
+	for i < len(out) && out[i] != "-c" {
+		i++
+	}
+	if i+5 >= len(out) || !strings.Contains(out[i+1], `m="$3"`) || out[i+2] != "/var/argus/tmp/a-1" ||
+		out[i+3] != "--setenv" || out[i+4] != "ARGUS_RUN" || !strings.HasPrefix(out[i+5], "argusrun") {
+		t.Fatalf("job args %q", out)
+	}
+}
