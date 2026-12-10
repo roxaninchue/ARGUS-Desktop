@@ -281,3 +281,26 @@ func TestLeanConnectByGroup(t *testing.T) {
 		t.Fatalf("by id: %q", out)
 	}
 }
+
+// Plan mode: a read runs, a write (built-in, gateway, under either name) is refused before anything runs or asks.
+func TestLeanPlanMode(t *testing.T) {
+	r := newLeanRig(t, false)
+	r.connect()
+	r.answer = true
+	plan := WithPlan(context.Background())
+	if out := r.m.RunAppTool(plan, AppRunName, `{"name":"github_list_repos","arguments":{"q":"x"}}`); !strings.Contains(out, "ran with x") {
+		t.Fatalf("plan read: %q", out)
+	}
+	n := len(r.ran)
+	out := r.m.RunAppTool(plan, AppRunName, `{"name":"github_comment","arguments":{"q":"hi"}}`)
+	if !strings.HasPrefix(out, "Not run: the chat is in Plan mode") || len(r.ran) != n || len(r.asks) != 0 {
+		t.Fatalf("plan write: %q ran=%v asks=%v", out, r.ran, r.asks)
+	}
+	if InPlan(context.Background()) || !InPlan(plan) {
+		t.Fatal("InPlan")
+	}
+	// Out of Plan mode the same write asks and runs.
+	if out := r.run(AppRunName, `{"name":"github_comment","arguments":{"q":"hi"}}`); !strings.Contains(out, "ran with hi") || len(r.asks) != 1 {
+		t.Fatalf("write outside plan: %q asks=%v", out, r.asks)
+	}
+}

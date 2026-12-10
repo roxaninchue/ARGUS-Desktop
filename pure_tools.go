@@ -892,6 +892,14 @@ func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	return v > 0
 }
 
+// appCtx marks an app_run call made in Plan mode, so connect refuses its writes and runs its reads.
+func appCtx(ctx context.Context, mode string) context.Context {
+	if mode == "plan" {
+		return connect.WithPlan(ctx)
+	}
+	return ctx
+}
+
 // pureConfirmCard shows one approval card (a command, or a file tool's path) and waits for the user, or for Stop.
 // 0.32.0: a card that Stop ends leaves the screen's waiting state ("confirm_gone"), so it can't be answered after
 // the turn is over.
@@ -1015,7 +1023,7 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		return pureFindRun(s, sent, c.Function.Arguments)
 	}
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
-		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
+		return a.conn.RunAppTool(appCtx(ctx, a.workMode()), c.Function.Name, c.Function.Arguments)
 	}
 	if isPureBrowser(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureBrowserRun(ctx, s, c)

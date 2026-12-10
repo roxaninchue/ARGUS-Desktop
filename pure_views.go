@@ -39,22 +39,27 @@ var (
 	pureVideoActs     = []string{"play", "series", "subtitles", "translate_subtitles", "recap", "settings"}
 )
 
+// pureMediaSays rewrites the player's replies, written for the old loop's tools, into media's actions.
+var pureMediaSays = strings.NewReplacer("media_download", "media download", "music_ops ", "media ", "video_ops ", "media ", "music_play ", "media ")
+
 // pureViewTools are the two schemas.
 func pureViewTools() []llm.Tool {
 	return []llm.Tool{
-		pureTool(pureViewName, "Switch the app's window to one of its views. Returns what opened.",
+		pureTool(pureViewName, "Switch the app's window to a view.",
 			map[string]any{
 				"view":   map[string]any{"type": "string", "enum": viewIDs()},
 				"path":   str("design: the page or image file"),
 				"ask":    boolSchema("Ask the user first"),
 				"reason": str("Card line"),
 			}, "view"),
-		pureTool(pureMediaName, "Control the Music and Video players. music: "+strings.Join(pureMusicPlayActs[:4], " ")+" "+strings.Join(pureMusicPlayActs[5:], " ")+" "+strings.Join(pureMusicOpsActs, " ")+
-			". video: "+strings.Join(pureVideoActs, " ")+". Also as needed: level 0-100, seconds, mode off|all|one, on, name, period, preset, minutes, url, language.",
+		pureTool(pureMediaName, "Music and Video players. music: "+strings.Join(pureMusicPlayActs[:4], " ")+" "+strings.Join(pureMusicPlayActs[5:], " ")+" "+strings.Join(pureMusicOpsActs, " ")+
+			". video: "+strings.Join(pureVideoActs, " ")+". download (from YouTube; query = titles split by ;, or id). "+
+			"Fields: level 0-100, seconds, mode off|all|one, on, period, preset, minutes, url, language, autoplay, smart_downloads, data_saver.",
 			map[string]any{
-				"kind":   map[string]any{"type": "string", "enum": []string{"music", "video"}},
-				"action": str("An action above"),
-				"query":  str("Title, artist, album, playlist or mood"),
+				"kind":     map[string]any{"type": "string", "enum": []string{"music", "video"}},
+				"action":   str("An action above"),
+				"query":    str("Title, artist, album or mood"),
+				"playlist": str("A playlist or mix by name"),
 			}, "action"),
 	}
 }
@@ -62,6 +67,9 @@ func pureViewTools() []llm.Tool {
 // pureMediaTarget is the old-loop tool that runs a media call, or "" with why not.
 func pureMediaTarget(kind, action string) (string, string) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
+	if action == "download" && (kind == "" || kind == "music" || kind == "video") {
+		return "media_download", ""
+	}
 	switch {
 	case kind == "video" && toolNamed(pureVideoActs, action):
 		return "video_ops", ""
@@ -81,7 +89,7 @@ func pureMediaTarget(kind, action string) (string, string) {
 
 // pureViewChanges says whether a media call changes files on disk (so Plan mode refuses it).
 func pureViewChanges(target, action string) bool {
-	return target == "music_ops" && (action == "import" || action == "fix_tags")
+	return target == "media_download" || target == "music_ops" && (action == "import" || action == "fix_tags")
 }
 
 // pureViewRun answers open_view or media through the old loop's handlers.
@@ -107,11 +115,31 @@ func (a *App) pureViewRun(ctx context.Context, s *session, c llm.ToolCall) strin
 			return "Not run: " + why
 		}
 		if a.workMode() == "plan" && pureViewChanges(t, action) {
-			return "Not run: the chat is in Plan mode, where nothing on disk changes. Music " + action + " downloads or rewrites files."
+			return "Not run: the chat is in Plan mode, where nothing on disk changes. Media " + action + " downloads or rewrites files."
 		}
 		target = t
-		m["action"] = action
-		delete(m, "kind")
+		if t == "media_download" {
+			if why := pureDownloadArgs(m); why != "" {
+				return "Not run: " + why
+			}
+			if a.approval() != "autopilot" {
+				var what []string
+				for _, it := range m["items"].([]any) {
+					for _, v := range it.(map[string]any) {
+						what = append(what, v.(string))
+					}
+				}
+				if !a.pureConfirmCard(ctx, "Download from YouTube?", strings.Join(what, "\n"), "") {
+					if ctx.Err() != nil {
+						return "Not run: the turn was stopped."
+					}
+					return "Not run: the user declined the download."
+				}
+			}
+		} else {
+			m["action"] = action
+			delete(m, "kind")
+		}
 	}
 	env := *a.tenv(s)
 	env.Ctx = ctx
@@ -122,5 +150,37 @@ func (a *App) pureViewRun(ctx context.Context, s *session, c llm.ToolCall) strin
 		env.Conv = func() string { return "chat:" + id }
 	}
 	b, _ := json.Marshal(m)
-	return capOutput(tools.RunCtx(ctx, &env, target, string(b)), pureOutCap)
+	return capOutput(pureMediaSays.Replace(tools.RunCtx(ctx, &env, target, string(b))), pureOutCap)
+}
+
+// pureDownloadArgs turns media's download call (query split by ";", or id split by ",") into media_download's items
+// and kind (audio for music). It says why not when there's nothing to get.
+func pureDownloadArgs(m map[string]any) string {
+	var items []any
+	for _, q := range strings.Split(tools.ArgS(m, "query"), ";") {
+		if q = strings.TrimSpace(q); q != "" {
+			items = append(items, map[string]any{"query": q})
+		}
+	}
+	for _, id := range strings.Split(tools.ArgS(m, "id"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			items = append(items, map[string]any{"id": id})
+		}
+	}
+	if len(items) == 0 {
+		return "download needs query (titles split by ;) or id."
+	}
+	kind := "audio"
+	if strings.EqualFold(strings.TrimSpace(tools.ArgS(m, "kind")), "video") {
+		kind = "video"
+	}
+	q := tools.ArgS(m, "quality")
+	for k := range m {
+		delete(m, k)
+	}
+	m["items"], m["kind"] = items, kind
+	if q != "" {
+		m["quality"] = q
+	}
+	return ""
 }

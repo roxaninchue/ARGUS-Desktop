@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -76,7 +78,8 @@ func TestPureMediaTarget(t *testing.T) {
 		{"music", "play", "music_play"}, {"", "play", "music_play"}, {"MUSIC", "volume", "music_play"},
 		{"music", "dj", "music_ops"}, {"", "import", "music_ops"}, {"music", "fix_tags", "music_ops"},
 		{"video", "play", "video_ops"}, {"video", "subtitles", "video_ops"}, {"", "recap", "video_ops"},
-		{"video", "dj", ""}, {"music", "recap", ""}, {"music", "explode", ""}, {"radio", "play", ""},
+		{"music", "download", "media_download"}, {"video", "download", "media_download"}, {"", "download", "media_download"},
+		{"radio", "download", ""}, {"video", "dj", ""}, {"music", "recap", ""}, {"music", "explode", ""}, {"radio", "play", ""},
 	} {
 		if got, why := pureMediaTarget(c.kind, c.action); got != c.want || (got == "") == (why == "") {
 			t.Fatalf("%s %s: %q %q", c.kind, c.action, got, why)
@@ -186,7 +189,7 @@ func TestPureViewsPlanMode(t *testing.T) {
 	a, s, got := pureViewApp(t, "full")
 	a.prefs.Composer.WorkMode = "plan"
 	ctx := withDeclines(context.Background())
-	for _, act := range []string{"import", "fix_tags", " Import "} {
+	for _, act := range []string{"import", "fix_tags", " Import ", "download"} {
 		res := a.pureRun(ctx, s, viewCall(pureMediaName, `{"kind":"music","action":"`+act+`","url":"https://youtube.com/playlist?list=x"}`))
 		if !strings.HasPrefix(res, "Not run: the chat is in Plan mode") {
 			t.Fatalf("plan %s: %q", act, res)
@@ -195,7 +198,7 @@ func TestPureViewsPlanMode(t *testing.T) {
 	if res := a.pureRun(ctx, s, viewCall(pureViewName, `{"view":"files"}`)); !strings.HasPrefix(res, "Opened Files.") || len(*got) != 1 {
 		t.Fatalf("plan open_view: %q %v", res, *got)
 	}
-	if pureViewChanges("music_ops", "mixes") || pureViewChanges("music_play", "import") || !pureViewChanges("music_ops", "import") {
+	if !pureViewChanges("media_download", "download") || pureViewChanges("music_ops", "mixes") || pureViewChanges("music_play", "import") || !pureViewChanges("music_ops", "import") {
 		t.Fatal("only music_ops import and fix_tags change files")
 	}
 }
@@ -221,5 +224,74 @@ func TestPureViewsLine(t *testing.T) {
 		!strings.Contains(line, "open_view, which switches the app's window to one of its views") ||
 		!strings.Contains(line, "and media, which plays and controls music and video in the app's players") {
 		t.Fatalf("line: %s", line)
+	}
+}
+
+// A playlist or mix by name reaches the player's playlist argument (not matched as song words), and the player's
+// reply names media's actions, not the old loop's tools.
+func TestPureMediaPlaylist(t *testing.T) {
+	a, s, _ := pureViewApp(t, "ask")
+	res := a.pureRun(withDeclines(context.Background()), s, viewCall(pureMediaName, `{"kind":"music","action":"play","playlist":"Zz Nowhere Mix"}`))
+	if !strings.Contains(res, "No playlist or mix called \u201cZz Nowhere Mix\u201d") || !strings.Contains(res, "media mixes") {
+		t.Fatalf("playlist: %q", res)
+	}
+	sch, _ := json.Marshal(pureViewTools()[1])
+	for _, f := range []string{`"playlist"`, "autoplay", "smart_downloads", "data_saver", "download"} {
+		if !strings.Contains(string(sch), f) {
+			t.Fatalf("media schema doesn't name %s", f)
+		}
+	}
+}
+
+// Every reply line in the player's source that names an old-loop tool reads as media's actions once rewritten.
+func TestPureMediaSays(t *testing.T) {
+	src, err := os.ReadFile("internal/media/ops.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := regexp.MustCompile(`\b(music_play|music_ops|video_ops|media_download)\b`)
+	n := 0
+	for _, ln := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(ln), "//") || !strings.Contains(ln, `"`) || !old.MatchString(ln) {
+			continue
+		}
+		n++
+		if got := pureMediaSays.Replace(ln); old.MatchString(got) {
+			t.Fatalf("still names an old tool: %s", got)
+		}
+	}
+	if n < 5 {
+		t.Fatalf("only %d reply lines found; the check isn't reading ops.go", n)
+	}
+	if got := pureMediaSays.Replace("Use music_ops mixes; call media_download again; (video_ops translate_subtitles)"); got != "Use media mixes; call media download again; (media translate_subtitles)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// download asks first (outside Full access); a no downloads nothing; bad calls are refused; the call becomes
+// media_download's items.
+func TestPureMediaDownload(t *testing.T) {
+	a, s, _ := pureViewApp(t, "ask")
+	var cards []string
+	pureConfirmHook = func(detail string) bool { cards = append(cards, detail); return false }
+	res := a.pureRun(withDeclines(context.Background()), s, viewCall(pureMediaName, `{"kind":"music","action":"download","query":"Burna Boy - Last Last; Tems - Free Mind"}`))
+	if res != "Not run: the user declined the download." || len(cards) != 1 || cards[0] != "Burna Boy - Last Last\nTems - Free Mind" {
+		t.Fatalf("declined: %q %v", res, cards)
+	}
+	if res := a.pureRun(withDeclines(context.Background()), s, viewCall(pureMediaName, `{"action":"download"}`)); !strings.HasPrefix(res, "Not run: download needs query") || len(cards) != 1 {
+		t.Fatalf("empty: %q", res)
+	}
+	m := map[string]any{"kind": "video", "action": "download", "query": " a ; ;b", "id": "x1, y2", "quality": "720", "level": 3.0}
+	if why := pureDownloadArgs(m); why != "" {
+		t.Fatal(why)
+	}
+	b, _ := json.Marshal(m)
+	if string(b) != `{"items":[{"query":"a"},{"query":"b"},{"id":"x1"},{"id":"y2"}],"kind":"video","quality":"720"}` {
+		t.Fatalf("items: %s", b)
+	}
+	m = map[string]any{"query": "a"}
+	pureDownloadArgs(m)
+	if m["kind"] != "audio" {
+		t.Fatalf("music downloads audio: %v", m)
 	}
 }

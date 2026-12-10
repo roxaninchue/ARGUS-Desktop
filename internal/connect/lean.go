@@ -254,14 +254,26 @@ func (m *Manager) RunAppTool(ctx context.Context, name, raw string) string {
 		return "Not run: arguments must be a JSON object."
 	}
 	ts := m.leanTools()
-	if t, ok := findLean(ts, tool); ok {
-		return t.run(ctx, inner)
+	t, ok := findLean(ts, tool)
+	if !ok {
+		t, ok = findLean(ts, strings.TrimPrefix(tool, hubPrefix)) // app_github_list_repos, the old loop's name for a gateway tool
 	}
-	if t, ok := findLean(ts, strings.TrimPrefix(tool, hubPrefix)); ok {
-		return t.run(ctx, inner) // app_github_list_repos, the old loop's name for a gateway tool
+	if ok {
+		if !t.reads && InPlan(ctx) {
+			return "Not run: the chat is in Plan mode, where nothing changes. " + t.name + " changes things in " + t.appName + "; reads still run."
+		}
+		return t.run(ctx, inner)
 	}
 	return "Not run: there is no app tool called " + tool + ". Call app_tools to see the tools of the connected accounts."
 }
+
+type planKey struct{}
+
+// WithPlan marks a call made in Plan mode: app_run then refuses tools that change things (the old loop drops them).
+func WithPlan(ctx context.Context) context.Context { return context.WithValue(ctx, planKey{}, true) }
+
+// InPlan says whether ctx was marked by WithPlan.
+func InPlan(ctx context.Context) bool { v, _ := ctx.Value(planKey{}).(bool); return v }
 
 func findLean(ts []leanTool, name string) (leanTool, bool) {
 	for _, t := range ts {

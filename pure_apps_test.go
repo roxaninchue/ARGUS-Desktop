@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -37,5 +38,17 @@ func TestPureFixCallsAppName(t *testing.T) {
 	out, _ = pureFixCalls(calls, pureShellName, connect.AppToolsName, connect.AppRunName)
 	if out[0].Function.Name != connect.AppRunName || out[0].Function.Arguments != `{"name":"github_list_repos"}` {
 		t.Fatalf("app_run: %+v", out[0])
+	}
+}
+
+// app_run in Plan mode carries the mark connect refuses writes by; other modes don't.
+func TestPureAppPlanCtx(t *testing.T) {
+	if !connect.InPlan(appCtx(context.Background(), "plan")) {
+		t.Fatal("plan not marked")
+	}
+	for _, m := range []string{"", "ask", "auto", "autopilot", "full"} {
+		if connect.InPlan(appCtx(context.Background(), m)) {
+			t.Fatalf("%q marked as plan", m)
+		}
 	}
 }
