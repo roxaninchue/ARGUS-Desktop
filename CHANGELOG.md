@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Desk names itself once.** The Desk page said "Projects" twice, in the eyebrow and on the list. The eyebrow now says
+  "Desk", the tab you are on.
+
 - **No blue glow under your messages in a Look.** Classic's cobalt shadow stayed under the bubble in every Look, so
   Night Lights' amber bubble had a blue haze beneath it. Looks draw the bubble flat now.
 

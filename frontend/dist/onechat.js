@@ -191,7 +191,7 @@ const OneChat = (() => {
 
   // The Projects tab's list.
   async function projectsView(el) {
-    const { col, acts } = page(el, "Projects", "Your projects", "Each project keeps its own chats, instructions and folder. Chat is your one conversation; it remembers across everything.");
+    const { col, acts } = page(el, "Desk", "Your projects", "Each project keeps its own chats, instructions and folder. Chat is your one conversation; it remembers across everything.");
     const nb = h("button", "btn accent", `${icon("plus", "i sm")}New project`); nb.onclick = () => newProject(); acts.append(nb);
     const list = await API().Projects() || [];
     const g = group("Projects", "", h("span", "count", String(list.length)));
