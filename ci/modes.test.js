@@ -63,6 +63,25 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   before = appr(); prevented = shiftTab(other); await tick(60);
   ok(appr() === before && !prevented, "Shift+Tab in another text field moves focus as usual");
   other.remove();
+  // Shift+Tab never escalates to Full access: it toggles Ask and Auto, and from Full access steps back to Ask.
+  inp.focus();
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) { shiftTab(inp); await tick(40); seen.add(appr()); }
+  ok(!seen.has("autopilot") && seen.has("ask") && seen.has("auto"), "Shift+Tab only toggles Ask and Auto: " + [...seen].join(","));
+  d.querySelector('#mAppr [data-a="autopilot"]').click(); await tick(60);
+  ok(appr() === "autopilot", "Full access is still reachable by a click on its chip");
+  shiftTab(inp); await tick(60);
+  ok(appr() === "ask", "Shift+Tab from Full access steps down to Ask (" + appr() + ")");
+  // A backend refusal puts the old mode back instead of leaving the chip on a mode the agent isn't in.
+  const api = w.eval("API()"), real = api.SetApprovalMode;
+  api.SetApprovalMode = async () => { throw new Error("refused"); };
+  before = appr(); d.querySelector('#mAppr [data-a="auto"]').click(); await tick(60);
+  ok(appr() === before && !/auto/i.test(chip.textContent.replace(/build/i, "")), `refused approval change reverts the chip (${before} -> ${appr()})`);
+  api.SetApprovalMode = real;
+  const realW = api.SetWorkMode; api.SetWorkMode = async () => { throw new Error("refused"); };
+  before = work(); d.querySelector('#mWork [data-m="plan"]').click(); await tick(60);
+  ok(work() === before, `refused work-mode change reverts (${before} -> ${work()})`);
+  api.SetWorkMode = realW;
   inp.focus();
   before = work(); const ce = new w.KeyboardEvent("keydown", { key: "Tab", ctrlKey: true, bubbles: true, cancelable: true }); inp.dispatchEvent(ce); await tick(60);
   ok(work() !== before, "Ctrl+Tab switches work mode");

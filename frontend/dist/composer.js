@@ -1,6 +1,6 @@
 // Argus composer (v0.5): + menu attachments (images, files, folders), drag-and-drop and
 // paste, the mic (local Whisper), and the two modes: Work (Plan / Build, Ctrl+Tab) and
-// Approval (Ask / Auto / Full access, Shift+Tab; 0.31.0). Loaded before app.js; uses its helpers at call time.
+// Approval (Ask / Auto with Shift+Tab; Full access by click only). Loaded before app.js; uses its helpers at call time.
 
 let ATT = [];            // attachments from +, drop and paste: {kind, path, name, size, count, thumb, note}
 let MODES = { work_mode: "build", approval: "ask" };
@@ -8,6 +8,8 @@ let MODES = { work_mode: "build", approval: "ask" };
 const APPR = ["ask", "auto", "autopilot"];
 const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto" : "Ask";
 const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
+// Shift+Tab: Ask -> Auto -> Ask, and Full access -> Ask. Never escalates to Full access.
+const keyAppr = a => a === "ask" ? "auto" : "ask";
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
 // Unreleased: an agent's thread borrows the mic (bots.js): {input, btn, bot}. null = the main composer.
@@ -214,14 +216,31 @@ function drawModes(p = pane) {
   hintText(p);
 }
 function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval }; drawModes(); } }
-async function setWorkMode(m) { MODES.work_mode = m === "plan" ? "plan" : "build"; drawModes(); try { applyModes(await API().SetWorkMode(MODES.work_mode)); } catch (e) {} flashMode(MODES.work_mode); }
-async function setApproval(m) { MODES.approval = APPR.includes(m) ? m : "ask"; drawModes(); try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) {} flashMode(MODES.approval); }
+// The chips show the new mode at once, but a backend refusal puts the old one back and says so: the approval chip must
+// never claim Ask while the agent still runs on Auto or Full access.
+function modeFailed(prev, what, e) {
+  MODES = prev; drawModes();
+  const msg = "Couldn't change " + what + ": " + ((e && e.message) || e || "unknown error");
+  if (typeof toastLine === "function") toastLine(msg); else console.error(msg);
+}
+async function setWorkMode(m) {
+  const prev = { ...MODES };
+  MODES.work_mode = m === "plan" ? "plan" : "build"; drawModes();
+  try { applyModes(await API().SetWorkMode(MODES.work_mode)); } catch (e) { modeFailed(prev, "the work mode", e); return; }
+  flashMode(MODES.work_mode);
+}
+async function setApproval(m) {
+  const prev = { ...MODES };
+  MODES.approval = APPR.includes(m) ? m : "ask"; drawModes();
+  try { applyModes(await API().SetApprovalMode(MODES.approval)); } catch (e) { modeFailed(prev, "the approval mode", e); return; }
+  flashMode(MODES.approval);
+}
 function flashMode(m) {
   const el = $(`#modes [data-m="${m}"], #modes [data-a="${m}"]`, pane); if (!el) return;
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
 
-// Ctrl+Tab cycles Plan/Build, Shift+Tab cycles Ask → Auto → Full access (Alt+Tab belongs to the OS).
+// Ctrl+Tab cycles Plan/Build, Shift+Tab toggles Ask / Auto (Alt+Tab belongs to the OS).
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); if (!rec) micTo = null; micClick(); return true; }
@@ -234,7 +253,9 @@ function modeKeys(e) {
     const a = document.activeElement;
     const typing = a && a !== document.body && !a.closest("#composer") && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
     if (typing || (a && a.closest && a.closest("dialog, .modal, .overlay, .pop"))) return false;
-    e.preventDefault(); setApproval(nextAppr(MODES.approval)); return true;
+    // Full access is never reached from the keyboard: Shift+Tab toggles Ask and Auto, and from Full access it steps
+    // back down to Ask. Full access takes a deliberate click on its chip.
+    e.preventDefault(); setApproval(keyAppr(MODES.approval)); return true;
   }
   return false;
 }

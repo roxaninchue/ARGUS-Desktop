@@ -8,6 +8,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -545,14 +546,17 @@ func (a *App) turn(s *session, in agents.Input) {
 	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
 	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
-	// QA 2026-12-10 (GC-14): run() recovers its own panics and ends the session; a panic outside it
-	// (bgTurn, the steer requeue) reached only Mainline's recover, so the chat stayed "working" and
-	// a.busy stayed true. End the session here too, then let Mainline log it.
+	// A panic outside run()'s own recover (bgTurn, the steer requeue) was swallowed by the Mainline with no log,
+	// and endSession never ran: the chat showed "working" forever. Say so, log it and end the turn.
 	defer func() {
 		if r := recover(); r != nil {
+			fmt.Fprintf(os.Stderr, "turn panic: %v\n%s", r, debug.Stack())
+			if panicTap != nil {
+				panicTap(r)
+			}
 			a.temit(s, "error", fmt.Sprint(brand.NAME+" hit an internal error: ", r))
+			cancel()
 			a.endSession(s)
-			panic(r)
 		}
 	}()
 	defer func() {

@@ -22,7 +22,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"image"
@@ -115,14 +114,23 @@ type TermCheckpoint struct {
 	FileCount int    `json:"file_count"`
 	SizeBytes int64  `json:"size_bytes"`
 	GitHead   string `json:"git_head,omitempty"`
+	// Manifest: seen.txt in the checkpoint lists every file that was in the folder when it was taken, copied or
+	// not (too big, over the size cap). Rollback only removes files that list doesn't have. Older checkpoints
+	// have no manifest; rollback then removes only files changed after the checkpoint was taken.
+	Manifest bool `json:"manifest,omitempty"`
+	// NotSaved counts files that existed but were too big or past the cap to copy; rollback can't restore them.
+	NotSaved int `json:"not_saved,omitempty"`
 }
 
 type TermRollbackResp struct {
-	OK            bool   `json:"ok"`
-	RestoredFiles int    `json:"restored_files"`
-	RemovedFiles  int    `json:"removed_files"`
-	SafetyID      string `json:"safety_id,omitempty"`
-	Error         string `json:"error,omitempty"`
+	OK            bool `json:"ok"`
+	RestoredFiles int  `json:"restored_files"`
+	RemovedFiles  int  `json:"removed_files"`
+	// KeptFiles are newer files rollback left in place because the safety checkpoint couldn't copy them, so
+	// removing them could not be undone.
+	KeptFiles int    `json:"kept_files,omitempty"`
+	SafetyID  string `json:"safety_id,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 type TermActionResp struct {
@@ -2147,23 +2155,39 @@ func (a *App) TermCheckpointCreate(dirOrTab, label string) TermCheckpoint {
 }
 
 func (a *App) termCreateCheckpoint(dir, label, command, kind string) (TermCheckpoint, error) {
+	cp, _, err := a.termSnapshot(dir, label, command, kind)
+	return cp, err
+}
+
+// termMaxManifest bounds the list of files a checkpoint remembers. A folder with more than this is checkpointed
+// without a manifest, and rolling back to it removes only files changed after it was taken.
+const termMaxManifest = 200000
+
+// termSnapshot copies dir into a new checkpoint and returns it with the set of files it copied (relative paths).
+// Every regular file it walks past is listed in the manifest, whether or not it was copied, so a rollback never
+// mistakes a file that was simply too big to copy for one created afterwards.
+func (a *App) termSnapshot(dir, label, command, kind string) (TermCheckpoint, map[string]bool, error) {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
-		return TermCheckpoint{}, err
+		return TermCheckpoint{}, nil, err
 	}
 	if st, err := os.Stat(absDir); err != nil || !st.IsDir() {
-		return TermCheckpoint{}, fmt.Errorf("directory not found: %s", absDir)
+		return TermCheckpoint{}, nil, fmt.Errorf("directory not found: %s", absDir)
 	}
 
 	id := termNextID("cp")
 	cpDir := filepath.Join(termCheckpointsRoot(), id)
 	snapDir := filepath.Join(cpDir, "files")
 	if err := os.MkdirAll(snapDir, 0o755); err != nil {
-		return TermCheckpoint{}, err
+		return TermCheckpoint{}, nil, err
 	}
 
-	var count int
+	var count, notSaved int
 	var totalBytes int64
+	copied := map[string]bool{}
+	var seen []string
+	manifestOK := true
+	full := false
 	homeDir, _ := os.UserHomeDir()
 	shallowOnly := absDir == homeDir || absDir == "/"
 
@@ -2189,25 +2213,43 @@ func (a *App) termCreateCheckpoint(dir, label, command, kind string) (TermCheckp
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 8*1024*1024 {
+		if err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
-		if count >= termMaxCheckpointFiles || totalBytes+info.Size() > termMaxCheckpointTotalSize {
-			return errors.New("limit")
+		if manifestOK {
+			if len(seen) >= termMaxManifest {
+				manifestOK, seen = false, nil
+			} else {
+				seen = append(seen, rel)
+			}
+		}
+		if full || info.Size() > 8*1024*1024 || count >= termMaxCheckpointFiles || totalBytes+info.Size() > termMaxCheckpointTotalSize {
+			if count >= termMaxCheckpointFiles || totalBytes+info.Size() > termMaxCheckpointTotalSize {
+				full = true
+			}
+			notSaved++
+			if !manifestOK {
+				return filepath.SkipAll // nothing left to copy or remember
+			}
+			return nil
 		}
 		dst := filepath.Join(snapDir, rel)
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			notSaved++
 			return nil
 		}
 		if err := copyFileSimple(path, dst, info.Mode().Perm()); err == nil {
 			count++
 			totalBytes += info.Size()
+			copied[rel] = true
+		} else {
+			notSaved++
 		}
 		return nil
 	})
-	if walkErr != nil && walkErr.Error() != "limit" {
+	if walkErr != nil {
 		_ = os.RemoveAll(cpDir)
-		return TermCheckpoint{}, walkErr
+		return TermCheckpoint{}, nil, walkErr
 	}
 
 	gitHead := ""
@@ -2225,16 +2267,28 @@ func (a *App) termCreateCheckpoint(dir, label, command, kind string) (TermCheckp
 		FileCount: count,
 		SizeBytes: totalBytes,
 		GitHead:   gitHead,
+		NotSaved:  notSaved,
+	}
+	if manifestOK {
+		if err := os.WriteFile(filepath.Join(cpDir, "seen.txt"), []byte(strings.Join(seen, "\n")), 0o644); err == nil {
+			cp.Manifest = true
+		}
 	}
 	metaBytes, _ := json.MarshalIndent(cp, "", "  ")
 	if err := os.WriteFile(filepath.Join(cpDir, "meta.json"), metaBytes, 0o644); err != nil {
 		_ = os.RemoveAll(cpDir)
-		return TermCheckpoint{}, err
+		return TermCheckpoint{}, nil, err
 	}
 
 	termPruneCheckpoints()
 	a.termEmit("term_checkpoints", map[string]any{"dir": absDir})
-	return cp, nil
+	return cp, copied, nil
+}
+
+// termCheckpointID is a checkpoint id as termNextID makes them: one plain path element, so it can't name a
+// folder outside the checkpoints root.
+func termCheckpointID(id string) bool {
+	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, `/\:`) && filepath.Base(id) == id
 }
 
 func (a *App) TermCheckpointList(dirOrTab string) []TermCheckpoint {
@@ -2274,24 +2328,42 @@ func (a *App) TermCheckpointList(dirOrTab string) []TermCheckpoint {
 }
 
 func (a *App) TermCheckpointRollback(id string) TermRollbackResp {
+	if !termCheckpointID(id) {
+		return TermRollbackResp{OK: false, Error: "Checkpoint not found: " + id}
+	}
 	cpDir := filepath.Join(termCheckpointsRoot(), id)
 	metaBytes, err := os.ReadFile(filepath.Join(cpDir, "meta.json"))
 	if err != nil {
 		return TermRollbackResp{OK: false, Error: "Checkpoint not found: " + id}
 	}
 	var cp TermCheckpoint
-	if err := json.Unmarshal(metaBytes, &cp); err != nil {
+	if err := json.Unmarshal(metaBytes, &cp); err != nil || cp.Dir == "" || !filepath.IsAbs(cp.Dir) {
 		return TermRollbackResp{OK: false, Error: "Corrupted checkpoint metadata."}
 	}
+	var seen map[string]bool
+	if cp.Manifest {
+		b, err := os.ReadFile(filepath.Join(cpDir, "seen.txt"))
+		if err != nil {
+			return TermRollbackResp{OK: false, Error: "Corrupted checkpoint: its file list is missing."}
+		}
+		seen = map[string]bool{}
+		for _, rel := range strings.Split(string(b), "\n") {
+			if rel != "" {
+				seen[rel] = true
+			}
+		}
+	}
 
-	var safetyID string
-	if scp, err := a.termCreateCheckpoint(cp.Dir, "Before rollback to: "+cp.Label, "", "pre-rollback"); err == nil {
-		safetyID = scp.ID
+	// The safety checkpoint is what makes a rollback undoable. A newer file it couldn't copy (too big, over the
+	// cap) is left in place rather than removed for good.
+	safety, backed, serr := a.termSnapshot(cp.Dir, "Before rollback to: "+cp.Label, "", "pre-rollback")
+	if serr != nil {
+		backed = map[string]bool{}
 	}
 
 	snapDir := filepath.Join(cpDir, "files")
 	snapFiles := map[string]bool{}
-	var restored, removed int
+	var restored, removed, kept int
 
 	_ = filepath.WalkDir(snapDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -2316,6 +2388,7 @@ func (a *App) TermCheckpointRollback(id string) TermRollbackResp {
 
 	homeDir, _ := os.UserHomeDir()
 	shallowOnly := cp.Dir == homeDir || cp.Dir == "/"
+	since := time.UnixMilli(cp.CreatedAt)
 	var toRemove []string
 	_ = filepath.WalkDir(cp.Dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || path == cp.Dir {
@@ -2335,12 +2408,17 @@ func (a *App) TermCheckpointRollback(id string) TermRollbackResp {
 			}
 			return nil
 		}
-		if d.Type()&os.ModeSymlink != 0 {
+		if d.Type()&os.ModeSymlink != 0 || snapFiles[rel] {
 			return nil
 		}
-		if !snapFiles[rel] {
-			toRemove = append(toRemove, path)
+		if !termRollbackRemoves(rel, d, seen, since) {
+			return nil
 		}
+		if !backed[rel] {
+			kept++
+			return nil
+		}
+		toRemove = append(toRemove, path)
 		return nil
 	})
 	for _, p := range toRemove {
@@ -2354,8 +2432,19 @@ func (a *App) TermCheckpointRollback(id string) TermRollbackResp {
 		OK:            true,
 		RestoredFiles: restored,
 		RemovedFiles:  removed,
-		SafetyID:      safetyID,
+		KeptFiles:     kept,
+		SafetyID:      safety.ID,
 	}
+}
+
+// termRollbackRemoves: a file the checkpoint didn't copy goes only if it wasn't there when the checkpoint was
+// taken. With a manifest that is exact; an older checkpoint without one removes only files modified after it.
+func termRollbackRemoves(rel string, d os.DirEntry, seen map[string]bool, since time.Time) bool {
+	if seen != nil {
+		return !seen[rel]
+	}
+	info, err := d.Info()
+	return err == nil && info.ModTime().After(since)
 }
 
 func (a *App) TermCheckpointDelete(id string) bool {

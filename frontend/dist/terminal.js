@@ -244,7 +244,7 @@ const ArgusTerminal = (() => {
   async function openNewTab(envOrInstID = "host", desiredMode = "terminal", fresh = false) {
     const { cols, rows } = estimateColsRows();
     const cwd = envOrInstID === "host"
-      ? ((window.S && S.prefs && S.prefs.folder) || (info && info.default_cwd) || "")
+      ? ((typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || (info && info.default_cwd) || "")
       : "";
     let t;
     if (fresh && typeof tapi().TermOpenTab === "function") {
@@ -470,7 +470,7 @@ const ArgusTerminal = (() => {
     paintThemeBg();
     // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
     // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
-    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(window.S && S.prefs && S.prefs.low_data)) {
+    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(typeof S !== "undefined" && S && S.prefs && S.prefs.low_data)) {
       try {
         const gl = new window.WebglAddon.WebglAddon();
         gl.onContextLoss(() => { try { gl.dispose(); } catch (e) {} });
@@ -843,7 +843,7 @@ const ArgusTerminal = (() => {
     const res = await tapi().TermCheckpointRollback(id);
     if (res && res.ok) {
       if (xterm) {
-        xterm.write(`\r\n\x1b[32m[Argus] Rolled back to "${label || id}" — restored ${res.restored_files} file(s), removed ${res.removed_files} newer item(s).\x1b[0m\r\n`);
+        xterm.write(`\r\n\x1b[32m[Argus] Rolled back to "${label || id}" — restored ${res.restored_files} file(s), removed ${res.removed_files} newer item(s)${res.kept_files ? `, left ${res.kept_files} newer file(s) in place (too big to back up first)` : ""}.\x1b[0m\r\n`);
       }
       if (typeof toast === "function") toast("Workspace rolled back cleanly", "ok");
       await refreshCheckpoints();

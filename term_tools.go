@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -102,6 +103,9 @@ func init() {
 				if instID == "" {
 					return "Error: instance_id is required."
 				}
+				if !termAgentConfirm(e, "Delete Linux instance "+instID+"?", "Its files and installed programs are removed for good.") {
+					return "Refused: the user didn't approve deleting instance " + instID + "."
+				}
 				res := a.TermInstanceDelete(instID)
 				if !res.OK {
 					return "Error: " + res.Error
@@ -150,7 +154,12 @@ func init() {
 				return fmt.Sprintf("Active workspace set to %s (%s).", ws.Name, ws.Workspace)
 
 			case "checkpoint":
-				cp := a.TermCheckpointCreate(tools.ArgS(args, "name"), "Agent checkpoint")
+				// "name" is the checkpoint's label; it used to be passed as the folder, so a named checkpoint failed.
+				label := name
+				if label == "" {
+					label = "Agent checkpoint"
+				}
+				cp := a.TermCheckpointCreate("", label)
 				if cp.ID == "" {
 					return "Error: " + cp.Label
 				}
@@ -161,11 +170,22 @@ func init() {
 				if cpID == "" {
 					return "Error: checkpoint_id is required."
 				}
+				// Rollback overwrites and removes files in the user's folder: it asks first, like deleting does.
+				if !termAgentConfirm(e, "Roll back files to a checkpoint?", termRollbackDetail(a, cpID)) {
+					return "Refused: the user didn't approve rolling back to checkpoint " + cpID + "."
+				}
 				rb := a.TermCheckpointRollback(cpID)
 				if !rb.OK {
 					return "Error: " + rb.Error
 				}
-				return fmt.Sprintf("Rolled back cleanly: restored %d files, removed %d newer files.", rb.RestoredFiles, rb.RemovedFiles)
+				msg := fmt.Sprintf("Rolled back: restored %d files, removed %d newer files.", rb.RestoredFiles, rb.RemovedFiles)
+				if rb.KeptFiles > 0 {
+					msg += fmt.Sprintf(" Left %d newer files in place (too big for the safety checkpoint, so removing them couldn't be undone).", rb.KeptFiles)
+				}
+				if rb.SafetyID != "" {
+					msg += " Safety checkpoint: " + rb.SafetyID + "."
+				}
+				return msg
 
 			default:
 				return "Error: unknown terminal_env action: " + act
@@ -346,4 +366,23 @@ func (a *App) workspaceFiles() (string, string) {
 		return "", ""
 	}
 	return rf, inst.SavedCwd
+}
+
+// termAgentConfirm asks the user before a terminal_env action that destroys data. No confirm hook means no one
+// can approve, so the action is refused.
+func termAgentConfirm(e *tools.Env, title, detail string) bool {
+	return e != nil && e.Confirm != nil && e.Confirm(title, detail)
+}
+
+// termRollbackDetail is the card text for an agent's rollback: which folder and which checkpoint.
+func termRollbackDetail(a *App, id string) string {
+	if termCheckpointID(id) {
+		if b, err := os.ReadFile(filepath.Join(termCheckpointsRoot(), id, "meta.json")); err == nil {
+			var cp TermCheckpoint
+			if json.Unmarshal(b, &cp) == nil && cp.Dir != "" {
+				return fmt.Sprintf("%s\nback to %q (%s). Files changed since are restored and newer files removed; a safety checkpoint is saved first.", cp.Dir, cp.Label, time.UnixMilli(cp.CreatedAt).Format("Jan 2 15:04"))
+			}
+		}
+	}
+	return "checkpoint " + id
 }

@@ -147,7 +147,7 @@ func pairCalls(in []llm.Message) []llm.Message {
 // pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
-	a.pureTurnCwd()
+	a.pureTurnCwd(s)
 	sent := a.pureToolsFor(a.turnCfg(s)) // the model this chat's turn routes to, not the saved default
 	if isPrivate(s.id) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
@@ -807,9 +807,15 @@ const (
 // turn's `cd calc && python -m unittest` left the shell in calc/, and every later turn, in any chat, resolved
 // "docs/", "data/" and "essay.md" against calc/: five tasks answered "no such folder" or edited the wrong copy.
 // A cd still holds within the turn that ran it.
-func (a *App) pureTurnCwd() {
+func (a *App) pureTurnCwd(s *session) {
 	a.mu.Lock()
 	folder, env := a.prefs.Folder, a.env
+	if s != nil {
+		env = a.tenv(s) // this chat's shell, not the one on screen
+		if s.folder != "" {
+			folder = s.folder
+		}
+	}
 	a.mu.Unlock()
 	if env != nil && env.Shell != nil && folder != "" {
 		env.Shell.SetCwd(folder)

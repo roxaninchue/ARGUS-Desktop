@@ -261,7 +261,7 @@ const Rails = (() => {
     if (!el || teamState === "closed") return;
     const bots = botsCache.length ? botsCache : fallbackBots();
     const curView = typeof view !== "undefined" ? view : "";
-    const inMainChat = curView === "work" && !(window.S && S.project);
+    const inMainChat = curView === "work" && !(typeof S !== "undefined" && S && S.project);
 
     if (effTeam() === "compact") {
       el.innerHTML = `
@@ -416,6 +416,13 @@ const Rails = (() => {
     return out;
   }
 
+  // "Job 2 [running 4m12s] pnpm dev" reads "pnpm dev · running 4m12s" in the Overview (no debug brackets).
+  function jobLabel(l) {
+    const m = /^Job \d+ \[([^\]]+)\] (.*)$/.exec(l);
+    return m ? m[2] + " · " + m[1] : l;
+  }
+  const jobRunning = l => /^Job \d+ \[running/.test(l);
+
   async function refreshOverview() {
     const seq = ++reqSeq;
     try {
@@ -433,12 +440,13 @@ const Rails = (() => {
     const subList = (window.Agents && Agents.recs) ? Object.values(Agents.recs) : [];
     const runningSubs = subList.filter(r => r && r.v && (r.v.status === "running" || r.v.status === "queued"));
     const jobCount = jobsCache.length;
+    const runningJobs = jobsCache.filter(jobRunning).length; // finished jobs stay listed but aren't "running"
 
     const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
     ovActivity = [
       diffCount > 0 ? plural(diffCount, "changed file", "changed files") : "",
       runningSubs.length > 0 ? plural(runningSubs.length, "agent running", "agents running") : "",
-      jobCount > 0 ? plural(jobCount, "job running", "jobs running") : "",
+      runningJobs > 0 ? plural(runningJobs, "job running", "jobs running") : "",
     ].filter(Boolean).join(", ");
     syncToggles();
 
@@ -466,7 +474,7 @@ const Rails = (() => {
       ? jobsCache.slice(0, 3).map(j => `
           <button type="button" class="ov-task" data-a="jobs">
             <span class="ov-tic">${ic("square-terminal", "i xs")}</span>
-            <span class="ov-tname">${esc(j)}</span>
+            <span class="ov-tname">${esc(jobLabel(j))}</span>
           </button>`).join("")
       : `<div class="ov-empty">No running tasks</div>`;
 

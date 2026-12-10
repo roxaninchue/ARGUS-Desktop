@@ -51,6 +51,14 @@ func NewShell(kind, path, cwd string) *Shell {
 func (s *Shell) Cwd() string { s.mu.Lock(); defer s.mu.Unlock(); return s.cwd }
 
 // SetCwd moves the shell to dir when dir is a folder (a chat turn starts in the working folder).
+// Clone is a shell of the same kind in the same folder, with a folder of its own from here on: one chat's `cd`
+// doesn't move another chat's commands.
+func (s *Shell) Clone() *Shell {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &Shell{cwd: s.cwd, bareCd: s.bareCd, kind: s.kind, path: s.path}
+}
+
 func (s *Shell) SetCwd(dir string) {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return

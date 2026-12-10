@@ -307,6 +307,8 @@ const Bubbles = (() => {
       if (k === "retry" && typeof retry === "function") retry();
       return;
     }
+    const held = e.target.closest && e.target.closest("img.rext[data-src]");
+    if (held && window.MD && MD.loadHeld) { e.preventDefault(); MD.loadHeld(held.closest(".msg") || held.closest(".md") || held.parentNode); return; }
     const nav = e.target.closest && e.target.closest(".deck .dnav");
     if (nav) deckMove(nav.closest(".deck"), nav.classList.contains("next") ? 1 : -1);
     const src = e.target.closest && e.target.closest(".code.diagram .dsrc");

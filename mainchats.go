@@ -300,7 +300,7 @@ func mcSplit(m *mainChats) {
 			TitleSource: src, TitleTurns: c.AutoN, ContextFrom: ctx}
 		if b, err := json.Marshal(conv); err == nil {
 			convWriteMu.Lock()
-			err = os.WriteFile(filepath.Join(convDir(), c.Conv+".json"), b, 0o600)
+			err = writeConvAtomic(filepath.Join(convDir(), c.Conv+".json"), b)
 			convWriteMu.Unlock()
 			if err != nil {
 				continue

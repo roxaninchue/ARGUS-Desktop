@@ -218,7 +218,7 @@ const Changes = (() => {
 
   async function refresh(force = false) {
     if (!hasApi()) return latest;
-    const dir = (window.S && S.prefs && S.prefs.folder) || "";
+    const dir = (typeof S !== "undefined" && S && S.prefs && S.prefs.folder) || "";
     if (!force && dir && dir === lastDir && latest && latest.root && !latest.chat_files) {
       paintStrip();
       if (drawerOpen) paintDrawer();
