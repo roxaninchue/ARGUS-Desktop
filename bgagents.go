@@ -573,8 +573,11 @@ func appendToConv(id string, m llm.Message) {
 	}
 	c.Messages = append(c.Messages, m)
 	c.Updated = time.Now()
-	out, _ := json.Marshal(c)
-	_ = os.WriteFile(p, out, 0o600)
+	out, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	_ = writeFileAtomic(p, out, 0o600)
 }
 
 func isAgentResult(m llm.Message) bool {

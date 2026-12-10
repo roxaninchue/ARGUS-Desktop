@@ -231,8 +231,11 @@ func (a *App) shutdown(ctx context.Context) {
 
 func (a *App) savePrefs() {
 	_ = os.MkdirAll(config.Dir(), 0o700)
-	b, _ := json.MarshalIndent(a.prefs, "", "  ")
-	_ = os.WriteFile(prefsFile(), b, 0o600)
+	b, err := json.MarshalIndent(a.prefs, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = writeFileAtomic(prefsFile(), b, 0o600)
 }
 
 func (a *App) newEnv() {
@@ -642,8 +645,14 @@ func (a *App) DeleteConversation(id string) {
 		a.mcDropConv(id) // 0.30.1: out of the chat list too (mainchats.go)
 	}
 	a.mu.Lock()
-	if s := a.live[id]; s != nil && s.cancel != nil {
-		s.cancel() // deleting a chat stops its turn
+	if s := a.live[id]; s != nil {
+		s.deleted = true // the turn's end (run's defer) must not save it again
+		if s.cancel != nil {
+			s.cancel() // deleting a chat stops its turn
+		}
+	}
+	if a.cur != nil && a.cur.id == id {
+		a.cur.deleted = true
 	}
 	delete(a.live, id)
 	if a.convID == id {
@@ -655,8 +664,8 @@ func (a *App) DeleteConversation(id string) {
 func (a *App) saveConv(s *session) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if isPrivate(s.id) {
-		return // private chats are never written (private_app.go)
+	if isPrivate(s.id) || s.deleted {
+		return // private chats are never written (private_app.go); a deleted chat stays deleted
 	}
 	a.nameSession(s)
 	title, src, turns := promptTitle(s.hist), "", 0
@@ -675,8 +684,11 @@ func (a *App) saveConv(s *session) {
 		TitleSource: src, TitleTurns: turns, ContextFrom: s.ctxFrom}
 	convWriteMu.Lock()
 	defer convWriteMu.Unlock()
-	b, _ := json.Marshal(c)
-	_ = os.WriteFile(filepath.Join(convDir(), s.id+".json"), b, 0o600)
+	b, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	_ = writeFileAtomic(filepath.Join(convDir(), s.id+".json"), b, 0o600)
 }
 
 // ---------------- chat ----------------
@@ -785,7 +797,12 @@ func (a *App) Stop() {
 	if s := a.cur; s != nil && s.cancel != nil {
 		s.cancel()
 	}
-	pend := a.pending
+	// Copy the channels under the lock: approvals in other goroutines add and delete entries
+	// in a.pending, and ranging over the live map here was a fatal concurrent map access.
+	pend := make([]chan int, 0, len(a.pending))
+	for _, ch := range a.pending {
+		pend = append(pend, ch)
+	}
 	a.mu.Unlock()
 	for _, ch := range pend {
 		select {

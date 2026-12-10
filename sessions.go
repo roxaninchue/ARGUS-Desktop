@@ -5,6 +5,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
@@ -41,6 +42,7 @@ type session struct {
 	turnAt  time.Time    // when the running turn started; a chat opened mid-turn keeps its clock (Finn, 2026-12-09)
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
+	deleted bool         // the user deleted this chat: its running turn must not write it back (saveConv)
 }
 
 // tenv is the env this chat's tools run in.
@@ -153,9 +155,27 @@ func (a *App) emitLive() {
 		ids = append(ids, id)
 	}
 	if a.ctx != nil {
-		go wr.EventsEmit(a.ctx, "live", ids)
+		seq := liveSeq.Add(1)
+		ctx := a.ctx
+		go func() {
+			// Emits run outside a.mu, in their own goroutines; drop one that a newer list overtook, so the
+			// sidebar never ends on a stale "working" list.
+			liveEmitMu.Lock()
+			defer liveEmitMu.Unlock()
+			if seq <= liveSent {
+				return
+			}
+			liveSent = seq
+			wr.EventsEmit(ctx, "live", ids)
+		}()
 	}
 }
+
+var (
+	liveSeq    atomic.Uint64
+	liveEmitMu sync.Mutex
+	liveSent   uint64 // the newest "live" list sent (guarded by liveEmitMu)
+)
 
 // Live lists the chats whose turn is running.
 func (a *App) Live() []string {
@@ -214,6 +234,7 @@ const deltaEvery = 33 * time.Millisecond
 // so each chunk was its own main-thread hop and JSON parse: the window stopped answering input while it streamed.
 // The screen draws at most once a frame anyway (app.js renders the reply per animation frame since 0.23.1).
 type deltaBatch struct {
+	emu   sync.Mutex // held across a flush's take and emit, so no later event overtakes words in flight
 	mu    sync.Mutex
 	s     *session
 	buf   strings.Builder
@@ -236,6 +257,8 @@ func (b *deltaBatch) add(a *App, s *session, t string) {
 }
 
 func (b *deltaBatch) flush(a *App) {
+	b.emu.Lock()
+	defer b.emu.Unlock()
 	b.mu.Lock()
 	if b.timer != nil {
 		b.timer.Stop()

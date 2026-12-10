@@ -257,6 +257,18 @@ func (js *Jobs) StartAs(sh *Shell, run, cmd, owner string) (*job, error) {
 	j.stdin = in
 	j.proc = c
 	if err := c.Start(); err != nil {
+		if in != nil {
+			_ = in.Close()
+		}
+		// A job that never started isn't listed: it would show as running forever (done is never set).
+		js.mu.Lock()
+		for i, x := range js.all {
+			if x == j {
+				js.all = append(js.all[:i], js.all[i+1:]...)
+				break
+			}
+		}
+		js.mu.Unlock()
 		return nil, err
 	}
 	go func() {
