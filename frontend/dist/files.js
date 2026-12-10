@@ -661,6 +661,7 @@ const FileManager = (() => {
     if (!isPicker && window.ResizeObserver) {
       let wasShown = null;
       new ResizeObserver(() => {
+        crumbsEl.scrollLeft = crumbsEl.scrollWidth; // keep the current folder in view as the window narrows
         const shown = getComputedStyle($(".fm-prev", root)).display !== "none";
         if (shown !== wasShown) { wasShown = shown; if (st.primary) paintPreviewActions(st.primary); }
       }).observe(root);

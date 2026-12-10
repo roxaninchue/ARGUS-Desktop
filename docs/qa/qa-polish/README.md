@@ -34,6 +34,10 @@ Severity: **S1** broken or data-losing, **S2** clearly wrong or visibly off, **S
 | ID | Sev | Where | What's wrong | Status |
 |---|---|---|---|---|
 | QP-13 | S2 | appwin.js APPS + lucide.js | **The Accounts, Doctor and Archive windows have a blank title-bar icon.** They name `key-round`, `stethoscope` and `archive`, which are not in the bundled Lucide set, so `Lucide.svg` returns an empty svg: a dark empty tile next to the title. Found with a scan of every icon name the JS asks for against Lucide + IC/CIC (only these three were really missing; the launcher hid it with an alias). | Fixed: the three Lucide v0.460 icons added to lucide.js. |
+| QP-16 | S2 | music.css `.mzbody` | **Music falls apart in a narrow window.** Its two-column layout (list + 340 px Now playing) collapses on a 1080 px *screen* media query, so a 520-860 px Music window on a normal monitor kept both columns: the list column shrank to ~130 px, the filter chips stacked one per line and the search read "Search yo". | Fixed: the same collapse keyed to the window (`@container dkbody`); stacked, an idle "Nothing playing" card is one line instead of 420 px of empty glass. Checked at 520x360 and 780x600. |
+| QP-17 | S3 | files.js crumbs | Shrinking the Files window scrolled the current folder out of the path bar ("/ home /" with "ari" cut off) until the next navigation. | Fixed: the path re-scrolls to the end on resize. |
+
+Method for QP-16/17: every app window set to its own minimum size (WM `minOf`, 520x360 unless the app sets one) and scanned for clipped controls and horizontal scroll; only Music and Files showed problems (Memory's graph labels overlap at that size, logged below).
 
 ## Still open
 | ID | Sev | What |
@@ -43,3 +47,4 @@ Severity: **S1** broken or data-losing, **S2** clearly wrong or visibly off, **S
 | QP-11 | S3 | `fmModText` shows "15:04" for today, "02 Jan" for this year: a bare time with no "Today", in a fixed 24 h format whatever the clock setting (see SH-12 for the clock itself). |
 | QP-14 | S3 | Jobs, Schedule, Doctor, Learn and Phone draw a ~430 px column hugging the left edge of a 945 px window, with the right half empty; Accounts and Bots centre theirs. Pick one (centred, or fill the width). |
 | QP-15 | S3 | Doctor's primary button reads "9 of 11 passed · run again": a status and an action in one orange button. The count belongs in the header line, the button says "Run again". |
+| QP-18 | S3 | Memory at its minimum size (520x360): the graph's floating labels and its legend ("MEMORY · SKILL · PROJECT") draw on top of each other, and the zoom buttons 1×/4×/16× are cut off by the pane. |

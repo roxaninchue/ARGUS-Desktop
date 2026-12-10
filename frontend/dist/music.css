@@ -249,3 +249,14 @@ html.reduce-motion .mz > *, html.reduce-motion .mzmini, html.reduce-motion .mzsh
 .mzart.mosaic > img.one { position: absolute; inset: 0; }
 .mzqual .mzq input[type=radio] { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 50%; border: 1.5px solid var(--weak); display: grid; place-items: center; cursor: pointer; }
 .mzqual .mzq input[type=radio]:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px); }
+
+/* QA-polish QP-16: the 1080 px rule above reads the screen, not the window. In a Music window narrower
+   than ~860 px the list column fell to ~130 px (filter chips stacked one per line, "Search yo…") beside
+   the fixed 340 px Now playing card. Stack them by the window's width too. */
+@container dkbody (max-width: 860px) {
+  .mzbody { grid-template-columns: 1fr; }
+  .mznp { order: -1; position: static; min-height: 0; }
+  /* Stacked, an idle "Nothing playing" card was 420 px of empty glass above the library. */
+  .mznp:has(> .mznp-empty) .mznp-empty { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; gap: 4px 10px; padding: 2px 4px; }
+  .mznp:has(> .mznp-empty) .mzemblem { display: none; }
+}
