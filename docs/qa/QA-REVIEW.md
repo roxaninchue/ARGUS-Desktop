@@ -11,3 +11,5 @@ Severity: **S1** broken or data-losing, **S2** clearly wrong or visibly off, **S
 | # | Sev | Area | Finding | Status |
 |---|-----|------|---------|--------|
 | 1 | S2 | CI / code | `gofmt -l` flags `handoff_cli_test.go` (one-line func literal) and `pure_heldout_test.go` (comment column). `ci/run-tests.sh` fails its gofmt gate on main before any test runs. | fixed on branch |
+| 2 | S2 | Timing / tools | `run_code` with Go on a cold build cache takes >15 s to compile, so the 15 s foreground wait expires and the user gets "Job 1 started … No output yet" for a hello-world. `TestPureRunCode` fails on any fresh machine for the same reason (fails here, `pure_stage5_test.go:340`). Compile time shouldn't count against the run wait: build first (`go build` with its own budget), then run with the 15 s wait. | open |
+| 3 | info | Build | `go vet -tags webkit2_41 .` clean; `go build -tags desktop,production,webkit2_41` OK on linux/arm64 (40.7 MB binary). All 37 `internal/` packages pass. | — |
