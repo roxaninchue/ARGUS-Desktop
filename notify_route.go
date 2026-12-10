@@ -111,7 +111,7 @@ func (a *App) SetScreen(view, bot string) {
 
 // minimisedProbe reads whether the window is minimised; a test can replace it.
 var minimisedProbe = func(ctx context.Context) bool {
-	if ctx == nil {
+	if !uiCtx(ctx) {
 		return false
 	}
 	// The runtime call goes through the UI thread; never let a busy UI thread hold a notification up.

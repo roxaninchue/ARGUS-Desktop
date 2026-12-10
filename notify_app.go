@@ -5,6 +5,7 @@ package main
 // (or the orb with a suggestion).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
@@ -116,7 +117,7 @@ func (a *App) startNotify() {
 func (a *App) initNative() {
 	nt.mu.Lock()
 	defer nt.mu.Unlock()
-	if nt.inited || a.ctx == nil {
+	if nt.inited || !uiCtx(a.ctx) {
 		return
 	}
 	nt.inited = true
@@ -133,6 +134,9 @@ func (a *App) initNative() {
 	wr.OnNotificationResponse(a.ctx, a.notificationClicked)
 	nt.nativeOK = true
 }
+
+// uiCtx: ctx is the context Wails gave the app (runtime calls with any other context end the process).
+func uiCtx(ctx context.Context) bool { return ctx != nil && ctx.Value("frontend") != nil }
 
 // nativeName is the in-process method on this OS.
 func nativeName() string {
@@ -289,7 +293,7 @@ func (a *App) emitNotified(e notify.Entry) {
 	if notifiedTap != nil {
 		notifiedTap(e)
 	}
-	if a.ctx != nil {
+	if uiCtx(a.ctx) {
 		wr.EventsEmit(a.ctx, "notified", e)
 	}
 }
@@ -311,7 +315,7 @@ func (a *App) sendWith(m *notify.Method, n notify.Note) error {
 		return errors.New("no way to show notifications was found on this computer")
 	}
 	if m.Kind == "native" {
-		if a.ctx == nil {
+		if !uiCtx(a.ctx) {
 			return errors.New("the app isn't ready")
 		}
 		data := map[string]any{"kind": n.Kind, "note": n.ID}
@@ -326,7 +330,7 @@ func (a *App) sendWith(m *notify.Method, n notify.Note) error {
 // notificationClicked: open Argus on the related chat or bot thread, or the orb with the suggestion.
 func (a *App) notificationClicked(res wr.NotificationResult) {
 	t := clickTarget(res)
-	if a.ctx == nil {
+	if !uiCtx(a.ctx) {
 		return
 	}
 	if t.suggest {
@@ -380,7 +384,7 @@ var mdRe = regexp.MustCompile("(?s)```.*?```|:::card[^\n]*|:::|[*_`#>]+")
 // another app in front, Argus minimised or hidden, or another chat or view on screen (notifyRoute). A turn that
 // took under three seconds was watched, or close enough.
 func (a *App) afterTurn(s *session, started time.Time) {
-	if a.ctx == nil && afterTurnTap == nil {
+	if !uiCtx(a.ctx) && afterTurnTap == nil {
 		return
 	}
 	if time.Since(started) < 3*time.Second {
@@ -437,7 +441,7 @@ func (a *App) agentElsewhere(handle, conv string) {
 // needsYou: an approval card or a question is waiting on the user (main chat, a background agent, a bot). The turn
 // or agent is blocked until they answer, so this always tells them unless the card is in front of them.
 func (a *App) needsYou(chat, title, body string) {
-	if a.ctx == nil && needsYouTap == nil {
+	if !uiCtx(a.ctx) && needsYouTap == nil {
 		return
 	}
 	n := notify.Note{Title: title, Body: body, Kind: "approval", Chat: chat, Urgency: "critical"}
