@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 func viewCall(name, args string) llm.ToolCall {
@@ -28,43 +29,75 @@ func pureViewApp(t *testing.T, mode string) (*App, *session, *[]string) {
 	return a, s, &got
 }
 
-// The pure chat is sent the four, with the old loop's own schemas, and off is the set before them exactly.
+// The two are sent, off is the set before them exactly, and they stay small: their schemas go with every call.
 func TestPureViewsSent(t *testing.T) {
 	set := pureSet()
-	for _, n := range pureViewNames {
-		if !toolSent(set, n) {
-			t.Fatalf("%s not sent", n)
-		}
+	if !toolSent(set, pureViewName) || !toolSent(set, pureMediaName) {
+		t.Fatal("open_view and media not sent")
 	}
-	for _, tl := range set {
-		if tl.Function.Name == pureViewName {
-			v := tl.Function.Parameters["properties"].(map[string]any)["view"].(map[string]any)["description"].(string)
-			for id := range openableViews {
-				if !strings.Contains(v, id) {
-					t.Fatalf("open_view's view argument doesn't name %s: %q", id, v)
-				}
-			}
+	for _, old := range []string{"music_play", "music_ops", "video_ops"} {
+		if toolSent(set, old) {
+			t.Fatalf("%s sent: the pure chat reaches it through media", old)
 		}
 	}
 	on, _ := json.Marshal(set)
 	pureViewsOn = false
 	off := pureSet()
 	pureViewsOn = true
-	for _, n := range pureViewNames {
-		if toolSent(off, n) {
-			t.Fatalf("off still sends %s", n)
-		}
-	}
 	offJ, _ := json.Marshal(append(off, pureViewTools()...))
-	if string(offJ) != string(on) {
-		t.Fatal("on must be the off set plus the four, appended at the end")
+	if string(offJ) != string(on) || len(set) != len(off)+2 {
+		t.Fatal("on must be the off set plus the two, appended at the end")
 	}
-	// Earlier stages switched off take the views with them (the stages chain).
+	w, _ := json.Marshal(pureViewTools())
+	if len(w) > 1400 {
+		t.Fatalf("view and media schemas are %d bytes; keep them under 1400 (every call sends them)", len(w))
+	}
+	// The same bytes every turn (the provider's prompt cache).
+	w2, _ := json.Marshal(pureViewTools())
+	if string(w) != string(w2) {
+		t.Fatal("schemas differ between turns")
+	}
+	// Every view the frontend has is in the enum.
+	enum := set[len(set)-2].Function.Parameters["properties"].(map[string]any)["view"].(map[string]any)["enum"].([]string)
+	if len(enum) != len(openableViews) {
+		t.Fatalf("view enum %v", enum)
+	}
 	old := pureBrowserOn
 	pureBrowserOn = false
 	defer func() { pureBrowserOn = old }()
 	if toolSent(pureSet(), pureViewName) {
 		t.Fatal("views sent with an earlier stage off")
+	}
+}
+
+// Every media action reaches the old loop's tool that handles it, and each action that tool takes is offered.
+func TestPureMediaTarget(t *testing.T) {
+	for _, c := range []struct{ kind, action, want string }{
+		{"music", "play", "music_play"}, {"", "play", "music_play"}, {"MUSIC", "volume", "music_play"},
+		{"music", "dj", "music_ops"}, {"", "import", "music_ops"}, {"music", "fix_tags", "music_ops"},
+		{"video", "play", "video_ops"}, {"video", "subtitles", "video_ops"}, {"", "recap", "video_ops"},
+		{"video", "dj", ""}, {"music", "recap", ""}, {"music", "explode", ""}, {"radio", "play", ""},
+	} {
+		if got, why := pureMediaTarget(c.kind, c.action); got != c.want || (got == "") == (why == "") {
+			t.Fatalf("%s %s: %q %q", c.kind, c.action, got, why)
+		}
+	}
+	// Each old tool's own action list names every action media sends it (so none is refused by its handler).
+	for tool, acts := range map[string][]string{"music_play": pureMusicPlayActs, "music_ops": pureMusicOpsActs, "video_ops": pureVideoActs} {
+		var b []byte
+		for _, d := range tools.All() {
+			if d.Function.Name == tool {
+				b, _ = json.Marshal(d)
+			}
+		}
+		if b == nil {
+			t.Fatalf("%s isn't registered", tool)
+		}
+		for _, act := range acts {
+			if !strings.Contains(string(b), act) {
+				t.Fatalf("%s doesn't take %s", tool, act)
+			}
+		}
 	}
 }
 
@@ -105,7 +138,6 @@ func TestPureOpenViewAsks(t *testing.T) {
 	if !strings.HasPrefix(res, "Opened Accounts.") || len(*got) != 1 || len(cards) != 2 {
 		t.Fatalf("approved: %q emitted=%v cards=%v", res, *got, cards)
 	}
-	// ask=false asks nothing, even in Ask mode: the model asks only when the user didn't ask for the view.
 	res = a.pureRun(withDeclines(context.Background()), s, viewCall(pureViewName, `{"view":"music"}`))
 	if !strings.HasPrefix(res, "Opened Music.") || len(cards) != 2 {
 		t.Fatalf("no ask: %q cards=%v", res, cards)
@@ -121,9 +153,11 @@ func TestPureViewBadCalls(t *testing.T) {
 		{pureViewName, `{"view":"  "}`, "Not run: the call had no view."},
 		{pureViewName, `not json`, "Not run: the arguments weren't valid JSON."},
 		{pureViewName, `{"view":"spreadsheet"}`, "Error: unknown view spreadsheet."},
-		{pureMusicName, `{"query":"burna boy"}`, "Not run: the call had no action."},
-		{pureMusicOpsName, `{}`, "Not run: the call had no action."},
-		{pureVideoOpsName, `{"query":"x"}`, "Not run: the call had no action."},
+		{pureMediaName, `{"kind":"music","query":"burna boy"}`, "Not run: the call had no action."},
+		{pureMediaName, `{"kind":"video","action":"dj"}`, "Not run: video has no action dj."},
+		{pureMediaName, `{"kind":"radio","action":"play"}`, "Not run: kind is music or video."},
+		{pureMediaName, `{"action":"explode"}`, "Not run: music has no action explode."},
+		{pureMediaName, `[1]`, "Not run: the arguments weren't valid JSON."},
 	} {
 		res := a.pureRun(ctx, s, viewCall(c.name, c.args))
 		if !strings.HasPrefix(res, c.want) {
@@ -135,13 +169,25 @@ func TestPureViewBadCalls(t *testing.T) {
 	}
 }
 
-// Plan mode: music_ops import and fix_tags change files and are refused; opening a view still works.
+// media reaches the real player handlers (read-only actions here).
+func TestPureMediaRuns(t *testing.T) {
+	a, s, _ := pureViewApp(t, "ask")
+	ctx := withDeclines(context.Background())
+	for _, args := range []string{`{"kind":"music","action":"now"}`, `{"action":"mixes"}`, `{"kind":"video","action":"series"}`} {
+		res := a.pureRun(ctx, s, viewCall(pureMediaName, args))
+		if strings.HasPrefix(res, "Not run") || strings.Contains(res, "no tool called") || strings.TrimSpace(res) == "" {
+			t.Fatalf("%s: %q", args, res)
+		}
+	}
+}
+
+// Plan mode: music import and fix_tags change files and are refused; opening a view still works.
 func TestPureViewsPlanMode(t *testing.T) {
 	a, s, got := pureViewApp(t, "full")
 	a.prefs.Composer.WorkMode = "plan"
 	ctx := withDeclines(context.Background())
 	for _, act := range []string{"import", "fix_tags", " Import "} {
-		res := a.pureRun(ctx, s, viewCall(pureMusicOpsName, `{"action":"`+act+`","url":"https://youtube.com/playlist?list=x"}`))
+		res := a.pureRun(ctx, s, viewCall(pureMediaName, `{"kind":"music","action":"`+act+`","url":"https://youtube.com/playlist?list=x"}`))
 		if !strings.HasPrefix(res, "Not run: the chat is in Plan mode") {
 			t.Fatalf("plan %s: %q", act, res)
 		}
@@ -149,7 +195,7 @@ func TestPureViewsPlanMode(t *testing.T) {
 	if res := a.pureRun(ctx, s, viewCall(pureViewName, `{"view":"files"}`)); !strings.HasPrefix(res, "Opened Files.") || len(*got) != 1 {
 		t.Fatalf("plan open_view: %q %v", res, *got)
 	}
-	if pureViewChanges(pureMusicOpsName, map[string]any{"action": "mixes"}) || pureViewChanges(pureMusicName, map[string]any{"action": "import"}) {
+	if pureViewChanges("music_ops", "mixes") || pureViewChanges("music_play", "import") || !pureViewChanges("music_ops", "import") {
 		t.Fatal("only music_ops import and fix_tags change files")
 	}
 }
@@ -161,26 +207,19 @@ func TestPureViewsNotSent(t *testing.T) {
 	var n []string
 	viewEmitHook = func(v string) { n = append(n, v) }
 	defer func() { viewEmitHook = old }()
-	res := a.pureRun(withDeclines(context.Background()), s, viewCall(pureViewName, `{"view":"music"}`))
-	if !strings.Contains(res, "no tool called open_view") || len(n) != 0 {
-		t.Fatalf("not sent: %q %v", res, n)
+	for _, c := range []llm.ToolCall{viewCall(pureViewName, `{"view":"music"}`), viewCall(pureMediaName, `{"action":"play"}`)} {
+		if res := a.pureRun(withDeclines(context.Background()), s, c); !strings.Contains(res, "no tool called "+c.Function.Name) || len(n) != 0 {
+			t.Fatalf("not sent: %q %v", res, n)
+		}
 	}
 }
 
-// The system line names the four, and open_view's clause lists every view.
+// The system line names the two, one short clause each.
 func TestPureViewsLine(t *testing.T) {
-	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, append([]string{pureShellName}, pureViewNames...)...)
-	if !strings.HasPrefix(line, "Five tools are connected in this chat:") {
+	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureShellName, pureViewName, pureMediaName)
+	if !strings.HasPrefix(line, "Three tools are connected in this chat:") ||
+		!strings.Contains(line, "open_view, which switches the app's window to one of its views") ||
+		!strings.Contains(line, "and media, which plays and controls music and video in the app's players") {
 		t.Fatalf("line: %s", line)
-	}
-	for _, want := range []string{"open_view, which switches the app's window to one of its views (", "music_play, which plays", "music_ops, which runs", "and video_ops, which plays videos"} {
-		if !strings.Contains(line, want) {
-			t.Fatalf("line lacks %q: %s", want, line)
-		}
-	}
-	for id := range openableViews {
-		if !strings.Contains(line, id) {
-			t.Fatalf("line doesn't name view %s", id)
-		}
 	}
 }

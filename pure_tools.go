@@ -1302,13 +1302,9 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureRmSecretName:
 			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
 		case pureViewName:
-			parts = append(parts, pureViewName+", which switches the app's window to one of its views ("+viewList()+")")
-		case pureMusicName:
-			parts = append(parts, pureMusicName+", which plays, queues and controls music in the app's Music player")
-		case pureMusicOpsName:
-			parts = append(parts, pureMusicOpsName+", which runs the Music player's mixes, DJ, stats, equaliser, sleep timer and playlist import")
-		case pureVideoOpsName:
-			parts = append(parts, pureVideoOpsName+", which plays videos in the app's Video player and handles series, subtitles and recaps")
+			parts = append(parts, pureViewName+", which switches the app's window to one of its views")
+		case pureMediaName:
+			parts = append(parts, pureMediaName+", which plays and controls music and video in the app's players")
 		case connect.AppConnectName:
 			parts = append(parts, connect.AppConnectName+", which shows the user a card to connect an account or app that isn't connected yet")
 		case connect.AppToolsName:

@@ -2,6 +2,7 @@ package connect
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -234,15 +235,20 @@ func TestLeanCollisionWithGateway(t *testing.T) {
 	if n := strings.Join(r.m.ReadyNames(), ","); n != "GitHub" {
 		t.Fatalf("ready names: %s", n)
 	}
-	// tavily needs a key and has none: offered by app_connect under its own id, with the gateway's card.
-	var enum []string
+	// tavily needs a key and has none: app_connect is sent, with a fixed schema (no list of ids that would change
+	// every time something is connected), and offers it under its own id.
+	var schema string
 	for _, tl := range r.m.AppTools() {
 		if tl.Function.Name == AppConnectName {
-			enum = tl.Function.Parameters["properties"].(map[string]any)["app"].(map[string]any)["enum"].([]string)
+			b, _ := json.Marshal(tl)
+			schema = string(b)
 		}
 	}
-	if strings.Join(enum, ",") != "tavily" {
-		t.Fatalf("connectable: %v", enum)
+	if schema == "" || strings.Contains(schema, "enum") || strings.Contains(schema, "tavily") || len(schema) > 600 {
+		t.Fatalf("app_connect schema: %d bytes %s", len(schema), schema)
+	}
+	if out := r.run(AppConnectName, `{"app":"nope"}`); !strings.Contains(out, "One of: tavily.") {
+		t.Fatalf("a wrong id gets the list: %q", out)
 	}
 	if out := r.run(AppConnectName, `{"app":"tavily","reason":"search"}`); !strings.Contains(out, "card to connect Tavily") || !r.hasPrefix("hub_suggest") {
 		t.Fatalf("gateway connect card: %q %v", out, r.events)

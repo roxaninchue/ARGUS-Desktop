@@ -176,13 +176,11 @@ func (m *Manager) AppTools() []llm.Tool {
 			toolDef(AppRunName, "Run one tool of the user's connected accounts and apps by its name from app_tools, with its arguments.",
 				map[string]any{"name": str("Tool name from app_tools, e.g. gmail_search"), "arguments": map[string]any{"type": "object", "description": "The tool's arguments", "additionalProperties": true}}, []string{"name"}))
 	}
-	if cs := m.leanConnectable(); len(cs) > 0 {
-		ids := make([]string, 0, len(cs))
-		for _, c := range cs {
-			ids = append(ids, c.id)
-		}
-		out = append(out, toolDef(AppConnectName, "Show the user a card to connect an account or app that isn't connected, is turned off or has expired (e.g. google for Gmail, Calendar or Drive), when the request needs it. The user connects it themselves; then its tools are in app_tools.",
-			map[string]any{"app": enum("Account or app to connect", ids...), "reason": str("One short sentence: what it would let " + brand.NAME + " do for this request")}, []string{"app", "reason"}))
+	if len(m.leanConnectable()) > 0 {
+		// A fixed schema, no list of ids: the gateway alone offers about 70 apps, and a list that changes as the user
+		// connects them would be sent every turn and break the provider's prompt cache. A wrong id gets the list back.
+		out = append(out, toolDef(AppConnectName, "Show the user a card to connect an account or app the request needs that isn't connected, is turned off or has expired. Returns whether the card was shown.",
+			map[string]any{"app": str("Account or app id, e.g. google (Gmail, Calendar, Drive), github, notion, slack, spotify"), "reason": str("One short line: what it lets " + brand.NAME + " do here")}, []string{"app", "reason"}))
 	}
 	return out
 }
