@@ -34,7 +34,7 @@ type screenState struct {
 	Minimised bool   // the window is minimised
 	View      string // the main window's view ("work", "design", "bots", "settings"…; "" = not reported yet)
 	Chat      string // the chat loaded in the main window
-	Bot       string // the bot thread open in the Bots view
+	Bot       string // the bot whose thread is shown (the Bots view, or its window in Desktop mode)
 }
 
 // present: the user is in Argus right now.
@@ -49,7 +49,7 @@ func (s screenState) showing(chat string) bool {
 		return false
 	}
 	if id, ok := strings.CutPrefix(chat, "bot:"); ok {
-		return s.View == "bots" && s.Bot == id
+		return s.Bot == id // the frontend reports a bot only while its thread is shown
 	}
 	return chatViews[s.View] && s.Chat == chat
 }

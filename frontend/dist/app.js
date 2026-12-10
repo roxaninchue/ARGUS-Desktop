@@ -441,6 +441,17 @@ function show(v, arg) {
   $$("#chats .chat").forEach(b => b.classList.remove("on"));
   if (window.Router) Router.paint();
   if (window.Shell) Shell.sync();
+  reportScreen();
+}
+
+// What is on screen, for notifications (notify_route.go): a chat the user is looking at gets no notification for
+// its own answer; anything else does. The bot is sent only while its thread is shown.
+function reportScreen() {
+  try {
+    const b = window.Bots && Bots.active;
+    const botOn = b && typeof viewShown === "function" ? viewShown("bots") : view === "bots";
+    API().SetScreen(view, botOn && b ? String(b) : "");
+  } catch (e) {}
 }
 
 // Draw view v into el: #view for show(), an app window's body in desktop mode (appwin.js).
@@ -1558,9 +1569,10 @@ on("argus_msg", m => {
   if (current && current.el && current.el.parentNode === col) col.insertBefore(el, current.el); else col.append(el);
   scrollDown(); refreshSide();
 });
-// Focus decides whether a final also sends a desktop notification (only when Argus isn't focused).
+// Focus (and what is on screen) decides whether a final, an approval or a job notifies, and how (notify_route.go):
+// nothing for the chat in front of a focused window, an in-app toast elsewhere in Argus, the system otherwise.
 (() => {
-  const tell = () => { try { API().SetFocused(document.hasFocus() && !document.hidden); } catch (e) {} };
+  const tell = () => { try { API().SetFocused(document.hasFocus() && !document.hidden); } catch (e) {} reportScreen(); };
   window.addEventListener("focus", tell); window.addEventListener("blur", tell);
   document.addEventListener("visibilitychange", tell);
   try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) API().SetTimeZone(tz); } catch (e) {}

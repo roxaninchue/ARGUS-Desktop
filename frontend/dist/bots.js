@@ -490,6 +490,7 @@ const Bots = (() => {
   }
 
   function render() {
+    if (typeof reportScreen === "function") reportScreen(); // the bot on screen, for notifications (app.js)
     if (!hostEl || !viewShown("bots")) return;
     const shell = hostEl.querySelector(".bots-shell");
     if (!shell) return;
@@ -1526,7 +1527,7 @@ const Bots = (() => {
   window.VIEWS.bots = (el, arg) => mount(el, arg);
 
   function find(q) { q = String(q || "").toLowerCase().replace(/^@/, "").trim(); return (state.bots || []).find(b => b.id === q || (b.name || "").toLowerCase() === q) || null; }
-  return { dropTarget, dropFiles, find, mount, refresh, orbSvg, openNewChooser, openBot, openEditor, confirm, desktop, SHAPES, COLORS, TEMPLATES, get kits() { return kitsInfo; } };
+  return { dropTarget, dropFiles, find, mount, refresh, orbSvg, openNewChooser, openBot, openEditor, confirm, desktop, SHAPES, COLORS, TEMPLATES, get kits() { return kitsInfo; }, get active() { return activeBotId; } };
 })();
 window.Bots = Bots;
 setTimeout(() => { if (window.go && window.go.main) Bots.refresh(); }, 900); // know the team before the first handoff
