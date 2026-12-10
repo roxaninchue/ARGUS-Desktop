@@ -107,7 +107,12 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   }
 
   // v0.9 New design: a scratch artboard, drawn at its real size scaled to fit, with Export.
-  if (typeof w.show === "function") { w.show("design"); await tick(150); }
+  // Since 0.26 Design opens the current design (its own chat) or a gallery when there is none: give the mock one.
+  w.eval(`(() => { const A = window.go.main.App, d0 = A.Design;
+    A.Design = async () => ({ ...(await d0()), current: { id: "landing", name: "Landing page", path: "index.html" } });
+    A.OpenDesign = async id => ({ conv: { id: "design-" + id, messages: [] }, design: await A.Design() });
+    A.Designs = async () => [{ id: "landing", name: "Landing page", path: "index.html" }]; })()`);
+  if (typeof w.show === "function") { w.show("design"); await tick(250); }
   // v0.20 Design studio, phase 1: rail, side tabs, real-width frames at one zoom, Inspect, colour wheel.
   {
     const rail = d.querySelector(".design.studio .drail");
@@ -197,6 +202,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   pvIn.checked = true; pvIn.dispatchEvent(new w.Event("change")); await tick(60);
   ok(col.querySelector(".pvbox input").checked && (await w.go.main.App.PrivateVision()).on, "private vision: turning it on saves");
 
+  // Back from the design (and its own chat) to the work chat, where the specialists strip lives.
+  if (typeof w.show === "function") { w.show("work"); await tick(80); }
   const S = w.eval("Specs"), conv = w.eval("convId") || "c-test";
   if (!w.eval("convId")) w.eval("convId = 'c-test'");
   const strip = () => d.querySelector("#specs");
