@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
-	"net/url"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -360,39 +360,20 @@ func (a *App) FMRename(p, newName string) (string, error) {
 	return dst, nil
 }
 
-// FMDelete moves a file or folder to the desktop Trash (freedesktop spec on Linux; RemoveAll fallback).
+// FMDelete moves a file or folder to the Trash: the freedesktop Trash on Linux, ~/.Trash on macOS,
+// the Recycle Bin on Windows, or Argus's own trash when there is none. The Files app says
+// "Move to Trash", so this never deletes outright (it used to RemoveAll on macOS and Windows,
+// and on Linux whenever the file sat on another drive than the home folder).
 func (a *App) FMDelete(p string) error {
 	src := fmExpandPath(p)
 	home, _ := os.UserHomeDir()
-	if src == "/" || src == "" || (home != "" && src == filepath.Clean(home)) {
+	if src == "/" || src == "" || (home != "" && src == filepath.Clean(home)) || filepath.Dir(src) == src {
 		return errors.New("refusing to delete root or home folder")
 	}
-	if _, err := os.Stat(src); err != nil {
+	if _, err := os.Lstat(src); err != nil {
 		return err
 	}
-	if runtime.GOOS == "linux" && home != "" {
-		trashDir := filepath.Join(home, ".local", "share", "Trash")
-		filesDir := filepath.Join(trashDir, "files")
-		infoDir := filepath.Join(trashDir, "info")
-		if os.MkdirAll(filesDir, 0o700) == nil && os.MkdirAll(infoDir, 0o700) == nil {
-			base := filepath.Base(src)
-			dstName := base
-			for i := 1; ; i++ {
-				if _, err := os.Lstat(filepath.Join(filesDir, dstName)); os.IsNotExist(err) {
-					break
-				}
-				dstName = fmt.Sprintf("%s.%d", base, i)
-			}
-			dst := filepath.Join(filesDir, dstName)
-			if err := os.Rename(src, dst); err == nil {
-				info := fmt.Sprintf("[Trash Info]\nPath=%s\nDeletionDate=%s\n",
-					url.PathEscape(src), time.Now().Format("2006-01-02T15:04:05"))
-				_ = os.WriteFile(filepath.Join(infoDir, dstName+".trashinfo"), []byte(info), 0o600)
-				return nil
-			}
-		}
-	}
-	return os.RemoveAll(src)
+	return tools.TrashPath(src, "Moved to the Trash from Files")
 }
 
 // FMOpen opens a file or folder in the default system application.
