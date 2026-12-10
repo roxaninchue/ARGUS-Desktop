@@ -297,7 +297,8 @@ func (a *App) newEnv() {
 	if a.pair != nil {
 		e.Phone = a.pair.askPhone
 	}
-	e.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	e.Approve = a.confirm                                  // a real yes on screen, even in Autopilot (messages sent through the phone)
+	e.Agent, e.Secrets = vaultAgentArgus, a.secretFiller() // 0.40.0: saved secrets (secrets_app.go)
 	a.mu.Lock()
 	a.env = e
 	a.mu.Unlock()

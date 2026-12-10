@@ -89,6 +89,9 @@ func (a *App) botSystemLine(b Bot, soul string, team []Bot, now time.Time) strin
 			}
 		}
 	}
+	if blk := strings.TrimSpace(botSecretsBlock(b)); blk != "" {
+		sb.WriteString("\n\n" + blk + "\n\n") // 0.40.0: the secrets shared with this bot, names and ids only
+	}
 	sb.WriteString(" Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + ".")
 	return strings.TrimSpace(strings.ReplaceAll(sb.String(), "  ", " "))
 }

@@ -348,11 +348,16 @@
       case "browser_open": return "Opening " + (host(v("url")) || "a page") + " in the browser";
       case "browser_read": return "Reading the browser's page";
       case "browser_click": { const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return n ? `Clicking [${n}] in the browser` : "Clicking in the browser"; }
-      case "browser_type": { const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return (n ? `Typing into [${n}]` : "Typing") + " in the browser"; }
+      case "browser_type": { if (/\{\{\s*secret:/.test(v("text"))) return "Typing a saved secret in the browser"; const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return (n ? `Typing into [${n}]` : "Typing") + " in the browser"; }
       case "browser_screenshot": return "Looking at the browser's page";
       case "browser_api": { const u = v("url"); if (!u) return "Checking the page's requests"; const m = (v("method") || "GET").toUpperCase(); return m === "GET" || m === "HEAD" ? "Reading " + clip(u, 40) + " from the page's site" : clip(`Sending ${m} ${clip(u, 36)}`); }
       case "browser_close": return "Closing the browser tab";
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
+      // 0.40.0: secure forms.
+      case "request_secret": return v("title") ? clip(`Asking for your ${clip(v("title"), 36)}`) : "Asking for a secret";
+      case "list_secrets": return "Checking your saved secrets";
+      case "update_secret": return "Updating a saved secret";
+      case "remove_secret": return "Deleting a saved secret";
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
       case "open_url": { const t = v("target") || v("url"); return "Opening " + (/^https?:/.test(t) ? host(t) : place(t) || "a page"); }

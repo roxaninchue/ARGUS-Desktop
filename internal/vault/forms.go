@@ -1,0 +1,181 @@
+package vault
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"sync"
+	"time"
+)
+
+// Form is a secure form card waiting for the user: what the card shows. No values, ever.
+type Form struct {
+	ID      string   `json:"id"`
+	Kind    string   `json:"type"`
+	Title   string   `json:"title"`
+	Purpose string   `json:"purpose,omitempty"`
+	Service string   `json:"service,omitempty"`
+	Hosts   []string `json:"hosts,omitempty"`
+	Scope   string   `json:"scope"`
+	Fields  []Field  `json:"fields"`
+	Replace string   `json:"replace,omitempty"` // the secret whose value this form replaces
+	Agent   string   `json:"agent,omitempty"`   // who asked ("argus", "bot:<id>", "user" for Settings)
+	Conv    string   `json:"conv,omitempty"`
+	Created int64    `json:"created"`
+}
+
+// Outcome is how a form ended.
+type Outcome struct {
+	Saved     bool   `json:"saved"`
+	Cancelled bool   `json:"cancelled,omitempty"`
+	Secret    Secret `json:"secret"`
+}
+
+// SubmitResult is what the card gets back from Submit.
+type SubmitResult struct {
+	OK     bool              `json:"ok"`
+	Secret *Secret           `json:"secret,omitempty"`
+	Fields map[string]string `json:"fields,omitempty"` // field -> what's wrong
+	Error  string            `json:"error,omitempty"`
+}
+
+// Forms are the open secure forms. The card posts values to Submit; whoever opened the form waits in Wait.
+type Forms struct {
+	V *Vault
+
+	mu   sync.Mutex
+	open map[string]*pending
+}
+
+type pending struct {
+	f    Form
+	done chan Outcome
+}
+
+// ErrFormGone: the form was answered, cancelled, or its turn ended.
+var ErrFormGone = errors.New("this form is closed")
+
+// NewForm checks what an agent asked for and makes the card. replace is an existing secret's id or "".
+func (fs *Forms) NewForm(spec Secret, replace string) (Form, error) {
+	if replace != "" {
+		old, ok := fs.V.Get(replace)
+		if !ok {
+			return Form{}, ErrNotFound
+		}
+		if spec.Title == "" {
+			spec.Title = old.Title
+		}
+		if spec.Purpose == "" {
+			spec.Purpose = old.Purpose
+		}
+		if spec.Service == "" {
+			spec.Service = old.Service
+		}
+		spec.Kind = old.Kind
+		if old.Kind == KindCustom {
+			spec.Fields = old.Fields
+		}
+		if spec.Hosts == nil {
+			spec.Hosts = old.Hosts
+		}
+		spec.Scope = old.Scope
+	}
+	s, err := Normalize(spec)
+	if err != nil {
+		return Form{}, err
+	}
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	f := Form{ID: "sf_" + hex.EncodeToString(b), Kind: s.Kind, Title: s.Title, Purpose: s.Purpose, Service: s.Service,
+		Hosts: s.Hosts, Scope: s.Scope, Fields: s.Fields, Replace: replace, Created: time.Now().UnixMilli()}
+	return f, nil
+}
+
+// Open registers f; Submit and Cancel answer it.
+func (fs *Forms) Open(f Form) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if fs.open == nil {
+		fs.open = map[string]*pending{}
+	}
+	fs.open[f.ID] = &pending{f: f, done: make(chan Outcome, 1)}
+}
+
+// Pending is the form with that id, if it is still open.
+func (fs *Forms) Pending(id string) (Form, bool) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	p, ok := fs.open[id]
+	if !ok {
+		return Form{}, false
+	}
+	return p.f, true
+}
+
+// Wait blocks until the form is saved or cancelled, ctx ends (Stop), or timeout passes. The form closes.
+func (fs *Forms) Wait(ctx context.Context, id string, timeout time.Duration) (Outcome, error) {
+	fs.mu.Lock()
+	p, ok := fs.open[id]
+	fs.mu.Unlock()
+	if !ok {
+		return Outcome{}, ErrFormGone
+	}
+	defer fs.close(id)
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	select {
+	case o := <-p.done:
+		return o, nil
+	case <-ctx.Done():
+		return Outcome{}, ctx.Err()
+	case <-t.C:
+		return Outcome{}, context.DeadlineExceeded
+	}
+}
+
+func (fs *Forms) close(id string) {
+	fs.mu.Lock()
+	delete(fs.open, id)
+	fs.mu.Unlock()
+}
+
+// Submit saves the values the card posted. Bad fields come back for the card to show; the form stays open.
+func (fs *Forms) Submit(id string, values map[string]string) SubmitResult {
+	fs.mu.Lock()
+	p, ok := fs.open[id]
+	fs.mu.Unlock()
+	if !ok {
+		return SubmitResult{Error: "This form is closed. Ask for a new one."}
+	}
+	f := p.f
+	spec := Secret{ID: f.Replace, Kind: f.Kind, Title: f.Title, Purpose: f.Purpose, Service: f.Service, Hosts: f.Hosts, Scope: f.Scope, Fields: f.Fields}
+	s, bad, err := fs.V.Save(spec, values)
+	if len(bad) > 0 {
+		return SubmitResult{Fields: bad, Error: "Check the highlighted fields."}
+	}
+	if err != nil {
+		return SubmitResult{Error: err.Error()}
+	}
+	select {
+	case p.done <- Outcome{Saved: true, Secret: s}:
+	default:
+	}
+	fs.close(id)
+	return SubmitResult{OK: true, Secret: &s}
+}
+
+// Cancel closes the form without saving.
+func (fs *Forms) Cancel(id string) {
+	fs.mu.Lock()
+	p, ok := fs.open[id]
+	fs.mu.Unlock()
+	if !ok {
+		return
+	}
+	select {
+	case p.done <- Outcome{Cancelled: true}:
+	default:
+	}
+	fs.close(id)
+}

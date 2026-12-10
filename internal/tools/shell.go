@@ -133,7 +133,7 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 	defer cancel()
 	c := s.command(ctx, cmd, true)
 	c.Stdin = nil
-	c.Env = append(os.Environ(), brand.UPPER+"=1", "GIT_TERMINAL_PROMPT=0", "PAGER=cat", "GIT_PAGER=cat", "DEBIAN_FRONTEND=noninteractive")
+	c.Env = append(append(os.Environ(), brand.UPPER+"=1", "GIT_TERMINAL_PROMPT=0", "PAGER=cat", "GIT_PAGER=cat", "DEBIAN_FRONTEND=noninteractive"), EnvFrom(parent)...)
 	var buf bytes.Buffer
 	c.Stdout = &buf
 	c.Stderr = &buf
@@ -256,13 +256,18 @@ func (js *Jobs) Start(sh *Shell, cmd string) (*job, error) { return js.StartAs(s
 
 // StartAs runs run as a background job shown as cmd and tagged with owner ("" = Argus's own).
 func (js *Jobs) StartAs(sh *Shell, run, cmd, owner string) (*job, error) {
+	return js.StartAsEnv(sh, run, cmd, owner, nil)
+}
+
+// StartAsEnv is StartAs with extra NAME=value pairs for the job's process (0.40.0: saved secrets).
+func (js *Jobs) StartAsEnv(sh *Shell, run, cmd, owner string, env []string) (*job, error) {
 	js.mu.Lock()
 	js.next++
 	j := &job{ID: js.next, Cmd: cmd, Owner: owner, Started: time.Now()}
 	js.all = append(js.all, j)
 	js.mu.Unlock()
 	c := sh.command(context.Background(), run, false)
-	c.Env = append(os.Environ(), brand.UPPER+"=1", "PYTHONUNBUFFERED=1", "GIT_TERMINAL_PROMPT=0")
+	c.Env = append(append(os.Environ(), brand.UPPER+"=1", "PYTHONUNBUFFERED=1", "GIT_TERMINAL_PROMPT=0"), env...)
 	c.Stdout = j
 	c.Stderr = j
 	in, _ := c.StdinPipe()
@@ -450,6 +455,10 @@ func init() {
 			}
 			bg := a.b("background")
 			auto := !bg && LooksLikeServer(cmd) // 0.25.2: a server run in the foreground held the turn (and Stop)
+			if e.ExecOverride != nil && len(EnvFrom(e.ctx())) > 0 {
+				// 0.40.0: an isolated Linux computer gets the command as text; a secret would have to be in it.
+				return "Not run: saved secrets can't be passed into an isolated Linux computer yet. Run this on This Computer instead."
+			}
 			if e.ExecOverride != nil && !((bg || auto) && e.JobWrap != nil) {
 				e.status("Running in workspace: " + firstLine(cmd))
 				to := a.i("timeout_s", 120)
@@ -478,7 +487,7 @@ func init() {
 					}
 					run = w
 				}
-				j, err := e.Jobs.StartAs(e.Shell, run, cmd, e.JobOwner)
+				j, err := e.Jobs.StartAsEnv(e.Shell, run, cmd, e.JobOwner, EnvFrom(e.ctx()))
 				if err != nil {
 					return "Error: couldn't start the job: " + err.Error()
 				}
