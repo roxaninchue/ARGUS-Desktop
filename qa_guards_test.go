@@ -123,3 +123,31 @@ func TestQACopyRuleStaysInProject(t *testing.T) {
 		}
 	}
 }
+
+// G6: the two-step delete sees deletes that don't start with rm.
+func TestQADeleteTargetsIndirect(t *testing.T) {
+	cases := map[string]string{
+		"find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +": ".",
+		"find notes -name '*.md' -delete":                  "notes",
+		"find -type f -execdir rm {} \\;":                  ".",
+		"ls | xargs rm -rf":                                ".",
+		"git clean -fdx":                                   ".",
+		"git clean -f -- src":                              "src",
+		"fd -e log . logs -x rm":                           "logs",
+	}
+	for c, want := range cases {
+		got := deleteTargets(c)
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("deleteTargets(%q) = %v, want it to include %q", c, got, want)
+		}
+	}
+	for _, c := range []string{"find . -name '*.go'", "find . -exec grep -l foo {} +", "git clean -n", "git clean -fn", "xargs echo"} {
+		if got := deleteTargets(c); len(got) != 0 {
+			t.Errorf("deleteTargets(%q) = %v: not a delete", c, got)
+		}
+	}
+}

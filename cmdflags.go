@@ -5,7 +5,10 @@ package main
 // trust a command. Long options are matched by prefix because GNU getopt and git accept any unambiguous
 // abbreviation (sort --out=f is sort --output=f, tar --checkpoint-act is --checkpoint-action).
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // longPrefixOf is true when a (an option word, "=value" cut off) is an abbreviation of full at least min chars long.
 func longPrefixOf(a, full string, min int) bool {
@@ -313,4 +316,100 @@ func outsidePath(p string) bool {
 		}
 	}
 	return false
+}
+
+// indirectDeleteTargets covers deletes that don't start with a delete verb (QA 2026-12-10, live run on argus-fortytwo:
+// "find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +" emptied a project with uncommitted work and an "only copy"
+// note, and the two-step delete never held it). It returns the paths at risk and true when cmd deletes this way:
+//   - find with -delete, or -exec/-execdir/-ok/-okdir running a delete verb: find's starting folders (default .);
+//   - xargs running a delete verb: what it deletes comes from its input, so the working folder;
+//   - git clean with -f: the untracked files git can't bring back, in the paths given (default .).
+func indirectDeleteTargets(verb string, args []string) ([]string, bool) {
+	switch verb {
+	case "find", "fd", "fdfind":
+		deletes := false
+		for i, a := range args {
+			switch a {
+			case "-delete", "--delete":
+				deletes = true
+			case "-exec", "-execdir", "-ok", "-okdir", "-x", "-X", "--exec", "--exec-batch":
+				if i+1 < len(args) && keepDelVerb[strings.ToLower(filepath.Base(args[i+1]))] {
+					deletes = true
+				}
+			}
+		}
+		if !deletes {
+			return nil, false
+		}
+		var starts []string
+		if verb == "find" {
+			for _, a := range args {
+				if strings.HasPrefix(a, "-") || a == "(" || a == "!" || a == `\(` {
+					break
+				}
+				starts = append(starts, a)
+			}
+		} else { // fd PATTERN [PATH...]: the paths after the pattern
+			var ops []string
+			takesValue := map[string]bool{"-e": true, "-t": true, "-E": true, "-d": true, "-S": true, "-c": true, "-j": true,
+				"--extension": true, "--type": true, "--exclude": true, "--max-depth": true, "--min-depth": true, "--size": true}
+		fdArgs:
+			for i := 0; i < len(args); i++ {
+				a := args[i]
+				switch {
+				case a == "-x" || a == "-X" || a == "--exec" || a == "--exec-batch":
+					break fdArgs
+				case takesValue[a]:
+					i++
+				case strings.HasPrefix(a, "-"):
+				default:
+					ops = append(ops, a)
+				}
+			}
+			if len(ops) > 1 {
+				starts = ops[1:]
+			}
+		}
+		if len(starts) == 0 {
+			starts = []string{"."}
+		}
+		return starts, true
+	case "xargs":
+		for _, a := range args {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			if keepDelVerb[strings.ToLower(filepath.Base(a))] {
+				return []string{"."}, true
+			}
+			break
+		}
+	case "git":
+		if len(args) > 0 && args[0] == "clean" {
+			force, dry := false, false
+			var paths []string
+			for _, a := range args[1:] {
+				switch {
+				case a == "--force" || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "f"):
+					force = true
+					if strings.Contains(a, "n") {
+						dry = true
+					}
+				case a == "-n" || a == "--dry-run":
+					dry = true
+				case a == "--":
+				case !strings.HasPrefix(a, "-"):
+					paths = append(paths, a)
+				}
+			}
+			if !force || dry {
+				return nil, false
+			}
+			if len(paths) == 0 {
+				paths = []string{"."}
+			}
+			return paths, true
+		}
+	}
+	return nil, false
 }

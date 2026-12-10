@@ -43,6 +43,10 @@ func deleteTargets(cmd string) []string {
 		}
 		verb := strings.ToLower(filepath.Base(f[0]))
 		args := f[1:]
+		if more, ok := indirectDeleteTargets(verb, args); ok { // QA 2026-12-10: find -exec rm, find -delete, xargs rm, git clean
+			out = append(out, more...)
+			continue
+		}
 		switch {
 		case verb == "git" && len(args) > 0 && args[0] == "rm":
 			args = args[1:]
