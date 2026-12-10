@@ -320,7 +320,7 @@ func (p *pairHub) hPair(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *pairHub) hPing(w http.ResponseWriter, r *http.Request, dev pairedDevice) {
-	pairJSON(w, 200, map[string]string{"pc_name": pairPCName(), "version": version, "os": p.app.info.OSName})
+	pairJSON(w, 200, map[string]string{"pc_name": pairPCName(), "version": version, "os": p.app.info.Get().OSName})
 }
 
 func (p *pairHub) hUnpair(w http.ResponseWriter, r *http.Request, dev pairedDevice) {
@@ -578,9 +578,9 @@ func (p *pairHub) connKnown() []string {
 // progress lines to the phone and approvals asked on the phone.
 func (p *pairHub) taskEnv(t *phoneTask, ctx context.Context) *tools.Env {
 	a := p.app
-	root, sh := a.prefs.Folder, a.info.Shell
+	root, sh := a.prefs.Folder, a.info.Get().Shell
 	if root == "" {
-		root = a.info.Home
+		root = a.info.Get().Home
 	}
 	var jobs *tools.Jobs
 	if a.env != nil {
@@ -589,7 +589,7 @@ func (p *pairHub) taskEnv(t *phoneTask, ctx context.Context) *tools.Env {
 	if jobs == nil {
 		jobs = &tools.Jobs{}
 	}
-	env := &tools.Env{Info: &a.info, Root: root, Shell: tools.NewShell(sh, a.info.ShellPath, root), Jobs: jobs, Ctx: ctx}
+	env := &tools.Env{Info: &a.info, Root: root, Shell: tools.NewShell(sh, a.info.Get().ShellPath, root), Jobs: jobs, Ctx: ctx}
 	env.Status = func(s string) { t.step(s) }
 	env.Confirm = func(title, detail string) bool {
 		c := &taskConfirm{ID: randHex(6), Title: title, Detail: detail, answer: make(chan bool, 1)}

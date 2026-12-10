@@ -617,7 +617,7 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 	x.mu.Unlock()
 	a, b := x.a, x.bot
 	root := botFolder(b)
-	shellKind, shellPath := a.info.Shell, a.info.ShellPath
+	shellKind, shellPath := a.info.Get().Shell, a.info.Get().ShellPath
 	e := &tools.Env{Info: &a.info, Root: root, Jobs: botJobsShared}
 	if a.env != nil {
 		e.Yolo = a.env.Yolo

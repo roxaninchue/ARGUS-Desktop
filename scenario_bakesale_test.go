@@ -7,6 +7,7 @@ package main
 // own chat and the request, keeps the edit in that design, and hands the main chat its folder back.
 
 import (
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,7 @@ func TestScenarioBakeSaleSite(t *testing.T) {
 	dl := filepath.Join(home, "Downloads")
 	_ = os.MkdirAll(dl, 0o755)
 	a := &App{live: map[string]*session{}, pv: &preview{}}
-	a.info.Home = home
+	a.info.Update(func(i *sysinfo.Info) { i.Home = home })
 	a.prefs.Folder = dl
 	a.prefs.Recent = []string{dl}
 	a.pv.load(dl)

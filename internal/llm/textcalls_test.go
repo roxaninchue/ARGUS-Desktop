@@ -70,14 +70,14 @@ func TestRequireToolContext(t *testing.T) {
 }
 
 func TestInlineEnvelopeWithStringInput(t *testing.T) {
-	old := PrimaryArg
-	PrimaryArg = func(n string) string {
+	old := PrimaryArg()
+	SetPrimaryArg(func(n string) string {
 		if n == "memory_search" {
 			return "query"
 		}
 		return ""
-	}
-	defer func() { PrimaryArg = old }()
+	})
+	defer func() { SetPrimaryArg(old) }()
 	rest, calls := ExtractTextCalls(`Let's call memory_search.{"tool":"memory_search","input":"sister"}`, []string{"memory_search"})
 	if len(calls) != 1 || calls[0].Function.Name != "memory_search" || calls[0].Function.Arguments != `{"query":"sister"}` {
 		t.Fatalf("calls %+v", calls)
@@ -89,4 +89,22 @@ func TestInlineEnvelopeWithStringInput(t *testing.T) {
 	if _, c := ExtractTextCalls(`The config is {"name":"argus","port":8080}.`, []string{"memory_search"}); len(c) != 0 {
 		t.Fatalf("data read as call: %+v", c)
 	}
+}
+
+// One chat's turn sets the main-argument lookup while another chat parses its
+// reply with it; under -race this must be clean.
+func TestPrimaryArgSwapIsRaceFree(t *testing.T) {
+	old := PrimaryArg()
+	defer SetPrimaryArg(old)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 500; i++ {
+			SetPrimaryArg(func(n string) string { return "query" })
+		}
+	}()
+	for i := 0; i < 500; i++ {
+		ExtractTextCalls(`{"tool":"memory_search","input":"sister"}`, []string{"memory_search"})
+	}
+	<-done
 }

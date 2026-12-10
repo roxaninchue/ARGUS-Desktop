@@ -1022,7 +1022,7 @@ func (a *App) systemPM(env *tools.Env) string {
 	if pmHook != nil {
 		list = pmHook()
 	} else if env.Info != nil {
-		list = env.Info.PkgManagers
+		list = env.Info.Get().PkgManagers
 	}
 	if len(list) == 0 && pmHook == nil {
 		for _, p := range systemPMs {

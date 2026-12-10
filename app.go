@@ -96,7 +96,7 @@ type App struct {
 	conv   atomic.Value // the current chat id, for convKey (read without a.mu)
 	ctx    context.Context
 	cfg    *config.Config
-	info   sysinfo.Info
+	info   sysinfo.Box // the PC profile; replaced after startup and on refresh, so read it with Get
 	prefs  Prefs
 	env    *tools.Env
 
@@ -164,11 +164,11 @@ func (a *App) startup(ctx context.Context) {
 	// 0.39.0: no waiting on every tool's --version before the window shows. perf (Dec 2026): not on the first
 	// start either (a quick profile until the full one is in), and the probes start after the first paint.
 	info, cachedInfo, refreshInfo := sysinfo.DetectCachedDeferred(config.Dir())
-	a.info = info
+	a.info.Set(info)
 	a.afterBoot(func() {
 		full := refreshInfo()
 		if !cachedInfo {
-			a.info = full // the quick profile had no versions, OS name, CPU or GPU (as RefreshPC, a.env.Info points here)
+			a.info.Set(full) // the quick profile had no versions, OS name, CPU or GPU (as RefreshPC, a.env.Info points here)
 		}
 	})
 	b, _ := os.ReadFile(prefsFile())
@@ -180,7 +180,7 @@ func (a *App) startup(ctx context.Context) {
 		a.prefs.Design = "ask"
 	}
 	if st, err := os.Stat(a.prefs.Folder); err != nil || !st.IsDir() {
-		a.prefs.Folder = a.info.Home
+		a.prefs.Folder = a.info.Get().Home
 	}
 	a.migrateComposer()
 	a.pv = &preview{}
@@ -269,29 +269,38 @@ func (a *App) setPrefs(f func(pr *Prefs)) {
 	a.savePrefs()
 }
 
+// newEnv builds the main tools env for the working folder and publishes it
+// under a.mu once it is complete. It used to be built in place on a.env, so a
+// chat starting at the same time could copy a half-built env (no Conv, Confirm
+// or Approve). Callers must not hold a.mu.
 func (a *App) newEnv() {
-	var jobs *tools.Jobs
-	if a.env != nil {
-		jobs = a.env.Jobs
-	} else {
-		jobs = &tools.Jobs{}
+	a.mu.Lock()
+	old, folder := a.env, a.prefs.Folder
+	a.mu.Unlock()
+	jobs := &tools.Jobs{}
+	if old != nil {
+		jobs = old.Jobs
 	}
-	a.env = &tools.Env{
+	in := a.info.Get()
+	e := &tools.Env{
 		Info:         &a.info,
-		Root:         a.prefs.Folder,
+		Root:         folder,
 		Yolo:         false, // the desktop's Approval mode decides (gate in modes.go); auto_approve stays a CLI setting
-		Shell:        tools.NewShell(a.info.Shell, a.info.ShellPath, a.prefs.Folder),
+		Shell:        tools.NewShell(in.Shell, in.ShellPath, folder),
 		Jobs:         jobs,
 		ExecOverride: a.workspaceExecOverride,
 		Workspace:    a.workspaceFiles,
 	}
-	a.env.Conv = a.convKey
-	a.env.Confirm = a.gate
-	a.env.Status = func(s string) { a.emit("status", s) } // a.emit skips it before startup (tests)
+	e.Conv = a.convKey
+	e.Confirm = a.gate
+	e.Status = func(s string) { a.emit("status", s) } // a.emit skips it before startup (tests)
 	if a.pair != nil {
-		a.env.Phone = a.pair.askPhone
+		e.Phone = a.pair.askPhone
 	}
-	a.env.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	e.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	a.mu.Lock()
+	a.env = e
+	a.mu.Unlock()
 }
 
 // confirm shows the in-app confirm card and blocks the agent until the user answers.
@@ -352,14 +361,14 @@ func (a *App) State() State {
 	}
 	aiSort := a.memAISort()
 	prefs.MemoryAISort = &aiSort
-	s := State{Version: version, SetupDone: a.cfg.SetupDone, Info: a.info, Chain: a.cfg.RouteChain(), Prefs: prefs,
-		Yolo: a.cfg.AutoApprove, Persona: a.cfg.Persona, Keyless: a.cfg.AllowKeyless(), Missing: a.info.Missing(),
+	s := State{Version: version, SetupDone: a.cfg.SetupDone, Info: a.info.Get(), Chain: a.cfg.RouteChain(), Prefs: prefs,
+		Yolo: a.cfg.AutoApprove, Persona: a.cfg.Persona, Keyless: a.cfg.AllowKeyless(), Missing: a.info.Get().Missing(),
 		Installs: map[string]string{}, Memory: tools.Memory(), Project: a.project(), Model: a.modelName(),
 		Selection: a.selection(), Routing: a.routing(), Providers: a.providerViews(), Desktop: a.desktopView(), Connected: a.conn.ConnectedCount(),
 		Notify: a.notifyView(false), Vision: a.prefs.Vision,
 		Modes: a.modeView(), VisionModel: llm.VisionModel(llm.Targets(a.cfg, false))}
 	for _, m := range s.Missing {
-		s.Installs[m] = a.info.InstallCommand(m)
+		s.Installs[m] = a.info.Get().InstallCommand(m)
 	}
 	for _, sk := range tools.Skills() {
 		s.Skills = append(s.Skills, sk.Name+": "+sk.Desc)
@@ -388,17 +397,17 @@ func (a *App) OpenURL(u string) { wr.BrowserOpenURL(a.ctx, u) }
 
 // InstallTool runs the package-manager install for a missing tool (the UI asked first).
 func (a *App) InstallTool(name string) string {
-	cmd := a.info.InstallCommand(name)
+	cmd := a.info.Get().InstallCommand(name)
 	if cmd == "" {
 		return "No package manager can install " + name + " here."
 	}
-	sh := tools.NewShell(a.info.Shell, a.info.ShellPath, a.info.Home)
+	sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, a.info.Get().Home)
 	r := sh.Run(cmd, 20*time.Minute)
-	a.info = sysinfo.Detect()
+	a.info.Set(sysinfo.Detect())
 	return r
 }
 
-func (a *App) RefreshPC() sysinfo.Info { a.info = sysinfo.Detect(); return a.info }
+func (a *App) RefreshPC() sysinfo.Info { a.info.Set(sysinfo.Detect()); return a.info.Get() }
 
 // ---------------- folder ----------------
 
@@ -582,7 +591,7 @@ func (a *App) designOnlyFolder(d string) bool {
 	}
 	for _, e := range libAll() {
 		if e.Folder == d && e.URL == "" {
-			return d != a.info.Home
+			return d != a.info.Get().Home
 		}
 	}
 	return false
@@ -596,8 +605,8 @@ func (a *App) folderAfterDesign() string {
 			return r
 		}
 	}
-	if a.info.Home != "" {
-		return a.info.Home
+	if a.info.Get().Home != "" {
+		return a.info.Get().Home
 	}
 	h, _ := os.UserHomeDir()
 	return h
@@ -1030,7 +1039,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			all = append(all, waitCallsTool()) // 0.27.0: only while calls of this turn are still running
 		}
 		known := append(append(append(append(tools.Names(), a.conn.Known()...), agents.MainToolNames...), "update_argus", "get_weather", waitCallsName), teamToolNames...)
-		llm.PrimaryArg = primaryArgs(all)
+		llm.SetPrimaryArg(primaryArgs(all))
 		a.temit(s, "thinking", step)
 		var partial strings.Builder // what streamed, kept if the reply breaks off
 		var sent []llm.Tool
@@ -1685,7 +1694,7 @@ func (a *App) systemStableFor(query string, design bool) string {
 			b.WriteString("Project instructions (always follow):\n" + p.Instructions + "\n")
 		}
 	}
-	b.WriteString("\nPC PROFILE\n" + a.info.Summary() + "\n")
+	b.WriteString("\nPC PROFILE\n" + a.info.Get().Summary() + "\n")
 	b.WriteString("\nProject folder: " + a.env.Root + "\n")
 	if _, err := os.Stat(filepath.Join(a.env.Root, ".git")); err == nil {
 		b.WriteString("The project folder is a git repository.\n")
@@ -1796,20 +1805,20 @@ func (a *App) Doctor() []Check {
 	if len(targets) > 0 && len(llm.Targets(a.cfg, true)) == 0 {
 		add("Tools", false, "None of your models can use tools, so "+brand.NAME+" can't act. Add a Gemini, Groq or Cerebras key.")
 	}
-	sh := tools.NewShell(a.info.Shell, a.info.ShellPath, a.info.Home)
-	add("Shell", strings.Contains(sh.Run("echo argus-ok", 20*time.Second), "argus-ok"), a.info.Shell+" · "+a.info.ShellPath)
+	sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, a.info.Get().Home)
+	add("Shell", strings.Contains(sh.Run("echo argus-ok", 20*time.Second), "argus-ok"), a.info.Get().Shell+" · "+a.info.Get().ShellPath)
 	for _, t := range []string{"git", "python", "node"} {
-		v, ok := a.info.Tools[t]
+		v, ok := a.info.Get().Tools[t]
 		if t == "python" && !ok {
-			v, ok = a.info.Tools["python3"]
+			v, ok = a.info.Get().Tools["python3"]
 		}
 		if !ok {
 			v = "Not installed"
 		}
 		add(strings.ToUpper(t[:1])+t[1:], ok, v)
 	}
-	add("Disk", a.info.DiskFreeGB > 1, fmt.Sprintf("%.0f GB free", a.info.DiskFreeGB))
-	add("Package manager", len(a.info.PkgManagers) > 0, strings.Join(a.info.PkgManagers, ", "))
+	add("Disk", a.info.Get().DiskFreeGB > 1, fmt.Sprintf("%.0f GB free", a.info.Get().DiskFreeGB))
+	add("Package manager", len(a.info.Get().PkgManagers) > 0, strings.Join(a.info.Get().PkgManagers, ", "))
 	if runtime.GOOS != "windows" {
 		_, err := exec.LookPath("crontab")
 		add("Scheduler", err == nil, map[bool]string{true: "cron", false: "crontab missing: scheduled jobs won't run"}[err == nil])

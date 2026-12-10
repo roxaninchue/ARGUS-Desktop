@@ -128,7 +128,9 @@ func runJob(name string) int {
 		return 1
 	}
 	cfg := config.Load()
-	env := &tools.Env{Info: &info, Root: dir, Shell: tools.NewShell(info.Shell, info.ShellPath, dir), Jobs: &tools.Jobs{}}
+	box := &sysinfo.Box{}
+	box.Set(info)
+	env := &tools.Env{Info: box, Root: dir, Shell: tools.NewShell(info.Shell, info.ShellPath, dir), Jobs: &tools.Jobs{}}
 	env.Confirm = func(t, d string) bool { fmt.Fprintf(log, "[declined, nobody to ask] %s %s\n", t, d); return false }
 	defer env.Jobs.StopAll()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)

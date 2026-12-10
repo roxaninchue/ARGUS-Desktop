@@ -5,6 +5,7 @@ package main
 // Downloads job.
 
 import (
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ func TestChatLeavesTheDesignFolder(t *testing.T) {
 	work := filepath.Join(home, "code", "shop")
 	_ = os.MkdirAll(work, 0o755)
 	a := &App{live: map[string]*session{}, pv: &preview{}}
-	a.info.Home = home
+	a.info.Update(func(i *sysinfo.Info) { i.Home = home })
 	a.prefs.Folder = home
 	a.prefs.Recent = []string{work}
 	a.pv.load(home)

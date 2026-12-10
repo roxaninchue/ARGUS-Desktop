@@ -20,7 +20,7 @@ import (
 
 // Env is what tools need from the host: the PC profile and a way to ask the user.
 type Env struct {
-	Info    *sysinfo.Info
+	Info    *sysinfo.Box
 	Root    string // the folder Argus was started in (the "project")
 	Yolo    bool
 	Confirm func(title, detail string) bool

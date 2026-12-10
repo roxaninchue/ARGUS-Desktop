@@ -58,7 +58,7 @@ func folderNeed(text string) bool { return folderWords.MatchString(text) }
 // folderChosen: a real folder, not the home-folder default startup falls back to.
 func (a *App) folderChosen() bool {
 	f := strings.TrimSpace(a.prefs.Folder)
-	return f != "" && !eqPath(f, a.info.Home)
+	return f != "" && !eqPath(f, a.info.Get().Home)
 }
 
 // PermState is the current state of every ask.

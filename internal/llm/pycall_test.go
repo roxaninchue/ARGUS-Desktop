@@ -8,11 +8,11 @@ import (
 // Live 0.22.0: "What dir are we in?" got no tools from the gateway, and the model wrote
 // find_tools("run shell command pwd") as text; it showed in the reply and nothing ran.
 func TestPythonStyleTextCalls(t *testing.T) {
-	old := PrimaryArg
-	PrimaryArg = func(n string) string {
+	old := PrimaryArg()
+	SetPrimaryArg(func(n string) string {
 		return map[string]string{"find_tools": "query", "run_shell": "command"}[n]
-	}
-	t.Cleanup(func() { PrimaryArg = old })
+	})
+	t.Cleanup(func() { SetPrimaryArg(old) })
 	known := []string{"run_shell", "find_tools", "file_list"}
 	cases := []struct{ in, name, args, rest string }{
 		{`find_tools("run shell command pwd")`, "find_tools", `{"query":"run shell command pwd"}`, ""},

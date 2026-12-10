@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func TestOnboardStepClamped(t *testing.T) {
 func TestPermFolderAskedJustInTime(t *testing.T) {
 	a := testApp(t)
 	home := t.TempDir()
-	a.info.Home = home
+	a.info.Update(func(i *sysinfo.Info) { i.Home = home })
 	a.prefs.Folder = home // startup's default when no folder was picked
 	if p := a.PermAsk("folder", "what's the weather in Lusaka?"); p.Ask {
 		t.Fatal("asked for a folder for a weather question")

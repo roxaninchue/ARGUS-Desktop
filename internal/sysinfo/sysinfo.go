@@ -473,3 +473,35 @@ func saveCache(path string, in Info) {
 		_ = os.Rename(tmp, path)
 	}
 }
+
+// Box holds the PC's Info for code that reads it while another goroutine
+// replaces it (the full profile arriving after startup, a refresh after an
+// install). The zero Box is ready to use and holds the zero Info.
+type Box struct {
+	mu sync.RWMutex
+	v  Info
+}
+
+// Get returns the current Info.
+func (b *Box) Get() Info {
+	if b == nil {
+		return Info{}
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.v
+}
+
+// Set replaces the Info.
+func (b *Box) Set(v Info) {
+	b.mu.Lock()
+	b.v = v
+	b.mu.Unlock()
+}
+
+// Update changes the Info in place under the lock.
+func (b *Box) Update(f func(*Info)) {
+	b.mu.Lock()
+	f(&b.v)
+	b.mu.Unlock()
+}

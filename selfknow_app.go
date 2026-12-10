@@ -62,7 +62,7 @@ func (a *App) selfFacts(full bool) selfknow.Facts {
 		f.Link.Online = a.pair.connectedPhone()
 	}
 
-	in := a.info
+	in := a.info.Get()
 	f.System = selfknow.System{OSName: in.OSName, OS: in.OS, Arch: in.Arch, CPU: in.CPU, Cores: in.Cores, RAMGB: in.RAMGB, GPU: in.GPU, Shell: in.Shell, Host: in.Hostname}
 	if runtime.GOOS == "linux" {
 		f.System.Desktop, f.System.Session = selfknow.DesktopEnv(os.Getenv)

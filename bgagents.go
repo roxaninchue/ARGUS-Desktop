@@ -83,7 +83,7 @@ func (a *App) agentCap() int {
 		return a.prefs.MaxAgents
 	}
 	n := agents.DefaultCap
-	if a.info.Cores > 0 && a.info.Cores <= 2 {
+	if a.info.Get().Cores > 0 && a.info.Get().Cores <= 2 {
 		n = 1 // a small machine: one agent's builds and installs at a time
 	}
 	return n
@@ -310,7 +310,7 @@ func (a *App) agentEnv(ag *agents.Agent) *tools.Env {
 		root = a.prefs.Folder
 	}
 	h := ag.Handle
-	e := &tools.Env{Info: &a.info, Root: root, Yolo: a.env.Yolo, Shell: tools.NewShell(a.info.Shell, a.info.ShellPath, root), Jobs: a.env.Jobs}
+	e := &tools.Env{Info: &a.info, Root: root, Yolo: a.env.Yolo, Shell: tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, root), Jobs: a.env.Jobs}
 	e.Conv = func() string { return agentConv(h) }
 	e.Confirm = func(title, detail string) bool { return a.agentGate(h, title, detail) }
 	e.Status = func(s string) { a.agents.Status(h, s) }

@@ -194,7 +194,7 @@ func (a *App) ProjectDetails(id string) ProjectInfo {
 		return info
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		sh := tools.NewShell(a.info.Shell, a.info.ShellPath, dir)
+		sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, dir)
 		info.Branch = firstLine(stripExit(sh.Run("git rev-parse --abbrev-ref HEAD", 10*time.Second)))
 		st := stripExit(sh.Run("git status --short", 10*time.Second))
 		if strings.TrimSpace(st) == "" {
