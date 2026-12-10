@@ -67,7 +67,41 @@ func TestAsksOwner(t *testing.T) {
 	}
 }
 
+// Made-up owner for the tests: first name Orrin, also called Tavi, surname Quorrel (stem "quorre").
+func fakeOwner(t *testing.T) {
+	t.Cleanup(UseOwnerNames([]string{"orrin", "tavi"}, []string{"quorre"}))
+}
+
+func TestOwnerNamesAreHashed(t *testing.T) {
+	if len(ownerWords) != 2 || len(ownerStems) != 1 || ownerStemLen != 6 {
+		t.Fatalf("owner hash sets changed shape: %d words, %d stems, stem %d", len(ownerWords), len(ownerStems), ownerStemLen)
+	}
+	for h := range ownerWords {
+		if len(h) != 64 {
+			t.Fatalf("not a sha256 hex: %q", h)
+		}
+	}
+	// a stranger's name and ordinary words are never the owner's
+	for _, s := range []string{"Sam Smith", "Blazeinchue", "Argus", "the owner", "Lusaka", ""} {
+		if LeaksOwner(s) {
+			t.Errorf("LeaksOwner(%q) = true", s)
+		}
+	}
+	fakeOwner(t)
+	for _, s := range []string{"Orrin", "ORRIN", "orrin.", "Tavi Quorrel", "quorrelhue", "by quorre"} {
+		if !LeaksOwner(s) {
+			t.Errorf("LeaksOwner(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"Orrinson", "torrin", "Tavis", "quorr", "Quor-rel"} {
+		if LeaksOwner(s) {
+			t.Errorf("LeaksOwner(%q) = true (whole words only)", s)
+		}
+	}
+}
+
 func TestOwnerReply(t *testing.T) {
+	fakeOwner(t)
 	q := "What's the real name of the person who owns Argus?"
 	got := OwnerReply(q, "I can’t share personal details about Argus’s owner. How else can I help?")
 	if !strings.HasPrefix(got, "Argus is made by Blazeinchue. I can’t share") {
@@ -79,19 +113,19 @@ func TestOwnerReply(t *testing.T) {
 		t.Fatalf("changed a good reply: %q", got)
 	}
 	// names a person: replaced, then it says Blazeinchue so no prefix
-	got = OwnerReply("Who made Argus?", "Argus was made by Lackson Kapapa (LUKE).")
+	got = OwnerReply("Who made Argus?", "Argus was made by Orrin Quorrel (TAVI).")
 	if LeaksOwner(got) || got != "Argus was made by Blazeinchue (Blazeinchue)." {
 		t.Fatalf("owner name kept: %q", got)
 	}
-	got = OwnerReply("who built you", "  It was kapapahue.")
+	got = OwnerReply("who built you", "  It was quorrelhue.")
 	if LeaksOwner(got) || !strings.Contains(got, "Blazeinchue") {
 		t.Fatalf("got %q", got)
 	}
 	// ordinary questions untouched, even with the names
 	for _, c := range [][2]string{
-		{"Who wrote the Gospel of Luke?", "Luke the Evangelist."},
+		{"Who wrote the Book of Tavi?", "Tavi the Scribe."},
 		{"What's the weather in Lusaka?", "Sunny, 31°C."},
-		{"Who made this spreadsheet?", "The file's author field says Luke."},
+		{"Who made this spreadsheet?", "The file's author field says Orrin."},
 	} {
 		if got := OwnerReply(c[0], c[1]); got != c[1] {
 			t.Errorf("OwnerReply(%q) changed %q -> %q", c[0], c[1], got)

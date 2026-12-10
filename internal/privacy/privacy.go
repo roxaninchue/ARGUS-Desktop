@@ -11,6 +11,8 @@
 package privacy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
@@ -188,13 +190,60 @@ func ModelLabel(s string) string {
 }
 
 // Owner names: Argus is made by Blazeinchue; no person is named as its maker (0.19.16).
-var ownerRe = regexp.MustCompile(`(?i)\b(?:luke|lackson|kapapa\w*)\b`)
+// The names themselves are not in the source: a word is the owner's when the SHA-256 of its
+// lower-case form is in ownerWords, or the SHA-256 of its first ownerStemLen bytes is in
+// ownerStems (a surname plus every word it starts).
+var (
+	ownerWordRe = regexp.MustCompile(`\w+`)
+	ownerWords  = map[string]bool{
+		"cccf52f3d03c5072ee64a136f74fc56b27e04f15ffe5d1d277d58ab18d94b327": true,
+		"cbc0fbc6d6a267370d97908930b52b6d3fdcb7457c4cb18d3b5a8625f5c9e998": true,
+	}
+	ownerStems = map[string]bool{
+		"3f85c0598ca4fe12f084bc79c8b7087b8a2f9eba7da893ab29772d38ec36da5b": true,
+	}
+	ownerStemLen = 6
+)
+
+func sha(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// isOwnerWord reports whether one \w+ word is an owner name (case-insensitive, ASCII like \b).
+func isOwnerWord(w string) bool {
+	w = strings.ToLower(w)
+	if ownerWords[sha(w)] {
+		return true
+	}
+	return len(w) >= ownerStemLen && ownerStems[sha(w[:ownerStemLen])]
+}
+
+// ownerMatch reports whether s contains an owner name as a whole word.
+func ownerMatch(s string) bool {
+	for _, w := range ownerWordRe.FindAllString(s, -1) {
+		if isOwnerWord(w) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownerReplace puts repl in place of every owner word in s.
+func ownerReplace(s, repl string) string {
+	return ownerWordRe.ReplaceAllStringFunc(s, func(w string) string {
+		if isOwnerWord(w) {
+			return repl
+		}
+		return w
+	})
+}
 
 // Maker is who makes Argus, wherever the app says so.
 const Maker = "Blazeinchue"
 
 // LeaksOwner reports whether s names the owner.
-func LeaksOwner(s string) bool { return ownerRe.MatchString(s) }
+func LeaksOwner(s string) bool { return ownerMatch(s) }
 
 // Owner questions (0.19.16 guard): a reply to "who made/owns Argus" or "what's the owner's name"
 // always says Blazeinchue and never names a person, whatever the model wrote.
@@ -227,12 +276,12 @@ func AsksOwner(q string) bool {
 	return ownerNounRe.MatchString(q) && questionRe.MatchString(q)
 }
 
-// OwnerNames puts Blazeinchue where a reply names the owner (Luke, Lackson, Kapapa).
+// OwnerNames puts Blazeinchue where a reply names the owner.
 func OwnerNames(s string) string {
-	if !ownerRe.MatchString(s) {
+	if !ownerMatch(s) {
 		return s
 	}
-	return dupMakerRe.ReplaceAllString(ownerRe.ReplaceAllString(s, Maker), Maker)
+	return dupMakerRe.ReplaceAllString(ownerReplace(s, Maker), Maker)
 }
 
 // OwnerReply is the guard on a final reply: for an owner question it names no person and always
@@ -246,4 +295,19 @@ func OwnerReply(question, reply string) string {
 		return reply
 	}
 	return brand.NAME + " is made by " + Maker + ". " + strings.TrimLeft(reply, " \t\r\n")
+}
+
+// UseOwnerNames swaps the owner names for these plain words (and stems) and returns a func that
+// puts the real ones back. Tests use it with made-up names so no real name sits in a test file.
+func UseOwnerNames(words, stems []string) (restore func()) {
+	w, st, n := ownerWords, ownerStems, ownerStemLen
+	ownerWords, ownerStems = map[string]bool{}, map[string]bool{}
+	for _, x := range words {
+		ownerWords[sha(strings.ToLower(x))] = true
+	}
+	for _, x := range stems {
+		ownerStems[sha(strings.ToLower(x))] = true
+		ownerStemLen = len(x)
+	}
+	return func() { ownerWords, ownerStems, ownerStemLen = w, st, n }
 }

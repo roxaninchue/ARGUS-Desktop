@@ -4,14 +4,21 @@ const P = require("../frontend/dist/privacy.js");
 let fails = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { fails++; console.log("FAIL " + m); } else console.log("ok   " + m); };
 const eq = (a, b, m) => ok(a === b, `${m} (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`);
-const LEAK = /groq|cerebras|sambanova|cohere|mistral|gemini|openrouter|nvidia|\bnim\b|z\.ai|glm|llama|qwen|deepseek|gpt|openai|anthropic|claude|kimi|hugging ?face|luke|lackson|kapapa/i;
+const LEAK = /groq|cerebras|sambanova|cohere|mistral|gemini|openrouter|nvidia|\bnim\b|z\.ai|glm|llama|qwen|deepseek|gpt|openai|anthropic|claude|kimi|hugging ?face/i;
 
 // sanitizer
 eq(R.sanitize("Reading your CSV"), "Reading your CSV", "plain step kept");
 eq(R.sanitize('run_shell {"command":"ls -la ~"}'), "", "raw tool JSON dropped");
 eq(R.sanitize('Reading {"path":"/x/a.csv"}'), "Reading", "args dropped");
 eq(R.sanitize("Asking Groq llama-3.3-70b"), "", "provider/model line dropped");
-eq(R.sanitize("Handing this to Luke"), "", "owner name dropped");
+{ // owner names are hashed in privacy.js; a made-up owner (Orrin Quorrel) stands in for the test
+  const restore = P.useOwnerNames(["orrin"], ["quorre"]);
+  eq(R.sanitize("Handing this to Orrin"), "", "owner name dropped");
+  eq(R.sanitize("Asking quorrelhue"), "", "owner surname stem dropped");
+  eq(R.sanitize("Reading Orrinson.csv"), "Reading Orrinson.csv", "a longer word that starts with the name stays");
+  restore();
+  eq(R.sanitize("Handing this to Orrin"), "Handing this to Orrin", "real owner set restored");
+}
 eq(R.sanitize("file_read(path=a) Reading your notes\nsecond line"), "Reading your notes", "call + tool id + second line dropped");
 const long = R.sanitize("Reading every single file in your project folder ".repeat(4));
 ok([...long].length <= 60 && long.endsWith("…"), "clipped to 60 chars: " + long.length);

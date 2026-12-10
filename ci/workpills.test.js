@@ -32,7 +32,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 100 && !d.querySelector("#input"); i++) await tick(30);
 
-  const LEAK = /groq|cerebras|sambanova|cohere|mistral|gemini|openrouter|nvidia|\bnim\b|z\.ai|\bglm|llama|qwen|deepseek|gpt|openai|anthropic|claude|kimi|hugging ?face|luke|lackson|kapapa/i;
+  const LEAK = /groq|cerebras|sambanova|cohere|mistral|gemini|openrouter|nvidia|\bnim\b|z\.ai|\bglm|llama|qwen|deepseek|gpt|openai|anthropic|claude|kimi|hugging ?face/i;
+  const ownerLeak = s => w.PRIVACY.leaksOwner(s); // owner names live hashed in privacy.js
   const chrome = () => [...d.querySelectorAll("#log .meta, #log .card, #log .wpill, #log .dstat, #log .work, #log .thinking, #routeText, #route")].map(e => e.textContent + " " + (e.title || "")).join(" | ");
   if (typeof w.show === "function") { w.show("work"); await tick(80); }
   // 1. delivery status: Sending -> (offline) -> Sent -> Read, latest message only
@@ -68,7 +69,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(pill()[0].textContent.trim() === "Getting help to fix the build error", "provider status / raw JSON steps never reach the pill");
   w.fire("tool", { id: "t3", name: "web_search", args: '{"query":"sales benchmarks"}' }); await tick(20);
   ok(/^Searching the web/.test(pill()[0].textContent.trim()) && pill()[0].textContent.length <= 62, "step replaced in place: " + pill()[0].textContent);
-  ok(!LEAK.test(chrome()), "chrome clean while working: " + (chrome().match(LEAK) || [""])[0]);
+  ok(!LEAK.test(chrome()) && !ownerLeak(chrome()), "chrome clean while working: " + (chrome().match(LEAK) || [""])[0]);
   // 3. the reply starts streaming: the pill goes (the words are the progress); then the final lands
   w.fire("delta", "Here is your chart. Llama is a model family too."); await tick(10);
   ok(!d.querySelector("#log .wpill"), "pill hidden once the reply streams");
@@ -79,7 +80,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(/Llama is a model family/.test(d.querySelector("#log").textContent), "the reply text itself is untouched");
   w.fire("model", { label: "Groq · llama-3.3-70b", selection: { auto: false, provider: "groq", model: "llama-3.3-70b", label: "Groq · llama-3.3-70b" } }); await tick(20);
   w.fire("route", { route: "SambaNova · Meta-Llama-3.3-70B" }); await tick(20);
-  ok(!LEAK.test(chrome()), "footer, model pill and its tooltip clean: " + (chrome().match(LEAK) || [""])[0]);
+  ok(!LEAK.test(chrome()) && !ownerLeak(chrome()), "footer, model pill and its tooltip clean: " + (chrome().match(LEAK) || [""])[0]);
   // 4. a failed turn: the error card says what failed, never which provider; status stays on the latest only
   await w.eval('sendText("again", [], [])'); await tick(20);
   ok(st().n === 1 && st().t === "Sending", "status moves to the latest message only");
@@ -87,7 +88,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   w.fire("error", { message: "Groq is rate limited and Cerebras is out of quota.", detail: "openrouter 429: deepseek/deepseek-chat-v3:free", kind: "model",
     failures: [{ name: "Groq", message: "429 llama-3.3-70b" }, { name: "Cerebras", message: "quota" }] });
   await tick(30);
-  ok(d.querySelector("#log .card.err") && !LEAK.test(chrome()), "error card and fallback lines clean: " + (chrome().match(LEAK) || [""])[0]);
+  ok(d.querySelector("#log .card.err") && !LEAK.test(chrome()) && !ownerLeak(chrome()), "error card and fallback lines clean: " + (chrome().match(LEAK) || [""])[0]);
   ok(st().t === "Read", "a failed turn Argus worked on stays Read");
   // 5. offline classic turn stays at Sending
   await w.eval('sendText("hello?", [], [])'); await tick(20);
@@ -111,7 +112,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // 8. About: maker Blazeinchue, version
   if (typeof w.show === "function") { w.show("settings", "about"); await tick(150); }
   const about = d.querySelector(".about");
-  ok(about && /Blazeinchue/.test(about.textContent) && !LEAK.test(about.textContent), "About names Blazeinchue as maker: " + (about ? about.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing"));
+  ok(about && /Blazeinchue/.test(about.textContent) && !LEAK.test(about.textContent) && !ownerLeak(about.textContent), "About names Blazeinchue as maker: " + (about ? about.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing"));
   // jsdom has no canvas (getContext is null): the orb's clearRect error is the same on 0.19.15 and not ours.
   const own = errs.filter(e => !/reading 'clearRect'/.test(e));
   ok(!own.length, "no page errors" + (own.length ? ": " + own.slice(0, 3).join(" | ") : ""));
