@@ -609,7 +609,6 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 	// flagged in TestMCPConfigStdioEnv and that could return before the process was reaped.
 	exited := make(chan struct{})
 	go func() {
-		defer close(exited)
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 32<<20)
 		for sc.Scan() {
