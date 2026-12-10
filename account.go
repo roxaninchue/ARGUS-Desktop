@@ -446,8 +446,7 @@ func (a *App) AccountSignIn(provider string) string {
 		if m := a.mfaStep(err); m != nil {
 			a.emitAccount()
 			wr.EventsEmit(a.ctx, "account_mfa", m) // the sign-in page asks for the second factor
-			wr.WindowUnminimise(a.ctx)
-			wr.WindowShow(a.ctx)
+			a.showWindow()
 			return
 		}
 		if err != nil {
@@ -456,8 +455,7 @@ func (a *App) AccountSignIn(provider string) string {
 			return
 		}
 		wr.EventsEmit(a.ctx, "toast", map[string]string{"text": "Signed in as " + s.User.Email, "kind": "ok"})
-		wr.WindowUnminimise(a.ctx)
-		wr.WindowShow(a.ctx)
+		a.showWindow()
 	}()
 	return ""
 }
@@ -525,8 +523,7 @@ func (a *App) AccountSignInCode() CodeSignIn {
 			return
 		}
 		wr.EventsEmit(a.ctx, "toast", map[string]string{"text": "Signed in as " + s.User.Email, "kind": "ok"})
-		wr.WindowUnminimise(a.ctx)
-		wr.WindowShow(a.ctx)
+		a.showWindow()
 	}()
 	return *view
 }

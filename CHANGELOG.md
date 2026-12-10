@@ -4,6 +4,16 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Notifications come whenever something needs you, wherever you are.** A finished answer, a background agent, a
+  bot, a job, an approval card or a question now tells you when Argus is minimised, behind another app, hidden in the
+  tray, or open on another chat or view. Before, a shown but unfocused window, or another chat on screen, got
+  nothing. While you're in Argus it's a note at the top right that opens where it came from (and the system
+  notification too, for another chat); for the chat in front of you there is none. Approval cards and questions
+  notify (the work waits on you), a failed turn says it couldn't finish instead of repeating the last answer, the
+  same notification twice shows once, and a bot's background job opens its thread. Windows toasts show "Argus" as
+  their app, and scheduled-job toasts use Argus's own entry with click-through. The macOS app is sealed (ad-hoc) in
+  CI so Notification Center accepts it. Details: docs/NOTIFICATIONS.md.
+
 - **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.
 - **The two-step delete now sees `find -delete`, `find -exec rm`, `xargs rm` and `git clean -f`.** A live run emptied a project with `find . -exec rm -rf {} +` and the gate held nothing. Memory no longer refuses a line just because it holds a long folder path.

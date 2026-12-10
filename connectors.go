@@ -26,8 +26,7 @@ func (a *App) startConnectors() {
 		Confirm: a.confirmAlways,
 		Yolo:    func() bool { return a.approval() == "autopilot" }, // Autopilot runs Action tools; Write tools still ask
 		Focus: func() {
-			wr.WindowUnminimise(a.ctx)
-			wr.WindowShow(a.ctx)
+			a.showWindow()
 		},
 		Dir:     func() string { return a.prefs.Folder },
 		Version: version,

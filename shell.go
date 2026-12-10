@@ -173,6 +173,19 @@ func (a *App) ShowMain() {
 	a.sh.mu.Unlock()
 }
 
+// showWindow brings the window up as it is (orb or full) and records it as on screen, so notifications know
+// the user can see Argus again (notify_route.go).
+func (a *App) showWindow() {
+	if a.ctx == nil {
+		return
+	}
+	wr.WindowUnminimise(a.ctx)
+	wr.WindowShow(a.ctx)
+	a.sh.mu.Lock()
+	a.sh.visible = true
+	a.sh.mu.Unlock()
+}
+
 // HideWindow hides Argus; it keeps running in the tray.
 func (a *App) HideWindow() {
 	if a.ctx == nil {
