@@ -63,7 +63,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(/Shot guide/.test($(".pk-crops").textContent) && $$(".pk-frame").length === 4 && !$(".pk-frame img"), "idea: shot guide frames, no photo");
   $('.pk-card[data-id="x"] .pk-copy').click(); await tick();
   ok(copied && copied.startsWith("I gave my phone a week off"), "copy a caption");
-  [...$$(".pk-acts .pk-copy")].find(b => b.textContent === "Copy JSON").click(); await tick();
+  [...$$(".pk-acts .pk-copy")].find(b => b.getAttribute("aria-label") === "Copy JSON").click(); await tick();
   ok(copied && JSON.parse(copied).schema === "argus.postkit/1", "copy JSON gives an argus.postkit/1 kit");
   $(".pk-export").click(); await tick(40);
   ok(w.__pkExport && w.__pkExport.photo === "" && /Saved 2 files/.test($(".pk-saved").textContent), "export an idea kit");

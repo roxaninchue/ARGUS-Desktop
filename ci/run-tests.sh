@@ -33,7 +33,7 @@ echo "== node checks"
 # do), counted as FAIL/TypeError lines. A file passes while it fails no more than this, so a
 # new failure still shows. Lower a number when a fix makes a check pass.
 declare -A known=( [ci/design.test.js]=6 [ci/whathappened.test.js]=9 [ci/specs.test.js]=3
-                   [ci/reveal.test.js]=2 [ci/avatar.test.js]=2 [ci/postkit.test.js]=1 )
+                   [ci/reveal.test.js]=2 [ci/avatar.test.js]=2 )
 for f in ci/*.test.js; do
   out=$(node "$f" 2>&1); s=$?
   sum=$(echo "$out" | grep -E '[0-9]+/[0-9]+ passed' | tail -1)
