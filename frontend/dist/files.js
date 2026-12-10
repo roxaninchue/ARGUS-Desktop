@@ -315,7 +315,7 @@ const FileManager = (() => {
         b.onclick = () => navigate(c.path);
         crumbsEl.append(b);
       });
-      crumbsEl.scrollLeft = crumbsEl.scrollWidth;
+      crumbsEl.scrollLeft = crumbsEl.scrollWidth; crumbFade();
     }
 
     function visibleEntries() {
@@ -661,11 +661,14 @@ const FileManager = (() => {
     if (!isPicker && window.ResizeObserver) {
       let wasShown = null;
       new ResizeObserver(() => {
-        crumbsEl.scrollLeft = crumbsEl.scrollWidth; // keep the current folder in view as the window narrows
+        crumbsEl.scrollLeft = crumbsEl.scrollWidth; crumbFade(); // keep the current folder in view as the window narrows
         const shown = getComputedStyle($(".fm-prev", root)).display !== "none";
         if (shown !== wasShown) { wasShown = shown; if (st.primary) paintPreviewActions(st.primary); }
       }).observe(root);
     }
+    // QA-polish: a path scrolled to its end cut the first visible segment mid-word ("me / ari"); fade the cut edge.
+    function crumbFade() { crumbsEl.classList.toggle("fm-cut", crumbsEl.scrollLeft > 0); }
+    crumbsEl.addEventListener("scroll", crumbFade, { passive: true });
     return { el: root, state: st, navigate };
   }
 

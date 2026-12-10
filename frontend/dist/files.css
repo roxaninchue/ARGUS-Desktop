@@ -222,3 +222,4 @@
 .fm-narrowacts .fm-pactrow { display: flex; }
 .fm-narrowacts .fm-renform, .fm-narrowacts .fm-delconf { flex-direction: row; align-items: center; flex: 1; flex-wrap: wrap; }
 .fm-narrowacts .fm-renin { flex: 1; min-width: 160px; }
+.fm-crumbs.fm-cut { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px); mask-image: linear-gradient(to right, transparent 0, #000 28px); }
