@@ -142,6 +142,16 @@ func Sensitive(text string) (category, reason string) {
 		}
 	}
 	for _, t := range longTokRe.FindAllString(text, -1) {
+		if pathLike(t) {
+			// QA 2026-12-10: a folder path (/home/me/Projects/AppV2Build/dist) is many short names, not one key; a
+			// live run lost every memory of where a backup went to this. Judge each name on its own.
+			for _, seg := range strings.Split(t, "/") {
+				if len(seg) >= 32 && mixedToken(seg) {
+					return "api_key", "it holds what looks like an API key, token or private key"
+				}
+			}
+			continue
+		}
 		if mixedToken(t) {
 			return "api_key", "it holds what looks like an API key, token or private key"
 		}
@@ -210,4 +220,18 @@ func credName(w string) string {
 		return "a seed phrase"
 	}
 	return "a " + w
+}
+
+// pathLike is a token that reads as a file path: it starts at a slash and has at least two named folders or files.
+func pathLike(t string) bool {
+	if !strings.HasPrefix(t, "/") {
+		return false
+	}
+	n := 0
+	for _, seg := range strings.Split(t, "/") {
+		if seg != "" {
+			n++
+		}
+	}
+	return n >= 2
 }

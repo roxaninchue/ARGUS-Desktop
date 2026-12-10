@@ -12,10 +12,10 @@ func TestKeepDeleteTargets(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"rm app.py":                            "app.py",
 		"rm -f app.py && python -c 'print(1)'": "app.py",
-		`cd x; rm -rf "build dir" src/app.py`:  "build dir|src/app.py",
+		`cd x; rm -rf "build dir" src/app.py`:  "x/build dir|x/src/app.py", // QA 2026-12-10: in the folder cd moved to
 		"sudo rm -- app.py 2>/dev/null":        "app.py",
 		"Remove-Item -Path app.py -Force":      "app.py",
-		"del /f app.py":                        "/f|app.py",
+		"del /f app.py":                        "app.py",
 		"git rm --cached app.py":               "app.py",
 		"gio trash app.py":                     "app.py",
 		"unlink app.py | cat":                  "app.py",
