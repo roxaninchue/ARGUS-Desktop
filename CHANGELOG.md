@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The user picker shows your Look's Earth.** With a Look on, the picker (and the lock) drew Classic's cobalt glow,
+  so Night Lights went from a blue screen with a blue halo round an amber avatar straight into the Earth desktop. It
+  now shows the same Earth as the desktop, like a lock screen.
+
 - **Desk names itself once.** The Desk page said "Projects" twice, in the eyebrow and on the list. The eyebrow now says
   "Desk", the tab you are on.
 

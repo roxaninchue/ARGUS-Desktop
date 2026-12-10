@@ -205,3 +205,9 @@
 :root[data-look] .kbd { background: var(--gl2) !important; border-color: var(--glb) !important; color: var(--sub) !important; }
 :root[data-look] .msg .gt, :root[data-look] .wmeta, :root[data-look] .hrecrow .w, :root[data-look] span.w { color: var(--sub) !important; }
 :root[data-look] .msg .dt { color: var(--ink) !important; }
+
+/* The user picker (users.css) shows the look's Earth, like a lock screen over the desktop's wallpaper, instead of
+   Classic's cobalt glow (which put a blue halo round an amber avatar in Night Lights). */
+:root[data-look] .userpick { background: var(--earth-tint), var(--earth) center/cover no-repeat, var(--ground) !important; }
+:root[data-look] .userpick .upav { box-shadow: 0 18px 50px rgba(0,0,0,.28); }
+:root[data-look] .userpick .upnav { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
