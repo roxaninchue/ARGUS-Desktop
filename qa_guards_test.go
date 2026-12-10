@@ -106,3 +106,20 @@ func TestQANoRuleOfferedForRunners(t *testing.T) {
 		}
 	}
 }
+
+// G4: a cp/mv rule stays inside the project folder.
+func TestQACopyRuleStaysInProject(t *testing.T) {
+	for _, c := range []string{"cp /dev/null ~/.bashrc", "cp notes.md /etc/hosts", "mv notes.md ../elsewhere.md",
+		"cp -t /tmp notes.md", "cp --target-directory=/tmp notes.md", "mv $HOME/.ssh x", `copy notes.md C:\\Windows\\x`} {
+		for _, r := range []string{"cp", "mv", "copy"} {
+			if ruleCovers(r, c) {
+				t.Errorf("rule %q covers %q: writes outside the project with no card", r, c)
+			}
+		}
+	}
+	for _, c := range []string{"cp notes.md backup.md", "mv draft.md docs/final.md", "cp -r src build/src"} {
+		if r := cmdRule(c); r == "" || !ruleCovers(r, c) {
+			t.Errorf("cmdRule(%q) = %q: a copy inside the project should still get its rule", c, r)
+		}
+	}
+}

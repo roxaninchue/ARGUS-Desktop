@@ -127,7 +127,7 @@ func cmdUnsafeForRule(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n\r;|&<>") || strings.Contains(c, "$(") {
 		return true
 	}
-	if noRuleFlag(c) || cmdWritesOrRuns(c) || runnerSub(c) {
+	if noRuleFlag(c) || cmdWritesOrRuns(c) || runnerSub(c) || copiesOutside(c) {
 		return true
 	}
 	return tools.Blocked(c) != ""

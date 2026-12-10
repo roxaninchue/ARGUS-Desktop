@@ -266,3 +266,51 @@ func cmdWritesOrRuns(part string) bool {
 	}
 	return argsWriteOrRun(progName(w[0]), w[1:])
 }
+
+// copiers write where they are told. A rule for one ("Always allow cp") stays inside the project folder: it never
+// covers a command with a path that is absolute, in the home folder, a variable, or climbs out with ".." (QA
+// 2026-12-10: rule cp covered cp /dev/null ~/.bashrc).
+var copiers = map[string]bool{"cp": true, "mv": true, "ln": true, "install": true, "rsync": true, "copy": true,
+	"move": true, "xcopy": true, "robocopy": true, "copy-item": true, "move-item": true, "ren": true, "rename": true}
+
+// copiesOutside is true for a copier command with any path (operand or --opt=value) outside the project folder.
+func copiesOutside(cmd string) bool {
+	w := shellWords(strings.TrimSpace(cmd))
+	if len(w) == 0 || !copiers[progName(w[0])] {
+		return false
+	}
+	for _, a := range w[1:] {
+		if strings.HasPrefix(a, "-") {
+			if j := strings.IndexByte(a, '='); j >= 0 {
+				a = a[j+1:]
+			} else if a == "-t" || a == "--target-directory" || a == "-T" {
+				continue // its value is the next word, checked as an operand
+			} else {
+				continue
+			}
+		}
+		if outsidePath(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// outsidePath is a path that leaves the working folder: absolute, a drive, the home folder, a variable or "..".
+func outsidePath(p string) bool {
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "~") || strings.ContainsAny(p, "$%") {
+		return true
+	}
+	if len(p) >= 2 && p[1] == ':' {
+		return true
+	}
+	for _, part := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if part == ".." {
+			return true
+		}
+	}
+	return false
+}
