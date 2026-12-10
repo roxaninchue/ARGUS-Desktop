@@ -46,5 +46,4 @@ Method for QP-16/17: every app window set to its own minimum size (WM `minOf`, 5
 | QP-09 | S3 | The window title is always "Files"; desktop file managers title the window with the current folder. |
 | QP-10 | S3 | No drag and drop: files can't be dragged to a folder, to Places, or out to the chat composer. |
 | QP-11 | S3 | `fmModText` shows "15:04" for today, "02 Jan" for this year: a bare time with no "Today", in a fixed 24 h format whatever the clock setting (see SH-12 for the clock itself). |
-| QP-14 | S3 | Jobs, Schedule, Doctor, Learn and Phone draw a ~430 px column hugging the left edge of a 945 px window, with the right half empty; Accounts and Bots centre theirs. Pick one (centred, or fill the width). |
 | QP-18 | S3 | Memory at its minimum size (520x360): the graph's floating labels and its legend ("MEMORY · SKILL · PROJECT") draw on top of each other, and the zoom buttons 1×/4×/16× are cut off by the pane. |
