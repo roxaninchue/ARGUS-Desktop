@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **No blue glow under your messages in a Look.** Classic's cobalt shadow stayed under the bubble in every Look, so
+  Night Lights' amber bubble had a blue haze beneath it. Looks draw the bubble flat now.
+
 - **The bell's count and the launcher's Ask icon show in light theme.** Both drew dark text on the dark accent, so
   the rail bell showed a black dot with no number and "Ask Argus" in Ctrl+Space a black square. They use the accent's
   own text colour now.
