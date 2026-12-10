@@ -38,6 +38,24 @@ var noRulePrograms = map[string]bool{
 	// sed 's/x/y/e', fd -x, xdg-open/open/start hand anything to its default app).
 	"find": true, "fd": true, "fdfind": true, "awk": true, "gawk": true, "mawk": true, "nawk": true, "sed": true,
 	"xdg-open": true, "open": true, "start": true,
+	// security review 2026-12-10: noun-verb CLIs whose one-word "subcommand" is a noun ("gh repo" covered
+	// "gh repo delete --yes"): any rule for them covers destructive verbs on remote state.
+	"gh": true, "glab": true,
+}
+
+// noRuleSub are program+subcommand pairs whose rule would cover destructive or exec variants of a harmless call
+// (security review 2026-12-10: "git clean -n" saved "git clean", which then covered "git clean -fdx"; "git submodule
+// update" covered "git submodule foreach <anything>"; "docker run hello-world" covered "docker run --privileged -v /:/h").
+var noRuleSub = map[string]bool{
+	"git clean": true, "git stash": true, "git reset": true, "git checkout": true, "git restore": true, "git switch": true,
+	"git branch": true, "git submodule": true, "git bisect": true, "git clone": true, "git rm": true, "git worktree": true,
+	"git filter-branch": true, "git gc": true, "git prune": true, "git update-ref": true, "git config": true,
+	"git tag": true, "git remote": true, "git push": true, "git rebase": true, "git merge": true, "git am": true,
+	"docker run": true, "docker exec": true, "docker rm": true, "docker rmi": true, "docker system": true,
+	"docker container": true, "docker image": true, "docker volume": true, "docker network": true,
+	"podman run": true, "podman exec": true, "podman rm": true, "podman system": true,
+	"kubectl exec": true, "kubectl delete": true, "kubectl apply": true, "kubectl run": true,
+	"npm exec": true, "pnpm exec": true, "pnpm dlx": true, "yarn dlx": true, "cargo run": true, "go run": true,
 }
 
 // subcommandOnly are programs whose rule must name a subcommand (0.33.x audit, 2026-12-09). Alone, "git" covered
@@ -51,7 +69,7 @@ var subcommandOnly = map[string]bool{
 // runsOrWritesFlag are options that run another program or write a file the command names, whatever the program:
 // find -exec/-delete, git log --output, tar --to-command, rsync -e/--rsh, git fetch --upload-pack and the like. A rule
 // never covers a command that carries one, so "find" or "git log" can't be widened into running or overwriting anything.
-var runsOrWritesFlag = regexp.MustCompile(`^(-exec|-execdir|-ok|-okdir|-delete|-fprint|-fprint0|-fprintf|-fls|--output|-o|--exec|--to-command|--checkpoint-action|--use-compress-program|-I|--rsh|-e|--upload-pack|--receive-pack|--config-env|--exec-path|--ext-diff|--textconv|--open-files-in-pager|-O|--run)(=.*)?$`)
+var runsOrWritesFlag = regexp.MustCompile(`^(-exec|-execdir|-ok|-okdir|-delete|-fprint|-fprint0|-fprintf|-fls|--output|-o|--exec|--to-command|--checkpoint-action|--use-compress-program|-I|--rsh|-e|--upload-pack|--receive-pack|--config-env|--exec-path|--ext-diff|--textconv|--open-files-in-pager|-O|--run|-toolexec|--toolexec|--privileged)(=.*)?$`)
 
 // noRuleFlag is true when any word of cmd is a runsOrWritesFlag.
 func noRuleFlag(cmd string) bool {
@@ -106,10 +124,13 @@ var ruleWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_:@+-]*$`)
 // more than one line, or anything tools.Blocked refuses.
 func cmdUnsafeForRule(cmd string) bool {
 	c := strings.TrimSpace(cmd)
-	if c == "" || strings.ContainsAny(c, "`\n\r;|&<>") || strings.Contains(c, "$(") {
+	if c == "" || strings.ContainsAny(c, "`\n\r;|&<>(){}") || strings.Contains(c, "$(") {
 		return true
 	}
 	if noRuleFlag(c) {
+		return true
+	}
+	if tools.Risky(c) { // a rule only ever skips the card for what the classifier calls harmless
 		return true
 	}
 	return tools.Blocked(c) != ""
@@ -138,6 +159,9 @@ func cmdRule(cmd string) string {
 	} else if subcommandOnly[rule] {
 		return ""
 	}
+	if noRuleSub[rule] {
+		return ""
+	}
 	return rule
 }
 
@@ -164,6 +188,9 @@ func normRule(s string) (string, string) {
 		return "", "Plain words only."
 	}
 	if len(f) == 2 {
+		if noRuleSub[p+" "+f[1]] {
+			return "", p + " " + f[1] + " can delete, discard or run anything, so it can't be always allowed."
+		}
 		return p + " " + f[1], ""
 	}
 	if subcommandOnly[p] {
@@ -183,7 +210,7 @@ func ruleCovers(rule, cmd string) bool {
 	if len(r) == 0 || len(f) < len(r) || noRulePrograms[r[0]] || installCmd(cmd) || (len(r) == 1 && subcommandOnly[r[0]]) {
 		return false
 	}
-	if progName(f[0]) != r[0] {
+	if progName(f[0]) != r[0] || noRuleSub[strings.Join(r, " ")] {
 		return false
 	}
 	for i := 1; i < len(r); i++ {

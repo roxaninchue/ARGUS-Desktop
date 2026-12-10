@@ -951,7 +951,7 @@ func writeConvFile(c Conv) {
 		return
 	}
 	convWriteMu.Lock()
-	_ = os.WriteFile(filepath.Join(convDir(), c.ID+".json"), b, 0o600)
+	_ = writeFileAtomic(filepath.Join(convDir(), c.ID+".json"), b, 0o600)
 	convWriteMu.Unlock()
 }
 
