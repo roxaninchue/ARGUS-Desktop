@@ -335,14 +335,14 @@ func TestBotSandboxDesktopBrowser(t *testing.T) {
 	t.Cleanup(func() { theApp = oldApp })
 	var evMu sync.Mutex
 	tagged := false
-	termEmitHook = func(name string, p any) {
+	setTermEmitHook(func(name string, p any) {
 		if m, ok := p.(map[string]any); ok && name == "computer_use" && m["bot"] == "atlas" {
 			evMu.Lock()
 			tagged = true
 			evMu.Unlock()
 		}
-	}
-	t.Cleanup(func() { termEmitHook = nil })
+	})
+	t.Cleanup(func() { setTermEmitHook(nil) })
 	x := &botBox{a: a, bot: a.BotGet("atlas").Bot}
 	allowed := map[string]bool{"distro_browser": true}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)

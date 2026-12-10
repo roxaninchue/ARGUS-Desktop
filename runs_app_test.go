@@ -442,8 +442,9 @@ func TestDeskResumeLeavesForegroundRunAlone(t *testing.T) {
 		}
 		return append(vs, bgruntest.Done("It's Friday 23 October.", "It's Friday 23 October.", "chat"))
 	}
-	stop := make(chan struct{})
+	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(stopped)
 		for {
 			select {
 			case <-stop:
@@ -456,6 +457,7 @@ func TestDeskResumeLeavesForegroundRunAlone(t *testing.T) {
 	}()
 	_, ok := d.turn(context.Background(), "create a file today.txt with today's date")
 	close(stop)
+	<-stopped // a resume still in flight would read the hooks Cleanup puts back (go test -race)
 	if !ok {
 		t.Fatal("not handled")
 	}

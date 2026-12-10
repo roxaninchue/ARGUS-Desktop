@@ -538,7 +538,7 @@ func (b *hostBrowserT) emitFrame(target, mime, rawB64 string, data []byte, w, h 
 	}
 	// When termEmitHook is installed (tests and the file:// screenshot bridge), keep inline base64
 	// so runners without the Wails asset server still render frames.
-	if termEmitHook != nil {
+	if termEmitHookFn() != nil {
 		ev["img_b64"] = rawB64
 	}
 	theApp.termEmit("browser_frame", ev)

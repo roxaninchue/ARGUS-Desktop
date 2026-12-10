@@ -36,11 +36,18 @@ func agentApp(t *testing.T, mode string, cap int) (*App, *session, chan struct{}
 		System: func(ag *agents.Agent) string { return a.agentSystemLine(ag, time.Now()) },
 		Check:  agentCheck,
 	}, "", cap)
+	m := a.agents
 	t.Cleanup(func() {
 		select {
 		case <-release:
 		default:
 			close(release)
+		}
+		// Cleanups run last-registered first, so this ends the agents before pureToolApp's Cleanup puts the
+		// shared hooks back; an agent still running would read them (go test -race).
+		if !waitFor(3*time.Second, func() bool { r, q := m.Running(); return r == 0 && q == 0 }) {
+			m.StopAll() // one parked on purpose (a question, a wait): cancel it and give it a moment to return
+			time.Sleep(200 * time.Millisecond)
 		}
 	})
 	return a, s, release

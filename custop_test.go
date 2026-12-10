@@ -8,6 +8,8 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/bgrun"
 	"github.com/lacksonkapapahue/argus-desktop/internal/bgrun/bgruntest"
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -48,7 +50,19 @@ func TestDesktopStopHaltsEveryRunUntilNextMessage(t *testing.T) {
 	if out := tools.Run(a.env, "terminal_env", `{"action":"list"}`); out == cuHaltedMsg {
 		t.Error("list only reads; it stays allowed")
 	}
-	// A new message is permission again.
+	// A new message is permission again. Its turn gets a canned reply (no network) and must end
+	// inside the test, or it keeps writing the shared hooks while later tests run (go test -race).
+	oldComplete := completeTurn
+	completeTurn = func(context.Context, *config.Config, []llm.Message, []llm.Tool, llm.Opts) (*llm.Result, error) {
+		return &llm.Result{Text: "ok"}, nil
+	}
+	t.Cleanup(func() { completeTurn = oldComplete })
+	defer func() {
+		a.Stop()
+		if !waitFor(5*time.Second, func() bool { a.mu.Lock(); defer a.mu.Unlock(); return len(a.live) == 0 }) {
+			t.Error("the turn started by the new message never ended")
+		}
+	}()
 	a.SendWith("start another instance please", nil, nil)
 	if cuHalted() {
 		t.Fatal("a new message must lift the Stop")

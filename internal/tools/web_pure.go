@@ -81,9 +81,10 @@ func raceSources(ctx context.Context, q string, n int, srcs []source) (source, [
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ch := make(chan raceResult, len(srcs))
+	get := searchGet // read once: the losing sources outlive this call, and must not read the var after it returns
 	for i, s := range srcs {
 		go func(i int, s source) {
-			code, body, err := searchGet(ctx, s.url(q))
+			code, body, err := get(ctx, s.url(q))
 			switch {
 			case err != nil:
 				ch <- raceResult{i: i, fail: s.name + ": " + shortErr(err)}

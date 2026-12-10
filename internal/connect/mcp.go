@@ -602,7 +602,11 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 		_, err := stdin.Write(append(b, '\n'))
 		return err
 	}
+	// cmd.Wait runs once, here, after stdout is drained (exec requires both); close only waits on exited.
+	// It used to call Wait a second time from close, a data race on cmd (go test -race).
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 32<<20)
 		for sc.Scan() {
@@ -620,10 +624,8 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 	}()
 	p.closeFn = func() {
 		_ = stdin.Close()
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
 		select {
-		case <-done:
+		case <-exited:
 		case <-time.After(2 * time.Second):
 			if cmd.Process != nil {
 				_ = cmd.Process.Kill()

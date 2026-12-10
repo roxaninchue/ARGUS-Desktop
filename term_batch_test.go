@@ -21,15 +21,15 @@ func TestTermPTYBatchedSequencedOutput(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	var mu sync.Mutex
 	var events []map[string]any
-	termEmitHook = func(name string, p any) {
+	setTermEmitHook(func(name string, p any) {
 		if name != "term_pty" {
 			return
 		}
 		mu.Lock()
 		events = append(events, p.(map[string]any))
 		mu.Unlock()
-	}
-	defer func() { termEmitHook = nil }()
+	})
+	defer func() { setTermEmitHook(nil) }()
 
 	a := &App{}
 	tab := a.TermOpen("host", t.TempDir(), 100, 30)

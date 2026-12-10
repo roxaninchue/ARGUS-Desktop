@@ -13,9 +13,8 @@ import (
 func pickApp(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("GROQ_API_KEY", "gsk_test_only_not_a_real_key")
-	old := toolCheckAuto
-	toolCheckAuto = false
-	t.Cleanup(func() { toolCheckAuto = old })
+	// toolCheckAuto is already false for the whole package (pure_tools_test.go init). Flipping it here raced
+	// with checkToolsAsync goroutines that earlier tests' SetChatModel calls leave running (go test -race).
 	a := testApp(t)
 	a.cfg.Chain = []config.Entry{{Provider: "groq", Model: "llama-3.3-70b-versatile"}}
 	return a
