@@ -64,6 +64,18 @@ func (s *Shell) SetCwd(dir string) {
 // the shell is and leaves it there.
 func (s *Shell) SetBareCdOnly(on bool) { s.mu.Lock(); s.bareCd = on; s.mu.Unlock() }
 
+// Clone is a new shell of the same kind and settings starting in cwd (the
+// current folder when cwd is ""). Each chat gets its own, so a cd in one chat
+// never moves another chat's commands.
+func (s *Shell) Clone(cwd string) *Shell {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cwd == "" {
+		cwd = s.cwd
+	}
+	return &Shell{cwd: cwd, bareCd: s.bareCd, kind: s.kind, path: s.path}
+}
+
 var bareCdRe = regexp.MustCompile(`^\s*(?:cd|pushd|Set-Location|sl)(?:\s+[^;&|<>\n]*)?\s*$`)
 
 func (s *Shell) Kind() string       { return s.kind }

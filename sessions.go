@@ -118,6 +118,9 @@ func (a *App) startSession(s *session, cancel context.CancelFunc) {
 		s.folder, s.project, s.started, s.tab = a.prefs.Folder, a.prefs.Project, true, a.tab
 		if a.env != nil && (s.env == nil || s.env.Root != a.env.Root) {
 			e := *a.env
+			if a.env.Shell != nil {
+				e.Shell = a.env.Shell.Clone(s.folder) // its own shell: a cd here doesn't move other chats
+			}
 			e.Status = func(st string) { a.temit(s, "status", st) }
 			id := s.id
 			e.Conv = func() string { return "chat:" + id } // this chat's tools, search and brief (not the one on screen)

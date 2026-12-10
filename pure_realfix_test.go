@@ -22,7 +22,7 @@ func TestPureTurnStartsInWorkingFolder(t *testing.T) {
 	if got := a.env.Shell.Cwd(); filepath.Base(got) != "calc" {
 		t.Fatalf("within the turn the cd holds: %q", got)
 	}
-	a.pureTurnCwd() // the next turn
+	a.pureTurnCwd(s) // the next turn
 	if got := a.env.Shell.Cwd(); filepath.Clean(got) != filepath.Clean(a.prefs.Folder) {
 		t.Fatalf("next turn starts in %q, want %q", got, a.prefs.Folder)
 	}
@@ -66,7 +66,7 @@ func TestPureEmptyOutputSaysSo(t *testing.T) {
 func TestPureOnlyBareCdMoves(t *testing.T) {
 	a, s, _ := pureFileApp(t, "autopilot")
 	_ = os.MkdirAll(filepath.Join(a.prefs.Folder, "calc"), 0o755)
-	a.pureTurnCwd()
+	a.pureTurnCwd(s)
 	for i := 0; i < 2; i++ {
 		if res := a.pureRun(context.Background(), s, shellCall("1", `{"command":"cd calc && pwd"}`)); !strings.HasPrefix(res, "exit 0") || !strings.Contains(res, "/calc") {
 			t.Fatalf("run %d: %q", i, res)
