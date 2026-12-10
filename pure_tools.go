@@ -466,9 +466,7 @@ func readOnlyCmd(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
 		return false
 	}
-	for _, ok := range []string{"2>&1", "2>/dev/null", "2> /dev/null", ">/dev/null", "> /dev/null", "2>$null", "2>nul"} {
-		c = strings.ReplaceAll(c, ok, " ")
-	}
+	c = quietRedirect.ReplaceAllString(c, " ") // QA 2026-12-10 (G5): only whole redirections; "2>nulx" writes a file
 	if strings.Contains(c, ">") {
 		return false
 	}
@@ -532,7 +530,9 @@ func readOnlyCmd(cmd string) bool {
 				}
 			}
 		case "sed":
-			if strings.Contains(rest, " -i") || strings.Contains(rest, " --in-place") || !sedReadOnly(f[1:]) {
+			// Merge 2026-12-10: main's sedReadOnly split the script on spaces and ";" ("sed -n '/foo bar/p'" and
+			// "{p;q}" asked); cmdWritesOrRuns below reads the quoted script and refuses w, W, e, r-to-pipe and -i.
+			if strings.Contains(rest, " -i") || strings.Contains(rest, " --in-place") || !sedReadOnly(shellWords(part)[1:]) && argsWriteOrRun("sed", shellWords(part)[1:]) {
 				return false
 			}
 		case "sort":
@@ -551,6 +551,14 @@ func readOnlyCmd(cmd string) bool {
 			if roHasFlag(f[1:], "-x", "-X", "--exec", "--exec-batch") {
 				return false
 			}
+		case "command":
+			// QA 2026-12-10: "command touch f" runs touch; only command -v/-V (look a program up) is a look
+			if len(f) < 2 || (f[1] != "-v" && f[1] != "-V") {
+				return false
+			}
+		}
+		if cmdWritesOrRuns(part) { // QA 2026-12-10: sed w/e/--in-place, sort --output, rg --pre, fd -x, git remote add …
+			return false
 		}
 	}
 	return true
@@ -728,7 +736,7 @@ var readOnlyProgs = map[string]bool{
 	"ls": true, "dir": true, "pwd": true, "cd": true, "cat": true, "head": true, "tail": true, "less": false, "wc": true,
 	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "find": true, "fd": true, "tree": true, "stat": true,
 	"file": true, "du": true, "df": true, "free": true, "uptime": true, "whoami": true, "id": true, "hostname": true,
-	"uname": true, "date": true, "echo": true, "printf": true, "which": true, "where": true, "type": true, "command": false, // "command touch x" runs touch (security review 2026-12-10)
+	"uname": true, "date": true, "echo": true, "printf": true, "which": true, "where": true, "type": true, "command": true, // only "command -v/-V": the case "command" below refuses "command touch x" (security review + QA 2026-12-10)
 	"ps": true, "top": false, "lscpu": true, "lsblk": true, "nproc": true, "sort": true, "uniq": true, "cut": true,
 	"tr": true, "awk": false, "sed": true, "diff": true, "cmp": true, "md5sum": true, "sha256sum": true, "shasum": true,
 	"basename": true, "dirname": true, "realpath": true, "readlink": true, "git": true, "true": true, "test": true,
@@ -1463,3 +1471,7 @@ func pureAppNames() string {
 	}
 	return " (" + strings.Join(names, ", ") + ")"
 }
+
+// quietRedirect is a redirection that writes nothing: to /dev/null, $null or nul, or 2>&1, ending at a space,
+// a separator or the end of the command.
+var quietRedirect = regexp.MustCompile(`(?i)(?:[12]?>\s*(?:/dev/null|\$null|nul)|2>&1)(?:$|[\s;|&)])`)

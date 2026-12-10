@@ -134,7 +134,9 @@ func pureWriteArgsFor(tool, raw string) string {
 // fileWords are words that ask for something on disk, or for work that changes files.
 var fileWords = regexp.MustCompile(`(?i)\b(files?|save|saved|saving|folders?|director(y|ies)|dir|disk|create|creating|project|repo|` +
 	`repository|scripts?|fix|edit|change|update|add|build|set ?up|scaffold|generate|make|implement|refactor|convert|` +
-	`export|download|store|keep|put|write (it|this|that|them) (to|in|into)|log|notes?|app|module|package)\b`)
+	`export|download|store|keep|put|write (it|this|that|them) (to|in|into)|log|notes?|app|module|package|` +
+	// QA 2026-12-10 (G12): code changes with no file word were held as "didn't ask for a file".
+	`rename|bump|translate|replace|remove|rewrite|migrate|upgrade|patch|clean ?up|reformat|(unit |integration |e2e )?tests? for)\b`)
 
 // filePath is a path or a file name with an extension in the user's words (src/x.go, notes.md, ~/a).
 var filePath = regexp.MustCompile(`(?i)(^|\s|["'(]|\x60)(~|\.{1,2})?[\w.-]*[/\\][\w./\\-]*|\b[\w-]+\.[a-z][a-z0-9]{0,4}\b`)

@@ -31,19 +31,78 @@ var (
 
 // deleteTargets are the paths a shell command would delete (rm, unlink, del, Remove-Item, rmdir, git rm, gio trash …),
 // as written: flags and redirections left out.
-func deleteTargets(cmd string) []string {
+//
+// QA 2026-12-10 (argus/qa-guards, G11): also through a wrapper (nice, time, timeout 5, nohup, doas, busybox, \rm),
+// inside sh -c / powershell -c / cmd /c, after a cd in the same command, with a variable target (a loop's "$f": the
+// folder as a whole), a script's rmtree/rmSync/unlink("x"), and the commands that throw work away without rm:
+// git reset --hard, git checkout -- x, git restore x, rsync --delete, mv out of the folder, truncate and "> file".
+func deleteTargets(cmd string) []string { return deleteTargetsIn(cmd, 0) }
+
+func deleteTargetsIn(cmd string, depth int) []string {
 	var out []string
+	dir := "" // where a cd earlier in the command moved to
+	add := func(a string) {
+		out = append(out, delTargetPath(a, dir))
+	}
+	if depth == 0 && scriptRun.MatchString(cmd) { // the script is cut at its own ";", so read it whole
+		for _, m := range scriptDelete.FindAllStringSubmatch(cmd, -1) {
+			out = append(out, m[1])
+		}
+	}
 	for _, seg := range keepSplit.Split(cmd, -1) {
 		f := shellWords(seg)
-		for len(f) > 0 && (f[0] == "sudo" || f[0] == "command" || f[0] == "env" || strings.Contains(f[0], "=") && !strings.HasPrefix(f[0], "-")) {
-			f = f[1:]
+		for len(f) > 0 {
+			w := strings.ToLower(strings.TrimPrefix(f[0], "\\"))
+			switch {
+			case w == "do" || w == "then" || w == "else" || w == "{" || w == "(" || w == "!":
+				f = f[1:]
+				continue
+			case strings.Contains(f[0], "=") && !strings.HasPrefix(f[0], "-"):
+				f = f[1:]
+				continue
+			case delWrapper[filepath.Base(w)]:
+				f = f[1:]
+				for len(f) > 0 && (strings.HasPrefix(f[0], "-") || delWrapperArg.MatchString(f[0])) {
+					f = f[1:]
+				}
+				continue
+			}
+			break
 		}
 		if len(f) == 0 {
 			continue
 		}
-		verb := strings.ToLower(filepath.Base(f[0]))
+		verb := strings.ToLower(filepath.Base(strings.TrimPrefix(f[0], "\\")))
 		args := f[1:]
+		if depth < 3 {
+			if inner, ok := delInnerCommand(verb, args); ok {
+				for _, t := range deleteTargetsIn(inner, depth+1) {
+					add(t)
+				}
+				continue
+			}
+		}
+		if more, ok := indirectDeleteTargets(verb, args); ok { // QA 2026-12-10: find -exec rm, find -delete, xargs rm, git clean
+			for _, t := range more {
+				add(t)
+			}
+			continue
+		}
+		if more, ok := discardTargets(verb, args); ok {
+			for _, t := range more {
+				add(t)
+			}
+			continue
+		}
 		switch {
+		case verb == "cd" || verb == "pushd" || verb == "set-location" || verb == "sl" || verb == "chdir":
+			if len(args) > 0 {
+				dir = delTargetPath(args[len(args)-1], dir)
+			}
+			continue
+		case verb == "popd":
+			dir = ""
+			continue
 		case verb == "git" && len(args) > 0 && args[0] == "rm":
 			args = args[1:]
 		case verb == "gio" && len(args) > 0 && args[0] == "trash":
@@ -55,10 +114,13 @@ func deleteTargets(cmd string) []string {
 		}
 		for _, w := range args {
 			a := w
-			if a == "" || strings.HasPrefix(a, "-") || strings.HasPrefix(a, ">") || strings.HasPrefix(a, "2>") {
+			if a == "" || a == "--" || strings.HasPrefix(a, "-") || strings.HasPrefix(a, ">") || strings.HasPrefix(a, "2>") {
 				continue // flags (Remove-Item -Path x: x is the next word) and redirections
 			}
-			out = append(out, a)
+			if len(a) == 2 && a[0] == '/' { // rd /s /q, del /f
+				continue
+			}
+			add(a)
 		}
 	}
 	return out
@@ -149,6 +211,9 @@ func (g *verifyGate) heldDelete(c llm.ToolCall) string {
 	targets := deleteTargets(pureCommand(c.Function.Arguments))
 	if len(targets) == 0 {
 		return ""
+	}
+	for i, t := range targets {
+		targets[i] = strings.TrimPrefix(t, gitChanged)
 	}
 	cwd := ""
 	if e := g.env(); e != nil {
