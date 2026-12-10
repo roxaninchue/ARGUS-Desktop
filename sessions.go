@@ -28,6 +28,7 @@ type session struct {
 	tab     string     // work or design, when its turn started
 	env     *tools.Env // the tools' shell and folder for this chat's turn (kept if the user switches folders)
 	cancel  context.CancelFunc
+	found   []int // find_tools groups loaded this turn (pure_lookup.go)
 	ml      *agents.Mainline
 	app     *App
 	ctxFrom int     // /clear: the model's context starts at this message (the transcript keeps everything)

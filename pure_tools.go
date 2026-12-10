@@ -1009,6 +1009,11 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		}
 	}
 	sent := a.pureToolsFor(a.turnCfg(s))
+	if c.Function.Name == pureFindName && pureLookupOn {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return pureFindRun(s, sent, c.Function.Arguments)
+	}
 	if connect.IsAppTool(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.conn.RunAppTool(ctx, c.Function.Name, c.Function.Arguments)
 	}
