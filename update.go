@@ -222,6 +222,14 @@ func (a *App) InstallUpdate() string {
 		a.progress("error", 0, unsignedMsg)
 		return err.Error()
 	}
+	// security review 2026-12-10: rel.Tag comes from the unsigned latest/SHA256SUMS. The signature only proves the
+	// asset is in *some* signed release, so an old signed release replayed under a newer folder name would install
+	// (downgrade). The version in the verified asset name must be the advertised one and newer than this build.
+	if m := siteVersion.FindStringSubmatch(as.Name); m == nil || "v"+m[1] != rel.Tag || !newer("v"+m[1], version) {
+		_ = os.Remove(file)
+		a.progress("error", 0, unsignedMsg)
+		return unsignedMsg + detailsSep + rel.Tag + " " + as.Name + ": the signed file isn't the advertised newer version"
+	}
 	a.progress("install", 100, "Installing "+rel.Tag+"…")
 	restart, err := installFile(file)
 	if err != nil {

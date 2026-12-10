@@ -472,6 +472,9 @@ func readOnlyCmd(cmd string) bool {
 	if strings.Contains(c, ">") {
 		return false
 	}
+	if strings.Contains(strings.ReplaceAll(c, "&&", ""), "&") { // "ls & touch x": a lone & runs the rest in the background
+		return false
+	}
 	if tools.Blocked(c) != "" {
 		return false
 	}
@@ -511,15 +514,41 @@ func readOnlyCmd(cmd string) bool {
 			if len(f) < 2 || !readOnlyGit[strings.ToLower(f[1])] {
 				return false
 			}
-			if strings.ToLower(f[1]) == "branch" && gitBranchChange.MatchString(rest) {
-				return false
+			if roHasFlag(f[2:], "--output", "--ext-diff", "--textconv", "-O", "--open-files-in-pager") {
+				return false // git diff/log/show --output=FILE writes; ext-diff/textconv/-O run programs
+			}
+			switch strings.ToLower(f[1]) {
+			case "branch":
+				if gitBranchChange.MatchString(rest) || (roHasValue(f[2:]) && !roHasFlag(f[2:], "-l", "--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")) {
+					return false // "git branch evil" creates a branch
+				}
+			case "remote":
+				r := f[2:]
+				for len(r) > 0 && (r[0] == "-v" || r[0] == "--verbose") {
+					r = r[1:]
+				}
+				if len(r) > 0 && r[0] != "show" && r[0] != "get-url" {
+					return false // git remote add / set-url / remove / rename / prune
+				}
 			}
 		case "sed":
-			if strings.Contains(rest, " -i") {
+			if strings.Contains(rest, " -i") || strings.Contains(rest, " --in-place") || !sedReadOnly(f[1:]) {
 				return false
 			}
 		case "sort":
-			if strings.Contains(rest, " -o") {
+			if roHasFlag(f[1:], "-o", "--output", "--compress-program") {
+				return false
+			}
+		case "tree":
+			if roHasFlag(f[1:], "-o") {
+				return false
+			}
+		case "rg":
+			if roHasFlag(f[1:], "--pre") {
+				return false // rg --pre CMD runs CMD on every file
+			}
+		case "fd":
+			if roHasFlag(f[1:], "-x", "-X", "--exec", "--exec-batch") {
 				return false
 			}
 		}
@@ -575,6 +604,88 @@ func shellWrapped(c string) (string, bool) {
 	return in, true
 }
 
+// roHasFlag is true when any argument is one of flags, alone, with =value, or (for a one-letter flag) with its value
+// glued on ("-Ocmd", "-o/tmp/x").
+func roHasFlag(args []string, flags ...string) bool {
+	for _, a := range args {
+		a = strings.Trim(a, `'"`)
+		for _, fl := range flags {
+			if a == fl || strings.HasPrefix(a, fl+"=") || (len(fl) == 2 && fl[1] != '-' && strings.HasPrefix(a, fl)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// roHasValue is true when an argument isn't an option.
+func roHasValue(args []string) bool {
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			return true
+		}
+	}
+	return false
+}
+
+// sedReadOnly is true when every sed script only prints, deletes from the output or substitutes, with no e, w or W
+// command or s///e, s///w flag (GNU sed runs a command for "e" and writes a file for "w"). A script file (-f) asks.
+func sedReadOnly(args []string) bool {
+	var scripts []string
+	explicit := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-e" || a == "--expression":
+			if i+1 >= len(args) {
+				return false
+			}
+			scripts, explicit = append(scripts, args[i+1]), true
+			i++
+		case strings.HasPrefix(a, "--expression="):
+			scripts, explicit = append(scripts, strings.TrimPrefix(a, "--expression=")), true
+		case a == "-f" || strings.HasPrefix(a, "--file") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'f')):
+			return false
+		case strings.HasPrefix(a, "-"):
+		default:
+			if !explicit && len(scripts) == 0 {
+				scripts = append(scripts, a)
+			}
+		}
+	}
+	for _, sc := range scripts {
+		sc = strings.Trim(sc, `'"`)
+		for _, cmd := range strings.Split(sc, ";") {
+			if !sedCmdReadOnly(strings.TrimSpace(cmd)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+var sedAddrCmd = regexp.MustCompile(`^(\d+|\$)?(,(\d+|\$))?\s*[pdqn=]?$`)
+
+func sedCmdReadOnly(c string) bool {
+	if sedAddrCmd.MatchString(c) {
+		return true
+	}
+	c = strings.TrimLeft(c, "0123456789,$ ")
+	if len(c) < 2 || c[0] != 's' || strings.Contains(c, `\`) {
+		return false
+	}
+	parts := strings.Split(c[2:], string(c[1]))
+	if len(parts) != 3 {
+		return false
+	}
+	for _, r := range parts[2] {
+		if !strings.ContainsRune("gpiI0123456789", r) {
+			return false // e runs the result, w writes a file
+		}
+	}
+	return true
+}
+
 var gitBranchChange = regexp.MustCompile(`\s(-[dDmMcC]|--delete|--move|--copy|--set-upstream-to|-u|--unset-upstream)(\s|$)`)
 
 var splitCmd = regexp.MustCompile(`\|\||&&|[|;]`)
@@ -617,7 +728,7 @@ var readOnlyProgs = map[string]bool{
 	"ls": true, "dir": true, "pwd": true, "cd": true, "cat": true, "head": true, "tail": true, "less": false, "wc": true,
 	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "find": true, "fd": true, "tree": true, "stat": true,
 	"file": true, "du": true, "df": true, "free": true, "uptime": true, "whoami": true, "id": true, "hostname": true,
-	"uname": true, "date": true, "echo": true, "printf": true, "which": true, "where": true, "type": true, "command": true,
+	"uname": true, "date": true, "echo": true, "printf": true, "which": true, "where": true, "type": true, "command": false, // "command touch x" runs touch (security review 2026-12-10)
 	"ps": true, "top": false, "lscpu": true, "lsblk": true, "nproc": true, "sort": true, "uniq": true, "cut": true,
 	"tr": true, "awk": false, "sed": true, "diff": true, "cmp": true, "md5sum": true, "sha256sum": true, "shasum": true,
 	"basename": true, "dirname": true, "realpath": true, "readlink": true, "git": true, "true": true, "test": true,

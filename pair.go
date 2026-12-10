@@ -425,8 +425,13 @@ func (p *pairHub) hTaskStop(w http.ResponseWriter, r *http.Request, dev pairedDe
 	p.mu.Lock()
 	t := p.tasks[r.PathValue("id")]
 	p.mu.Unlock()
-	if t != nil && t.device == dev.ID && t.cancel != nil {
-		t.cancel()
+	if t != nil && t.device == dev.ID {
+		t.mu.Lock()
+		cancel := t.cancel // written by runTask under t.mu
+		t.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
 	}
 	pairJSON(w, 200, map[string]bool{"ok": true})
 }
@@ -516,6 +521,7 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 		if a.conn != nil {
 			all = append(all, a.conn.Tools()...)
 		}
+		all = a.modeTools(all) // security review 2026-12-10: Plan mode holds for phone tasks too
 		msgs := append([]llm.Message{{Role: "system", Content: sys}}, trim(hist)...)
 		r, err := llm.CompleteWith(ctx, a.cfg, msgs, all, llm.Opts{OnStatus: func(s string) { t.step(s) }})
 		if err != nil {
@@ -542,7 +548,9 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 			}
 			t.step(stepLabel(tc.Function.Name, tc.Function.Arguments))
 			var res string
-			if a.conn != nil && a.conn.Handles(tc.Function.Name) {
+			if why := a.modeBlock(tc.Function.Name, tc.Function.Arguments); why != "" {
+				res = why
+			} else if a.conn != nil && a.conn.Handles(tc.Function.Name) {
 				res = a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
 			} else {
 				res = tools.RunCtx(ctx, env, tc.Function.Name, tc.Function.Arguments)
