@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The main window's minimise, maximise and close are easier to see.** They used the faint secondary text colour,
+  which almost vanished over the wallpaper in light theme. They now match the app windows' buttons.
+
 - **Your messages are a clean cream bubble in Night Lights light.** The faint amber tint mixed with the grey wallpaper
   into khaki. The bubble is a near-solid warm cream now.
 

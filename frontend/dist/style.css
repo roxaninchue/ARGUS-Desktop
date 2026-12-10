@@ -564,7 +564,8 @@ body.orb #log { padding-top: 16px; }
 
 /* ---------------- v0.4: frameless Windows title bar ---------------- */
 .winctl { display: flex; align-self: stretch; margin: 0 -14px 0 4px; }
-.winctl button { width: 46px; display: grid; place-items: center; color: var(--sub); }
+.winctl button { width: 46px; display: grid; place-items: center; color: var(--ink); opacity: .9; } /* like the app windows' (wm.css): --sub was faint over the wallpaper */
+.winctl button:hover { opacity: 1; }
 .winctl button:hover { background: var(--faint2); color: var(--ink); }
 .winctl button.close:hover { background: #C42B1C; color: #fff; }
 
