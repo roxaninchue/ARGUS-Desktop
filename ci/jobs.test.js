@@ -60,6 +60,11 @@ const list = "Job 2 [running 4s] npm run dev\n   VITE ready on http://localhost:
 const got = parseJobs(list);
 ok(got.length === 2 && got[0] === "Job 2 [running 4s] npm run dev", "two jobs counted twice before, now " + got.length + ": " + J(got));
 ok(parseJobs("No background jobs.").length === 0, "no jobs → empty");
+// The Overview shows "npm run dev · running 4s", and only running jobs count as running.
+const lbl = /function jobLabel\(l\) \{[\s\S]*?\n  \}/.exec(rails);
+const jobLabel = lbl ? new Function(lbl[0] + "; return jobLabel;")() : () => "";
+ok(jobLabel("Job 2 [running 4s] npm run dev") === "npm run dev · running 4s", "job label without brackets: " + jobLabel("Job 2 [running 4s] npm run dev"));
+ok(/runningJobs > 0 \? plural\(runningJobs, "job running"/.test(rails), "finished jobs aren't counted as running");
 ok(/EventsOn\("jobs_changed"/.test(rails), "the Overview refreshes when a chat starts or stops a job");
 
 // The input card names its job.
