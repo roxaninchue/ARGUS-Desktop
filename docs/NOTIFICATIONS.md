@@ -9,7 +9,7 @@ Every event goes through `App.send`, which asks `notifyRoute` with the window as
 | The user is… | Answer / approval / failure for chat X | Job, notify tool, suggestion |
 |---|---|---|
 | in Argus, focused, looking at X | nothing (it's on screen) | in-app toast |
-| in Argus, another chat, bot or view | in-app toast + system notification | in-app toast |
+| in Argus, another chat, bot or view | in-app toast + system notification | in-app toast (+ system notification when it belongs to a chat that isn't on screen) |
 | in Argus, Desktop mode | the shell's toast (osnotify.js) | the shell's toast |
 | not in Argus: another app in front, minimised, hidden to the tray | system notification | system notification |
 | any, "Send a test" | system notification | |
