@@ -160,12 +160,12 @@ func termBoxEnv() []string {
 func termBoxCLI(ctx context.Context, args ...string) *exec.Cmd {
 	var cmd *exec.Cmd
 	if ctx != nil {
-		cmd = exec.CommandContext(ctx, termBoxRuntime(), args...)
+		cmd = hidecmd.Hide(exec.CommandContext(ctx, termBoxRuntime(), args...))
 	} else {
-		cmd = exec.Command(termBoxRuntime(), args...)
+		cmd = hidecmd.Hide(exec.Command(termBoxRuntime(), args...))
 	}
 	cmd.Env = termBoxEnv()
-	return hidecmd.Hide(cmd)
+	return cmd
 }
 
 // termBoxRun runs a short CLI command and returns its combined output.
