@@ -728,6 +728,19 @@ func TrashFiles(paths []string, why string) *batch {
 	return b
 }
 
+// TrashPath sends one file or folder to the Trash exactly as TrashFiles does (logged, so
+// file_undo can put it back) and says why when it could not. It never deletes outright.
+func TrashPath(p, why string) error {
+	b := TrashFiles([]string{p}, why)
+	if len(b.Done) == 1 {
+		return nil
+	}
+	if len(b.extra.failed) > 0 {
+		return fmt.Errorf("couldn't move it to the Trash: %s", strings.TrimPrefix(b.extra.failed[0], p+": "))
+	}
+	return fmt.Errorf("couldn't move it to the Trash")
+}
+
 // trashOne moves p to the Trash: freedesktop Trash on Linux, ~/.Trash on macOS, the Recycle
 // Bin on Windows. Returns where it went and (Linux) its .trashinfo.
 func trashOne(p string) (string, string, error) {

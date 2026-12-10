@@ -141,3 +141,13 @@ body.mode-home #folder { display: none; }
 .hteamrow .tn { flex: none; color: var(--ink); font-weight: 600; font-size: 13.5px; }
 .hteamrow .t { color: var(--body); }
 .hteamrow .br-need-pill, .hteamrow .br-work-pill { flex: none; }
+
+/* QA-polish QP-19: the Look swatches sit absolutely at the right of the greeting and only move below it on a
+   760 px *screen*. With the chat list and a side pane open, the home column is ~590 px on a normal monitor
+   and the swatches covered the end of "Good afternoon, Luke." Wrap them under the greeting by the column's
+   own width instead. */
+.hhero { container: hhero / inline-size; }
+@container hhero (max-width: 660px) {
+  .hhero .lk-strip { position: static; transform: none; margin-top: 10px; width: max-content; }
+}
+.hhero:has(> .lk-strip) { flex-wrap: wrap; }

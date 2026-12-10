@@ -3016,10 +3016,17 @@ function doctorView(el) {
   acts.append(run); col.append(rows);
   run.onclick = async () => {
     run.disabled = true; run.textContent = "Checking…"; rows.innerHTML = `<div class="empty">Running checks…</div>`;
-    const res = await API().Doctor() || [];
+    // QA-polish QP-15: a failed call left the button stuck on "Checking…"; the result count was crammed
+    // into the primary button ("9 of 11 passed · run again"). Status goes above the list, the button acts.
+    let res = [];
+    try { res = await API().Doctor() || []; }
+    catch (e) { rows.innerHTML = `<div class="empty">The checks couldn't run: ${esc(String(e))}</div>`; run.disabled = false; run.textContent = "Try again"; return; }
     rows.innerHTML = "";
     const ok = res.filter(r => r.ok).length;
-    run.disabled = false; run.textContent = `${ok} of ${res.length} passed · run again`;
+    run.disabled = false; run.textContent = "Run again";
+    const prev = rows.previousElementSibling; if (prev && prev.classList.contains("docsum")) prev.remove();
+    const sum = h("div", "label weak docsum", ok === res.length ? `All ${res.length} checks passed` : `${ok} of ${res.length} checks passed`);
+    sum.style.margin = "0 0 8px 2px"; rows.before(sum);
     res.forEach((r, i) => {
       const row = h("div", "r", `<span class="dot ${r.ok ? "" : "ink"}"></span><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.detail)}</div></div>`);
       // A check that can be fixed in one click (a macOS privacy pane) gets a button; the rest a status label.

@@ -10,6 +10,9 @@ import (
 
 func TestFMListAndOperations(t *testing.T) {
 	tmp := t.TempDir()
+	// FMDelete now always goes to a Trash: keep it and the undo log out of the real home.
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	// Populate test directory
 	if err := os.Mkdir(filepath.Join(tmp, "docs"), 0o755); err != nil {
 		t.Fatal(err)

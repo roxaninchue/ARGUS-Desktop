@@ -120,3 +120,15 @@
   .mspeed { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .mpanel { animation: none; } .mghead .chev { transition: none; } }
+
+/* QA-polish QP-18: the 980 px rule above reads the screen, not the window, so a narrow Memory window on a
+   wide monitor kept the 252 px list and the 344 px detail panel and cut the speed buttons (1×/4×/16×) off
+   the timeline. Same rule by window width; in a very narrow window the legend, which then sat on top of
+   the graph's labels, steps aside. */
+@container dkbody (max-width: 980px) {
+  .mem, .mem.open { grid-template-columns: 210px minmax(0, 1fr); }
+  .mem.open .mpanel { position: absolute; right: 0; top: 0; bottom: 0; width: 320px; box-shadow: var(--shadow-lg); z-index: 3; }
+  .mem { position: relative; }
+  .mspeed { display: none; }
+}
+@container dkbody (max-width: 640px) { .mlegend { display: none; } }

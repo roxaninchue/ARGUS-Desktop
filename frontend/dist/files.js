@@ -128,15 +128,16 @@ const FileManager = (() => {
             <button type="button" class="btn ghost xs fm-newcancel">Cancel</button>
           </form>
         </div>
-        <div class="fm-cols">
-          <span class="fc-name">Name</span>
-          <span class="fc-size">Size</span>
-          <span class="fc-type">Type</span>
-          <span class="fc-mod">Modified</span>
+        <div class="fm-cols" role="row">
+          <button type="button" class="fc-name" data-s="name" role="columnheader">Name</button>
+          <button type="button" class="fc-size" data-s="size" role="columnheader">Size</button>
+          <button type="button" class="fc-type" data-s="type" role="columnheader">Type</button>
+          <button type="button" class="fc-mod" data-s="mod" role="columnheader">Modified</button>
         </div>
-        <div class="fm-list" tabindex="0"></div>
+        <div class="fm-list" tabindex="0" role="listbox" aria-label="Files" aria-multiselectable="${multi ? "true" : "false"}"></div>
         <div class="fm-chgview" style="display:none"></div>
         <div class="fm-err" style="display:none"></div>
+        <div class="fm-pacts fm-narrowacts" style="display:none"></div>
       </section>
       <aside class="fm-prev">
         <div class="fm-prev-empty">
@@ -170,7 +171,19 @@ const FileManager = (() => {
       chgView.style.display = st.changesMode ? "" : "none";
       root.classList.toggle("fm-noprev", isFolderPick || st.changesMode);
       listEl.classList.toggle("grid", viewMode === "grid");
-      $$(".fm-sort button", root).forEach(b => b.classList.toggle("on", b.dataset.s === st.sortBy));
+      // QA-polish: the active sort shows its direction, in the toggle and on the column header.
+      const upward = (st.sortBy === "name" || st.sortBy === "type") ? st.sortAsc : !st.sortAsc;
+      const dirText = { name: upward ? "A to Z" : "Z to A", type: upward ? "A to Z" : "Z to A", mod: upward ? "oldest first" : "newest first", size: upward ? "smallest first" : "largest first" }[st.sortBy];
+      $$(".fm-sort button", root).forEach(b => {
+        const on = b.dataset.s === st.sortBy;
+        b.classList.toggle("on", on); b.dataset.dir = on ? (upward ? "up" : "down") : "";
+        b.title = on ? `Sorted by ${b.textContent.trim().toLowerCase()}, ${dirText}. Click to reverse.` : `Sort by ${b.textContent.trim().toLowerCase()}`;
+      });
+      $$(".fm-cols [data-s]", root).forEach(c => {
+        const on = c.dataset.s === st.sortBy;
+        c.classList.toggle("on", on); c.dataset.dir = on ? (upward ? "up" : "down") : "";
+        c.setAttribute("aria-sort", on ? (upward ? "ascending" : "descending") : "none");
+      });
     }
 
     function notifySelection() {
@@ -255,8 +268,11 @@ const FileManager = (() => {
 
     async function navigate(dir, push = true) {
       const seq = ++st.loadSeq;
+      const hadFocus = root.contains(document.activeElement);
       st.renaming = false; st.confirmDel = false; st.changesMode = false;
-      const res = await API().FMList(dir || "", showHidden);
+      let res;
+      try { res = await API().FMList(dir || "", showHidden); }
+      catch (err) { res = { path: st.dir, parent: st.listing && st.listing.parent, crumbs: st.listing && st.listing.crumbs, entries: [], error: String(err) }; }
       if (seq !== st.loadSeq || !root.isConnected) return;
       st.listing = res;
       if (res && res.path) {
@@ -270,10 +286,12 @@ const FileManager = (() => {
           }
         }
       }
-      st.selected.clear(); st.primary = null;
+      st.selected.clear(); st.primary = null; st.anchor = null;
       st.filter = ""; searchIn.value = "";
       setEditingPath(false);
       paintCrumbs(); paintPlaces(); paintEntries(); paintPreview(); syncToolbar(); notifySelection();
+      // QA-polish: the list re-renders, so keep the keyboard in it (Enter, Backspace, Alt+arrows chain).
+      if (hadFocus && !root.contains(document.activeElement)) listEl.focus({ preventScroll: true });
       loadChanges(st.dir);
     }
 
@@ -297,7 +315,7 @@ const FileManager = (() => {
         b.onclick = () => navigate(c.path);
         crumbsEl.append(b);
       });
-      crumbsEl.scrollLeft = crumbsEl.scrollWidth;
+      crumbsEl.scrollLeft = crumbsEl.scrollWidth; crumbFade();
     }
 
     function visibleEntries() {
@@ -311,6 +329,7 @@ const FileManager = (() => {
         if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
         if (st.sortBy === "mod") return (b.mod_unix - a.mod_unix) * mul;
         if (st.sortBy === "size") return (b.size - a.size) * mul;
+        if (st.sortBy === "type") return ((a.ext || "").localeCompare(b.ext || "") || a.name.toLowerCase().localeCompare(b.name.toLowerCase())) * mul;
         return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) * mul;
       });
       return arr;
@@ -341,37 +360,60 @@ const FileManager = (() => {
             ? `${iconHtml}<span class="fn" title="${esc(e.name)}">${esc(e.name)}</span><span class="fsub">${esc(e.is_dir ? "Folder" : fmtBytes(e.size))}</span>`
             : `${iconHtml}<span class="fnwrap"><span class="fn" title="${esc(e.name)}">${esc(e.name)}</span>${gst}</span><span class="fsize">${esc(e.is_dir ? "—" : fmtBytes(e.size))}</span><span class="ftype">${esc(typeLabel(e))}</span><span class="fmod">${esc(e.mod_text || "")}</span>`);
         row.type = "button"; row.dataset.path = e.path;
+        row.setAttribute("role", "option"); row.setAttribute("aria-selected", sel ? "true" : "false");
         row.onclick = ev => {
-          st.renaming = false; st.confirmDel = false;
-          if (multi && (ev.ctrlKey || ev.metaKey)) {
-            if (st.selected.has(e.path)) st.selected.delete(e.path);
-            else st.selected.set(e.path, e);
-          } else {
-            st.selected.clear();
-            st.selected.set(e.path, e);
-          }
-          st.primary = e;
-          $$(".fm-row", listEl).forEach(r => r.classList.toggle("on", st.selected.has(r.dataset.path)));
-          paintPreview();
-          notifySelection();
+          selectEntry(e, { toggle: multi && (ev.ctrlKey || ev.metaKey), range: multi && ev.shiftKey });
         };
-        row.ondblclick = () => {
-          if (e.is_dir) { navigate(e.path); return; }
-          if (isPicker && opts.onCommit) {
-            st.selected.clear(); st.selected.set(e.path, e);
-            opts.onCommit([e]);
-          } else if (API().FMOpen) {
-            API().FMOpen(e.path);
-          }
-        };
+        row.ondblclick = () => openEntry(e);
         listEl.append(row);
       });
     }
+
+    // QA-polish: one selection path for mouse and keyboard (click, Ctrl/Cmd+click, Shift+click, arrows).
+    function selectEntry(e, o = {}) {
+      st.renaming = false; st.confirmDel = false;
+      const arr = visibleEntries();
+      if (o.range && st.anchor) {
+        const a = arr.findIndex(x => x.path === st.anchor), b = arr.findIndex(x => x.path === e.path);
+        if (a >= 0 && b >= 0) {
+          if (!o.toggle) st.selected.clear();
+          arr.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => st.selected.set(x.path, x));
+        }
+      } else if (o.toggle) {
+        if (st.selected.has(e.path)) st.selected.delete(e.path); else st.selected.set(e.path, e);
+        st.anchor = e.path;
+      } else {
+        st.selected.clear(); st.selected.set(e.path, e); st.anchor = e.path;
+      }
+      st.primary = e;
+      $$(".fm-row", listEl).forEach(r => {
+        const on = st.selected.has(r.dataset.path);
+        r.classList.toggle("on", on); r.setAttribute("aria-selected", on ? "true" : "false");
+        if (r.dataset.path === e.path) { if (r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); if (o.focus !== false && document.activeElement !== r) r.focus({ preventScroll: true }); }
+      });
+      paintPreview();
+      notifySelection();
+    }
+
+    function openEntry(e) {
+      if (!e) return;
+      if (e.is_dir) { navigate(e.path); return; }
+      if (isPicker && opts.onCommit) {
+        st.selected.clear(); st.selected.set(e.path, e);
+        opts.onCommit([e]);
+      } else if (API().FMOpen) {
+        API().FMOpen(e.path);
+      }
+    }
+
+    // The items an action works on: every selected item, or the one in the preview.
+    const targets = e => st.selected.size > 1 ? [...st.selected.values()] : [e];
 
     async function paintPreview() {
       const e = st.primary;
       if (!e) {
         prevEmpty.style.display = ""; prevBody.style.display = "none";
+        const nb = $(".fm-narrowacts", root); if (nb) { nb.innerHTML = ""; nb.style.display = "none"; }
         return;
       }
       prevEmpty.style.display = "none"; prevBody.style.display = "";
@@ -421,7 +463,14 @@ const FileManager = (() => {
     }
 
     function paintPreviewActions(e) {
-      const box = $(".fm-pacts", prevBody); if (!box) return;
+      // QA-polish QP-12: when the window is too narrow for the preview pane, the actions move to a
+      // bar under the list instead of disappearing with the pane.
+      const narrow = $(".fm-narrowacts", root);
+      const prevShown = getComputedStyle($(".fm-prev", root)).display !== "none";
+      if (narrow) { narrow.innerHTML = ""; narrow.style.display = prevShown || isPicker || !e ? "none" : ""; }
+      const box = prevShown ? $(".fm-pacts", prevBody) : narrow;
+      if (!prevShown) { const pb = $(".fm-pacts", prevBody); if (pb) pb.innerHTML = ""; }
+      if (!box) return;
       box.innerHTML = "";
       if (isPicker) {
         if (e.is_dir) {
@@ -438,27 +487,43 @@ const FileManager = (() => {
           ev.preventDefault();
           const nn = $(".fm-renin", rf).value.trim(); if (!nn) return;
           try {
-            await API().FMRename(e.path, nn);
+            const to = await API().FMRename(e.path, nn);
             st.renaming = false;
             await navigate(st.dir, false);
+            reselect(to);
           } catch (err) { toast(String(err)); }
         };
-        $(".fm-rencancel", rf).onclick = () => { st.renaming = false; paintPreviewActions(e); };
+        const cancelRen = () => { st.renaming = false; paintPreviewActions(e); focusRow(e.path); };
+        $(".fm-rencancel", rf).onclick = cancelRen;
+        $(".fm-renin", rf).addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancelRen(); } });
         box.append(rf);
-        setTimeout(() => { const inp = $(".fm-renin", rf); if (inp) { inp.focus(); inp.select(); } }, 0);
+        // Like every desktop file manager: the name is selected, the extension is not.
+        setTimeout(() => {
+          const inp = $(".fm-renin", rf); if (!inp) return;
+          inp.focus();
+          const dot = e.is_dir ? -1 : e.name.lastIndexOf(".");
+          inp.setSelectionRange(0, dot > 0 ? dot : e.name.length);
+        }, 0);
         return;
       }
       if (st.confirmDel) {
-        const cf = h("div", "fm-delconf", `<div class="fm-delmsg">Move “${esc(e.name)}” to Trash?</div><div class="fm-rbtns"><button type="button" class="btn danger xs fm-delyes">Move to Trash</button><button type="button" class="btn ghost xs fm-delno">Cancel</button></div>`);
+        const items = targets(e);
+        const what = items.length > 1 ? `${items.length} items` : `“${esc(items[0].name)}”`;
+        const cf = h("div", "fm-delconf", `<div class="fm-delmsg">Move ${what} to the Trash?</div><div class="fm-rbtns"><button type="button" class="btn danger xs fm-delyes">Move to Trash</button><button type="button" class="btn ghost xs fm-delno">Cancel</button></div>`);
         $(".fm-delyes", cf).onclick = async () => {
-          try {
-            await API().FMDelete(e.path);
-            st.confirmDel = false;
-            await navigate(st.dir, false);
-          } catch (err) { toast(String(err)); }
+          const failed = [];
+          for (const it of items) {
+            try { await API().FMDelete(it.path); } catch (err) { failed.push(`${it.name}: ${err}`); }
+          }
+          st.confirmDel = false;
+          await navigate(st.dir, false);
+          if (failed.length) toast(failed.length === items.length && items.length === 1 ? failed[0] : `Couldn't move ${failed.length} of ${items.length} to the Trash. ${failed[0]}`);
         };
-        $(".fm-delno", cf).onclick = () => { st.confirmDel = false; paintPreviewActions(e); };
+        const cancelDel = () => { st.confirmDel = false; paintPreviewActions(e); focusRow(e.path); };
+        $(".fm-delno", cf).onclick = cancelDel;
+        cf.addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancelDel(); } });
         box.append(cf);
+        setTimeout(() => { const no = $(".fm-delno", cf); if (no) no.focus(); }, 0);
         return;
       }
 
@@ -498,6 +563,7 @@ const FileManager = (() => {
       renB.type = "button"; renB.onclick = () => { st.renaming = true; paintPreviewActions(e); };
       const delB = h("button", "btn ghost sm danger", `${ic("trash-2")}<span>Trash</span>`);
       delB.type = "button"; delB.onclick = () => { st.confirmDel = true; paintPreviewActions(e); };
+      if (st.selected.size > 1) { renB.disabled = true; renB.title = "Select one item to rename"; }
       row2.append(renB, delB);
       box.append(row2);
     }
@@ -518,7 +584,7 @@ const FileManager = (() => {
     searchIn.addEventListener("input", () => { st.filter = searchIn.value; paintEntries(); });
     viewBtn.onclick = () => { viewMode = viewMode === "grid" ? "list" : "grid"; localStorage.setItem("argus.fm.view", viewMode); syncToolbar(); paintEntries(); };
     hidBtn.onclick = () => { showHidden = !showHidden; localStorage.setItem("argus.fm.hidden", showHidden ? "1" : "0"); navigate(st.dir, false); };
-    $$(".fm-sort button", root).forEach(b => b.onclick = () => {
+    $$(".fm-sort button, .fm-cols [data-s]", root).forEach(b => b.onclick = () => {
       if (st.sortBy === b.dataset.s) st.sortAsc = !st.sortAsc; else { st.sortBy = b.dataset.s; st.sortAsc = true; }
       syncToolbar(); paintEntries();
     });
@@ -526,6 +592,7 @@ const FileManager = (() => {
     if (imgCb) imgCb.onchange = () => { st.imagesOnly = imgCb.checked; paintEntries(); };
     newDirBtn.onclick = () => { newRow.style.display = ""; newIn.value = ""; newIn.focus(); };
     $(".fm-newcancel", newRow).onclick = () => { newRow.style.display = "none"; };
+    newIn.addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); newRow.style.display = "none"; listEl.focus(); } });
     newForm.onsubmit = async ev => {
       ev.preventDefault();
       const name = newIn.value.trim(); if (!name) return;
@@ -533,15 +600,52 @@ const FileManager = (() => {
         const created = await API().FMMkdir(st.dir, name);
         newRow.style.display = "none";
         await navigate(isFolderPick ? created : st.dir, isFolderPick);
+        if (!isFolderPick) reselect(created);
       } catch (err) { toast(String(err)); }
     };
 
     // Keyboard navigation inside the file list
     root.addEventListener("keydown", ev => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "l") { ev.preventDefault(); setEditingPath(true); return; }
-      if (ev.target && ev.target.matches("input, textarea")) return;
-      if (ev.key === "Backspace" && st.listing && st.listing.parent) { ev.preventDefault(); navigate(st.listing.parent); }
+      const mod = ev.ctrlKey || ev.metaKey;
+      if (mod && ev.key.toLowerCase() === "l") { ev.preventDefault(); setEditingPath(true); return; }
+      if (ev.target && ev.target.matches("input, textarea, select")) return;
+      if (!ev.target || !(ev.target === listEl || listEl.contains(ev.target))) {
+        if (ev.key === "Backspace" && st.listing && st.listing.parent && !ev.target.closest(".fm-pacts")) { ev.preventDefault(); navigate(st.listing.parent); }
+        return;
+      }
+      const arr = visibleEntries();
+      const cur = st.primary ? arr.findIndex(x => x.path === st.primary.path) : -1;
+      const cols = viewMode === "grid" ? Math.max(1, Math.round(listEl.clientWidth / (($(".fm-row", listEl) || {}).offsetWidth || listEl.clientWidth))) : 1;
+      const step = n => { if (!arr.length) return; const i = Math.max(0, Math.min(arr.length - 1, cur < 0 ? 0 : cur + n)); selectEntry(arr[i], { range: multi && ev.shiftKey }); };
+      if (ev.altKey && ev.key === "ArrowLeft") { ev.preventDefault(); backBtn.click(); return; }
+      if (ev.altKey && ev.key === "ArrowRight") { ev.preventDefault(); fwdBtn.click(); return; }
+      if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); upBtn.click(); return; }
+      switch (ev.key) {
+        case "ArrowDown": ev.preventDefault(); step(cols); return;
+        case "ArrowUp": ev.preventDefault(); step(-cols); return;
+        case "ArrowRight": if (cols > 1) { ev.preventDefault(); step(1); } return;
+        case "ArrowLeft": if (cols > 1) { ev.preventDefault(); step(-1); } return;
+        case "Home": ev.preventDefault(); if (arr.length) selectEntry(arr[0], { range: multi && ev.shiftKey }); return;
+        case "End": ev.preventDefault(); if (arr.length) selectEntry(arr[arr.length - 1], { range: multi && ev.shiftKey }); return;
+        case "Enter": ev.preventDefault(); if (st.primary) openEntry(st.primary); return;
+        case "Backspace": if (mod && !isPicker && st.primary) { ev.preventDefault(); st.confirmDel = true; paintPreviewActions(st.primary); return; }
+          if (st.listing && st.listing.parent) { ev.preventDefault(); navigate(st.listing.parent); } return;
+        case "Delete": if (!isPicker && st.primary) { ev.preventDefault(); st.confirmDel = true; paintPreviewActions(st.primary); } return;
+        case "F2": if (!isPicker && st.primary && st.selected.size <= 1) { ev.preventDefault(); st.renaming = true; paintPreviewActions(st.primary); } return;
+      }
+      if (mod && ev.key.toLowerCase() === "a" && multi) {
+        ev.preventDefault();
+        arr.forEach(x => st.selected.set(x.path, x));
+        if (!st.primary && arr.length) st.primary = arr[0];
+        $$(".fm-row", listEl).forEach(r => { r.classList.add("on"); r.setAttribute("aria-selected", "true"); });
+        paintPreview(); notifySelection();
+      }
     });
+    function focusRow(path) { const r = $$(".fm-row", listEl).find(x => x.dataset.path === path); if (r) r.focus({ preventScroll: true }); else listEl.focus(); }
+    function reselect(path) {
+      const e = path && st.listing && st.listing.entries ? st.listing.entries.find(x => x.path === path) : null;
+      if (e) selectEntry(e);
+    }
 
     loadPlaces();
     navigate(st.dir).then(() => {
@@ -553,6 +657,18 @@ const FileManager = (() => {
       paintEntries(); paintPreview(); notifySelection();
       const row = $$(".fm-row", listEl).find(r => r.dataset.path === e.path); if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
     });
+    // Re-home the actions when the window crosses the width where the preview pane hides.
+    if (!isPicker && window.ResizeObserver) {
+      let wasShown = null;
+      new ResizeObserver(() => {
+        crumbsEl.scrollLeft = crumbsEl.scrollWidth; crumbFade(); // keep the current folder in view as the window narrows
+        const shown = getComputedStyle($(".fm-prev", root)).display !== "none";
+        if (shown !== wasShown) { wasShown = shown; if (st.primary) paintPreviewActions(st.primary); }
+      }).observe(root);
+    }
+    // QA-polish: a path scrolled to its end cut the first visible segment mid-word ("me / ari"); fade the cut edge.
+    function crumbFade() { crumbsEl.classList.toggle("fm-cut", crumbsEl.scrollLeft > 0); }
+    crumbsEl.addEventListener("scroll", crumbFade, { passive: true });
     return { el: root, state: st, navigate };
   }
 

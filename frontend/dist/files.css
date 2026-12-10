@@ -192,3 +192,34 @@
   .fm-cols .fc-type, .fm-row .ftype { display: none; }
   .fm-cols, .fm-row { grid-template-columns: 22px minmax(0, 1fr) 72px 74px; }
 }
+
+/* QA-polish: sortable column headers with a direction mark, like every desktop file manager. */
+.fm-cols button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: var(--r-xs); white-space: nowrap; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.fm-cols .fc-size, .fm-cols .fc-mod { text-align: right; }
+.fm-cols button:hover, .fm-cols button.on { color: var(--ink); }
+.fm-cols button:focus-visible { box-shadow: 0 0 0 2px var(--brand); }
+.fm-cols button.on::after, .fm-sort button.on::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 5px; vertical-align: 1px; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; }
+.fm-cols button.on[data-dir="up"]::after, .fm-sort button.on[data-dir="up"]::after { border-bottom: 4px solid currentColor; }
+.fm-cols button.on[data-dir="down"]::after, .fm-sort button.on[data-dir="down"]::after { border-top: 4px solid currentColor; }
+.fm-list:focus-visible { outline: none; }
+.fm-row:focus-visible { box-shadow: inset 0 0 0 2px var(--brand); outline: none; }
+
+/* QA-polish: at the size the Files window opens (about 940 px) the three fixed columns left the
+   middle pane ~460 px, so the path showed only its last folder and names cut off after ~18
+   characters. Narrower side panes, a shorter filter and no Type column until the window is wider. */
+@container dkbody (min-width: 881px) and (max-width: 1100px) {
+  .fm-shell { grid-template-columns: 176px minmax(0, 1fr) 236px; }
+  .fm-shell.fm-noprev { grid-template-columns: 176px minmax(0, 1fr); }
+  .fm-searchwrap { width: 118px; }
+  .fm-cols .fc-type, .fm-row .ftype { display: none; }
+  .fm-cols, .fm-row { grid-template-columns: 22px minmax(0, 1fr) 72px 74px; }
+}
+
+/* QA-polish QP-12: actions under the list when the preview pane is hidden. */
+.fm-narrowacts { margin: 0; padding: 8px 12px; border-top: 1px solid var(--hair); flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fm-narrowacts:not([style*="none"]) { display: flex; }
+.fm-narrowacts > .btn.full { width: auto; flex: 1 1 auto; }
+.fm-narrowacts .fm-pactrow { display: flex; }
+.fm-narrowacts .fm-renform, .fm-narrowacts .fm-delconf { flex-direction: row; align-items: center; flex: 1; flex-wrap: wrap; }
+.fm-narrowacts .fm-renin { flex: 1; min-width: 160px; }
+.fm-crumbs.fm-cut { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px); mask-image: linear-gradient(to right, transparent 0, #000 28px); }
