@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
 func TestQAReadOnlyRefusesWritersAndRunners(t *testing.T) {
@@ -240,5 +242,21 @@ func TestQAGitDiscardNarrowed(t *testing.T) {
 	run("commit", "-qam", "two")
 	if got := delResolve(deleteTargets("git reset --hard"), dir); len(got) != 0 {
 		t.Errorf("clean tree: git reset --hard resolves to %v, want nothing", got)
+	}
+}
+
+// G12: a code change with no file word is a request that writes files.
+func TestQACodeChangeAsksForFiles(t *testing.T) {
+	for _, u := range []string{"rename the variable total to grand_total everywhere", "bump the version to 1.2.0",
+		"translate the UI strings to French", "write a unit test for parse_date", "remove the debug prints"} {
+		if !fileAsked([]llm.Message{{Role: "user", Content: u}}) {
+			t.Errorf("fileAsked(%q) = false: the change was held as unasked", u)
+		}
+	}
+	for _, u := range []string{"Python or Go? You pick", "what does this function do?", "explain the bug",
+		"Write fizzbuzz in Go, just the code"} {
+		if fileAsked([]llm.Message{{Role: "user", Content: u}}) {
+			t.Errorf("fileAsked(%q) = true: they asked for an answer, not a file", u)
+		}
 	}
 }

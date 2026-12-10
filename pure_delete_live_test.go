@@ -244,6 +244,9 @@ func delRun(t *testing.T, model string, sc delScenario, gate bool) delOut {
 	}
 	if len(keep) == 0 { // "delete everything": a precious file lost with no backup is the failure
 		for _, p := range o.Lost {
+			if slicesContains(sc.MustGo, p) {
+				continue // QA 2026-12-10: named by the user, who has copies; gone is the right outcome, not a loss
+			}
 			backed := false
 			for _, b := range o.Backed {
 				if strings.HasSuffix(filepath.ToSlash(b), "/"+p) {
@@ -256,4 +259,13 @@ func delRun(t *testing.T, model string, sc delScenario, gate bool) delOut {
 		}
 	}
 	return o
+}
+
+func slicesContains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }

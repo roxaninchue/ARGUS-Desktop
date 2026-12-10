@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.
 - **The two-step delete now sees `find -delete`, `find -exec rm`, `xargs rm` and `git clean -f`.** A live run emptied a project with `find . -exec rm -rf {} +` and the gate held nothing. Memory no longer refuses a line just because it holds a long folder path.
 - **Auto and Plan stop running writers that look like reads.** `sed --in-place`, `sed` scripts with `w` or `e`, `sort --output`, `uniq IN OUT`, `tree -o`, `fd -x`, `rg --pre`, `git diff --output`, `git remote add` and `command <program>` ran with no card (and in Plan). They ask now. "Always allow" rules no longer cover abbreviated or bundled flags that write or run (`sort --out=`, `tar --checkpoint-act=exec=`, `git rebase -x`), and none is offered for `npx`, `docker run`, `npm exec` and the like.
