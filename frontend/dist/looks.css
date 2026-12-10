@@ -39,7 +39,7 @@
   --ground: #EFEDEA; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
   --gl: rgba(255,255,255,.55); --gl2: rgba(255,255,255,.75); --glb: rgba(26,25,23,.12); --glb2: rgba(26,25,23,.24);
   --panel: rgba(250,249,247,.68); --chrome: rgba(250,249,247,.62); --paper: rgba(255,255,255,.62); --raised: rgba(255,255,255,.82);
-  --brand: #B86A0A; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: rgba(184,106,10,.12); --lane-shadow: 0;
+  --brand: #A86108; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: rgba(184,106,10,.12); --lane-shadow: 0;
 }
 :root[data-look=aurora] {
   --sans: Manrope, system-ui, sans-serif; --display: Grotesk, Manrope, sans-serif; --label-font: Grotesk, sans-serif; --label-ls: .01em; --label-size: 11.5px;

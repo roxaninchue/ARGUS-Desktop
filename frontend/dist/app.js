@@ -1731,15 +1731,19 @@ function particleOrbSVG(svg, size) {
     }
     return still;
   };
+  // The two global listeners go when the orb leaves the page; before, every orb drawn (each Home visit, each greeting)
+  // left them behind for good, holding the orb's 260 rects.
+  const gone = () => { if (svg.isConnected || performance.now() - t0 <= 1000) return false; dead = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); return true; };
   const frame = now => {
     raf = 0;
-    if (dead) return;
-    if (!svg.isConnected && now - t0 > 1000) { dead = true; return; }
+    if (dead || gone()) return;
     if (now - last >= 33) { last = now; if (draw(now)) return; }
     if (!document.hidden) raf = requestAnimationFrame(frame);
   };
-  document.addEventListener("visibilitychange", () => { if (!raf && !dead && !document.hidden) raf = requestAnimationFrame(frame); });
-  window.addEventListener("argusmotion", () => { last = 0; if (!raf && !dead) raf = requestAnimationFrame(frame); });
+  const onVis = () => { if (!raf && !dead && !gone() && !document.hidden) raf = requestAnimationFrame(frame); };
+  const onMotion = () => { last = 0; if (!raf && !dead && !gone()) raf = requestAnimationFrame(frame); };
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("argusmotion", onMotion);
   draw(t0);
   raf = requestAnimationFrame(frame);
 }
@@ -2644,17 +2648,24 @@ function settingsView(el, focus) {
   if (!SECTIONS.some(x => x[0] === settingsSection)) settingsSection = "models";
   const wrap = h("div", "settings");
   const nav = h("nav", "snav", `<span class="label">Settings</span>`);
-  const pageEl = h("div", "spage"); const col = h("div", "col"); pageEl.append(col);
+  const pageEl = h("div", "spage"); let col = h("div", "col"); pageEl.append(col);
   settingsNav(nav, (id, b) => { settingsSection = id; $$(".srow, .sme", nav).forEach(x => x.classList.toggle("on", x === b)); drawSection(); });
   nav.append(h("div", "sver", `${BrandName.NAME} ${esc(S.version)} · shared with ${BrandName.NAME} CLI in ~/.argus`));
   wrap.append(nav, pageEl); el.append(wrap);
+  // Two quick clicks (or a redraw while a section loads) used to interleave: both draws awaited, then both appended
+  // into the same column (the page showed twice). Each draw now renders into its own column and only the newest lands.
+  let gen = 0;
   const drawSection = async () => {
+    const my = ++gen;
     await refreshState();
-    col.innerHTML = ""; pageEl.scrollTop = 0;
-    const [, name] = SECTIONS.find(s => s[0] === settingsSection) || SECTIONS[0];
+    if (my !== gen) return;
+    const sec = settingsSection;
+    const fresh = h("div", "col"); pageEl.scrollTop = 0;
+    const [, name] = SECTIONS.find(s => s[0] === sec) || SECTIONS[0];
     const head = h("div", "phead", `<div class="ph"><div class="label acc">Settings</div><h1>${esc(name)}</h1></div>`);
-    col.append(head);
-    await ((window.SETTINGS_FNS && window.SETTINGS_FNS[settingsSection]) || ({ models: setModels, providers: setProviders, usage: setUsage, behaviour: setBehaviour, appearance: setAppearance, memory: setMemory, skills: setSkills, computer: setComputer, updates: setUpdates })[settingsSection])(col, drawSection);
+    fresh.append(head);
+    col.replaceWith(fresh); col = fresh;
+    await ((window.SETTINGS_FNS && window.SETTINGS_FNS[sec]) || ({ models: setModels, providers: setProviders, usage: setUsage, behaviour: setBehaviour, appearance: setAppearance, memory: setMemory, skills: setSkills, computer: setComputer, updates: setUpdates })[sec])(fresh, drawSection);
   };
   drawSection();
 }
