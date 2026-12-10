@@ -180,8 +180,11 @@ func have(bin string) bool { _, err := exec.LookPath(bin); return err == nil }
 
 // ExecCandidates are the command methods for this OS, best first, that exist here.
 // missing lists what was looked for and isn't installed.
-func ExecCandidates() (out []Method, missing []string) {
-	switch runtime.GOOS {
+func ExecCandidates() (out []Method, missing []string) { return execCandidates(runtime.GOOS) }
+
+// execCandidates is ExecCandidates for goos (tests read every OS's templates on one machine).
+func execCandidates(goos string) (out []Method, missing []string) {
+	switch goos {
 	case "linux":
 		if have("notify-send") {
 			out = append(out, Method{Kind: "exec", Name: "notify-send", Argv: []string{"notify-send", "--app-name=" + brand.NAME, "--urgency={urgency}", "--icon={icon}", "{title}", "{body}"}})
