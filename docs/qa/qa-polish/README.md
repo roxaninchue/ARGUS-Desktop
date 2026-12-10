@@ -37,8 +37,9 @@ Severity: **S1** broken or data-losing, **S2** clearly wrong or visibly off, **S
 | QP-16 | S2 | music.css `.mzbody` | **Music falls apart in a narrow window.** Its two-column layout (list + 340 px Now playing) collapses on a 1080 px *screen* media query, so a 520-860 px Music window on a normal monitor kept both columns: the list column shrank to ~130 px, the filter chips stacked one per line and the search read "Search yo". | Fixed: the same collapse keyed to the window (`@container dkbody`); stacked, an idle "Nothing playing" card is one line instead of 420 px of empty glass. Checked at 520x360 and 780x600. |
 | QP-17 | S3 | files.js crumbs | Shrinking the Files window scrolled the current folder out of the path bar ("/ home /" with "ari" cut off) until the next navigation. | Fixed: the path re-scrolls to the end on resize. |
 | QP-15 | S3 | app.js `doctorView` | Doctor's primary button read "9 of 11 passed · run again": a status and an action in one orange button. And if the Doctor call failed, the button stayed disabled on "Checking…" for good. | Fixed: the count sits above the list ("9 of 11 checks passed"), the button says "Run again"; a failed call shows the error and "Try again". |
+| QP-18 | S3 | memory.css | Same screen-vs-window mistake as QP-16: Memory collapses its columns on a 980 px *screen* query, so a narrow Memory window kept the 252 px list (and the 344 px detail panel) and cut the 1×/4×/16× speed buttons off the timeline; at 520 px the legend sat on the graph labels. | Fixed: the 980 px rule also keyed to the window; legend hidden below 640 px. Still true: graph labels can pass under the zoom buttons at any size (they are drawn on the canvas). |
 
-Method for QP-16/17: every app window set to its own minimum size (WM `minOf`, 520x360 unless the app sets one) and scanned for clipped controls and horizontal scroll; only Music and Files showed problems (Memory's graph labels overlap at that size, logged below).
+Method for QP-16/17/18: every app window set to its own minimum size (WM `minOf`, 520x360 unless the app sets one) and scanned for clipped controls and horizontal scroll; Music, Files and Memory showed problems.
 
 ## Still open
 | ID | Sev | What |
@@ -46,4 +47,3 @@ Method for QP-16/17: every app window set to its own minimum size (WM `minOf`, 5
 | QP-09 | S3 | The window title is always "Files"; desktop file managers title the window with the current folder. |
 | QP-10 | S3 | No drag and drop: files can't be dragged to a folder, to Places, or out to the chat composer. |
 | QP-11 | S3 | `fmModText` shows "15:04" for today, "02 Jan" for this year: a bare time with no "Today", in a fixed 24 h format whatever the clock setting (see SH-12 for the clock itself). |
-| QP-18 | S3 | Memory at its minimum size (520x360): the graph's floating labels and its legend ("MEMORY · SKILL · PROJECT") draw on top of each other, and the zoom buttons 1×/4×/16× are cut off by the pane. |
