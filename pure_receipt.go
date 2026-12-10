@@ -167,7 +167,7 @@ type claimKind struct {
 
 var (
 	runs     = map[string]bool{pureShellName: true, pureCodeName: true, pureGitName: true, pureInputName: true, pureInstallName: true}
-	writes   = map[string]bool{pureWriteName: true, pureEditName: true, pureShellName: true, pureCodeName: true, pureGitName: true}
+	writes   = map[string]bool{pureWriteName: true, pureEditName: true, pureShellName: true, pureCodeName: true, pureGitName: true, pureDocWriteName: true, pureDocEditName: true}
 	webTools = map[string]bool{pureWebName: true, pureFetchName: true, pureBOpenName: true, pureBReadName: true, pureBAPIName: true}
 )
 
@@ -190,11 +190,11 @@ var claimKinds = []claimKind{
 		}},
 	{"looked it up", regexp.MustCompile(iSaid + `(?:searched|looked (?:it )?up|checked (?:the )?(?:web|site|page|docs)|browsed|visited|fetched|read (?:the )?(?:page|article|site|docs))\b`),
 		func(it receiptItem) bool {
-			return webTools[it.k()] || isBrowser(it.k()) || it.k() == pureSearchName || it.k() == pureReadName || it.k() == pureListName
+			return webTools[it.k()] || isBrowser(it.k()) || it.k() == pureSearchName || it.k() == pureReadName || it.k() == pureListName || it.k() == pureDocReadName
 		}},
 	{"opened", regexp.MustCompile(iSaid + `opened\b`),
 		func(it receiptItem) bool {
-			return isBrowser(it.k()) || it.k() == pureReadName || it.k() == pureShellName
+			return isBrowser(it.k()) || it.k() == pureReadName || it.k() == pureShellName || it.k() == pureDocReadName
 		}},
 }
 

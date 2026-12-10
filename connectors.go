@@ -26,8 +26,7 @@ func (a *App) startConnectors() {
 		Confirm: a.confirmAlways,
 		Yolo:    func() bool { return a.approval() == "autopilot" }, // Autopilot runs Action tools; Write tools still ask
 		Focus: func() {
-			wr.WindowUnminimise(a.ctx)
-			wr.WindowShow(a.ctx)
+			a.showWindow()
 		},
 		Dir:     func() string { return a.prefs.Folder },
 		Version: version,
@@ -166,6 +165,7 @@ func (a *App) ask(title, detail string, allowAlways bool) int {
 		payload["declined"] = permDeclined(title)
 	}
 	emit(a.ctx, "confirm", payload)
+	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	select {
 	case v := <-ch:

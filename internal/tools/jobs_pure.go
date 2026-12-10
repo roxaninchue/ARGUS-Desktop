@@ -194,7 +194,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 			j.mu.Lock()
 			code := j.code
 			j.mu.Unlock()
-			OnJobDone(j.ID, j.Cmd, code, time.Since(j.Started).Seconds())
+			OnJobDone(j.ID, j.Cmd, j.Owner, code, time.Since(j.Started).Seconds())
 		}
 	}()
 	return "", j.ID

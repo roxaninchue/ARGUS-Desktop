@@ -125,6 +125,9 @@ jobs:
           go install $WAILS
           V=$(cat VERSION)
           wails build -platform darwin/universal -ldflags "-X main.version=v$V"
+          # Seal the bundle (ad-hoc): macOS Notification Center refuses notifications from an app bundle whose code
+          # signature doesn't cover it, and Argus then falls back to osascript (shown as Script Editor, no click-through).
+          codesign --force --deep --sign - build/bin/Argus.app && codesign --verify --verbose=2 build/bin/Argus.app || echo "::warning title=codesign::ad-hoc signing of Argus.app failed; notifications fall back to osascript"
           mkdir -p dist dmg
           cp -R build/bin/Argus.app dmg/
           ln -s /Applications dmg/Applications

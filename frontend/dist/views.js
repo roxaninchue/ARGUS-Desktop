@@ -22,6 +22,8 @@ const ArgusViews = (() => {
     { id: "usage", name: "Usage", icon: "chart", desc: "Tokens and cost per model", open: () => show("settings", "usage") },
   ];
   const find = id => LIST.find(v => v.id === id);
+  // Ids open_view (view_app.go) sends that aren't rows of their own: router is the models and keys page.
+  const ALIAS = { router: () => show("settings", "providers") };
   const label = id => { const v = find(id); return v ? v.name : id === "work" ? "Chat" : id; };
 
   // Rows for the composer picker (app.js openMenu): icon, name, description, badge.
@@ -42,7 +44,8 @@ const ArgusViews = (() => {
   // Argus opened a view itself (open_view tool).
   if (window.runtime) on("view:open", id => {
     if (id === "chat" || id === "work") { show("work"); return; }
-    const v = find(id); if (v) v.open();
+    const v = find(id); if (v) { v.open(); return; }
+    if (ALIAS[id]) ALIAS[id]();
   });
 
   COMMANDS.splice(1, 0,
@@ -53,6 +56,6 @@ const ArgusViews = (() => {
     { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Linux distros", run: () => show("terminal") },
     { name: "term", desc: "Open the terminal (same as /terminal)", run: () => show("terminal") },
     { name: "browser", desc: "Open the built-in browser Argus can use", run: () => show("browser") });
-  return { LIST, items, picker, label, find };
+  return { LIST, ALIAS, items, picker, label, find };
 })();
 window.ArgusViews = ArgusViews;

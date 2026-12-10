@@ -202,10 +202,10 @@ func TestBotNotifyAndAway(t *testing.T) {
 	var got []notify.Note
 	botNotifySink = func(n notify.Note) { got = append(got, n) }
 	hidden := true
-	botAppHidden = func(*App) bool { return hidden }
+	botAppHidden = func(*App, string) bool { return hidden }
 	t.Cleanup(func() {
 		botNotifySink = nil
-		botAppHidden = func(a *App) bool { a.sh.mu.Lock(); defer a.sh.mu.Unlock(); return !a.sh.visible }
+		botAppHidden = func(a *App, bot string) bool { return !a.seenNow("bot:" + bot) }
 	})
 	x := &botBox{a: a, bot: a.BotGet("juno").Bot}
 	out := a.botExec(context.Background(), x, map[string]bool{"notify": true}, "notify", `{"title":"Flight price dropped","body":"LUN-JNB is $180 now."}`)

@@ -18,6 +18,7 @@ type Entry struct {
 	Err     string    `json:"error,omitempty"`
 	Clicked bool      `json:"clicked,omitempty"`
 	Dismiss bool      `json:"dismissed,omitempty"`
+	InApp   bool      `json:"in_app,omitempty"` // the user was in Argus: a toast in the window shows it too
 }
 
 const historyMax = 100

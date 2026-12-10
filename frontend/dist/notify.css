@@ -20,6 +20,15 @@ body.orb #screenind { top: 50px; right: 10px; }
   opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s; }
 .ntoast.in { opacity: 1; transform: none; }
 .ntoast .sq { width: 7px; height: 7px; background: var(--accent); flex: none; margin-top: 6px; }
+/* Notifications while the user is in Argus (notify.js noteToast): a stack, newest on top, clickable. */
+#noteToasts { position: fixed; z-index: 61; top: 56px; right: 16px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#noteToasts .ntoast { position: static; pointer-events: auto; cursor: pointer; width: 340px; max-width: calc(100vw - 32px); }
+#noteToasts .ntoast.crit .sq { background: var(--ink); }
+.nnote .nmain { flex: 1; min-width: 0; }
+.nnote .nt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nnote .nb { color: var(--sub, inherit); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nnote .nx { flex: none; background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+.nnote .nx:hover { opacity: 1; }
 
 /* Settings › Notifications */
 .nstat { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--hair); background: var(--raised); margin-bottom: 10px; flex-wrap: wrap; }

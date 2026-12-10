@@ -47,13 +47,52 @@ function toastNote(text) {
 }
 
 // ---------- clicks on notifications ----------
-on("open_chat", id => {
+on("open_chat", id => openNoteChat(id));
+function openNoteChat(id) {
   if (!id) return;
   if (String(id).startsWith("bot:")) { show("bots", String(id).slice(4)); return; } // 0.25.1: a bot's notification opens its thread
   openChat(id);
-});
+}
 // A suggestion the user clicked: show it as a card with "Help me" / "Not now".
-on("suggest", e => {
+on("suggest", e => suggestCard(e));
+
+// ---------- in-app toasts ----------
+// While the user is in Argus but not looking at what a notification is about (another chat, a bot's thread, Settings),
+// notify_route.go marks it in_app and it slides in here, top right; a click opens where it came from, like a click on
+// the system notification. Desktop mode has its own (osnotify.js). Approvals and failures stay until closed.
+const NOTE_SHOW = 3, NOTE_LIFE = 7000;
+const noteSeen = new Set();
+function noteToast(e) {
+  if (!e || !e.in_app || (window.ArgusOS && ArgusOS.isOn())) return;
+  if (e.id) { if (noteSeen.has(e.id)) return; noteSeen.add(e.id); }
+  let host = $("#noteToasts");
+  if (!host) { host = h("div", ""); host.id = "noteToasts"; host.setAttribute("aria-live", "polite"); document.body.append(host); }
+  const sticky = e.kind === "approval" || e.urgency === "critical";
+  const t = h("div", "ntoast nnote" + (sticky ? " crit" : ""), `<span class="sq"></span><div class="nmain"><div class="nt">${esc(e.title || BrandName.NAME)}</div>${e.body ? `<div class="nb">${esc(e.body)}</div>` : ""}</div><button type="button" class="nx" title="Dismiss" aria-label="Dismiss">×</button>`);
+  t.setAttribute("role", "status"); t.dataset.kind = e.kind || "";
+  host.prepend(t);
+  [...host.children].slice(NOTE_SHOW).forEach(dropNote);
+  setTimeout(() => t.classList.add("in"), 10);
+  let timer = 0;
+  const arm = () => { if (!sticky) timer = setTimeout(() => dropNote(t), NOTE_LIFE); };
+  t.addEventListener("pointerenter", () => clearTimeout(timer));
+  t.addEventListener("pointerleave", arm);
+  $(".nx", t).onclick = ev => { ev.stopPropagation(); clearTimeout(timer); dropNote(t); };
+  t.onclick = () => {
+    clearTimeout(timer); dropNote(t);
+    if (e.kind === "suggest") { suggestCard(e); return; }
+    if (e.chat) openNoteChat(e.chat);
+  };
+  arm();
+}
+function dropNote(t) {
+  if (!t || t.dataset.out) return;
+  t.dataset.out = "1"; t.classList.remove("in");
+  setTimeout(() => t.remove(), 220);
+}
+on("notified", e => noteToast(e));
+
+function suggestCard(e) {
   if (!e) return;
   if (view !== "work") show("work");
   const card = h("div", "card confirm suggestcard", `<div class="title"><span class="label acc">${icon("sparks", "i sm")}Suggestion</span></div>
@@ -64,7 +103,7 @@ on("suggest", e => {
   $(".no", card).onclick = () => done(false);
   const col = $("#log .col", pane); const heroEl = $(".hero", col); if (heroEl) heroEl.remove();
   col.append(card); scrollDown(true);
-});
+}
 
 // ---------- Settings › Notifications ----------
 SECTIONS.splice(Math.max(0, SECTIONS.findIndex(s => s[0] === "appearance")), 0, ["notifications", "Notifications", "bell"]);
@@ -97,8 +136,8 @@ window.SETTINGS_FNS.notifications = async (col, redraw) => {
   det.onclick = async () => { det.textContent = "Detecting…"; const v = await API().ProbeNotify(); Object.assign(n, v || {}); det.innerHTML = `${icon("retry", "i sm")}Detect again`; drawStat(n); };
   const bx1 = h("div", "box pad formgrid");
   bx1.append(
-    tg(!p.off, "Show notifications", ("Only for things that matter: a finished task while " + BrandName.NAME + " is hidden, a failed job, a reminder you asked for."), v => { p.off = !v; save().then(() => drawStat(n)); }),
-    tg(!p.no_tasks, "When a chat or background job finishes", ("Only when " + BrandName.NAME + "'s window is hidden and the work took a while."), v => { p.no_tasks = !v; save(); }),
+    tg(!p.off, "Show notifications", ("Only for things that matter: a finished task or a question you aren't looking at, a failed job, a reminder you asked for. Inside " + BrandName.NAME + " they show as a note at the top right."), v => { p.off = !v; save().then(() => drawStat(n)); }),
+    tg(!p.no_tasks, "When a chat or background job finishes", ("Only when you aren't looking at that chat (another app in front, " + BrandName.NAME + " minimised or hidden, or another chat open) and the work took a while."), v => { p.no_tasks = !v; save(); }),
     tg(!p.no_jobs, "When a scheduled job runs", "Failures always show; a job that worked waits out quiet hours.", v => { p.no_jobs = !v; save(); }),
   );
   g1.append(st, bx1);

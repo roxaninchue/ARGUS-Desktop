@@ -5,6 +5,7 @@ package main
 // (or the orb with a suggestion).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
@@ -116,7 +117,7 @@ func (a *App) startNotify() {
 func (a *App) initNative() {
 	nt.mu.Lock()
 	defer nt.mu.Unlock()
-	if nt.inited || a.ctx == nil {
+	if nt.inited || !uiCtx(a.ctx) {
 		return
 	}
 	nt.inited = true
@@ -125,6 +126,7 @@ func (a *App) initNative() {
 			nt.nativeOK, nt.nativeErr = false, fmt.Sprint("native notifications crashed: ", r)
 		}
 	}()
+	prepareNativeNotify()
 	if err := wr.InitializeNotifications(a.ctx); err != nil {
 		nt.nativeErr = err.Error()
 		return
@@ -132,6 +134,9 @@ func (a *App) initNative() {
 	wr.OnNotificationResponse(a.ctx, a.notificationClicked)
 	nt.nativeOK = true
 }
+
+// uiCtx: ctx is the context Wails gave the app (runtime calls with any other context end the process).
+func uiCtx(ctx context.Context) bool { return ctx != nil && ctx.Value("frontend") != nil }
 
 // nativeName is the in-process method on this OS.
 func nativeName() string {
@@ -216,28 +221,47 @@ func (a *App) notifyCache() *notify.Cache {
 	return c
 }
 
-// send shows a notification. It's skipped (nil error) when notifications are off.
+// send shows a notification where the user will see it (notifyRoute, notify_route.go): nothing when what it is about
+// is on screen, an in-app toast when the user is in Argus but elsewhere, a system notification when they aren't in
+// Argus (or are, but it belongs to another chat, so it stays in the OS list too). Notifications off (Settings, or
+// the notify permission denied) stop the system notification only; the in-app toast is part of the window.
 func (a *App) send(n notify.Note) (notify.Entry, error) {
 	e := notify.Entry{At: time.Now()}
-	if a.prefs.Notify.Off {
-		return e, errors.New("notifications are off in Settings › Notifications")
-	}
-	if notifyDenied(a.prefs, n.Kind) {
-		return e, errors.New("you chose no desktop notifications; it's waiting in Chat")
-	}
-	n.ID = newID()
 	n.Clean()
-	e.Note = n
-	if a.inShellNotify(n) {
-		// Desktop mode with the shell on screen: the shell shows it (osnotify.js, from the "notified" event). A system
-		// notification as well would show the same thing twice.
-		e.Method = "shell"
-		notify.Record(e)
-		if a.ctx != nil {
-			wr.EventsEmit(a.ctx, "notified", e)
-		}
+	r := notifyRoute(a.screenNow(), n)
+	if r.Skip {
+		e.Note, e.Method = n, "seen"
 		return e, nil
 	}
+	if dedupes(n.Kind) && !noteDedupe.first(noteKey(n), e.At) {
+		e.Note, e.Method = n, "duplicate"
+		return e, nil
+	}
+	n.ID = newID()
+	e.Note = n
+	var blocked error
+	switch {
+	case a.prefs.Notify.Off:
+		blocked = errors.New("notifications are off in Settings › Notifications")
+	case notifyDenied(a.prefs, n.Kind):
+		blocked = errors.New("you chose no desktop notifications; it's waiting in Chat")
+	case a.prefs.Notify.NoTasks && (n.Kind == "task" || n.Kind == "job"):
+		blocked = errors.New("you chose no notifications when a chat or background job finishes")
+	}
+	if r.InApp && (!r.OS || blocked != nil || launchDesktop) {
+		// In Argus: the toast is the notification (the shell's own in Desktop mode, from the "notified" event).
+		e.Method, e.InApp = "in-app", true
+		if launchDesktop {
+			e.Method = "shell"
+		}
+		notify.Record(e)
+		a.emitNotified(e)
+		return e, nil
+	}
+	if blocked != nil {
+		return e, blocked
+	}
+	e.InApp = r.InApp
 	c := a.notifyCache()
 	err := a.sendWith(c.Primary, n)
 	if err != nil {
@@ -257,23 +281,33 @@ func (a *App) send(n notify.Note) (notify.Entry, error) {
 	}
 	if err != nil {
 		e.Err = err.Error()
+		e.InApp = a.screenNow().present() // the system couldn't show it: the toast still can
 	}
 	notify.Record(e)
-	if a.ctx != nil {
-		wr.EventsEmit(a.ctx, "notified", e)
-	}
+	a.emitNotified(e)
 	return e, err
 }
 
-// inShellNotify: this launch is the desktop shell and its window is on screen, so the shell's own toast is the
+// emitNotified tells the window (history, the shell's bell, the in-app toast).
+func (a *App) emitNotified(e notify.Entry) {
+	if notifiedTap != nil {
+		notifiedTap(e)
+	}
+	if uiCtx(a.ctx) {
+		wr.EventsEmit(a.ctx, "notified", e)
+	}
+}
+
+// notifiedTap lets tests see what reached the window.
+var notifiedTap func(notify.Entry)
+
+// inShellNotify: this launch is the desktop shell and the user is in it, so the shell's own toast is the
 // notification. "Send a test" in Settings still goes to the system, since that is what it tests.
 func (a *App) inShellNotify(n notify.Note) bool {
-	if !launchDesktop || n.Kind == "test" {
+	if !launchDesktop {
 		return false
 	}
-	a.sh.mu.Lock()
-	defer a.sh.mu.Unlock()
-	return a.sh.visible
+	return notifyRoute(a.screenNow(), n).InApp
 }
 
 func (a *App) sendWith(m *notify.Method, n notify.Note) error {
@@ -281,7 +315,7 @@ func (a *App) sendWith(m *notify.Method, n notify.Note) error {
 		return errors.New("no way to show notifications was found on this computer")
 	}
 	if m.Kind == "native" {
-		if a.ctx == nil {
+		if !uiCtx(a.ctx) {
 			return errors.New("the app isn't ready")
 		}
 		data := map[string]any{"kind": n.Kind, "note": n.ID}
@@ -293,55 +327,74 @@ func (a *App) sendWith(m *notify.Method, n notify.Note) error {
 	return notify.RunExec(*m, n)
 }
 
-// notificationClicked: open Argus on the related chat, or the orb with the suggestion.
+// notificationClicked: open Argus on the related chat or bot thread, or the orb with the suggestion.
 func (a *App) notificationClicked(res wr.NotificationResult) {
-	if res.Error != nil {
+	t := clickTarget(res)
+	if !uiCtx(a.ctx) {
 		return
+	}
+	if t.suggest {
+		a.ShowOrb()
+		if t.found {
+			wr.EventsEmit(a.ctx, "suggest", t.entry)
+		}
+		return
+	}
+	a.ShowMain()
+	if t.chat != "" {
+		wr.EventsEmit(a.ctx, "open_chat", t.chat)
+	}
+}
+
+// noteClick is what a click on a notification opens.
+type noteClick struct {
+	suggest bool         // a suggestion: the orb, with its card
+	chat    string       // the chat ("bot:<id>" a bot's thread) to open; "" = just the window
+	entry   notify.Entry // the history entry, when found
+	found   bool
+}
+
+// clickTarget reads a click: the chat from the notification's data, else from the history entry. A click whose
+// payload couldn't be read (a toast from an older build, one a command sent) still opens the window.
+func clickTarget(res wr.NotificationResult) noteClick {
+	if res.Error != nil {
+		return noteClick{}
 	}
 	r := res.Response
 	id := r.ID
 	if s, _ := r.UserInfo["note"].(string); s != "" {
 		id = s
 	}
-	e, ok := notify.Mark(id, true)
-	chat, _ := r.UserInfo["chat"].(string)
+	var t noteClick
+	t.entry, t.found = notify.Mark(id, true)
+	t.chat, _ = r.UserInfo["chat"].(string)
 	kind, _ := r.UserInfo["kind"].(string)
-	if ok && chat == "" {
-		chat = e.Chat
+	if t.found && t.chat == "" {
+		t.chat = t.entry.Chat
 	}
-	if kind == "suggest" || (ok && e.Kind == "suggest") {
-		a.ShowOrb()
-		if ok {
-			wr.EventsEmit(a.ctx, "suggest", e)
-		}
-		return
-	}
-	a.ShowMain()
-	if chat != "" {
-		wr.EventsEmit(a.ctx, "open_chat", chat)
-	}
+	t.suggest = kind == "suggest" || (t.found && t.entry.Kind == "suggest")
+	return t
 }
 
 // ---------------- events that notify ----------------
 
 var mdRe = regexp.MustCompile("(?s)```.*?```|:::card[^\n]*|:::|[*_`#>]+")
 
-// afterTurn tells the user an answer is ready when Argus's window is hidden.
+// afterTurn tells the user an answer is ready, or that the turn failed, when they aren't looking at that chat:
+// another app in front, Argus minimised or hidden, or another chat or view on screen (notifyRoute). A turn that
+// took under three seconds was watched, or close enough.
 func (a *App) afterTurn(s *session, started time.Time) {
-	if a.prefs.Notify.Off || a.prefs.Notify.NoTasks || a.ctx == nil {
+	if !uiCtx(a.ctx) && afterTurnTap == nil {
 		return
 	}
-	a.sh.mu.Lock()
-	visible := a.sh.visible
-	a.sh.mu.Unlock()
-	a.mu.Lock()
-	away := a.cur != s // finished in a chat the user left
-	a.mu.Unlock()
-	if (visible && !away) || time.Since(started) < 3*time.Second {
+	if time.Since(started) < 3*time.Second {
 		return
 	}
 	a.mu.Lock()
-	conv, text := s.id, ""
+	conv, text, failed := s.id, "", ""
+	if !s.errAt.Before(started) {
+		failed = s.err
+	}
 	for i := len(s.hist) - 1; i >= 0; i-- {
 		if s.hist[i].Role == "assistant" && strings.TrimSpace(s.hist[i].Content) != "" {
 			text = s.hist[i].Content
@@ -349,6 +402,26 @@ func (a *App) afterTurn(s *session, started time.Time) {
 		}
 	}
 	a.mu.Unlock()
+	n := turnNote(conv, text, failed)
+	if afterTurnTap != nil {
+		afterTurnTap(n)
+		return
+	}
+	_, _ = a.send(n)
+}
+
+// afterTurnTap lets tests see the note afterTurn sends.
+var afterTurnTap func(notify.Note)
+
+// turnNote is the notification for a turn that ended in chat conv with answer text, or with the error failed.
+func turnNote(conv, text, failed string) notify.Note {
+	if failed != "" {
+		body := clipStr(strings.Join(strings.Fields(failed), " "), 200)
+		if isPrivate(conv) {
+			body = "Open your private chat to see what went wrong."
+		}
+		return notify.Note{Title: brand.NAME + " couldn't finish", Body: body, Kind: "error", Chat: conv, Urgency: "critical"}
+	}
 	body := strings.Join(strings.Fields(mdRe.ReplaceAllString(text, " ")), " ")
 	if isPrivate(conv) {
 		body = brand.NAME + " answered in your private chat." // never the words themselves
@@ -356,38 +429,77 @@ func (a *App) afterTurn(s *session, started time.Time) {
 	if body == "" {
 		body = "Your answer is ready."
 	}
-	_, _ = a.send(notify.Note{Title: brand.NAME + " finished", Body: body, Kind: "task", Chat: conv})
+	return notify.Note{Title: brand.NAME + " finished", Body: body, Kind: "task", Chat: conv}
 }
 
-// agentElsewhere: a background agent finished in a chat that isn't open. The toast
-// covers a visible window; a hidden one gets a native notification that opens that chat.
+// agentElsewhere: a background agent finished in a chat that isn't open. In Argus it's a toast that opens that
+// chat; outside Argus a system notification that does the same.
 func (a *App) agentElsewhere(handle, conv string) {
-	if a.prefs.Notify.Off || a.prefs.Notify.NoTasks || a.ctx == nil {
-		return
-	}
-	a.sh.mu.Lock()
-	visible := a.sh.visible
-	a.sh.mu.Unlock()
-	if visible {
-		return
-	}
 	_, _ = a.send(notify.Note{Title: "Background agent finished", Body: "Agent " + handle + " finished its task. Open the chat for its report.", Kind: "task", Chat: conv})
 }
 
-// jobDone: a background job (server, build, watcher) ended after a while.
-func (a *App) jobDone(id int, cmd string, code int, took float64) {
-	if a.prefs.Notify.Off || a.prefs.Notify.NoTasks || took < 30 {
+// needsYou: an approval card or a question is waiting on the user (main chat, a background agent, a bot). The turn
+// or agent is blocked until they answer, so this always tells them unless the card is in front of them.
+func (a *App) needsYou(chat, title, body string) {
+	if !uiCtx(a.ctx) && needsYouTap == nil {
 		return
 	}
-	a.mu.Lock()
-	conv := a.convID
-	a.mu.Unlock()
+	n := notify.Note{Title: title, Body: body, Kind: "approval", Chat: chat, Urgency: "critical"}
+	if isPrivate(chat) {
+		n.Body = "Open your private chat to answer."
+	}
+	if needsYouTap != nil {
+		needsYouTap(n)
+		return
+	}
+	go func() { _, _ = a.send(n) }() // never hold the card up: the system notification can take a moment
+}
+
+// cardLine is an approval card as one notification line: its title, then what it is about.
+func cardLine(title, detail string) string {
+	title = strings.TrimSpace(title)
+	detail = strings.Join(strings.Fields(detail), " ")
+	switch {
+	case title == "":
+		return clipStr(detail, 200)
+	case detail == "":
+		return title
+	}
+	return clipStr(strings.TrimRight(title, " ?:")+": "+detail, 200)
+}
+
+// agentConv is the chat a background agent belongs to ("" when it's gone).
+func (a *App) agentConv(handle string) string {
+	if a.agents == nil {
+		return ""
+	}
+	v, _ := a.agents.Get(handle)
+	return v.Conv
+}
+
+// needsYouTap lets tests see approval notifications.
+var needsYouTap func(notify.Note)
+
+// jobDone: a background job (server, build, watcher) ended after a while. A bot's job opens its thread, a job
+// tagged with its chat ("chat:<id>") that chat; any other opens the chat that was open when it ended.
+func (a *App) jobDone(id int, cmd, owner string, code int, took float64) {
+	if took < 30 {
+		return
+	}
+	conv := owner
+	if c, ok := strings.CutPrefix(owner, "chat:"); ok {
+		conv = c // a job the pure-mode tools started keeps its chat (pureJobOwner)
+	} else if !strings.HasPrefix(conv, "bot:") {
+		a.mu.Lock()
+		conv = a.convID
+		a.mu.Unlock()
+	}
 	title := "Background job finished"
 	if code != 0 {
 		title = fmt.Sprintf("Background job failed (exit %d)", code)
 	}
 	cmd = strings.Join(strings.Fields(cmd), " ")
-	_, _ = a.send(notify.Note{Title: title, Body: fmt.Sprintf("%s · %s", clipStr(cmd, 120), (time.Duration(took) * time.Second).String()), Kind: "task", Chat: conv, Urgency: map[bool]string{true: "normal", false: "critical"}[code == 0]})
+	_, _ = a.send(notify.Note{Title: title, Body: fmt.Sprintf("%s · %s", clipStr(cmd, 120), (time.Duration(took) * time.Second).String()), Kind: "job", Chat: conv, Urgency: map[bool]string{true: "normal", false: "critical"}[code == 0]})
 }
 
 func clipStr(s string, n int) string {

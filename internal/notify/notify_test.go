@@ -168,3 +168,68 @@ func TestHistory(t *testing.T) {
 		t.Errorf("history is capped at %d", historyMax)
 	}
 }
+
+// The Windows command toast (scheduled jobs, and the fallback when the native toast fails): Argus's own
+// AppUserModelID when it is registered, else PowerShell's; the click payload in launch=; everything the user or a
+// model wrote escaped for the XML inside a single-quoted PowerShell string.
+func TestWindowsCommandToastTemplate(t *testing.T) {
+	old := AppID
+	AppID = "Argus.exe"
+	t.Cleanup(func() { AppID = old })
+	ms, _ := execCandidates("windows")
+	if len(ms) != 1 || ms[0].Name != "PowerShell toast" || ms[0].Escape != "ps-xml" {
+		t.Fatalf("windows methods: %+v", ms)
+	}
+	n := Note{ID: "n1", Kind: "job", Chat: "c2", Title: "Build 'x' <done>", Body: "a & b"}
+	n.Clean()
+	script := fill(ms[0].Stdin, n, psXML)
+	for _, want := range []string{
+		"$app = 'Argus.exe'",
+		`Test-Path -LiteralPath ('HKCU:\Software\Classes\AppUserModelId\' + $app)`,
+		`CreateToastNotifier($id)`,
+		`<toast launch="` + LaunchArg(n) + `" activationType="foreground">`,
+		"<text>Build &#39;x&#39; &lt;done&gt;</text><text>a &amp; b</text>",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "{aumid}") || strings.Contains(script, "{launch}") || strings.Contains(script, "{title}") {
+		t.Errorf("a placeholder was left in:\n%s", script)
+	}
+	// Without an ID (not set yet), PowerShell's own is the one used.
+	AppID = ""
+	if s := fill(ms[0].Stdin, n, psXML); !strings.Contains(s, "$app = ''") || !strings.Contains(s, `WindowsPowerShell\v1.0\powershell.exe'`) {
+		t.Errorf("no app ID: PowerShell's ID:\n%s", s)
+	}
+}
+
+// Every OS has a command method to fall back on (macOS: osascript always; Linux: notify-send or dunstify when
+// installed, and says what to install when not; Windows: PowerShell).
+func TestExecCandidatesPerOS(t *testing.T) {
+	if ms, _ := execCandidates("darwin"); len(ms) == 0 || ms[len(ms)-1].Name != "osascript" {
+		t.Fatalf("macOS: %+v", ms)
+	}
+	ms, missing := execCandidates("linux")
+	if len(ms) == 0 && (len(missing) == 0 || !strings.Contains(missing[0], "libnotify")) {
+		t.Fatalf("Linux without notify-send must say what to install: %v", missing)
+	}
+	if ms, _ := execCandidates("windows"); len(ms) != 1 {
+		t.Fatalf("Windows: %+v", ms)
+	}
+	if ms, _ := execCandidates("plan9"); len(ms) != 0 {
+		t.Fatal("unknown OS: nothing")
+	}
+}
+
+// A cache written by an older build (version 2: the PowerShell toast without Argus's ID or a click) is probed again.
+func TestOldCacheVersionReprobes(t *testing.T) {
+	tempHome(t)
+	c := NewCache(time.Now())
+	c.Choose(nil, "", []Method{{Kind: "exec", Name: "x", Argv: []string{"x"}}}, nil)
+	c.Version = 2
+	c.Save()
+	if Load() != nil {
+		t.Fatal("a version 2 cache must be probed again")
+	}
+}
