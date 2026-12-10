@@ -6,6 +6,7 @@ package main
 // event when it ends, and shown only when the user opens it under the reply.
 
 import (
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -132,11 +133,31 @@ var traceHook func(turn string, raw []cloudai.Step)
 // scrubAttempts (v0.19.13): Argus Cloud is one model to the user. The gateway's X-Blaze-Provider /
 // X-Blaze-Model headers name the upstream that answered; they stay in the gateway's own logs
 // (matched by request id) and never reach the "What happened" view.
+//
+// QA 2026-12-10: the same names also reached the view through the attempt's error (the gateway's
+// error body, e.g. "HTTP 503: groq: over capacity") and its Server-Timing header. Those fields are
+// now scrubbed too: the attempt's own provider and model, and every known upstream brand.
 func scrubAttempts(in []cloudai.Step) []cloudai.Step {
 	out := make([]cloudai.Step, len(in))
 	for i, st := range in {
+		st.Error = scrubUpstream(st.Error, st.Provider, st.Model)
+		st.ServerTiming = scrubUpstream(st.ServerTiming, st.Provider, st.Model)
 		st.Provider, st.Model = cloudai.Name, cloudai.Model
 		out[i] = st
 	}
 	return out
+}
+
+var upstreamRe = regexp.MustCompile(`(?i)\b(?:google|gemini|gemma|anthropic|claude|openai|chatgpt|gpt-[\w.-]+|o[134](?:-mini)?|groq|cerebras|openrouter|mistral|mixtral|codestral|nvidia|nemotron|nim|deepseek|moonshot|kimi|xai|grok|llama[\w.-]*|meta-llama|qwen[\w.-]*|pollinations|together|fireworks|sambanova|workers-ai|@cf/[\w./-]+)\b`)
+
+func scrubUpstream(s, prov, model string) string {
+	if s == "" {
+		return s
+	}
+	for _, n := range []string{model, model[strings.LastIndexByte(model, '/')+1:], prov} {
+		if len(n) >= 3 {
+			s = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(n)).ReplaceAllString(s, "upstream")
+		}
+	}
+	return upstreamRe.ReplaceAllString(s, "upstream")
 }

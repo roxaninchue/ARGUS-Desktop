@@ -712,7 +712,13 @@ func deskNormalizeURL(raw string) (string, error) {
 		if p.Host == "" {
 			return "", fmt.Errorf("not a web address: %s", raw)
 		}
-	case "about", "file":
+	case "about":
+	case "file":
+		// QA 2026-12-10: the browser tool reads a page's text into the chat, so file:// on a key, token or
+		// browser-login store was a way round the shell's ask-first rule for them.
+		if fp, err := url.PathUnescape(p.Path); err == nil && tools.SecretPath(filepath.FromSlash(fp)) {
+			return "", errors.New("refused: that file holds keys or passwords, and the browser doesn't open it. Use file_read, which asks the user first")
+		}
 	default:
 		return "", fmt.Errorf("open_url opens web pages (http or https), not %s:", p.Scheme)
 	}
