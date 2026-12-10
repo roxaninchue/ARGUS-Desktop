@@ -46,7 +46,7 @@ func ExtractTextCalls(text string, known []string) (string, []ToolCall) {
 		if !ok {
 			// {"tool":"memory_search","input":"sister"}: a bare string for the tool's main argument.
 			a := strings.TrimSpace(args)
-			pa := primaryArgFn()
+			pa := PrimaryArg()
 			if a == "" || strings.HasPrefix(a, "{") || pa == nil {
 				return false
 			}
@@ -135,30 +135,27 @@ func ExtractTextCalls(text string, known []string) (string, []ToolCall) {
 	return strings.TrimSpace(rest), calls
 }
 
-// PrimaryArg names a tool's main argument (its first required parameter), so a call
-// whose arguments are a bare string can still run. Set by the app from its tool schemas.
-var PrimaryArg func(tool string) string
+// primaryArg names a tool's main argument (its first required parameter), so a call
+// whose arguments are a bare string can still run. Set by the app from its tool schemas
+// with SetPrimaryArg. It is swapped atomically: a turn sets it while turns in other
+// chats parse their replies with it.
+var primaryArg atomic.Pointer[func(tool string) string]
 
-// QA 2026-12-10 (GC-09): the app replaced PrimaryArg on every step of every chat while other chats'
-// turns and background agents read it: a data race. The app now publishes it with SetPrimaryArg; the
-// plain var stays for tests that set it directly.
-var primaryArgAt atomic.Pointer[func(string) string]
-
-// SetPrimaryArg publishes the app's lookup (safe while other turns read it).
-func SetPrimaryArg(f func(string) string) {
+// SetPrimaryArg sets the main-argument lookup (nil clears it).
+func SetPrimaryArg(f func(tool string) string) {
 	if f == nil {
-		primaryArgAt.Store(nil)
+		primaryArg.Store(nil)
 		return
 	}
-	primaryArgAt.Store(&f)
+	primaryArg.Store(&f)
 }
 
-// primaryArgFn is the lookup in use: the app's, else PrimaryArg (tests), else nil.
-func primaryArgFn() func(string) string {
-	if p := primaryArgAt.Load(); p != nil {
+// PrimaryArg is the current main-argument lookup, or nil.
+func PrimaryArg() func(tool string) string {
+	if p := primaryArg.Load(); p != nil {
 		return *p
 	}
-	return PrimaryArg
+	return nil
 }
 
 // inlineEnvelopes finds call envelopes embedded in prose and turns them into calls.

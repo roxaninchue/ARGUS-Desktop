@@ -314,22 +314,20 @@ func (a *App) CloseWindow() {
 // ---------------- settings ----------------
 
 func (a *App) SetBackground(on bool) {
-	a.prefs.Background = &on
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Background = &on })
 }
 
-func (a *App) SetShowSteps(on bool) { a.prefs.ShowSteps = on; a.savePrefs() }
+func (a *App) SetShowSteps(on bool) { a.setPrefs(func(pr *Prefs) { pr.ShowSteps = on }) }
 
 // SetFoldCards turns answer cards (short answer + expandable detail) on or off.
-func (a *App) SetFoldCards(on bool) { a.prefs.FoldCards = &on; a.savePrefs() }
+func (a *App) SetFoldCards(on bool) { a.setPrefs(func(pr *Prefs) { pr.FoldCards = &on }) }
 
 // SetAutostart adds or removes the start-at-login entry. It returns "" or the error.
 func (a *App) SetAutostart(on bool) string {
 	if err := setAutostart(on); err != nil {
 		return err.Error()
 	}
-	a.prefs.Autostart = on
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Autostart = on })
 	return ""
 }
 
@@ -338,8 +336,7 @@ func (a *App) SetHotkey(id string) DesktopView {
 	if _, ok := presetByID(id); !ok && id != "off" {
 		id = defaultHotkey()
 	}
-	a.prefs.Hotkey = id
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Hotkey = id })
 	a.applyHotkey()
 	return a.desktopView()
 }

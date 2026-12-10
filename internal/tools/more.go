@@ -256,9 +256,9 @@ func init() {
 		[]prop{p("name", "string", "Tool or package name")}, []string{"name"},
 		func(e *Env, a args) string {
 			name := strings.ToLower(strings.TrimSpace(a.s("name")))
-			cmd := e.Info.InstallCommand(name)
-			if cmd == "" && len(e.Info.PkgManagers) > 0 {
-				cmd = (&sysinfo.Info{PkgManagers: e.Info.PkgManagers}).InstallCommand("git")
+			cmd := e.Info.Get().InstallCommand(name)
+			if cmd == "" && len(e.Info.Get().PkgManagers) > 0 {
+				cmd = (&sysinfo.Info{PkgManagers: e.Info.Get().PkgManagers}).InstallCommand("git")
 				cmd = strings.Replace(cmd, "Git.Git", name, 1)
 				cmd = strings.Replace(cmd, " git", " "+name, 1)
 			}
@@ -271,14 +271,14 @@ func init() {
 			e.status("Installing " + name)
 			r := e.Shell.RunCtx(e.ctx(), cmd, 20*time.Minute)
 			fresh := sysinfo.Detect()
-			*e.Info = fresh
+			e.Info.Set(fresh)
 			return r + "\n(PC profile refreshed.)"
 		})
 
 	register("system_info", "Fresh details about this PC: OS, CPU, RAM, GPU, disk, shell, package managers, installed tools. Already in your prompt; call only to refresh after installs.",
 		nil, nil, func(e *Env, a args) string {
 			fresh := sysinfo.Detect()
-			*e.Info = fresh
+			e.Info.Set(fresh)
 			return fresh.Summary()
 		})
 
@@ -311,7 +311,7 @@ func nonEmpty(a, b string) string {
 }
 
 func installHint(e *Env, tool string) string {
-	if c := e.Info.InstallCommand(tool); c != "" {
+	if c := e.Info.Get().InstallCommand(tool); c != "" {
 		return "Install it with install_tool name=" + tool + " (runs: " + c + ")."
 	}
 	return "Ask the user to install " + tool + " from its website."
@@ -350,7 +350,7 @@ func runCode(e *Env, a args) string {
 	case "python", "py", "python3":
 		py := ""
 		for _, c := range []string{"python3", "python"} {
-			if _, ok := e.Info.Tools[c]; ok {
+			if _, ok := e.Info.Get().Tools[c]; ok {
 				py = c
 				break
 			}
@@ -386,7 +386,7 @@ func runCode(e *Env, a args) string {
 		e.status("Running Python")
 		return e.Shell.RunCtx(e.ctx(), py+" "+q(f), to)
 	case "node", "javascript", "js":
-		if _, ok := e.Info.Tools["node"]; !ok {
+		if _, ok := e.Info.Get().Tools["node"]; !ok {
 			return "Node.js isn't installed. " + installHint(e, "node")
 		}
 		nd := dataDir("node")

@@ -239,8 +239,7 @@ func (a *App) VisionStatus() VisionView { a.waitReady(); return a.visionView(tru
 
 // SetVisionPrefs saves the screen vision switches.
 func (a *App) SetVisionPrefs(p VisionPrefs) VisionView {
-	a.prefs.Vision = p
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Vision = p })
 	kickWatch()
 	if a.ctx != nil {
 		wr.EventsEmit(a.ctx, "vision", p)

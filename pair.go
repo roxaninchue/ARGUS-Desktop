@@ -194,6 +194,11 @@ func (p *pairHub) ensureServer() {
 		p.errText = fmt.Sprintf("Port %d is busy (%v). Close whatever uses it, or another "+brand.NAME+" window, then try again.", pairPort, err)
 		return
 	}
+	// The socket still binds every interface (the phone reaches whichever
+	// private address it can), but connections from public addresses are
+	// dropped before TLS, so a PC with a public IP never serves the API to
+	// the internet.
+	ln = privateOnlyListener{ln}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/pair", p.hPair)
 	mux.HandleFunc("GET /v1/ping", p.auth(p.hPing))
@@ -350,7 +355,7 @@ func (p *pairHub) hPair(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *pairHub) hPing(w http.ResponseWriter, r *http.Request, dev pairedDevice) {
-	pairJSON(w, 200, map[string]string{"pc_name": pairPCName(), "version": version, "os": p.app.info.OSName})
+	pairJSON(w, 200, map[string]string{"pc_name": pairPCName(), "version": version, "os": p.app.info.Get().OSName})
 }
 
 func (p *pairHub) hUnpair(w http.ResponseWriter, r *http.Request, dev pairedDevice) {
@@ -608,9 +613,9 @@ func (p *pairHub) connKnown() []string {
 // progress lines to the phone and approvals asked on the phone.
 func (p *pairHub) taskEnv(t *phoneTask, ctx context.Context) *tools.Env {
 	a := p.app
-	root, sh := a.prefs.Folder, a.info.Shell
+	root, sh := a.prefs.Folder, a.info.Get().Shell
 	if root == "" {
-		root = a.info.Home
+		root = a.info.Get().Home
 	}
 	var jobs *tools.Jobs
 	if a.env != nil {
@@ -619,7 +624,7 @@ func (p *pairHub) taskEnv(t *phoneTask, ctx context.Context) *tools.Env {
 	if jobs == nil {
 		jobs = &tools.Jobs{}
 	}
-	env := &tools.Env{Info: &a.info, Root: root, Shell: tools.NewShell(sh, a.info.ShellPath, root), Jobs: jobs, Ctx: ctx}
+	env := &tools.Env{Info: &a.info, Root: root, Shell: tools.NewShell(sh, a.info.Get().ShellPath, root), Jobs: jobs, Ctx: ctx}
 	env.Status = func(s string) { t.step(s) }
 	env.Confirm = func(title, detail string) bool {
 		c := &taskConfirm{ID: randHex(6), Title: title, Detail: detail, answer: make(chan bool, 1)}
@@ -874,4 +879,31 @@ func (p *pairHub) deviceNames() string {
 		n = append(n, d.Name)
 	}
 	return strings.Join(n, ", ")
+}
+
+// pairIPAllowed is pairPeerAllowed for a connection's IP (the listener below checks before TLS; the HTTP
+// middleware checks again on the request).
+func pairIPAllowed(ip net.IP) bool {
+	return ip != nil && pairPeerAllowed(ip.String())
+}
+
+// privateOnlyListener closes accepted connections whose remote address
+// fails pairIPAllowed and keeps accepting.
+type privateOnlyListener struct{ net.Listener }
+
+func (l privateOnlyListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		var ip net.IP
+		if ta, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+			ip = ta.IP
+		}
+		if pairIPAllowed(ip) {
+			return c, nil
+		}
+		_ = c.Close()
+	}
 }

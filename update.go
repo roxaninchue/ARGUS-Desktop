@@ -177,10 +177,10 @@ func (a *App) CheckUpdate() UpdateInfo {
 }
 
 // SetUpdateCheck turns the check on launch on or off.
-func (a *App) SetUpdateCheck(on bool) { a.prefs.NoUpdateCheck = !on; a.savePrefs() }
+func (a *App) SetUpdateCheck(on bool) { a.setPrefs(func(pr *Prefs) { pr.NoUpdateCheck = !on }) }
 
 // SkipUpdate hides the update card for this version until a newer one comes out.
-func (a *App) SkipUpdate(tag string) { a.prefs.SkipUpdate = tag; a.savePrefs() }
+func (a *App) SkipUpdate(tag string) { a.setPrefs(func(pr *Prefs) { pr.SkipUpdate = tag }) }
 
 // InstallUpdate downloads the latest release and installs it, then restarts Argus.
 // Progress goes to the UI as "update" events: {stage, pct, text}.

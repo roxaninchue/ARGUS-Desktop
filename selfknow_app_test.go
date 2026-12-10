@@ -19,8 +19,10 @@ func selfTestApp(t *testing.T) *App {
 	}
 	t.Setenv("ARGUS_HOME", home)
 	dir := t.TempDir()
-	return &App{cfg: &config.Config{}, pv: &preview{}, info: sysinfo.Info{OS: "linux", OSName: "Arch Linux", Arch: "amd64", Cores: 8, RAMGB: 16},
+	a := &App{cfg: &config.Config{}, pv: &preview{},
 		env: &tools.Env{Root: dir, Shell: tools.NewShell("sh", "/bin/sh", dir)}}
+	a.info.Set(sysinfo.Info{OS: "linux", OSName: "Arch Linux", Arch: "amd64", Cores: 8, RAMGB: 16})
+	return a
 }
 
 // Luke asked "how do I connect my phone?" and Argus asked which apps he was building.

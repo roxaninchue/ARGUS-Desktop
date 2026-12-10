@@ -49,8 +49,7 @@ func (a *App) SetCloudDailyCap(n int) UsageView {
 	if n < 0 {
 		n = 0
 	}
-	a.prefs.CloudDailyCap = n
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.CloudDailyCap = n })
 	return a.CloudUsage(false)
 }
 

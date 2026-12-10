@@ -89,7 +89,7 @@ func promptTitle(h []llm.Message) string {
 func (a *App) autoTitlesOn() bool { return a.prefs.AutoTitles == nil || *a.prefs.AutoTitles }
 
 // SetAutoTitles turns AI chat titles on or off (Settings › Behaviour).
-func (a *App) SetAutoTitles(on bool) { a.prefs.AutoTitles = &on; a.savePrefs() }
+func (a *App) SetAutoTitles(on bool) { a.setPrefs(func(pr *Prefs) { pr.AutoTitles = &on }) }
 
 // RenameConversation sets a title by hand; Argus won't retitle it again.
 // An empty title hands the chat back to automatic titles.

@@ -5,6 +5,7 @@ package main
 // weren't marked on the page.
 
 import (
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 	"io"
 	"net/http"
 	"os"
@@ -22,7 +23,7 @@ func retestApp(t *testing.T) (*App, string) {
 	os.Unsetenv("ARGUS_HOME") // a real install: designs go to ~/Documents/Argus-Designs
 	_ = os.MkdirAll(filepath.Join(home, "Documents"), 0o755)
 	a := &App{live: map[string]*session{}, pv: &preview{}}
-	a.info.Home = home
+	a.info.Update(func(i *sysinfo.Info) { i.Home = home })
 	a.prefs.Folder = home
 	a.pv.start()
 	a.pv.load(home)

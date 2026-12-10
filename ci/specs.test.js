@@ -114,6 +114,9 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     A.Designs = async () => [{ id: "landing", name: "Landing page", path: "index.html" }]; })()`);
   if (typeof w.show === "function") { w.show("design"); await tick(250); }
   // v0.20 Design studio, phase 1: rail, side tabs, real-width frames at one zoom, Inspect, colour wheel.
+  // Since the 0.26 design library the canvas shows the gallery until a design is open, so open one
+  // here and close it again after, leaving the later checks the state they had.
+  w.eval("D.current = { id: 'landing', name: 'Landing page', current: true }; drawStage()"); await tick(60);
   {
     const rail = d.querySelector(".design.studio .drail");
     const modes = rail ? [...rail.querySelectorAll("[data-m]")].map(b => b.dataset.m + (b.classList.contains("on") ? "*" : "") + (b.classList.contains("soon") ? "~" : "")) : [];
@@ -175,6 +178,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     const ver = (await w.go.main.App.SetStudioMode("3d"));
     ok(ver === "3d", "studio: mode is remembered per project (mock)");
   }
+  w.eval("delete D.current; drawStage()"); await tick(30);
 
   const nb = d.querySelector("#dnew");
   ok(!!nb, "design: New button in the toolbar");

@@ -46,10 +46,10 @@ func (a *App) learnOn() bool { return !a.prefs.Learn.Off }
 func (a *App) learnRules() string { return learn.Rules(a.learnOn()) }
 
 // SetLearn turns automatic learning on or off (Settings › Behaviour).
-func (a *App) SetLearn(on bool) { a.prefs.Learn.Off = !on; a.savePrefs() }
+func (a *App) SetLearn(on bool) { a.setPrefs(func(pr *Prefs) { pr.Learn.Off = !on }) }
 
 // SetLearnMarks shows or hides the "learned" mark in chat.
-func (a *App) SetLearnMarks(on bool) { a.prefs.Learn.NoMarks = !on; a.savePrefs() }
+func (a *App) SetLearnMarks(on bool) { a.setPrefs(func(pr *Prefs) { pr.Learn.NoMarks = !on }) }
 
 // startLearning seeds the bundled skills and forwards memory/skill changes to the UI.
 func (a *App) startLearning() {

@@ -1168,13 +1168,13 @@ func logToolUse(u toolUse) {
 type pureTerm struct{ Shell, OS, Dir, PM string }
 
 func (a *App) pureTermFor(s *session) pureTerm {
-	t := pureTerm{OS: osName(a.info.OS), Shell: "sh"}
+	t := pureTerm{OS: osName(a.info.Get().OS), Shell: "sh"}
 	if pmHook != nil {
 		if l := pmHook(); len(l) > 0 {
 			t.PM = l[0]
 		}
-	} else if len(a.info.PkgManagers) > 0 {
-		t.PM = a.info.PkgManagers[0]
+	} else if len(a.info.Get().PkgManagers) > 0 {
+		t.PM = a.info.Get().PkgManagers[0]
 	}
 	if e := a.tenv(s); e != nil && e.Shell != nil {
 		t.Shell = e.Shell.Kind()

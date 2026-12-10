@@ -42,7 +42,7 @@ type session struct {
 	turnAt  time.Time    // when the running turn started; a chat opened mid-turn keeps its clock (Finn, 2026-12-09)
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
-	deleted bool         // the user deleted this chat: its running turn must not write it back (saveConv)
+	deleted atomic.Bool  // the user deleted this chat: its running turn must not write it back (saveConv); read without a.mu
 }
 
 // tenv is the env this chat's tools run in.
@@ -118,10 +118,8 @@ func (a *App) startSession(s *session, cancel context.CancelFunc) {
 		s.folder, s.project, s.started, s.tab = a.prefs.Folder, a.prefs.Project, true, a.tab
 		if a.env != nil && (s.env == nil || s.env.Root != a.env.Root) {
 			e := *a.env
-			if e.Shell != nil {
-				// Its own shell: two chats in one folder shared one, so one chat's `cd` (and each new turn's reset)
-				// moved the other chat's commands to the wrong folder.
-				e.Shell = e.Shell.Clone()
+			if a.env.Shell != nil {
+				e.Shell = a.env.Shell.Clone(s.folder) // its own shell: a cd here doesn't move other chats
 			}
 			e.Status = func(st string) { a.temit(s, "status", st) }
 			id := s.id

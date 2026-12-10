@@ -20,7 +20,7 @@ func TestSetPrimaryArgConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 200; j++ {
-				if f := primaryArgFn(); f != nil && f("x") != "query" {
+				if f := PrimaryArg(); f != nil && f("x") != "query" {
 					t.Error("wrong lookup")
 				}
 			}

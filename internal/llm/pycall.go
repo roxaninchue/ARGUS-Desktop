@@ -48,7 +48,7 @@ func pyArgs(tool, s string) (string, bool) {
 		return "", false
 	}
 	if v, rest, ok := pyString(s); ok && strings.TrimSpace(rest) == "" {
-		pa := primaryArgFn()
+		pa := PrimaryArg()
 		if pa == nil {
 			return "", false
 		}

@@ -57,7 +57,7 @@ func mindDB() *mind.DB {
 // mindReviewOn: Settings › Behaviour › Learning › Review past chats when idle (default on).
 func (a *App) mindReviewOn() bool { return a.prefs.MindReview == nil || *a.prefs.MindReview }
 
-func (a *App) SetMindReview(on bool) { a.prefs.MindReview = &on; a.savePrefs() }
+func (a *App) SetMindReview(on bool) { a.setPrefs(func(pr *Prefs) { pr.MindReview = &on }) }
 
 // startMind runs the migration in the background and starts the idle-review clock.
 func (a *App) startMind() {

@@ -102,11 +102,13 @@ func (a *App) OpenProject(id string) Project {
 		}
 	}
 	saveProjects(ps)
+	a.mu.Lock()
 	was := a.prefs.Project
 	if was == "" && out.ID != "" {
 		a.prefs.ChatFolder = a.prefs.Folder // the normal chat's folder, for when the project is left
 	}
 	a.prefs.Project = out.ID
+	a.mu.Unlock()
 	if out.ID == "" && was != "" {
 		out.Folder = a.chatFolderBack() // leaving a project: back to the normal chat's folder
 	}
@@ -162,8 +164,7 @@ func (a *App) DeleteProject(id string) {
 		}
 	}
 	if a.prefs.Project == id {
-		a.prefs.Project = ""
-		a.savePrefs()
+		a.setPrefs(func(pr *Prefs) { pr.Project = "" })
 		a.NewConversation()
 	}
 }
@@ -193,7 +194,7 @@ func (a *App) ProjectDetails(id string) ProjectInfo {
 		return info
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		sh := tools.NewShell(a.info.Shell, a.info.ShellPath, dir)
+		sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, dir)
 		info.Branch = firstLine(stripExit(sh.Run("git rev-parse --abbrev-ref HEAD", 10*time.Second)))
 		st := stripExit(sh.Run("git status --short", 10*time.Second))
 		if strings.TrimSpace(st) == "" {

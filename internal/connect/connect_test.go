@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -849,5 +850,25 @@ func TestGmailSendThroughGate(t *testing.T) {
 	out = m.Run(context.Background(), "gmail_draft", `{"to":"a@b.c","subject":"s","body":"b"}`)
 	if !strings.Contains(out, "permission") || !rec.has("connector_consent") {
 		t.Fatalf("draft without compose scope: %q", out)
+	}
+}
+
+// A stdio server must be waited on exactly once: closing the peer after the
+// process has exited (or while it is exiting) must neither block for the
+// kill timeout nor call cmd.Wait a second time.
+func TestStdioCloseWaitsOnce(t *testing.T) {
+	if _, err := exec.LookPath("cat"); err != nil {
+		t.Skip("needs cat")
+	}
+	for i := 0; i < 20; i++ {
+		p, _, err := dialStdio("cat", nil, t.TempDir(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		p.closeFn()
+		if d := time.Since(start); d > 1500*time.Millisecond {
+			t.Fatalf("close took %v; the process should exit on stdin close", d)
+		}
 	}
 }

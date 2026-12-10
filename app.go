@@ -96,21 +96,27 @@ type App struct {
 	conv   atomic.Value // the current chat id, for convKey (read without a.mu)
 	ctx    context.Context
 	cfg    *config.Config
-	info   sysinfo.Info
+	info   sysinfo.Box // the PC profile; replaced after startup and on refresh, so read it with Get
 	prefs  Prefs
 	env    *tools.Env
 
-	mu      sync.Mutex
-	busy    bool                // a turn is running in some chat (open or in the background)
-	live    map[string]*session // chats whose turn runs, by id (sessions.go)
-	cur     *session            // the chat on screen
-	pending map[string]chan int // confirm cards: 0 no, 1 yes, 2 always
-	conn    *connect.Manager
-	cloud   *cloudState // Argus account + one-click connectors (account.go)
-	convID  string      // the chat on screen (a.cur.id once it has one)
-	pv      *preview
-	ready   chan struct{} // closed when startup has finished
-	tab     string        // work or design
+	mu       sync.Mutex
+	prefsGen uint64 // bumped under mu by each savePrefs snapshot
+
+	// prefsWriteMu orders desktop.json writes: a snapshot taken earlier never
+	// overwrites one taken later, even when two saves finish out of order.
+	prefsWriteMu sync.Mutex
+	prefsWritten uint64              // the newest snapshot on disk (guarded by prefsWriteMu)
+	busy         bool                // a turn is running in some chat (open or in the background)
+	live         map[string]*session // chats whose turn runs, by id (sessions.go)
+	cur          *session            // the chat on screen
+	pending      map[string]chan int // confirm cards: 0 no, 1 yes, 2 always
+	conn         *connect.Manager
+	cloud        *cloudState // Argus account + one-click connectors (account.go)
+	convID       string      // the chat on screen (a.cur.id once it has one)
+	pv           *preview
+	ready        chan struct{} // closed when startup has finished
+	tab          string        // work or design
 
 	sh       shellState // window, orb and tray state (shell.go)
 	quitting bool       // a real quit is under way; don't hide on close
@@ -158,11 +164,11 @@ func (a *App) startup(ctx context.Context) {
 	// 0.39.0: no waiting on every tool's --version before the window shows. perf (Dec 2026): not on the first
 	// start either (a quick profile until the full one is in), and the probes start after the first paint.
 	info, cachedInfo, refreshInfo := sysinfo.DetectCachedDeferred(config.Dir())
-	a.info = info
+	a.info.Set(info)
 	a.afterBoot(func() {
 		full := refreshInfo()
 		if !cachedInfo {
-			a.info = full // the quick profile had no versions, OS name, CPU or GPU (as RefreshPC, a.env.Info points here)
+			a.info.Set(full) // the quick profile had no versions, OS name, CPU or GPU (as RefreshPC, a.env.Info points here)
 		}
 	})
 	b, _ := os.ReadFile(prefsFile())
@@ -174,7 +180,7 @@ func (a *App) startup(ctx context.Context) {
 		a.prefs.Design = "ask"
 	}
 	if st, err := os.Stat(a.prefs.Folder); err != nil || !st.IsDir() {
-		a.prefs.Folder = a.info.Home
+		a.prefs.Folder = a.info.Get().Home
 	}
 	a.migrateComposer()
 	a.pv = &preview{}
@@ -229,38 +235,72 @@ func (a *App) shutdown(ctx context.Context) {
 	stopTray()
 }
 
+// savePrefs writes desktop.json. The snapshot is taken under a.mu (which
+// guards a.prefs) and chatModelMu (which guards its model maps), so a save
+// never reads a field another goroutine is writing. Callers must not hold
+// either lock.
 func (a *App) savePrefs() {
-	_ = os.MkdirAll(config.Dir(), 0o700)
+	a.mu.Lock()
+	chatModelMu.Lock()
 	b, err := json.MarshalIndent(a.prefs, "", "  ")
+	chatModelMu.Unlock()
+	a.prefsGen++
+	gen := a.prefsGen
+	a.mu.Unlock()
 	if err != nil {
 		return
 	}
-	_ = writeFileAtomic(prefsFile(), b, 0o600)
+	a.prefsWriteMu.Lock()
+	defer a.prefsWriteMu.Unlock()
+	if gen <= a.prefsWritten {
+		return // a newer snapshot is already on disk
+	}
+	_ = os.MkdirAll(config.Dir(), 0o700)
+	if writeFileAtomic(prefsFile(), b, 0o600) == nil {
+		a.prefsWritten = gen
+	}
 }
 
+// setPrefs changes a.prefs under a.mu and saves. Callers must not hold a.mu.
+func (a *App) setPrefs(f func(pr *Prefs)) {
+	a.mu.Lock()
+	f(&a.prefs)
+	a.mu.Unlock()
+	a.savePrefs()
+}
+
+// newEnv builds the main tools env for the working folder and publishes it
+// under a.mu once it is complete. It used to be built in place on a.env, so a
+// chat starting at the same time could copy a half-built env (no Conv, Confirm
+// or Approve). Callers must not hold a.mu.
 func (a *App) newEnv() {
-	var jobs *tools.Jobs
-	if a.env != nil {
-		jobs = a.env.Jobs
-	} else {
-		jobs = &tools.Jobs{}
+	a.mu.Lock()
+	old, folder := a.env, a.prefs.Folder
+	a.mu.Unlock()
+	jobs := &tools.Jobs{}
+	if old != nil {
+		jobs = old.Jobs
 	}
-	a.env = &tools.Env{
+	in := a.info.Get()
+	e := &tools.Env{
 		Info:         &a.info,
-		Root:         a.prefs.Folder,
+		Root:         folder,
 		Yolo:         false, // the desktop's Approval mode decides (gate in modes.go); auto_approve stays a CLI setting
-		Shell:        tools.NewShell(a.info.Shell, a.info.ShellPath, a.prefs.Folder),
+		Shell:        tools.NewShell(in.Shell, in.ShellPath, folder),
 		Jobs:         jobs,
 		ExecOverride: a.workspaceExecOverride,
 		Workspace:    a.workspaceFiles,
 	}
-	a.env.Conv = a.convKey
-	a.env.Confirm = a.gate
-	a.env.Status = func(s string) { a.emit("status", s) } // a.emit skips it before startup (tests)
+	e.Conv = a.convKey
+	e.Confirm = a.gate
+	e.Status = func(s string) { a.emit("status", s) } // a.emit skips it before startup (tests)
 	if a.pair != nil {
-		a.env.Phone = a.pair.askPhone
+		e.Phone = a.pair.askPhone
 	}
-	a.env.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	e.Approve = a.confirm // a real yes on screen, even in Autopilot (messages sent through the phone)
+	a.mu.Lock()
+	a.env = e
+	a.mu.Unlock()
 }
 
 // confirm shows the in-app confirm card and blocks the agent until the user answers.
@@ -321,14 +361,14 @@ func (a *App) State() State {
 	}
 	aiSort := a.memAISort()
 	prefs.MemoryAISort = &aiSort
-	s := State{Version: version, SetupDone: a.cfg.SetupDone, Info: a.info, Chain: a.cfg.RouteChain(), Prefs: prefs,
-		Yolo: a.cfg.AutoApprove, Persona: a.cfg.Persona, Keyless: a.cfg.AllowKeyless(), Missing: a.info.Missing(),
+	s := State{Version: version, SetupDone: a.cfg.SetupDone, Info: a.info.Get(), Chain: a.cfg.RouteChain(), Prefs: prefs,
+		Yolo: a.cfg.AutoApprove, Persona: a.cfg.Persona, Keyless: a.cfg.AllowKeyless(), Missing: a.info.Get().Missing(),
 		Installs: map[string]string{}, Memory: tools.Memory(), Project: a.project(), Model: a.modelName(),
 		Selection: a.selection(), Routing: a.routing(), Providers: a.providerViews(), Desktop: a.desktopView(), Connected: a.conn.ConnectedCount(),
 		Notify: a.notifyView(false), Vision: a.prefs.Vision,
 		Modes: a.modeView(), VisionModel: llm.VisionModel(llm.Targets(a.cfg, false))}
 	for _, m := range s.Missing {
-		s.Installs[m] = a.info.InstallCommand(m)
+		s.Installs[m] = a.info.Get().InstallCommand(m)
 	}
 	for _, sk := range tools.Skills() {
 		s.Skills = append(s.Skills, sk.Name+": "+sk.Desc)
@@ -340,15 +380,14 @@ func (a *App) State() State {
 
 func (a *App) FinishSetup() {
 	a.cfg.SetupDone = true
-	a.prefs.Welcome = true
 	_ = a.cfg.Save()
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Welcome = true })
 }
 
 func (a *App) SetPersona(p string)    { a.cfg.Persona = strings.TrimSpace(p); _ = a.cfg.Save() }
 func (a *App) SetYolo(v bool)         { a.cfg.AutoApprove = v; _ = a.cfg.Save() } // the CLI's --yolo default; the desktop uses Approval mode
-func (a *App) SetTheme(t string)      { a.prefs.Theme = t; a.savePrefs() }
-func (a *App) SetDesignMode(m string) { a.prefs.Design = m; a.savePrefs() }
+func (a *App) SetTheme(t string)      { a.setPrefs(func(pr *Prefs) { pr.Theme = t }) }
+func (a *App) SetDesignMode(m string) { a.setPrefs(func(pr *Prefs) { pr.Design = m }) }
 
 // SetMemory replaces the saved memories with the lines of the Settings textarea.
 func (a *App) SetMemory(text string) { tools.SetMemoryText(text) }
@@ -358,17 +397,17 @@ func (a *App) OpenURL(u string) { wr.BrowserOpenURL(a.ctx, u) }
 
 // InstallTool runs the package-manager install for a missing tool (the UI asked first).
 func (a *App) InstallTool(name string) string {
-	cmd := a.info.InstallCommand(name)
+	cmd := a.info.Get().InstallCommand(name)
 	if cmd == "" {
 		return "No package manager can install " + name + " here."
 	}
-	sh := tools.NewShell(a.info.Shell, a.info.ShellPath, a.info.Home)
+	sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, a.info.Get().Home)
 	r := sh.Run(cmd, 20*time.Minute)
-	a.info = sysinfo.Detect()
+	a.info.Set(sysinfo.Detect())
 	return r
 }
 
-func (a *App) RefreshPC() sysinfo.Info { a.info = sysinfo.Detect(); return a.info }
+func (a *App) RefreshPC() sysinfo.Info { a.info.Set(sysinfo.Detect()); return a.info.Get() }
 
 // ---------------- folder ----------------
 
@@ -389,17 +428,18 @@ func (a *App) useFolder(d string, remember bool) {
 	if st, err := os.Stat(d); err != nil || !st.IsDir() {
 		return
 	}
-	a.prefs.Folder = d
-	if remember {
-		rec := []string{d}
-		for _, r := range a.prefs.Recent {
-			if r != d && len(rec) < 8 {
-				rec = append(rec, r)
+	a.setPrefs(func(pr *Prefs) {
+		pr.Folder = d
+		if remember {
+			rec := []string{d}
+			for _, r := range pr.Recent {
+				if r != d && len(rec) < 8 {
+					rec = append(rec, r)
+				}
 			}
+			pr.Recent = rec
 		}
-		a.prefs.Recent = rec
-	}
-	a.savePrefs()
+	})
 	a.newEnv()
 	// A design on screen stays there while its folder is the chat's folder.
 	a.pv.mu.Lock()
@@ -519,8 +559,7 @@ func (a *App) OpenConversation(id string) Conv {
 		c.Agents = a.agents.List(c.ID)
 	}
 	if c.Project != a.prefs.Project {
-		a.prefs.Project = c.Project
-		a.savePrefs()
+		a.setPrefs(func(pr *Prefs) { pr.Project = c.Project })
 	}
 	switch {
 	case !strings.HasPrefix(c.ID, designConvPrefix) && a.designOnlyFolder(firstNonEmpty(c.Folder, a.prefs.Folder)):
@@ -552,7 +591,7 @@ func (a *App) designOnlyFolder(d string) bool {
 	}
 	for _, e := range libAll() {
 		if e.Folder == d && e.URL == "" {
-			return d != a.info.Home
+			return d != a.info.Get().Home
 		}
 	}
 	return false
@@ -566,8 +605,8 @@ func (a *App) folderAfterDesign() string {
 			return r
 		}
 	}
-	if a.info.Home != "" {
-		return a.info.Home
+	if a.info.Get().Home != "" {
+		return a.info.Get().Home
 	}
 	h, _ := os.UserHomeDir()
 	return h
@@ -639,31 +678,39 @@ func (a *App) DeleteConversation(id string) {
 	titles.Lock()
 	delete(titles.m, id)
 	titles.Unlock()
-	_ = os.Remove(filepath.Join(convDir(), id+".json"))
 	forgetLongchat(id)
 	if strings.HasPrefix(id, mainChatPre) {
 		a.mcDropConv(id) // 0.30.1: out of the chat list too (mainchats.go)
 	}
 	a.mu.Lock()
 	if s := a.live[id]; s != nil {
-		s.deleted = true // the turn's end (run's defer) must not save it again
+		s.deleted.Store(true) // the turn's end (run's defer) must not save it again
 		if s.cancel != nil {
 			s.cancel() // deleting a chat stops its turn
 		}
 	}
 	if a.cur != nil && a.cur.id == id {
-		a.cur.deleted = true
+		a.cur.deleted.Store(true)
 	}
 	delete(a.live, id)
 	if a.convID == id {
 		a.convID, a.cur = "", &session{}
 	}
 	a.mu.Unlock()
+	// The file goes after the session is marked deleted and under convWriteMu, so a
+	// saveConv already past its snapshot either writes first (and this removes it) or
+	// sees deleted and skips: a deleted chat can't come back.
+	convWriteMu.Lock()
+	_ = os.Remove(filepath.Join(convDir(), id+".json"))
+	convWriteMu.Unlock()
 }
 
+// saveConv writes the chat's file. Only the snapshot is taken under a.mu; the JSON
+// encoding and the disk write run outside it, so saving a long chat no longer stalls
+// streaming, Stop and every other call that needs a.mu.
 func (a *App) saveConv(s *session) {
 	a.mu.Lock()
-	if isPrivate(s.id) || s.deleted {
+	if isPrivate(s.id) || s.deleted.Load() {
 		a.mu.Unlock()
 		return // private chats are never written (private_app.go); a deleted chat stays deleted
 	}
@@ -688,6 +735,9 @@ func (a *App) saveConv(s *session) {
 	convWriteMu.Lock()
 	a.mu.Unlock()
 	defer convWriteMu.Unlock()
+	if s.deleted.Load() {
+		return // deleted after the snapshot (DeleteConversation removes the file under convWriteMu)
+	}
 	b, err := json.Marshal(c)
 	if err != nil {
 		return
@@ -1484,8 +1534,7 @@ func (a *App) SetPersonality(mode, custom string) {
 	if mode != "plain" && mode != "custom" {
 		mode = "default"
 	}
-	a.prefs.Personality, a.prefs.PersonalityCustom = mode, strings.TrimSpace(custom)
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Personality, pr.PersonalityCustom = mode, strings.TrimSpace(custom) })
 }
 
 // DefaultPersonality is shown in Settings so the user can start a custom one from it.
@@ -1647,7 +1696,7 @@ func (a *App) systemStableFor(query string, design bool) string {
 			b.WriteString("Project instructions (always follow):\n" + p.Instructions + "\n")
 		}
 	}
-	b.WriteString("\nPC PROFILE\n" + a.info.Summary() + "\n")
+	b.WriteString("\nPC PROFILE\n" + a.info.Get().Summary() + "\n")
 	b.WriteString("\nProject folder: " + a.env.Root + "\n")
 	if _, err := os.Stat(filepath.Join(a.env.Root, ".git")); err == nil {
 		b.WriteString("The project folder is a git repository.\n")
@@ -1758,20 +1807,20 @@ func (a *App) Doctor() []Check {
 	if len(targets) > 0 && len(llm.Targets(a.cfg, true)) == 0 {
 		add("Tools", false, "None of your models can use tools, so "+brand.NAME+" can't act. Add a Gemini, Groq or Cerebras key.")
 	}
-	sh := tools.NewShell(a.info.Shell, a.info.ShellPath, a.info.Home)
-	add("Shell", strings.Contains(sh.Run("echo argus-ok", 20*time.Second), "argus-ok"), a.info.Shell+" · "+a.info.ShellPath)
+	sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, a.info.Get().Home)
+	add("Shell", strings.Contains(sh.Run("echo argus-ok", 20*time.Second), "argus-ok"), a.info.Get().Shell+" · "+a.info.Get().ShellPath)
 	for _, t := range []string{"git", "python", "node"} {
-		v, ok := a.info.Tools[t]
+		v, ok := a.info.Get().Tools[t]
 		if t == "python" && !ok {
-			v, ok = a.info.Tools["python3"]
+			v, ok = a.info.Get().Tools["python3"]
 		}
 		if !ok {
 			v = "Not installed"
 		}
 		add(strings.ToUpper(t[:1])+t[1:], ok, v)
 	}
-	add("Disk", a.info.DiskFreeGB > 1, fmt.Sprintf("%.0f GB free", a.info.DiskFreeGB))
-	add("Package manager", len(a.info.PkgManagers) > 0, strings.Join(a.info.PkgManagers, ", "))
+	add("Disk", a.info.Get().DiskFreeGB > 1, fmt.Sprintf("%.0f GB free", a.info.Get().DiskFreeGB))
+	add("Package manager", len(a.info.Get().PkgManagers) > 0, strings.Join(a.info.Get().PkgManagers, ", "))
 	if runtime.GOOS != "windows" {
 		_, err := exec.LookPath("crontab")
 		add("Scheduler", err == nil, map[bool]string{true: "cron", false: "crontab missing: scheduled jobs won't run"}[err == nil])

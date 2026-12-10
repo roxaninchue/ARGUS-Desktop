@@ -61,8 +61,7 @@ func (a *App) desktopModeOn() bool { return a.prefs.DesktopMode == nil || *a.pre
 
 // SetDesktopMode saves the setting. The frame can only change at the next launch; fullscreen follows at once.
 func (a *App) SetDesktopMode(on bool) DesktopView {
-	a.prefs.DesktopMode = &on
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.DesktopMode = &on })
 	if a.ctx != nil && launchDesktop {
 		if on {
 			wr.WindowFullscreen(a.ctx)

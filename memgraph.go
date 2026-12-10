@@ -71,7 +71,7 @@ var memSort struct {
 func (a *App) memAISort() bool { return a.prefs.MemoryAISort == nil || *a.prefs.MemoryAISort }
 
 // SetMemoryAISort turns the background model sort of memories on or off.
-func (a *App) SetMemoryAISort(on bool) { a.prefs.MemoryAISort = &on; a.savePrefs() }
+func (a *App) SetMemoryAISort(on bool) { a.setPrefs(func(pr *Prefs) { pr.MemoryAISort = &on }) }
 
 // tagMemoryTurn gives the turn a chat id up front so memories saved in it link to
 // their chat. Called from turn() with a.mu held.
