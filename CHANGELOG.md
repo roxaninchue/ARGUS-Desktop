@@ -4,6 +4,8 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The chat can open views and use the players again.** open_view, music_play, music_ops and video_ops are sent in the pure chat (pure_views.go), so asking for Music, Files, Accounts, Design and the rest opens them. open_view also takes files, browser, terminal, bots, learn, archive, skills, usage and postkit, and router now opens Settings › providers instead of nothing. Plan mode refuses music_ops import and fix_tags.
+- **Connected accounts are tools in the chat.** app_tools and app_run now cover Google (Gmail, Calendar, Drive, Contacts, Classroom), GitHub, Spotify, Notion, Slack and MCP servers, not only the gateway's apps, through the same approval gate. New app_connect shows the Connect, Turn on or Reconnect card when a request needs an account that isn't ready.
 - **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.
 - **The two-step delete now sees `find -delete`, `find -exec rm`, `xargs rm` and `git clean -f`.** A live run emptied a project with `find . -exec rm -rf {} +` and the gate held nothing. Memory no longer refuses a line just because it holds a long folder path.

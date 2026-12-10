@@ -3,6 +3,8 @@ package tools
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
 // Register adds a tool that lives outside this package (the desktop app's screen
@@ -49,4 +51,11 @@ func (e *Env) Ask(title, detail string) bool {
 		return e.Yolo
 	}
 	return e.ask(title, detail)
+}
+
+// Def is one registered tool's definition as the model sees it (the pure chat sends a few of the old loop's
+// tools by name).
+func Def(name string) (llm.Tool, bool) {
+	d, ok := registry[name]
+	return d.tool, ok
 }

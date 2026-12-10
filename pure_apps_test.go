@@ -8,13 +8,15 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// 0.34.0: apps from the gateway reach the pure chat as two tools, app_tools and app_run.
+// 0.34.0: apps from the gateway reach the pure chat as two tools, app_tools and app_run; connected accounts and
+// app_connect joined them (internal/connect/lean.go).
 func TestPureAppToolsLine(t *testing.T) {
 	old := pureAppNamesHook
 	pureAppNamesHook = func() []string { return []string{"GitHub", "Gmail"} }
 	defer func() { pureAppNamesHook = old }()
-	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureShellName, connect.AppToolsName, connect.AppRunName)
-	if !strings.Contains(line, "app_tools, which lists the tools of the user's connected apps (GitHub, Gmail)") || !strings.Contains(line, "app_run, which runs one of those app tools") {
+	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureShellName, connect.AppToolsName, connect.AppRunName, connect.AppConnectName)
+	if !strings.Contains(line, "Four tools are connected") || !strings.Contains(line, "app_tools, which lists the tools of the user's connected accounts and apps (GitHub, Gmail)") ||
+		!strings.Contains(line, "app_run, which runs one of those tools") || !strings.Contains(line, "and app_connect, which shows the user a card to connect an account or app that isn't connected yet") {
 		t.Fatalf("line: %s", line)
 	}
 }

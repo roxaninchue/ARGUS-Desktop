@@ -118,6 +118,9 @@ func pureSet() []llm.Tool {
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureSecretsOn {
 		out = append(out, pureSecretTools()...) // 0.40.0: secure forms (pure_secrets.go)
 	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureViewsOn {
+		out = append(out, pureViewTools()...) // views and the players (pure_views.go)
+	}
 	return out
 }
 
@@ -1024,6 +1027,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureSecret(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureSecretRun(ctx, s, c)
 	}
+	if isPureView(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureViewRun(ctx, s, c)
+	}
 	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWebRun(ctx, s, c)
 	}
@@ -1295,10 +1301,20 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureUpdSecretName+", which renames a saved credential, changes who may use it or asks for a new value")
 		case pureRmSecretName:
 			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
+		case pureViewName:
+			parts = append(parts, pureViewName+", which switches the app's window to one of its views ("+viewList()+")")
+		case pureMusicName:
+			parts = append(parts, pureMusicName+", which plays, queues and controls music in the app's Music player")
+		case pureMusicOpsName:
+			parts = append(parts, pureMusicOpsName+", which runs the Music player's mixes, DJ, stats, equaliser, sleep timer and playlist import")
+		case pureVideoOpsName:
+			parts = append(parts, pureVideoOpsName+", which plays videos in the app's Video player and handles series, subtitles and recaps")
+		case connect.AppConnectName:
+			parts = append(parts, connect.AppConnectName+", which shows the user a card to connect an account or app that isn't connected yet")
 		case connect.AppToolsName:
-			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected apps"+pureAppNames())
+			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected accounts and apps"+pureAppNames())
 		case connect.AppRunName:
-			parts = append(parts, connect.AppRunName+", which runs one of those app tools")
+			parts = append(parts, connect.AppRunName+", which runs one of those tools")
 		case "ask_user":
 			parts = append(parts, "ask_user, which shows the user a question on this task's card and returns their answer")
 		case pureAgentStartName:
@@ -1475,7 +1491,7 @@ func pureAppNames() string {
 	if pureAppNamesHook != nil {
 		names = pureAppNamesHook()
 	} else if theApp != nil && theApp.conn != nil {
-		names = theApp.conn.HubReadyNames()
+		names = theApp.conn.ReadyNames()
 	}
 	if len(names) == 0 {
 		return ""
