@@ -94,6 +94,9 @@ const ArgusOS = (() => {
     // Chat lives in the Argus window; every other app opens its own window (step 4, appwin.js).
     railEl.querySelectorAll("[data-app]").forEach(b => b.onclick = () => {
       const a = APPS.find(x => x.id === b.dataset.app); if (!a) return;
+      // Like a taskbar: the app already in front minimises; a minimised one comes back.
+      const wid = a.id === "chat" ? "main" : a.id;
+      if (WM() && (a.id === "chat" || winApp(a.id)) && WM().isOpen(wid) && WM().front === wid && (a.id !== "chat" || a.views.includes(curView()))) { WM().minimise(wid); return; }
       if (a.id === "chat" || !winApp(a.id)) openMain();
       a.open();
     });
