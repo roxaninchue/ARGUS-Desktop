@@ -22,7 +22,10 @@ func selfSourceApp(t *testing.T) (*App, *session, *[][]string) {
 	var opened [][]string
 	oldCLI, oldTerm, oldDel := cliHook, termHook, handoffDeliverHook
 	cliHook = func() (string, error) { return "/usr/local/bin/argus", nil }
-	termHook = func(dir string, argv []string) error { opened = append(opened, append([]string{dir}, argv...)); return nil }
+	termHook = func(dir string, argv []string) error {
+		opened = append(opened, append([]string{dir}, argv...))
+		return nil
+	}
 	t.Cleanup(func() { cliHook, termHook, handoffDeliverHook = oldCLI, oldTerm, oldDel })
 	return a, s, &opened
 }
