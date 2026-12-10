@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Night Lights is crisper in light theme.** Its panels were grey glass over a greyed night photo, so text sat on
+  mid-grey and edges blurred together. Panels are nearer white now with a soft shadow, and the Earth shows through a
+  little more on the right.
+
 - **The user picker shows your Look's Earth.** With a Look on, the picker (and the lock) drew Classic's cobalt glow,
   so Night Lights went from a blue screen with a blue halo round an amber avatar straight into the Earth desktop. It
   now shows the same Earth as the desktop, like a lock screen.
