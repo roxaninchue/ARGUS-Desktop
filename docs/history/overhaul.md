@@ -27,7 +27,7 @@ One unified ARGUS desktop app (this repo, `Blaze-dekstop` / Argus Desktop, Go + 
 
 ## Handoff log
 Append one line per session: date, who, what changed, what's next.
-- 2026-11-12 · Hark · Created this file and the slice table, modelled on argus-mobile's overhaul.md. Next: slices 1–5 land, then slice 6 merges them into the Unified plan.
+- 2026-11-12 · Specialist · Created this file and the slice table, modelled on argus-mobile's overhaul.md. Next: slices 1–5 land, then slice 6 merges them into the Unified plan.
 
 ## Unified plan
 Filled by slice 6.

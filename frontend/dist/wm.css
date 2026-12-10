@@ -10,6 +10,10 @@ html.os-desktop .wm-win > #top { cursor: default; user-select: none; touch-actio
 /* Text fields keep their own selection: WebKit won't take typing in a field with user-select: none. */
 body.wm-dragging, body.wm-dragging *:not(input):not(textarea):not([contenteditable]) { user-select: none !important; }
 body.wm-dragging .wm-win { transition: none; }
+/* perf: a window being moved or resized re-blurred the wallpaper behind it every frame (15 fps drags). While it
+   moves it is drawn without the frost, on a near-opaque fill of the same colour. */
+body.wm-dragging .wm-win.wm-moving, body.wm-dragging .wm-win.wm-moving.wm-float { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgb(20,21,26) !important; }
+html[data-theme=light] body.wm-dragging .wm-win.wm-moving { background: rgb(244,244,248) !important; }
 body.wm-dragging iframe, body.wm-dragging webview { pointer-events: none; }
 
 /* Resize edges, only on a floating window. */

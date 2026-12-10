@@ -1,6 +1,6 @@
 # 03 · Argus Desktop inventory, architecture & merge map
 
-> Slice 3 of the desktop ARGUS overhaul (see `overhaul.md`). Author: Specialist 3 (Hark), 2026-11-12.
+> Slice 3 of the desktop ARGUS overhaul (see `overhaul.md`). Author: Specialist 3, 2026-11-12.
 > Source read: `Blaze-dekstop@main` (Argus Desktop **0.20.0**, `VERSION`, `wails.json`; tree at `1c69a8c6`, code at `38a5161d`).
 > The model for format and depth is argus-mobile's `docs/overhaul/03-argus-mobile-map.md`; the target is mobile's
 > `docs/overhaul/05-agent-ecosystem.md` (Bot, team.db, BotEngine, Rows, Jobs) and the code that already landed on

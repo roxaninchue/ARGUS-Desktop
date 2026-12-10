@@ -154,14 +154,26 @@ const ArgusWM = (() => {
     const state = !s ? "max" : s.state === "min" ? (s.prev && s.prev !== "min" ? s.prev : "normal") : s.state;
     set(id, { open: true, state }); focus(id);
   }
-  function minimise(id) { const s = st(id); if (s && s.state !== "min") set(id, { prev: s.state, state: "min" }); }
-  function close(id) { set(id, { open: false }); }
+  // The visible window highest in z-order on this workspace gets the focus (after a close, a minimise, a switch).
+  function focusTop(skip) {
+    let best = "", bz = -1;
+    wins.forEach((w, k) => { if (k !== skip && isOpen(k) && (+w.el.style.zIndex || 0) > bz) { bz = +w.el.style.zIndex || 0; best = k; } });
+    if (best) { front = ""; focus(best); }
+    else { front = ""; wins.forEach(x => x.el.classList.remove("wm-front")); window.dispatchEvent(new CustomEvent("argus-wm-focus", { detail: "" })); }
+  }
+  function minimise(id) { const s = st(id); if (s && s.state !== "min") { set(id, { prev: s.state, state: "min" }); if (front === id) focusTop(id); } }
+  function close(id) { set(id, { open: false }); if (front === id) focusTop(id); }
+  // Move a window to another workspace (Ctrl+Shift+N): it keeps its place and size there.
+  function moveTo(id, n) {
+    n = String(n); const s = st(id); if (!s || !s.open || n === cur) return;
+    L[n] = L[n] || {}; L[n][id] = Object.assign({}, s); delete ws()[id]; save(); apply(id); focusTop(id); paintCentre(); onChange();
+  }
   function toggleMax(id) { const s = st(id); if (!s || !s.open) return open(id); set(id, s.state === "max" ? { state: "normal" } : { state: "max", snap: "" }); }
   function isOpen(id) { const s = st(id); return !!(s && s.open && s.state !== "min"); }
   function snap(id, where) { if (where === "max") return set(id, { open: true, state: "max", snap: "" }); set(id, { open: true, state: "normal", snap: where }); }
 
   // Workspaces: switching shows that workspace's windows where they were.
-  function workspace(n) { cur = String(n); applyAll(); }
+  function workspace(n) { cur = String(n); applyAll(); if (!isOpen(front)) focusTop(); }
   const has = n => Object.values(L[String(n)] || {}).some(s => s && s.open);
   // Windows open on this workspace (minimised ones too), and whether a window is open on any workspace.
   const ids = () => Object.keys(ws()).filter(id => ws()[id] && ws()[id].open);
@@ -196,15 +208,17 @@ const ArgusWM = (() => {
       const s = st(id); if (!s || !s.open) return;
       focus(id);
       const sx = e.clientX, sy = e.clientY;
-      let r = s.state === "max" ? null : (s.snap ? snapFor(id, s.snap) : clamp(s, id)), moved = false, zone = "";
+      // A maximised or snapped window comes off at its floating size, under the pointer (as on every desktop).
+      let r = s.state === "max" || s.snap ? null : clamp(s, id), moved = false, zone = "";
       const move = ev => {
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
         if (!moved) {
           moved = true; document.body.classList.add("wm-dragging"); w.el.classList.add("wm-moving");
           if (!r) { // dragging a maximised window: it comes off at its floating size, under the pointer
-            const dr = defaultRect(id), fx = Math.min(.9, Math.max(.1, (sx - desk().x) / desk().w));
-            r = { x: sx - Math.round(dr.w * fx), y: sy - 16, w: (s.w || dr.w), h: (s.h || dr.h) };
+            const dr = defaultRect(id), from = s.state === "max" ? desk() : snapFor(id, s.snap), fx = Math.min(.9, Math.max(.1, (sx - from.x) / from.w));
+            const fw = s.w || dr.w, fh = s.h || dr.h;
+            r = { x: sx - Math.round(fw * fx), y: sy - 16, w: fw, h: fh };
           }
           ws()[id] = Object.assign(s, { state: "normal", snap: "" }, r); apply(id);
         }
@@ -288,6 +302,22 @@ const ArgusWM = (() => {
     if (front && keyMove(front, e.key)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
+  // Alt+` (Alt+Shift+` back) brings the next visible window forward: the shell's window switcher (Alt+Tab belongs to
+  // the host OS). Ctrl+Shift+1..9, 0 sends the window in front to that workspace.
+  addEventListener("keydown", e => {
+    if (!wins.size || !document.documentElement.classList.contains("os-desktop")) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "Backquote") {
+      const vis = [...wins.keys()].filter(isOpen).sort((a, b) => (+wins.get(b).el.style.zIndex || 0) - (+wins.get(a).el.style.zIndex || 0));
+      if (vis.length < 2) return;
+      e.preventDefault(); e.stopPropagation();
+      if (e.shiftKey) focus(vis[vis.length - 1]); // the one at the back comes forward
+      else { const top = vis[0]; focus(vis[1]); wins.get(top).el.style.zIndex = String(Math.min(...vis.map(k => +wins.get(k).el.style.zIndex || 0)) - 1); }
+      return;
+    }
+    const m = /^Digit(\d)$/.exec(e.code || "");
+    if (m && e.ctrlKey && e.shiftKey && !e.altKey && front && isOpen(front)) { e.preventDefault(); e.stopPropagation(); const n = m[1]; moveTo(front, n); }
+  }, true);
+
   // register(id, el, { bar, title, min: { w, h } }): el becomes a window; bar is its drag handle; min its smallest size.
   function register(id, el, opts = {}) {
     if (!el || wins.has(id)) return;
@@ -349,7 +379,7 @@ const ArgusWM = (() => {
   }
 
   return {
-    register, load, open, close, minimise, toggleMax, snap, focus, keyMove, workspace, isOpen, has, ids, anywhere, buildCentre,
+    register, load, open, close, minimise, toggleMax, snap, focus, focusTop, moveTo, keyMove, workspace, isOpen, has, ids, anywhere, buildCentre,
     get front() { return front; },
     set onChange(f) { onChange = typeof f === "function" ? f : () => {}; },
     get workspaceId() { return cur; }, state: id => st(id), desk, width, minOf,

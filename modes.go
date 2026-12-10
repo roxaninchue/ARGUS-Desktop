@@ -260,8 +260,18 @@ func planGit(raw string) string {
 			}
 		}
 	case "remote":
-		if len(rest) > 0 && rest[0] != "-v" && rest[0] != "show" && rest[0] != "get-url" {
-			return "git remote " + rest[0] + " changes remotes"
+		r := rest
+		for len(r) > 0 && (r[0] == "-v" || r[0] == "--verbose") {
+			r = r[1:] // "git remote -v add evil URL" adds a remote
+		}
+		if len(r) > 0 && r[0] != "show" && r[0] != "get-url" {
+			return "git remote " + r[0] + " changes remotes"
+		}
+	case "grep":
+		for _, a := range rest {
+			if strings.HasPrefix(a, "-O") || strings.HasPrefix(a, "--open-files-in-pager") {
+				return "git grep -O runs a program on the matches"
+			}
 		}
 	case "reflog":
 		if len(rest) > 0 && (rest[0] == "expire" || rest[0] == "delete") {
@@ -278,6 +288,9 @@ func planGit(raw string) string {
 	}
 	if has("--output", "-o") && (sub == "diff" || sub == "log" || sub == "show") {
 		return "writing git output to a file"
+	}
+	if has("--ext-diff", "--textconv") {
+		return "running an external diff program"
 	}
 	return ""
 }
