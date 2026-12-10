@@ -194,6 +194,11 @@ func (p *pairHub) ensureServer() {
 		p.errText = fmt.Sprintf("Port %d is busy (%v). Close whatever uses it, or another "+brand.NAME+" window, then try again.", pairPort, err)
 		return
 	}
+	// The socket still binds every interface (the phone reaches whichever
+	// private address it can), but connections from public addresses are
+	// dropped before TLS, so a PC with a public IP never serves the API to
+	// the internet.
+	ln = privateOnlyListener{ln}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/pair", p.hPair)
 	mux.HandleFunc("GET /v1/ping", p.auth(p.hPing))
@@ -839,4 +844,41 @@ func (p *pairHub) deviceNames() string {
 		n = append(n, d.Name)
 	}
 	return strings.Join(n, ", ")
+}
+
+// pairPeerAllowed reports whether a pairing connection may come from ip:
+// loopback, RFC 1918 / IPv6 ULA private ranges, or 100.64.0.0/10
+// (Tailscale / CGNAT), which are the addresses pairAddrs advertises.
+func pairPeerAllowed(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1]&0xC0 == 64 {
+		return true
+	}
+	return false
+}
+
+// privateOnlyListener closes accepted connections whose remote address
+// fails pairPeerAllowed and keeps accepting.
+type privateOnlyListener struct{ net.Listener }
+
+func (l privateOnlyListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		var ip net.IP
+		if ta, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+			ip = ta.IP
+		}
+		if pairPeerAllowed(ip) {
+			return c, nil
+		}
+		_ = c.Close()
+	}
 }

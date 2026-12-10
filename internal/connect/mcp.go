@@ -602,6 +602,9 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 		_, err := stdin.Write(append(b, '\n'))
 		return err
 	}
+	// exited closes once cmd.Wait has returned. Wait must be called exactly
+	// once per process, so closeFn waits on this instead of calling it again.
+	exited := make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 32<<20)
@@ -612,6 +615,7 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 			}
 		}
 		_ = cmd.Wait()
+		close(exited)
 		msg := "the local server exited"
 		if s := strings.TrimSpace(logs.String()); s != "" {
 			msg += ": " + clip(s, 300)
@@ -620,10 +624,8 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 	}()
 	p.closeFn = func() {
 		_ = stdin.Close()
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
 		select {
-		case <-done:
+		case <-exited:
 		case <-time.After(2 * time.Second):
 			if cmd.Process != nil {
 				_ = cmd.Process.Kill()

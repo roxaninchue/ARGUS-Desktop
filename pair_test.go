@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -228,5 +229,30 @@ func TestPhoneAskSendNeedsApproval(t *testing.T) {
 	sent = ""
 	if tools.Run(env, "phone_ask", `{"task":"What's my battery level?"}`); sent == "" || asked != 2 {
 		t.Fatal("a read-only phone request shouldn't ask")
+	}
+}
+
+func TestPairPeerAllowed(t *testing.T) {
+	cases := map[string]bool{
+		"127.0.0.1":     true,
+		"::1":           true,
+		"192.168.1.20":  true,
+		"10.0.0.5":      true,
+		"172.16.4.4":    true,
+		"100.101.10.2":  true, // Tailscale / CGNAT
+		"fd7a:115c::1":  true, // ULA
+		"8.8.8.8":       false,
+		"100.128.0.1":   false, // just outside 100.64.0.0/10
+		"172.32.0.1":    false,
+		"2001:4860::88": false,
+		"169.254.1.1":   false,
+	}
+	for s, want := range cases {
+		if got := pairPeerAllowed(net.ParseIP(s)); got != want {
+			t.Errorf("pairPeerAllowed(%s) = %v, want %v", s, got, want)
+		}
+	}
+	if pairPeerAllowed(nil) {
+		t.Error("nil IP must not be allowed")
 	}
 }
