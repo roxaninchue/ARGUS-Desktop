@@ -71,16 +71,16 @@ func TestMindMigrationIdempotent(t *testing.T) {
 func TestMindIdleReviewMarksTurns(t *testing.T) {
 	a := mindTestApp(t)
 	d := mindDB()
-	_, _ = d.Journal("20260101-old1", []mind.Msg{{Turn: 0, Role: "user", Content: "My mum Gloria pays my fees in instalments"}, {Turn: 1, Role: "assistant", Content: "Noted."}})
+	_, _ = d.Journal("20260101-old1", []mind.Msg{{Turn: 0, Role: "user", Content: "My mum Rhea pays my fees in instalments"}, {Turn: 1, Role: "assistant", Content: "Noted."}})
 	old := llmQuick
 	defer func() { llmQuick = old }()
 	calls := 0
 	llmQuick = func(ctx context.Context, a *App, msgs []llm.Message) (string, error) {
 		calls++
-		if !strings.Contains(msgs[1].Content, "Gloria") {
+		if !strings.Contains(msgs[1].Content, "Rhea") {
 			t.Error("review should read the journal")
 		}
-		return `[{"kind":"person","subject":"Gloria","text":"Luke's mum; pays his fees in instalments"}]`, nil
+		return `[{"kind":"person","subject":"Rhea","text":"Sam's mum; pays his fees in instalments"}]`, nil
 	}
 	if n := a.maybeIdleReview(context.Background(), true); n != 2 {
 		t.Fatalf("marked %d", n)
@@ -106,20 +106,20 @@ func TestMindToolsAndPrompt(t *testing.T) {
 	old := theApp
 	theApp = a
 	defer func() { theApp = old }()
-	out := tools.Run(a.env, "memory_save", `{"kind":"preference","subject":"study","text":"Luke studies best after dinner on weekdays"}`)
+	out := tools.Run(a.env, "memory_save", `{"kind":"preference","subject":"study","text":"Sam studies best after dinner on weekdays"}`)
 	if !strings.HasPrefix(out, "Saved [") {
 		t.Fatal(out)
 	}
-	out = tools.Run(a.env, "memory_save", `{"kind":"preference","subject":"study","text":"Luke studies best after dinner on weekdays, in the library"}`)
+	out = tools.Run(a.env, "memory_save", `{"kind":"preference","subject":"study","text":"Sam studies best after dinner on weekdays, in the library"}`)
 	if !strings.HasPrefix(out, "Updated [") {
 		t.Fatal("same subject, newer line: update, not a duplicate:", out)
 	}
 	if !strings.Contains(tools.Run(a.env, "memory_search", `{"query":"library"}`), "in the library") {
 		t.Fatal("search")
 	}
-	tools.Run(a.env, "memory_save", `{"kind":"person","subject":"Mutale","text":"In Luke's NET103 group"}`)
+	tools.Run(a.env, "memory_save", `{"kind":"person","subject":"Jonah","text":"In Sam's NET103 group"}`)
 	sys := a.system("hi")
-	for _, want := range []string{"ONE MIND", "WHAT YOU KNOW", "after dinner", "MEMORY INDEX", "person: Mutale (1)"} {
+	for _, want := range []string{"ONE MIND", "WHAT YOU KNOW", "after dinner", "MEMORY INDEX", "person: Jonah (1)"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("prompt misses %q", want)
 		}

@@ -139,7 +139,7 @@ func TestDedupeAndForget(t *testing.T) {
 
 func TestForPrompt(t *testing.T) {
 	d := open(t)
-	pid, _, _ := d.Add("Name is Luke", "", "", time.Time{})
+	pid, _, _ := d.Add("Name is Sam", "", "", time.Time{})
 	_ = d.SetPinned(pid, true)
 	for i := 0; i < 50; i++ {
 		_, _, _ = d.Add("Filler fact number "+strings.Repeat("x", i%7+1)+" about topic"+string(rune('a'+i%26))+string(rune('a'+i/26)), "", "", time.Time{})

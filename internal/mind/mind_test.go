@@ -45,12 +45,12 @@ func TestJournalIdempotentAndSearch(t *testing.T) {
 
 func TestSaveDedupeUpdateSearch(t *testing.T) {
 	d := open(t)
-	s1, _ := d.Save(Memory{Kind: "preference", Subject: "food", Text: "Luke likes nshima with beans for lunch on weekdays"})
-	s2, _ := d.Save(Memory{Kind: "preference", Subject: "Food", Text: "Luke likes nshima with beans for lunch on weekdays"})
+	s1, _ := d.Save(Memory{Kind: "preference", Subject: "food", Text: "Sam likes nshima with beans for lunch on weekdays"})
+	s2, _ := d.Save(Memory{Kind: "preference", Subject: "Food", Text: "Sam likes nshima with beans for lunch on weekdays"})
 	if s1.Action != "added" || s2.Action != "same" || s2.ID != s1.ID {
 		t.Fatal(s1, s2)
 	}
-	s3, _ := d.Save(Memory{Kind: "pref", Subject: "food", Text: "Luke likes nshima with chicken for lunch on weekdays"})
+	s3, _ := d.Save(Memory{Kind: "pref", Subject: "food", Text: "Sam likes nshima with chicken for lunch on weekdays"})
 	if s3.Action != "updated" || s3.ID != s1.ID || d.Count() != 1 {
 		t.Fatalf("newest wins without a duplicate: %+v count %d", s3, d.Count())
 	}
@@ -58,15 +58,15 @@ func TestSaveDedupeUpdateSearch(t *testing.T) {
 	if !strings.Contains(m.Text, "chicken") || !strings.Contains(m.Text, "on weekdays") {
 		t.Fatal("conditions kept, newest text:", m.Text)
 	}
-	d.Save(Memory{Kind: "person", Subject: "Gloria Gozza", Text: "Luke's mother; handles his tuition payment plan"})
-	d.Save(Memory{Kind: "profile", Subject: "Luke", Text: "Student at Northrise University, Ndola"})
-	if r := d.Search("who pays tuition", "", 5); len(r) == 0 || r[0].Subject != "Gloria Gozza" {
+	d.Save(Memory{Kind: "person", Subject: "Rhea Banda", Text: "Sam's mother; handles his tuition payment plan"})
+	d.Save(Memory{Kind: "profile", Subject: "Sam", Text: "Student at Riverbend College, Ndola"})
+	if r := d.Search("who pays tuition", "", 5); len(r) == 0 || r[0].Subject != "Rhea Banda" {
 		t.Fatalf("FTS recall: %+v", r)
 	}
-	if r := d.Search("gloria", "person", 5); len(r) != 1 {
+	if r := d.Search("rhea", "person", 5); len(r) != 1 {
 		t.Fatal("subject search")
 	}
-	if err := d.Update(s1.ID, "Luke likes nshima with fish for lunch on weekdays", "", ""); err != nil {
+	if err := d.Update(s1.ID, "Sam likes nshima with fish for lunch on weekdays", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := d.Search("fish", "", 5); len(r) != 1 || d.Search("chicken", "", 5) != nil {
@@ -77,11 +77,11 @@ func TestSaveDedupeUpdateSearch(t *testing.T) {
 		t.Fatalf("core: %+v", core)
 	}
 	idx := d.Index(10)
-	if len(idx["person"]) != 1 || !strings.HasPrefix(idx["person"][0], "Gloria Gozza") {
+	if len(idx["person"]) != 1 || !strings.HasPrefix(idx["person"][0], "Rhea Banda") {
 		t.Fatal(idx)
 	}
 	b := Block(core, idx)
-	if !strings.Contains(b, "MEMORY INDEX") || !strings.Contains(b, "person: Gloria Gozza (1)") || strings.Contains(b, "tuition") {
+	if !strings.Contains(b, "MEMORY INDEX") || !strings.Contains(b, "person: Rhea Banda (1)") || strings.Contains(b, "tuition") {
 		t.Fatal("block carries the index, not every memory:\n" + b)
 	}
 }
@@ -106,7 +106,7 @@ func TestLadder(t *testing.T) {
 }
 
 func TestParseExtract(t *testing.T) {
-	ms := ParseExtract("Sure:\n```json\n[{\"kind\":\"people\",\"subject\":\"Mutale\",\"text\":\"In Luke's NET103 group\"},{\"kind\":\"x\",\"text\":\"\"}]\n```")
+	ms := ParseExtract("Sure:\n```json\n[{\"kind\":\"people\",\"subject\":\"Jonah\",\"text\":\"In Sam's NET103 group\"},{\"kind\":\"x\",\"text\":\"\"}]\n```")
 	if len(ms) != 1 || ms[0].Kind != "person" {
 		t.Fatalf("%+v", ms)
 	}

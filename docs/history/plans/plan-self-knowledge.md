@@ -1,7 +1,7 @@
 # Argus self-knowledge (v0.12.0)
 
 ## Why
-Luke asked Argus Desktop "how can I connect my phone and desktop apps?" and it asked him which apps he was building. Argus had no idea it *is* the app. Goal: Argus knows every nook and cranny of itself, read live, never invented.
+Sam asked Argus Desktop "how can I connect my phone and desktop apps?" and it asked him which apps he was building. Argus had no idea it *is* the app. Goal: Argus knows every nook and cranny of itself, read live, never invented.
 
 ## What
 - `internal/selfknow` (shared shape with Argus CLI, names match Android `agent/SelfKnowledge.kt`):

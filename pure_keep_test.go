@@ -31,7 +31,7 @@ func TestKeepDeleteTargets(t *testing.T) {
 }
 
 func TestKeepHit(t *testing.T) {
-	cwd := filepath.FromSlash("/home/luke/Projects/TmailyWRAPPER")
+	cwd := filepath.FromSlash("/home/sam/Projects/TmailyWRAPPER")
 	full := filepath.Join(cwd, "app.py")
 	for target, want := range map[string]bool{
 		"app.py": true, "./app.py": true, full: true, "*.py": true, ".": true, "../TmailyWRAPPER": true,

@@ -52,7 +52,7 @@ function gateway() {
 function stubGitHub(email: string, subject = 42) {
   vi.stubGlobal("fetch", async (u: string) => {
     if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "luke", name: "Luke", avatar_url: "https://a/x.png" }));
+    if (u.endsWith("/user")) return new Response(JSON.stringify({ id: subject, login: "sam", name: "Sam", avatar_url: "https://a/x.png" }));
     if (u.endsWith("/user/emails")) return new Response(JSON.stringify([{ email, primary: true, verified: true }]));
     return new Response("{}", { status: 404 });
   });
@@ -70,7 +70,7 @@ async function webLogin(ret = SITE + "/account?x=1#old"): Promise<URL> {
 const frag = (u: URL, k: string) => new URLSearchParams(u.hash.slice(1)).get(k);
 
 /** 0.10.0: a verified account with its first session (signup -> emailed code -> verify). */
-async function signup(email = "luke@example.com", password = "hunter2hunter2") {
+async function signup(email = "sam@example.com", password = "hunter2hunter2") {
   return signUpVerified((p: string, b: unknown) => call("POST", p, b), env, { email, password });
 }
 
@@ -96,16 +96,16 @@ const codeOf = (i: number) => /Your Argus code is (\d{6})/.exec(mails[i]!.body.t
 describe("0.9.1 emailed codes", () => {
   it("turns on emailed codes, then sign-in needs the emailed code", async () => {
     withMail();
-    const s = await signup("luke@example.com");
+    const s = await signup("sam@example.com");
     let r = await call("POST", "/v1/auth/2fa/email/send", { purpose: "enable" }, auth(s.token));
-    expect(await j(r)).toMatchObject({ ok: true, sent_to: "l**e@example.com" });
+    expect(await j(r)).toMatchObject({ ok: true, sent_to: "s*m@example.com" });
     expect((await call("POST", "/v1/auth/2fa/email/enable", { code: "000000" === codeOf(0) ? "111111" : "000000" }, auth(s.token))).status).toBe(400);
     r = await call("POST", "/v1/auth/2fa/email/enable", { code: codeOf(0) }, auth(s.token));
     expect((await j(r)).user).toMatchObject({ two_factor: true, two_factor_methods: { app: false, email: true } });
-    r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
+    r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(401);
     const m = await j(r);
-    expect(m).toMatchObject({ error: "mfa_required", methods: ["email"], email_hint: "l**e@example.com" });
+    expect(m).toMatchObject({ error: "mfa_required", methods: ["email"], email_hint: "s*m@example.com" });
     expect((await call("POST", "/v1/auth/2fa/verify", { mfa_token: m.mfa_token, code: "123456" })).status).toBe(401);
     r = await call("POST", "/v1/auth/2fa/email", { mfa_token: m.mfa_token });
     expect(await j(r)).toMatchObject({ ok: true, sends_left: 2 });
@@ -117,21 +117,21 @@ describe("0.9.1 emailed codes", () => {
 
   it("caps sends at 3 and turns off with an emailed code", async () => {
     withMail();
-    const s = await signup("luke@example.com");
+    const s = await signup("sam@example.com");
     await call("POST", "/v1/auth/2fa/email/send", { purpose: "enable" }, auth(s.token));
     await call("POST", "/v1/auth/2fa/email/enable", { code: codeOf(0) }, auth(s.token));
-    const m = await j(await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" }));
+    const m = await j(await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" }));
     for (let i = 0; i < 3; i++) expect((await call("POST", "/v1/auth/2fa/email", { mfa_token: m.mfa_token })).status).toBe(200);
     expect((await call("POST", "/v1/auth/2fa/email", { mfa_token: m.mfa_token })).status).toBe(429);
     const v = await j(await call("POST", "/v1/auth/2fa/verify", { mfa_token: m.mfa_token, code: codeOf(3) }));
     await call("POST", "/v1/auth/2fa/email/send", { purpose: "disable" }, auth(v.token));
     const r = await call("POST", "/v1/auth/2fa/email/disable", { code: codeOf(4) }, auth(v.token));
     expect((await j(r)).user).toMatchObject({ two_factor: false });
-    expect((await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" })).status).toBe(200);
+    expect((await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" })).status).toBe(200);
   });
 
   it("an enable code can't disable, and 503 without the mailer", async () => {
-    const s = await signup("luke@example.com");
+    const s = await signup("sam@example.com");
     expect((await call("POST", "/v1/auth/2fa/email/send", {}, auth(s.token))).status).toBe(503);
     withMail();
     await call("POST", "/v1/auth/2fa/email/send", { purpose: "enable" }, auth(s.token));

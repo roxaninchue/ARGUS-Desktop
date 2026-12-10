@@ -3,7 +3,7 @@
   const cov = (a, b, c) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="84" cy="38" r="22" fill="${c}" opacity=".55"/><path d="M0 92 Q40 70 70 92 T120 86 V120 H0z" fill="#fff" opacity=".18"/></svg>`);
   const wide = (a, b) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="90" fill="url(#g)"/><circle cx="118" cy="30" r="16" fill="#fff" opacity=".35"/><path d="M0 70 L40 44 L72 66 L104 40 L160 74 V90 H0z" fill="#000" opacity=".22"/></svg>`);
   const now = Date.now(), day = 864e5;
-  const S = (k, t, a, al, d, art, g, src = "folder") => ({ k: "file:/home/luke/Music/" + k, u: "/home/luke/Music/" + k, t, a, al, d, art, src, at: now - Math.random() * 40 * day, kind: "audio", g });
+  const S = (k, t, a, al, d, art, g, src = "folder") => ({ k: "file:/home/sam/Music/" + k, u: "/home/sam/Music/" + k, t, a, al, d, art, src, at: now - Math.random() * 40 * day, kind: "audio", g });
   const songs = [
     S("ana/slow.mp3", "Slow Morning", "Ana Mwale", "Lusaka Lights", 201000, cov("#ff7a59", "#7b2ff7", "#ffd166"), "Lo-Fi"),
     S("ana/rain.mp3", "Piano in the Rain", "Ana Mwale", "Lusaka Lights", 184000, cov("#ff7a59", "#7b2ff7", "#ffd166"), "Piano"),
@@ -14,7 +14,7 @@
     S("macky/mwana.mp3", "Mwana Wandi", "Macky 2", "Zed Classics", 225000, cov("#e76f51", "#264653", "#e9c46a"), "Zambian"),
     S("yo/sunday.mp3", "Sunday Worship", "Yo Maps", "Praise", 268000, cov("#ffb703", "#fb8500", "#023047"), "Gospel"),
   ];
-  const V = (k, t, a, d, art, src = "folder") => ({ k: "file:/home/luke/Videos/" + k, u: "/home/luke/Videos/" + k, t, a, d, art, src, at: now - Math.random() * 20 * day, kind: "video" });
+  const V = (k, t, a, d, art, src = "folder") => ({ k: "file:/home/sam/Videos/" + k, u: "/home/sam/Videos/" + k, t, a, d, art, src, at: now - Math.random() * 20 * day, kind: "video" });
   const videos = [
     V("bbb.mp4", "Big Buck Bunny", "Blender Studio", 596000, wide("#7bd389", "#2a9d8f"), "download"),
     V("show1.mp4", "Kitchen Diaries S01E01", "", 1460000, wide("#f4a261", "#e76f51")),
@@ -25,7 +25,7 @@
   ];
   const lib = { songs, videos, playlists: [{ id: "p1", name: "Road trip", keys: [songs[2].k, songs[3].k, songs[5].k], u: now }, { id: "p2", name: "Sunday", keys: [songs[7].k, songs[1].k], u: now }],
     liked: [songs[3].k, songs[4].k], recent: [songs[3].k, songs[0].k, songs[5].k, songs[2].k, songs[6].k], recent_videos: [videos[1].k],
-    positions: { [videos[1].k]: 640000, [videos[0].k]: 120000 }, folders: ["/home/luke/Music", "/home/luke/Videos", "/home/luke/Music/Argus/Music"], scanning: false, last_scan: now,
+    positions: { [videos[1].k]: 640000, [videos[0].k]: 120000 }, folders: ["/home/sam/Music", "/home/sam/Videos", "/home/sam/Music/Argus/Music"], scanning: false, last_scan: now,
     prefs: { folders: [], eq: "Flat", crossfade_s: 0, intros: {}, finished: {} }, can_merge: true };
   const mixes = [
     { id: "mix:0", name: "Daily Mix 1", about: "Ana Mwale and more", keys: [songs[0].k, songs[1].k, songs[4].k, songs[6].k] },
@@ -45,7 +45,7 @@
   const dl = [
     { id: "d1", kind: "audio", title: "Tems - Me & U", ch: "Tems", q: "High \u00b7 AAC 130 kbps", st: "RUNNING", pct: 62, thumb: wide("#2b2d42", "#ef233c"), parts: [] },
     { id: "d2", kind: "audio", title: "Kabza De Small - Sponono", q: "High \u00b7 AAC 130 kbps", st: "QUEUED", pct: 0, thumb: wide("#06d6a0", "#118ab2"), parts: [] },
-    { id: "d3", kind: "audio", title: "Yo Maps - Finally", q: "High \u00b7 AAC 130 kbps", st: "DONE", pct: 100, thumb: wide("#ffb703", "#fb8500"), parts: [], out: "/home/luke/Music/Argus/Music/Yo Maps - Finally.m4a" },
+    { id: "d3", kind: "audio", title: "Yo Maps - Finally", q: "High \u00b7 AAC 130 kbps", st: "DONE", pct: 100, thumb: wide("#ffb703", "#fb8500"), parts: [], out: "/home/sam/Music/Argus/Music/Yo Maps - Finally.m4a" },
     { id: "d4", kind: "video", title: "Cosmos Laundromat", q: "720p", st: "RUNNING", pct: 34, thumb: wide("#9d4edd", "#240046"), parts: [] },
   ];
   const M = {

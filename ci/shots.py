@@ -728,7 +728,7 @@ with sync_playwright() as p:
         pg.set_viewport_size({"width": 1280, "height": 820})
         pg.evaluate("""show('work'); loadConv(window.__conv);
           fire('connector_reauth', {id: 'github', name: 'GitHub'});
-          fire('confirm', {id: 'k1', title: 'Send this email from Gmail?', detail: 'To: gloria@example.com\\nSubject: Fees plan', always: true});
+          fire('confirm', {id: 'k1', title: 'Send this email from Gmail?', detail: 'To: rhea@example.com\\nSubject: Fees plan', always: true});
           fire('connector_suggest', {id: 'slack', name: 'Slack', action: 'connect', reason: 'Argus needs Slack to read #general for this.'});
           fire('toast', {text: 'Google is now connected', kind: 'ok'});"""); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"connector-cards-{theme}.png"))

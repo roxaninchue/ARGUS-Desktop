@@ -23,7 +23,7 @@ func selfTestApp(t *testing.T) *App {
 		env: &tools.Env{Root: dir, Shell: tools.NewShell("sh", "/bin/sh", dir)}}
 }
 
-// Luke asked "how do I connect my phone?" and Argus asked which apps he was building.
+// Sam asked "how do I connect my phone?" and Argus asked which apps he was building.
 // The system prompt must say who Argus is and carry the rule against that.
 func TestSystemPromptHasAboutYou(t *testing.T) {
 	a := selfTestApp(t)

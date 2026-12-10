@@ -268,7 +268,7 @@ func TestGreetingNameMemories(t *testing.T) {
 	if Greeting(at(6)) != "Good morning" || Greeting(at(13)) != "Good afternoon" || Greeting(at(22)) != "Good evening" || Greeting(at(3)) != "Good evening" {
 		t.Fatal("greeting")
 	}
-	if NameFrom([]string{"Likes Go", "The user's name is Luke and he codes"}) != "Luke" || NameFrom([]string{"no name"}) != "" {
+	if NameFrom([]string{"Likes Go", "The user's name is Sam and he codes"}) != "Sam" || NameFrom([]string{"no name"}) != "" {
 		t.Fatal("name")
 	}
 	got := FromMemories([]string{"Lives in Lusaka", "Interested in Sports: Arsenal; Formula 1", "Holds some bitcoin"})

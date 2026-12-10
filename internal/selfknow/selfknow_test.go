@@ -1,6 +1,7 @@
 package selfknow
 
 import (
+	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,8 +11,8 @@ import (
 
 func sample() Facts {
 	return Facts{
-		App: "Argus Desktop", Version: "v0.12.0", Build: "go1.25 · abc1234", DataDir: "/home/luke/.argus",
-		Account:  Account{SignedIn: true, Email: "luke@example.com", Service: Worker, Online: true},
+		App: "Argus Desktop", Version: "v0.12.0", Build: "go1.25 · abc1234", DataDir: "/home/sam/.argus",
+		Account:  Account{SignedIn: true, Email: "sam@example.com", Service: Worker, Online: true},
 		Views:    []Entry{{Name: "Memory", Desc: "What Argus remembers"}},
 		Commands: []Entry{{Name: "new", Desc: "Start a new chat"}},
 		Skills:   []Entry{{Name: "deploy-site"}}, SkillsOff: 2, Memories: 17,
@@ -23,7 +24,7 @@ func sample() Facts {
 func TestBriefHasAboutYouAndRule(t *testing.T) {
 	b := Brief(sample())
 	for _, want := range []string{"ABOUT YOU", "Argus Desktop v0.12.0", "made by Blazeinchue", "changes nothing", "Android", "CLI", "sk-argus- key",
-		"signed in as luke@example.com", "Arch Linux", "Hyprland wayland", "Bots", "dispatch_agent", ToolName, "Never ask the user which apps they are building"} {
+		"signed in as sam@example.com", "Arch Linux", "Hyprland wayland", "Bots", "dispatch_agent", ToolName, "Never ask the user which apps they are building"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("brief misses %q:\n%s", want, b)
 		}
@@ -60,7 +61,7 @@ func TestReportSections(t *testing.T) {
 	}
 	for q, want := range map[string]string{"models": "Settings › Providers & keys", "router": "removed in Desktop 0.30", "bots": "Bots (Team)", "agents": "dispatch_agent", "team": "SOUL.md",
 		"commands": "/new: Start a new chat", "views": "Memory: What Argus remembers",
-		"skills": "1 on, 2 off", "memory": "17 memories", "system": "Ryzen 7 7840U (16 threads)", "account": "signed in as luke@example.com", "apps": "Design › Phone"} {
+		"skills": "1 on, 2 off", "memory": "17 memories", "system": "Ryzen 7 7840U (16 threads)", "account": "signed in as sam@example.com", "apps": "Design › Phone"} {
 		if r := Report(sample(), q); !strings.Contains(r, want) {
 			t.Errorf("section %s misses %q:\n%s", q, want, r)
 		}
@@ -131,7 +132,10 @@ func TestMakerIsBlazeinchueOnly(t *testing.T) {
 		texts = append(texts, one(f, strings.TrimSpace(sec)))
 	}
 	for _, s := range texts {
-		for _, bad := range []string{"luke", "lackson", "kapapa", "northrise"} {
+		if privacy.LeaksOwner(s) {
+			t.Fatalf("names the owner:\n%s", s)
+		}
+		for _, bad := range []string{"riverbend"} {
 			if strings.Contains(strings.ToLower(s), bad) {
 				t.Fatalf("names the owner (%s):\n%s", bad, s)
 			}

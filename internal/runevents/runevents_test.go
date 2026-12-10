@@ -13,13 +13,15 @@ import (
 )
 
 func TestSanitize(t *testing.T) {
+	t.Cleanup(privacy.UseOwnerNames([]string{"orrin"}, []string{"quorre"})) // made-up owner
 	cases := map[string]string{
 		"Reading your CSV":                         "Reading your CSV",
 		"Searching the web":                        "Searching the web",
 		`run_shell {"command":"ls -la ~"}`:         "",
 		`Reading {"path":"/home/x/a.csv"}`:         "Reading",
 		"Asking Groq llama-3.3-70b":                "",
-		"Handing this to Luke":                     "",
+		"Handing this to Orrin":                    "",
+		"Handing this to Sam":                      "Handing this to Sam",
 		"read_file(path=a.csv) Reading your notes": "Reading your notes",
 		"": "",
 	}

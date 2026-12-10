@@ -69,7 +69,7 @@ func TestAccept(t *testing.T) {
 	good := []string{
 		"Uses pnpm, not npm, in the HomeGlow repo.",
 		"Prefers short answers with the result first.",
-		"Luke's PC runs Arch Linux (Omarchy) with Hyprland.",
+		"Sam's PC runs Arch Linux (Omarchy) with Hyprland.",
 	}
 	for _, f := range good {
 		if _, ok, why := Accept(f); !ok {

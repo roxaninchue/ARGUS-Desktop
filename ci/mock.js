@@ -14,7 +14,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
 } else
 (() => {
   const os = window.__os || "linux";
-  const info = { os, os_name: "Arch Linux (Omarchy)", arch: "amd64", cpu: "AMD Ryzen 7 7840U", cores: 16, ram_gb: 32, gpu: ["AMD Radeon 780M"], shell: "bash", shell_path: "/usr/bin/bash", pkg_managers: ["pacman"], tools: { git: "2.51", python: "3.13", node: "v24.1", go: "1.25", docker: "28.1" }, home: "/home/luke", disk_free_gb: 312 };
+  const info = { os, os_name: "Arch Linux (Omarchy)", arch: "amd64", cpu: "AMD Ryzen 7 7840U", cores: 16, ram_gb: 32, gpu: ["AMD Radeon 780M"], shell: "bash", shell_path: "/usr/bin/bash", pkg_managers: ["pacman"], tools: { git: "2.51", python: "3.13", node: "v24.1", go: "1.25", docker: "28.1" }, home: "/home/sam", disk_free_gb: 312 };
   const state = { version: "v0.7.2", setup_done: true, info, missing: [], installs: { node: "sudo pacman -S --noconfirm nodejs npm" }, providers: [
     { id: "gemini", name: "Google Gemini", short: "Google Gemini", key_hint: "AIza…", key_page: "https://aistudio.google.com/apikey", quota_page: "https://aistudio.google.com/", free: true, has_key: true, keys: 2, ready: true, in_chain: true, model: "gemini-3.8-flash" },
     { id: "groq", name: "Groq", short: "Groq", key_hint: "gsk_…", key_page: "https://console.groq.com/keys", free: true, has_key: true, keys: 1, ready: true, in_chain: true, model: "openai/gpt-oss-120b" },
@@ -33,13 +33,13 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     chain: [{ provider: "gemini", model: "gemini-3.8-flash" }, { provider: "groq", model: "openai/gpt-oss-120b" }],
     selection: { auto: true, provider: "auto", label: "Auto (free routing)" },
     routing: { fallback: true, fastest_first: true, keyless: false, daily_cap: 0, today_cost: 0 },
-    prefs: { theme: window.__theme || "light", folder: "/home/luke/code/homeglow", design_mode: "ask", project: "p1", show_steps: false, fold_cards: true, autostart: false, hotkey: "" },
+    prefs: { theme: window.__theme || "light", folder: "/home/sam/code/homeglow", design_mode: "ask", project: "p1", show_steps: false, fold_cards: true, autostart: false, hotkey: "" },
     modes: { work_mode: "build", approval: "auto" }, vision_model: window.__novision ? "" : "Google Gemini · gemini-3.8-flash",
     desktop: { os, tray: true, tray_note: "In the system tray", background: true, autostart: false, autostart_ok: false, hotkey: "ctrl+shift+space", hotkey_label: "Ctrl+Shift+Space", hotkey_ok: true,
       hotkey_note: "Press Ctrl+Shift+Space anywhere for quick ask", needs_access: false, wayland: false, frameless: os === "windows" || !!window.__desktop, orb: false,
       desktop_mode: !!window.__desktop, desktop_mode_on: !!window.__desktop, // Desktop mode (os.js): set window.__desktop to draw the OS shell
       presets: [{ id: "ctrl+shift+space", label: "Ctrl+Shift+Space" }, { id: "alt+space", label: "Alt+Space" }, { id: "ctrl+alt+space", label: "Ctrl+Alt+Space" }, { id: "ctrl+shift+b", label: "Ctrl+Shift+B" }] }, model: "Auto · Google Gemini · gemini-3.8-flash",
-    project: { id: "p1", name: "HomeGlow", folder: "/home/luke/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }, yolo: false, persona: "", keyless: true, skills: ["deploy-site: build and push the HomeGlow theme"], memory: "- Uses pnpm, not npm (2026-10-09)" };
+    project: { id: "p1", name: "HomeGlow", folder: "/home/sam/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }, yolo: false, persona: "", keyless: true, skills: ["deploy-site: build and push the HomeGlow theme"], memory: "- Uses pnpm, not npm (2026-10-09)" };
   // Accounts / connectors (PR #6 data, v0.4.x)
   const T = (name, group, risk, desc, mode, grant) => ({ name, group, risk, desc, mode: mode || (risk === "read" ? "always" : "ask"), default: risk === "read" ? "always" : "ask", needs_grant: !!grant });
   const gfields = (set) => [{ key: "client_id", label: "Client ID", hint: "…apps.googleusercontent.com", value: set ? "1234-abcd.apps.googleusercontent.com" : "", set }, { key: "client_secret", label: "Client secret", hint: "GOCSPX-…", secret: true, set }];
@@ -64,13 +64,13 @@ if (/\/internal\/router\/web\//.test(location.href)) {
         tools: [T("list_issues", "mcp:linear", "read", "List issues assigned to you."), T("create_issue", "mcp:linear", "action", "Create an issue."), T("delete_comment", "mcp:linear", "write", "Delete a comment.")] },
       { id: "files", name: "Files", transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"], enabled: true, status: "error", error: "couldn't start npx: executable file not found in $PATH", tools: [] }] };
   state.connected = 2;
-  const conv = { id: "c1", title: "Fix the failing test", folder: "/home/luke/code/homeglow", messages: [
+  const conv = { id: "c1", title: "Fix the failing test", folder: "/home/sam/code/homeglow", messages: [
     { role: "user", content: "Run the tests and fix whatever fails." },
     { role: "assistant", content: "", tool_calls: [{ id: "t1", function: { name: "run_shell", arguments: "{\"command\":\"pnpm test\"}" } }] },
-    { role: "tool", tool_call_id: "t1", content: "exit 1 · cwd /home/luke/code/homeglow\nFAIL src/price.test.ts\n  expected 19.99, got 19.989999" },
+    { role: "tool", tool_call_id: "t1", content: "exit 1 · cwd /home/sam/code/homeglow\nFAIL src/price.test.ts\n  expected 19.99, got 19.989999" },
     { role: "assistant", content: "", tool_calls: [{ id: "t2", function: { name: "file_edit", arguments: "{\"path\":\"src/price.ts\"}" } }, { id: "t3", function: { name: "run_shell", arguments: "{\"command\":\"pnpm test\"}" } }] },
-    { role: "tool", tool_call_id: "t2", content: "Edited /home/luke/code/homeglow/src/price.ts (1 replacement)." },
-    { role: "tool", tool_call_id: "t3", content: "exit 0 · cwd /home/luke/code/homeglow\n42 passed" },
+    { role: "tool", tool_call_id: "t2", content: "Edited /home/sam/code/homeglow/src/price.ts (1 replacement)." },
+    { role: "tool", tool_call_id: "t3", content: "exit 0 · cwd /home/sam/code/homeglow\n42 passed" },
     { role: "assistant", content: "All **42 tests pass** now.\n\n1. `price.ts` added floats directly, so `19.99` came out as `19.989999`.\n2. I round to cents with `Math.round(x * 100) / 100` before returning.\n\n```ts\nexport const total = (items: Item[]) =>\n  Math.round(items.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;\n```\n\nWant me to commit it?" }] };
   // v0.4.1: a long answer the model put in a card (the 1.0 roadmap table).
   const roadmap = ["| Phase | Done | Already built | Still missing |", "| --- | --- | --- | --- |",
@@ -83,7 +83,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     "| 6 Ship | ~50% | CI for win/mac/linux/arch, releases, screenshots | Code signing (SmartScreen warning), crash reports, real-PC testing, benchmark |"].join("\n");
   window.__roadmap = roadmap;
   window.__cardReply = "Argus Desktop is roughly **a third of the way to 1.0**. The biggest gap is Phase 1: without screen reading and mouse control, Argus can't drive your other apps yet.\n\n:::card Argus Desktop v0.4.0 vs the 1.0 roadmap\n" + roadmap + "\n:::\n\nWant me to start on Phase 1?";
-  window.__cardConv = { id: "c5", title: "Where are we on the roadmap?", folder: "/home/luke/code/argus-desktop", messages: [
+  window.__cardConv = { id: "c5", title: "Where are we on the roadmap?", folder: "/home/sam/code/argus-desktop", messages: [
     { role: "user", content: "How far is Argus Desktop from 1.0? Give me the roadmap table." },
     { role: "assistant", content: window.__cardReply }] };
   // The fallback: a long reply without card markers still folds (the steps into "Details").
@@ -93,12 +93,12 @@ if (/\/internal\/router\/web\//.test(location.href)) {
 
   // v0.4.6: plain-words steps. A turn whose raw commands must never reach the live line.
   window.__stepsTurn = [
-    { name: "run_shell", args: { command: "cat ~/Projects/argus/package.json; echo ===; ls ~/Projects/argus" }, result: "exit 0 · cwd /home/luke/Projects/argus\n{\n  \"name\": \"argus\",\n  \"scripts\": { \"build\": \"vite build\", \"test\": \"vitest run\" }\n}\n===\nREADME.md  index.html  package.json  src  vite.config.ts" },
+    { name: "run_shell", args: { command: "cat ~/Projects/argus/package.json; echo ===; ls ~/Projects/argus" }, result: "exit 0 · cwd /home/sam/Projects/argus\n{\n  \"name\": \"argus\",\n  \"scripts\": { \"build\": \"vite build\", \"test\": \"vitest run\" }\n}\n===\nREADME.md  index.html  package.json  src  vite.config.ts" },
     { name: "file_search", args: { pattern: "sourcemap" }, result: "vite.config.ts:12:    sourcemap: true," },
     { name: "web_search", args: { query: "vite production sourcemap slow build" }, result: "5 results\n1. Build Options | Vite: build.sourcemap…" },
-    { name: "file_edit", args: { path: "/home/luke/Projects/argus/vite.config.ts" }, result: "Edited /home/luke/Projects/argus/vite.config.ts (1 replacement)." },
-    { name: "run_shell", args: { command: "cd ~/Projects/argus && pnpm test 2>&1 | tail -20" }, result: "exit 1 · cwd /home/luke/Projects/argus\nFAIL src/price.test.ts > total rounds to cents\n  expected 19.99, got 19.989999" },
-    { name: "run_shell", args: { command: "pnpm build 2>&1 | tail -5" }, result: "exit 0 · cwd /home/luke/Projects/argus\nvite v6.2.0 building for production...\n✓ 412 modules transformed.\n✓ built in 9.8s" }];
+    { name: "file_edit", args: { path: "/home/sam/Projects/argus/vite.config.ts" }, result: "Edited /home/sam/Projects/argus/vite.config.ts (1 replacement)." },
+    { name: "run_shell", args: { command: "cd ~/Projects/argus && pnpm test 2>&1 | tail -20" }, result: "exit 1 · cwd /home/sam/Projects/argus\nFAIL src/price.test.ts > total rounds to cents\n  expected 19.99, got 19.989999" },
+    { name: "run_shell", args: { command: "pnpm build 2>&1 | tail -5" }, result: "exit 0 · cwd /home/sam/Projects/argus\nvite v6.2.0 building for production...\n✓ 412 modules transformed.\n✓ built in 9.8s" }];
 
   // v0.5: Memory graph. ~60 memories in 6 categories, plus skills and projects; links are
   // inferred here the same cheap way Go does it (shared rare words, same chat, project mentions).
@@ -123,12 +123,12 @@ if (/\/internal\/router\/web\//.test(location.href)) {
   // v0.5.1: memories live in argus.db; a few are pinned (sent with every chat) and each counts its uses.
   memNodes.forEach((n, i) => { n.uses = (i * 7) % 23; if (i % 13 === 4) n.pinned = true; });
   const skillNodes = [["deploy-site", "Build and push the HomeGlow theme with shopify theme push"], ["pg-docker", "Start Postgres in Docker for local apps"], ["argus-release", "Bump VERSION, write the docs plan, merge when CI is green"], ["ad-report", "Summarise the week's TikTok and Meta ads spend for HomeGlow"], ["hyprland-float", "Make a window float on Hyprland with a windowrule"]]
-    .map(([n, d], i) => ({ id: "skill:" + n, kind: "skill", label: n, text: d, cat: "Skills", created: Date.parse("2026-09-12T10:00:00") + i * 6 * 86400e3, path: "/home/luke/.argus/skills/" + n + "/SKILL.md" }));
-  const projNodes = [{ id: "project:p1", kind: "project", label: "HomeGlow", text: "Shopify theme. Use pnpm. Keep it fast on phones.", cat: "Projects", created: Date.parse("2026-08-30T12:00:00"), project: "p1", project_name: "HomeGlow", path: "/home/luke/code/homeglow" },
-    { id: "project:p2", kind: "project", label: "Argus.ai", text: "Next.js app. Free tier first.", cat: "Projects", created: Date.parse("2026-08-31T12:00:00"), project: "p2", project_name: "Argus.ai", path: "/home/luke/code/argus-ai" }];
+    .map(([n, d], i) => ({ id: "skill:" + n, kind: "skill", label: n, text: d, cat: "Skills", created: Date.parse("2026-09-12T10:00:00") + i * 6 * 86400e3, path: "/home/sam/.argus/skills/" + n + "/SKILL.md" }));
+  const projNodes = [{ id: "project:p1", kind: "project", label: "HomeGlow", text: "Shopify theme. Use pnpm. Keep it fast on phones.", cat: "Projects", created: Date.parse("2026-08-30T12:00:00"), project: "p1", project_name: "HomeGlow", path: "/home/sam/code/homeglow" },
+    { id: "project:p2", kind: "project", label: "Argus.ai", text: "Next.js app. Free tier first.", cat: "Projects", created: Date.parse("2026-08-31T12:00:00"), project: "p2", project_name: "Argus.ai", path: "/home/sam/code/argus-ai" }];
   const allMem = memNodes.concat(skillNodes, projNodes);
   const catNames = [...new Set(allMem.map(n => n.cat))];
-  const stopW = new Set("the and for are but not you all any can had was one our out has how its may new now see two way who did get got with that this from they them then than when what will your into over also just only very more most some such like want wants uses use used every first runs needs about usr bin home code luke".split(" "));
+  const stopW = new Set("the and for are but not you all any can had was one our out has how its may new now see two way who did get got with that this from they them then than when what will your into over also just only very more most some such like want wants uses use used every first runs needs about usr bin home code sam".split(" "));
   const tk = s => [...new Set(s.toLowerCase().split(/[^a-z0-9.+#-]+/).map(w => w.replace(/^[.-]+|[.-]+$/g, "")).filter(w => w.length > 2 && !stopW.has(w)).map(w => w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))];
   const toks = allMem.map(n => n.kind === "project" ? [] : tk(n.label + " " + n.text));
   const df = {}; toks.forEach((ts, i) => ts.forEach(t => (df[t] = df[t] || []).push(i)));
@@ -141,11 +141,11 @@ if (/\/internal\/router\/web\//.test(location.href)) {
   // v0.5 composer: attachments, voice and modes.
   const thumb = (a, b) => "data:image/svg+xml;base64," + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${a}"/><rect x="8" y="22" width="32" height="18" fill="${b}"/><rect x="30" y="8" width="8" height="8" fill="#fff"/></svg>`);
   const att = {
-    "/home/luke/Pictures/hero-mobile.png": { kind: "image", path: "/home/luke/Pictures/hero-mobile.png", name: "hero-mobile.png", size: 412000, mime: "image/png", thumb: thumb("#1F4BD8", "#F4C95D") },
-    "/home/luke/Downloads/error-trace.jpg": { kind: "image", path: "/home/luke/Downloads/error-trace.jpg", name: "error-trace.jpg", size: 2310000, mime: "image/jpeg", thumb: thumb("#26262A", "#E05A47") },
-    "/home/luke/code/homeglow/package.json": { kind: "file", path: "/home/luke/code/homeglow/package.json", name: "package.json", size: 1840 },
-    "/home/luke/Documents/brief-v2.pdf": { kind: "file", path: "/home/luke/Documents/brief-v2.pdf", name: "brief-v2.pdf", size: 884000 },
-    "/home/luke/code/homeglow/sections": { kind: "folder", path: "/home/luke/code/homeglow/sections", name: "sections", count: 23 },
+    "/home/sam/Pictures/hero-mobile.png": { kind: "image", path: "/home/sam/Pictures/hero-mobile.png", name: "hero-mobile.png", size: 412000, mime: "image/png", thumb: thumb("#1F4BD8", "#F4C95D") },
+    "/home/sam/Downloads/error-trace.jpg": { kind: "image", path: "/home/sam/Downloads/error-trace.jpg", name: "error-trace.jpg", size: 2310000, mime: "image/jpeg", thumb: thumb("#26262A", "#E05A47") },
+    "/home/sam/code/homeglow/package.json": { kind: "file", path: "/home/sam/code/homeglow/package.json", name: "package.json", size: 1840 },
+    "/home/sam/Documents/brief-v2.pdf": { kind: "file", path: "/home/sam/Documents/brief-v2.pdf", name: "brief-v2.pdf", size: 884000 },
+    "/home/sam/code/homeglow/sections": { kind: "folder", path: "/home/sam/code/homeglow/sections", name: "sections", count: 23 },
   };
   window.__att = att;
   const models = [{ name: "tiny", file: "ggml-tiny.bin", mb: 75, note: "fastest, rougher" }, { name: "base", file: "ggml-base.bin", mb: 142, note: "good on any PC (default)" }, { name: "small", file: "ggml-small.bin", mb: 466, note: "most accurate, slower on older PCs" }];
@@ -163,7 +163,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     SetApprovalMode: async m => (state.modes = { ...state.modes, approval: ["ask", "auto", "autopilot"].includes(m) ? m : "ask" }), // 0.33.0: three positions since 0.31.0
     AttachPaths: async ps => ps.map(p => att[p]).filter(Boolean),
     AttachPick: async k => Object.values(att).filter(a => a.kind === k),
-    AttachPasted: async () => ({ kind: "image", path: "/home/luke/.argus/desktop/pasted/20261010-pasted.png", name: "Pasted image.png", size: 96000, thumb: thumb("#111110", "#6B8CFF") }),
+    AttachPasted: async () => ({ kind: "image", path: "/home/sam/.argus/desktop/pasted/20261010-pasted.png", name: "Pasted image.png", size: 96000, thumb: thumb("#111110", "#6B8CFF") }),
     STTStatus: async () => window.__stt, SetSTT: async m => (window.__stt = { ...window.__stt, model: m || window.__stt.model }), STTSetup: async () => "ok",
     Transcribe: async () => ({ text: "Make the hero image smaller on phones and keep the headline on one line.", secs: 1.8 }),
     RecStart: async () => "", RecStop: async () => ({ text: "" }),
@@ -185,10 +185,10 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     // 0.35.0: Changes (Overview, chat strip, Files). A test or shot sets window.__fmChanges; the default is a clean folder.
     FMChanges: async () => window.__fmChanges || { is_repo: false, files: [], total_added: 0, total_removed: 0 },
     OpenConversation: async () => conv, Jobs: async () => "Job 1 [running 4m12s] pnpm dev\n   ready on http://localhost:5173", JobLog: async () => "", Schedules: async () => [{ name: "backup-notes", when: "daily 07:00", command: "rsync -a ~/notes /mnt/backup/" }],
-    Projects: async () => [{ id: "p1", name: "HomeGlow", folder: "/home/luke/code/homeglow" }, { id: "p2", name: "Argus.ai", folder: "/home/luke/code/argus-ai" }],
+    Projects: async () => [{ id: "p1", name: "HomeGlow", folder: "/home/sam/code/homeglow" }, { id: "p2", name: "Argus.ai", folder: "/home/sam/code/argus-ai" }],
     ProjectBrief: async () => window.__brief || "Purpose: HomeGlow Shopify theme, fast on phones.\nRules: pnpm only; never push to main.\nKey files: sections/hero.liquid, assets/theme.css.\nIn progress: blue hero, new product cards.",
     SetProjectBrief: async (p, b) => { window.__brief = b; return ""; },
-    ProjectDetails: async id => ({ project: id === "p2" ? { id: "p2", name: "Argus.ai", folder: "/home/luke/code/argus-ai", instructions: "" } : (state.project && state.project.id === id ? state.project : { id: "p1", name: "HomeGlow", folder: "/home/luke/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }), branch: "main", status: " M sections/hero.liquid\n?? design/option-b.html", recent: [{ path: "design/option-b.html", when: "Oct 9 21:20" }, { path: "sections/hero.liquid", when: "Oct 9 21:02" }, { path: "assets/theme.css", when: "Oct 9 20:40" }], chats: [{ id: "c1", title: "Fix the failing test", updated: "Oct 9" }, { id: "c4", title: "New hero section", updated: "Oct 9" }] }),
+    ProjectDetails: async id => ({ project: id === "p2" ? { id: "p2", name: "Argus.ai", folder: "/home/sam/code/argus-ai", instructions: "" } : (state.project && state.project.id === id ? state.project : { id: "p1", name: "HomeGlow", folder: "/home/sam/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }), branch: "main", status: " M sections/hero.liquid\n?? design/option-b.html", recent: [{ path: "design/option-b.html", when: "Oct 9 21:20" }, { path: "sections/hero.liquid", when: "Oct 9 21:02" }, { path: "assets/theme.css", when: "Oct 9 20:40" }], chats: [{ id: "c1", title: "Fix the failing test", updated: "Oct 9" }, { id: "c4", title: "New hero section", updated: "Oct 9" }] }),
     Models: async () => [{ provider: "argusrouter", name: "ArgusRouter", model: "auto/best-free and every auto/* preset", tools: true, ready: true }, { provider: "auto", name: "Auto (free routing)", model: "fastest healthy model in your chain", tools: true, current: true, ready: true }, { provider: "gemini", name: "Google Gemini", model: "gemini-3.8-flash", tools: true, ready: true }, { provider: "groq", name: "Groq", model: "openai/gpt-oss-120b", tools: true, ready: true }],
     ModelOptions: async p => ({ provider: p, fetched: "Oct 10 11:20", models: p === "groq"
       ? [{ id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B", tools: "yes", context: 131072, free: true, known: true }, { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B", tools: "yes", context: 131072, free: true, known: true, live: true }, { id: "qwen/qwen3-32b", name: "Qwen3 32B", tools: "yes", context: 131072, free: true, known: true }]
@@ -210,7 +210,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     SetLowData: async () => "",
     // Argus Link (v0.14.0): the Phone view.
     PairStatus: async () => ({ devices: [{ id: "d1", name: "Galaxy A12", paired_at: "12 Oct 2026", connected: true }], addresses: ["192.168.1.24", "100.88.12.5"], port: 7377, error: "" }),
-    StartPairing: async () => ({ qr: "data:image/png;base64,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", link: "blaze://pair?v=1&h=192.168.1.24,100.88.12.5&p=7377&fp=3f9a&c=demo&n=LUKE-PC", addresses: ["192.168.1.24", "100.88.12.5"], expires: Math.floor(Date.now() / 1000) + 287, error: "" }),
+    StartPairing: async () => ({ qr: "data:image/png;base64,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", link: "blaze://pair?v=1&h=192.168.1.24,100.88.12.5&p=7377&fp=3f9a&c=demo&n=SAM-PC", addresses: ["192.168.1.24", "100.88.12.5"], expires: Math.floor(Date.now() / 1000) + 287, error: "" }),
     StopPairing: async () => "",
     Unpair: async () => "",
     RouterInfo: async () => window.__rv,
@@ -263,7 +263,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     Design: (d0 => async () => ({ ...(await d0()), ...(state.board ? { artboard: state.board, scratch: true } : {}) }))(A.Design),
     DesignFormats: async () => [{ id: "post", name: "Social post", w: 1080, h: 1350, hint: "Instagram/LinkedIn portrait post" }, { id: "slide", name: "Slide", w: 1920, h: 1080, hint: "16:9 presentation slide" }, { id: "poster-a4", name: "Poster A4", w: 794, h: 1123, print: "A4", hint: "printable A4 poster or flyer" }],
     NewDesign: async (id, name) => { const f = (await A.DesignFormats()).find(x => x.id === id); state.board = f; return { base: window.__sample, target: { kind: "file", path: "index.html" }, files: ["index.html"], tracked: [], versions: [], artboard: f, scratch: true }; },
-    ExportDesign: async kind => ({ path: "/home/luke/.argus/designs/summer-sale/exports/summer-sale-v01." + kind }),
+    ExportDesign: async kind => ({ path: "/home/sam/.argus/designs/summer-sale/exports/summer-sale-v01." + kind }),
     RevealFile: async () => {},
     PrivateVision: async () => ({ on: !!state.pv, engine: os === "darwin" ? "macOS Vision" : "Tesseract", note: os === "darwin" ? "Apple's on-device text recognition" : "Tesseract OCR, on this computer" }),
     SetPrivateVision: async on => { state.pv = on; return A.PrivateVision(); },
@@ -288,7 +288,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     { id: "s4", name: "file_edit", args: '{"path":"sections/hero.liquid"}', plain: "Editing hero.liquid", result: "Edited sections/hero.liquid (1 replacement).", done: true },
     { id: "s5", name: "run_shell", args: '{"command":"pnpm build"}', plain: "Running a command", result: "exit 0 · built in 9.8s", done: true },
     { id: "s6", name: "run_shell", args: '{"command":"pnpm test"}', plain: "Running a command", result: "exit 0 · 42 passed", done: true }];
-  window.__agentConv = { id: "c8", title: "Ship the hero fix", folder: "/home/luke/code/homeglow", messages: [
+  window.__agentConv = { id: "c8", title: "Ship the hero fix", folder: "/home/sam/code/homeglow", messages: [
     { role: "user", content: "Fix the build and get the tests green, I'll keep working on copy." },
     { role: "assistant", content: "", tool_calls: [{ id: "d1", function: { name: "dispatch_agent", arguments: '{"handle":"fix-build","task":"Fix the HomeGlow build"}' } }] },
     { role: "tool", tool_call_id: "d1", content: 'started: agent "fix-build" is working in the background.' },
@@ -296,23 +296,23 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     // 0.34.0 (agents plan, step B): an agent the model started with agent_start; its card shows the receipt and claim check.
     { role: "user", content: "Also count the Liquid sections in the background." },
     { role: "assistant", content: "", tool_calls: [{ id: "d2", function: { name: "agent_start", arguments: '{"brief":"Count the Liquid files under sections/ and list them"}' } }] },
-    { role: "tool", tool_call_id: "d2", content: 'Started background agent "count-the-liquid". Folder: /home/luke/code/homeglow. Brief it got: Count the Liquid files under sections/ and list them' },
+    { role: "tool", tool_call_id: "d2", content: 'Started background agent "count-the-liquid". Folder: /home/sam/code/homeglow. Brief it got: Count the Liquid files under sections/ and list them' },
     { role: "assistant", content: "Started." }],
     agents: [{ handle: "fix-build", task: "Fix the failing HomeGlow build (pnpm build), then run pnpm test and make sure all tests pass. Report what was wrong.", conv: "c8", status: "interrupted", now: "", n: 3, steps: window.__agentSteps.slice(0, 3), started: now0 - 300000, ended: 0, seconds: 95 },
-      { handle: "count-the-liquid", task: "Count the Liquid files under sections/ and list them", conv: "c8", status: "done", now: "", n: 1, folder: "/home/luke/code/homeglow",
+      { handle: "count-the-liquid", task: "Count the Liquid files under sections/ and list them", conv: "c8", status: "done", now: "", n: 1, folder: "/home/sam/code/homeglow",
         steps: [{ id: "q1", name: "file_list", args: '{"path":"sections","pattern":"*.liquid"}', plain: "Listing sections", result: "sections/ (12 files)", done: true, ms: 40 }],
         result: "12 Liquid sections: header, hero, footer and 9 more. I ran the tests too.", started: now0 - 60000, ended: now0 - 52000, seconds: 8,
         receipt: [{ tool: "file_list", on: "sections", outcome: "done", ok: true, seconds: 0.04 }], receipt_line: "1 tool call · 0.0s",
         unproven: ['"I ran the tests": no command ran'] }] };
   // v0.6.0: the lead splits a task across three specialists (worktrees on their own branches).
   window.__specs = [
-    { handle: "theme-toggle", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/theme-toggle", path: "/home/luke/.argus/desktop/worktrees/theme-toggle-3fa1c2", conv: "c10",
+    { handle: "theme-toggle", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/theme-toggle", path: "/home/sam/.argus/desktop/worktrees/theme-toggle-3fa1c2", conv: "c10",
       task: "Add a light/dark toggle to the HomeGlow header (sections/header.liquid + assets/theme-toggle.js). Persist the choice in localStorage, respect prefers-color-scheme on first visit. Run pnpm test.",
       plan: "1. Add the toggle button to header.liquid\n2. Write theme-toggle.js (localStorage + prefers-color-scheme)\n3. Run pnpm test and pnpm build" },
-    { handle: "css-vars", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/css-vars", path: "/home/luke/.argus/desktop/worktrees/css-vars-9b07de", conv: "c10",
+    { handle: "css-vars", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/css-vars", path: "/home/sam/.argus/desktop/worktrees/css-vars-9b07de", conv: "c10",
       task: "Move every hard-coded colour in assets/*.css to CSS variables with a [data-theme=dark] set. Don't touch header.liquid. Run pnpm build.",
       plan: "1. Find hard-coded colours in assets/*.css\n2. Add :root and [data-theme=dark] variables\n3. Replace the colours, then pnpm build" },
-    { handle: "contrast-tests", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/contrast-tests", path: "/home/luke/.argus/desktop/worktrees/contrast-tests-51c0aa", conv: "c10",
+    { handle: "contrast-tests", kind: "specialist", mode: "build", iso: "worktree", branch: "argus/contrast-tests", path: "/home/sam/.argus/desktop/worktrees/contrast-tests-51c0aa", conv: "c10",
       task: "Write vitest tests in tests/contrast.test.ts that check text/background contrast is at least 4.5:1 in both themes, reading the variables from assets/base.css.", plan: "" }];
   window.__specChanges = [{ path: "assets/base.css", op: "modified" }, { path: "assets/product.css", op: "modified" }, { path: "assets/cart.css", op: "modified" }, { path: "assets/theme-dark.css", op: "added" }];
   // v0.5.0: Argus account through blaze-auth. Dec 2026: the app is locked on the sign-in gate while
@@ -331,8 +331,8 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     WritingMenu: async () => ({ tones: ["Clearer", "Shorter", "Friendlier", "More formal"], languages: ["English", "French", "Swahili"] }),
     // v0.19.11 Post kit (postkit.js): a valid argus.postkit/1 kit for an idea or a photo.
     PostKitOptions: async () => ({ platforms: [{ id: "x", name: "X", limit: 280 }, { id: "instagram", name: "Instagram", limit: 2200 }, { id: "tiktok", name: "TikTok", limit: 4000 }, { id: "linkedin", name: "LinkedIn", limit: 3000 }, { id: "threads", name: "Threads", limit: 500 }, { id: "youtube_shorts", name: "YouTube Shorts", limit: 100 }, { id: "reddit", name: "Reddit", limit: 40000, title: 300 }], languages: [{ tag: "en", name: "English" }, { tag: "fr", name: "French" }, { tag: "sw", name: "Swahili" }], ratios: ["1:1", "4:5", "9:16", "16:9"], default_platforms: ["instagram", "tiktok", "x"] }),
-    PostKitPickPhoto: async () => (window.__pkPhoto || { path: "/home/luke/Pictures/market.jpg", name: "market.jpg", thumb: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 1200, height: 800 }),
-    PostKitPhotoPasted: async name => ({ path: "/home/luke/.argus/desktop/pasted/" + name, name, thumb: "", width: 1080, height: 1080 }),
+    PostKitPickPhoto: async () => (window.__pkPhoto || { path: "/home/sam/Pictures/market.jpg", name: "market.jpg", thumb: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 1200, height: 800 }),
+    PostKitPhotoPasted: async name => ({ path: "/home/sam/.argus/desktop/pasted/" + name, name, thumb: "", width: 1080, height: 1080 }),
     PostKitMake: async req => {
       window.__pkReq = req; await new Promise(r => setTimeout(r, 20));
       if (window.__pkResult) return window.__pkResult;
@@ -344,7 +344,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
         source: { width: w, height: hh, focus: { x: photo ? 0.8 : 0.5, y: photo ? 0.4 : 0.5 } } };
       return { kit, json: JSON.stringify(kit, null, 2), text: "Hook: " + kit.hook, photo: req.photo || "" };
     },
-    PostKitExport: async (json, photo) => { window.__pkExport = { json, photo }; return { dir: "/home/luke/Posts", files: ["a-1x1.jpg", "a-4x5.jpg", "a-9x16.jpg", "a-16x9.jpg", "a-kit.json", "a-captions.txt"].slice(photo ? 0 : 4) }; },
+    PostKitExport: async (json, photo) => { window.__pkExport = { json, photo }; return { dir: "/home/sam/Posts", files: ["a-1x1.jpg", "a-4x5.jpg", "a-9x16.jpg", "a-16x9.jpg", "a-kit.json", "a-captions.txt"].slice(photo ? 0 : 4) }; },
     PostKitOpen: async () => (window.__pkOpen || {}),
     PostKitCheck: async json => ({ kit: JSON.parse(json), json, text: "" }),
     WriteAssist: async (text, mode, arg) => { window.__wa = { text, mode, arg }; await new Promise(r => setTimeout(r, 20)); return window.__waResult || { text: (mode === "translate" ? "[" + arg + "] " : "[" + arg + "] ") + text.trim() }; },
@@ -391,7 +391,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     Directions: async () => window.__dirs, StartDirections: async () => "ok", MixDirections: async () => "ok", PickDirection: async () => "ok", DiscardDirections: async () => "ok",
     PhonePreview: async on => on ? { on: true, url: "http://192.168.1.24:51733/index.html?k=3f9a1c", qr: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1z" fill="#000"/><path d="M2 2h5v5H2zM14 2h5v5h-5zM2 14h5v5H2z" fill="#fff"/><path d="M3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM10 2h1v3h-1zM9 9h3v3H9zM14 10h2v2h-2zM12 14h3v1h-3zM17 16h2v3h-2zM10 17h2v2h-2z" fill="#000"/></svg>') } : {},
     Comments: async () => [{ id: "c1", sel: "section.hero > a.btn", text: "Button feels small on my phone", when: "21:14", from: "phone" }],
-    ShipInfo: async () => ({ github: true, repo: "luke/homeglow", node: true, stack: "plain HTML/CSS", comments: true, shipped: [{ provider: "cloudflare", url: "https://homeglow.pages.dev", when: "10 Oct 18:02", version: 2 }] }),
+    ShipInfo: async () => ({ github: true, repo: "sam/homeglow", node: true, stack: "plain HTML/CSS", comments: true, shipped: [{ provider: "cloudflare", url: "https://homeglow.pages.dev", when: "10 Oct 18:02", version: 2 }] }),
     Ship: async () => "ok",
   });
   // v0.19 one infinite chat: the main conversation (30 turns) pages in from the end; the last turn is the
@@ -428,7 +428,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     w5: { headline: "Next up", value: "Call the printer", change: "Tue 20 Oct · 10:00", lines: [{ t: "backup-notes", s: "daily 07:00 · rsync -a ~/notes /mnt/backup/" }, { t: "weekly-digest", s: "every monday at 8:00 · Brief me on the week" }] },
     w6: { headline: "Deadlines", value: "Call the printer", change: "Tue 20 Oct · 10:00", lines: [{ t: "HomeGlow launch is due 31 October", n: "From memory" }] },
     w7: { headline: "Arsenal", value: "2–1", change: "Arsenal vs Chelsea", lines: [{ t: "Spurs vs Arsenal", s: "Sun 25 Oct · 16:30 · English Premier League", n: "Next" }, { t: "Arsenal 2–1 Chelsea", s: "FT · English Premier League" }] },
-    w8: { headline: "Pick up where you left off", lines: [{ t: "Run the tests and fix whatever fails.", s: "Your last message", u: "argus:chat:main", n: "Chat" }, { t: "HomeGlow", s: "homeglow", u: "argus:project:p1", n: "Project" }, { t: "argus-ai", s: "/home/luke/code/argus-ai", u: "argus:folder:/home/luke/code/argus-ai", n: "Folder" }] },
+    w8: { headline: "Pick up where you left off", lines: [{ t: "Run the tests and fix whatever fails.", s: "Your last message", u: "argus:chat:main", n: "Chat" }, { t: "HomeGlow", s: "homeglow", u: "argus:project:p1", n: "Project" }, { t: "argus-ai", s: "/home/sam/code/argus-ai", u: "argus:folder:/home/sam/code/argus-ai", n: "Folder" }] },
     w9: { headline: "golang/go", lines: [{ t: "cmd/go: cache test results across modules", s: "rsc · 25 min ago", u: "https://github.com/golang/go/commits" }, { t: "Opened PR #75310: runtime: faster maps on arm64", s: "aclements · 1 h ago", u: "https://github.com/golang/go/pull/75310" }, { t: "Released go1.26.3", s: "gopherbot · 6 h ago" }] } };
   Object.keys(hd).forEach((k, i) => hd[k].fetched = hnow - (6 + i * 3) * hm);
   const hstacks = () => { const out = []; hw.slice().sort((a, b) => a.order - b.order).forEach(w => { const k = "s:" + w.category.toLowerCase(); const s = out.find(x => x.key === k); if (s) s.widgets.push(w); else out.push({ key: k, category: w.category, widgets: [w] }); }); return out; };
@@ -441,7 +441,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
       for (let i = mainMsgs.length - 1; i >= 0; i--) { const x = mainMsgs[i]; if ((x.role === "user" || x.role === "assistant") && x.content && ws.every(w => x.content.toLowerCase().includes(w))) out.push({ conv: "main", title: "Chat", index: i, role: x.role, snippet: x.content.slice(0, 140) }); }
       if (ws.some(w => "postgres".includes(w))) out.push({ conv: "c2", title: "Set up a Postgres container", when: "8 Oct 2026", index: 0, role: "user", snippet: "Set up a Postgres 16 container for HomeGlow, data in ~/pg" });
       return out.slice(0, 12); },
-    OpenProject: async id => { state.project = id === "p1" ? proj1 : id === "p2" ? { id: "p2", name: "Argus.ai", folder: "/home/luke/code/argus-ai", instructions: "" } : null; state.prefs.project = id || ""; return state.project || {}; },
+    OpenProject: async id => { state.project = id === "p1" ? proj1 : id === "p2" ? { id: "p2", name: "Argus.ai", folder: "/home/sam/code/argus-ai", instructions: "" } : null; state.prefs.project = id || ""; return state.project || {}; },
     HomeBoard: async () => ({ widgets: hw, data: Object.fromEntries(Object.entries(hd).map(([k, v]) => [k, { ...v }])), stacks: hstacks(), seeded: true, last_refresh: hnow - 6 * hm, greeting: window.__greeting || "Good afternoon", name: "Sam", date: "Monday 19 October" }),
     HomeRefresh: async id => { hd[id] = { ...(hd[id] || {}), fetched: Date.now() }; return { ...hd[id] }; },
     HomeAdd: async text => { const w = W("w" + (hw.length + 1), "news", text.replace(/^./, c => c.toUpperCase()) + (/news$/i.test(text) ? "" : " news"), "News"); w.order = hw.length; hw.push(w); hd[w.id] = { headline: w.title, lines: [{ t: "A first story about " + text, s: "Example · 5 min ago" }] }; return w; },

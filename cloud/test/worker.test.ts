@@ -69,7 +69,7 @@ describe("helpers", () => {
       expect(loopbackRedirect(bad)).toBeNull();
   });
   it("normalises emails", () => {
-    expect(normEmail("  Luke@Example.COM ")).toBe("luke@example.com");
+    expect(normEmail("  Sam@Example.COM ")).toBe("sam@example.com");
     expect(normEmail("not-an-email")).toBeNull();
     expect(normEmail("a@b")).toBeNull();
   });
@@ -92,21 +92,21 @@ describe("health and discovery", () => {
 
 describe("email + password accounts", () => {
   it("signs up, signs in, reads /v1/me, logs out and deletes", async () => {
-    const s: any = await signUpVerified(send, env, { email: "Luke@Example.com", password: "hunter2hunter2", name: "Luke" });
+    const s: any = await signUpVerified(send, env, { email: "Sam@Example.com", password: "hunter2hunter2", name: "Sam" });
     expect(s.token).toMatch(/^bz_/);
-    expect(s.user).toMatchObject({ email: "luke@example.com", name: "Luke", has_password: true, email_verified: true });
+    expect(s.user).toMatchObject({ email: "sam@example.com", name: "Sam", has_password: true, email_verified: true });
     expect(JSON.stringify([...kv.m.values()])).not.toContain(s.token); // only the hash is stored
 
     let r: Response;
-    expect((await signUpOnly(send, env, { email: "luke@example.com", password: "another-password" })).status).toBe(409);
+    expect((await signUpOnly(send, env, { email: "sam@example.com", password: "another-password" })).status).toBe(409);
 
-    r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
+    r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(200);
     const l: any = await r.json();
 
     r = await call("GET", "/v1/me", undefined, { Authorization: `Bearer ${l.token}` });
     expect(r.status).toBe(200);
-    expect(((await r.json()) as any).user.email).toBe("luke@example.com");
+    expect(((await r.json()) as any).user.email).toBe("sam@example.com");
 
     r = await call("POST", "/v1/logout", undefined, { Authorization: `Bearer ${l.token}` });
     expect(r.status).toBe(200);
@@ -118,7 +118,7 @@ describe("email + password accounts", () => {
     r = await call("POST", "/v1/account/delete", { confirm: "delete" }, { Authorization: `Bearer ${s.token}` });
     expect(r.status).toBe(200);
     expect(kv.keys("user:").length + kv.keys("email:").length + kv.keys("sess:").length + kv.keys("canon:").length).toBe(0);
-    r = await call("POST", "/v1/auth/login", { email: "luke@example.com", password: "hunter2hunter2" });
+    r = await call("POST", "/v1/auth/login", { email: "sam@example.com", password: "hunter2hunter2" });
     expect(r.status).toBe(401);
   });
 
@@ -257,7 +257,7 @@ describe("sign in with GitHub / Google", () => {
   function stubGitHub(email: string) {
     vi.stubGlobal("fetch", async (u: string) => {
       if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gho_x", token_type: "bearer", scope: "read:user,user:email" }));
-      if (u.endsWith("/user")) return new Response(JSON.stringify({ id: 42, login: "lacksonkapapahue", name: "Lackson", avatar_url: "https://a/x.png" }));
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ id: 42, login: "samrivera", name: "Sam", avatar_url: "https://a/x.png" }));
       if (u.endsWith("/user/emails")) return new Response(JSON.stringify([{ email, primary: true, verified: true }]));
       return new Response("{}", { status: 404 });
     });
@@ -280,13 +280,13 @@ describe("sign in with GitHub / Google", () => {
   it("creates an account, then signs in to the same one", async () => {
     env.GITHUB_CLIENT_ID = "x";
     env.GITHUB_CLIENT_SECRET = "y";
-    stubGitHub("luke@example.com");
+    stubGitHub("sam@example.com");
     const a = await githubLogin();
-    expect(a).toMatchObject({ kind: "session", user: { email: "luke@example.com", providers: ["github"], email_verified: true, has_password: false } });
+    expect(a).toMatchObject({ kind: "session", user: { email: "sam@example.com", providers: ["github"], email_verified: true, has_password: false } });
     const b = await githubLogin();
     expect(b.user.id).toBe(a.user.id);
     const me: any = await (await call("GET", "/v1/me", undefined, { Authorization: `Bearer ${b.token}` })).json();
-    expect(me.user.name).toBe("Lackson");
+    expect(me.user.name).toBe("Sam");
   });
 
   it("a verified provider email takes over an unverified password account", async () => {

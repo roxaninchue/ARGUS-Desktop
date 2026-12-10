@@ -47,7 +47,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   const fu = MD.splitFollowups("Done.\n\n<<follow-ups: Open a PR | Run the tests | Show the diff>>", true);
   ok(fu.text === "Done." && fu.followups.length === 3 && fu.followups[0] === "Open a PR", "follow-ups: parsed and cut from the text");
   ok(MD.splitFollowups("Done. <<follow-u", false).text === "Done.", "follow-ups: a half-typed marker is hidden while streaming");
-  const hints = w.Hints.build({ connectors: ["google", "github"], projects: ["HomeGlow"], folder: "/home/luke/code/homeglow" });
+  const hints = w.Hints.build({ connectors: ["google", "github"], projects: ["HomeGlow"], folder: "/home/sam/code/homeglow" });
   ok(hints[0] === "Check my Gmail…" && hints.includes("Check my GitHub notifications…") && hints.includes("Pick up HomeGlow…") && hints.some(h => /homeglow/.test(h)) && hints.length <= w.Hints.MAX, "hints: from connected accounts, recent projects and the open folder");
   ok(w.Hints.build({}).length >= 5 && w.Hints.build({ connectors: ["spotify"] })[0] === "Play something on Spotify…", "hints: generic fallbacks fill the rest");
 

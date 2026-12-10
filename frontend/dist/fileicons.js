@@ -92,7 +92,7 @@ const FileIcons = (() => {
 
   // Discover folders and files for the @ picker.
   // Supports: empty query (top-level folders first + files), folder drill-in ("dir/"),
-  // root/home prefix discovery ("/home", "/home/luke/...", "~/..."), fuzzy search across both
+  // root/home prefix discovery ("/home", "/home/sam/...", "~/..."), fuzzy search across both
   // folders and files, and external filesystem path discovery ("/etc", "/opt/...").
   function discover(files, rawQuery, opts = {}) {
     const list = (files || []).map(f => String(f || "").replace(/\\/g, "/").replace(/^\/+/, "")).filter(Boolean);
@@ -106,13 +106,13 @@ const FileIcons = (() => {
     });
     const matchName = opts.matchName || (() => null);
 
-    // Build known root prefixes that map to `files` (e.g. "/home/luke" and "~").
+    // Build known root prefixes that map to `files` (e.g. "/home/sam" and "~").
     const rootLower = root.toLowerCase(), homeLower = home.toLowerCase();
     const isHomeRoot = root && home && rootLower === homeLower;
     const displayRoot = root ? (home && root.startsWith(home) ? "~" + root.slice(home.length) : root) : "";
 
     let q = qRaw;
-    let prefixMode = false; // user typed a prefix of root (e.g. "/home" when root is "/home/luke")
+    let prefixMode = false; // user typed a prefix of root (e.g. "/home" when root is "/home/sam")
     let externalPath = "";
 
     if (qRaw === "~" || qRaw === "~/") {
@@ -194,7 +194,7 @@ const FileIcons = (() => {
     const slashDir = q.endsWith("/") ? q.replace(/\/+$/, "") : "";
     if (!q || slashDir) {
       const items = [];
-      // If user typed a prefix of root (e.g. "/home" -> matches "/home/luke"), surface the root folder first!
+      // If user typed a prefix of root (e.g. "/home" -> matches "/home/sam"), surface the root folder first!
       if (prefixMode && root) {
         items.push(makeDir("", root, `${list.length} files`, { parent: isHomeRoot ? "Home folder" : "Current folder", isRoot: true }));
       }

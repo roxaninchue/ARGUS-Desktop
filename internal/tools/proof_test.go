@@ -18,10 +18,10 @@ func run(cs ...call) *Proof {
 }
 
 func TestProof(t *testing.T) {
-	writeScript := call{"file_write", pj(map[string]any{"path": "/home/luke/.local/bin/free", "content": "#!/bin/sh\n"}), "Wrote /home/luke/.local/bin/free"}
-	chmod := call{"run_shell", pj(map[string]any{"command": "chmod +x ~/.local/bin/free"}), "exit 0 · cwd /home/luke\n"}
-	ls := call{"run_shell", pj(map[string]any{"command": "ls -la ~/.local/bin/free && which free"}), "exit 0 · cwd /home/luke\n-rwx free"}
-	readBack := call{"file_read", pj(map[string]any{"path": "/home/luke/.local/bin/free"}), "#!/bin/sh"}
+	writeScript := call{"file_write", pj(map[string]any{"path": "/home/sam/.local/bin/free", "content": "#!/bin/sh\n"}), "Wrote /home/sam/.local/bin/free"}
+	chmod := call{"run_shell", pj(map[string]any{"command": "chmod +x ~/.local/bin/free"}), "exit 0 · cwd /home/sam\n"}
+	ls := call{"run_shell", pj(map[string]any{"command": "ls -la ~/.local/bin/free && which free"}), "exit 0 · cwd /home/sam\n-rwx free"}
+	readBack := call{"file_read", pj(map[string]any{"path": "/home/sam/.local/bin/free"}), "#!/bin/sh"}
 	runIt := call{"run_shell", pj(map[string]any{"command": "cd /tmp && free -p \"hello\""}), "exit 0 · cwd /tmp\nHi there!"}
 	runFails := call{"run_shell", pj(map[string]any{"command": "cd /tmp && free -p \"hello\""}), "exit 1 · cwd /tmp\nGray: command not found"}
 
@@ -36,8 +36,8 @@ func TestProof(t *testing.T) {
 		{"reading a script back is not running it", []call{writeScript, readBack}, true},
 		{"ran it and it worked", []call{writeScript, chmod, runIt}, false},
 		{"ran it and it failed", []call{writeScript, chmod, runFails}, true},
-		{"failed, fixed, ran again", []call{writeScript, runFails, {"file_edit", pj(map[string]any{"path": "/home/luke/.local/bin/free"}), "Edited"}, runIt}, false},
-		{"edit after the good run", []call{writeScript, runIt, {"file_edit", pj(map[string]any{"path": "/home/luke/.local/bin/free"}), "Edited"}}, true},
+		{"failed, fixed, ran again", []call{writeScript, runFails, {"file_edit", pj(map[string]any{"path": "/home/sam/.local/bin/free"}), "Edited"}, runIt}, false},
+		{"edit after the good run", []call{writeScript, runIt, {"file_edit", pj(map[string]any{"path": "/home/sam/.local/bin/free"}), "Edited"}}, true},
 		{"notes file read back", []call{{"file_write", pj(map[string]any{"path": "notes/plan.md"}), "Wrote"}, {"file_read", pj(map[string]any{"path": "notes/plan.md"}), "# plan"}}, false},
 		{"notes file not read back", []call{{"file_write", pj(map[string]any{"path": "notes/plan.md"}), "Wrote"}}, true},
 		{"refused write changes nothing", []call{{"file_write", pj(map[string]any{"path": "a.py"}), "Refused: the user did NOT approve"}}, false},

@@ -444,7 +444,7 @@ func init() {
 		return "Error: nothing saved (empty line?)."
 	}
 	tools.Register("memory_save", "Save one lasting thing the user asked you to remember (lines are also saved automatically after each turn). One line with the user's conditions kept exactly. A line that repeats or supersedes a saved one replaces it (newest wins); pass replaces=id when you know which.",
-		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about: 'user' for the user themself, else e.g. 'Gloria Gozza', 'HomeGlow'"}, {"text", "string", "The line to remember"}, {"replaces", "string", "Optional: id of the saved line this one replaces"}, {"related", "string", "Optional other subjects, comma-separated"}}, []string{"text"}, memSave)
+		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about: 'user' for the user themself, else e.g. 'Rhea Banda', 'HomeGlow'"}, {"text", "string", "The line to remember"}, {"replaces", "string", "Optional: id of the saved line this one replaces"}, {"related", "string", "Optional other subjects, comma-separated"}}, []string{"text"}, memSave)
 	// 0.27.2: remember / recall / forget were the older argus.db tools; a "forget" there left the
 	// memory table untouched. They are now the same one store under their old names.
 	tools.Register("remember", "Same as memory_save.", [][3]string{{"fact", "string", "One short sentence"}, {"replaces", "string", "Optional: id it replaces"}}, []string{"fact"}, memSave)

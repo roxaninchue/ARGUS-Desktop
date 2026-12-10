@@ -9,7 +9,7 @@ import (
 )
 
 func TestNickname(t *testing.T) {
-	if n := userNickname(nil, "Lackson Kapapa", "x@y.z"); n != "Lackson" {
+	if n := userNickname(nil, "Orrin Quorrel", "x@y.z"); n != "Orrin" {
 		t.Fatalf("first name: %q", n)
 	}
 	if n := userNickname(nil, "", "finn@y.z"); n != "finn" {

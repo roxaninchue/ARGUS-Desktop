@@ -97,7 +97,7 @@ const FileManager = (() => {
           </div>
           <div class="fm-pathwrap">
             <div class="fm-crumbs"></div>
-            <form class="fm-pathform" style="display:none"><input class="field fm-pathin" placeholder="Type a path (e.g. /home/luke/Projects)" aria-label="Folder path"></form>
+            <form class="fm-pathform" style="display:none"><input class="field fm-pathin" placeholder="Type a path (e.g. ~/Projects)" aria-label="Folder path"></form>
             <button type="button" class="btn ghost icon fm-editpath" title="Type a path (Ctrl+L)" aria-label="Edit path">${ic("pencil")}</button>
           </div>
           <div class="fm-tools">
