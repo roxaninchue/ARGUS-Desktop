@@ -522,6 +522,14 @@ func readOnlyCmd(cmd string) bool {
 			if strings.Contains(rest, " -o") {
 				return false
 			}
+		case "command":
+			// QA 2026-12-10: "command touch f" runs touch; only command -v/-V (look a program up) is a look
+			if len(f) < 2 || (f[1] != "-v" && f[1] != "-V") {
+				return false
+			}
+		}
+		if cmdWritesOrRuns(part) { // QA 2026-12-10: sed w/e/--in-place, sort --output, rg --pre, fd -x, git remote add …
+			return false
 		}
 	}
 	return true

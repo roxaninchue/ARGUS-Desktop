@@ -1,0 +1,268 @@
+package main
+
+// QA 2026-12-10 (argus/qa-guards): the options and scripts that turn a "look" program into a writer or a runner.
+// readOnlyCmd (Auto and Plan run it with no card) and the "Always allow" rules both ask argsWriteOrRun before they
+// trust a command. Long options are matched by prefix because GNU getopt and git accept any unambiguous
+// abbreviation (sort --out=f is sort --output=f, tar --checkpoint-act is --checkpoint-action).
+
+import "strings"
+
+// longPrefixOf is true when a (an option word, "=value" cut off) is an abbreviation of full at least min chars long.
+func longPrefixOf(a, full string, min int) bool {
+	if i := strings.IndexByte(a, '='); i >= 0 {
+		a = a[:i]
+	}
+	return len(a) >= min && strings.HasPrefix(full, a)
+}
+
+// shortBundleHas is true for a single-dash word (-uo, -Ei, -avze) that carries any of the letters.
+func shortBundleHas(a, letters string) bool {
+	if len(a) < 2 || a[0] != '-' || a[1] == '-' {
+		return false
+	}
+	return strings.ContainsAny(a[1:], letters)
+}
+
+// argsWriteOrRun is true when this program, given these words (after the program name, quotes trimmed), writes a
+// file or runs another program.
+func argsWriteOrRun(prog string, args []string) bool {
+	var operands []string
+	for _, w := range args {
+		if !strings.HasPrefix(w, "-") {
+			operands = append(operands, w)
+		}
+	}
+	sub := ""
+	if len(args) > 0 {
+		sub = strings.ToLower(args[0])
+	}
+	for _, a := range args {
+		switch prog {
+		case "sed":
+			if longPrefixOf(a, "--in-place", 4) || shortBundleHas(a, "i") {
+				return true
+			}
+		case "sort":
+			if longPrefixOf(a, "--output", 4) || longPrefixOf(a, "--compress-program", 5) || shortBundleHas(a, "o") {
+				return true
+			}
+		case "tree":
+			if a == "--output" || shortBundleHas(a, "o") {
+				return true
+			}
+		case "fd", "fdfind":
+			if strings.HasPrefix(a, "--exec") || shortBundleHas(a, "xX") {
+				return true
+			}
+		case "rg":
+			if a == "--pre" || strings.HasPrefix(a, "--pre=") {
+				return true
+			}
+		case "tar":
+			// each with the shortest abbreviation no harmless tar option shares (--checkpoint=N alone is fine)
+			for _, o := range []struct {
+				full string
+				min  int
+			}{{"--checkpoint-action", 13}, {"--use-compress-program", 6}, {"--to-command", 6}, {"--info-script", 5},
+				{"--new-volume-script", 6}, {"--rmt-command", 5}, {"--rsh-command", 5}} {
+				if longPrefixOf(a, o.full, o.min) {
+					return true
+				}
+			}
+			if a == "-F" || strings.HasPrefix(a, "-I") {
+				return true
+			}
+		case "zip":
+			if a == "-TT" || strings.HasPrefix(a, "--unzip-command") {
+				return true
+			}
+		case "rsync":
+			if longPrefixOf(a, "--rsh", 4) || shortBundleHas(a, "e") {
+				return true
+			}
+		case "git":
+			if longPrefixOf(a, "--output", 4) || a == "--ext-diff" {
+				return true
+			}
+			switch sub {
+			case "rebase":
+				if a == "-x" || strings.HasPrefix(a, "-x") && !strings.HasPrefix(a, "--") || longPrefixOf(a, "--exec", 5) {
+					return true
+				}
+			case "difftool", "mergetool":
+				if a == "-x" || longPrefixOf(a, "--extcmd", 5) {
+					return true
+				}
+			}
+		}
+	}
+	switch prog {
+	case "sed":
+		// the scripts are each -e/--expression value, or else the first operand; the rest are files to read.
+		// A script from a file (-f) can't be read here, so it counts as writing.
+		var scripts []string
+		first := true
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			switch {
+			case a == "-e" || a == "--expression":
+				if i+1 < len(args) {
+					scripts = append(scripts, args[i+1])
+					i++
+				}
+			case strings.HasPrefix(a, "--expression="):
+				scripts = append(scripts, strings.TrimPrefix(a, "--expression="))
+			case a == "-f" || longPrefixOf(a, "--file", 4) || shortBundleHas(a, "f"):
+				return true
+			case !strings.HasPrefix(a, "-") && first:
+				first = false
+				scripts = append(scripts, "\x00"+a) // marked: only a script when no -e came
+			}
+		}
+		explicit := false
+		for _, sc := range scripts {
+			if !strings.HasPrefix(sc, "\x00") {
+				explicit = true
+			}
+		}
+		for _, sc := range scripts {
+			if strings.HasPrefix(sc, "\x00") {
+				if explicit {
+					continue
+				}
+				sc = strings.TrimPrefix(sc, "\x00")
+			}
+			if sedScriptWritesOrRuns(sc) {
+				return true
+			}
+		}
+	case "uniq":
+		return len(operands) > 1 // uniq IN OUT writes OUT
+	case "git":
+		switch sub {
+		case "remote":
+			// only looking: git remote, git remote -v, git remote show/get-url
+			if len(args) > 1 {
+				switch strings.ToLower(args[1]) {
+				case "-v", "--verbose", "show", "get-url":
+				default:
+					return true
+				}
+			}
+		case "bisect":
+			return len(args) > 1 && args[1] == "run"
+		case "submodule":
+			for _, a := range args[1:] {
+				if a == "foreach" {
+					return true
+				}
+			}
+		case "filter-branch", "filter-repo", "send-email":
+			return true
+		}
+	}
+	return false
+}
+
+// sedScriptWritesOrRuns reads one sed script and is true when it has a w/W (write a file) or e (run a command)
+// command, or an s command with the w or e flag. Unclear scripts count as writing (stricter).
+func sedScriptWritesOrRuns(s string) bool {
+	i, n := 0, len(s)
+	skipSpace := func() {
+		for i < n && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+	}
+	// readDelimited skips text up to the next unescaped d, returning false when it never closes.
+	readDelimited := func(d byte) bool {
+		for i < n {
+			if s[i] == '\\' {
+				i += 2
+				continue
+			}
+			if s[i] == d {
+				i++
+				return true
+			}
+			i++
+		}
+		return false
+	}
+	toEnd := func() { // a label or text argument runs to ; or newline
+		for i < n && s[i] != ';' && s[i] != '\n' {
+			i++
+		}
+	}
+	for i < n {
+		skipSpace()
+		if i >= n {
+			break
+		}
+		switch c := s[i]; {
+		case c == ';' || c == '\n' || c == '{' || c == '}' || c == '!' || c == ',':
+			i++
+			continue
+		case c >= '0' && c <= '9' || c == '$' || c == '~' || c == '+':
+			i++
+			continue
+		case c == '/':
+			i++
+			if !readDelimited('/') {
+				return true
+			}
+			for i < n && (s[i] == 'I' || s[i] == 'M') {
+				i++
+			}
+			continue
+		case c == '\\':
+			if i+1 >= n {
+				return true
+			}
+			d := s[i+1]
+			i += 2
+			if !readDelimited(d) {
+				return true
+			}
+			continue
+		case c == 'w' || c == 'W' || c == 'e':
+			return true // w, W write a file; e runs a command
+		case c == 's' || c == 'y':
+			if i+1 >= n {
+				return true
+			}
+			d := s[i+1]
+			i += 2
+			if !readDelimited(d) || !readDelimited(d) {
+				return true
+			}
+			if c == 's' {
+				for i < n && s[i] != ';' && s[i] != '\n' && s[i] != '}' {
+					if s[i] == 'w' || s[i] == 'W' || s[i] == 'e' {
+						return true
+					}
+					i++
+				}
+			}
+			continue
+		case c == ':' || c == 'b' || c == 't' || c == 'T' || c == 'a' || c == 'i' || c == 'c' || c == 'r' || c == 'R' || c == 'F' || c == 'q' || c == 'Q' || c == 'l' || c == 'L':
+			i++
+			toEnd()
+			continue
+		case strings.IndexByte("pPdDnNgGhHxz=", c) >= 0:
+			i++
+			continue
+		default:
+			return true // something this reader doesn't know: ask
+		}
+	}
+	return false
+}
+
+// cmdWritesOrRuns is argsWriteOrRun for a whole command line (one part, no chains), split with shellWords (pure_keep.go).
+func cmdWritesOrRuns(part string) bool {
+	w := shellWords(strings.TrimSpace(part))
+	if len(w) == 0 {
+		return false
+	}
+	return argsWriteOrRun(progName(w[0]), w[1:])
+}

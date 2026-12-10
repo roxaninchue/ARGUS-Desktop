@@ -38,6 +38,24 @@ var noRulePrograms = map[string]bool{
 	// sed 's/x/y/e', fd -x, xdg-open/open/start hand anything to its default app).
 	"find": true, "fd": true, "fdfind": true, "awk": true, "gawk": true, "mawk": true, "nawk": true, "sed": true,
 	"xdg-open": true, "open": true, "start": true,
+	// QA 2026-12-10: these fetch and run any package named after them (npx cowsay is any code from the registry),
+	// or write whatever reaches them (tee f with no input empties f; truncate).
+	"npx": true, "pnpx": true, "bunx": true, "uvx": true, "tee": true, "truncate": true,
+}
+
+// runnerSubs are subcommands that run any program or package they name (QA 2026-12-10): "npm exec", "pnpm dlx",
+// "docker run" (docker run -v /:/host is root on this computer), "kubectl exec". A rule for one is a blank cheque.
+var runnerSubs = map[string]map[string]bool{
+	"npm": {"exec": true, "x": true}, "pnpm": {"exec": true, "dlx": true}, "yarn": {"exec": true, "dlx": true},
+	"bun": {"x": true}, "docker": {"run": true, "exec": true, "create": true}, "podman": {"run": true, "exec": true, "create": true},
+	"kubectl": {"exec": true, "run": true, "debug": true}, "uv": {"run": true, "tool": true}, "pipx": {"run": true},
+	"git": {"difftool": true, "mergetool": true, "bisect": true, "filter-branch": true},
+}
+
+// runnerSub is true when cmd's program and subcommand are a runnerSubs pair.
+func runnerSub(cmd string) bool {
+	f := strings.Fields(cmd)
+	return len(f) > 1 && runnerSubs[progName(f[0])][strings.ToLower(f[1])]
 }
 
 // subcommandOnly are programs whose rule must name a subcommand (0.33.x audit, 2026-12-09). Alone, "git" covered
@@ -109,7 +127,7 @@ func cmdUnsafeForRule(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n\r;|&<>") || strings.Contains(c, "$(") {
 		return true
 	}
-	if noRuleFlag(c) {
+	if noRuleFlag(c) || cmdWritesOrRuns(c) || runnerSub(c) {
 		return true
 	}
 	return tools.Blocked(c) != ""

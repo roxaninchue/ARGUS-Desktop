@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Auto and Plan stop running writers that look like reads.** `sed --in-place`, `sed` scripts with `w` or `e`, `sort --output`, `uniq IN OUT`, `tree -o`, `fd -x`, `rg --pre`, `git diff --output`, `git remote add` and `command <program>` ran with no card (and in Plan). They ask now. "Always allow" rules no longer cover abbreviated or bundled flags that write or run (`sort --out=`, `tar --checkpoint-act=exec=`, `git rebase -x`), and none is offered for `npx`, `docker run`, `npm exec` and the like.
 - Night Lights in light theme shows the sunlit side of the Earth under bright white glass (Day side), and the desktop wallpaper follows a theme switch.
 - Chat sits on one frosted reading sheet down the middle, so long replies never lie straight on the photo.
 - Settings › Look › Paper window (off by default): in light theme, a solid paper window instead of glass.
