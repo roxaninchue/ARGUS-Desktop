@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Your messages are a clean cream bubble in Night Lights light.** The faint amber tint mixed with the grey wallpaper
+  into khaki. The bubble is a near-solid warm cream now.
+
 - **Night Lights is crisper in light theme.** Its panels were grey glass over a greyed night photo, so text sat on
   mid-grey and edges blurred together. Panels are nearer white now with a soft shadow, and the Earth shows through a
   little more on the right.
