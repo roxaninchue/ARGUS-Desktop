@@ -245,7 +245,7 @@ func TestPairPeerAllowed(t *testing.T) {
 		"100.128.0.1":   false, // just outside 100.64.0.0/10
 		"172.32.0.1":    false,
 		"2001:4860::88": false,
-		"169.254.1.1":   false,
+		"169.254.1.1":   true, // link-local is a local network (pairPeerGuard allows fe80:: too)
 	}
 	for s, want := range cases {
 		if got := pairIPAllowed(net.ParseIP(s)); got != want {
