@@ -205,7 +205,7 @@ func (p *pairHub) ensureServer() {
 	mux.HandleFunc("POST /v1/inbox/{id}/reply", p.auth(p.hReply))
 	mux.HandleFunc("POST /v1/unpair", p.auth(p.hUnpair))
 	p.srv = &http.Server{
-		Handler:           mux,
+		Handler:           pairPeerGuard(mux),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{p.cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -219,6 +219,41 @@ func (p *pairHub) ensureServer() {
 			p.mu.Unlock()
 		}
 	}()
+}
+
+// pairPeerGuard (QA 2026-12-10, SEC-06a) answers only peers a phone could really be: the home or
+// office network (private ranges, link-local), Tailscale / CGNAT (100.64.0.0/10) and this PC. The
+// server still listens on every interface so a new Wi-Fi or Tailscale address works without a
+// restart, but a request from a public address (a PC with a public IP, an exposed port forward,
+// a hotel network that hands out public IPv6) never reaches the pairing code or the token check.
+func pairPeerGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !pairPeerAllowed(r.RemoteAddr) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+var cgnatNet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+func pairPeerAllowed(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	if i := strings.IndexByte(host, '%'); i >= 0 { // fe80::1%eth0
+		host = host[:i]
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnatNet.Contains(ip)
 }
 
 func (p *pairHub) close() {
