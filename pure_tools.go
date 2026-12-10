@@ -456,6 +456,10 @@ func pureFixCalls(calls []llm.ToolCall, sent ...string) (out []llm.ToolCall, rep
 
 // ---------------- what asks first ----------------
 
+// nullRedirect is a redirect that throws output away (2>&1, >/dev/null, 2>$null, 2>nul), followed by the end of
+// the token.
+var nullRedirect = regexp.MustCompile(`(?:2>&1|[12]?> ?(?:/dev/null|\$null|(?i:nul)))([\s|;&)]|$)`)
+
 // readOnlyCmd is true for a command that only looks: every part of it (split on | ; && ||) starts with a known
 // read-only program, and nothing writes a file or runs a command inside a command. Auto runs these without asking.
 func readOnlyCmd(cmd string) bool {
@@ -466,9 +470,9 @@ func readOnlyCmd(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
 		return false
 	}
-	for _, ok := range []string{"2>&1", "2>/dev/null", "2> /dev/null", ">/dev/null", "> /dev/null", "2>$null", "2>nul"} {
-		c = strings.ReplaceAll(c, ok, " ")
-	}
+	// Only a whole redirect to the null device is dropped: "2>nulx" or ">/dev/nullx" writes a file, so it stays
+	// and asks.
+	c = nullRedirect.ReplaceAllString(c, " $1")
 	if strings.Contains(c, ">") {
 		return false
 	}
