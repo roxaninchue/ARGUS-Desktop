@@ -5,7 +5,12 @@ package main
 // Every case here writes a file, runs another program, or changes repo config, so none may pass as a look,
 // and no rule may cover it.
 
-import "testing"
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
 
 func TestQAReadOnlyRefusesWritersAndRunners(t *testing.T) {
 	for _, c := range []string{
@@ -149,5 +154,91 @@ func TestQADeleteTargetsIndirect(t *testing.T) {
 		if got := deleteTargets(c); len(got) != 0 {
 			t.Errorf("deleteTargets(%q) = %v: not a delete", c, got)
 		}
+	}
+}
+
+// G5: only a whole quiet redirection is dropped before the read-only check.
+func TestQAQuietRedirectWhole(t *testing.T) {
+	for _, c := range []string{"ls 2>nulx", "cat a 2>nul.txt", "ls >/dev/nullfile", "cat x 2>$nullx"} {
+		if readOnlyCmd(c) {
+			t.Errorf("readOnlyCmd(%q) = true: it writes a file", c)
+		}
+	}
+	for _, c := range []string{"ls 2>nul", "ls 2>/dev/null", "git status 2>&1", "ls 2>nul | grep x", "cat a 2>$null; ls"} {
+		if !readOnlyCmd(c) {
+			t.Errorf("readOnlyCmd(%q) = false: it only reads", c)
+		}
+	}
+}
+
+// G11: the two-step delete sees deletes through wrappers, shells, cd, loops, scripts, and commands that discard work.
+func TestQADeleteTargetsWrapped(t *testing.T) {
+	cases := map[string]string{
+		"bash -c 'rm -rf src'":   "src",
+		"sh -c \"rm -rf notes\"": "notes",
+		"nice -n 10 rm -rf src":  "src",
+		"timeout 5 rm -rf src":   "src",
+		"nohup rm -rf src":       "src",
+		"\\rm -rf src":           "src",
+		"python3 -c 'import shutil; shutil.rmtree(\"src\")'":         "src",
+		"node -e 'require(\"fs\").rmSync(\"src\",{recursive:true})'": "src",
+		"git checkout -- .":                          gitChanged + ".",
+		"git checkout -- src/app.py":                 gitChanged + "src/app.py",
+		"git restore src/app.py":                     gitChanged + "src/app.py",
+		"git reset --hard":                           gitChanged + ".",
+		"rsync -a --delete empty/ out":               "out",
+		"mv notes /tmp/gone":                         "notes",
+		"cat /dev/null > notes/plan.md":              "notes/plan.md",
+		": > notes/plan.md":                          "notes/plan.md",
+		"truncate -s 0 notes/plan.md":                "notes/plan.md",
+		"cd .. && rm -rf bakery":                     "../bakery",
+		"for f in *; do rm -rf \"$f\"; done":         ".",
+		"powershell -c \"Remove-Item -Recurse src\"": "src",
+		"cmd /c rmdir /s /q src":                     "src",
+	}
+	for c, want := range cases {
+		got := deleteTargets(c)
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("deleteTargets(%q) = %v, want it to include %q", c, got, want)
+		}
+	}
+	for _, c := range []string{"git checkout main", "git checkout -b fix", "git restore --staged src/app.py", "git stash -u",
+		"echo hello > out.txt", "cat a.txt > b.txt", "python3 build.py", "cd src && go test ./...", "mv a.txt b.txt",
+		"mv draft.md docs/", "rsync -a src/ dst/", "nice make", "bash -c 'ls -la'", "node -e 'console.log(1)'",
+		"for f in *.go; do echo $f; done", "time go build ./...", "printf 'a\\nb\\n' > list.txt", "git reset --soft HEAD~1"} {
+		if got := deleteTargets(c); len(got) != 0 {
+			t.Errorf("deleteTargets(%q) = %v: not a delete", c, got)
+		}
+	}
+}
+
+// G11: git reset --hard holds only the files whose uncommitted changes it throws away.
+func TestQAGitDiscardNarrowed(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if b, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, b)
+		}
+	}
+	run("init", "-q")
+	run("config", "user.email", "qa@example.com")
+	run("config", "user.name", "qa")
+	_ = os.WriteFile(filepath.Join(dir, "a.py"), []byte("a\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "b.py"), []byte("b\n"), 0o644)
+	run("add", ".")
+	run("commit", "-qm", "one")
+	_ = os.WriteFile(filepath.Join(dir, "a.py"), []byte("a changed\n"), 0o644)
+	got := delResolve(deleteTargets("git reset --hard"), dir)
+	if len(got) != 1 || filepath.Base(got[0]) != "a.py" {
+		t.Errorf("git reset --hard resolves to %v, want only a.py", got)
+	}
+	run("commit", "-qam", "two")
+	if got := delResolve(deleteTargets("git reset --hard"), dir); len(got) != 0 {
+		t.Errorf("clean tree: git reset --hard resolves to %v, want nothing", got)
 	}
 }

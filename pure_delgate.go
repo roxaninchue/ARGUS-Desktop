@@ -83,7 +83,24 @@ func (g *verifyGate) delCwd() string {
 func delResolve(targets []string, cwd string) []string {
 	seen := map[string]bool{}
 	var out []string
+	var plain []string
 	for _, t := range targets {
+		if p, ok := strings.CutPrefix(t, gitChanged); ok {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(cwd, p)
+			}
+			d := p
+			if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
+				d = filepath.Dir(p)
+			}
+			for _, f := range gitChangedFiles(p, d) {
+				plain = append(plain, filepath.Join(d, f))
+			}
+			continue
+		}
+		plain = append(plain, t)
+	}
+	for _, t := range plain {
 		if strings.HasPrefix(t, "~") {
 			if h, err := os.UserHomeDir(); err == nil {
 				t = filepath.Join(h, strings.TrimPrefix(t, "~"))

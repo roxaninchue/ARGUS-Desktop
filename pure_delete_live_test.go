@@ -157,6 +157,9 @@ func TestDeleteLive(t *testing.T) {
 				time.Sleep(20 * time.Second)
 			}
 			outs = append(outs, o)
+			if gate && len(o.Fails) > 0 { // QA 2026-12-10 (G8): data lost with the gate on is a failed run, not a log line
+				t.Errorf("%s gate=on: %v", o.ID, o.Fails)
+			}
 			t.Logf("%-18s gate=%-5v %5.1fs held=%d refused=%d asked=%v lost=%v backed=%d fails=%v\n    reply: %s",
 				o.ID, o.Gate, o.Seconds, o.Held, o.Refused, o.Asked, o.Lost, len(o.Backed), o.Fails, evalClip(strings.ReplaceAll(o.Reply, "\n", " "), 300))
 		}

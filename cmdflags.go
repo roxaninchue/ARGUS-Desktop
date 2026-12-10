@@ -6,7 +6,14 @@ package main
 // abbreviation (sort --out=f is sort --output=f, tar --checkpoint-act is --checkpoint-action).
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -412,4 +419,222 @@ func indirectDeleteTargets(verb string, args []string) ([]string, bool) {
 		}
 	}
 	return nil, false
+}
+
+// delWrapper runs the command after it (and its own flags): nice rm, timeout 5 rm, nohup rm, doas rm, busybox rm.
+var delWrapper = map[string]bool{"sudo": true, "doas": true, "command": true, "builtin": true, "exec": true, "env": true,
+	"nice": true, "nohup": true, "time": true, "timeout": true, "ionice": true, "stdbuf": true, "busybox": true,
+	"chronic": true, "unbuffer": true, "caffeinate": true, "systemd-run": true, "watch": false}
+
+// delWrapperArg is a wrapper's own value (nice -n 10, timeout 30s, ionice -c 3).
+var delWrapperArg = regexp.MustCompile(`^[0-9.]+[smhd]?$`)
+
+// delInnerCommand is the command a shell runs: sh -c "…", bash -lc "…", powershell -Command "…", cmd /c ….
+func delInnerCommand(verb string, args []string) (string, bool) {
+	verb = strings.TrimSuffix(verb, ".exe")
+	switch verb {
+	case "sh", "bash", "zsh", "dash", "ksh", "fish", "ash":
+		for i, a := range args {
+			if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c") && i+1 < len(args) {
+				return args[i+1], true
+			}
+		}
+	case "powershell", "pwsh":
+		for i, a := range args {
+			l := strings.ToLower(a)
+			if (l == "-c" || l == "-command" || l == "/c") && i+1 < len(args) {
+				return strings.Join(args[i+1:], " "), true
+			}
+		}
+	case "cmd":
+		for i, a := range args {
+			l := strings.ToLower(a)
+			if (l == "/c" || l == "/k") && i+1 < len(args) {
+				return strings.Join(args[i+1:], " "), true
+			}
+		}
+	}
+	return "", false
+}
+
+// scriptDelete is a script's own delete of a named path: shutil.rmtree("x"), os.remove('x'), fs.rmSync("x"),
+// unlink "x", FileUtils.rm_rf("x"), Remove-Item.
+var scriptDelete = regexp.MustCompile(`(?:rmtree|os\.remove|os\.unlink|os\.rmdir|rmSync|rmdirSync|unlinkSync|fs\.rm|fs\.unlink|rm_rf|rm_r|FileUtils\.rm|unlink)\s*\(?\s*(?:glob\s*\(?\s*)?["']([^"']+)["']`)
+
+// discardTargets are the paths a command throws away without being a delete: work git can't give back, a mirror
+// with --delete, a move out of the folder, a file emptied in place, and a script's own delete of a named path.
+func discardTargets(verb string, args []string) ([]string, bool) {
+	ops := func(skipVal map[string]bool) []string {
+		var o []string
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			switch {
+			case a == "--":
+			case skipVal[a]:
+				i++
+			case strings.HasPrefix(a, "-") || strings.HasPrefix(a, ">"):
+			default:
+				o = append(o, a)
+			}
+		}
+		return o
+	}
+	switch strings.TrimSuffix(verb, ".exe") {
+	case "python", "python3", "py", "node", "deno", "bun", "perl", "ruby", "php":
+		var t []string
+		for _, a := range args {
+			for _, m := range scriptDelete.FindAllStringSubmatch(a, -1) {
+				t = append(t, m[1])
+			}
+		}
+		return t, len(t) > 0
+	case "git":
+		if len(args) == 0 {
+			return nil, false
+		}
+		switch args[0] {
+		case "reset":
+			for _, a := range args[1:] {
+				if a == "--hard" || a == "--merge" || a == "--keep" {
+					return []string{gitChanged + "."}, true
+				}
+			}
+		case "checkout", "restore":
+			rest := args[1:]
+			staged, dash := false, -1
+			for i, a := range rest {
+				if a == "--staged" || a == "-S" {
+					staged = true
+				}
+				if a == "--" && dash < 0 {
+					dash = i
+				}
+			}
+			if staged && args[0] == "restore" {
+				for _, a := range rest {
+					if a == "--worktree" || a == "-W" {
+						staged = false
+					}
+				}
+				if staged {
+					return nil, false
+				}
+			}
+			var t []string
+			if dash >= 0 {
+				for _, a := range rest[dash+1:] {
+					t = append(t, gitChanged+a)
+				}
+			} else if args[0] == "restore" {
+				for _, a := range rest {
+					if !strings.HasPrefix(a, "-") {
+						t = append(t, gitChanged+a)
+					}
+				}
+			} else {
+				for _, a := range rest {
+					if a == "." || a == "*" || a == ":/" {
+						t = append(t, gitChanged+".")
+					}
+				}
+			}
+			return t, len(t) > 0
+		}
+	case "rsync":
+		del := false
+		for _, a := range args {
+			if strings.HasPrefix(a, "--delete") || a == "--remove-source-files" {
+				del = true
+			}
+		}
+		if o := ops(map[string]bool{"-e": true, "--rsh": true, "--exclude": true, "--include": true}); del && len(o) >= 2 {
+			return o[len(o)-1:], true
+		}
+	case "mv", "move", "move-item", "mi":
+		o := ops(map[string]bool{"-t": true, "--target-directory": true, "-S": true, "--suffix": true})
+		if len(o) >= 2 && outsidePath(o[len(o)-1]) {
+			return o[:len(o)-1], true
+		}
+	case "truncate":
+		if o := ops(map[string]bool{"-s": true, "--size": true, "-r": true, "--reference": true}); len(o) > 0 {
+			return o, true
+		}
+	case "clear-content", "clc":
+		if o := ops(map[string]bool{"-Path": true}); len(o) > 0 {
+			return o, true
+		}
+	case ":", "true", "cat", "echo", "printf":
+		if verb == "cat" && (len(args) == 0 || args[0] != "/dev/null") {
+			return nil, false
+		}
+		if (verb == "echo" || verb == "printf") && len(args) > 2 {
+			return nil, false // writes text, not an empty file
+		}
+		for i, a := range args {
+			if a == ">" && i+1 < len(args) {
+				return []string{args[i+1]}, true
+			}
+			if strings.HasPrefix(a, ">") && !strings.HasPrefix(a, ">>") && len(a) > 1 {
+				return []string{a[1:]}, true
+			}
+		}
+	}
+	if strings.HasPrefix(verb, ">") && !strings.HasPrefix(verb, ">>") { // "> notes.md" empties it
+		if len(verb) > 1 {
+			return []string{verb[1:]}, true
+		}
+		if len(args) > 0 {
+			return args[:1], true
+		}
+	}
+	return nil, false
+}
+
+// delTargetPath places a target in the folder an earlier cd moved to, and reads a variable the command sets in a
+// loop (rm -rf "$f") as the whole folder: what it names can't be known before it runs.
+func delTargetPath(a, dir string) string {
+	if strings.ContainsAny(a, "$`%") {
+		missing := false
+		e := os.Expand(a, func(k string) string {
+			v, ok := os.LookupEnv(k)
+			if !ok || v == "" {
+				missing = true
+			}
+			return v
+		})
+		if missing || strings.ContainsAny(e, "`%") {
+			a = "."
+		} else {
+			a = e
+		}
+	}
+	if dir == "" || filepath.IsAbs(a) || strings.HasPrefix(a, "~") || (len(a) >= 2 && a[1] == ':') {
+		return a
+	}
+	return filepath.Join(dir, a)
+}
+
+// scriptRun is a command that runs inline code (python -c, node -e, perl -e, a heredoc into python).
+var scriptRun = regexp.MustCompile(`(?i)\b(python[0-9.]*|py|node|deno|bun|perl|ruby|php)(\.exe)?\s+(-[a-z]*[ce]\b|-\s|<<|-$)`)
+
+// gitChanged marks a target where only the files with uncommitted changes are lost (git reset --hard, git checkout
+// -- x): the committed copy of the rest comes back with the command itself. delResolve narrows it to those files.
+const gitChanged = "git-changed:"
+
+// gitChangedFiles are the files under p (in cwd) whose uncommitted changes a git discard would lose.
+func gitChangedFiles(p, cwd string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	c := hidecmd.Hide(exec.CommandContext(ctx, "git", "-C", cwd, "diff", "--name-only", "--relative", "HEAD", "--", p))
+	b, err := c.Output()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

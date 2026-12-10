@@ -466,9 +466,7 @@ func readOnlyCmd(cmd string) bool {
 	if c == "" || strings.ContainsAny(c, "`\n") || strings.Contains(c, "$(") || strings.Contains(c, "<(") {
 		return false
 	}
-	for _, ok := range []string{"2>&1", "2>/dev/null", "2> /dev/null", ">/dev/null", "> /dev/null", "2>$null", "2>nul"} {
-		c = strings.ReplaceAll(c, ok, " ")
-	}
+	c = quietRedirect.ReplaceAllString(c, " ") // QA 2026-12-10 (G5): only whole redirections; "2>nulx" writes a file
 	if strings.Contains(c, ">") {
 		return false
 	}
@@ -1360,3 +1358,7 @@ func pureAppNames() string {
 	}
 	return " (" + strings.Join(names, ", ") + ")"
 }
+
+// quietRedirect is a redirection that writes nothing: to /dev/null, $null or nul, or 2>&1, ending at a space,
+// a separator or the end of the command.
+var quietRedirect = regexp.MustCompile(`(?i)(?:[12]?>\s*(?:/dev/null|\$null|nul)|2>&1)(?:$|[\s;|&)])`)
