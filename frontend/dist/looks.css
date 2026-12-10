@@ -35,15 +35,17 @@
   --brand: #F2A33A; --brand-text: #F6B65E; --on-brand: #1A1206; --accent: #EDEBE8; --ububble: rgba(242,163,58,.14);
 }
 :root[data-look=graphite][data-theme=light] {
-  /* Dec 2026 look pass: the night photo under a pale tint reads grey, so the panels were grey glass on grey. Panels are
-     nearer white now (crisp text, clear edges); the tint stays light enough on the right for the window buttons. */
-  --earth-tint: linear-gradient(90deg, rgba(244,242,238,.82), rgba(244,242,238,.56) 72%);
-  --ground: #EFEDEA; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
-  --gl: rgba(255,255,255,.82); --gl2: rgba(255,255,255,.92); --glb: rgba(26,25,23,.10); --glb2: rgba(26,25,23,.24);
-  --panel: rgba(253,252,250,.86); --chrome: rgba(253,252,250,.80); --paper: rgba(255,255,255,.84); --raised: rgba(255,255,255,.92);
-  --panel-shadow: 0 1px 2px rgba(20,15,5,.06), 0 8px 24px rgba(20,15,5,.08);
-  --brand: #B86A0A; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: rgba(255,240,220,.94); --lane-shadow: 0;
+  /* Dec 2026 "Day side": in light theme Night Lights shows the sunlit Earth under bright frosted white glass, keeping
+     its amber accent and Plex fonts. The night photo under a pale tint read grey, so the panels were grey glass on grey. */
+  --earth: url(looks/img/earth-day.jpg);
+  --earth-tint: linear-gradient(180deg, rgba(255,252,247,.30), rgba(255,252,247,0) 55%);
+  --ground: #F6F4F0; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
+  --gl: rgba(255,255,255,.62); --gl2: rgba(255,255,255,.80); --glb: rgba(255,255,255,.85); --glb2: rgba(60,40,10,.16);
+  --panel: rgba(255,255,255,.64); --chrome: rgba(255,255,255,.56); --paper: rgba(255,255,255,.66); --raised: rgba(255,255,255,.86);
+  --panel-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 14px 34px rgba(90,60,20,.10);
+  --brand: #B86A0A; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: #FFF1DE; --lane-shadow: 0;
 }
+:root[data-look=graphite][data-theme=light] .card.confirm, :root[data-look=graphite][data-theme=light] .acard, :root[data-look=graphite][data-theme=light] .hcard { box-shadow: var(--panel-shadow) !important; }
 :root[data-look=aurora] {
   --sans: Manrope, system-ui, sans-serif; --display: Grotesk, Manrope, sans-serif; --label-font: Grotesk, sans-serif; --label-ls: .01em; --label-size: 11.5px;
   --earth: url(looks/img/earth-aurora.jpg);
@@ -214,3 +216,22 @@
 :root[data-look] .userpick { background: var(--earth-tint), var(--earth) center/cover no-repeat, var(--ground) !important; }
 :root[data-look] .userpick .upav { box-shadow: 0 18px 50px rgba(0,0,0,.28); }
 :root[data-look] .userpick .upnav { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* Dec 2026 "Reading sheet": the conversation and the chat box sit on one tall frosted sheet down the middle, so long
+   replies never lie straight on the photo. The Earth stays visible either side. */
+:root[data-look] .chatpane { position: relative; isolation: isolate; }
+:root[data-look] .chatpane::before { content: ""; position: absolute; z-index: -1; top: 6px; bottom: 6px; left: 50%; width: min(860px, calc(100% - 24px)); transform: translateX(-50%);
+  background: var(--panel); border: 1px solid var(--glb); border-radius: 14px; box-shadow: var(--panel-shadow, 0 12px 30px rgba(0,0,0,.25));
+  backdrop-filter: blur(28px) saturate(120%); -webkit-backdrop-filter: blur(28px) saturate(120%); pointer-events: none; }
+:root[data-look] .chatpane .inbox { box-shadow: none !important; }
+
+/* Dec 2026 "Paper window" (Settings › Look, off by default): in light theme the Argus window is a solid sheet of warm
+   paper with white cards and no glass; the Earth shows only around the window and on empty workspaces. */
+:root.paper-win[data-theme=light] {
+  --paperbg: #F7F5F1; --gl: #FFFFFF; --gl2: #FFFFFF; --glb: rgba(26,25,23,.10); --glb2: rgba(26,25,23,.20);
+  --panel: #FFFFFF; --chrome: #FFFFFF; --paper: #FFFFFF; --raised: #FFFFFF;
+  --panel-shadow: 0 1px 2px rgba(26,25,23,.06);
+}
+:root.paper-win[data-theme=light] #app.wm-win { background: var(--paperbg) !important; box-shadow: 0 0 0 1px rgba(26,25,23,.10), 0 30px 80px rgba(0,0,0,.35) !important; }
+:root.paper-win[data-theme=light] #app .rt-inner, :root.paper-win[data-theme=light] #app .hcard, :root.paper-win[data-theme=light] #app .inbox, :root.paper-win[data-theme=light] .chatpane::before { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root.paper-win[data-theme=light] .aw.wm-win { background: var(--paperbg) !important; }

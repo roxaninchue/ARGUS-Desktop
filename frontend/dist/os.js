@@ -8,7 +8,8 @@ const ArgusOS = (() => {
   const API = () => (window.go && window.go.main && window.go.main.App) || {};
   function wallpaper() {
     const l = window.ArgusLooks && ArgusLooks.LOOKS.find(x => x.id === ArgusLooks.get());
-    return (l && l.img) || FALLBACK;
+    const light = document.documentElement.dataset.theme === "light";
+    return (l && (light && l.imgLight || l.img)) || FALLBACK;
   }
   function paint() {
     if (!on) return;
@@ -177,6 +178,8 @@ const ArgusOS = (() => {
     e.preventDefault(); switchWS(e.key);
   });
   window.addEventListener("arguslook", paint);
+  // Night Lights has a day-side photo for the light theme, so the wallpaper follows a theme switch too (attribute only).
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   window.addEventListener("argus-wm-focus", () => paintRail());
   window.addEventListener("keydown", e => {
     if (on && e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (API().ToggleFullscreen) API().ToggleFullscreen(); }

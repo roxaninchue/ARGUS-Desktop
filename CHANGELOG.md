@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- Night Lights in light theme shows the sunlit side of the Earth under bright white glass (Day side), and the desktop wallpaper follows a theme switch.
+- Chat sits on one frosted reading sheet down the middle, so long replies never lie straight on the photo.
+- Settings › Look › Paper window (off by default): in light theme, a solid paper window instead of glass.
 - **Answer card titles keep their last letter.** The title's tight tracking let its last glyph hang past the clip, so
   "Release checklist for v1.0" ended in half a zero.
 

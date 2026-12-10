@@ -6,7 +6,7 @@ const ArgusLooks = (() => {
   const KEY = "argus.look";
   const LOOKS = [
     { id: "", name: "Classic", fonts: "Inter · Inter Tight", img: "" },
-    { id: "graphite", name: "Night Lights", fonts: "IBM Plex Sans · Plex Mono", img: "looks/img/earth-graphite.jpg" },
+    { id: "graphite", name: "Night Lights", fonts: "IBM Plex Sans · Plex Mono", img: "looks/img/earth-graphite.jpg", imgLight: "looks/img/earth-day.jpg" }, // light theme: the sunlit side (Day side, Dec 2026)
     { id: "aurora", name: "Aurora", fonts: "Manrope · Space Grotesk", img: "looks/img/earth-aurora.jpg" },
     { id: "dawn", name: "Dawn Editorial", fonts: "Instrument Serif · DM Sans", img: "looks/img/earth-dawn.jpg" },
     { id: "mission", name: "Mission Control", fonts: "Space Grotesk · JetBrains Mono", img: "looks/img/earth-wire.jpg" },
@@ -28,11 +28,16 @@ const ArgusLooks = (() => {
   const lessGlass = () => { try { return matchMedia("(prefers-reduced-transparency: reduce)").matches; } catch (e) { return false; } };
   function liteGlass() { let v = ""; try { v = localStorage.getItem(GLASS) || ""; } catch (e) {} return v === "on" ? true : v === "off" ? false : true; } // perf (Dec 2026): on by default everywhere, not just Linux; Settings › Look turns it off
   void lessGlass;
+  // Dec 2026 Paper window: "on" makes the light theme a solid paper sheet (looks.css .paper-win). Off by default.
+  const PAPER = "argus.paperWin";
+  function paperWin() { try { return localStorage.getItem(PAPER) === "on"; } catch (e) { return false; } }
+  function setPaperWin(on) { try { localStorage.setItem(PAPER, on ? "on" : "off"); } catch (e) {} apply(); }
   function setLiteGlass(on) { try { localStorage.setItem(GLASS, on ? "on" : "off"); } catch (e) {} apply(); }
   function apply() {
     const l = current(), r = document.documentElement;
     if (l.id) r.dataset.look = l.id; else delete r.dataset.look;
     r.classList.toggle("lite-glass", liteGlass());
+    r.classList.toggle("paper-win", paperWin());
     paintStrips();
     try { window.dispatchEvent(new Event("arguslook")); } catch (e) {} // the desktop wallpaper follows (os.js)
   }
@@ -92,6 +97,10 @@ const ArgusLooks = (() => {
     lg.style.marginTop = "12px";
     lg.querySelector("input").onchange = e => setLiteGlass(e.target.checked);
     g.append(lg);
+    const pw = h("label", "toggle", `<input type="checkbox" ${paperWin() ? "checked" : ""}><span><span class="tt">Paper window</span><span class="td">In light theme, a solid paper window instead of glass. Crisper text; the Earth shows around it.</span></span>`);
+    pw.style.marginTop = "8px";
+    pw.querySelector("input").onchange = e => setPaperWin(e.target.checked);
+    g.append(pw);
     return g;
   }
 
@@ -136,6 +145,6 @@ const ArgusLooks = (() => {
   }).observe(document.documentElement, { childList: true, subtree: true });
   watch(); mountStrip();
 
-  return { LOOKS, get, set, apply, renderGroup, liteGlass, setLiteGlass };
+  return { LOOKS, get, set, apply, renderGroup, liteGlass, setLiteGlass, paperWin, setPaperWin };
 })();
 window.ArgusLooks = ArgusLooks;
