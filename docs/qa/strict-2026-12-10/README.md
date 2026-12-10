@@ -43,7 +43,7 @@ Reviewed, nothing to fix: browser_native_* has no page-to-app message handler (p
 | ID | Fix |
 |---|---|
 | GC-13 | endSession now calls the turn's cancel (after unlocking), so finished turns no longer stay registered on the app context. Test: TestEndSessionCancelsTurnContext. |
-| GC-14 (partial) | Mainline's recover now logs the panic with its stack instead of dropping it. Still open: the chat stays "working" after such a panic, because endSession doesn't run. |
+| GC-14 | Mainline's recover now logs the panic with its stack instead of dropping it, and turn() ends the session and shows the error when a panic escapes outside run() (bgTurn, the steer requeue), so the chat no longer stays "working". |
 | QS-09 (S4, new) | models.go ConnectOpenRouter: the local callback took any request on its port as the answer, so the tab's /favicon.ico or a page probing localhost could end the sign-in as failed. Now only /callback counts; ReadHeaderTimeout added. |
 
 ## govulncheck (2026-12-10)

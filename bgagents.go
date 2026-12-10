@@ -545,6 +545,16 @@ func (a *App) turn(s *session, in agents.Input) {
 	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
 	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
+	// QA 2026-12-10 (GC-14): run() recovers its own panics and ends the session; a panic outside it
+	// (bgTurn, the steer requeue) reached only Mainline's recover, so the chat stayed "working" and
+	// a.busy stayed true. End the session here too, then let Mainline log it.
+	defer func() {
+		if r := recover(); r != nil {
+			a.temit(s, "error", fmt.Sprint(brand.NAME+" hit an internal error: ", r))
+			a.endSession(s)
+			panic(r)
+		}
+	}()
 	defer func() {
 		a.mu.Lock()
 		unread := s.closeSteer()
