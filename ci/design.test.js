@@ -67,7 +67,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // v0.19: one chat, so "new chat" only marks fresh context; the empty state is what an empty chat shows.
   w.eval("newChat()"); await tick(80); w.eval("hero()"); await tick(40);
   const hero = d.querySelector(".hero");
-  ok(hero && /Good (morning|afternoon|evening)/.test(hero.querySelector(".big").textContent) && hero.querySelector("img.hmark") && hero.querySelectorAll(".suggest button").length === 4, "empty state: mobile's greeting, the mascot and four rounded tries");
+  ok(hero && /Good (morning|afternoon|evening)/.test(hero.querySelector(".big").textContent) && hero.querySelector("img.hmark") && hero.querySelectorAll(".suggest button").length === 3, "empty state: the greeting, the mark and three tries");
   const A = w.go.main.App, sw = A.SendWith; A.SendWith = async () => "ok";
   await w.eval('sendText("Why is the build slow?", [], [])'); await tick(30);
   const ib = d.querySelector(".inbox"), send = d.querySelector("#send");
@@ -80,13 +80,16 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(users[0].classList.contains("g-single") && users[1].classList.contains("g-first") && users[2].classList.contains("g-last"), "thread: quick messages from you group, with their own corners");
   ok(!users[1].querySelector(".gm") && !!users[2].querySelector(".gm .gt"), "thread: one timestamp closes the group");
   const bl = col.querySelector(".msg.argus");
-  ok(bl.classList.contains("newest") && bl.querySelectorAll(".gm .ga").length === 3 && /Copy.*Quote.*Retry/.test(bl.querySelector(".gm").textContent), "thread: Argus's group ends with Copy · Quote · Retry");
+  ok(bl.classList.contains("newest") && [...bl.querySelectorAll(".gm .ga")].map(b => b.title).join(" · ") === "Copy · Quote · Retry", "thread: Argus's group ends with Copy · Quote · Retry (icon buttons)");
   ok(bl.querySelectorAll(".fups .fup").length === 2 && !/follow-ups/.test(bl.querySelector(".md").textContent), "follow-ups: pills under the newest answer, marker hidden");
   bl.querySelector('.gm .ga[data-a="quote"]').click(); await tick(20);
-  ok(/^> Source maps\. Fixed\./.test(d.querySelector("#input").value), "thread: Quote puts the answer in the composer");
+  const qrow = d.querySelector(".inbox .qtext");
+  ok(ib.classList.contains("has-quote") && !!qrow && /^Source maps\. Fixed\./.test(qrow.textContent), "thread: Quote attaches the answer to the composer, above the field");
+  d.querySelector("#input").value = "Why?"; d.querySelector("#input").dispatchEvent(new w.Event("input")); await tick(20);
   ok(ib.classList.contains("has-text") && w.getComputedStyle(send).display !== "none", "composer: text turns the mic into the round send arrow");
   ok(w.getComputedStyle(d.querySelector(".phint")).display === "none", "composer: the hint never sits over typed text");
   d.querySelector("#input").value = ""; d.querySelector("#input").dispatchEvent(new w.Event("input")); await tick(20);
+  d.querySelector(".inbox .qx").click(); await tick(20); // drop the quote: a pill sends just its own words
   ok(!ib.classList.contains("has-text") && w.getComputedStyle(d.querySelector("#mic")).display !== "none" && w.getComputedStyle(send).display === "none", "composer: empty shows the mic, not Send");
   let sent = ""; A.SendWith = async t => { sent = t; return "ok"; };
   bl.querySelector(".fups .fup").click(); await tick(30);
@@ -110,7 +113,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(ph.textContent === now, "placeholder: stays put while the field is focused");
   d.querySelector("#input").blur();
   w.eval("setApproval('autopilot')"); await tick(20);
-  ok(!ib.classList.contains("hinting") && /Autopilot/.test(d.querySelector("#input").placeholder), "placeholder: Autopilot keeps its own text");
+  ok(!ib.classList.contains("hinting") && /^Full access/.test(d.querySelector("#input").placeholder), "placeholder: Full access (autopilot) keeps its own text");
   w.eval("setApproval('auto')"); await tick(20);
 
   const real = errs.filter(e => !/Could not load|Not implemented|canvas|getContext|globalAlpha|ResizeObserver/i.test(e));
