@@ -36,8 +36,8 @@
 }
 :root[data-look=graphite][data-theme=light] {
   /* Dec 2026 look pass: the night photo under a pale tint reads grey, so the panels were grey glass on grey. Panels are
-     nearer white now (crisp text, clear edges) and the tint is lighter on the right, so the Earth shows through more. */
-  --earth-tint: linear-gradient(90deg, rgba(244,242,238,.82), rgba(244,242,238,.45) 72%);
+     nearer white now (crisp text, clear edges); the tint stays light enough on the right for the window buttons. */
+  --earth-tint: linear-gradient(90deg, rgba(244,242,238,.82), rgba(244,242,238,.56) 72%);
   --ground: #EFEDEA; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
   --gl: rgba(255,255,255,.82); --gl2: rgba(255,255,255,.92); --glb: rgba(26,25,23,.10); --glb2: rgba(26,25,23,.24);
   --panel: rgba(253,252,250,.86); --chrome: rgba(253,252,250,.80); --paper: rgba(255,255,255,.84); --raised: rgba(255,255,255,.92);
