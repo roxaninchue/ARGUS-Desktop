@@ -1,3 +1,5 @@
+//go:build !windows
+
 package main
 
 // Stop audit (plan step 2, the owner 2026-12-04: "Hitting stop didn't stop the command or the agent"). Each tool that

@@ -810,6 +810,7 @@ func (a *App) botAsk(ctx context.Context, id, title, detail string) bool {
 	defer a.botSetNeeds(id, "")
 	b, _, _ := botFind(id)
 	a.botEmit("confirm", map[string]any{"id": rid, "title": title, "detail": detail, "bot": id, "bot_name": b.Name})
+	a.needsYou("bot:"+id, orStr(b.Name, "A bot")+" needs your OK", cardLine(title, detail))
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -848,6 +849,8 @@ func (a *App) botQuestion(ctx context.Context, id, raw string) string {
 	a.botSetNeeds(id, "Has a question for you")
 	defer a.botSetNeeds(id, "")
 	a.botEmit("bot_question", map[string]any{"id": rid, "bot": id, "question": q.Question, "choices": q.Choices})
+	bn, _, _ := botFind(id)
+	a.needsYou("bot:"+id, orStr(bn.Name, "A bot")+" has a question", q.Question)
 	select {
 	case ans := <-ch:
 		return "The user answered: " + ans

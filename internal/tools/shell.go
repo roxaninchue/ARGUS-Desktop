@@ -299,7 +299,7 @@ func (js *Jobs) StartAsEnv(sh *Shell, run, cmd, owner string, env []string) (*jo
 		code := j.code
 		j.mu.Unlock()
 		if OnJobDone != nil {
-			OnJobDone(j.ID, j.Cmd, code, time.Since(j.Started).Seconds())
+			OnJobDone(j.ID, j.Cmd, j.Owner, code, time.Since(j.Started).Seconds())
 		}
 	}()
 	return j, nil

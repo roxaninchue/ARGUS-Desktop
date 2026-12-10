@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/lacksonkapapahue/argus-desktop/internal/privacy"
 	"strings"
 	"sync"
@@ -43,6 +44,8 @@ type session struct {
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
 	deleted atomic.Bool  // the user deleted this chat: its running turn must not write it back (saveConv); read without a.mu
+	err     string       // the last "error" event of this chat's turns, for the "couldn't finish" notification (a.mu)
+	errAt   time.Time    // when it came
 }
 
 // tenv is the env this chat's tools run in.
@@ -203,6 +206,12 @@ func (a *App) temit(s *session, ev string, d any) {
 		s.bg.event(ev, d) // a background shadow turn: nothing reaches the screen (runs_app.go)
 		return
 	}
+	if ev == "error" && s != nil {
+		msg := errMessage(d)
+		a.mu.Lock()
+		s.err, s.errAt = msg, time.Now()
+		a.mu.Unlock()
+	}
 	if eventTap != nil {
 		eventTap(ev, d) // tests: App.run's events port (run_script_test.go)
 	}
@@ -301,9 +310,23 @@ func (a *App) deliverResult(in agents.Input) {
 	a.mu.Unlock()
 	if s == nil {
 		appendToConv(in.Conv, llm.Message{Role: "user", Content: in.Text})
-		a.emit("toast", map[string]string{"text": "Background agent " + in.Handle + " finished in another chat", "kind": "ok"})
-		a.agentElsewhere(in.Handle, in.Conv) // native notification when Argus is hidden (notify_app.go)
+		// A toast in Argus that opens that chat, or a system notification when the user is elsewhere (notifyRoute).
+		a.agentElsewhere(in.Handle, in.Conv)
 		return
 	}
 	s.main().Submit(in)
+}
+
+// errMessage is the words of an "error" event: a string, or the "message" of a map or struct payload.
+func errMessage(d any) string {
+	if s, ok := d.(string); ok {
+		return s
+	}
+	var m struct {
+		Message string `json:"message"`
+	}
+	if b, err := json.Marshal(d); err == nil && json.Unmarshal(b, &m) == nil && m.Message != "" {
+		return m.Message
+	}
+	return "Something went wrong."
 }

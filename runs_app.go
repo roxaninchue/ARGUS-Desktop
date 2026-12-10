@@ -169,7 +169,7 @@ func (a *App) ensureBgRuns() *bgrun.Manager {
 		Store:    &bgrun.Store{Path: filepath.Join(config.Dir(), "runs-pending.json")},
 		Follower: a.followerFor,
 		Deliver:  a.deliverFinal,
-		Notifier: &bgrun.Notifier{Focused: a.windowFocused, Send: a.notifyFinal},
+		Notifier: &bgrun.Notifier{Focused: a.windowFocused, Seen: a.seenNow, Send: a.notifyFinal},
 	}
 	return bgRuns
 }
@@ -719,13 +719,13 @@ func insertFinal(hist []llm.Message, msg llm.Message, running bool) []llm.Messag
 	return append(hist, msg)
 }
 
-// notifyFinal is the one desktop notification for a final (the window isn't focused).
+// notifyFinal is the one notification for a final the user isn't looking at (another app, or another chat).
 func (a *App) notifyFinal(conv, text string) {
 	if notifyTap != nil {
 		notifyTap(conv, text)
 		return
 	}
-	if a.ctx == nil || a.prefs.Notify.Off || a.prefs.Notify.NoTasks {
+	if a.ctx == nil {
 		return
 	}
 	if isPrivate(conv) {

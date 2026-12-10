@@ -21,8 +21,9 @@ func ArgS(a map[string]any, k string) string       { return args(a).s(k) }
 func ArgI(a map[string]any, k string, def int) int { return args(a).i(k, def) }
 func ArgB(a map[string]any, k string) bool         { return args(a).b(k) }
 
-// OnJobDone, when set, is told when a background job ends (for a notification).
-var OnJobDone func(id int, cmd string, code int, took float64)
+// OnJobDone, when set, is told when a background job ends (for a notification). owner is the job's
+// owner tag ("" = Argus's own, "bot:<id>" a bot's), so the notification opens the right thread.
+var OnJobDone func(id int, cmd, owner string, code int, took float64)
 
 // ArgPath is a path argument resolved like the file tools do (~ expanded, relative to the
 // shell's folder, or the project folder when there's no shell).

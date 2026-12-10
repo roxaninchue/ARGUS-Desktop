@@ -936,6 +936,7 @@ func (a *App) pureChoiceWith(ctx context.Context, title, detail, why, rule strin
 		payload["always_rule"] = rule
 	}
 	emit(a.ctx, "confirm", payload)
+	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
 	done := context.Background().Done()
 	if a.ctx != nil {
 		done = a.ctx.Done()

@@ -166,6 +166,7 @@ func (a *App) ask(title, detail string, allowAlways bool) int {
 		payload["declined"] = permDeclined(title)
 	}
 	emit(a.ctx, "confirm", payload)
+	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	select {
 	case v := <-ch:
