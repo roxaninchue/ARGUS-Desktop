@@ -48,10 +48,11 @@ func pyArgs(tool, s string) (string, bool) {
 		return "", false
 	}
 	if v, rest, ok := pyString(s); ok && strings.TrimSpace(rest) == "" {
-		if PrimaryArg == nil {
+		pa := primaryArgFn()
+		if pa == nil {
 			return "", false
 		}
-		key := PrimaryArg(tool)
+		key := pa(tool)
 		if key == "" {
 			return "", false
 		}
