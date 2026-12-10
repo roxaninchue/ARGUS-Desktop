@@ -48,6 +48,11 @@ Reviewed, nothing to fix: browser_native_* has no page-to-app message handler (p
 | GC-11 | saveConv no longer marshals and writes the transcript while holding a.mu; it snapshots under a.mu, takes convWriteMu, then releases a.mu, so long chats stop stalling every chat's streaming and saves stay in order. |
 | QS-09 (S4, new) | models.go ConnectOpenRouter: the local callback took any request on its port as the answer, so the tab's /favicon.ico or a page probing localhost could end the sign-in as failed. Now only /callback counts; ReadHeaderTimeout added. |
 
+## Sixth round
+| ID | Sev | Where | Problem | Status |
+|---|---|---|---|---|
+| QS-10 | S2 | cloud/src/ratelimit.ts | /v1/auth/2fa/enable, /disable, /email/enable, /email/disable check a 6-digit code with only a session, but had only the per-isolate softLimit (memory of one Worker isolate). With a stolen session, guesses spread across locations could turn 2FA off. | Fixed: all four are in the hard per-account limit (RL_ACCT, keyed by the session, group "mfaset"). Test: cloud/test/qastrict-rl.test.ts fails on the old file, passes now. Worker tests 87/87, tsc clean. |
+
 ## govulncheck (2026-12-10)
 `govulncheck ./...`: no reachable vulnerabilities. Module scan found GO-2026-6866 and GO-2026-6860 in golang.org/x/net v0.60.0 (html package, not called). Bumped to x/net v0.62.0 (brings x/crypto v0.58.0, x/text v0.43.0); now clean. Build, vet and all Go tests pass.
 
