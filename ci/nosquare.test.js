@@ -21,7 +21,8 @@ for (const f of fs.readdirSync(dist).filter(f => f.endsWith(".css"))) {
 }
 ok(rules.length > 300, `parsed ${rules.length} rules from frontend/dist/*.css`);
 
-const zero = v => v.replace(/!important/, "").trim().split(/[\s/]+/).some(t => /^[-+]?0(\.0+)?(px|%|em|rem|vw|vh)?$/.test(t));
+// Square means every corner is zero: "0 0 8px 8px" rounds the bottom of a menu row that sits flush under the rest.
+const zero = v => v.replace(/!important/, "").trim().split(/[\s/]+/).every(t => /^[-+]?0(\.0+)?(px|%|em|rem|vw|vh)?$/.test(t));
 const bad = [];
 for (const r of rules) {
   const decls = [...r.body.matchAll(/(border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius)\s*:\s*([^;]+)/gi)];
