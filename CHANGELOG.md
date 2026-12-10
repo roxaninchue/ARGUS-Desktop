@@ -4,6 +4,10 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Desktop mode on Windows and macOS has minimise, full screen and close for the real window.** They sit at the top of the rail, in each system's own order (macOS traffic lights: close, minimise, full screen; Windows: minimise, full screen, close). Out of full screen, the frosted border along the top and the empty part of the rail drag the window, and a double-click there goes back to full screen. Minimise on macOS leaves full screen first, since macOS drops a minimise of a full screen window. Linux is unchanged.
+- **Shut down.** The rail's power button opens Shut down / Log out, and Shut down is also in the account menu, the launcher (Ctrl+Space) and the command menu (`/quit`), on every OS and in every mode. It quits Argus completely, even with "keep running in the background" on; running agents are saved so the next launch offers Resume.
+- A normal (Desktop mode off) window on Windows gets a full screen button beside minimise, maximise and close, and F11 works there too. The launcher's Fullscreen entry shows its icon again.
+
 - **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.
 - **The two-step delete now sees `find -delete`, `find -exec rm`, `xargs rm` and `git clean -f`.** A live run emptied a project with `find . -exec rm -rf {} +` and the gate held nothing. Memory no longer refuses a line just because it holds a long folder path.

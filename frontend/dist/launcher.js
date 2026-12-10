@@ -38,7 +38,8 @@ const ArgusLauncher = (() => {
     { name: "Search messages", icon: "history", kw: "history find said", run: () => { openMain(); show("history"); } },
     { name: "Notifications", icon: "bell", kw: "alerts history recent", run: () => window.ArgusNotes && ArgusNotes.open() },
     { name: "Notification settings", icon: "bell", kw: "quiet hours alerts proactive", run: () => show("settings", "notifications") },
-    { name: "Fullscreen", icon: "maximize", kw: "f11 full screen", run: () => API().ToggleFullscreen && API().ToggleFullscreen() },
+    { name: "Fullscreen", icon: "maximize-2", kw: "f11 full screen", run: () => API().ToggleFullscreen && API().ToggleFullscreen() },
+    { name: "Shut down", icon: "power", kw: "quit exit close stop power off turn off", run: () => window.ArgusOSWin ? ArgusOSWin.shutdown() : (API().QuitApp && API().QuitApp()) },
     { name: "Switch user", icon: "users", kw: "account profile power sign out", run: () => window.Users && Users.switchUser && Users.switchUser() },
   ];
   const openMain = () => { const W = window.ArgusWM; if (W && !W.isOpen("main")) W.open("main"); };

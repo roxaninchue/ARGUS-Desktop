@@ -211,8 +211,10 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   key(w, "1"); await tick(60);
   ok(!app.classList.contains("wm-hidden") && app.classList.contains("wm-max"), "workspace 1 keeps its window where it was");
   ok(/"main"/.test(w.localStorage.getItem("argus.os.wm.u1") || ""), "window layouts are saved per user");
-  rail.querySelector(".or-power").click(); await tick(120);
-  ok(!!d.querySelector(".userpick"), "power opens the user picker");
+  rail.querySelector(".or-power").click(); await tick(60);
+  ok(!!d.getElementById("osPower") && /Shut down/.test(d.getElementById("osPower").textContent) && /Log out/.test(d.getElementById("osPower").textContent), "power opens Shut down / Log out (oswin.js)");
+  d.querySelector("#osPower [data-p=logout]").click(); await tick(120);
+  ok(!!d.querySelector(".userpick") && !d.getElementById("osPower"), "Log out opens the user picker");
 
   const w2 = await load(false), d2 = w2.document;
   for (let i = 0; i < 60 && !d2.querySelector("#avatar"); i++) await tick();
