@@ -1793,7 +1793,7 @@ const COMMANDS = [
   { name: "build", desc: "Build mode: every tool (Ctrl+Tab)", run: () => setWorkMode("build") },
   { name: "ask", desc: "Every command asks first (Shift+Tab)", run: () => setApproval("ask") },
   { name: "auto", desc: "Read-only commands run; the rest ask (Shift+Tab)", run: () => setApproval("auto") },
-  { name: "full", desc: "Full access: every command runs without asking (Shift+Tab)", run: () => setApproval("autopilot") },
+  { name: "full", desc: "Full access: every command runs without asking", run: () => setApproval("autopilot") },
   { name: "image", desc: "Attach images", run: () => pick("image") },
   { name: "voice", desc: "Speak instead of typing (local Whisper)", run: () => micClick() },
   { name: "theme", desc: "System, light or dark", sub: async () => ["system", "light", "dark"].map(t => ({ name: t, desc: t === S.prefs.theme ? "current" : "", run: async () => { await API().SetTheme(t); S.prefs.theme = t; applyTheme(); } })) },
