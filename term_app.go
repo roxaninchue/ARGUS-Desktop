@@ -243,6 +243,7 @@ type termDesktopProc struct {
 	nudgeCh    chan struct{}
 	forceNext  atomic.Bool // the next nudge emits a frame even if the screen is unchanged (a new viewer)
 	paused     bool
+	boxFB      *termBoxFB // macOS: reads Xvfb's framebuffer out of the Linux box
 }
 
 type termManager struct {
@@ -289,14 +290,31 @@ func termInstanceTmp(id string) string    { return filepath.Join(termInstanceDir
 func termInstanceFrozen(id string) string { return filepath.Join(termInstanceDir(id), "frozen") }
 func termCheckpointsRoot() string         { return filepath.Join(termDesktopRoot(), "checkpoints") }
 
+// termIsolator names what runs instances here: "bwrap" on Linux, "box" on macOS (bwrap inside a small
+// Linux container, see term_box.go), "" where bots can't have a computer of their own.
 func termIsolator() string {
-	if runtime.GOOS != "linux" {
-		return ""
-	}
-	if _, err := exec.LookPath("bwrap"); err == nil {
-		return "bwrap"
+	switch runtime.GOOS {
+	case "linux":
+		if _, err := exec.LookPath("bwrap"); err == nil {
+			return "bwrap"
+		}
+	case "darwin":
+		if termBoxRuntime() != "" {
+			return "box"
+		}
 	}
 	return ""
+}
+
+// termNoIsolatorMsg says why this computer can't run an isolated instance and what fixes it.
+func termNoIsolatorMsg() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return termBoxNoRuntimeMsg
+	case "linux":
+		return "Isolated Linux instances need bubblewrap (bwrap). Install it with your package manager, then try again."
+	}
+	return "Isolated Linux instances aren't available on " + runtime.GOOS + " yet."
 }
 
 func termHostShell() string {
@@ -581,6 +599,7 @@ func (a *App) termWatchdogTick() {
 	if changed {
 		a.termEmit("term_instances", a.TermInstances())
 	}
+	a.termBoxIdleTick()
 }
 
 func (a *App) termReadInstanceMeta(id string) (TermInstance, bool) {
@@ -716,8 +735,13 @@ func (a *App) TermInstances() []TermInstance {
 }
 
 func (a *App) TermInstanceCreate(distroID, name string) TermInstanceResp {
-	if runtime.GOOS != "linux" || termIsolator() == "" {
-		return TermInstanceResp{OK: false, Error: "Isolated Linux instances require Linux with bubblewrap (bwrap)."}
+	if termIsolator() == "" {
+		return TermInstanceResp{OK: false, Error: termNoIsolatorMsg()}
+	}
+	if termBoxOn() {
+		if err := termBoxEnsure(context.Background()); err != nil {
+			return TermInstanceResp{OK: false, Error: err.Error()}
+		}
 	}
 	if distroID == "" || distroID == "host" {
 		distroID = "alpine"
@@ -872,6 +896,7 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 			if dp.xvfbPID > 0 {
 				termPauseTree(dp.xvfbPID)
 			}
+			termBoxSignalDesktop(dp, "STOP") // macOS: the processes themselves run in the Linux box
 			dp.paused = true
 		}
 		mgr.mu.Unlock()
@@ -921,6 +946,7 @@ func (a *App) TermInstanceSetState(instanceID, targetState string) TermActionRes
 				if dp.inputPID > 0 {
 					termResumeTree(dp.inputPID)
 				}
+				termBoxSignalDesktop(dp, "CONT")
 			}
 			frame := a.TermDesktopFrame(instanceID)
 			if frame.OK && frame.ImgB64 != "" {
@@ -1017,6 +1043,7 @@ func (a *App) termWakeInstance(instanceID string) TermActionResp {
 			if dp.inputPID > 0 {
 				termResumeTree(dp.inputPID)
 			}
+			termBoxSignalDesktop(dp, "CONT")
 			dp.paused = false
 		}
 		mgr.mu.Unlock()
@@ -1116,6 +1143,10 @@ func termBwrapBaseArgs(rootfs, tmpDir, hostname string) []string {
 		"--setenv", "LANG", "C.UTF-8",
 		"--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 	}
+	if termBoxOn() {
+		// macOS: /tmp lives in the Linux box (Xvfb's framebuffer, X socket and FIFOs need a Linux filesystem).
+		args[4] = termBoxTmpFor(tmpDir)
+	}
 	if _, err := os.Stat("/etc/resolv.conf"); err == nil {
 		args = append(args, "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf")
 	}
@@ -1152,7 +1183,7 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 	_ = os.MkdirAll(filepath.Join(rootfs, "root"), 0o755)
 	args := termBwrapBaseArgs(rootfs, tmpDir, hostname)
 	args = append(args, "--die-with-parent", "--chdir", cwd, termDistroShell(rootfs), "-c", command)
-	cmd := hidecmd.Hide(exec.CommandContext(ctx, "bwrap", args...))
+	cmd := termSandboxCommand(ctx, false, args...)
 	termKillTree(cmd)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -1184,8 +1215,15 @@ func (a *App) termInstanceJobCmd(instanceID, command string) (string, error) {
 	tmp := termInstanceTmp(instanceID)
 	_ = os.MkdirAll(tmp, 0o777)
 	cwd, _ := termLiveCwd(rf, inst.SavedCwd)
-	args := append([]string{"bwrap"}, termBwrapBaseArgs(rf, tmp, instanceID)...)
-	args = append(args, "--die-with-parent", "--chdir", cwd, termDistroShell(rf), "-c", command)
+	args := append(termBwrapBaseArgs(rf, tmp, instanceID), "--die-with-parent", "--chdir", cwd, termDistroShell(rf), "-c", command)
+	if termBoxOn() {
+		if err := termBoxEnsure(context.Background()); err != nil {
+			return "", err
+		}
+		args = append([]string{termBoxRuntime()}, termBoxExecArgs(false, args)...)
+	} else {
+		args = append([]string{"bwrap"}, args...)
+	}
 	q := make([]string, len(args))
 	for i, x := range args {
 		q[i] = "'" + strings.ReplaceAll(x, "'", `'"'"'`) + "'"
@@ -1474,7 +1512,7 @@ func (a *App) TermOpenTab(envOrInstanceID, cwd string, cols, rows int, fresh boo
 		} else {
 			args = append(args, inShell, "-i")
 		}
-		cmd = hidecmd.Hide(exec.Command("bwrap", args...))
+		cmd = termSandboxCommand(nil, true, args...)
 	}
 
 	tab := TermTab{
@@ -1800,8 +1838,13 @@ func (a *App) TermTabCwd(tabID string) string {
 // ---------- Downloadable Linux Distro Installer + Base Dev Tools ----------
 
 func (a *App) TermDistroInstall(id string) TermActionResp {
-	if runtime.GOOS != "linux" || termIsolator() == "" {
-		return TermActionResp{OK: false, Error: "Isolated Linux environments require Linux with bubblewrap (bwrap) installed."}
+	if termIsolator() == "" {
+		return TermActionResp{OK: false, Error: termNoIsolatorMsg()}
+	}
+	if termBoxOn() {
+		if err := termBoxEnsure(context.Background()); err != nil {
+			return TermActionResp{OK: false, Error: err.Error()}
+		}
 	}
 	spec := termFindDistroSpec(id)
 	if spec == nil {

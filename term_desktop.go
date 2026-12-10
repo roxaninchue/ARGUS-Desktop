@@ -23,16 +23,13 @@ import (
 	"encoding/binary"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
-	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"image"
 	"image/jpeg"
 	"io"
 	"math/bits"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -109,8 +106,8 @@ func (a *App) termDesktopRejectHost(instanceID string) error {
 	if strings.TrimSpace(instanceID) == "" || instanceID == "host" {
 		return fmt.Errorf("computer use and virtual desktop control are only permitted on isolated Linux distro instances, never on This Computer")
 	}
-	if runtime.GOOS != "linux" || termIsolator() == "" {
-		return fmt.Errorf("isolated Linux desktops need Linux with bubblewrap (bwrap)")
+	if termIsolator() == "" {
+		return fmt.Errorf("%s", termNoIsolatorMsg())
 	}
 	if _, ok := a.termReadInstanceMeta(instanceID); !ok {
 		return fmt.Errorf("Linux distro instance not found: %s", instanceID)
@@ -584,6 +581,16 @@ func termJPEG(img *image.RGBA, hash uint64, quality int) ([]byte, uint64, error)
 // termReadFB reads Xvfb's framebuffer file into dp's reusable buffer (v0.23.1; was os.ReadFile, a fresh
 // ~3.7 MB allocation every tick, ~46 MB/s of garbage at 12.5 fps).
 func termReadFB(dp *termDesktopProc, path string) ([]byte, error) {
+	if termBoxOn() {
+		// macOS: the framebuffer is in the Linux box; one reader per desktop sends it only when it changed.
+		if dp == nil {
+			return termTmpReadFile(path)
+		}
+		if dp.boxFB == nil {
+			dp.boxFB = &termBoxFB{}
+		}
+		return dp.boxFB.read(path)
+	}
 	if dp == nil {
 		return os.ReadFile(path)
 	}
@@ -663,7 +670,7 @@ func termCaptureDesktopJPEGQ(dp *termDesktopProc, rf, tmpDir, instanceID string,
 	if err != nil || code != 0 {
 		return nil, 0, false, fmt.Errorf("capture failed: %s", strings.TrimSpace(out))
 	}
-	jpg, err := os.ReadFile(filepath.Join(tmpDir, ".argus_frame.jpg"))
+	jpg, err := termTmpReadFile(filepath.Join(tmpDir, ".argus_frame.jpg"))
 	if err != nil || len(jpg) == 0 {
 		return nil, 0, false, fmt.Errorf("no desktop frame captured")
 	}
@@ -702,7 +709,7 @@ func termEnsureInputPipeLocked(dp *termDesktopProc, rf, tmpDir, instanceID strin
 		"--setenv", "DISPLAY", dp.display,
 		xdoBin, "-",
 	)
-	cmd := hidecmd.Hide(exec.Command("bwrap", args...))
+	cmd := termSandboxCommand(nil, false, args...)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
@@ -785,7 +792,16 @@ func termLaunchDesktopApp(rf, tmpDir, instanceID, app string) error {
 		app = "lxterminal"
 	}
 	fifoPath := filepath.Join(tmpDir, termDesktopLaunchFifo)
-	for i := 0; i < 10; i++ {
+	if termBoxOn() {
+		// macOS: the FIFO is in the Linux box.
+		for i := 0; i < 3; i++ {
+			if termTmpWriteFIFO(fifoPath, app) == nil {
+				return nil
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+	for i := 0; i < 10 && !termBoxOn(); i++ {
 		f, err := os.OpenFile(fifoPath, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {
 			_, werr := io.WriteString(f, app+"\n")
@@ -857,16 +873,12 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 
 	rf := termInstanceRootfs(instanceID)
 	tmpDir := termInstanceTmp(instanceID)
-	_ = os.MkdirAll(tmpDir, 0o777)
-	_ = os.Chmod(tmpDir, 0o1777)
-	_ = os.RemoveAll(filepath.Join(tmpDir, ".X11-unix"))
-	_ = os.Remove(filepath.Join(tmpDir, "Xvfb_screen0"))
-	_ = os.Remove(filepath.Join(tmpDir, termDesktopLaunchFifo))
+	termTmpPrep(tmpDir, ".X11-unix", "Xvfb_screen0", termDesktopLaunchFifo)
 
 	a.termEmitBoot(instanceID, "display", 45, "Starting the display")
 	disp := termPickFreeDisplay()
 	dispNum := strings.TrimPrefix(disp, ":")
-	_ = os.RemoveAll(filepath.Join(tmpDir, ".X"+dispNum+"-lock"))
+	termTmpRemoveAll(filepath.Join(tmpDir, ".X"+dispNum+"-lock"))
 
 	// Launch Xvfb with -fbdir /tmp inside the instance's isolated bwrap namespace for zero-subprocess frame reads.
 	xArgs := append(termBwrapBaseArgs(rf, tmpDir, instanceID),
@@ -874,7 +886,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		"--setenv", "DISPLAY", disp,
 		"/usr/bin/Xvfb", disp, "-screen", "0", fmt.Sprintf("%dx%dx24", termDesktopW, termDesktopH), "-fbdir", "/tmp", "-ac", "-nolisten", "tcp",
 	)
-	xvfbCmd := hidecmd.Hide(exec.Command("bwrap", xArgs...))
+	xvfbCmd := termSandboxCommand(nil, false, xArgs...)
 	var xErr bytes.Buffer
 	xvfbCmd.Stderr = &xErr
 	if err := xvfbCmd.Start(); err != nil {
@@ -891,7 +903,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	xSock := filepath.Join(tmpDir, ".X11-unix", "X"+dispNum)
 	ready := false
 	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(xSock); err == nil {
+		if err := termTmpStat(xSock); err == nil {
 			ready = true
 			break
 		}
@@ -940,7 +952,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		"--chdir", "/root",
 		sh, "-c", welcomeCmd,
 	)
-	wmCmd := hidecmd.Hide(exec.Command("bwrap", wmArgs...))
+	wmCmd := termSandboxCommand(nil, false, wmArgs...)
 	if err := wmCmd.Start(); err != nil {
 		termKillProcessTreeHard(xvfbCmd)
 		termWaitDone(xvfbDone, 500*time.Millisecond)
@@ -974,10 +986,14 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 	fifoPath := filepath.Join(tmpDir, termDesktopLaunchFifo)
 	bootStart := time.Now()
 	for i := 0; i < 50; i++ {
-		_, fbErr := os.Stat(fbPath)
-		_, fifoErr := os.Stat(fifoPath)
-		if fbErr == nil && fifoErr == nil && time.Since(bootStart) >= 1150*time.Millisecond {
-			if raw, rerr := os.ReadFile(fbPath); rerr == nil {
+		if time.Since(bootStart) < 1150*time.Millisecond {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		fbErr := termTmpStat(fbPath)
+		fifoErr := termTmpStat(fifoPath)
+		if fbErr == nil && fifoErr == nil {
+			if raw, rerr := termReadFB(termBoxBootReader(proc), fbPath); rerr == nil {
 				if hdr, herr := termParseXWDHeader(raw); herr == nil {
 					if _, nonUni := termHashXWD(raw, hdr); nonUni {
 						break
@@ -1037,6 +1053,11 @@ func (a *App) TermDesktopStop(instanceID string) TermActionResp {
 		}
 		dp.streamSubs = map[string]bool{}
 		dp.streamMu.Unlock()
+		if dp.boxFB != nil {
+			dp.capMu.Lock()
+			dp.boxFB.close()
+			dp.capMu.Unlock()
+		}
 
 		dp.inputMu.Lock()
 		if dp.inputStdin != nil {
@@ -1061,8 +1082,8 @@ func (a *App) TermDesktopStop(instanceID string) TermActionResp {
 		}
 	}
 	tmpDir := termInstanceTmp(instanceID)
-	_ = os.Remove(filepath.Join(tmpDir, termDesktopLaunchFifo))
-	_ = os.Remove(filepath.Join(tmpDir, "Xvfb_screen0"))
+	termTmpRemove(filepath.Join(tmpDir, termDesktopLaunchFifo))
+	termTmpRemove(filepath.Join(tmpDir, "Xvfb_screen0"))
 
 	if inst, ok := a.termReadInstanceMeta(instanceID); ok {
 		mgr.instMu.Lock()
@@ -1227,7 +1248,8 @@ func termRunDesktopCmd(ctx context.Context, rf, tmpDir, instanceID, shellCmd str
 		"--chdir", "/root",
 		termDistroShell(rf), "-c", shellCmd,
 	)
-	cmd := hidecmd.Hide(exec.CommandContext(ctx, "bwrap", args...))
+	cmd := termSandboxCommand(ctx, false, args...)
+	termKillTree(cmd)
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if cmd.ProcessState != nil {

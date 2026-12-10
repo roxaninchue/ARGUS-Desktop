@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 )
 
@@ -138,7 +137,7 @@ func botDefaultKits(label, portfolio string) []string {
 
 // botSandboxSupported: this computer can give bots their own Linux computer.
 func botSandboxSupported() bool {
-	return runtime.GOOS == "linux" && termIsolator() != ""
+	return termIsolator() != "" // Linux with bwrap, or macOS with the Linux box (term_box.go)
 }
 
 // botWantsComputer: the bot's kits need a computer to act on (commands or a desktop).
