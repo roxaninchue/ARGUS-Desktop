@@ -64,6 +64,7 @@ func botPureSchemas() map[string]llm.Tool {
 	add([]llm.Tool{pureShellTool()})
 	add(pureFileTools())
 	add(pureWriteTools())
+	add(pureDocTools())
 	add(pureWebTools())
 	add(pureMemoryTools())
 	add(pureStatusTools())
@@ -72,12 +73,12 @@ func botPureSchemas() map[string]llm.Tool {
 
 // botRunsPure: this call runs through the main chat's own runner.
 func botRunsPure(name string) bool {
-	return isPureFile(name) || isPureWrite(name) || isPureWeb(name) || isPureMemory(name)
+	return isPureFile(name) || isPureWrite(name) || isPureDoc(name) || isPureWeb(name) || isPureMemory(name)
 }
 
 // botFileTool: a tool whose arguments name a path on disk.
 func botFileTool(name string) bool {
-	return isPureFile(name) || isPureWrite(name) || name == "csv_report" || name == "csv_summary"
+	return isPureFile(name) || isPureWrite(name) || isPureDoc(name) || name == "csv_report" || name == "csv_summary"
 }
 
 // botPathKeys are the argument names that hold a path.
@@ -200,7 +201,7 @@ func (x *botBox) session(ctx context.Context) *session {
 func (a *App) botPureRun(ctx context.Context, x *botBox, name, args string) string {
 	id := x.bot.ID
 	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool {
-		if isPureWrite(name) {
+		if isPureWrite(name) || isPureDocWrite(name) {
 			return true // the wall already kept the path inside its own folder or computer: nothing of the user's changes
 		}
 		return a.botGate(c, id, title, detail) // memory is the user's: the card asks on the bot's thread
@@ -210,6 +211,8 @@ func (a *App) botPureRun(ctx context.Context, x *botBox, name, args string) stri
 	c.Function.Name, c.Function.Arguments = name, args
 	var out string
 	switch {
+	case isPureDoc(name):
+		out = a.pureDocRun(ctx, s, c)
 	case isPureWrite(name):
 		out = a.pureWriteRun(ctx, s, c)
 	case isPureFile(name):

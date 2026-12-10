@@ -206,6 +206,10 @@ var pureWriteHook func(path, diff string) bool
 
 // pureWriteRun answers one write call: what was written, or why nothing was. Every answer is a fact.
 func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if d := pureDocFor(c.Function.Name, c.Function.Arguments); d != "" {
+		c.Function.Name = d // text written into a .pdf, .docx or .xlsx would break it: the document tool writes it (pure_docs.go)
+		return a.pureDocRun(ctx, s, c)
+	}
 	name := c.Function.Name
 	m := map[string]any{}
 	_ = json.Unmarshal([]byte(c.Function.Arguments), &m)

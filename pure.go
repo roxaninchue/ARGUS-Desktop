@@ -551,7 +551,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				} else {
 					state = fmt.Sprint(edits, "+", shEdits) + "|" + a.pureJobsShape(s)
 				}
-			} else if isPureFile(c.Function.Name) {
+			} else if isPureFile(c.Function.Name) || c.Function.Name == pureDocReadName {
 				state = fmt.Sprint(changed) // Unreleased: a read, list or search after a write isn't a repeat of the one before it
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
@@ -628,7 +628,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				if pureChanges(c.Function.Name, c.Function.Arguments) {
 					changed++
 				}
-				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName {
+				if c.Function.Name == pureWriteName || c.Function.Name == pureEditName || isPureDocWrite(c.Function.Name) {
 					edits++ // Unreleased: files the model changed itself, for run_shell's loop-guard state
 				} else if c.Function.Name == pureShellName && pureShellEdits(pureCommand(c.Function.Arguments)) {
 					shEdits++ // Unreleased: and the ones it changed from the shell (sed -i, patch, npm install …)

@@ -29,6 +29,7 @@ import (
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/dockit"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
@@ -316,7 +317,17 @@ func inlineAttach(b *strings.Builder, att []llm.Attach) []llm.Attach {
 				fmt.Fprintf(b, "\n\n<attached path=\"%s\" kind=\"file\">\n%s\n</attached>", at.Path, data)
 				at.Note = "inlined"
 			default:
-				fmt.Fprintf(b, "\n\n<attached path=\"%s\" kind=\"file\">\n(a %s binary file; it isn't text, so only its path is here. Use your tools if you need what's inside, e.g. pdftotext for a PDF.)\n</attached>", at.Path, humanSize(at.Size))
+				if text, ok := attachedDocText(at.Path, data); ok {
+					// a PDF, Word, Excel or PowerPoint file travels as its text (internal/dockit)
+					fmt.Fprintf(b, "\n\n<attached path=\"%s\" kind=\"document\">\n%s\n</attached>", at.Path, text)
+					at.Note = "inlined"
+					break
+				}
+				how := "Use your tools if you need what's inside."
+				if pureDocsOn && dockit.KindOf(at.Path).Binary() {
+					how = "Its text couldn't be read here; " + pureDocReadName + " says why."
+				}
+				fmt.Fprintf(b, "\n\n<attached path=\"%s\" kind=\"file\">\n(a %s binary file; it isn't text, so only its path is here. %s)\n</attached>", at.Path, humanSize(at.Size), how)
 				at.Note = "path only"
 			}
 		case "image":
@@ -392,4 +403,29 @@ func folderTree(dir string) string {
 		s += fmt.Sprintf("\n…and %d more (list or search the folder with your tools)", more)
 	}
 	return s
+}
+
+// attachedDocText is an attached document's text for the message, cut at maxInline; ok is false for a file that isn't a
+// PDF, Word, Excel or PowerPoint file, or whose text can't be read.
+func attachedDocText(path string, data []byte) (string, bool) {
+	k := dockit.KindOf(path)
+	if !pureDocsOn || !k.Binary() {
+		return "", false
+	}
+	d, err := dockit.Read(path, data, dockit.ReadOptions{})
+	if err != nil || d == nil || strings.TrimSpace(d.Text) == "" {
+		return "", false
+	}
+	t := d.Text
+	if len(t) > maxInline {
+		cut := t[:maxInline]
+		if i := strings.LastIndexByte(cut, '\n'); i > 0 {
+			cut = cut[:i]
+		}
+		t = cut + "\n…(cut: the document is longer; read the rest with " + pureDocReadName + ")"
+	}
+	if k == dockit.XLSX && strings.Contains(t, "offset ") {
+		t += "\n(" + pureDocReadName + " with sheet, offset and limit reads other sheets and rows.)"
+	}
+	return t, true
 }

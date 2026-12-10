@@ -4,6 +4,15 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **Argus reads, writes and edits documents on this computer, with nothing else installed.** Three new chat tools:
+  `doc_read` reads a PDF, Word (.docx), Excel (.xlsx, .xlsm) or PowerPoint (.pptx) file as text (PDF pages and slides
+  numbered, workbook rows with their cell addresses and formulas); `doc_write` creates a PDF, Word, Excel or Markdown
+  file from Markdown or rows; `doc_edit` replaces one passage in a Word or Markdown file, adds to its end, or sets
+  cells and adds rows in a workbook, keeping the rest of the file as it was. Writes ask like file writes, with the
+  document's text as the diff on the card. `file_read`, `file_write` and `file_edit` on one of these formats are
+  answered by the document tools, so a .pdf never gets Markdown written into it. A PDF, Word, Excel or PowerPoint
+  file attached to a message now travels as its text instead of a bare path (internal/dockit).
+
 - **Asking to rename, bump, translate, remove or write tests now lets the app save files.** These were held as "you didn't ask for a file".
 - **The two-step delete sees deletes behind a wrapper, a shell, a cd, a loop or a script, and holds git reset --hard, git checkout -- x, rsync --delete and emptying a file.** Git discards hold only the files with uncommitted changes.
 - **The two-step delete now sees `find -delete`, `find -exec rm`, `xargs rm` and `git clean -f`.** A live run emptied a project with `find . -exec rm -rf {} +` and the gate held nothing. Memory no longer refuses a line just because it holds a long folder path.

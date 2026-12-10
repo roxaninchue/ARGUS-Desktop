@@ -354,7 +354,7 @@ func (a *App) screenJobHeld(s *session, sent []llm.Tool, c llm.ToolCall) string 
 		return ""
 	}
 	switch c.Function.Name {
-	case pureWriteName, pureEditName:
+	case pureWriteName, pureEditName, pureDocWriteName, pureDocEditName:
 	case pureShellName:
 		if !cmdChangesFiles(pureCommand(c.Function.Arguments)) {
 			return ""

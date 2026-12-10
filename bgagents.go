@@ -345,7 +345,7 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	c := llm.ToolCall{ID: "agent", Type: "function"}
 	c.Function.Name, c.Function.Arguments = name, args
 	res := a.pureRunStoppable(ctx, s, c)
-	if isPureWrite(name) && ag.Iso == nil && !pureNotRun(res) {
+	if (isPureWrite(name) || isPureDocWrite(name)) && ag.Iso == nil && !pureNotRun(res) {
 		if full := a.writePath(s, args); full != "" {
 			a.agents.AddClaim(h, full) // file claims (agents plan, step B)
 		}

@@ -131,7 +131,7 @@ func TestPureBrowserScreenshotOnlyForVision(t *testing.T) {
 	a, _, _ := pureBrowserApp(t, "ask")
 	deskSeesOverride = func() bool { return false }
 	set := a.pureSees(pureSet())
-	if toolSent(set, pureBShotName) || !toolSent(set, pureBOpenName) || len(set) != len(stage8Sent)-1+1+len(pureSecretTools()) { // +1: argus_status; then the secret tools (0.40.0)
+	if toolSent(set, pureBShotName) || !toolSent(set, pureBOpenName) || len(set) != len(stage8Sent)-1+1+len(pureSecretTools())+len(pureDocTools()) { // +1: argus_status; then the secret tools (0.40.0) and the document tools
 		t.Fatalf("no vision: %d tools", len(set))
 	}
 	deskSeesOverride = func() bool { return true }
