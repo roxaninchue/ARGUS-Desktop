@@ -118,10 +118,22 @@ export async function setPassword(req: Request, env: Env): Promise<Response> {
       await hit(env, k, 900);
       throw new HttpError(401, "invalid_credentials");
     }
-    // Changing a password signs out every other device; this one stays.
-    for (const h of await sessionHashes(env, u)) if (h !== hash) { await env.KV.delete(`sess:${h}`); await env.KV.delete(`usess:${u.id}:${h}`); }
-    u.sessions = u.sessions.filter(h => h === hash);
+  } else if (u.totp_secret || u.mfa_email) {
+    // QA 2026-12-10: an account made with Google or GitHub had no proof beyond the session here, so a
+    // stolen session could add a password and keep a permanent way in past 2FA. Adding the first
+    // password now takes the second factor: an app or recovery code, or a code from
+    // /v1/auth/2fa/email/send with purpose "password".
+    const k = `pwset:${u.id}`;
+    await checkLimit(env, k, 8);
+    const ok = (await takeAccountCode(env, u, b.code, "password")) || (u.totp_secret ? await consumeSecondFactor(u, b.code) : false);
+    if (!ok) {
+      await hit(env, k, 900);
+      throw new HttpError(401, "mfa_required");
+    }
   }
+  // Setting or changing a password signs out every other device; this one stays.
+  for (const h of await sessionHashes(env, u)) if (h !== hash) { await env.KV.delete(`sess:${h}`); await env.KV.delete(`usess:${u.id}:${h}`); }
+  u.sessions = u.sessions.filter(h => h === hash);
   u.password_hash = await hashPassword(b.password, iterations(env));
   await putUser(env, u);
   return json({ ok: true, user: publicUser(u) });
@@ -246,11 +258,11 @@ export async function mfaEmailSend(req: Request, env: Env): Promise<Response> {
   const { user: u } = await requireUser(env, req);
   softLimit(`2fa:email:send:${u.id}`, 5, 600);
   const b = await readJSON(req);
-  const purpose = b.purpose === "disable" ? "disable" : "enable";
+  const purpose = b.purpose === "disable" ? "disable" : b.purpose === "password" ? "password" : "enable";
   const code = newEmailCode();
   u.email_code = { h: await hashEmailCode(u.id, code), exp: now() + ECODE_TTL, tries: 0, purpose };
   await putUser(env, u);
-  const what = purpose === "enable" ? "turn on emailed sign-in codes" : "turn off emailed sign-in codes";
+  const what = purpose === "enable" ? "turn on emailed sign-in codes" : purpose === "disable" ? "turn off emailed sign-in codes" : "add a password to your Argus account";
   if (!(await sendMail(env, u.email, "Your Argus code: " + code, codeMail(code, what)))) throw new HttpError(502, "mail_failed");
   return json({ ok: true, sent_to: maskEmail(u.email) });
 }

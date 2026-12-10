@@ -602,7 +602,12 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 		_, err := stdin.Write(append(b, '\n'))
 		return err
 	}
+	// Only this goroutine calls cmd.Wait (exec.Cmd allows one Wait); closeFn waits on exited.
+	// Before 2026-12-10 closeFn called Wait a second time, a data race on the Cmd that -race
+	// flagged in TestMCPConfigStdioEnv and that could return before the process was reaped.
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 32<<20)
 		for sc.Scan() {
@@ -620,13 +625,13 @@ func dialStdio(command string, argv []string, dir string, env map[string]string)
 	}()
 	p.closeFn = func() {
 		_ = stdin.Close()
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
 		select {
-		case <-done:
+		case <-exited:
 		case <-time.After(2 * time.Second):
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
+			_ = cmd.Process.Kill()
+			select { // a grandchild holding stdout open must not hang Close
+			case <-exited:
+			case <-time.After(2 * time.Second):
 			}
 		}
 	}
