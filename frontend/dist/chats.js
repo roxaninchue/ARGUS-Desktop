@@ -187,7 +187,7 @@ const Chats = (() => {
   }
 
   async function newChat() {
-    if (window.S && S.project && window.OneChat) await OneChat.toMain();
+    if (typeof S !== "undefined" && S && S.project && window.OneChat) await OneChat.toMain();
     const v = await A().NewMainChat();
     if (v && v.busy) { note(v.note || "Argus is still answering."); apply(v); return; }
     apply(v);
@@ -286,7 +286,7 @@ const Chats = (() => {
     const pn = typeof pane !== "undefined" ? pane : null;
     if (!pn) return;
     let b = pn.querySelector(".mc-ro");
-    const on0 = typeof view !== "undefined" && view === "work" && !(window.S && S.project) && typeof convId !== "undefined" && convId === "main" && window.OneChat && OneChat.state && OneChat.state.readOnly;
+    const on0 = typeof view !== "undefined" && view === "work" && !(typeof S !== "undefined" && S && S.project) && typeof convId !== "undefined" && convId === "main" && window.OneChat && OneChat.state && OneChat.state.readOnly;
     const on = !!on0;
     pn.classList.toggle("mc-readonly", on);
     if (!on) { if (b) b.remove(); return; }
@@ -299,7 +299,7 @@ const Chats = (() => {
   }
 
   // An older chat is read-only: a message from it goes to the newest chat, which opens first.
-  const needsMove = () => !!(window.OneChat && OneChat.state && OneChat.state.readOnly) && typeof convId !== "undefined" && convId === "main" && !(window.S && S.project);
+  const needsMove = () => !!(window.OneChat && OneChat.state && OneChat.state.readOnly) && typeof convId !== "undefined" && convId === "main" && !(typeof S !== "undefined" && S && S.project);
   async function beforeSend() {
     if (!needsMove()) return;
     await OneChat.openChatG(st.live);

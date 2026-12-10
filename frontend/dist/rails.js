@@ -261,7 +261,7 @@ const Rails = (() => {
     if (!el || teamState === "closed") return;
     const bots = botsCache.length ? botsCache : fallbackBots();
     const curView = typeof view !== "undefined" ? view : "";
-    const inMainChat = curView === "work" && !(window.S && S.project);
+    const inMainChat = curView === "work" && !(typeof S !== "undefined" && S && S.project);
 
     if (effTeam() === "compact") {
       el.innerHTML = `
