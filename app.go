@@ -100,17 +100,23 @@ type App struct {
 	prefs  Prefs
 	env    *tools.Env
 
-	mu      sync.Mutex
-	busy    bool                // a turn is running in some chat (open or in the background)
-	live    map[string]*session // chats whose turn runs, by id (sessions.go)
-	cur     *session            // the chat on screen
-	pending map[string]chan int // confirm cards: 0 no, 1 yes, 2 always
-	conn    *connect.Manager
-	cloud   *cloudState // Argus account + one-click connectors (account.go)
-	convID  string      // the chat on screen (a.cur.id once it has one)
-	pv      *preview
-	ready   chan struct{} // closed when startup has finished
-	tab     string        // work or design
+	mu       sync.Mutex
+	prefsGen uint64 // bumped under mu by each savePrefs snapshot
+
+	// prefsWriteMu orders desktop.json writes: a snapshot taken earlier never
+	// overwrites one taken later, even when two saves finish out of order.
+	prefsWriteMu sync.Mutex
+	prefsWritten uint64              // the newest snapshot on disk (guarded by prefsWriteMu)
+	busy         bool                // a turn is running in some chat (open or in the background)
+	live         map[string]*session // chats whose turn runs, by id (sessions.go)
+	cur          *session            // the chat on screen
+	pending      map[string]chan int // confirm cards: 0 no, 1 yes, 2 always
+	conn         *connect.Manager
+	cloud        *cloudState // Argus account + one-click connectors (account.go)
+	convID       string      // the chat on screen (a.cur.id once it has one)
+	pv           *preview
+	ready        chan struct{} // closed when startup has finished
+	tab          string        // work or design
 
 	sh       shellState // window, orb and tray state (shell.go)
 	quitting bool       // a real quit is under way; don't hide on close
@@ -229,13 +235,38 @@ func (a *App) shutdown(ctx context.Context) {
 	stopTray()
 }
 
+// savePrefs writes desktop.json. The snapshot is taken under a.mu (which
+// guards a.prefs) and chatModelMu (which guards its model maps), so a save
+// never reads a field another goroutine is writing. Callers must not hold
+// either lock.
 func (a *App) savePrefs() {
-	_ = os.MkdirAll(config.Dir(), 0o700)
+	a.mu.Lock()
+	chatModelMu.Lock()
 	b, err := json.MarshalIndent(a.prefs, "", "  ")
+	chatModelMu.Unlock()
+	a.prefsGen++
+	gen := a.prefsGen
+	a.mu.Unlock()
 	if err != nil {
 		return
 	}
-	_ = writeFileAtomic(prefsFile(), b, 0o600)
+	a.prefsWriteMu.Lock()
+	defer a.prefsWriteMu.Unlock()
+	if gen <= a.prefsWritten {
+		return // a newer snapshot is already on disk
+	}
+	_ = os.MkdirAll(config.Dir(), 0o700)
+	if writeFileAtomic(prefsFile(), b, 0o600) == nil {
+		a.prefsWritten = gen
+	}
+}
+
+// setPrefs changes a.prefs under a.mu and saves. Callers must not hold a.mu.
+func (a *App) setPrefs(f func(pr *Prefs)) {
+	a.mu.Lock()
+	f(&a.prefs)
+	a.mu.Unlock()
+	a.savePrefs()
 }
 
 func (a *App) newEnv() {
@@ -340,15 +371,14 @@ func (a *App) State() State {
 
 func (a *App) FinishSetup() {
 	a.cfg.SetupDone = true
-	a.prefs.Welcome = true
 	_ = a.cfg.Save()
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Welcome = true })
 }
 
 func (a *App) SetPersona(p string)    { a.cfg.Persona = strings.TrimSpace(p); _ = a.cfg.Save() }
 func (a *App) SetYolo(v bool)         { a.cfg.AutoApprove = v; _ = a.cfg.Save() } // the CLI's --yolo default; the desktop uses Approval mode
-func (a *App) SetTheme(t string)      { a.prefs.Theme = t; a.savePrefs() }
-func (a *App) SetDesignMode(m string) { a.prefs.Design = m; a.savePrefs() }
+func (a *App) SetTheme(t string)      { a.setPrefs(func(pr *Prefs) { pr.Theme = t }) }
+func (a *App) SetDesignMode(m string) { a.setPrefs(func(pr *Prefs) { pr.Design = m }) }
 
 // SetMemory replaces the saved memories with the lines of the Settings textarea.
 func (a *App) SetMemory(text string) { tools.SetMemoryText(text) }
@@ -389,17 +419,18 @@ func (a *App) useFolder(d string, remember bool) {
 	if st, err := os.Stat(d); err != nil || !st.IsDir() {
 		return
 	}
-	a.prefs.Folder = d
-	if remember {
-		rec := []string{d}
-		for _, r := range a.prefs.Recent {
-			if r != d && len(rec) < 8 {
-				rec = append(rec, r)
+	a.setPrefs(func(pr *Prefs) {
+		pr.Folder = d
+		if remember {
+			rec := []string{d}
+			for _, r := range pr.Recent {
+				if r != d && len(rec) < 8 {
+					rec = append(rec, r)
+				}
 			}
+			pr.Recent = rec
 		}
-		a.prefs.Recent = rec
-	}
-	a.savePrefs()
+	})
 	a.newEnv()
 	// A design on screen stays there while its folder is the chat's folder.
 	a.pv.mu.Lock()
@@ -519,8 +550,7 @@ func (a *App) OpenConversation(id string) Conv {
 		c.Agents = a.agents.List(c.ID)
 	}
 	if c.Project != a.prefs.Project {
-		a.prefs.Project = c.Project
-		a.savePrefs()
+		a.setPrefs(func(pr *Prefs) { pr.Project = c.Project })
 	}
 	switch {
 	case !strings.HasPrefix(c.ID, designConvPrefix) && a.designOnlyFolder(firstNonEmpty(c.Folder, a.prefs.Folder)):
@@ -639,32 +669,40 @@ func (a *App) DeleteConversation(id string) {
 	titles.Lock()
 	delete(titles.m, id)
 	titles.Unlock()
-	_ = os.Remove(filepath.Join(convDir(), id+".json"))
 	forgetLongchat(id)
 	if strings.HasPrefix(id, mainChatPre) {
 		a.mcDropConv(id) // 0.30.1: out of the chat list too (mainchats.go)
 	}
 	a.mu.Lock()
 	if s := a.live[id]; s != nil {
-		s.deleted = true // the turn's end (run's defer) must not save it again
+		s.deleted.Store(true) // the turn's end (run's defer) must not save it again
 		if s.cancel != nil {
 			s.cancel() // deleting a chat stops its turn
 		}
 	}
 	if a.cur != nil && a.cur.id == id {
-		a.cur.deleted = true
+		a.cur.deleted.Store(true)
 	}
 	delete(a.live, id)
 	if a.convID == id {
 		a.convID, a.cur = "", &session{}
 	}
 	a.mu.Unlock()
+	// The file goes after the session is marked deleted and under convWriteMu, so a
+	// saveConv already past its snapshot either writes first (and this removes it) or
+	// sees deleted and skips: a deleted chat can't come back.
+	convWriteMu.Lock()
+	_ = os.Remove(filepath.Join(convDir(), id+".json"))
+	convWriteMu.Unlock()
 }
 
+// saveConv writes the chat's file. Only the snapshot is taken under a.mu; the JSON
+// encoding and the disk write run outside it, so saving a long chat no longer stalls
+// streaming, Stop and every other call that needs a.mu.
 func (a *App) saveConv(s *session) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if isPrivate(s.id) || s.deleted {
+	if isPrivate(s.id) || s.deleted.Load() {
+		a.mu.Unlock()
 		return // private chats are never written (private_app.go); a deleted chat stays deleted
 	}
 	a.nameSession(s)
@@ -680,15 +718,20 @@ func (a *App) saveConv(s *session) {
 	if s.started {
 		project = s.project
 	}
-	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(), Messages: s.hist,
+	c := Conv{ID: s.id, Project: project, Title: title, Folder: folder, Updated: time.Now(),
+		Messages:    append([]llm.Message(nil), s.hist...), // s.hist grows under a.mu while we encode
 		TitleSource: src, TitleTurns: turns, ContextFrom: s.ctxFrom}
-	convWriteMu.Lock()
-	defer convWriteMu.Unlock()
+	a.mu.Unlock()
 	b, err := json.Marshal(c)
 	if err != nil {
 		return
 	}
-	_ = writeFileAtomic(filepath.Join(convDir(), s.id+".json"), b, 0o600)
+	convWriteMu.Lock()
+	defer convWriteMu.Unlock()
+	if s.deleted.Load() {
+		return // deleted while we encoded
+	}
+	_ = writeFileAtomic(filepath.Join(convDir(), c.ID+".json"), b, 0o600)
 }
 
 // ---------------- chat ----------------
@@ -1480,8 +1523,7 @@ func (a *App) SetPersonality(mode, custom string) {
 	if mode != "plain" && mode != "custom" {
 		mode = "default"
 	}
-	a.prefs.Personality, a.prefs.PersonalityCustom = mode, strings.TrimSpace(custom)
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Personality, pr.PersonalityCustom = mode, strings.TrimSpace(custom) })
 }
 
 // DefaultPersonality is shown in Settings so the user can start a custom one from it.

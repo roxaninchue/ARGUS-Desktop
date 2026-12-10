@@ -16,7 +16,7 @@ import (
 var lowDataDrop = map[string]bool{"see_screen": true}
 
 // SetLowData turns low-data mode on or off (Settings › Behaviour › Data).
-func (a *App) SetLowData(on bool) { a.prefs.LowData = on; a.savePrefs() }
+func (a *App) SetLowData(on bool) { a.setPrefs(func(pr *Prefs) { pr.LowData = on }) }
 
 func (a *App) lowDataLine() string {
 	if !a.prefs.LowData {

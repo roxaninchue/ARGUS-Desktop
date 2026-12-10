@@ -486,8 +486,7 @@ func (a *App) SetNotifyPrefs(p NotifyPrefs) NotifyView {
 	if p.Every > 120 {
 		p.Every = 120
 	}
-	a.prefs.Notify = p
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.Notify = p })
 	kickWatch()
 	return a.notifyView(true)
 }

@@ -102,11 +102,13 @@ func (a *App) OpenProject(id string) Project {
 		}
 	}
 	saveProjects(ps)
+	a.mu.Lock()
 	was := a.prefs.Project
 	if was == "" && out.ID != "" {
 		a.prefs.ChatFolder = a.prefs.Folder // the normal chat's folder, for when the project is left
 	}
 	a.prefs.Project = out.ID
+	a.mu.Unlock()
 	if out.ID == "" && was != "" {
 		out.Folder = a.chatFolderBack() // leaving a project: back to the normal chat's folder
 	}
@@ -162,8 +164,7 @@ func (a *App) DeleteProject(id string) {
 		}
 	}
 	if a.prefs.Project == id {
-		a.prefs.Project = ""
-		a.savePrefs()
+		a.setPrefs(func(pr *Prefs) { pr.Project = "" })
 		a.NewConversation()
 	}
 }

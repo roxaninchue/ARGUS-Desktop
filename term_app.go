@@ -1055,8 +1055,7 @@ func (a *App) TermSetWorkspace(workspaceID string) TermWorkspaceResp {
 		workspaceID = "host"
 	}
 	if a != nil {
-		a.prefs.Workspace = workspaceID
-		a.savePrefs()
+		a.setPrefs(func(pr *Prefs) { pr.Workspace = workspaceID })
 	}
 	resp := a.TermGetWorkspace()
 	a.termEmit("workspace_changed", resp)

@@ -49,8 +49,7 @@ func (a *App) Onboarding() OnboardState {
 
 // SetOnboardStep remembers the step so onboarding resumes there.
 func (a *App) SetOnboardStep(n int) {
-	a.prefs.OnboardStep = clampStep(n)
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.OnboardStep = clampStep(n) })
 }
 
 // SkipOnboarding closes the flow; it can be reopened from Settings › Behaviour.

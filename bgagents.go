@@ -503,8 +503,7 @@ func (a *App) SetMaxAgents(n int) int {
 	if n > agents.MaxCap {
 		n = agents.MaxCap
 	}
-	a.prefs.MaxAgents = n
-	a.savePrefs()
+	a.setPrefs(func(pr *Prefs) { pr.MaxAgents = n })
 	a.agents.SetCap(n)
 	return n
 }
