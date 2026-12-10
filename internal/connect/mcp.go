@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -574,11 +575,12 @@ func dialSSE(ctx context.Context, hc *http.Client, rawURL string, hdr map[string
 func dialStdio(command string, argv []string, dir string, env map[string]string) (*streamPeer, *ringBuf, error) {
 	cmd := hidecmd.Hide(exec.Command(command, argv...))
 	cmd.Dir = dir
-	if len(env) > 0 {
-		cmd.Env = os.Environ()
-		for k, v := range expandEnv(env) {
-			cmd.Env = append(cmd.Env, k+"="+v)
-		}
+	// QA 2026-12-10 (QS-04): a local server is third-party code. It used to inherit Argus's whole
+	// environment, model keys (GROQ_API_KEY, OPENAI_API_KEY, …) and cloud credentials included.
+	// It now gets the environment without secret-looking variables, plus what its own config sets.
+	cmd.Env = mcpBaseEnv(os.Environ())
+	for k, v := range expandEnv(env) {
+		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	hideWindow(cmd)
 	stdin, err := cmd.StdinPipe()
@@ -681,3 +683,18 @@ func mcpToolName(server, tool string) string {
 
 // mcpPrefix starts every tool name of one server.
 func mcpPrefix(server string) string { return "mcp__" + server + "__" }
+
+// mcpSecretVar names environment variables a local MCP server doesn't get unless its config sets them.
+var mcpSecretVar = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|_PAT$|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^OPENAI|^ANTHROPIC|^SSH_AUTH_SOCK$)`)
+
+func mcpBaseEnv(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, kv := range in {
+		k, _, _ := strings.Cut(kv, "=")
+		if k == "" || mcpSecretVar.MatchString(k) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
