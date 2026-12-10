@@ -109,6 +109,9 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // v0.9 New design: a scratch artboard, drawn at its real size scaled to fit, with Export.
   if (typeof w.show === "function") { w.show("design"); await tick(150); }
   // v0.20 Design studio, phase 1: rail, side tabs, real-width frames at one zoom, Inspect, colour wheel.
+  // Since the 0.26 design library the canvas shows the gallery until a design is open, so open one
+  // here and close it again after, leaving the later checks the state they had.
+  w.eval("D.current = { id: 'landing', name: 'Landing page', current: true }; drawStage()"); await tick(60);
   {
     const rail = d.querySelector(".design.studio .drail");
     const modes = rail ? [...rail.querySelectorAll("[data-m]")].map(b => b.dataset.m + (b.classList.contains("on") ? "*" : "") + (b.classList.contains("soon") ? "~" : "")) : [];
@@ -170,6 +173,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     const ver = (await w.go.main.App.SetStudioMode("3d"));
     ok(ver === "3d", "studio: mode is remembered per project (mock)");
   }
+  w.eval("delete D.current; drawStage()"); await tick(30);
 
   const nb = d.querySelector("#dnew");
   ok(!!nb, "design: New button in the toolbar");
@@ -197,6 +201,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   pvIn.checked = true; pvIn.dispatchEvent(new w.Event("change")); await tick(60);
   ok(col.querySelector(".pvbox input").checked && (await w.go.main.App.PrivateVision()).on, "private vision: turning it on saves");
 
+  // The strip lives in the chat pane; the design checks above leave Design on screen.
+  if (typeof w.show === "function") { w.show("chat"); await tick(60); }
   const S = w.eval("Specs"), conv = w.eval("convId") || "c-test";
   if (!w.eval("convId")) w.eval("convId = 'c-test'");
   const strip = () => d.querySelector("#specs");

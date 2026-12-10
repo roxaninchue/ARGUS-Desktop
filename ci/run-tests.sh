@@ -32,7 +32,7 @@ echo "== node checks"
 # Checks that already fail under jsdom on 0.26.2 (layout, focus, canvas and menus jsdom can't
 # do), counted as FAIL/TypeError lines. A file passes while it fails no more than this, so a
 # new failure still shows. Lower a number when a fix makes a check pass.
-declare -A known=( [ci/design.test.js]=6 [ci/specs.test.js]=3
+declare -A known=( [ci/design.test.js]=0 [ci/specs.test.js]=0
                    [ci/reveal.test.js]=2 [ci/avatar.test.js]=2 )
 for f in ci/*.test.js; do
   out=$(node "$f" 2>&1); s=$?
