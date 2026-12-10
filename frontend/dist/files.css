@@ -214,3 +214,11 @@
   .fm-cols .fc-type, .fm-row .ftype { display: none; }
   .fm-cols, .fm-row { grid-template-columns: 22px minmax(0, 1fr) 72px 74px; }
 }
+
+/* QA-polish QP-12: actions under the list when the preview pane is hidden. */
+.fm-narrowacts { margin: 0; padding: 8px 12px; border-top: 1px solid var(--hair); flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fm-narrowacts:not([style*="none"]) { display: flex; }
+.fm-narrowacts > .btn.full { width: auto; flex: 1 1 auto; }
+.fm-narrowacts .fm-pactrow { display: flex; }
+.fm-narrowacts .fm-renform, .fm-narrowacts .fm-delconf { flex-direction: row; align-items: center; flex: 1; flex-wrap: wrap; }
+.fm-narrowacts .fm-renin { flex: 1; min-width: 160px; }

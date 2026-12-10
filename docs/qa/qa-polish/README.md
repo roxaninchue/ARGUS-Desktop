@@ -26,12 +26,20 @@ Severity: **S1** broken or data-losing, **S2** clearly wrong or visibly off, **S
 | QP-05 | S2 | files.js rename / new folder / trash confirm | Escape did not cancel Rename, New folder, or the Trash confirm (the field just stayed open). Rename selected the whole name, so typing replaced the extension. After a rename or a new folder, the item was no longer selected. | Fixed: Escape cancels each and puts focus back on the row; rename selects the name without the extension; the renamed item / new folder is selected after the list reloads. |
 | QP-06 | S2 | files.css at the default window size | **At the size Files opens (about 940 px wide) the path bar showed only the last folder** ("ari") and names cut off after ~18 characters. The 196 px + 280 px side panes are fixed and the narrow layout only starts at 880 px, so the middle pane was ~460 px. | Fixed: between 881 and 1100 px the side panes are narrower, the filter is shorter and the Type column hides (Type is still in the preview). The full path and ~45 characters of the name now show. Shots: `shots/files-trash-before.jpg` vs `shots/files-trash-after.jpg`. |
 | QP-07 | S3 | files.js sort | The sort toggle gave no direction: clicking the active "Modified" reversed it with nothing on screen to say so, and "Modified"/"Size" start newest/largest first while "Name" starts A to Z. The column headers looked like headers but did nothing, and there was no sort by type. | Fixed: a ▲/▼ mark on the active sort, a tooltip ("Sorted by modified, newest first. Click to reverse."), clickable column headers with aria-sort, and Type sorting. |
+| QP-12 | S2 | files.js / files.css below 880 px | Rename and Trash lived only in the preview pane. Below 880 px window width the preview hides, so there was no way to rename or trash at all (and F2 / Delete would open their form in the hidden pane). | Fixed: when the preview is hidden the actions sit in a bar under the list; a ResizeObserver moves them when the window crosses the breakpoint. Checked at a 560 px Files window and at the default 945 px. |
 | QP-08 | S3 | files.js `navigate` | `FMList` was awaited without a catch: a rejected call left an unhandled rejection and a frozen list. | Fixed: shown as "Couldn't open folder: …" like other errors. |
 
-## Still open (Files)
+## Other apps
+
+| ID | Sev | Where | What's wrong | Status |
+|---|---|---|---|---|
+| QP-13 | S2 | appwin.js APPS + lucide.js | **The Accounts, Doctor and Archive windows have a blank title-bar icon.** They name `key-round`, `stethoscope` and `archive`, which are not in the bundled Lucide set, so `Lucide.svg` returns an empty svg: a dark empty tile next to the title. Found with a scan of every icon name the JS asks for against Lucide + IC/CIC (only these three were really missing; the launcher hid it with an alias). | Fixed: the three Lucide v0.460 icons added to lucide.js. |
+
+## Still open
 | ID | Sev | What |
 |---|---|---|
 | QP-09 | S3 | The window title is always "Files"; desktop file managers title the window with the current folder. |
 | QP-10 | S3 | No drag and drop: files can't be dragged to a folder, to Places, or out to the chat composer. |
 | QP-11 | S3 | `fmModText` shows "15:04" for today, "02 Jan" for this year: a bare time with no "Today", in a fixed 24 h format whatever the clock setting (see SH-12 for the clock itself). |
-| QP-12 | S2 | Rename and Trash live only in the preview pane. Below 880 px the preview hides, so there is no way to rename or trash at all, and the new F2 / Delete keys open their form in the hidden pane. Needs a toolbar or context-menu home for these actions (ties in with SH-06, no context menus). |
+| QP-14 | S3 | Jobs, Schedule, Doctor, Learn and Phone draw a ~430 px column hugging the left edge of a 945 px window, with the right half empty; Accounts and Bots centre theirs. Pick one (centred, or fill the width). |
+| QP-15 | S3 | Doctor's primary button reads "9 of 11 passed · run again": a status and an action in one orange button. The count belongs in the header line, the button says "Run again". |

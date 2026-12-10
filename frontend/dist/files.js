@@ -137,6 +137,7 @@ const FileManager = (() => {
         <div class="fm-list" tabindex="0" role="listbox" aria-label="Files" aria-multiselectable="${multi ? "true" : "false"}"></div>
         <div class="fm-chgview" style="display:none"></div>
         <div class="fm-err" style="display:none"></div>
+        <div class="fm-pacts fm-narrowacts" style="display:none"></div>
       </section>
       <aside class="fm-prev">
         <div class="fm-prev-empty">
@@ -412,6 +413,7 @@ const FileManager = (() => {
       const e = st.primary;
       if (!e) {
         prevEmpty.style.display = ""; prevBody.style.display = "none";
+        const nb = $(".fm-narrowacts", root); if (nb) { nb.innerHTML = ""; nb.style.display = "none"; }
         return;
       }
       prevEmpty.style.display = "none"; prevBody.style.display = "";
@@ -461,7 +463,14 @@ const FileManager = (() => {
     }
 
     function paintPreviewActions(e) {
-      const box = $(".fm-pacts", prevBody); if (!box) return;
+      // QA-polish QP-12: when the window is too narrow for the preview pane, the actions move to a
+      // bar under the list instead of disappearing with the pane.
+      const narrow = $(".fm-narrowacts", root);
+      const prevShown = getComputedStyle($(".fm-prev", root)).display !== "none";
+      if (narrow) { narrow.innerHTML = ""; narrow.style.display = prevShown || isPicker || !e ? "none" : ""; }
+      const box = prevShown ? $(".fm-pacts", prevBody) : narrow;
+      if (!prevShown) { const pb = $(".fm-pacts", prevBody); if (pb) pb.innerHTML = ""; }
+      if (!box) return;
       box.innerHTML = "";
       if (isPicker) {
         if (e.is_dir) {
@@ -648,6 +657,14 @@ const FileManager = (() => {
       paintEntries(); paintPreview(); notifySelection();
       const row = $$(".fm-row", listEl).find(r => r.dataset.path === e.path); if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
     });
+    // Re-home the actions when the window crosses the width where the preview pane hides.
+    if (!isPicker && window.ResizeObserver) {
+      let wasShown = null;
+      new ResizeObserver(() => {
+        const shown = getComputedStyle($(".fm-prev", root)).display !== "none";
+        if (shown !== wasShown) { wasShown = shown; if (st.primary) paintPreviewActions(st.primary); }
+      }).observe(root);
+    }
     return { el: root, state: st, navigate };
   }
 
