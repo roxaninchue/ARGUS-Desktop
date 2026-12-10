@@ -63,7 +63,7 @@ with sync_playwright() as p:
     ok(pg.evaluate(GATED) and pg.evaluate("!!document.querySelector('.signgate input')"), "two-factor step shows inside the gate")
     pg.evaluate("MFA=null; signGateKey=''; signGate(ACCT)"); pg.wait_for_timeout(200)
     # real sign in
-    pg.fill(".signgate input[name=email]", "kapapaluckson75@gmail.com"); pg.fill(".signgate input[name=password]", "longenough1"); pg.click(".signgate .go"); pg.wait_for_timeout(700)
+    pg.fill(".signgate input[name=email]", "sam.rivera@example.com"); pg.fill(".signgate input[name=password]", "longenough1"); pg.click(".signgate .go"); pg.wait_for_timeout(700)
     ok(not pg.evaluate("document.body.classList.contains('signgated')") and not pg.query_selector(".signgate"), "sign in: gate gone")
     ok(vis(pg, "#app"), "sign in: app visible")
     pg.screenshot(path=str(out/"3-signed-in.png"))
