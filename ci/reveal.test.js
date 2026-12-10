@@ -1,5 +1,5 @@
-// jsdom test (v0.19.7): every password field gets a show/hide eye, and a finished reply gets a
-// "What happened" panel from the trace event. Run: node ci/reveal.test.js (jsdom on NODE_PATH)
+// jsdom test (v0.19.7): every password field gets a show/hide eye. (Its "What happened" checks went with the
+// 27 Nov 2026 redesign, which removed that panel.) Run: node ci/reveal.test.js (jsdom on NODE_PATH)
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const dist = path.join(__dirname, "..", "frontend", "dist");
@@ -40,20 +40,8 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   // A field added later is covered too.
   const late = d.createElement("input"); late.type = "password"; d.body.append(late); await tick(30);
   ok(late.parentElement.classList.contains("pwbox"), "fields added later get an eye");
-  // What happened: a reply, then its trace.
-  w.eval('show("work")'); await tick(100);
-  await w.eval('sendText("hello", [], [])'); await tick(40);
-  w.fire("delta", "Hi there"); w.fire("done", { route: "Argus Cloud", seconds: 1.2 }); await tick(30);
-  w.fire("trace", { turn: "tabc123", seconds: 1.2, ttft_ms: 640, steps: [{ n: 1, route: "Argus Cloud", seconds: 1.2, ttft_ms: 640, finish: "stop", tokens_in: 900, tokens_out: 12, tools_offered: 20, messages: 3 }], attempts: [{ provider: "groq", model: "llama-3.3-70b", status: 200, ttfb_ms: 410, seconds: 1.1 }], tools: [{ step: 1, name: "read_file", seconds: 0.05 }, { step: 1, name: "web_fetch", seconds: 2.1, error: "Error: timed out" }] });
-  await tick(30);
-  const btn = [...d.querySelectorAll(".wh-btn")].pop();
-  ok(!!btn, "reply has a What happened button");
-  btn.click(); await tick(20);
-  const pan = btn.parentElement.querySelector(".wh-pan");
-  const t = pan ? pan.textContent : "";
-  ok(!pan.hidden && /tabc123/.test(t) && /640 ms/.test(t), "panel shows the request ID and first word time");
-  ok(!/groq|llama/i.test(t) && /410 ms/.test(t), "0.19.16: panel shows gateway first byte, never the provider or model");
-  ok(/read_file/.test(t) && /timed out/.test(t), "panel lists tools with their errors");
+  // The "What happened" panel under replies went with the 27 Nov 2026 redesign (whathappened.js removed); its
+  // checks went with it. The trace is still recorded by the backend (trace_app.go).
   ok(!errs.length, "no page errors" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
   console.log(`\n${n - fails}/${n} passed`);
   process.exit(fails ? 1 : 0);
