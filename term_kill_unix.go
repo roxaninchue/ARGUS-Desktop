@@ -19,6 +19,7 @@ func termKillTree(c *exec.Cmd) {
 			return nil
 		}
 		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		termBoxReap(c) // macOS: the command's processes run in the Linux box
 		return c.Process.Kill()
 	}
 	c.WaitDelay = 2 * time.Second

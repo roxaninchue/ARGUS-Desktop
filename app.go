@@ -233,6 +233,7 @@ func (a *App) shutdown(ctx context.Context) {
 		a.pair.close()
 	}
 	stopTray()
+	termBoxShutdown() // macOS: end what runs in the Linux box and stop it (term_box.go)
 }
 
 // savePrefs writes desktop.json. The snapshot is taken under a.mu (which

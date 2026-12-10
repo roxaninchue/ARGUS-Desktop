@@ -110,6 +110,7 @@ func termKillPTYProcess(cmd *exec.Cmd) {
 		_ = syscall.Kill(pids[i], syscall.SIGKILL)
 	}
 	_ = cmd.Process.Kill()
+	termBoxReap(cmd) // macOS: the command's processes run in the Linux box
 }
 
 // termKillProcessTreeHard immediately terminates cmd and all its descendants with SIGKILL.
@@ -126,6 +127,7 @@ func termKillProcessTreeHard(cmd *exec.Cmd) {
 		_ = syscall.Kill(pids[i], syscall.SIGKILL)
 	}
 	_ = cmd.Process.Kill()
+	termBoxReap(cmd) // macOS: the command's processes run in the Linux box
 }
 
 // termTreePIDs returns rootPID plus all descendant PIDs on Linux by walking /proc/<pid>/task/*/children.

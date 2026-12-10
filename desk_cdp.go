@@ -81,7 +81,7 @@ func cdpDial(ctx context.Context, wsURL string) (*cdpConn, error) { return cdpDi
 
 // cdpDialEv is cdpDial with an event handler (see cdpConn.onEvent).
 func cdpDialEv(ctx context.Context, wsURL string, onEvent func(string, json.RawMessage)) (*cdpConn, error) {
-	d := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	d := websocket.Dialer{HandshakeTimeout: 5 * time.Second, NetDialContext: deskDialContext}
 	ws, _, err := d.DialContext(ctx, wsURL, nil)
 	if err != nil {
 		return nil, err
@@ -247,7 +247,7 @@ var (
 	// webEnsure makes sure the instance's browser is up with its DevTools port and returns its base
 	// address. Tests point it at a local Chromium.
 	webEnsure = appWebEnsure
-	webHTTP   = &http.Client{Timeout: 3 * time.Second}
+	webHTTP   = &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DialContext: deskDialContext}} // on the Mac, loopback is the Linux box's
 )
 
 // webPort: one DevTools port per instance, stable across restarts.
