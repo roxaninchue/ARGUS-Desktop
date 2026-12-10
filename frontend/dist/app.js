@@ -1776,6 +1776,7 @@ function setupFrame() {
   const os = (S.desktop && S.desktop.os) || S.info.os;
   document.body.classList.add("os-" + os);
   if (window.ArgusOS) ArgusOS.start(S.desktop); // Desktop mode: wallpaper and frosted border (os.js)
+  if (window.ArgusOSWin) ArgusOSWin.start(); // the OS window's own buttons and drag handle on Windows and macOS in Desktop mode, and Shut down (oswin.js)
   if (!(S.desktop && S.desktop.frameless)) return;
   const top = $("#top");
   const ctl = h("div", "winctl", `<button data-w="min" title="Minimise"><svg class="i sm" viewBox="0 0 16 16"><path d="M3.5 8.5h9"/></svg></button><button data-w="max" title="Maximise"><svg class="i sm" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg></button><button data-w="close" class="close" title="Close">${icon("x", "i sm")}</button>`);
@@ -1785,6 +1786,12 @@ function setupFrame() {
   $("[data-w=close]", ctl).onclick = () => API().CloseWindow();
   top.append(ctl);
   if (window.ArgusOS && ArgusOS.isOn()) { ArgusOS.frame(ctl); return; } // Desktop mode: they act on the Argus window (wm.js)
+  // A normal frameless window (Windows): full screen beside maximise, so all three the system offers are here.
+  const full = h("button", "", `<svg class="i sm" viewBox="0 0 16 16"><path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/></svg>`);
+  full.dataset.w = "full"; full.title = "Full screen (F11)";
+  full.onclick = () => API().ToggleFullscreen();
+  $("[data-w=max]", ctl).before(full);
+  addEventListener("keydown", e => { if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); API().ToggleFullscreen(); } });
   top.addEventListener("dblclick", e => { if (!e.target.closest("button")) API().ToggleMaximise(); });
 }
 

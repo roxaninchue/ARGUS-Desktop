@@ -88,7 +88,7 @@ const ArgusOS = (() => {
       </div>
       <span class="or-grow"></span>
       <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
-      <button type="button" class="or-power" title="Log out to the user picker" aria-label="Log out to the user picker">${svg("power")}</button>`;
+      <button type="button" class="or-power" title="Shut down or log out" aria-label="Shut down or log out" aria-haspopup="menu">${svg("power")}</button>`;
     document.body.append(railEl);
     railEl.querySelector(".or-mark").onclick = e => { e.stopPropagation(); if (window.ArgusLauncher) ArgusLauncher.toggle(); else { openMain(); if (window.Shell && Shell.search) Shell.search(); } }; // step 5: the launcher
     railEl.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWS(b.dataset.ws));
@@ -104,7 +104,8 @@ const ArgusOS = (() => {
     railEl.querySelector(".or-more").onclick = e => { e.stopPropagation(); openMain(); if (window.ArgusViews) ArgusViews.picker(); };
     const badge = railEl.querySelector(".or-badge");
     badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
-    railEl.querySelector(".or-power").onclick = () => { if (window.Users && Users.switchUser) Users.switchUser(); };
+    // Power: Shut down or Log out (oswin.js). Without it, straight to the user picker as before.
+    railEl.querySelector(".or-power").onclick = e => { e.stopPropagation(); if (window.ArgusOSWin) ArgusOSWin.powerMenu(e.currentTarget); else if (window.Users && Users.switchUser) Users.switchUser(); };
     // Every view change lands on the current workspace (show is app.js's global view switch). An app that has a
     // window of its own (step 4) opens there and leaves the Argus window as it is.
     if (typeof show === "function" && !show.osWrapped) {

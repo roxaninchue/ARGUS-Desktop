@@ -1,0 +1,159 @@
+// The OS window's own buttons and Shut down (Finn, 2026-12-10; Go: oswin_app.go, internal/oswin).
+// In Desktop mode Argus opens full screen with no frame on Windows and macOS (desktopmode.go), so the system
+// draws no minimise, close or full screen button and there is nothing to drag the window by. Here:
+//  - three buttons at the top of the rail, in the system's own order (macOS: close, minimise, full screen;
+//    Windows: minimise, full screen, close). They act on the real OS window, not the Argus window inside the
+//    desktop (that one keeps the top bar's buttons, os.js frame).
+//  - once the window leaves full screen, the frosted border at the top and the empty part of the rail drag it,
+//    and a double-click there goes back to full screen.
+//  - Shut down: the power button on the rail opens Shut down / Log out, and Shut down is in the account menu,
+//    the launcher and the command menu (/quit) on every OS and in every mode. It quits Argus past "keep
+//    running in the background".
+// Linux keeps its desktop as it is.
+const ArgusOSWin = (() => {
+  const API = () => (window.go && window.go.main && window.go.main.App) || {};
+  const svg = n => (window.Lucide && Lucide.svg ? Lucide.svg(n, "i sm") : "");
+  const NAME = () => (window.BrandName ? BrandName.NAME : "Argus");
+  const LABEL = {
+    min: () => "Minimise",
+    full: s => (s && s.fullscreen ? "Leave full screen" : "Full screen"),
+    close: () => "Close",
+  };
+  const ICON = { min: () => "minus", full: s => (s && s.fullscreen ? "minimize-2" : "maximize-2"), close: () => "x" };
+  let st = null, ctl = null, strip = null, started = false, menu = null;
+
+  async function state() {
+    try { const s = API().OSWindowState ? await API().OSWindowState() : null; return s && typeof s === "object" ? s : null; } catch (e) { return null; }
+  }
+
+  // apply draws the buttons' look and the drag handle for a window state.
+  function apply(s) {
+    st = s;
+    const root = document.documentElement;
+    root.classList.toggle("os-winctl", !!(s && s.controls));
+    root.classList.toggle("os-drag", !!(s && s.controls && s.draggable));
+    root.classList.toggle("os-full", !!(s && s.fullscreen));
+    if (!ctl) return;
+    const b = ctl.querySelector("[data-os=full]");
+    if (b) { b.title = LABEL.full(s); b.setAttribute("aria-label", LABEL.full(s)); b.innerHTML = svg(ICON.full(s)); }
+  }
+
+  async function refresh() { const s = await state(); if (s) apply(s); return st; }
+
+  async function act(id) {
+    const a = API();
+    if (id === "min") { if (a.OSMinimise) await a.OSMinimise(); return refresh(); }
+    if (id === "full") {
+      const s = a.OSToggleFullscreen ? await a.OSToggleFullscreen() : null;
+      if (s && typeof s === "object") apply(s); else await refresh();
+      return st;
+    }
+    if (id === "close") { if (a.OSClose) await a.OSClose(); return st; }
+  }
+
+  function buildButtons(s) {
+    const order = Array.isArray(s.order) && s.order.length ? s.order : ["min", "full", "close"];
+    const el = document.createElement("div");
+    el.id = "osWinCtl"; el.className = "oswc " + (s.os === "darwin" ? "oswc-mac" : "oswc-win");
+    el.setAttribute("role", "group"); el.setAttribute("aria-label", "Window");
+    el.style.setProperty("--wails-draggable", "no-drag");
+    order.filter(id => LABEL[id]).forEach(id => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.os = id; b.className = "oswc-" + id;
+      b.title = LABEL[id](s); b.setAttribute("aria-label", LABEL[id](s));
+      b.innerHTML = svg(ICON[id](s));
+      b.style.setProperty("--wails-draggable", "no-drag");
+      b.onclick = e => { e.stopPropagation(); act(id); };
+      el.append(b);
+    });
+    return el;
+  }
+
+  // The drag strip: the frosted border along the top. It only takes the mouse when the window can move.
+  function buildStrip() {
+    const el = document.createElement("div");
+    el.id = "osDrag"; el.setAttribute("aria-hidden", "true");
+    el.style.setProperty("--wails-draggable", "drag");
+    el.addEventListener("dblclick", () => act("full"));
+    return el;
+  }
+
+  function place() {
+    if (!ctl) return;
+    const rail = document.getElementById("osRail");
+    if (rail) { if (ctl.parentNode !== rail) rail.prepend(ctl); }
+    else if (!ctl.parentNode) document.body.append(ctl);
+  }
+
+  // start runs once from boot (app.js setupFrame).
+  async function start() {
+    if (started) return;
+    started = true;
+    addCommands();
+    const s = await state();
+    if (!s) return;
+    apply(s);
+    if (!s.controls) return;
+    ctl = buildButtons(s); strip = buildStrip();
+    document.body.append(strip);
+    place();
+    apply(s);
+    // The rail is drawn by os.js; if it comes later, move the buttons onto it.
+    if (!document.getElementById("osRail")) {
+      const mo = new MutationObserver(() => { if (document.getElementById("osRail")) { place(); mo.disconnect(); } });
+      mo.observe(document.body, { childList: true });
+      setTimeout(() => mo.disconnect(), 10000);
+    }
+    // Leaving or entering full screen (F11, the launcher, the system) resizes the page: read the state again.
+    let t = 0;
+    window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(refresh, 150); });
+    // A double-click on the empty part of the rail goes back to full screen, like the strip.
+    const rail = document.getElementById("osRail");
+    if (rail) rail.addEventListener("dblclick", e => { if (st && st.draggable && !e.target.closest("button")) act("full"); });
+  }
+
+  // ---------- Shut down ----------
+  async function shutdown() {
+    closeMenu();
+    if (API().QuitApp) await API().QuitApp();
+  }
+
+  function closeMenu() {
+    if (!menu) return;
+    menu.remove(); menu = null;
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", onKey, true);
+  }
+  const outside = e => { if (menu && !menu.contains(e.target) && !e.target.closest(".or-power")) closeMenu(); };
+  const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); closeMenu(); } };
+
+  // powerMenu is the rail's power button: Shut down, or Log out to the user picker.
+  function powerMenu(anchor) {
+    if (menu) { closeMenu(); return; }
+    menu = document.createElement("div");
+    menu.id = "osPower"; menu.className = "ospower"; menu.setAttribute("role", "menu");
+    menu.style.setProperty("--wails-draggable", "no-drag");
+    menu.innerHTML = `<button type="button" role="menuitem" data-p="shutdown">${svg("power")}<span>Shut down ${NAME()}</span></button>` +
+      `<button type="button" role="menuitem" data-p="logout">${svg("log-out")}<span>Log out</span></button>`;
+    menu.querySelector("[data-p=shutdown]").onclick = e => { e.stopPropagation(); shutdown(); };
+    menu.querySelector("[data-p=logout]").onclick = e => { e.stopPropagation(); closeMenu(); if (window.Users && Users.switchUser) Users.switchUser(); };
+    document.body.append(menu);
+    if (anchor && anchor.getBoundingClientRect) {
+      const r = anchor.getBoundingClientRect();
+      menu.style.left = Math.round(r.right + 10) + "px";
+      menu.style.bottom = Math.max(8, Math.round((window.innerHeight || 0) - r.bottom)) + "px";
+    }
+    document.addEventListener("mousedown", outside, true);
+    document.addEventListener("keydown", onKey, true);
+    const first = menu.querySelector("button"); if (first && first.focus) first.focus();
+  }
+
+  function addCommands() {
+    if (typeof COMMANDS !== "undefined" && Array.isArray(COMMANDS) && !COMMANDS.some(c => c.name === "quit")) {
+      COMMANDS.push({ name: "quit", desc: "Shut down " + NAME() + " completely", run: () => shutdown() });
+    }
+  }
+
+  return { start, refresh, act, shutdown, powerMenu, closeMenu, get state() { return st; } };
+})();
+window.ArgusOSWin = ArgusOSWin;
