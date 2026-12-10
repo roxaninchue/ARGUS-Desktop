@@ -4,6 +4,13 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The chat box takes a click in full screen.** Desktop mode opens fullscreen and frameless, and the Wails runtime
+  still treated the window's edges as resize handles, measured against `window.outerWidth/outerHeight`. WebKitGTK can
+  leave those at the launch window's 1180x780, so on a bigger screen every press right of x≈1174 or below y≈774 was
+  taken as a resize and its mousedown was cancelled: the chat box at the bottom never got the caret (buttons still
+  clicked). `edgeguard.js` keeps a resize edge only when the window isn't fullscreen and the pointer is really at the
+  page's edge (`innerWidth/innerHeight`), and puts the cursor back otherwise. Test: `ci/edgeguard.test.js`.
+
 - **A page that loads blank is reloaded once.** YouTube, opened first in a browser session, could stay white until
   a reload by hand. On Linux, a page that still shows nothing (no text, picture, video or canvas) 4 seconds after it
   finished loading is reloaded once; one reload per page per session. Test: `TestNativeWebKitLinux`.
