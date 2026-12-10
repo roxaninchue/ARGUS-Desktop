@@ -417,10 +417,13 @@ function resumeLive(liveTurn) {
   scrollDown(true);
 }
 
+// Polled every 4 s: a failing backend used to raise an unhandled rejection on every tick for the whole session.
 async function refreshJobCount() {
-  const t = await API().Jobs();
+  const el = $("#jobCount"); if (!el) return;
+  let t;
+  try { t = await API().Jobs(); } catch (e) { return; } // keep the last count; the next tick tries again
   const n = (String(t || "").match(/\[running/g) || []).length;
-  $("#jobCount").textContent = n ? pad(n) : "";
+  el.textContent = n ? pad(n) : "";
 }
 
 // ---------- views ----------
@@ -3067,9 +3070,31 @@ function scheduleView(el) {
 
 // perf (Dec 2026): boot as soon as the document is parsed (every script has run by then) instead of
 // on "load", which also waits for every image and font and came about 120 ms later.
+// A promise nobody caught (a backend call with no catch) used to vanish: the button stayed stuck and nothing said
+// why. Each one is logged, and the user sees it once (the same message again within 30 s is only logged).
+let lastRejection = { msg: "", at: 0 };
+addEventListener("unhandledrejection", ev => {
+  const r = ev.reason, msg = String((r && r.message) || r || "unknown error").replace(/\s+/g, " ").slice(0, 160);
+  console.error("Unhandled rejection:", r);
+  const now = Date.now();
+  if (msg === lastRejection.msg && now - lastRejection.at < 30000) return;
+  lastRejection = { msg, at: now };
+  if (typeof toastLine === "function") toastLine("Something went wrong: " + msg);
+});
+
+// boot() failing after State() left a half-built window with no word of what happened.
+function bootFailed(e) {
+  console.error("Startup failed:", e);
+  const bar = document.createElement("div");
+  bar.setAttribute("role", "alert");
+  bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;z-index:99999;padding:12px 16px;border-radius:10px;background:#3a1212;color:#fff;font:14px/1.4 system-ui,sans-serif";
+  bar.textContent = BrandName.NAME + " couldn't finish starting: " + String((e && e.message) || e || "unknown error").slice(0, 200) + ". Restart it to try again.";
+  document.body.append(bar);
+}
+
 function startBoot() {
   startupMark("boot_start");
-  if (window.go && window.runtime) boot();
+  if (window.go && window.runtime) boot().catch(bootFailed);
   else document.body.innerHTML = ('<p style="padding:40px;font-family:monospace">' + BrandName.NAME + ' UI needs the desktop app.</p>');
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startBoot, { once: true }); else startBoot();
