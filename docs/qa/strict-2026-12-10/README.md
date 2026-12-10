@@ -39,6 +39,13 @@ Scope: only what docs/qa/desktop-dev did not already cover. Items in that report
 
 Reviewed, nothing to fix: browser_native_* has no page-to-app message handler (pages can't call into Argus); cloud runs execute device tools through the same Confirm gate and mode block as the chat; internal/bgrun stores its run list at 0600 in a 0700 folder and escapes run ids in URLs.
 
+## Fourth round (open items from the desktop-dev report no branch had taken)
+| ID | Fix |
+|---|---|
+| GC-13 | endSession now calls the turn's cancel (after unlocking), so finished turns no longer stay registered on the app context. Test: TestEndSessionCancelsTurnContext. |
+| GC-14 (partial) | Mainline's recover now logs the panic with its stack instead of dropping it. Still open: the chat stays "working" after such a panic, because endSession doesn't run. |
+| QS-09 (S4, new) | models.go ConnectOpenRouter: the local callback took any request on its port as the answer, so the tab's /favicon.ico or a page probing localhost could end the sign-in as failed. Now only /callback counts; ReadHeaderTimeout added. |
+
 ## govulncheck (2026-12-10)
 `govulncheck ./...`: no reachable vulnerabilities. Module scan found GO-2026-6866 and GO-2026-6860 in golang.org/x/net v0.60.0 (html package, not called). Bumped to x/net v0.62.0 (brings x/crypto v0.58.0, x/text v0.43.0); now clean. Build, vet and all Go tests pass.
 

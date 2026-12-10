@@ -592,7 +592,13 @@ func (a *App) ConnectOpenRouter() KeyResult {
 	port := ln.Addr().(*net.TCPAddr).Port
 	cb := fmt.Sprintf("http://localhost:%d/callback", port)
 	codeCh := make(chan string, 1)
-	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// QA 2026-12-10: only the callback counts. Before, any request to the port (the tab's
+		// /favicon.ico, a port scan, a web page probing localhost) ended the sign-in as failed.
+		if r.URL.Path != "/callback" {
+			http.NotFound(w, r)
+			return
+		}
 		c := r.URL.Query().Get("code")
 		msg := "Sign-in didn't finish. You can close this tab."
 		if c != "" {
