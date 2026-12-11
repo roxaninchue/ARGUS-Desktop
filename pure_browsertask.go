@@ -1,0 +1,188 @@
+package main
+
+// Unreleased, browser tasks (the owner, 11 Dec 2026: "give sub agents with goals for browser tasks, the way Hark's
+// handoff works"). Phase 1: one chat tool, browser_task {goal, start_url,
+// session, context}, starts a background agent (bgagents.go) whose tools are the browser's, the saved logins and the
+// web. Everything else is the background agents' own machinery: its steps, approvals (a click that buys, pays, sends
+// or signs in asks on its card, browserRisk) and questions (ask_user, for a one-time code) show on its card; the
+// chat steers it with agent message; its report comes back to the chat as a message, with the page the browser ended
+// on (browserTaskEnd), so nothing polls.
+//
+//   - session names the browser work ("gitlab"; default: the start address's site). Sign-ins stay in the browser's
+//     profile, and a later task with the same session in the same chat is told where the last one ended.
+//   - The built-in browser drives the tab in front, so one browser task runs at a time; a second one isn't started
+//     and the result names the one that is running (per-session tabs are phase 2).
+//   - A browser task gets browserTaskSteps steps: clicks and reads are small steps.
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+)
+
+const (
+	pureBrowserTaskName = "browser_task"
+	browserTaskSteps    = 80
+)
+
+// pureBrowserTaskOn sends browser_task with the agent tools when the browser tools are sent.
+var pureBrowserTaskOn = true
+
+// browserTaskScope are a browser task's tools (ask_user is always added, agentTools).
+var browserTaskScope = []string{pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName,
+	pureBMediaName, pureReqSecretName, pureListSecretName, pureWebName, pureFetchName}
+
+// pureBrowserTaskTool is the schema. It says what the tool does and returns.
+func pureBrowserTaskTool() llm.Tool {
+	return pureTool(pureBrowserTaskName, "Start a browser task: a background agent that works toward a goal in the built-in browser while this chat goes on. "+
+		"It has the browser tools, the saved logins (list_secrets, request_secret) and web search; it signs in itself and asks the user on its own card for what it lacks, such as a one-time code. "+
+		"Returns its handle at once; its report, with the page the browser ended on, comes back to this chat as a message when it finishes. agent message steers it.",
+		map[string]any{
+			"goal":      str("What to get done, in plain words. The task doesn't see this chat, so the goal carries the names and details it needs."),
+			"start_url": str("The page to start on (http or https). Optional."),
+			"session":   str("A name for this browser work, such as gitlab. A later task with the same session carries on where this one ended. Default: the start page's site."),
+			"context":   str("Anything else the task needs: what the user chose, limits, an address. Optional."),
+		}, "goal")
+}
+
+type browserTaskArgs struct {
+	Goal     string `json:"goal"`
+	Task     string `json:"task"`
+	StartURL string `json:"start_url"`
+	URL      string `json:"url"`
+	Session  string `json:"session"`
+	Context  string `json:"context"`
+}
+
+// browserTaskStart answers browser_task: the agent is started (or queued), or why not.
+func (a *App) browserTaskStart(s *session, raw string) string {
+	var in browserTaskArgs
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &in); err != nil {
+			return "Not started: the arguments weren't a JSON object (" + err.Error() + ")."
+		}
+	}
+	goal := strings.TrimSpace(firstNonEmpty(in.Goal, in.Task))
+	if goal == "" {
+		return "Not started: the goal is empty."
+	}
+	start := strings.TrimSpace(firstNonEmpty(in.StartURL, in.URL))
+	if start != "" {
+		if !strings.Contains(start, "://") {
+			start = "https://" + start
+		}
+		u, err := url.Parse(start)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return "Not started: " + start + " isn't an http or https address."
+		}
+		start = u.String()
+	}
+	sess := browserSessionName(in.Session, start, goal)
+	// One browser task at a time: the browser drives the tab in front.
+	for _, v := range a.agents.List("") {
+		if v.Session != "" && agents.Active(v.Status) {
+			if v.Conv == s.id && v.Session == sess {
+				return fmt.Sprintf("Not started: browser task %q is already working in session %q. agent message sends it more to do.", v.Handle, sess)
+			}
+			return fmt.Sprintf("Not started: browser task %q (session %q) is using the browser. Its report comes back to its chat when it finishes.", v.Handle, v.Session)
+		}
+	}
+	var b strings.Builder
+	b.WriteString("Goal: " + goal)
+	if start != "" {
+		b.WriteString("\nStart page: " + start)
+	}
+	if c := strings.TrimSpace(in.Context); c != "" {
+		b.WriteString("\nContext: " + c)
+	}
+	if prev := a.lastBrowserTask(s.id, sess); prev != nil {
+		b.WriteString(fmt.Sprintf("\nEarlier in this session, browser task %q %s.", prev.Handle, prev.Status))
+		if r := strings.TrimSpace(firstNonEmpty(prev.Result, prev.Error)); r != "" {
+			b.WriteString(" Its report: " + clipShortCU(strings.Join(strings.Fields(r), " "), 600))
+		}
+	}
+	spec := &agents.Agent{Handle: a.agentHandleFor("browser "+sess, false), Task: b.String(), Scope: append([]string(nil), browserTaskScope...),
+		Conv: s.id, Folder: a.chatFolder(s), Session: sess, MaxSteps: browserTaskSteps}
+	if a.workMode() == "plan" {
+		spec.Mode = "plan"
+	}
+	h, state, err := a.agents.DispatchAgent(spec)
+	if err != nil {
+		return "Not started: " + err.Error() + "."
+	}
+	if state == "queued" {
+		v, _ := a.agents.Get(h)
+		return fmt.Sprintf("Queued browser task %q (session %q): %d agents run at once and it is number %d in the queue. Its report comes back to this chat as a message.", h, sess, a.agents.Cap(), max(v.Queue, 1))
+	}
+	return fmt.Sprintf("Started browser task %q (session %q). Its steps, approvals and questions show on its card; its report comes back to this chat as a message when it finishes.", h, sess)
+}
+
+// browserSessionName is the session's name: the one given, else the start page's site, else the goal's first word.
+func browserSessionName(given, start, goal string) string {
+	n := given
+	if strings.TrimSpace(n) == "" && start != "" {
+		host := strings.TrimPrefix(pageHost(start), "www.")
+		if parts := strings.Split(host, "."); len(parts) >= 2 {
+			n = parts[len(parts)-2]
+		} else {
+			n = host
+		}
+	}
+	if strings.TrimSpace(n) == "" {
+		n = "browser"
+		if f := strings.Fields(agents.CleanHandle(goal)); len(f) > 0 {
+			n = strings.Split(f[0], "-")[0]
+		}
+	}
+	n = agents.CleanHandle(strings.ToLower(n))
+	if n == "" {
+		n = "browser"
+	}
+	return clipShortCU(n, 32)
+}
+
+// lastBrowserTask is this chat's latest finished browser task in session sess (nil = none).
+func (a *App) lastBrowserTask(conv, sess string) *agents.View {
+	var last *agents.View
+	for _, v := range a.agents.List(conv) {
+		if v.Session != sess || agents.Active(v.Status) {
+			continue
+		}
+		if last == nil || v.Ended > last.Ended {
+			vv := v
+			last = &vv
+		}
+	}
+	return last
+}
+
+// browserTaskFacts is the line a browser task's system message adds: facts about where it works and what is there.
+func browserTaskFacts(sess string) string {
+	return "This task works in the built-in browser, session " + fmt.Sprintf("%q", sess) + "; the user can watch it in Browser and take over. " +
+		"Sign-ins made in the browser stay in it. Saved logins are listed by list_secrets and typed with {{secret:<id>.<field>}} in browser_type; " +
+		"request_secret with from_page true shows the user a form with the fields the browser's page asks for, and add_to adds the fields a saved login lacks. " +
+		"ask_user puts a question on the task's card, and the user's answer comes back, such as a code sent to their email or phone. " +
+		"A click or Enter that buys, pays, sends, posts or signs in asks the user on the task's card first."
+}
+
+// browserTaskEnd is the fact added to a browser task's report: the page the browser ended on.
+func browserTaskEnd(v agents.View) string {
+	if v.Session == "" {
+		return ""
+	}
+	u := hostBrowserURL()
+	if u == "" {
+		return ""
+	}
+	line := "\nBrowser session " + fmt.Sprintf("%q", v.Session) + " ended on " + u
+	if pureBrowserHook == nil && activeNativeBrowser() == nil {
+		if t := strings.TrimSpace(hostBrowser.view().Title); t != "" {
+			line += " (" + clipShortCU(t, 80) + ")"
+		}
+	}
+	return line + "."
+}

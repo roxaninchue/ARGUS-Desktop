@@ -1377,6 +1377,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureAgentStartName+", which starts a background agent ("+brand.NAME+" working on a brief on its own, with its own card in the chat) and returns its handle at once; its report comes back to this chat")
 		case pureAgentName:
 			parts = append(parts, pureAgentName+", which lists this chat's background agents or messages, stops, applies or discards one")
+		case pureBrowserTaskName:
+			parts = append(parts, pureBrowserTaskName+", which starts a background agent that works toward a goal in the built-in browser, signs in with the saved logins and asks the user on its own card for what it lacks; its report comes back to this chat")
 		}
 	}
 	head := "One tool is connected in this chat: "

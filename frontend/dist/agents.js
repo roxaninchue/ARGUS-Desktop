@@ -4,7 +4,7 @@
 // the agent's report. Approvals and questions from an agent show on its card, so the
 // main chat never blocks. The orb shows a compact running-agents indicator.
 const Agents = (() => {
-  const MAIN = ["dispatch_agent", "message_agent", "cancel_agent", "list_agents", "dispatch_specialist", "check_specialist", "message_specialist", "cancel_specialist", "apply_specialist", "agent_start", "agent"];
+  const MAIN = ["dispatch_agent", "message_agent", "cancel_agent", "list_agents", "dispatch_specialist", "check_specialist", "message_specialist", "cancel_specialist", "apply_specialist", "agent_start", "agent", "browser_task"];
   // Specialists (v0.6.0) live in their own strip above the composer (specialists.js).
   const spec = v => typeof Specs !== "undefined" && Specs.claims(v);
   const recs = {}; // handle -> { v, steps: [], el, open }
@@ -39,7 +39,8 @@ const Agents = (() => {
     const el = r.el, v = r.v; if (!el) { orbBadge(); return; }
     const st = v.status, live = active(st), n = v.n || r.steps.length;
     el.className = "agcard " + st + (r.open ? " open" : "");
-    $(".ag-name", el).textContent = "Agent · " + v.handle;
+    // Unreleased: a browser task's card names its browser session (pure_browsertask.go).
+    $(".ag-name", el).textContent = (v.session ? "Browser · " + v.session + " · " : "Agent · ") + v.handle;
     $(".ag-state", el).textContent = { queued: v.queue ? `Queued · #${v.queue}` : "Queued", running: "Running", waiting: "Needs you", done: "Done", failed: "Failed", cancelled: "Stopped", interrupted: "Interrupted" }[st] || st;
     $(".ag-task", el).textContent = v.task || "";
     $(".ag-task", el).title = v.task || "";

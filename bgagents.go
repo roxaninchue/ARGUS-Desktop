@@ -138,7 +138,7 @@ func (a *App) startAgents() {
 	a.agents.OnResult = func(v agents.View) {
 		a.dropAgentRun(v.Handle)
 		dropAgentGate(v.Handle)
-		a.deliverResult(agents.Input{Kind: "agent", Text: agents.ResultMessage(v), Handle: v.Handle, Conv: v.Conv})
+		a.deliverResult(agents.Input{Kind: "agent", Text: agents.ResultMessage(v) + browserTaskEnd(v), Handle: v.Handle, Conv: v.Conv})
 	}
 	a.agents.Load()
 	a.agents.Prune(7 * 24 * time.Hour)
@@ -218,6 +218,9 @@ func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
 	sb.WriteString(" " + agentTaskLine)
 	if f := agents.Facts(ag); f != "" {
 		sb.WriteString(" " + f)
+	}
+	if ag.Session != "" {
+		sb.WriteString(" " + browserTaskFacts(ag.Session)) // Unreleased: a browser task (pure_browsertask.go)
 	}
 	term := a.pureTermFor(s)
 	if !toolNamed(names, pureShellName) {
@@ -340,6 +343,10 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	// agent's card (withAsker), the same results, and Stop's guarantee (pureRunStoppable).
 	h := ag.Handle
 	s := a.agentSession(ag)
+	if name == pureReqSecretName { // Unreleased: a sign-in form on the chat holds this task until it is filled in
+		a.agents.SetWaiting(h, true, "Waiting for you to fill in a sign-in form")
+		defer a.agents.SetWaiting(h, false, "Working on it")
+	}
 	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, h, title, detail) })
 	ctx = context.WithValue(ctx, declinesKey{}, a.agentDeclines(h))
 	c := llm.ToolCall{ID: "agent", Type: "function"}

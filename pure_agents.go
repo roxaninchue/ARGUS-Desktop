@@ -36,7 +36,9 @@ const (
 // pureAgentsOn switches step B's tools on.
 var pureAgentsOn = true
 
-func isPureAgentTool(n string) bool { return n == pureAgentStartName || n == pureAgentName }
+func isPureAgentTool(n string) bool {
+	return n == pureAgentStartName || n == pureAgentName || n == pureBrowserTaskName
+}
 
 // pureAgentTools are agent_start and agent. Plain descriptions of what each does.
 func pureAgentTools() []llm.Tool {
@@ -66,7 +68,11 @@ func (a *App) withAgentTools(s *session, sent []llm.Tool) []llm.Tool {
 	if len(sent) == 0 || !a.agentsOffered(s) {
 		return sent
 	}
-	return append(sent, pureAgentTools()...)
+	sent = append(sent, pureAgentTools()...)
+	if pureBrowserTaskOn && pureBrowserSent(sent) {
+		sent = append(sent, pureBrowserTaskTool()) // Unreleased: browser tasks (pure_browsertask.go)
+	}
+	return sent
 }
 
 // agentsOffered: this chat can keep background agents (not private, not an agent's own chat, a manager running).
@@ -244,6 +250,9 @@ func (a *App) pureAgentRun(ctx context.Context, s *session, c llm.ToolCall) stri
 			return "Not run: a background agent can't start, message or stop agents; the agent tools are the chat's."
 		}
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat."
+	}
+	if c.Function.Name == pureBrowserTaskName {
+		return a.browserTaskStart(s, c.Function.Arguments)
 	}
 	var m agentArgs
 	if strings.TrimSpace(c.Function.Arguments) != "" {

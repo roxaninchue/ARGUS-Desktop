@@ -143,6 +143,9 @@ type Agent struct {
 	Claims []string `json:"claims,omitempty"`
 	// Check is the receipt and claim check on its result (Runtime.Check), shown to the user, never to a model.
 	Check *Check `json:"check,omitempty"`
+	// Session (Unreleased, browser tasks): the named browser work this agent does ("gitlab"). A later task with the
+	// same session in the same chat carries on from where this one ended.
+	Session string `json:"session,omitempty"`
 
 	inbox  []string
 	cancel context.CancelFunc
@@ -181,6 +184,7 @@ type View struct {
 	Receipt     json.RawMessage `json:"receipt,omitempty"`
 	ReceiptLine string          `json:"receipt_line,omitempty"`
 	Unproven    []string        `json:"unproven,omitempty"`
+	Session     string          `json:"session,omitempty"` // a browser task's session (Unreleased)
 }
 
 // Manager owns every agent.
@@ -851,6 +855,7 @@ func (m *Manager) view(a *Agent) View {
 	v.Kind, v.Mode, v.Workdir, v.Plan, v.Review = a.Kind, a.Mode, a.Workdir, a.Plan, a.Review
 	v.Changes = append([]Change(nil), a.Changes...)
 	v.Folder, v.Isolated, v.Claims = a.Folder, a.Isolated, append([]string(nil), a.Claims...)
+	v.Session = a.Session
 	if c := a.Check; c != nil {
 		v.Receipt, v.ReceiptLine, v.Unproven = c.Items, c.Line, c.Unproven
 	}
