@@ -9,6 +9,7 @@ void  argus_wk_post(uintptr_t id);
 int   argus_wk_gtk_running(void);
 int   argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *cookies_path);
 void *argus_wk_new_tab(int tabId, const char *uri);
+void *argus_wk_new_tab_at(int tabId, const char *uri, int front);
 void  argus_wk_switch_tab(void *wv);
 void  argus_wk_destroy_tab(void *wv);
 void  argus_wk_set_bounds(int x, int y, int w, int h, int vw, int vh, int visible);

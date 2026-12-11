@@ -11,7 +11,7 @@
 
 extern void argusWKRunTask(uintptr_t id);
 extern void argusWKTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
-extern int  argusWKRegisterPopupTab(void *wv);
+extern int  argusWKRegisterPopupTab(void *wv, void *parent);
 extern void argusWKEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
 extern void argusWKSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
 extern void argusWKCrashed(int tabId, int reason, int retried);
@@ -321,17 +321,31 @@ static GtkWidget *argus_wk_on_create(WebKitWebView *parent, WebKitNavigationActi
     (void)data;
     if (!g_wk.stack) return NULL;
     WebKitWebView *nw = WEBKIT_WEB_VIEW(webkit_web_view_new_with_related_view(parent));
-    int tabId = argusWKRegisterPopupTab((void *)nw);
+    int tabId = argusWKRegisterPopupTab((void *)nw, (void *)parent);
     argus_wk_wire_view(nw, tabId);
-    gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), GTK_WIDGET(nw));
+    /* A popup comes to the front only from the tab in front: one opened by a browser task's tab behind it stays
+       behind with it (browser_tasktabs.go). */
+    if (gtk_stack_get_visible_child(GTK_STACK(g_wk.stack)) == GTK_WIDGET(parent)) {
+        gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), GTK_WIDGET(nw));
+    }
     return GTK_WIDGET(nw);
 }
 
 void *argus_wk_new_tab(int tabId, const char *uri) {
+    return argus_wk_new_tab_at(tabId, uri, 1);
+}
+
+/* argus_wk_new_tab_at opens a tab; front = 0 leaves the tab in front where it is (a browser task's own tab). */
+void *argus_wk_new_tab_at(int tabId, const char *uri, int front) {
     if (!g_wk.stack || !g_wk.ctx) return NULL;
+    GtkWidget *was = gtk_stack_get_visible_child(GTK_STACK(g_wk.stack));
     WebKitWebView *wv = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(g_wk.ctx));
     argus_wk_wire_view(wv, tabId);
-    gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), GTK_WIDGET(wv));
+    if (front || !was) {
+        gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), GTK_WIDGET(wv));
+    } else {
+        gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), was);
+    }
     if (uri && uri[0]) {
         webkit_web_view_load_uri(wv, uri);
     } else {

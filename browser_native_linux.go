@@ -220,14 +220,16 @@ func argusWKRunTask(id C.uintptr_t) {
 }
 
 //export argusWKRegisterPopupTab
-func argusWKRegisterPopupTab(wv unsafe.Pointer) C.int {
+func argusWKRegisterPopupTab(wv, parent unsafe.Pointer) C.int {
 	b := linuxWK
 	b.mu.Lock()
 	b.nextTab++
 	id := b.nextTab
 	t := &wkTab{id: id, idStr: strconv.Itoa(id), wv: wv, url: "about:blank"}
 	b.tabs = append(b.tabs, t)
-	b.current = id
+	if cur := b.activeTabLocked(); cur == nil || cur.wv == parent {
+		b.current = id // a popup from the tab in front comes to the front; one from a browser task's tab stays behind
+	}
 	cb := b.onChange
 	b.mu.Unlock()
 	if cb != nil {
@@ -515,7 +517,14 @@ func (b *linuxWebKitBrowser) activeTabLocked() *wkTab {
 	return nil
 }
 
-func (b *linuxWebKitBrowser) NewTab(rawURL string) (string, error) {
+func (b *linuxWebKitBrowser) NewTab(rawURL string) (string, error) { return b.newTabAt(rawURL, true) }
+
+// NewTabBehind opens a tab without bringing it to the front: a browser task's own tab (browser_tasktabs.go).
+func (b *linuxWebKitBrowser) NewTabBehind(rawURL string) (string, error) {
+	return b.newTabAt(rawURL, false)
+}
+
+func (b *linuxWebKitBrowser) newTabAt(rawURL string, front bool) (string, error) {
 	if err := b.Ensure(nil); err != nil {
 		return "", err
 	}
@@ -534,7 +543,11 @@ func (b *linuxWebKitBrowser) NewTab(rawURL string) (string, error) {
 	if err := b.onMain(ctx, func() {
 		cu := C.CString(u)
 		defer C.free(unsafe.Pointer(cu))
-		wv = C.argus_wk_new_tab(C.int(id), cu)
+		f := C.int(0)
+		if front {
+			f = 1
+		}
+		wv = C.argus_wk_new_tab_at(C.int(id), cu, f)
 	}); err != nil {
 		return "", err
 	}
@@ -544,7 +557,9 @@ func (b *linuxWebKitBrowser) NewTab(rawURL string) (string, error) {
 	idStr := strconv.Itoa(id)
 	b.mu.Lock()
 	b.tabs = append(b.tabs, &wkTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank"})
-	b.current = id
+	if front || len(b.tabs) == 1 {
+		b.current = id
+	}
 	cb := b.onChange
 	b.mu.Unlock()
 	if cb != nil {
@@ -630,12 +645,41 @@ func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
 	return nil
 }
 
-func (b *linuxWebKitBrowser) Navigate(rawURL string) error {
+func (b *linuxWebKitBrowser) Navigate(rawURL string) error { return b.NavigateTab("", rawURL) }
+
+// tabLocked is the tab idStr names, or the one in front for "".
+func (b *linuxWebKitBrowser) tabLocked(idStr string) *wkTab {
+	if idStr == "" {
+		return b.activeTabLocked()
+	}
+	for _, t := range b.tabs {
+		if t.idStr == idStr {
+			return t
+		}
+	}
+	return nil
+}
+
+// TabLoading says whether tab idStr is loading, and whether it is open at all.
+func (b *linuxWebKitBrowser) TabLoading(idStr string) (bool, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if idStr == "" {
+		return false, false
+	}
+	if t := b.tabLocked(idStr); t != nil {
+		return t.loading, true
+	}
+	return false, false
+}
+
+// NavigateTab loads rawURL in tab idStr ("" = the tab in front) without bringing it to the front.
+func (b *linuxWebKitBrowser) NavigateTab(idStr, rawURL string) error {
 	if err := b.Ensure(nil); err != nil {
 		return err
 	}
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
 	if t != nil {
 		t.url = rawURL
 		t.loading = rawURL != "about:blank"
@@ -643,7 +687,7 @@ func (b *linuxWebKitBrowser) Navigate(rawURL string) error {
 	cb := b.onChange
 	b.mu.Unlock()
 	if t == nil {
-		return errors.New("no active tab")
+		return errors.New("tab not found")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -658,7 +702,10 @@ func (b *linuxWebKitBrowser) Navigate(rawURL string) error {
 	return err
 }
 
-func (b *linuxWebKitBrowser) Nav(action string) error {
+func (b *linuxWebKitBrowser) Nav(action string) error { return b.NavTab("", action) }
+
+// NavTab goes back, forward, reloads or stops in tab idStr ("" = the tab in front).
+func (b *linuxWebKitBrowser) NavTab(idStr, action string) error {
 	op := 0
 	switch action {
 	case "back":
@@ -673,10 +720,10 @@ func (b *linuxWebKitBrowser) Nav(action string) error {
 		return fmt.Errorf("unknown nav action %q", action)
 	}
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
 	b.mu.Unlock()
 	if t == nil {
-		return errors.New("no active tab")
+		return errors.New("tab not found")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -753,13 +800,46 @@ func (b *linuxWebKitBrowser) EvalJS(ctx context.Context, expr string) (string, e
 	return b.evalOnTab(ctx, 0, expr)
 }
 
-func (b *linuxWebKitBrowser) Screenshot(ctx context.Context) ([]byte, error) {
+// EvalJSTab runs expr in tab idStr ("" = the tab in front), in front or not.
+func (b *linuxWebKitBrowser) EvalJSTab(ctx context.Context, idStr, expr string) (string, error) {
+	if idStr == "" {
+		return b.evalOnTab(ctx, 0, expr)
+	}
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		return "", errors.New("tab not found")
+	}
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	open := b.tabLocked(idStr) != nil
+	b.mu.Unlock()
+	if !open {
+		return "", errors.New("tab not found")
+	}
+	return b.evalOnTab(ctx, id, expr)
+}
+
+func (b *linuxWebKitBrowser) Screenshot(ctx context.Context) ([]byte, error) {
+	return b.ScreenshotTab(ctx, "")
+}
+
+// ScreenshotTab is a picture of tab idStr ("" = the tab in front). WebKit draws a tab behind the one in front
+// only when it is shown, so its picture can fail; the error says so.
+func (b *linuxWebKitBrowser) ScreenshotTab(ctx context.Context, idStr string) ([]byte, error) {
+	b.mu.Lock()
+	t := b.tabLocked(idStr)
+	front := t != nil && t.id == b.current
 	b.mu.Unlock()
 	if t == nil {
 		return nil, errors.New("no active tab")
 	}
+	png, err := b.snapshot(ctx, t)
+	if err != nil && !front {
+		return nil, errors.New("this tab is behind the one in front and WebKit didn't draw it (" + err.Error() + "); browser_read reads it as text")
+	}
+	return png, err
+}
+
+func (b *linuxWebKitBrowser) snapshot(ctx context.Context, t *wkTab) ([]byte, error) {
 	ch := make(chan wkSnapRes, 1)
 	b.reqMu.Lock()
 	b.nextReq++
@@ -843,3 +923,6 @@ func hostTune(ctx context.Context) {
 		fmt.Fprintf(os.Stderr, "argus: render: %s\n", info)
 	}()
 }
+
+// WebKitGTK works in a tab behind the one in front: each browser task has its own (browser_tasktabs.go).
+var _ tabAddresser = (*linuxWebKitBrowser)(nil)

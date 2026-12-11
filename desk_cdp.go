@@ -289,7 +289,7 @@ func webChromium(rf string, port int) (name, cmd string) {
 }
 
 func appWebEnsure(ctx context.Context, id string) (string, error) {
-	if id == hostWebID { // the built-in browser on This Computer (browser_app.go)
+	if isHostWebID(id) { // the built-in browser on This Computer (browser_app.go), and its browser tasks' tabs
 		return hostBrowser.ensure(ctx)
 	}
 	a := theApp
@@ -427,7 +427,7 @@ func webSession(ctx context.Context, id string) (*webSess, error) {
 // webKill ends an instance's DevTools browser (found by its port in /proc) so the next webEnsure starts a
 // fresh one. Says whether it ended anything.
 var webKill = func(id string) bool {
-	if id == hostWebID {
+	if isHostWebID(id) {
 		return false
 	}
 	return killByCmdline(fmt.Sprintf("--remote-debugging-port=%d", webPort(id)))

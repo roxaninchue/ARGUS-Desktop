@@ -555,7 +555,14 @@ func (b *windowsWV2Browser) activeTabLocked() *winTab {
 	return nil
 }
 
-func (b *windowsWV2Browser) NewTab(rawURL string) (string, error) {
+func (b *windowsWV2Browser) NewTab(rawURL string) (string, error) { return b.newTabAt(rawURL, true) }
+
+// NewTabBehind opens a tab without bringing it to the front: a browser task's own tab (browser_tasktabs.go).
+func (b *windowsWV2Browser) NewTabBehind(rawURL string) (string, error) {
+	return b.newTabAt(rawURL, false)
+}
+
+func (b *windowsWV2Browser) newTabAt(rawURL string, front bool) (string, error) {
 	if err := b.Ensure(nil); err != nil {
 		return "", err
 	}
@@ -577,7 +584,9 @@ func (b *windowsWV2Browser) NewTab(rawURL string) (string, error) {
 		if createErr == nil {
 			b.mu.Lock()
 			b.tabs = append(b.tabs, tab)
-			b.current = id
+			if front || len(b.tabs) == 1 {
+				b.current = id
+			}
 			b.mu.Unlock()
 			b.applyLayoutOnMain()
 		}
@@ -670,12 +679,41 @@ func (b *windowsWV2Browser) CloseTab(idStr string) error {
 	return nil
 }
 
-func (b *windowsWV2Browser) Navigate(rawURL string) error {
+func (b *windowsWV2Browser) Navigate(rawURL string) error { return b.NavigateTab("", rawURL) }
+
+// tabLocked is the tab idStr names, or the one in front for "".
+func (b *windowsWV2Browser) tabLocked(idStr string) *winTab {
+	if idStr == "" {
+		return b.activeTabLocked()
+	}
+	for _, t := range b.tabs {
+		if t.idStr == idStr {
+			return t
+		}
+	}
+	return nil
+}
+
+// TabLoading says whether tab idStr is loading, and whether it is open at all.
+func (b *windowsWV2Browser) TabLoading(idStr string) (bool, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if idStr == "" {
+		return false, false
+	}
+	if t := b.tabLocked(idStr); t != nil {
+		return t.loading, true
+	}
+	return false, false
+}
+
+// NavigateTab loads rawURL in tab idStr ("" = the tab in front) without bringing it to the front.
+func (b *windowsWV2Browser) NavigateTab(idStr, rawURL string) error {
 	if err := b.Ensure(nil); err != nil {
 		return err
 	}
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
 	if t != nil {
 		t.url = rawURL
 		t.loading = rawURL != "about:blank"
@@ -696,7 +734,10 @@ func (b *windowsWV2Browser) Navigate(rawURL string) error {
 	return err
 }
 
-func (b *windowsWV2Browser) Nav(action string) error {
+func (b *windowsWV2Browser) Nav(action string) error { return b.NavTab("", action) }
+
+// NavTab goes back, forward, reloads or stops in tab idStr ("" = the tab in front).
+func (b *windowsWV2Browser) NavTab(idStr, action string) error {
 	js := ""
 	switch action {
 	case "back":
@@ -711,10 +752,10 @@ func (b *windowsWV2Browser) Nav(action string) error {
 		return fmt.Errorf("unknown nav action %q", action)
 	}
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
 	b.mu.Unlock()
 	if t == nil {
-		return errors.New("no active tab")
+		return errors.New("tab not found")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -724,8 +765,13 @@ func (b *windowsWV2Browser) Nav(action string) error {
 }
 
 func (b *windowsWV2Browser) EvalJS(ctx context.Context, expr string) (string, error) {
+	return b.EvalJSTab(ctx, "", expr)
+}
+
+// EvalJSTab runs expr in tab idStr ("" = the tab in front), in front or not.
+func (b *windowsWV2Browser) EvalJSTab(ctx context.Context, idStr, expr string) (string, error) {
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
 	b.mu.Unlock()
 	if t == nil {
 		return "", errors.New("no active tab")
@@ -767,12 +813,27 @@ func (b *windowsWV2Browser) EvalJS(ctx context.Context, expr string) (string, er
 }
 
 func (b *windowsWV2Browser) Screenshot(ctx context.Context) ([]byte, error) {
+	return b.ScreenshotTab(ctx, "")
+}
+
+// ScreenshotTab is a picture of tab idStr ("" = the tab in front). A tab behind the one in front is a hidden
+// window, which PrintWindow may not draw; the error says so.
+func (b *windowsWV2Browser) ScreenshotTab(ctx context.Context, idStr string) ([]byte, error) {
 	b.mu.Lock()
-	t := b.activeTabLocked()
+	t := b.tabLocked(idStr)
+	front := t != nil && t.id == b.current
 	b.mu.Unlock()
 	if t == nil || t.hwnd == 0 {
 		return nil, errors.New("no active tab")
 	}
+	jpg, err := b.snapshot(ctx, t)
+	if err != nil && !front {
+		return nil, errors.New("this tab is behind the one in front and WebView2 didn't draw it (" + err.Error() + "); browser_read reads it as text")
+	}
+	return jpg, err
+}
+
+func (b *windowsWV2Browser) snapshot(ctx context.Context, t *winTab) ([]byte, error) {
 	var jpg []byte
 	var capErr error
 	if err := b.onMain(ctx, func() {
@@ -871,3 +932,6 @@ func (b *windowsWV2Browser) Stop() {
 		}
 	})
 }
+
+// WebView2 works in a tab behind the one in front: each browser task has its own (browser_tasktabs.go).
+var _ tabAddresser = (*windowsWV2Browser)(nil)

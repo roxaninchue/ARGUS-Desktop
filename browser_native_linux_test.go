@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -162,6 +163,44 @@ func TestNativeWebKitLinux(t *testing.T) {
 	}
 	if _, err := jpeg.Decode(bytes.NewReader(jpg)); err != nil {
 		t.Fatalf("invalid JPEG from native snapshot: %v", err)
+	}
+
+	// Browser tasks, phase 2: two tasks work at once, each in its own tab behind the user's, which stays in front.
+	_, front, _ := linuxWK.Tabs()
+	var wg sync.WaitGroup
+	got := map[string]string{}
+	var gotMu sync.Mutex
+	for _, c := range [][2]string{{"shop", shop.URL + "/menu"}, {"other", shop.URL + "/"}} {
+		wg.Add(1)
+		go func(sess, u string) {
+			defer wg.Done()
+			tctx, cancel := context.WithTimeout(withBrowserTask(context.Background(), sess), 15*time.Second)
+			defer cancel()
+			nb, err := browserFor(tctx, linuxWK)
+			if err != nil {
+				t.Errorf("%s: %v", sess, err)
+				return
+			}
+			out, _, err := nativeWebDo(tctx, nb, "open", map[string]any{"url": u})
+			if err != nil {
+				t.Errorf("%s open: %v", sess, err)
+			}
+			gotMu.Lock()
+			got[sess] = out
+			gotMu.Unlock()
+		}(c[0], c[1])
+	}
+	wg.Wait()
+	if !strings.Contains(got["shop"], "Margherita K120") || !strings.Contains(got["other"], `Page: "Slice Shop"`) {
+		t.Fatalf("task tabs: %q / %q", got["shop"], got["other"])
+	}
+	if _, nowFront, _ := linuxWK.Tabs(); nowFront != front || taskTabOf("shop") == front || taskTabOf("other") == front || taskTabOf("shop") == taskTabOf("other") {
+		t.Fatalf("front %q -> %q; task tabs %q %q", front, nowFront, taskTabOf("shop"), taskTabOf("other"))
+	}
+	if again, _ := browserFor(withBrowserTask(context.Background(), "shop"), linuxWK); again != nil {
+		if out, _, _ := nativeWebDo(ctx, again, "read", nil); !strings.Contains(out, "Margherita K120") {
+			t.Fatalf("the shop session's tab again: %q", out)
+		}
 	}
 
 	if !a.BrowserClose() {
