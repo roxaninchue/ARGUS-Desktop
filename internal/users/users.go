@@ -51,6 +51,11 @@ func (u User) HasPIN() bool { return u.PINHash != "" }
 type List struct {
 	Users []User `json:"users"`
 	Last  string `json:"last,omitempty"` // who used Argus last: a plain launch opens as them
+	// Notice is a line the next launch shows once ("Roxan is already on this computer, so Argus opened that
+	// user"), for a switch the user didn't pick themselves.
+	Notice string `json:"notice,omitempty"`
+	// Removed are the homes of users removed from the picker, deleted by Prune once no Argus runs in them.
+	Removed []string `json:"removed,omitempty"`
 }
 
 var mu sync.Mutex
@@ -354,4 +359,149 @@ func CheckPIN(u User, pin string) bool {
 		return false
 	}
 	return hmac.Equal(pbkdf2([]byte(pin), salt), want)
+}
+
+// ---------------- one user per account (Finn, 2026-12-11) ----------------
+//
+// Signing in to the same account as a second separate user split that account's chats, history and memory
+// across users. A separate account (KindAccount) that signs in to an account another user already has is a
+// duplicate: its first sign-in opens the existing user instead (users_app.go), and older duplicates can be
+// removed from the picker. Instances (KindInstance) share their user's account on purpose and never count.
+
+// root is the user an instance belongs to, else the user itself.
+func root(u User) string {
+	if u.Kind == KindInstance && u.Of != "" {
+		return u.Of
+	}
+	return u.ID
+}
+
+// DuplicateOf finds the user that already has this account (by email) when user id is a separate user signed
+// in to the same one: the earliest-made such user that isn't id itself, an instance, or id's own instance.
+func DuplicateOf(id, email string) (User, bool) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return User{}, false
+	}
+	l := Load()
+	var me User
+	for _, u := range l.Users {
+		if u.ID == id {
+			me = u
+		}
+	}
+	if me.ID == "" || me.Kind == KindInstance {
+		return User{}, false
+	}
+	var best User
+	for _, u := range l.Users {
+		if u.ID == id || u.Kind == KindInstance || root(u) == root(me) || !u.SignedIn || strings.ToLower(strings.TrimSpace(u.Email)) != email {
+			continue
+		}
+		if best.ID == "" || u.Created < best.Created || (u.Created == best.Created && u.Kind == "") {
+			best = u
+		}
+	}
+	return best, best.ID != ""
+}
+
+// Removable says whether the picker may remove user id: a separate user added from the picker (never the
+// first user, whose home is the one Argus always had) that never finished signing in, or that duplicates
+// another user's account.
+func Removable(id string) (User, bool) {
+	u, ok := Get(id)
+	if !ok || u.Kind == "" || samePath(u.Home, DefaultHome()) {
+		return u, false
+	}
+	if !u.SignedIn {
+		return u, true
+	}
+	_, dup := DuplicateOf(u.ID, u.Email)
+	return u, dup
+}
+
+// Remove takes user id off the list (and its instances with it). Its home is deleted by Prune on a later
+// launch, when no Argus runs in it. It returns who a plain launch opens as now.
+func Remove(id, notice string) (string, error) {
+	var last string
+	err := update(func(l *List) error {
+		keep := l.Users[:0]
+		found := false
+		for _, u := range l.Users {
+			if u.ID == id || (u.Kind == KindInstance && u.Of == id) {
+				found = true
+				l.Removed = append(l.Removed, u.Home)
+				continue
+			}
+			keep = append(keep, u)
+		}
+		if !found {
+			return errors.New("That user isn't on this computer anymore.")
+		}
+		l.Users = keep
+		if l.Last == id || !hasUser(*l, l.Last) {
+			l.Last = ""
+			var at int64 = -1
+			for _, u := range l.Users {
+				if u.LastUsed > at {
+					at, l.Last = u.LastUsed, u.ID
+				}
+			}
+		}
+		l.Notice = notice
+		last = l.Last
+		return nil
+	})
+	return last, err
+}
+
+func hasUser(l List, id string) bool {
+	for _, u := range l.Users {
+		if u.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// TakeNotice returns the pending notice and clears it.
+func TakeNotice() string {
+	var n string
+	_ = update(func(l *List) error {
+		n, l.Notice = l.Notice, ""
+		return nil
+	})
+	return n
+}
+
+// Prune deletes the homes of removed users (List.Removed), only inside the added users' folder and never
+// except, the home this Argus runs in, or a home a user on the list still has.
+func Prune(except string) {
+	base := filepath.Dir(AddedHome("x"))
+	_ = update(func(l *List) error {
+		var later []string
+		for _, dir := range l.Removed {
+			if samePath(dir, except) || hasHome(*l, dir) {
+				if samePath(dir, except) {
+					later = append(later, dir)
+				}
+				continue
+			}
+			if rel, err := filepath.Rel(base, dir); err != nil || rel == "." || strings.HasPrefix(rel, "..") || strings.ContainsAny(rel, `/\`) {
+				continue // only a user's own folder directly under the added users' folder
+			}
+			_ = os.RemoveAll(dir)
+		}
+		l.Removed = later
+		return nil
+	})
+}
+
+func hasHome(l List, dir string) bool {
+	for _, u := range l.Users {
+		if samePath(u.Home, dir) {
+			return true
+		}
+	}
+	return false
 }

@@ -15,7 +15,11 @@ package vault
 // Nothing here ever returns a value.
 
 import (
+	"encoding/json"
+	"fmt"
+	"sort"
 	"strings"
+	"time"
 )
 
 // sameSite reports whether two secrets are for the same site or service: their hosts overlap, or they name the
@@ -143,4 +147,179 @@ func (v *Vault) repeatLocked(l []Secret, s Secret, clean map[string]string) int 
 		}
 	}
 	return -1
+}
+
+// MergeDuplicates folds secrets saved more than once into one (11 Dec 2026: the vaults already holding a site's
+// login two or three times, from before Save updated in place). It runs at startup and returns how many copies
+// went. For each pair, the older secret keeps its id (references to it keep working):
+//   - two logins for the same site and the same account (username, else email, else phone; a login with none of
+//     them joins the other): their fields are joined, the newer value winning where both have one;
+//   - a sign-in's password saved under another type ("GitLab password", an api_key) next to that site's login: it
+//     goes into the login when the login has no password, and is dropped when it is the login's password; a
+//     different value stays, since it may be a real key;
+//   - two api keys or oauth clients for the same site with the same value.
+//
+// Values never leave the vault. Nothing runs while the vault is locked.
+func (v *Vault) MergeDuplicates() (int, error) {
+	if v.locked() {
+		return 0, ErrLocked
+	}
+	v.mu.Lock()
+	l := v.load()
+	type plan struct {
+		keep    string
+		vals    map[string]string
+		fields  []Field
+		hosts   []string
+		uses    int
+		lastUse int64
+	}
+	gone := map[string]bool{}
+	plans := map[string]*plan{} // keep id -> merged
+	planFor := func(s Secret) *plan {
+		if p, ok := plans[s.ID]; ok {
+			return p
+		}
+		vals := map[string]string{}
+		for k, x := range v.valuesLocked(s.ID) {
+			vals[k] = x
+		}
+		p := &plan{keep: s.ID, vals: vals, fields: append([]Field{}, s.Fields...), hosts: append([]string{}, s.Hosts...), uses: s.Uses, lastUse: s.LastUsed}
+		plans[s.ID] = p
+		return p
+	}
+	acct := func(vals map[string]string) string {
+		for _, k := range []string{"username", "email", "phone"} {
+			if x := strings.ToLower(strings.TrimSpace(vals[k])); x != "" {
+				return k + ":" + x
+			}
+		}
+		return ""
+	}
+	hasField := func(fs []Field, n string) bool {
+		for _, f := range fs {
+			if f.Name == n {
+				return true
+			}
+		}
+		return false
+	}
+	fold := func(p *plan, o Secret, newer bool) {
+		for k, x := range v.valuesLocked(o.ID) {
+			if x == "" {
+				continue
+			}
+			if p.vals[k] == "" || newer {
+				p.vals[k] = x
+			}
+		}
+		for _, f := range o.Fields {
+			if !hasField(p.fields, f.Name) {
+				p.fields = append(p.fields, f)
+			}
+		}
+		for _, h := range o.Hosts {
+			if !contains(p.hosts, h) {
+				p.hosts = append(p.hosts, h)
+			}
+		}
+		p.uses += o.Uses
+		if o.LastUsed > p.lastUse {
+			p.lastUse = o.LastUsed
+		}
+		gone[o.ID] = true
+	}
+	sort.SliceStable(l, func(i, j int) bool { return l[i].Created < l[j].Created })
+	// Logins first, so a stray password can join the merged login.
+	for i, a := range l {
+		if a.Kind != KindLogin || gone[a.ID] {
+			continue
+		}
+		for _, b := range l[i+1:] {
+			if b.Kind != KindLogin || gone[b.ID] || !sameSite(a, b) {
+				continue
+			}
+			p := planFor(a)
+			ka, kb := acct(p.vals), acct(v.valuesLocked(b.ID))
+			if ka == "" || kb == "" || ka == kb {
+				fold(p, b, b.Updated >= a.Updated)
+			}
+		}
+	}
+	for _, a := range l {
+		if gone[a.ID] || a.Kind == KindLogin {
+			continue
+		}
+		if loginish(a) {
+			for _, o := range l {
+				if o.Kind != KindLogin || gone[o.ID] || !sameSite(a, o) {
+					continue
+				}
+				p := planFor(o)
+				pw := strings.TrimSpace(v.valuesLocked(a.ID)[Primary(a)])
+				if pw == "" {
+					break
+				}
+				if p.vals["password"] == "" {
+					p.vals["password"] = pw
+					if !hasField(p.fields, "password") {
+						p.fields = append(p.fields, LoginFields["password"])
+					}
+					gone[a.ID] = true
+				} else if p.vals["password"] == pw {
+					gone[a.ID] = true
+				}
+				break
+			}
+			if gone[a.ID] {
+				continue
+			}
+		}
+		if a.Kind != KindAPIKey && a.Kind != KindOAuth {
+			continue
+		}
+		for _, b := range l {
+			if b.Created <= a.Created || b.ID == a.ID || gone[b.ID] || b.Kind != a.Kind || !sameSite(a, b) {
+				continue
+			}
+			if x := strings.TrimSpace(v.valuesLocked(a.ID)[Primary(a)]); x != "" && x == strings.TrimSpace(v.valuesLocked(b.ID)[Primary(b)]) {
+				fold(planFor(a), b, false)
+			}
+		}
+	}
+	if len(gone) == 0 {
+		v.mu.Unlock()
+		return 0, nil
+	}
+	now := time.Now().UnixMilli()
+	out := l[:0]
+	for _, s := range l {
+		if gone[s.ID] {
+			continue
+		}
+		if p, ok := plans[s.ID]; ok {
+			raw, _ := json.Marshal(p.vals)
+			if _, err := v.kv.Set(AccountPrefix+s.ID, string(raw)); err != nil {
+				v.mu.Unlock()
+				return 0, fmt.Errorf("couldn't save to the keychain: %v", err)
+			}
+			if v.cache != nil {
+				v.cache[s.ID] = p.vals
+			}
+			s.Fields, s.Hosts, s.Uses, s.LastUsed, s.Updated = p.fields, p.hosts, p.uses, p.lastUse, now
+			s.Preview = Preview(s.Kind, s.Fields, p.vals)
+		}
+		out = append(out, s)
+	}
+	if err := v.store(out); err != nil {
+		v.mu.Unlock()
+		return 0, err
+	}
+	for id := range gone { // values last, once the list no longer names them
+		_ = v.kv.Delete(AccountPrefix + id)
+		delete(v.cache, id)
+	}
+	v.mu.Unlock()
+	go v.changed()
+	return len(gone), nil
 }
