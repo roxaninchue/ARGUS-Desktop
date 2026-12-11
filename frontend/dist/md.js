@@ -2,8 +2,23 @@
 (function () {
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+  // Dec 2026: a file Argus attached to its reply (reply_files.go): [name · size](/argus/file/<key>/<name>) is a card
+  // that opens the file with this computer's app (app.js, OpenReplyFile). Only this computer's own route is a card.
+  const FILE = /\[([^\]\n]+)\]\((\/argus\/file\/[0-9a-f]{16}\/[^\s)]+)\)/g;
+  const FILELINE = /^\s*(\[[^\]\n]+\]\(\/argus\/file\/[0-9a-f]{16}\/[^\s)]+\)\s*)+$/;
+  function fileCard(label, url, escaped) {
+    const e = escaped ? (x => x) : esc;
+    const i = label.lastIndexOf(" · "), name = i > 0 ? label.slice(0, i) : label, size = i > 0 ? label.slice(i + 3) : "";
+    const plain = escaped ? name.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : name;
+    const ic = typeof FileIcons !== "undefined" && FileIcons.svg ? FileIcons.svg(plain, false) : "";
+    return `<a class="achip k-file rfile" role="button" tabindex="0" data-file="${e(url)}" title="${e(name)}"><span class="ak">${ic}</span><span class="an">${e(name)}</span>${size ? `<span class="am">${e(size)}</span>` : ""}</a>`;
+  }
+
   function inline(s) {
     s = esc(s);
+    // File cards are set aside like code so the emphasis and link passes below never reach a file's name.
+    const cards = [];
+    s = s.replace(FILE, (_, t, u) => { cards.push(fileCard(t, u, true)); return "\u0001" + (cards.length - 1) + "\u0001"; });
     const codes = [];
     s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
     s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => `<a data-href="${u}">${t || "picture"}</a>`);
@@ -12,6 +27,7 @@
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>");
     s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+    s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => cards[+i]);
     return s;
   }
 
@@ -81,6 +97,12 @@
         continue;
       }
       if (/^\s*$/.test(l)) { i++; continue; }
+      if (FILELINE.test(l)) {
+        const cards = [];
+        while (i < lines.length && FILELINE.test(lines[i])) { for (const m of lines[i].matchAll(FILE)) cards.push(fileCard(m[1], m[2])); i++; }
+        out.push(`<div class="rfiles">${cards.join("")}</div>`);
+        continue;
+      }
       if (IMGLINE.test(l) && rich("images")) {
         // v0.17.1 pictures (mobile v0.24.9): one beside the paragraph after it, 2-3 side by side, 4+ as a deck.
         const pics = [];

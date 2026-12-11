@@ -352,6 +352,7 @@
       case "browser_screenshot": return "Looking at the browser's page";
       case "browser_api": { const u = v("url"); if (!u) return "Checking the page's requests"; const m = (v("method") || "GET").toUpperCase(); return m === "GET" || m === "HEAD" ? "Reading " + clip(u, 40) + " from the page's site" : clip(`Sending ${m} ${clip(u, 36)}`); }
       case "browser_close": return "Closing the browser tab";
+      case "attach_file": { const ps = Array.isArray(a.paths) ? a.paths : []; const p = v("path") || ps[0] || ""; const n = (v("path") ? 1 : 0) + ps.length; return n > 1 ? `Attaching ${n} files` : "Attaching " + (place(p) || "a file"); } // reply_files.go
       case "browser_media": return Array.isArray(a.save) && a.save.length ? "Saving pictures from the browser's page" : "Listing the browser's pictures"; // browser_media.go
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       // 0.40.0: secure forms.
@@ -445,7 +446,7 @@
     ["Checking", "Checked"], ["Starting", "Started"], ["Using", "Used"], ["Asking", "Asked"], ["Getting", "Got"], ["Deleting", "Deleted"],
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
-    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"],
+    ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"], ["Attaching", "Attached"],
     ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
@@ -510,7 +511,7 @@
     "Checking": "check", "Starting": "start", "Using": "use", "Asking": "ask", "Getting": "get", "Deleting": "delete",
     "Setting up": "set up", "Stopping": "stop", "Sending": "send", "Building": "build", "Testing": "test", "Fetching": "fetch",
     "Listing": "list", "Making": "make", "Creating": "create", "Cloning": "clone", "Pushing": "push", "Pulling": "pull",
-    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove",
+    "Committing": "commit", "Comparing": "compare", "Finding": "find", "Moving": "move", "Copying": "copy", "Saving": "save", "Removing": "remove", "Attaching": "attach",
     "Clicking": "click", "Typing": "type", "Looking at": "look at", "Closing": "close" };
   function notDone(name, args) {
     const t = String(describe(name, args) || "").trim();
@@ -537,6 +538,10 @@
     if (/^Not saved: memory holds \d+ current lines/.test(r)) return "Memory full";
     if (/^Not saved: expires /.test(r)) return "Bad date";
     if (/^No job \d+ in this chat/.test(r)) return "No such job";
+    if (/^Not attached: .*: there is no such file/.test(r)) return "No such file"; // reply_files.go
+    if (/^Not attached: .*: it is .*over the .* limit/.test(r)) return "Too big";
+    if (/^Not attached: .*: it is a folder/.test(r)) return "A folder";
+    if (/^Not attached: .*: it holds keys or passwords/.test(r)) return "Declined";
     if (/shell operator/.test(r)) return "Shell operator";
     if (/isn't installed on this computer|isn't on this computer|no package manager was found/i.test(r)) return "Not on this computer";
     if (/isn't a package (name|manager)/.test(r)) return "Unknown package";
@@ -556,8 +561,8 @@
   // 0.36.0: an install that didn't happen says "Not installed: …".
   // 0.37.0/0.38.0: "Not fetched: …", "Not searched: …", and memory's "Not saved: …" / "Not removed: …".
   // 0.39.0: the browser's "Not opened: …", "Not read: …", "Not clicked: …", "Not typed: …", "Not taken: …",
-  // "Not called: …" and "Not closed: …".
-  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed|opened|read|clicked|typed|taken|called|closed):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
+  // "Not called: …" and "Not closed: …". Dec 2026: attach_file's "Not attached: …".
+  const notRun = result => /^Not (run|written|sent|installed|fetched|searched|saved|removed|opened|read|clicked|typed|taken|called|closed|attached):/.test(String(result || "").trim()) || /^No job \d+ in this chat\.$/.test(String(result || "").trim()) || /did NOT approve/.test(String(result || ""));
 
   // 0.34.0: the loop guard's quiet row, from Go's "loopguard" event { name, count, sim, ran }:
   // "Loop guard · near-identical calls ×5 (file_read)" over "Argument similarity ~89%. Not run."

@@ -189,6 +189,11 @@ body.shell .inbox:not(.has-text):not(.busy) #mic.rec ~ #send { display: none; }
 /* pictures */
 .md .rimg img, .md .rgroup img, .md .rside img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: var(--inset); object-fit: cover; }
 .md .rimg { max-width: 480px; }
+/* Dec 2026: files attached to a reply (reply_files.go, md.js) are the composer's attachment chips, clickable. */
+.md .rfiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.md a.rfile { cursor: pointer; text-decoration: none; color: var(--ink); }
+.md a.rfile:hover { border-color: var(--accent); }
+.md a.rfile.gone { opacity: .55; cursor: default; }
 .md img.rext { cursor: pointer; }
 .md .rgroup { display: grid; gap: 6px; grid-template-columns: repeat(var(--n, 2), 1fr); }
 .md .rgroup img, .md .rside img, .md .rimg img { aspect-ratio: 4 / 3; }

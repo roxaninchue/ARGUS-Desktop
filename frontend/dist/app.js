@@ -227,6 +227,9 @@ async function newChat() {
 // Links open in Argus's browser beside the chat (0.24.5); Ctrl/Cmd/Shift-click opens your own browser. Code copy;
 // step toggles.
 document.addEventListener("click", e => {
+  // Dec 2026: a file card in a reply (md.js) opens the file with this computer's app; Alt/Option-click shows it in its folder.
+  const rf = e.target.closest && e.target.closest("a.rfile[data-file]");
+  if (rf) { e.preventDefault(); openReplyFile(rf, e.altKey); return; }
   const a = e.target.closest("a[data-href]");
   if (a) {
     e.preventDefault();
@@ -253,7 +256,17 @@ document.addEventListener("click", e => {
   if (!inside(".pop") && !inside("#route") && !inside("[data-pop]")) closePop();
 });
 
+async function openReplyFile(el, reveal) {
+  const api = API(), fn = reveal ? api.RevealReplyFile : api.OpenReplyFile;
+  if (typeof fn !== "function") return;
+  let why = "";
+  try { why = await fn(el.dataset.file); } catch (err) { why = String(err && err.message || err); }
+  el.classList.toggle("gone", !!why);
+  if (why) el.title = why;
+}
+
 document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("a.rfile[data-file]")) { e.preventDefault(); openReplyFile(e.target.closest("a.rfile[data-file]"), e.altKey); return; }
   const st = (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest(".step .head");
   if (st) { e.preventDefault(); st.click(); }
 });

@@ -114,6 +114,7 @@ func pureSet() []llm.Tool {
 	out := pureBrowserSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
 		out = append(out, pureBMediaTools()...) // the page's pictures and media (browser_media.go)
+		out = append(out, pureAttachTools()...) // files in the reply (reply_files.go)
 	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
@@ -1085,6 +1086,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureDoc(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureDocRun(ctx, s, c)
 	}
+	if isPureAttach(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureAttachRun(ctx, s, c) // files in the reply (reply_files.go)
+	}
 	if isPureWrite(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureWriteRun(ctx, s, c)
 	}
@@ -1339,6 +1343,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
 		case pureBCloseName:
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
+		case pureAttachName:
+			parts = append(parts, pureAttachName+", which puts files from the computer this chat works on (the user's or the selected Linux instance) in the reply as cards the user can open")
 		case pureBMediaName:
 			parts = append(parts, pureBMediaName+", which lists the pictures, video and audio on the browser's page and can download them into this chat's files")
 		case pureSLookName:
@@ -1425,7 +1431,7 @@ func pureNotRun(res string) bool {
 		strings.HasPrefix(res, "Not saved:") || strings.HasPrefix(res, "Not removed:") ||
 		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
 		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
-		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Stopped by the user") || strings.HasPrefix(res, "Not started:") ||
+		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Not attached:") || strings.HasPrefix(res, "Stopped by the user") || strings.HasPrefix(res, "Not started:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 

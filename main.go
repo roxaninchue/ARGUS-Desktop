@@ -70,7 +70,7 @@ func main() {
 		MinWidth:         760,
 		MinHeight:        520,
 		BackgroundColour: launchBackground(),
-		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(imageHandler(csvChartHandler(mediaHandler())))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
+		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(replyFileHandler(imageHandler(csvChartHandler(mediaHandler()))))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/file/*: files attached to replies (reply_files.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		OnDomReady:       func(ctx context.Context) { traceMark("dom_ready"); hostTune(ctx) },
