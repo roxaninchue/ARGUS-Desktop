@@ -1,6 +1,6 @@
-// /views: every page that used to sit in the sidebar (Memory, Jobs, Schedule, Accounts,
-// Doctor, Settings…) plus Design and ArgusRouter, in one picker. Nothing is deleted: the
-// direct commands (/memory, /jobs, /design, /router…) and show() still work.
+// The registry of every page (Memory, Jobs, Schedule, Accounts, Doctor, Settings…): the launcher (Ctrl+Space),
+// Ctrl+K, the Exit chip and open_view read it. The "All views" picker, its /views command and the + › Views row
+// are gone (Finn, 2026-12-11: "serves no purpose anymore"); the launcher and the rail's + list every page.
 const ArgusViews = (() => {
   const badge = sel => () => { const e = $(sel); return e ? e.textContent.trim() : ""; };
   const LIST = [
@@ -35,12 +35,6 @@ const ArgusViews = (() => {
     return { name: v.name, icon: "v_" + v.icon, desc: v.desc + (b ? " · " + b : ""), run: () => v.open() };
   });
 
-  // Open the picker in the composer (switching back to the chat first when needed).
-  function picker(q) {
-    const go = () => openMenu("sub", items(), "Views", { q: q || "" });
-    if (view !== "work" && view !== "design") { show("work"); setTimeout(go, 0); } else go();
-  }
-
   // Argus opened a view itself (open_view tool).
   if (window.runtime) on("view:open", id => {
     if (id === "chat" || id === "work") { show("work"); return; }
@@ -49,13 +43,12 @@ const ArgusViews = (() => {
   });
 
   COMMANDS.splice(1, 0,
-    { name: "views", desc: "Every page: Bots, Files, Memory, Jobs, Schedule, Accounts, Doctor, Settings…", sub: async () => items() },
     { name: "bots", desc: "Open your bot team and dedicated bot chats", run: () => show("bots") },
     { name: "team", desc: "Open your bot team (same as /bots)", run: () => show("bots") },
     { name: "files", desc: "Open the inbuilt file manager", run: () => show("files") },
     { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Linux distros", run: () => show("terminal") },
     { name: "term", desc: "Open the terminal (same as /terminal)", run: () => show("terminal") },
     { name: "browser", desc: "Open the built-in browser Argus can use", run: () => show("browser") });
-  return { LIST, ALIAS, items, picker, label, find };
+  return { LIST, ALIAS, items, label, find };
 })();
 window.ArgusViews = ArgusViews;

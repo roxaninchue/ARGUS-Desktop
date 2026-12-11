@@ -196,11 +196,7 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f"shell-avatar-{theme}.png"))
         if pg.evaluate("document.querySelectorAll('.pop.shmenu .opt').length") < 7:
             errs.append("avatar menu is missing items")
-        pg.evaluate("closePop(); ArgusViews.picker()"); pg.wait_for_timeout(400)
-        pg.screenshot(path=str(out / f"shell-views-{theme}.png"))
-        if pg.evaluate("document.querySelectorAll('#menu .mi').length") < 8:
-            errs.append("/views picker is missing views")
-        pg.evaluate("closeMenu(); document.querySelector('#plus').click()"); pg.wait_for_timeout(400)
+        pg.evaluate("closePop(); document.querySelector('#plus').click()"); pg.wait_for_timeout(400)
         pg.screenshot(path=str(out / f"shell-plus-{theme}.png"))
         pg.evaluate("closeMenu(); setApproval('autopilot')"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"shell-modechip-{theme}.png"))

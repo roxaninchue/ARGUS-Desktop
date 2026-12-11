@@ -28,12 +28,8 @@ with sync_playwright() as p:
     pg.goto(url); pg.wait_for_timeout(1500); pg.evaluate("show('work')"); pg.wait_for_timeout(300)
     # + menu, mouse only
     pg.click("#plus"); pg.wait_for_timeout(300)
-    r = menu_row(pg, "Views"); pg.mouse.click(r[0], r[1]); pg.wait_for_timeout(400)
-    ok(pg.evaluate("menu.kind") == "sub", "+ › Views opens its list on click")
-    t = menu_row(pg, "Terminal"); ok(bool(t and t[2]), "Terminal row has an icon")
-    pg.screenshot(path=str(out/"1-plus-views.png"))
-    m = menu_row(pg, "Memory"); pg.mouse.click(m[0], m[1]); pg.wait_for_timeout(400)
-    ok(pg.evaluate("view") == "memory", "clicking a view opens it")
+    ok(menu_row(pg, "Views") is None, "+ menu has no Views row (removed 2026-12-11)")
+    pg.screenshot(path=str(out/"1-plus.png"))
     pg.evaluate("show('work')"); pg.wait_for_timeout(300)
     # default: Review + Overview share the right column under a tab header
     pg.evaluate("Changes.setDrawer(true)"); pg.wait_for_timeout(800)

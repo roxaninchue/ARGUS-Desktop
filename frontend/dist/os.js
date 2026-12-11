@@ -87,7 +87,7 @@ const ArgusOS = (() => {
       <div class="or-ws" role="tablist" aria-label="Workspaces">${WS.map(n => `<button type="button" role="tab" data-ws="${n}" title="Workspace ${n} (Ctrl+${n})">${n}</button>`).join("")}</div>
       <span class="or-sep"></span>
       <div class="or-apps">${APPS.map(a => `<button type="button" class="or-app or-${a.id}" data-app="${a.id}" title="${a.name}" aria-label="${a.name}">${svg(a.icon)}</button>`).join("")}
-        <button type="button" class="or-app or-more" title="All apps and views" aria-label="All apps and views">${svg("plus")}</button></div>
+        <button type="button" class="or-app or-more" title="All apps" aria-label="All apps">${svg("plus")}</button></div>
       </div>
       <span class="or-grow"></span>
       <button type="button" class="or-badge" title="Account and settings" aria-label="Account and settings" data-pop="1"></button>
@@ -104,7 +104,7 @@ const ArgusOS = (() => {
       if (a.id === "chat" || !winApp(a.id)) openMain();
       a.open();
     });
-    railEl.querySelector(".or-more").onclick = e => { e.stopPropagation(); openMain(); if (window.ArgusViews) ArgusViews.picker(); };
+    railEl.querySelector(".or-more").onclick = e => { e.stopPropagation(); if (window.ArgusLauncher) ArgusLauncher.open(); else openMain(); }; // every app and page, in the launcher
     const badge = railEl.querySelector(".or-badge");
     badge.onclick = e => { e.stopPropagation(); if (window.Shell && Shell.avatarMenu) Shell.avatarMenu(badge); };
     // Power: Shut down or Log out (oswin.js). Without it, straight to the user picker as before.

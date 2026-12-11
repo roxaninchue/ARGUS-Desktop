@@ -167,7 +167,6 @@ const Shell = (() => {
       if (window.Router && Router.view && Router.view.enabled) row(icon("layers", "i sm"), (BrandName.NAME + "Router dashboard"), (window.Router && Router.view && Router.view.note) || "Models, keys and usage", () => { closePop(); show("router"); });
       row(icon("route", "i sm"), "Model", ($("#routeText") || {}).textContent || "", () => { closePop(); modelPopover(anchor); });
       row(icon(dark ? "moon" : "sun", "i sm"), "Theme", dark ? "Dark · click for light" : "Light · click for dark", () => { const t = $("#themeBtn"); if (t) t.click(); closePop(); });
-      row(icon("grid", "i sm"), "All views", "Memory, Jobs, Schedule, Accounts, Doctor…", () => { closePop(); ArgusViews.picker(); });
       if (window.ArgusMusic) row(ArgusMusic.mi("note", "i sm"), "Music", "Your songs, playlists, the Store", () => { closePop(); show("music"); });
       if (window.VIEWS && VIEWS.video) row(window.ArgusMusic ? ArgusMusic.mi("film", "i sm") : icon("open", "i sm"), "Video", "Your videos, series, subtitles", () => { closePop(); show("video"); });
       row(icon("dl", "i sm"), "Check for updates", UPD && UPD.available ? "A new version is ready" : "", () => { closePop(); show("settings", "updates"); });
