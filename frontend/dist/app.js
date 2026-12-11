@@ -1395,6 +1395,20 @@ on("critic", c => {
   if (c.state === "pass") verifyNote(current, "critic", `<span class="label">Review</span> no problems found`);
   else if (c.state === "fail") verifyNote(current, "critic", `<span class="label">Review found ${c.issues.length} problem${c.issues.length > 1 ? "s" : ""}</span><ul>${c.issues.map(i => `<li><span class="mono">${esc(i.file || "")}${i.line ? ":" + i.line : ""}</span> ${esc(i.problem)}</li>`).join("")}</ul>`);
 });
+// Unreleased (the owner, 11 Dec 2026): a deep request's task note (pure_notes.go) and the review of the answer
+// against it. The note folds away; the review says what it found in the reply's own words.
+on("task_note", d => {
+  if (!current || !d || !d.note) return;
+  verifyNote(current, "tasknote", `<details><summary><span class="label">Task note</span> ${esc((String(d.note).match(/Goal:\s*(.*)/i) || [, "the plan"])[1])}</summary><pre class="mono">${esc(d.note)}</pre></details>`);
+});
+on("review", r => {
+  if (!current || !r) return;
+  if (r.state === "running") { reviewing("Reviewing the answer", `${BrandName.NAME} is checking the answer against its task note before you see it; the app is free to use meanwhile.`); return; }
+  clearReview();
+  const is = r.issues || [];
+  if (r.state === "pass") verifyNote(current, "areview", `<span class="label">Answer reviewed</span> no problems found`);
+  else if (r.state === "fix") verifyNote(current, "areview", `<span class="label">Review sent the answer back: ${is.length} problem${is.length === 1 ? "" : "s"}</span><ul>${is.map(i => `<li>${i.where ? `<b>${esc(i.where)}</b> ` : ""}${esc(i.problem)}</li>`).join("")}</ul>`);
+});
 function verifyRow(target, d) {
   if (!target || !d) return;
   const u = d.unverified || [];
