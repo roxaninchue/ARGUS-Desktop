@@ -279,6 +279,13 @@ func (a *App) MediaSources(kind string) []media.SourceInfo { return mediaGet().S
 func (a *App) MediaStoreSearch(kind, source, query, next string) media.StoreResult {
 	return mediaGet().StoreSearch(kind, source, query, next)
 }
+
+// MediaMusicHome is one page of Music Home (YouTube Music's shelves, then genres, then music
+// searches): "" for the first page, then the page's next. MediaMusicList opens a playlist or
+// album card into its songs.
+func (a *App) MediaMusicHome(next string) media.MusicFeed { return mediaGet().MusicHome(next) }
+func (a *App) MediaMusicList(id string) media.MusicTracks { return mediaGet().MusicList(id) }
+
 func (a *App) MediaStoreOpen(kind string, it media.Item) media.StoreItemView {
 	return mediaGet().StoreOpen(kind, it)
 }
