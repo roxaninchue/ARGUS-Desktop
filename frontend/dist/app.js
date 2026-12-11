@@ -257,6 +257,15 @@ document.addEventListener("click", e => {
 });
 
 async function openReplyFile(el, reveal) {
+  // Dec 2026: a click opens the file in Argus's own viewer (viewer.js); Alt/Option-click still shows it in its folder,
+  // and the viewer has "Open with app".
+  if (!reveal && window.ArgusViewer && typeof API().ViewerOpenReply === "function") {
+    const f = await ArgusViewer.openReply(el.dataset.file);
+    const why = f && f.kind === "error" ? f.error || "" : "";
+    el.classList.toggle("gone", !!why);
+    if (why) el.title = why;
+    return;
+  }
   const api = API(), fn = reveal ? api.RevealReplyFile : api.OpenReplyFile;
   if (typeof fn !== "function") return;
   let why = "";
