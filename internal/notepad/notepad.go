@@ -149,14 +149,14 @@ var kindWords = []struct {
 	re   *regexp.Regexp
 }{
 	{"math", regexp.MustCompile(`(?i)\b(prove|proof|proofs|theorem|lemma|corollary|conjecture|integral|integrate|derivative|differentiate|equation|inequality|matrix|matrices|eigen\w*|calculus|algebra(ic)?|topolog\w*|number theory|combinatori\w*|probabilit\w*|polynomial|series converges?|limit of|solve for|induction|isomorphi\w*|manifold|group theory)\b`)},
-	{"science", regexp.MustCompile(`(?i)\b(physics|physical|quantum|relativity|mechanics|thermodynamic\w*|entropy|electromagnet\w*|optics|momentum|kinetic|potential energy|orbit(al)?|gravit\w*|particle|wave ?function|hamiltonian|lagrangian|chemistry|chemical|reaction|molecul\w*|biolog\w*|genetic\w*|neuro\w*|astrophysic\w*|cosmolog\w*|fluid dynamics|heat equation|kinematics)\b`)},
+	{"science", regexp.MustCompile(`(?i)\b(physics|physical|quantum|relativity|mechanics|thermodynamic\w*|entropy|electromagnet\w*|optics|momentum|kinetic|potential energy|orbit(al)?|gravit\w*|particle|wave ?function|hamiltonian|lagrangian|chemistry|chemical|reaction|molecul\w*|biolog\w*|genetic\w*|neuro\w*|astrophysic\w*|cosmolog\w*|fluid dynamics|heat equation|kinematics|pendulum|oscillat\w*|velocity|acceleration|friction(less)?|incline|projectile|torque|newton'?s?|joules?|watts?|voltage|current density|circuit|resistance|capacitor|frequency|wavelength|pressure|temperature|\d+(\.\d+)? ?(kg|m/s|n|j|k|pa|hz|ev))\b`)},
 	{"research", regexp.MustCompile(`(?i)\b(paper|papers|arxiv|preprint|literature|research|study|studies|theory|theories|thesis|dissertation|peer[- ]review\w*|journal)\b`)},
 	{"3d", regexp.MustCompile(`(?i)\b(3d|three\.?js|webgl|opengl|blender|mesh|gltf|glb|\.obj|stl|voxel|shader|raytrac\w*|scene graph)\b`)},
 	{"video", regexp.MustCompile(`(?i)\b(video|clip|animation|animate|mp4|webm|mov|film|movie|footage|intro|title card|trailer|render (a|the) (clip|video))\b`)},
 	{"audio", regexp.MustCompile(`(?i)\b(audio|sound|sfx|music|song|tune|melody|beat|mp3|wav|voice ?over|text[- ]to[- ]speech|tts|narrat\w*|podcast|jingle|ringtone)\b`)},
 	{"image", regexp.MustCompile(`(?i)\b(image|picture|photo|logo|icon|illustration|drawing|poster|banner|wallpaper|png|jpe?g|svg|thumbnail|avatar|sprite)\b`)},
 	{"web", regexp.MustCompile(`(?i)\b(website|web ?site|web ?page|landing page|homepage|html|css|frontend|front-end|site|web app|page for)\b`)},
-	{"doc", regexp.MustCompile(`(?i)\b(document|docx|word doc|pdf|report|essay|letter|resume|cv|slides?|deck|pptx|spreadsheet|xlsx|excel)\b`)},
+	{"doc", regexp.MustCompile(`(?i)\b(document|docx|word doc|pdf|report|essay|letter|resume|cv|slide ?deck|slideshow|presentation|(?:a|the|\d+) slides|deck|pptx|spreadsheet|xlsx|excel)\b`)},
 	{"data", regexp.MustCompile(`(?i)\b(csv|dataset|chart|graph|plot|sql|query|database|analy[sz]e|statistics|table)\b`)},
 	{"code", regexp.MustCompile(`(?i)\b(code|script|function|program|bug|fix|refactor|compile|test|api|cli|class|module|python|golang|go |rust|javascript|typescript|java|c\+\+|bash|repo|commit)\b`)},
 }
