@@ -100,6 +100,12 @@ ok(Object.keys(SF.check({ type: "api_key", fields: goFields.api_key }, { key: " 
   c2.querySelector(".sf-cancel").click();
   ok(posted.some(x => x.id === "sf_2" && x.cancel), "Not now cancels the form in Go");
 
+  // Unreleased: a login's next step asks only for what it lacks; a phone number is a phone field.
+  const c3 = SF.card({ id: "sf_3", type: "login", title: "Hark login", add_to: "hark_login_ab12", fields: [{ name: "phone", label: "Phone number", input: "tel" }, { name: "password", label: "Password", secret: true }] }, { focus: false });
+  ok(/Adds to saved login/.test(c3.querySelector(".sf-head").textContent), "an add-to form says it adds to the saved login");
+  const tel = c3.querySelector('input[name="phone"]');
+  ok(tel && tel.type === "tel" && tel.inputMode === "tel", "a phone number field is a tel input");
+
   // Step lines (steps.js) for the new tools.
   const S = require(path.join(dist, "steps.js"));
   ok(S.describe("request_secret", JSON.stringify({ title: "GitLab access token" })) === "Asking for your GitLab access token", "request_secret step line");

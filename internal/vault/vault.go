@@ -225,11 +225,10 @@ func FieldsFor(kind string, custom []Field) ([]Field, error) {
 	case KindAPIKey:
 		return []Field{{Name: "key", Label: "Key", Secret: true, Hint: "Paste the key or token"}}, nil
 	case KindLogin:
-		return []Field{
-			{Name: "username", Label: "Username or email", Input: "email", Hint: "you@example.com"},
-			{Name: "password", Label: "Password", Secret: true},
-			{Name: "url", Label: "Site", Input: "url", Optional: true, Hint: "https://"},
-		}, nil
+		if len(custom) == 0 {
+			return []Field{LoginFields["username"], LoginFields["password"], LoginFields["url"]}, nil
+		}
+		return loginFields(custom)
 	case KindCard:
 		return []Field{
 			{Name: "name", Label: "Cardholder name"},
@@ -284,6 +283,68 @@ func FieldsFor(kind string, custom []Field) ([]Field, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("unknown secret type %q (use %s)", kind, strings.Join(Kinds, ", "))
+}
+
+// LoginFields are the fields a login can hold (11 Dec 2026, the owner: a sign-in that asks for an email, then a phone
+// number, then a password on its own page). A login is any set of these, named by what the page asks for; with none
+// named it is username, password and site, as before. One-time codes are never saved: they are asked when needed.
+var LoginFields = map[string]Field{
+	"username":      {Name: "username", Label: "Username or email", Input: "email", Hint: "you@example.com"},
+	"email":         {Name: "email", Label: "Email", Input: "email", Hint: "you@example.com"},
+	"phone":         {Name: "phone", Label: "Phone number", Input: "tel", Hint: "+260 97 123 4567"},
+	"password":      {Name: "password", Label: "Password", Secret: true},
+	"pin":           {Name: "pin", Label: "PIN", Secret: true, Input: "number"},
+	"otp_secret":    {Name: "otp_secret", Label: "Authenticator setup key", Secret: true, Hint: "The key shown when you set up two-step sign-in"},
+	"recovery_code": {Name: "recovery_code", Label: "Recovery code", Secret: true},
+	"url":           {Name: "url", Label: "Site", Input: "url", Optional: true, Hint: "https://"},
+}
+
+// LoginFieldNames are LoginFields' names in the order a form shows them.
+var LoginFieldNames = []string{"username", "email", "phone", "password", "pin", "otp_secret", "recovery_code", "url"}
+
+// loginAliases are other names for a login field (what pages and models call them).
+var loginAliases = map[string]string{
+	"user": "username", "login": "username", "user_name": "username", "username_or_email": "username", "account": "username",
+	"e_mail": "email", "mail": "email", "email_address": "email",
+	"phone_number": "phone", "mobile": "phone", "tel": "phone", "telephone": "phone", "mobile_number": "phone",
+	"pass": "password", "passcode": "pin", "totp": "otp_secret", "totp_secret": "otp_secret", "authenticator": "otp_secret",
+	"backup_code": "recovery_code", "site": "url", "website": "url",
+}
+
+// LoginFieldName is the login field a name means ("" when it is none of them).
+func LoginFieldName(n string) string {
+	n = strings.Trim(slugRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(n)), "_"), "_")
+	if a, ok := loginAliases[n]; ok {
+		n = a
+	}
+	if _, ok := LoginFields[n]; ok {
+		return n
+	}
+	return ""
+}
+
+// loginFields is a login's form from the fields asked for, in LoginFieldNames order. A field the agent marked optional
+// stays optional; at least one field must be one a person keeps secret or signs in with.
+func loginFields(asked []Field) ([]Field, error) {
+	want := map[string]Field{}
+	for _, f := range asked {
+		n := LoginFieldName(f.Name)
+		if n == "" {
+			return nil, fmt.Errorf("a login has no field %q (it can have %s)", f.Name, strings.Join(LoginFieldNames, ", "))
+		}
+		want[n] = f
+	}
+	out := make([]Field, 0, len(want))
+	for _, n := range LoginFieldNames {
+		a, ok := want[n]
+		if !ok {
+			continue
+		}
+		f := LoginFields[n]
+		f.Optional = f.Optional || a.Optional
+		out = append(out, f)
+	}
+	return out, nil
 }
 
 // Primary is the field a bare {{secret:<id>}} means: the first secret field.
@@ -394,7 +455,12 @@ func Preview(kind string, fields []Field, values map[string]string) string {
 	case KindAPIKey:
 		return last4(values["key"])
 	case KindLogin:
-		return clip(strings.TrimSpace(values["username"]), 48)
+		for _, n := range []string{"username", "email", "phone"} {
+			if v := strings.TrimSpace(values[n]); v != "" {
+				return clip(v, 48)
+			}
+		}
+		return fmt.Sprintf("%d fields", len(fields))
 	case KindCard:
 		d := digitsOnly.ReplaceAllString(values["number"], "")
 		if len(d) >= 4 {
@@ -579,6 +645,74 @@ func (v *Vault) Save(spec Secret, values map[string]string) (Secret, map[string]
 	if v.cache != nil {
 		v.cache[s.ID] = clean
 	}
+	go v.changed()
+	return s, nil, nil
+}
+
+// AddFields adds fields to a saved login (11 Dec 2026): a sign-in's next page asks for something the login doesn't
+// hold yet (a phone number after the email), so the form asks only for that and the login keeps the rest. Fields the
+// login already has are left as they are. It returns the metadata, or the bad fields.
+func (v *Vault) AddFields(id string, add []Field, values map[string]string) (Secret, map[string]string, error) {
+	if v.locked() {
+		return Secret{}, nil, ErrLocked
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	l := v.load()
+	idx := -1
+	for i := range l {
+		if l[i].ID == id {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return Secret{}, nil, ErrNotFound
+	}
+	s := l[idx]
+	if s.Kind != KindLogin {
+		return Secret{}, nil, errors.New("only a login takes more fields")
+	}
+	have := map[string]bool{}
+	for _, f := range s.Fields {
+		have[f.Name] = true
+	}
+	merged := append([]Field{}, s.Fields...)
+	var fresh []Field
+	for _, f := range add {
+		if !have[f.Name] {
+			merged = append(merged, Field{Name: f.Name})
+			fresh = append(fresh, f)
+			have[f.Name] = true
+		}
+	}
+	all, err := loginFields(merged)
+	if err != nil {
+		return Secret{}, nil, err
+	}
+	clean := map[string]string{}
+	for k, val := range v.valuesLocked(id) {
+		clean[k] = val
+	}
+	for _, f := range fresh {
+		if val := strings.TrimSpace(values[f.Name]); val != "" {
+			clean[f.Name] = val
+		}
+	}
+	if bad := Validate(s.Kind, fresh, clean, time.Now()); len(bad) > 0 {
+		return Secret{}, bad, errors.New("some fields need a look")
+	}
+	s.Fields = all
+	s.Updated = time.Now().UnixMilli()
+	s.Preview = Preview(s.Kind, s.Fields, clean)
+	raw, _ := json.Marshal(clean)
+	if _, err := v.kv.Set(AccountPrefix+s.ID, string(raw)); err != nil {
+		return Secret{}, nil, fmt.Errorf("couldn't save to the keychain: %v", err)
+	}
+	l[idx] = s
+	if err := v.store(l); err != nil {
+		return Secret{}, nil, err
+	}
+	v.cache[s.ID] = clean
 	go v.changed()
 	return s, nil, nil
 }

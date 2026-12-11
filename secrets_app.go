@@ -106,6 +106,25 @@ func (a *App) askSecret(ctx context.Context, spec vault.Secret, replace, agent, 
 	if err != nil {
 		return vault.Outcome{}, err
 	}
+	return a.askForm(ctx, f, agent, conv)
+}
+
+// askAddFields shows a form for the fields a saved login lacks (Unreleased, pure_signin.go) and waits for it.
+func (a *App) askAddFields(ctx context.Context, id string, asked []vault.Field, purpose, agent, conv string) (vault.Outcome, error) {
+	fs := a.forms()
+	if old, ok := a.secrets().Get(id); ok && !vault.Allowed(old, agent) {
+		return vault.Outcome{}, fmt.Errorf("%q (%s) isn't shared with you", old.Title, id)
+	}
+	f, err := fs.NewAddForm(id, asked, purpose)
+	if err != nil {
+		return vault.Outcome{}, err
+	}
+	return a.askForm(ctx, f, agent, conv)
+}
+
+// askForm shows a made form card and waits for it.
+func (a *App) askForm(ctx context.Context, f vault.Form, agent, conv string) (vault.Outcome, error) {
+	fs := a.forms()
 	f.Agent, f.Conv = agent, conv
 	if a.secrets().Locked != nil && a.secrets().Locked() {
 		return vault.Outcome{}, vault.ErrLocked

@@ -68,8 +68,9 @@
       if (f.secret) inp.classList.add("masked");
     } else {
       inp = el("input", "field");
-      inp.type = f.secret ? "password" : (f.input === "email" ? "text" : f.input === "url" ? "url" : "text");
+      inp.type = f.secret ? "password" : (f.input === "email" ? "text" : f.input === "url" ? "url" : f.input === "tel" ? "tel" : "text");
       if (/^cc-/.test(f.input || "") || f.input === "postal-code" || f.input === "number") inp.inputMode = "numeric";
+      if (f.input === "tel") inp.inputMode = "tel"; // Unreleased: a login's phone number (pure_signin.go)
     }
     inp.name = f.name;
     inp.autocomplete = "off"; inp.spellcheck = false;
@@ -102,7 +103,7 @@
     const c = el("div", "card sform");
     c.dataset.id = form.id;
     const ic = svg("lock", "i sm sf-lock");
-    c.innerHTML = `<div class="sf-head">${ic}<span class="sf-title">${esc(form.title)}</span>${form.replace ? '<span class="sf-tag">New value</span>' : ""}</div>
+    c.innerHTML = `<div class="sf-head">${ic}<span class="sf-title">${esc(form.title)}</span>${form.replace ? '<span class="sf-tag">New value</span>' : form.add_to ? '<span class="sf-tag">Adds to saved login</span>' : ""}</div>
       ${form.purpose ? `<div class="sf-purpose">${esc(form.purpose)}</div>` : ""}`;
     const f = el("form", "sf-fields"); f.noValidate = true; f.autocomplete = "off";
     const rows = (form.fields || []).map(fieldEl);

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,6 +21,7 @@ type Form struct {
 	Scope   string   `json:"scope"`
 	Fields  []Field  `json:"fields"`
 	Replace string   `json:"replace,omitempty"` // the secret whose value this form replaces
+	AddTo   string   `json:"add_to,omitempty"`  // the login these fields are added to (only the fields it lacks are asked)
 	Agent   string   `json:"agent,omitempty"`   // who asked ("argus", "bot:<id>", "user" for Settings)
 	Conv    string   `json:"conv,omitempty"`
 	Created int64    `json:"created"`
@@ -73,7 +75,7 @@ func (fs *Forms) NewForm(spec Secret, replace string) (Form, error) {
 			spec.Service = old.Service
 		}
 		spec.Kind = old.Kind
-		if old.Kind == KindCustom {
+		if old.Kind == KindCustom || old.Kind == KindLogin {
 			spec.Fields = old.Fields
 		}
 		if spec.Hosts == nil {
@@ -90,6 +92,42 @@ func (fs *Forms) NewForm(spec Secret, replace string) (Form, error) {
 	f := Form{ID: "sf_" + hex.EncodeToString(b), Kind: s.Kind, Title: s.Title, Purpose: s.Purpose, Service: s.Service,
 		Hosts: s.Hosts, Scope: s.Scope, Fields: s.Fields, Replace: replace, Created: time.Now().UnixMilli()}
 	return f, nil
+}
+
+// NewAddForm is the form for the fields a saved login lacks (11 Dec 2026): asked holds the fields the page wants;
+// the ones the login already has are left out. It is an error when the login has them all.
+func (fs *Forms) NewAddForm(id string, asked []Field, purpose string) (Form, error) {
+	old, ok := fs.V.Get(id)
+	if !ok {
+		return Form{}, ErrNotFound
+	}
+	if old.Kind != KindLogin {
+		return Form{}, errors.New("only a login takes more fields")
+	}
+	all, err := loginFields(asked)
+	if err != nil {
+		return Form{}, err
+	}
+	have := map[string]bool{}
+	for _, f := range old.Fields {
+		have[f.Name] = true
+	}
+	var missing []Field
+	for _, f := range all {
+		if !have[f.Name] {
+			missing = append(missing, f)
+		}
+	}
+	if len(missing) == 0 {
+		return Form{}, errors.New(old.Title + " already has every field asked for")
+	}
+	if strings.TrimSpace(purpose) == "" {
+		purpose = old.Purpose
+	}
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return Form{ID: "sf_" + hex.EncodeToString(b), Kind: old.Kind, Title: old.Title, Purpose: clip(oneLine(purpose), 140), Service: old.Service,
+		Hosts: old.Hosts, Scope: old.Scope, Fields: missing, AddTo: id, Created: time.Now().UnixMilli()}, nil
 }
 
 // Open registers f; Submit and Cancel answer it.
@@ -149,6 +187,21 @@ func (fs *Forms) Submit(id string, values map[string]string) SubmitResult {
 		return SubmitResult{Error: "This form is closed. Ask for a new one."}
 	}
 	f := p.f
+	if f.AddTo != "" {
+		s, bad, err := fs.V.AddFields(f.AddTo, f.Fields, values)
+		if len(bad) > 0 {
+			return SubmitResult{Fields: bad, Error: "Check the highlighted fields."}
+		}
+		if err != nil {
+			return SubmitResult{Error: err.Error()}
+		}
+		select {
+		case p.done <- Outcome{Saved: true, Secret: s}:
+		default:
+		}
+		fs.close(id)
+		return SubmitResult{OK: true, Secret: &s}
+	}
 	spec := Secret{ID: f.Replace, Kind: f.Kind, Title: f.Title, Purpose: f.Purpose, Service: f.Service, Hosts: f.Hosts, Scope: f.Scope, Fields: f.Fields}
 	s, bad, err := fs.V.Save(spec, values)
 	if len(bad) > 0 {

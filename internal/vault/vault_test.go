@@ -464,3 +464,75 @@ func TestUpdatePatch(t *testing.T) {
 		t.Fatal("missing")
 	}
 }
+
+// 11 Dec 2026: a login is any set of the login fields, in a fixed order; with none named it is the old three.
+func TestLoginFieldsAnySet(t *testing.T) {
+	f, err := FieldsFor(KindLogin, []Field{{Name: "password"}, {Name: "Phone Number"}, {Name: "e-mail"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range f {
+		got = append(got, x.Name)
+	}
+	if strings.Join(got, ",") != "email,phone,password" || !f[2].Secret || f[1].Input != "tel" {
+		t.Fatalf("fields %+v", f)
+	}
+	if _, err := FieldsFor(KindLogin, []Field{{Name: "mothers_maiden_name"}}); err == nil || !strings.Contains(err.Error(), "phone") {
+		t.Fatalf("unknown field: %v", err)
+	}
+	if p := Preview(KindLogin, f, map[string]string{"phone": "+260971234567", "password": fakePass}); p != "+260971234567" {
+		t.Fatalf("preview %q", p)
+	}
+	if p := Preview(KindLogin, f, map[string]string{"password": fakePass}); strings.Contains(p, "TEST") {
+		t.Fatalf("preview shows the password: %q", p)
+	}
+}
+
+// 11 Dec 2026: the next page of a sign-in asks for something the login lacks: the form asks for that alone, and the
+// login keeps what it had.
+func TestAddFieldsToLogin(t *testing.T) {
+	v, kv, _ := newVault(t)
+	fs := &Forms{V: v}
+	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Hark", Fields: []Field{{Name: "email"}}}, map[string]string{"email": "finn@example.com"})
+	f, err := fs.NewAddForm(s.ID, []Field{{Name: "email"}, {Name: "phone"}, {Name: "password"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Fields) != 2 || f.Fields[0].Name != "phone" || f.Fields[1].Name != "password" || f.AddTo != s.ID {
+		t.Fatalf("form %+v", f)
+	}
+	fs.Open(f)
+	if r := fs.Submit(f.ID, map[string]string{"phone": "+260971234567"}); r.OK || r.Fields["password"] == "" {
+		t.Fatalf("a missing password must come back: %+v", r)
+	}
+	r := fs.Submit(f.ID, map[string]string{"phone": "+260971234567", "password": fakePass})
+	if !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	now, _ := v.Get(s.ID)
+	var names []string
+	for _, x := range now.Fields {
+		names = append(names, x.Name)
+	}
+	if strings.Join(names, ",") != "email,phone,password" || now.Preview != "finn@example.com" {
+		t.Fatalf("login now %+v", now)
+	}
+	var vals map[string]string
+	_ = json.Unmarshal([]byte(kv.Get(AccountPrefix+s.ID)), &vals)
+	if vals["email"] != "finn@example.com" || vals["phone"] != "+260971234567" || vals["password"] != fakePass {
+		t.Fatalf("values %v", vals)
+	}
+	if _, err := fs.NewAddForm(s.ID, []Field{{Name: "phone"}}, ""); err == nil {
+		t.Fatal("a form for fields the login has must fail")
+	}
+	k := mustSave(t, v, Secret{Kind: KindAPIKey, Title: "K"}, map[string]string{"key": fakeToken})
+	if _, err := fs.NewAddForm(k.ID, []Field{{Name: "phone"}}, ""); err == nil {
+		t.Fatal("only a login takes more fields")
+	}
+	// A replace keeps a login's own fields.
+	f2, err := fs.NewForm(Secret{}, s.ID)
+	if err != nil || len(f2.Fields) != 3 || f2.Fields[1].Name != "phone" {
+		t.Fatalf("replace %+v %v", f2, err)
+	}
+}
