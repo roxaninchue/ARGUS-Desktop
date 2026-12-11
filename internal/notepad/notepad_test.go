@@ -218,3 +218,29 @@ func TestClip(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestDepth(t *testing.T) {
+	for in, want := range map[string]string{
+		"hi":                               DepthNone,
+		"hey, how are you?":                DepthNone,
+		"thanks!":                          DepthNone,
+		"what's the capital of Peru":       DepthNone,
+		"make a mock website for a bakery": DepthLight,
+		"quick landing page for my app":    DepthLight,
+		"Create an audio of a rocket flying into space":                          DepthLight,
+		"rename these files to lowercase":                                        DepthLight,
+		"Prove that there are infinitely many primes":                            DepthDeep,
+		"derive the period of a pendulum with large amplitude":                   DepthDeep,
+		"Explain the main result of the Harness2 paper and where its limits are": DepthDeep,
+		"how does quantum tunnelling work in a scanning tunnelling microscope":   DepthDeep,
+		"write a production ready rate limiter in Go":                            DepthDeep,
+		"hi, can you prove the AM-GM inequality":                                 DepthDeep,
+		"a quick proof sketch that sqrt 2 is irrational":                         DepthDeep,
+		"just a simple physics demo page with a bouncing ball":                   DepthLight,
+		"compute the eigenvalues of [[2,1],[1,2]]":                               DepthDeep,
+	} {
+		if got := Depth(in); got != want {
+			t.Errorf("%q: %s, want %s (kind %s)", in, got, want, Kind(in))
+		}
+	}
+}

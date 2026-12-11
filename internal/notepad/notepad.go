@@ -106,13 +106,15 @@ type Turn struct {
 	Pad
 	Request string
 	Kind    string
+	Depth   string
 	Weights Weights
 	Replans int
+	Reviews int
 }
 
 // NewTurn starts a turn pad for a request, weighed against the session.
 func NewTurn(request string, s *Session) *Turn {
-	t := &Turn{Request: request, Kind: Kind(request)}
+	t := &Turn{Request: request, Kind: Kind(request), Depth: Depth(request)}
 	t.Weights = Weigh(request, s)
 	t.Add("request", request)
 	return t
@@ -146,6 +148,9 @@ var kindWords = []struct {
 	kind string
 	re   *regexp.Regexp
 }{
+	{"math", regexp.MustCompile(`(?i)\b(prove|proof|proofs|theorem|lemma|corollary|conjecture|integral|integrate|derivative|differentiate|equation|inequality|matrix|matrices|eigen\w*|calculus|algebra(ic)?|topolog\w*|number theory|combinatori\w*|probabilit\w*|polynomial|series converges?|limit of|solve for|induction|isomorphi\w*|manifold|group theory)\b`)},
+	{"science", regexp.MustCompile(`(?i)\b(physics|physical|quantum|relativity|mechanics|thermodynamic\w*|entropy|electromagnet\w*|optics|momentum|kinetic|potential energy|orbit(al)?|gravit\w*|particle|wave ?function|hamiltonian|lagrangian|chemistry|chemical|reaction|molecul\w*|biolog\w*|genetic\w*|neuro\w*|astrophysic\w*|cosmolog\w*|fluid dynamics|heat equation|kinematics)\b`)},
+	{"research", regexp.MustCompile(`(?i)\b(paper|papers|arxiv|preprint|literature|research|study|studies|theory|theories|thesis|dissertation|peer[- ]review\w*|journal)\b`)},
 	{"3d", regexp.MustCompile(`(?i)\b(3d|three\.?js|webgl|opengl|blender|mesh|gltf|glb|\.obj|stl|voxel|shader|raytrac\w*|scene graph)\b`)},
 	{"video", regexp.MustCompile(`(?i)\b(video|clip|animation|animate|mp4|webm|mov|film|movie|footage|intro|title card|trailer|render (a|the) (clip|video))\b`)},
 	{"audio", regexp.MustCompile(`(?i)\b(audio|sound|sfx|music|song|tune|melody|beat|mp3|wav|voice ?over|text[- ]to[- ]speech|tts|narrat\w*|podcast|jingle|ringtone)\b`)},
@@ -156,7 +161,8 @@ var kindWords = []struct {
 	{"code", regexp.MustCompile(`(?i)\b(code|script|function|program|bug|fix|refactor|compile|test|api|cli|class|module|python|golang|go |rust|javascript|typescript|java|c\+\+|bash|repo|commit)\b`)},
 }
 
-// Kind is the kind of work a request asks for: 3d, video, audio, image, web, doc, data, code, or chat when it
+// Kind is the kind of work a request asks for: math, science, research, 3d, video, audio, image, web, doc, data,
+// code, or chat when it
 // names none. The kind named first in the request wins, so "a video of a 3D scene" is video and "a website for
 // the rocket sound" is web.
 func Kind(request string) string {
@@ -167,6 +173,54 @@ func Kind(request string) string {
 		}
 	}
 	return best
+}
+
+// ---------------- how much thinking a request gets ----------------
+
+// Depths. The owner, 11 Dec 2026: "simple tasks not requiring it must not use it (e.g. the user saying hi, wanting
+// a mock website)".
+const (
+	DepthNone  = "none"  // a greeting, chit-chat: no notes, no extra passes
+	DepthLight = "light" // ordinary work and anything asked for quick or rough: notes kept, the usual checks only
+	DepthDeep  = "deep"  // proofs, derivations, science, papers, dense explanations, big or rigorous builds: a task note, a review against it, computed checks
+)
+
+var (
+	greeting   = regexp.MustCompile(`(?i)^\s*(hi|hey|hello|hiya|yo|sup|thanks|thank you|thx|ok(ay)?|cool|nice|great|good (morning|afternoon|evening|night)|how are you|what'?s up|lol|haha)\b`)
+	strongDeep = regexp.MustCompile(`(?i)\b(prove|proof|proofs|derive|derivation|theorem|lemma|rigou?r(ous|ously)?|formally|from first principles)\b`)
+	deepCue    = regexp.MustCompile(`(?i)\b(verify|verified|correctness|exact(ly)?|step[- ]by[- ]step|in[- ]depth|thorough(ly)?|production[- ]ready|production|explain (how|why)|why does|how does|walk me through|dense|state of the art|peer[- ]review|carefully|precisely|accurate(ly)?)\b`)
+	actionCue  = regexp.MustCompile(`(?i)\b(rename|move|copy|delete|remove|install|uninstall|run|open|find|search|send|book|order|create|make|write|build|fix|set ?up|configure|convert|download|upload|list|show|change|edit|update|add|generate|render|draw|record|schedule|remind|clean|organi[sz]e|sort|merge|split|compress|extract|translate|summari[sz]e|deploy|push|commit)\b`)
+	lightCue   = regexp.MustCompile(`(?i)\b(mock(-?up)?s?|quick(ly)?|rough(ly)?|draft|placeholder|simple|basic|sketch|demo|dummy|toy|throwaway|scratch|just)\b`)
+)
+
+// Depth is how much thinking a request gets. A greeting or chit-chat gets none. Math, science and research, a
+// request that asks for a proof or rigour, or one that asks for depth, care or verification and isn't marked quick,
+// or a long specification for code, 3D, data or documents, goes deep. Everything else is light, and "mock", "quick",
+// "rough", "draft", "simple" keep work light unless it asks for a proof.
+func Depth(request string) string {
+	words := len(strings.Fields(request))
+	if words == 0 {
+		return DepthNone
+	}
+	kind := Kind(request)
+	quick := lightCue.MatchString(request)
+	switch {
+	case greeting.MatchString(request) && words <= 8 && !strongDeep.MatchString(request):
+		return DepthNone
+	case strongDeep.MatchString(request):
+		return DepthDeep
+	case kind == "chat" && !deepCue.MatchString(request) && !actionCue.MatchString(request) && words < 40:
+		return DepthNone
+	case quick:
+		return DepthLight
+	case kind == "math" || kind == "science" || kind == "research":
+		return DepthDeep
+	case deepCue.MatchString(request):
+		return DepthDeep
+	case words > 120 && (kind == "code" || kind == "3d" || kind == "data" || kind == "doc"):
+		return DepthDeep
+	}
+	return DepthLight
 }
 
 // ---------------- weighing ----------------
@@ -360,10 +414,10 @@ func Section(summary, name string) string {
 // TaskNoteSystem is the brief for the turn pad's summary pass: what the plan is, exactly.
 const TaskNoteSystem = `You write the task note for one request: a short, exact plan an assistant will keep to while it works. Use exactly these lines and nothing else:
 Goal: one line, in the user's terms.
-Kind: one of 3d, video, audio, image, web, doc, data, code, chat.
+Kind: one of math, science, research, 3d, video, audio, image, web, doc, data, code, chat.
 Plan: up to 5 short numbered steps.
 Done when: concrete, checkable facts about the finished result: what it must contain, show, say or sound like, with exact names, text and numbers from the request.
-Checks: how to prove each Done when beyond a syntax check: logic tests with known expected values, rendering and looking at frames, reading on-screen text back (OCR), probing durations and loudness, round trips (scene to code to scene, data to chart to data).
+Checks: how to establish each Done when beyond a syntax check, fitting the kind of work: for a proof, every step justified and each computable step checked symbolically or numerically, edge and degenerate cases tried; for science, units and dimensions, limiting cases, conservation laws, orders of magnitude, values computed rather than recalled; for a paper or theory, every claim traced to the source, nothing invented, the key assumptions and caveats stated; for code, logic tests with known expected values; for pictures, sound and video, the output itself looked at (frames, on-screen text read back, length and loudness); for 3D and data, round trips (scene to code to scene, data to chart to data).
 At most 160 words. Never invent requirements the request and notes don't support. If the session notes are marked background, don't let their topics shape this task.`
 
 // SessionSystem is the brief for the session pad's summary pass.
