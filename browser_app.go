@@ -1350,8 +1350,11 @@ func browserTool(e *tools.Env, args map[string]any) string {
 	if act == "js" || act == "evaluate" || act == "execute_script" || act == "run_js" {
 		act = "eval"
 	}
-	if !webActions[act] && act != "eval" {
-		return "Error: unknown action " + act + " (open, read, click, type, key, scroll, back, forward, reload, screenshot, tabs, eval)."
+	if act == "images" || act == "get_images" {
+		act = "media"
+	}
+	if !webActions[act] && act != "eval" && act != "media" {
+		return "Error: unknown action " + act + " (open, read, click, type, key, scroll, back, forward, reload, screenshot, tabs, eval, media)."
 	}
 	ctx := e.Ctx
 	if ctx == nil {
@@ -1388,6 +1391,9 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		if act == "eval" { // 0.40.0: JavaScript in the page (the native webviews have no DevTools protocol, but run JS)
 			return browserEval(started, args, func(js string, out *string) error { return nativeEvalJSON(ctx, nb, js, out) })
 		}
+		if act == "media" { // Dec 2026: the page's pictures and media (browser_media.go)
+			return browserMedia(ctx, started, args, nativePageEval(nb))
+		}
 		out, _, err := nativeWebDo(ctx, nb, act, args)
 		b.emitState()
 		if err != nil {
@@ -1414,6 +1420,9 @@ func browserTool(e *tools.Env, args map[string]any) string {
 	_ = b.syncCast(ctx)
 	if act == "eval" { // 0.40.0: Runtime.evaluate over CDP
 		return browserEval(started, args, func(js string, out *string) error { return s.conn.eval(ctx, js, out) })
+	}
+	if act == "media" {
+		return browserMedia(ctx, started, args, s.conn.eval)
 	}
 	out, _, err := webDo(ctx, s, act, args)
 	if err != nil && strings.Contains(err.Error(), "connection closed") {
@@ -1479,6 +1488,8 @@ func browserActWords(act string, args map[string]any) string {
 		return "Reloading"
 	case "tabs":
 		return "Switching tabs"
+	case "media":
+		return "Listing the page's pictures"
 	}
 	return "Reading the page"
 }

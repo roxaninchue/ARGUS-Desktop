@@ -112,6 +112,9 @@ var pureAppsOn = true
 // (0.39.0 candidate, pure_browser.go), then argus_status, the secure forms and the three document tools (pure_docs.go).
 func pureSet() []llm.Tool {
 	out := pureBrowserSet()
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
+		out = append(out, pureBMediaTools()...) // the page's pictures and media (browser_media.go)
+	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
 	}
@@ -1336,6 +1339,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBAPIName+", which lists the XHR and fetch requests the browser's page made to its own site and calls such an endpoint from the page with its sign-in, returning the response")
 		case pureBCloseName:
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
+		case pureBMediaName:
+			parts = append(parts, pureBMediaName+", which lists the pictures, video and audio on the browser's page and can download them into this chat's files")
 		case pureSLookName:
 			parts = append(parts, pureSLookName+", which takes a picture of the selected Linux instance's desktop (its own virtual 1280x720 screen, not the user's) that you see with its result")
 		case pureSActName:

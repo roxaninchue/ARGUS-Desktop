@@ -74,7 +74,7 @@ const (
 
 func isPureBrowser(name string) bool {
 	switch name {
-	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName:
+	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName, pureBMediaName:
 		return true
 	}
 	return false
@@ -122,6 +122,8 @@ var pureBrowserAliases = map[string]string{
 	"screenshot": pureBShotName, "capturescreenshot": pureBShotName, "browsercapture": pureBShotName, "pagescreenshot": pureBShotName,
 	"browsernetworkrequests": pureBAPIName, "networkrequests": pureBAPIName, "browserrequests": pureBAPIName, "listrequests": pureBAPIName,
 	"browserfetch": pureBAPIName, "pagefetch": pureBAPIName, "browserapicall": pureBAPIName, "callapi": pureBAPIName, "pageapi": pureBAPIName,
+	"browsermedia": pureBMediaName, "browserimages": pureBMediaName, "pageimages": pureBMediaName, "getimages": pureBMediaName,
+	"extractimages": pureBMediaName, "pagemedia": pureBMediaName, "browsergetimages": pureBMediaName, "listimages": pureBMediaName,
 	"browserclose": pureBCloseName, "closetab": pureBCloseName, "browserclosetab": pureBCloseName, "closebrowser": pureBCloseName, "pageclose": pureBCloseName,
 }
 
@@ -146,6 +148,8 @@ func pureBrowserAction(raw string) string {
 		return pureBCloseName
 	case "requests", "network", "api", "fetch":
 		return pureBAPIName
+	case "media", "images", "get_images", "extract_images":
+		return pureBMediaName
 	}
 	return ""
 }
@@ -205,6 +209,37 @@ func pureBrowserArgsFor(tool, raw string) string {
 			if b, ok := anyBool(v); ok && b {
 				out["full"] = true
 			}
+		}
+	case pureBMediaName:
+		if v := strings.ToLower(firstStr(m, []string{"kind", "type", "media_type", "mediaType", "only"})); v != "" {
+			switch strings.TrimSuffix(v, "s") {
+			case "image", "picture", "photo", "img":
+				out["kind"] = "image"
+			case "video":
+				out["kind"] = "video"
+			case "audio", "sound":
+				out["kind"] = "audio"
+			default:
+				out["kind"] = "all"
+			}
+		}
+		if n, ok := firstInt(m, []string{"limit", "max", "count", "max_items", "maxItems"}); ok && n > 0 {
+			out["limit"] = n
+		}
+		var save []any
+		for _, k := range []string{"save", "download", "items", "indexes", "refs"} {
+			switch v := m[k].(type) {
+			case []any:
+				save = v
+			case float64, string:
+				save = []any{v}
+			}
+			if save != nil {
+				break
+			}
+		}
+		if len(save) > 0 {
+			out["save"] = save
 		}
 	case pureBAPIName:
 		if v, ok := firstVal(m, webURLKeys); ok {
@@ -375,6 +410,8 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 		return a.pureAPIRun(ctx, m)
 	case pureBCloseName:
 		return a.pureCloseRun(ctx)
+	case pureBMediaName:
+		return a.pureMediaRun(ctx, s, m)
 	}
 	defer armRecorder(ctx) // browser_api: the tab the browser is on now (a click may have opened a new one)
 	armRecorder(ctx)

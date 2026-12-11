@@ -352,6 +352,7 @@
       case "browser_screenshot": return "Looking at the browser's page";
       case "browser_api": { const u = v("url"); if (!u) return "Checking the page's requests"; const m = (v("method") || "GET").toUpperCase(); return m === "GET" || m === "HEAD" ? "Reading " + clip(u, 40) + " from the page's site" : clip(`Sending ${m} ${clip(u, 36)}`); }
       case "browser_close": return "Closing the browser tab";
+      case "browser_media": return Array.isArray(a.save) && a.save.length ? "Saving pictures from the browser's page" : "Listing the browser's pictures"; // browser_media.go
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       // 0.40.0: secure forms.
       case "request_secret": return v("title") ? clip(`Asking for your ${clip(v("title"), 36)}`) : "Asking for a secret";
