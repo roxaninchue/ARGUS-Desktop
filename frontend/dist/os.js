@@ -3,13 +3,15 @@
 // wallpaper on the earth of the current Look. F11 leaves fullscreen and comes back.
 // Settings › Appearance › Desktop mode saves the setting; the frame changes at the next launch.
 const ArgusOS = (() => {
-  const FALLBACK = "looks/img/earth-graphite.jpg"; // Classic has no earth: the desktop still gets Night Lights
+  // Classic has no earth of its own: the desktop gets the night Earth in dark theme and the sunlit one in light theme,
+  // so Classic light's dark text never sits on the night photo.
+  const FALLBACK = "looks/img/earth-graphite.jpg", FALLBACK_LIGHT = "looks/img/earth-day.jpg";
   let on = false;
   const API = () => (window.go && window.go.main && window.go.main.App) || {};
   function wallpaper() {
     const l = window.ArgusLooks && ArgusLooks.LOOKS.find(x => x.id === ArgusLooks.get());
     const light = document.documentElement.dataset.theme === "light";
-    return (l && (light && l.imgLight || l.img)) || FALLBACK;
+    return (l && (light && l.imgLight || l.img)) || (light ? FALLBACK_LIGHT : FALLBACK);
   }
   function paint() {
     if (!on) return;

@@ -24,6 +24,8 @@ html.os-desktop body::before { content: ""; position: fixed; z-index: -1; pointe
   top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius);
   background: var(--earth-tint, linear-gradient(transparent, transparent)), var(--earth, var(--os-wall)) center/cover no-repeat; }
 html.os-desktop:not([data-look]) body::before { background: linear-gradient(90deg, rgba(10,10,11,.55), rgba(10,10,11,.25) 70%), var(--os-wall) center/cover no-repeat; }
+/* Classic light: a pale veil over the sunlit Earth (os.js), the same ground as Classic's own window, so its dark text reads. */
+html.os-desktop[data-theme=light]:not([data-look]) body::before { background: linear-gradient(180deg, rgba(238,240,244,.78), rgba(238,240,244,.62) 60%, rgba(238,240,244,.72)), var(--os-wall) center/cover no-repeat; }
 html.os-desktop #app { position: fixed; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); height: auto;
   border-radius: var(--os-radius); overflow: hidden; isolation: isolate;
   box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 0 0 4px rgba(255,255,255,.05), 0 14px 40px rgba(0,0,0,.30); }
@@ -82,3 +84,13 @@ html.os-desktop[data-theme=light] #osRail .or-app.run::after { background: #161a
 #osRail .or-power:hover { background: rgba(255,80,80,.22); }
 /* The rail has the mark and the badge: the top bar's copies step aside. */
 html.os-rail #top .brand, html.os-rail #top #avatar, html.os-rail #top .avwrap { display: none; } /* the plan pill too: it hung off the panel button */
+
+/* Classic in desktop mode sits on the Earth too, so it gets the looks' reading sheet behind the conversation and the
+   same halo on the few labels that sit straight on the photo (Home's Recent row, Settings group titles). */
+html.os-desktop:not([data-look]) .chatpane { position: relative; isolation: isolate; }
+html.os-desktop:not([data-look]) .chatpane::before { content: ""; position: absolute; z-index: -1; top: 6px; bottom: 6px; left: 50%; width: min(860px, calc(100% - 24px)); transform: translateX(-50%);
+  background: color-mix(in srgb, var(--ground) 72%, transparent); border: 1px solid var(--hair); border-radius: 14px;
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); pointer-events: none; }
+html.os-desktop:not([data-look]) .hrhead .label, html.os-desktop:not([data-look]) .hrhead .hall, html.os-desktop:not([data-look]) .spage .gh,
+html.os-desktop:not([data-look]) .spage .gd, html.os-desktop:not([data-look]) .spage .group > .toggle { text-shadow: 0 0 1px var(--ground), 0 0 6px var(--ground), 0 0 14px var(--ground); }
+html.os-desktop:not([data-look]) .hrhead .hall { color: var(--ink); }
