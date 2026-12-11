@@ -138,7 +138,12 @@ func (a *App) startAgents() {
 	a.agents.OnResult = func(v agents.View) {
 		a.dropAgentRun(v.Handle)
 		dropAgentGate(v.Handle)
-		a.deliverResult(agents.Input{Kind: "agent", Text: agents.ResultMessage(v) + browserTaskEnd(v), Handle: v.Handle, Conv: v.Conv})
+		in := agents.Input{Kind: "agent", Text: agents.ResultMessage(v) + browserTaskEnd(v), Handle: v.Handle, Conv: v.Conv}
+		if v.ByUser {
+			a.keepResult(in) // the user's own agent: its card shows the report; no model turn answers it
+			return
+		}
+		a.deliverResult(in)
 	}
 	a.agents.Load()
 	a.agents.Prune(7 * 24 * time.Hour)

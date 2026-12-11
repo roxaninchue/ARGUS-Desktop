@@ -318,6 +318,38 @@ func (a *App) deliverResult(in agents.Input) {
 	s.main().Submit(in)
 }
 
+// keepResult files the report of an agent the user started from the composer (Alt+Enter) without waking the chat's
+// model: before, the report arrived as a turn and the model started talking about it. The report goes into the
+// chat's history, so a later message can refer to it, and the agent's card opens on it. When the chat isn't on
+// screen, the usual "Background agent finished" toast or notification says so.
+func (a *App) keepResult(in agents.Input) {
+	a.mu.Lock()
+	s := a.live[in.Conv]
+	if s == nil && a.cur != nil && a.cur.id == in.Conv {
+		s = a.cur
+	}
+	onScreen := s != nil && a.cur == s
+	if s != nil {
+		s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text})
+	}
+	a.mu.Unlock()
+	if s == nil {
+		appendToConv(in.Conv, llm.Message{Role: "user", Content: in.Text})
+	} else {
+		a.saveConv(s)
+	}
+	if keepResultTap != nil {
+		keepResultTap(in, onScreen)
+		return
+	}
+	if !onScreen {
+		a.agentElsewhere(in.Handle, in.Conv)
+	}
+}
+
+// keepResultTap lets tests see a kept result and whether its chat was on screen.
+var keepResultTap func(in agents.Input, onScreen bool)
+
 // errMessage is the words of an "error" event: a string, or the "message" of a map or struct payload.
 func errMessage(d any) string {
 	if s, ok := d.(string); ok {

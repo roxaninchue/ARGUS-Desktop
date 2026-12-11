@@ -229,6 +229,7 @@ type agentArgs struct {
 	Action   string `json:"action"`
 	Handle   string `json:"handle"`
 	Text     string `json:"text"`
+	byUser   bool   // SendBackground: the user started it (never from a model's call)
 }
 
 func truthy(v any) bool {
@@ -368,7 +369,7 @@ func (a *App) agentStart(s *session, m agentArgs) string {
 	if task == "" && st != nil {
 		task = st.request
 	}
-	spec := &agents.Agent{Handle: a.agentHandleFor(firstNonEmpty(brief, task), cont), Task: task, Conv: s.id, Folder: folder}
+	spec := &agents.Agent{Handle: a.agentHandleFor(firstNonEmpty(brief, task), cont), Task: task, Conv: s.id, Folder: folder, ByUser: m.byUser}
 	if isolated {
 		spec.Isolated, spec.Workdir = true, folder
 	}
@@ -547,7 +548,7 @@ func (a *App) SendBackground(text string, files []string) string {
 	}
 	var b strings.Builder
 	a.writeWithFiles(&b, strings.TrimSpace(text), files)
-	return a.agentStart(s, agentArgs{Brief: b.String()})
+	return a.agentStart(s, agentArgs{Brief: b.String(), byUser: true})
 }
 
 // busyIn is the handle of an agent of this chat that is still working (queued, running or waiting) in folder, a folder

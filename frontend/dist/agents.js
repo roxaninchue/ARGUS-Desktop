@@ -108,7 +108,10 @@ const Agents = (() => {
     if (spec(v)) return Specs.upsert(v);
     const r = rec(v.handle);
     if (v.started && !v.ended) v.skew = (v.seconds || 0) - (Date.now() - v.started) / 1000; // backend clock vs ours
+    const was = r.v && active(r.v.status);
     r.v = { ...r.v, ...v };
+    // An agent the user started (Alt+Enter) answers on its own card: it opens on its report when it finishes.
+    if (v.by_user && was && !active(v.status)) r.open = true;
     if (v.steps) r.steps = v.steps.slice();
     if (!r.el && typeof pane !== "undefined" && pane && v.conv && v.conv === convId) {
       const col = $("#log .col", pane); if (col) { place(v.handle, col); if (typeof scrollDown === "function") scrollDown(); }

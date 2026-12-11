@@ -146,6 +146,9 @@ type Agent struct {
 	// Session (Unreleased, browser tasks): the named browser work this agent does ("gitlab"). A later task with the
 	// same session in the same chat carries on from where this one ended.
 	Session string `json:"session,omitempty"`
+	// ByUser: the user started it from the composer (Alt+Enter), not the chat's model. Its report stays on its card
+	// and in the chat's history; it never wakes a model turn (Finn, 2026-12-11).
+	ByUser bool `json:"by_user,omitempty"`
 
 	inbox  []string
 	cancel context.CancelFunc
@@ -185,6 +188,7 @@ type View struct {
 	ReceiptLine string          `json:"receipt_line,omitempty"`
 	Unproven    []string        `json:"unproven,omitempty"`
 	Session     string          `json:"session,omitempty"` // a browser task's session (Unreleased)
+	ByUser      bool            `json:"by_user,omitempty"` // started from the composer: the report is the reply
 }
 
 // Manager owns every agent.
@@ -855,7 +859,7 @@ func (m *Manager) view(a *Agent) View {
 	v.Kind, v.Mode, v.Workdir, v.Plan, v.Review = a.Kind, a.Mode, a.Workdir, a.Plan, a.Review
 	v.Changes = append([]Change(nil), a.Changes...)
 	v.Folder, v.Isolated, v.Claims = a.Folder, a.Isolated, append([]string(nil), a.Claims...)
-	v.Session = a.Session
+	v.Session, v.ByUser = a.Session, a.ByUser
 	if c := a.Check; c != nil {
 		v.Receipt, v.ReceiptLine, v.Unproven = c.Items, c.Line, c.Unproven
 	}
