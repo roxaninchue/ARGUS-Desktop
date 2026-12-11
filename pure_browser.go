@@ -361,14 +361,18 @@ func browserInspect(ctx context.Context, ref int) (browserEl, error) {
 	}
 	var el browserEl
 	js := fmt.Sprintf(browserElJS, ref)
-	if nb := activeNativeBrowser(); nb != nil {
+	nb, err := nativeFor(ctx)
+	if err != nil {
+		return el, err
+	}
+	if nb != nil {
 		if err := nb.Ensure(hostBrowser.emitState); err != nil {
 			return el, err
 		}
 		err := nativeEvalJSON(ctx, nb, js, &el)
 		return el, err
 	}
-	s, err := webSession(ctx, hostWebID)
+	s, err := webSessionFor(ctx)
 	if err != nil {
 		return el, err
 	}

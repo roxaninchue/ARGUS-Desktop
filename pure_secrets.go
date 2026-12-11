@@ -35,7 +35,7 @@ func isPureSecret(n string) bool {
 
 // pureSecretTools are the schemas. They say what each does and returns.
 func pureSecretTools() []llm.Tool {
-	fields := map[string]any{"type": "array", "description": "Only for type custom: the fields, each {name, label, secret}",
+	fields := map[string]any{"type": "array", "description": "For a login: the field names the sign-in asks, e.g. [\"email\",\"phone\",\"password\"] (username, email, phone, password, pin, otp_secret, recovery_code, url). For type custom: the fields, each {name, label, secret}",
 		"items": map[string]any{"type": "object", "properties": map[string]any{"name": str("lower_snake_case"), "label": str("What the user sees"), "secret": boolSchema("Masked and never shown")}}}
 	strs := func(desc string) map[string]any {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
@@ -44,18 +44,20 @@ func pureSecretTools() []llm.Tool {
 		pureTool(pureReqSecretName, "Show the user a secure form for a credential and wait until they save it. The values go from the form to the system keychain; you get back only the secret's id, its fields and a preview (last 4, a username), not the values. "+
 			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or http_request, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs.",
 			map[string]any{
-				"type":    map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
-				"title":   str("A few words, e.g. \"GitLab access token\""),
-				"purpose": str("One short line on what it's for, e.g. \"Your GitLab personal access token for work.\""),
-				"service": str("The service, e.g. gitlab, github, stripe"),
-				"hosts":   strs("Hosts the value may be sent to, e.g. [\"gitlab.com\"]"),
-				"scope":   map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only this chat)"},
-				"fields":  fields,
+				"type":      map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
+				"title":     str("A few words, e.g. \"GitLab access token\""),
+				"purpose":   str("One short line on what it's for, e.g. \"Your GitLab personal access token for work.\""),
+				"service":   str("The service, e.g. gitlab, github, stripe"),
+				"hosts":     strs("Hosts the value may be sent to, e.g. [\"gitlab.com\"]"),
+				"scope":     map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only this chat)"},
+				"fields":    fields,
+				"from_page": boolSchema("For a login: the form asks what the browser's current page asks for (one page of a sign-in at a time)"),
+				"add_to":    str("For a login: a saved login's id; the form asks only for the fields it lacks and adds them to it"),
 			}, "type", "title", "purpose"),
 		pureTool(pureListSecretName, "List the saved secrets you can use: id, type, title, purpose, fields with their placeholders and environment variables, preview. Values are not included.",
 			map[string]any{}),
 		pureTool(pureUpdSecretName, "Rename a saved secret, change its purpose or who may use it, or (new_value true) show the user a fresh form to replace its value. "+
-			"type \"login\" saves a sign-in the user filed under another type (e.g. an OAuth client holding their email and password) again as a login, after the user says yes; its values move inside the vault and you never see them. hosts limits it to sites, e.g. [\"google.com\"].",
+			"type \"login\" saves a sign-in the user filed under another type (e.g. an OAuth client holding their email and password) again as a login, after the user says yes; its values move inside the vault, out of this chat. hosts limits it to sites, e.g. [\"google.com\"].",
 			map[string]any{"id": str("The secret's id"), "title": str("New title"), "purpose": str("New purpose"),
 				"type":  map[string]any{"type": "string", "enum": []string{vault.KindLogin}, "description": "Save it again as this type (login)"},
 				"hosts": strs("With type: the sites the login is for, e.g. [\"google.com\"]"),
@@ -68,19 +70,21 @@ func pureSecretTools() []llm.Tool {
 
 // pureSecretArgs reads a request_secret call.
 type pureSecretArgs struct {
-	Type     string        `json:"type"`
-	Kind     string        `json:"kind"`
-	Title    string        `json:"title"`
-	Name     string        `json:"name"`
-	Purpose  string        `json:"purpose"`
-	Desc     string        `json:"description"`
-	Service  string        `json:"service"`
-	Hosts    []string      `json:"hosts"`
-	Scope    string        `json:"scope"`
-	Fields   []vault.Field `json:"fields"`
-	ID       string        `json:"id"`
-	Allow    []string      `json:"allow"`
-	NewValue bool          `json:"new_value"`
+	Type     string          `json:"type"`
+	Kind     string          `json:"kind"`
+	Title    string          `json:"title"`
+	Name     string          `json:"name"`
+	Purpose  string          `json:"purpose"`
+	Desc     string          `json:"description"`
+	Service  string          `json:"service"`
+	Hosts    []string        `json:"hosts"`
+	Scope    string          `json:"scope"`
+	Fields   json.RawMessage `json:"fields"`
+	FromPage bool            `json:"from_page"`
+	AddTo    string          `json:"add_to"`
+	ID       string          `json:"id"`
+	Allow    []string        `json:"allow"`
+	NewValue bool            `json:"new_value"`
 }
 
 // pureSecretRun answers one of the four tools.
@@ -93,10 +97,41 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		return secretList(v.ListFor(vault.AgentArgus))
 	case pureReqSecretName:
 		spec := vault.Secret{Kind: firstNonEmpty(in.Type, in.Kind), Title: firstNonEmpty(in.Title, in.Name), Purpose: firstNonEmpty(in.Purpose, in.Desc),
-			Service: in.Service, Hosts: in.Hosts, Scope: in.Scope, Fields: in.Fields}
+			Service: in.Service, Hosts: in.Hosts, Scope: in.Scope, Fields: secretFieldsArg(in.Fields)}
 		conv := ""
 		if s != nil {
 			conv = s.id
+		}
+		addTo := strings.TrimSpace(in.AddTo)
+		if in.FromPage || addTo != "" {
+			if !strings.EqualFold(strings.TrimSpace(spec.Kind), vault.KindLogin) {
+				return "Not saved: from_page and add_to are for a login (type login)."
+			}
+			spec.Kind = vault.KindLogin
+		}
+		if in.FromPage {
+			p, err := signinPageFields(ctx)
+			if err != nil {
+				return "Not saved: the browser's page couldn't be read (" + err.Error() + "). fields names what to ask instead."
+			}
+			fs, code := loginFromPage(p)
+			where := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(p.Page, "https://"), "http://"), "/")
+			if len(fs) == 0 {
+				if code {
+					return "Not saved: the browser's page (" + where + ") asks only for a one-time code, and codes aren't kept."
+				}
+				return "Not saved: the browser's page (" + where + ") asks for no sign-in field. fields names what to ask instead."
+			}
+			spec.Fields = fs
+			if len(spec.Hosts) == 0 {
+				if h := pageHost(p.Page); h != "" {
+					spec.Hosts = []string{h}
+				}
+			}
+		}
+		if addTo != "" {
+			o, err := a.askAddFields(ctx, addTo, spec.Fields, spec.Purpose, vault.AgentArgus, conv)
+			return secretOutcome(o, err, false)
 		}
 		o, err := a.askSecret(ctx, spec, "", vault.AgentArgus, conv)
 		return secretOutcome(o, err, false)

@@ -1361,26 +1361,35 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		ctx = context.Background()
 	}
 	b := hostBrowser
-	if err := b.waitTurn(ctx); err != nil {
-		return "Stopped: " + err.Error()
-	}
-	b.mu.Lock()
-	b.driving, b.action = true, browserActWords(act, args)
-	b.mu.Unlock()
-	b.emitState()
-	defer func() {
-		b.mu.Lock()
-		b.driving, b.lastAct = false, time.Now()
-		b.mu.Unlock()
-		if nb := activeNativeBrowser(); nb != nil {
-			nb.SetInteractive(true)
+	own := ownTaskTab(ctx) // a browser task in a tab of its own: the tab in front (and the user on it) is left alone
+	if !own {
+		if err := b.waitTurn(ctx); err != nil {
+			return "Stopped: " + err.Error()
 		}
+		b.mu.Lock()
+		b.driving, b.action = true, browserActWords(act, args)
+		b.mu.Unlock()
 		b.emitState()
-		go func() { time.Sleep(2600 * time.Millisecond); b.emitState() }()
-	}()
+		defer func() {
+			b.mu.Lock()
+			b.driving, b.lastAct = false, time.Now()
+			b.mu.Unlock()
+			if nb := activeNativeBrowser(); nb != nil {
+				nb.SetInteractive(true)
+			}
+			b.emitState()
+			go func() { time.Sleep(2600 * time.Millisecond); b.emitState() }()
+		}()
+	} else {
+		defer b.emitState() // the tab strip shows the task's tab and its page
+	}
 
 	started := time.Now()
-	if nb := activeNativeBrowser(); nb != nil {
+	if nb0 := activeNativeBrowser(); nb0 != nil {
+		nb, err := browserFor(ctx, nb0)
+		if err != nil {
+			return "Error: the browser didn't open a tab for this task: " + err.Error()
+		}
 		if err := nb.Ensure(b.emitState); err != nil {
 			return "Error: the browser didn't start: " + err.Error()
 		}
@@ -1407,7 +1416,7 @@ func browserTool(e *tools.Env, args map[string]any) string {
 		}
 		return fmt.Sprintf("OK (%.1fs) · %s", time.Since(started).Seconds(), out)
 	}
-	s, err := webSession(ctx, hostWebID)
+	s, err := webSessionFor(ctx)
 	if err != nil {
 		if errors.Is(err, errNoHostBrowser) {
 			return "Error: " + err.Error() + ". Tell the user, in one line, which browser to install; don't try another way to browse."
@@ -1417,7 +1426,9 @@ func browserTool(e *tools.Env, args map[string]any) string {
 	s.mu.Lock()
 	b.prepTarget(ctx, s.conn)
 	s.mu.Unlock()
-	_ = b.syncCast(ctx)
+	if !own {
+		_ = b.syncCast(ctx)
+	}
 	if act == "eval" { // 0.40.0: Runtime.evaluate over CDP
 		return browserEval(started, args, func(js string, out *string) error { return s.conn.eval(ctx, js, out) })
 	}
@@ -1426,12 +1437,16 @@ func browserTool(e *tools.Env, args map[string]any) string {
 	}
 	out, _, err := webDo(ctx, s, act, args)
 	if err != nil && strings.Contains(err.Error(), "connection closed") {
-		webForget(hostWebID)
-		if s, err = webSession(ctx, hostWebID); err == nil {
+		webForgetFor(ctx)
+		if s, err = webSessionFor(ctx); err == nil {
 			out, _, err = webDo(ctx, s, act, args)
 		}
 	}
-	_ = b.syncCast(ctx) // a click that opened a new tab: the view follows it
+	if own {
+		syncTaskTarget(ctx, s) // a click that opened a new tab: the task follows it, the view doesn't
+	} else {
+		_ = b.syncCast(ctx) // a click that opened a new tab: the view follows it
+	}
 	if err != nil {
 		return "Error: " + err.Error()
 	}

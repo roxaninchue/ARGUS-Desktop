@@ -78,7 +78,7 @@ type apiFake struct {
 
 // arm makes sure the recorder watches the tab the browser tools are on (Chrome-family backend only).
 func (r *apiRecorder) arm(ctx context.Context) error {
-	s, err := webSession(ctx, hostWebID)
+	s, err := webSessionFor(ctx)
 	if err != nil {
 		return err
 	}
@@ -284,13 +284,13 @@ func apiSnapshot(ctx context.Context) (reqs []apiReq, page string, native bool, 
 		return pureAPIHook.Reqs, pureAPIHook.Page, pureAPIHook.Native, nil
 	}
 	if nb := activeNativeBrowser(); nb != nil {
-		return nil, hostBrowserURL(), true, nil
+		return nil, pageURLFor(ctx), true, nil
 	}
 	if err := apiRec.arm(ctx); err != nil {
 		return nil, "", false, err
 	}
 	var p string
-	if s, err := webSession(ctx, hostWebID); err == nil {
+	if s, err := webSessionFor(ctx); err == nil {
 		_ = s.conn.eval(ctx, "location.href", &p)
 	}
 	apiRec.mu.Lock()
@@ -313,7 +313,7 @@ func apiCall(ctx context.Context, method, u, body string) (int, string, string, 
 	if pureAPIHook != nil {
 		return pureAPIHook.Call(method, u, body)
 	}
-	s, err := webSession(ctx, hostWebID)
+	s, err := webSessionFor(ctx)
 	if err != nil {
 		return 0, "", "", err
 	}
@@ -505,6 +505,13 @@ func firstNonNil(v any) any {
 func (a *App) pureCloseRun(ctx context.Context) string {
 	if pureBrowserHook != nil {
 		return pureBrowserHook(ctx, "close", nil)
+	}
+	if ownTaskTab(ctx) { // a browser task closes its own tab, never the one in front
+		u := closeTaskTab(browserTaskOf(ctx))
+		if u == "" {
+			return "Not closed: this task has no tab open."
+		}
+		return "Closed this task's tab (" + clipShortCU(u, 80) + "). Its next browser call opens a new one."
 	}
 	v := hostBrowser.view()
 	if !v.OK || v.Current == "" {

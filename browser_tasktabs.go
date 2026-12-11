@@ -17,8 +17,12 @@ package main
 import (
 	"context"
 	"errors"
+	"net/url"
+	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 )
 
 // browserTaskKey carries a browser task's session on the context of its tool calls (agentExec).
@@ -397,4 +401,89 @@ func taskTabURL(sess string) string {
 		}
 	}
 	return ""
+}
+
+// ---------------- routing ----------------
+
+// ownTaskTab says whether ctx is a browser task's call that works in a tab of its own (not the tab in front): a
+// browser task, on an engine that can address a tab that isn't in front.
+func ownTaskTab(ctx context.Context) bool {
+	if browserTaskOf(ctx) == "" {
+		return false
+	}
+	ok, _ := browserTasksParallel()
+	return ok
+}
+
+// nativeFor is the native browser a call works in (nil = the Chrome-family browser): the task's own tab for a
+// browser task, the tab in front for the chat.
+func nativeFor(ctx context.Context) (nativeBrowser, error) {
+	nb := activeNativeBrowser()
+	if nb == nil {
+		return nil, nil
+	}
+	return browserFor(ctx, nb)
+}
+
+// pageURLFor is the address the call's tab is on: the task's own tab, or the tab in front.
+func pageURLFor(ctx context.Context) string {
+	if ownTaskTab(ctx) {
+		return taskTabURL(browserTaskOf(ctx))
+	}
+	return hostBrowserURL()
+}
+
+// closeTaskTab closes session sess's tab without touching the tab in front, and forgets it. It returns the
+// address the tab was on ("" = the session had no tab open).
+func closeTaskTab(sess string) string {
+	id := taskTabOf(sess)
+	if id == "" {
+		return ""
+	}
+	u := taskTabURL(sess)
+	if nb := activeNativeBrowser(); nb != nil {
+		_ = nb.CloseTab(id)
+	} else {
+		hostBrowser.mu.Lock()
+		base := hostBrowser.base
+		hostBrowser.mu.Unlock()
+		if base != "" {
+			if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(id)); err == nil {
+				resp.Body.Close()
+			}
+		}
+		webForget(hostTaskWebID(sess))
+	}
+	forgetAgentTab(id)
+	setTaskTab(sess, "")
+	hostBrowser.emitState()
+	return firstNonEmpty(u, "about:blank")
+}
+
+// ---------------- how many at once ----------------
+
+// browserTaskCapHook replaces the machine check in tests (nil = this computer decides).
+var browserTaskCapHook func() int
+
+// browserTaskCap is how many browser tasks run at once: 4, 2 on a computer with less than 8 GB of memory, 1 on two
+// cores or fewer, and 1 on an engine that only drives the tab in front.
+func browserTaskCap() int {
+	if ok, _ := browserTasksParallel(); !ok {
+		return 1
+	}
+	if browserTaskCapHook != nil {
+		return browserTaskCapHook()
+	}
+	return taskCapFor(runtime.NumCPU(), sysinfo.RAMGB())
+}
+
+// taskCapFor is the cap for a computer with cpus cores and memGB of memory (0 = unknown, taken as enough).
+func taskCapFor(cpus int, memGB float64) int {
+	switch {
+	case cpus <= 2:
+		return 1
+	case memGB > 0 && memGB < 8:
+		return 2
+	}
+	return 4
 }
