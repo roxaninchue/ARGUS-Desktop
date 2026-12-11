@@ -6,7 +6,7 @@ const ArgusLooks = (() => {
   const KEY = "argus.look";
   const LOOKS = [
     { id: "", name: "Classic", fonts: "Inter · Inter Tight", img: "" },
-    { id: "graphite", name: "Night Lights", fonts: "IBM Plex Sans · Plex Mono", img: "looks/img/earth-graphite.jpg", imgLight: "looks/img/earth-day.jpg" }, // light theme: the sunlit side (Day side, Dec 2026)
+    { id: "graphite", name: "Night Lights", fonts: "IBM Plex Sans · Plex Mono", img: "looks/img/earth-graphite.jpg" }, // the night Earth in both themes: Daylight is the sunlit one
     { id: "aurora", name: "Aurora", fonts: "Manrope · Space Grotesk", img: "looks/img/earth-aurora.jpg" },
     { id: "dawn", name: "Dawn Editorial", fonts: "Instrument Serif · DM Sans", img: "looks/img/earth-dawn.jpg" },
     { id: "mission", name: "Mission Control", fonts: "Space Grotesk · JetBrains Mono", img: "looks/img/earth-wire.jpg" },

@@ -35,15 +35,15 @@
   --brand: #F2A33A; --brand-text: #F6B65E; --on-brand: #1A1206; --accent: #EDEBE8; --ububble: rgba(242,163,58,.14);
 }
 :root[data-look=graphite][data-theme=light] {
-  /* Dec 2026 "Day side": in light theme Night Lights shows the sunlit Earth under bright frosted white glass, keeping
-     its amber accent and Plex fonts. The night photo under a pale tint read grey, so the panels were grey glass on grey. */
-  --earth: url(looks/img/earth-day.jpg);
-  --earth-tint: linear-gradient(180deg, rgba(255,252,247,.30), rgba(255,252,247,0) 55%);
-  --ground: #F6F4F0; --ink: #1A1917; --body: #1A1917; --sub: #4A4741; --weak: #66625B;
-  --gl: rgba(255,255,255,.62); --gl2: rgba(255,255,255,.80); --glb: rgba(255,255,255,.85); --glb2: rgba(60,40,10,.16);
-  --panel: rgba(255,255,255,.64); --chrome: rgba(255,255,255,.56); --paper: rgba(255,255,255,.66); --raised: rgba(255,255,255,.86);
-  --panel-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 14px 34px rgba(90,60,20,.10);
-  --brand: #B86A0A; --brand-text: #9A5807; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: #FFF1DE; --lane-shadow: 0;
+  /* Night Lights stays the night Earth in light theme too (the sunlit photo made it a second Daylight). A pale veil
+     runs down the middle, where Home and the chat sit, so dark text never lands on the dark photo; the city lights
+     stay bright at the edges. Panels are near-solid white glass so text reads crisply over the veil. */
+  --earth-tint: radial-gradient(120% 95% at 50% 45%, rgba(246,244,240,.86) 0, rgba(246,244,240,.80) 45%, rgba(246,244,240,.30) 85%, rgba(246,244,240,.12) 100%);
+  --ground: #F6F4F0; --ink: #1A1917; --body: #1A1917; --sub: #45423C; --weak: #5A564F;
+  --gl: rgba(255,255,255,.78); --gl2: rgba(255,255,255,.88); --glb: rgba(255,255,255,.85); --glb2: rgba(60,40,10,.18);
+  --panel: rgba(255,255,255,.84); --chrome: rgba(255,255,255,.80); --paper: rgba(255,255,255,.84); --raised: rgba(255,255,255,.92);
+  --panel-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 14px 34px rgba(0,0,0,.22);
+  --brand: #A65E08; --brand-text: #854A06; --on-brand: #FFFFFF; --accent: #1A1917; --ububble: #FFF1DE; --lane-shadow: 0;
 }
 :root[data-look=graphite][data-theme=light] .card.confirm, :root[data-look=graphite][data-theme=light] .acard, :root[data-look=graphite][data-theme=light] .hcard { box-shadow: var(--panel-shadow) !important; }
 :root[data-look=aurora] {
