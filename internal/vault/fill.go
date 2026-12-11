@@ -11,8 +11,10 @@ import (
 	"strings"
 )
 
-// Ref matches {{secret:<id>}} and {{secret:<id>.<field>}} (spaces inside the braces allowed).
-var Ref = regexp.MustCompile(`\{\{\s*secret:([a-z0-9_]{1,40})(?:\.([a-z][a-z0-9_]{0,31}))?\s*\}\}`)
+// Ref matches {{secret:<id>}} and {{secret:<id>.<field>}} (spaces inside the braces allowed). Models often write
+// {{secret.<id>.<field>}} with a dot after "secret"; that is read the same way, so the placeholder is never typed
+// into a page as literal text.
+var Ref = regexp.MustCompile(`\{\{\s*secret[:.]([a-z0-9_]{1,40})(?:\.([a-z][a-z0-9_]{0,31}))?\s*\}\}`)
 
 // EnvPrefix starts every secret's environment variable.
 const EnvPrefix = "ARGUS_SECRET_"
@@ -42,6 +44,9 @@ var toolModes = map[string]string{
 	"run_shell": modeShell, "job_input": modeShell,
 	"run_code":     modeCode,
 	"http_request": modeLiteral, "fetch_page": modeLiteral, "download_file": modeLiteral, "browser": modeLiteral,
+	// The built-in browser's own typing tool: the value is typed into the page's field after the host check against
+	// the open page (Request.Host), and never comes back to the model (results are scrubbed).
+	"browser_type": modeLiteral,
 }
 
 // Usable lists the tools Fill accepts references in (for docs and messages).

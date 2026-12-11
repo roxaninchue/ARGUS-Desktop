@@ -44,7 +44,7 @@ func EnvFrom(ctx context.Context) []string {
 
 // HasSecretRef is a quick check before FillCall: does the call mention a secret at all?
 func HasSecretRef(s string) bool {
-	return strings.Contains(s, "{{") && strings.Contains(s, "secret:") || strings.Contains(s, "ARGUS_SECRET_")
+	return strings.Contains(s, "{{") && (strings.Contains(s, "secret:") || strings.Contains(s, "secret.")) || strings.Contains(s, "ARGUS_SECRET_")
 }
 
 // fillSecrets runs before a handler. It returns the env to run with, the arguments to use and the scrubber, or a

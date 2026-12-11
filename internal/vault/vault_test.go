@@ -327,6 +327,22 @@ func TestPlaceholderRefusals(t *testing.T) {
 	if _, err := v.Fill(Request{Agent: AgentArgus, Tool: "browser", Args: `{"action":"type","ref":3,"text":"` + ref + `"}`, Host: "phish.example"}); err == nil {
 		t.Fatal("the browser must not type a host-bound secret on another site")
 	}
+	// The built-in browser's own typing tool (browser_type) takes a secret on its bound site, never on another.
+	f, err := v.Fill(Request{Agent: AgentArgus, Tool: "browser_type", Args: `{"ref":3,"text":"` + ref + `"}`, Host: "gitlab.com"})
+	if err != nil || !strings.Contains(f.Args, fakeToken) {
+		t.Fatalf("browser_type on the bound site: %v %v", f, err)
+	}
+	if _, err := v.Fill(Request{Agent: AgentArgus, Tool: "browser_type", Args: `{"ref":3,"text":"` + ref + `"}`, Host: "phish.example"}); err == nil {
+		t.Fatal("browser_type must not type a host-bound secret on another site")
+	}
+	// {{secret.<id>.<field>}} (a dot after "secret", as models often write it) is read as the same placeholder.
+	dot := strings.Replace(ref, "secret:", "secret.", 1)
+	if !HasRef(dot) {
+		t.Fatal("the dotted placeholder is not recognised")
+	}
+	if f, err := v.Fill(Request{Agent: AgentArgus, Tool: "browser_type", Args: `{"ref":3,"text":"` + dot + `"}`, Host: "gitlab.com"}); err != nil || !strings.Contains(f.Args, fakeToken) {
+		t.Fatalf("dotted placeholder: %v %v", f, err)
+	}
 }
 
 func TestLiteralValueIsJSONSafe(t *testing.T) {
