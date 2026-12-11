@@ -207,7 +207,17 @@
 @media (max-width: 760px) { .lk-strip { position: static; transform: none; margin-top: 10px; width: max-content; } }
 
 /* Small text that sits straight on the Earth (shortcut keys, links beside headers) gets a glass chip so it never disappears into the picture. */
-:root[data-look] .kbd { background: var(--gl2) !important; border-color: var(--glb) !important; color: var(--sub) !important; }
+:root[data-look] .kbd { background: var(--gl2) !important; border-color: var(--glb) !important; color: var(--ink) !important; }
+/* Section headings and links that sit straight on the photo (Home's Recent / All chats, Settings group titles and the
+   notes under them) take the look's ink and a soft halo of its ground colour, so a bright or dark patch of the Earth
+   behind them never swallows them. */
+:root[data-look] .hrhead .label, :root[data-look] .hrhead .hall, :root[data-look] .sgroup .sgt, :root[data-look] .page .gh, :root[data-look] .page .gd,
+:root[data-look] .page .toggle .td, :root[data-look] .page .label, :root[data-look] .spage .gh, :root[data-look] .spage .gd,
+:root[data-look] .spage .group > .toggle, :root[data-look] .spage .group > .toggle .td, :root[data-look] .spage .gh .label {
+  color: var(--ink) !important; text-shadow: 0 0 1px var(--ground), 0 0 6px var(--ground), 0 0 14px var(--ground); }
+:root[data-look] .page .gd { color: var(--sub) !important; }
+:root[data-look] .mc-gc { color: var(--sub) !important; }
+:root[data-look][data-theme] { --meta: var(--sub); } /* Classic's grey meta text read too faint on tinted glass */
 :root[data-look] .msg .gt, :root[data-look] .wmeta, :root[data-look] .hrecrow .w, :root[data-look] span.w { color: var(--sub) !important; }
 :root[data-look] .msg .dt { color: var(--ink) !important; }
 
