@@ -563,11 +563,14 @@ body.orb #log { padding-top: 16px; }
 .orbhero .lead { max-width: 280px; font-size: 13px; }
 
 /* ---------------- v0.4: frameless Windows title bar ---------------- */
-.winctl { display: flex; align-self: stretch; margin: 0 -14px 0 4px; }
-.winctl button { width: 46px; display: grid; place-items: center; color: var(--ink); opacity: .9; } /* like the app windows' (wm.css): --sub was faint over the wallpaper */
-.winctl button:hover { opacity: 1; }
-.winctl button:hover { background: var(--faint2); color: var(--ink); }
-.winctl button.close:hover { background: #C42B1C; color: #fff; }
+/* Dec 2026: the main window's min / max / close match the app windows' (wm.css .aw-bar .winctl): compact buttons that
+   sit inside the bar. They used to be 46px tall slabs pulled flush to the edge, so the close button's red hover filled
+   the window's rounded corner and read as a soft blob next to the app windows' crisp ones. */
+.winctl { display: flex; align-items: center; align-self: center; gap: 4px; margin: 0 2px 0 4px; }
+.winctl button { width: 32px; height: 28px; border-radius: 7px; border: 0; background: none; color: var(--ink); opacity: .78; display: grid; place-items: center; cursor: pointer; }
+.winctl button svg.i { width: 15px; height: 15px; stroke-width: 1.8; }
+.winctl button:hover { opacity: 1; background: var(--faint2); color: var(--ink); }
+.winctl button.close:hover { background: #e5484d; color: #fff; }
 
 /* ---------------- v0.4.1: answer cards ----------------
    Long detail folds into a square card above the short answer. Collapsed: clipped at
