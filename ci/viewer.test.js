@@ -197,6 +197,9 @@ const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown"
   await open("/d/paper.pdf"); await tick(40);
   ok(pdfAsk && pdfAsk.url === F["/d/paper.pdf"].url && pdfAsk.isEvalSupported === false, "PDF.js gets the file's address, with eval off");
   ok($$(".vw-page").length === 3 && $$(".vw-page canvas").length === 3 && $(".vw-pos").textContent === "1 / 3", "every page gets a canvas (first pages drawn at once without IntersectionObserver)");
+  const pages = $$(".vw-page"); pages.forEach((p, i) => { Object.defineProperty(p, "offsetTop", { value: 18 + i * 1000 }); Object.defineProperty(p, "offsetHeight", { value: 990 }); });
+  $(".vw-b").scrollTop = 1500; $(".vw-b").dispatchEvent(new w.Event("scroll")); await tick();
+  ok($(".vw-pos").textContent === "2 / 3", "the page counter follows the page at the top (" + $(".vw-pos").textContent + ")");
   $$(".vw-seg button")[1].click(); await tick(40);
   ok(/Hello PDF text/.test($(".vw-pdftext").textContent) && calls(w, "doc").slice(-1)[0][1] === F["/d/paper.pdf"].url, "the Text tab shows the PDF's text from Go");
   V._pdfjs = () => ({ getDocument: () => ({ promise: Promise.reject(new Error("bad pdf")) }) });

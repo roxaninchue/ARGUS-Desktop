@@ -45,7 +45,7 @@ const ArgusViewer = (() => {
     stopMedia();
     paintHead({ name: src.path ? src.path.split(/[\\/]/).pop() : "", kind: "", size: 0 }, src);
     const body = $(".vw-b", bg);
-    body.className = "vw-b"; body.innerHTML = `<div class="vw-wait"><argus-emblem size="26" live></argus-emblem></div>`;
+    body.className = "vw-b"; body.onscroll = null; body.innerHTML = `<div class="vw-wait"><argus-emblem size="26" live></argus-emblem></div>`;
     let f = null;
     try { f = src.href ? await API().ViewerOpenReply(src.href) : await API().ViewerOpen(src.path); } catch (e) { f = { kind: "error", error: String((e && e.message) || e) }; }
     if (my !== seq || !bg) return null;
@@ -60,7 +60,7 @@ const ArgusViewer = (() => {
   function mount() {
     back = document.activeElement;
     bg = h("div", "vw-bg");
-    bg.innerHTML = `<div class="vw glass-high" role="dialog" aria-modal="true" aria-label="File viewer">
+    bg.innerHTML = `<div class="vw" role="dialog" aria-modal="true" aria-label="File viewer">
       <div class="vw-h"><span class="vw-ic"></span><div class="vw-m"><div class="vw-n"></div><div class="vw-s"></div></div>
         <div class="vw-tools"></div><span class="vw-sp"></span>
         <div class="vw-acts">
@@ -283,9 +283,15 @@ const ArgusViewer = (() => {
         box.append(d); holders.push(d);
       }
       if (window.IntersectionObserver) {
-        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { draw(e.target); pos.textContent = `${e.target.dataset.p} / ${n}`; } }), { root: body, rootMargin: "400px 0px" });
+        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) draw(e.target); }), { root: body, rootMargin: "400px 0px" });
         holders.forEach(d => io.observe(d));
       } else holders.slice(0, 3).forEach(draw);
+      // The page counter follows the page at the top of the view.
+      body.onscroll = () => {
+        const top = body.scrollTop + 40;
+        const at = holders.find(d => d.offsetTop + d.offsetHeight > top) || holders[holders.length - 1];
+        if (at) pos.textContent = `${at.dataset.p} / ${n}`;
+      };
     }
     drawPages();
   };

@@ -1,10 +1,12 @@
 /* The in-app file viewer (viewer.js). Glass, round corners (ci/nosquare.test.js), theme colours only. */
-.vw-bg { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 24px; background: rgba(6, 6, 10, .46);
+.vw-bg { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 24px; background: rgba(6, 6, 10, .62);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   opacity: 0; transition: opacity .16s; }
 .vw-bg.in { opacity: 1; }
-.vw { position: relative; width: min(1280px, 100%); height: min(900px, 100%); display: flex; flex-direction: column; border-radius: var(--r-sheet, 22px);
-  background: var(--ground); overflow: hidden; transform: translateY(8px) scale(.99); transition: transform .18s; }
+.vw-bg .vw { position: relative; width: min(1280px, 100%); height: min(900px, 100%); display: flex; flex-direction: column; border-radius: var(--r-sheet, 22px);
+  background: var(--ground); border: 1px solid var(--hair2); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); overflow: hidden; transform: translateY(8px) scale(.99); transition: transform .18s; }
 .vw-bg.in .vw { transform: none; }
+.vw-h { background: var(--chrome); }
 .vw > * { position: relative; z-index: 1; }
 
 .vw-h { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--hair); min-height: 56px; flex-wrap: wrap; }
