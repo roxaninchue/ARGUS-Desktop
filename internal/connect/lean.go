@@ -5,7 +5,7 @@ package connect
 // the way argus-connect's lean MCP mode does.
 //
 // 0.34.0 sent app_tools and app_run for the gateway's apps only, so in the pure chat the accounts connected in
-// Accounts (Google: Gmail, Calendar, Drive, Contacts, Classroom; GitHub; Spotify; Notion; Slack) and the user's MCP
+// Accounts (Google: Gmail, Calendar, Drive, Contacts, Classroom, YouTube; GitHub; Spotify; Notion; Slack) and the user's MCP
 // servers were missing: asked for their email, the model had no tool for it even with Google connected, and with
 // nothing connected it had no way to offer the Connect card. Every call still goes through the same gate as the
 // old loop (Manager.Run, runHub): reading runs, anything else shows the approval card unless the user chose
@@ -180,7 +180,7 @@ func (m *Manager) AppTools() []llm.Tool {
 		// A fixed schema, no list of ids: the gateway alone offers about 70 apps, and a list that changes as the user
 		// connects them would be sent every turn and break the provider's prompt cache. A wrong id gets the list back.
 		out = append(out, toolDef(AppConnectName, "Show the user a card to connect an account or app the request needs that isn't connected, is turned off or has expired. Returns whether the card was shown.",
-			map[string]any{"app": str("Account or app id, e.g. google (Gmail, Calendar, Drive), github, notion, slack, spotify"), "reason": str("One short line: what it lets " + brand.NAME + " do here")}, []string{"app", "reason"}))
+			map[string]any{"app": str("Account or app id, e.g. google (Gmail, Calendar, Drive, YouTube), github, notion, slack, spotify"), "reason": str("One short line: what it lets " + brand.NAME + " do here")}, []string{"app", "reason"}))
 	}
 	return out
 }

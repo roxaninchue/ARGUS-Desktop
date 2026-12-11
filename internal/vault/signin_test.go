@@ -146,3 +146,24 @@ func TestSignInHint(t *testing.T) {
 		t.Error("a sign-in with no matching secret got a hint")
 	}
 }
+
+func TestIsGoogleSignIn(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fwww.youtube.com": true,
+		"https://accounts.google.com/ServiceLogin":                                                true,
+		"https://accounts.youtube.com/accounts/SetSID":                                            true,
+		"https://www.google.com/accounts/ServiceLogin":                                            true,
+		"https://google.com/ServiceLogin?service=youtube":                                         true,
+		"https://www.google.com/search?q=accounts":                                                false,
+		"https://www.youtube.com/":                                                                false,
+		"https://gitlab.com/users/sign_in":                                                        false,
+		"https://accounts.google.com.evil.example/signin":                                         false,
+		"https://evil.example/accounts.google.com/signin":                                         false,
+		"javascript:accounts.google.com":                                                          false,
+		"":                                                                                        false,
+	} {
+		if got := IsGoogleSignIn(in); got != want {
+			t.Errorf("IsGoogleSignIn(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

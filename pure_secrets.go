@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
@@ -282,5 +283,16 @@ func (a *App) pureCall(ctx context.Context, s *session, c llm.ToolCall) string {
 
 // signInHint is what a sign-in page's result adds (vault.SignInHint): the saved secrets that may be its sign-in.
 func signInHint(page string, list []vault.Secret) string {
+	if vault.IsGoogleSignIn(page) {
+		return googleSignInNote
+	}
 	return vault.SignInHint(page, list, pureUpdSecretName)
 }
+
+// googleSignInNote replaces the saved-secret list on Google's sign-in: Google refuses passwords typed in any
+// embedded browser, so typing one only fails (and can lock the account for a while). Google's account is
+// reached through the Google connector instead, which signs in in the user's own browser.
+const googleSignInNote = "\nThis is Google's sign-in. Google refuses sign-in inside " + brand.NAME + "'s browser (it blocks embedded browsers), so don't type a Google password or a saved secret here, even one that looks like it. " +
+	"For the user's YouTube (their channel, subscriptions, playlists, likes, liking, subscribing, adding to a playlist) or Gmail, use the Google connector: load its tools with connector_tools (group youtube or gmail). " +
+	"If Google isn't connected, call suggest_connector with connector google: it signs in in the user's own browser, and " + brand.NAME + " never sees the password. " +
+	"A signed-in youtube.com tab needs the user's own browser; say so in one line if that's what they want."

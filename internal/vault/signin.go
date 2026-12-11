@@ -111,6 +111,23 @@ func IsSignInPage(raw string) bool {
 	return signInPath.MatchString(u.Path)
 }
 
+// IsGoogleSignIn reports whether a page is Google's own sign-in (accounts.google.com, google.com/accounts or
+// /ServiceLogin, accounts.youtube.com), which refuses passwords typed in embedded browsers.
+func IsGoogleSignIn(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	h := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	switch h {
+	case "accounts.google.com", "accounts.youtube.com":
+		return true
+	case "google.com":
+		return strings.HasPrefix(u.Path, "/accounts") || strings.HasPrefix(u.Path, "/ServiceLogin")
+	}
+	return false
+}
+
 // loginFrom: which saved field becomes a login's username and password when a secret saved under another type
 // holds a sign-in (the user picked OAuth client for "my Gmail and password").
 var loginFrom = map[string][]string{

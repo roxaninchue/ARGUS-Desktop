@@ -3,7 +3,7 @@
 // square tile so dark marks (GitHub, Notion, Ollama) read in both themes.
 const BRAND = {
   // connectors
-  google: { name: "Google", cap: "Gmail, Calendar, Drive, Contacts" },
+  google: { name: "Google", cap: "Gmail, Calendar, Drive, Contacts, YouTube" },
   github: { name: "GitHub", cap: "Repos, issues, pull requests, notifications" },
   spotify: { name: "Spotify", cap: "Now playing, playback, search" },
   notion: { name: "Notion", cap: "Search, read and add to pages" },
