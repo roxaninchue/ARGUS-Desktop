@@ -604,6 +604,23 @@ func (v *Vault) Save(spec Secret, values map[string]string) (Secret, map[string]
 			s.ID = ""
 		}
 	}
+	if idx < 0 && s.ID == "" {
+		// A new secret that repeats a saved one (same kind, site and account) updates it in place (dedupe.go).
+		if i := v.repeatLocked(l, s, clean); i >= 0 {
+			old := l[i]
+			idx, s.ID, s.Title = i, old.ID, old.Title
+			for _, h := range old.Hosts {
+				if !contains(s.Hosts, h) {
+					s.Hosts = append(s.Hosts, h)
+				}
+			}
+			spec.Hosts = s.Hosts
+			if s.Purpose == "" {
+				s.Purpose = old.Purpose
+			}
+			spec.Scope, s.Scope = old.Scope, old.Scope
+		}
+	}
 	if idx >= 0 {
 		old := l[idx]
 		s.Created, s.LastUsed, s.UsedBy, s.Uses = old.Created, old.LastUsed, old.UsedBy, old.Uses
