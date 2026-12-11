@@ -12,20 +12,20 @@ def run(b, root, out, mock, url, sample, guard):
         pg.on("pageerror", lambda e: errs.append(str(e)))
         guard(pg, errs)
         pg.goto(url); pg.wait_for_timeout(700)
-        # Music: library (For you) with a song playing, Now playing on the right.
+        # Music: Home (greeting, quick picks, shelves) with a song playing in the bar along the bottom.
         pg.evaluate("show('music')"); pg.wait_for_timeout(500)
         pg.evaluate("""() => { const a = HTMLMediaElement.prototype; Object.defineProperty(a, 'src', { set(v) { this._s = v; }, get() { return this._s || ''; }, configurable: true }); a.play = function () { Object.defineProperty(this, 'paused', { value: false, configurable: true }); this.dispatchEvent(new Event('play')); return Promise.resolve(); };
           a.pause = function () { Object.defineProperty(this, 'paused', { value: true, configurable: true }); this.dispatchEvent(new Event('pause')); };
           ArgusMusic.playList(window.__media.songs, 0); }"""); pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"music-{theme}.png"))
-        if not pg.evaluate("!!document.querySelector('.mznp .mzctl') && document.querySelectorAll('.mzgrid .mztile').length >= 3"):
-            errs.append("music: Now playing or mixes missing")
-        pg.evaluate("document.querySelector('.mznp [data-p=lyrics]').click()"); pg.wait_for_timeout(500)
+        if not pg.evaluate("!!document.querySelector('.mzdock .mzctl') && document.querySelectorAll('.mzqp').length >= 3 && document.querySelectorAll('.mzshelf .mzcard').length >= 3"):
+            errs.append("music: now-playing bar, quick picks or Home shelves missing")
+        pg.evaluate("document.querySelector('.mzdock [data-p=lyrics]').click()"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"music-lyrics-{theme}.png"))
-        if "Light across the floor" not in pg.evaluate("document.querySelector('.mznp').innerText"):
+        if "Light across the floor" not in pg.evaluate("document.querySelector('.mzdock').innerText"):
             errs.append("music: lyrics missing")
-        pg.evaluate("document.querySelector('.mzchip[data-s=playlists]').click()"); pg.wait_for_timeout(300)
-        pg.evaluate("document.querySelector('.mznp [data-p=queue]').click()"); pg.wait_for_timeout(300)
+        pg.evaluate("document.querySelector('.mzr-pl[data-pl]').click()"); pg.wait_for_timeout(300)
+        pg.evaluate("document.querySelector('.mzdock [data-p=queue]').click()"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"music-playlists-queue-{theme}.png"))
         pg.evaluate("document.querySelector('.mzrail [data-t=store]').click()"); pg.wait_for_timeout(700)
         pg.screenshot(path=str(out / f"music-store-ideas-{theme}.png"))

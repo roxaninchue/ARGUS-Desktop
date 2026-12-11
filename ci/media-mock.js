@@ -48,6 +48,12 @@
     { id: "d3", kind: "audio", title: "Yo Maps - Finally", q: "High \u00b7 AAC 130 kbps", st: "DONE", pct: 100, thumb: wide("#ffb703", "#fb8500"), parts: [], out: "/home/sam/Music/Argus/Music/Yo Maps - Finally.m4a" },
     { id: "d4", kind: "video", title: "Cosmos Laundromat", q: "720p", st: "RUNNING", pct: 34, thumb: wide("#9d4edd", "#240046"), parts: [] },
   ];
+  // Music Home (MediaMusicHome / MediaMusicList): two shelves of square cards, then the end.
+  const sq = (id, title, author, a, b, kind = "song") => ({ source: kind === "song" ? "youtube" : "ytmusic", id, title, author, thumb: cov(a, b, "#fff"), square: true, licence: "YouTube", extra: { kind } });
+  const home = { shelves: [
+    { id: "quick", title: "Quick picks", subtitle: "", items: [sq("y1", "Calm Down", "Rema", "#f72585", "#3a0ca3"), sq("y2", "Last Last", "Burna Boy", "#0f9b8e", "#1d3557"), sq("y3", "Free Mind", "Tems", "#2b2d42", "#ef233c"), sq("y4", "Umshove", "Kabza De Small", "#06d6a0", "#118ab2"), sq("y5", "Mwana Wandi", "Macky 2", "#e76f51", "#264653")] },
+    { id: "mixed", title: "Mixed for you", subtitle: "Playlists and albums", items: [sq("VLPLa", "Afro Hits", "YouTube Music", "#ffb703", "#fb8500", "playlist"), sq("MPREb_x", "Love, Damini", "Burna Boy", "#0f9b8e", "#1d3557", "album"), sq("VLPLb", "Amapiano Now", "YouTube Music", "#06d6a0", "#118ab2", "playlist"), sq("VLPLc", "Chill Zed", "YouTube Music", "#ff7a59", "#7b2ff7", "playlist")] },
+  ], next: "", from: "ytmusic" };
   const M = {
     MediaInit: async () => ({ base: "", token: "", eq: ["Flat", "Bass boost", "Bass reducer", "Vocal", "Treble boost", "Rock", "Pop", "Jazz", "Classical", "Hip-hop", "Small speaker"], bands: [60, 230, 910, 3600, 14000], sleep: [5, 10, 15, 30, 45, 60, 90], speeds: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] }),
     MediaLibrary: async () => lib, MediaMixes: async () => mixes, MediaDJ: async () => songs.slice(0, 5),
@@ -57,6 +63,7 @@
       : [{ id: "youtube", name: "YouTube" }, { id: "jamendo", name: "Jamendo", setup: "Jamendo needs a free client_id.", browsable: true }, { id: "archive-audio", name: "Internet Archive", browsable: true }],
     MediaStoreSearch: async () => ({ items: store, next: "x" }), MediaIdeas: async () => ["Rema mix", "Afrobeats", "Amapiano music", "Chill lo-fi beats", "Gospel worship", "Zambian music", "Workout mix"],
     MediaStoreOpen: async (kind, it) => ({ detail: { title: it.title, author: it.author, licence: "YouTube", length_sec: 239 }, choices: [{ id: "a140", label: "High \u00b7 AAC 130 kbps", detail: "m4a \u00b7 3.9 MB" }, { id: "a139", label: "Smaller \u00b7 AAC 49 kbps", detail: "m4a \u00b7 1.5 MB" }, { id: "o251", label: "Opus 160 kbps", detail: "opus \u00b7 4.2 MB" }], default: "a140", stream: "/media/s/x", stream_ms: 239000, cost: "\u2248 3.9 MB to listen" }),
+    MediaMusicHome: async () => home, MediaMusicList: async () => ({ title: "Afro Hits", author: "YouTube Music", thumb: home.shelves[1].items[0].thumb, items: home.shelves[0].items }),
     MediaDownloads: async () => dl, MediaVideoSubs: async () => [{ id: "file-en", label: "English", lang: "en", loaded: true }, { id: "ai-french", label: "French (AI)", lang: "fr", auto: true, loaded: true }],
     MediaNextEpisode: async () => videos[2], MediaRecap: async () => "- Mwila opens the kitchen and plans the menu.\n- The supplier is late, so she improvises with nshima and greens.\n\nIt left off as the first guests arrive.",
   };
