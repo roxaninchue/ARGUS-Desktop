@@ -79,6 +79,9 @@ func browserHost() string {
 	if browserHostHook != nil {
 		return browserHostHook()
 	}
+	if h := detourHost(); h != "" { // the virtual desktop browser holds the page (browser_detour.go)
+		return h
+	}
 	u, err := url.Parse(hostBrowser.view().URL)
 	if err != nil {
 		return ""

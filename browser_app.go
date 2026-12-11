@@ -1334,7 +1334,7 @@ func init() {
 	)
 }
 
-func browserTool(e *tools.Env, args map[string]any) string {
+func browserToolHost(e *tools.Env, args map[string]any) string {
 	a := theApp
 	if a == nil {
 		return "Error: Argus Desktop is not ready."

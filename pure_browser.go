@@ -361,6 +361,9 @@ func browserInspect(ctx context.Context, ref int) (browserEl, error) {
 	}
 	var el browserEl
 	js := fmt.Sprintf(browserElJS, ref)
+	if ok, err := detourEval(ctx, js, &el); ok { // Google's sign-in moved to the virtual desktop browser (browser_detour.go)
+		return el, err
+	}
 	if nb := activeNativeBrowser(); nb != nil {
 		if err := nb.Ensure(hostBrowser.emitState); err != nil {
 			return el, err
@@ -754,6 +757,11 @@ func pureBrowserState(changed int) string {
 func hostBrowserURL() string {
 	if pureBrowserHook != nil {
 		return ""
+	}
+	if id, _ := detourInstance(); id != "" {
+		browserDetour.mu.Lock()
+		defer browserDetour.mu.Unlock()
+		return browserDetour.url
 	}
 	if nb := activeNativeBrowser(); nb != nil {
 		tabs, cur, _ := nb.Tabs()

@@ -44,13 +44,16 @@ func pureSecretTools() []llm.Tool {
 		pureTool(pureReqSecretName, "Show the user a secure form for a credential and wait until they save it. The values go from the form to the system keychain; you get back only the secret's id, its fields and a preview (last 4, a username), not the values. "+
 			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or http_request, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs.",
 			map[string]any{
-				"type":    map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
-				"title":   str("A few words, e.g. \"GitLab access token\""),
-				"purpose": str("One short line on what it's for, e.g. \"Your GitLab personal access token for work.\""),
-				"service": str("The service, e.g. gitlab, github, stripe"),
-				"hosts":   strs("Hosts the value may be sent to, e.g. [\"gitlab.com\"]"),
-				"scope":   map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only this chat)"},
-				"fields":  fields,
+				"type":      map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
+				"title":     str("A few words, e.g. \"GitLab access token\""),
+				"purpose":   str("One short line on what it's for, e.g. \"Your GitLab personal access token for work.\""),
+				"service":   str("The service, e.g. gitlab, github, stripe"),
+				"hosts":     strs("Hosts the value may be sent to, e.g. [\"gitlab.com\"]"),
+				"scope":     map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only this chat)"},
+				"fields":    fields,
+				"from_page": boolSchema("A login: build the form from what the browser's current page asks for (one page of a sign-in at a time)"),
+				"add_to":    str("A saved login's id: ask only for the fields it lacks and add them to it"),
+				"another":   boolSchema("Only when the user said this is a second, different account or key for a site that already has one saved"),
 			}, "type", "title", "purpose"),
 		pureTool(pureListSecretName, "List the saved secrets you can use: id, type, title, purpose, fields with their placeholders and environment variables, preview. Values are not included.",
 			map[string]any{}),
@@ -68,19 +71,22 @@ func pureSecretTools() []llm.Tool {
 
 // pureSecretArgs reads a request_secret call.
 type pureSecretArgs struct {
-	Type     string        `json:"type"`
-	Kind     string        `json:"kind"`
-	Title    string        `json:"title"`
-	Name     string        `json:"name"`
-	Purpose  string        `json:"purpose"`
-	Desc     string        `json:"description"`
-	Service  string        `json:"service"`
-	Hosts    []string      `json:"hosts"`
-	Scope    string        `json:"scope"`
-	Fields   []vault.Field `json:"fields"`
-	ID       string        `json:"id"`
-	Allow    []string      `json:"allow"`
-	NewValue bool          `json:"new_value"`
+	Type     string          `json:"type"`
+	Kind     string          `json:"kind"`
+	Title    string          `json:"title"`
+	Name     string          `json:"name"`
+	Purpose  string          `json:"purpose"`
+	Desc     string          `json:"description"`
+	Service  string          `json:"service"`
+	Hosts    []string        `json:"hosts"`
+	Scope    string          `json:"scope"`
+	Fields   json.RawMessage `json:"fields"`
+	FromPage bool            `json:"from_page"`
+	AddTo    string          `json:"add_to"`
+	ID       string          `json:"id"`
+	Allow    []string        `json:"allow"`
+	NewValue bool            `json:"new_value"`
+	Another  bool            `json:"another"`
 }
 
 // pureSecretRun answers one of the four tools.
@@ -93,10 +99,46 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		return secretList(v.ListFor(vault.AgentArgus))
 	case pureReqSecretName:
 		spec := vault.Secret{Kind: firstNonEmpty(in.Type, in.Kind), Title: firstNonEmpty(in.Title, in.Name), Purpose: firstNonEmpty(in.Purpose, in.Desc),
-			Service: in.Service, Hosts: in.Hosts, Scope: in.Scope, Fields: in.Fields}
+			Service: in.Service, Hosts: in.Hosts, Scope: in.Scope, Fields: secretFieldsArg(in.Fields)}
 		conv := ""
 		if s != nil {
 			conv = s.id
+		}
+		if in.FromPage || in.AddTo != "" {
+			if k := strings.ToLower(spec.Kind); k != "" && k != vault.KindLogin {
+				return "Not saved: from_page and add_to are for a login; give an api key's or card's fields by name."
+			}
+			spec.Kind = vault.KindLogin
+		}
+		if in.FromPage { // the form asks what the browser's page asks (pure_signin.go)
+			p, err := signinPageFields(ctx)
+			if err != nil {
+				return "Not shown: couldn't read the browser's page (" + err.Error() + "). Give the fields by name instead."
+			}
+			fields, code := loginFromPage(p)
+			if len(fields) == 0 {
+				where := strings.TrimPrefix(strings.TrimPrefix(p.Page, "https://"), "http://")
+				if code {
+					return "Not saved: the browser's page (" + where + ") asks only for a one-time code, and codes aren't kept."
+				}
+				return "Not shown: the browser's page (" + where + ") asks for nothing a login keeps."
+			}
+			spec.Fields = fields
+			if h := pageHost(p.Page); h != "" && len(spec.Hosts) == 0 {
+				spec.Hosts = []string{h}
+			}
+		}
+		if in.AddTo == "" && !in.Another {
+			if old, ok := vault.Existing(v.ListFor(vault.AgentArgus), spec); ok {
+				if old.Kind != vault.KindLogin || len(spec.Fields) == 0 || !lacksField(old, spec.Fields) {
+					return secretAlready(old)
+				}
+				in.AddTo = old.ID // the same login, one more page of its sign-in: add to it, don't make a second
+			}
+		}
+		if in.AddTo != "" {
+			o, err := a.askAddFields(ctx, in.AddTo, spec.Fields, spec.Purpose, vault.AgentArgus, conv)
+			return secretOutcome(o, err, false)
 		}
 		o, err := a.askSecret(ctx, spec, "", vault.AgentArgus, conv)
 		return secretOutcome(o, err, false)
@@ -177,6 +219,33 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		return "Deleted " + old.Title + " (" + old.ID + ") from the keychain."
 	}
 	return "Not run: there is no tool called " + c.Function.Name + "."
+}
+
+// lacksField: old has none of some field asked for.
+func lacksField(old vault.Secret, asked []vault.Field) bool {
+	have := map[string]bool{}
+	for _, f := range old.Fields {
+		have[f.Name] = true
+	}
+	for _, f := range asked {
+		if !have[f.Name] {
+			return true
+		}
+	}
+	return false
+}
+
+// secretAlready answers a request_secret that would repeat a saved secret (vault.Existing): no second form, no
+// second copy. The model uses the saved one, replaces its value in place, or asks for another account on purpose.
+func secretAlready(old vault.Secret) string {
+	return "No form shown: " + old.Title + " (" + old.Kind + ") is already saved as secret " + old.ID + ". " + secretLine(old) + " " +
+		"Use it as {{secret:" + old.ID + "." + vault.Primary(old) + "}}" + func() string {
+		if old.Kind == vault.KindLogin {
+			return " (and {{secret:" + old.ID + ".username}})"
+		}
+		return ""
+	}() + ". If it's wrong or out of date, " + pureUpdSecretName + " with id " + old.ID + " and new_value true replaces it in place. " +
+		"Only if the user says this is a second, different account or key, call " + pureReqSecretName + " again with another true."
 }
 
 func secretOutcome(o vault.Outcome, err error, replaced bool) string {
@@ -284,6 +353,9 @@ func (a *App) pureCall(ctx context.Context, s *session, c llm.ToolCall) string {
 // signInHint is what a sign-in page's result adds (vault.SignInHint): the saved secrets that may be its sign-in.
 func signInHint(page string, list []vault.Secret) string {
 	if vault.IsGoogleSignIn(page) {
+		if id, _ := detourInstance(); id != "" { // in the virtual desktop browser: a saved Google login may be typed
+			return vault.SignInHint(page, list, pureUpdSecretName)
+		}
 		return googleSignInNote
 	}
 	return vault.SignInHint(page, list, pureUpdSecretName)
