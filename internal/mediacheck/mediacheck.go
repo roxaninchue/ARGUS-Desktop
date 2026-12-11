@@ -28,6 +28,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 )
 
 // Kinds by extension.
@@ -143,7 +145,7 @@ type probe struct {
 }
 
 func runProbe(ctx context.Context, fp, path string) (*probe, error) {
-	out, err := exec.CommandContext(ctx, fp, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,nb_frames,duration:format=duration", "-of", "json", path).Output()
+	out, err := hidecmd.Hide(exec.CommandContext(ctx, fp, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,nb_frames,duration:format=duration", "-of", "json", path)).Output()
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +223,7 @@ func checkVideo(ctx context.Context, ff, fp, path string, o Options, r *Report) 
 		}
 		png := filepath.Join(dir, fmt.Sprintf("f%02d.png", i))
 		args := []string{"-v", "error", "-y", "-ss", strconv.FormatFloat(at, 'f', 3, 64), "-i", path, "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", png}
-		if err := exec.CommandContext(ctx, ff, args...).Run(); err != nil {
+		if err := hidecmd.Hide(exec.CommandContext(ctx, ff, args...)).Run(); err != nil {
 			continue
 		}
 		fs, err := analyse(png)
@@ -250,7 +252,7 @@ func checkImage(ctx context.Context, ff, path string, o Options, r *Report) {
 	}
 	defer os.RemoveAll(dir)
 	png := filepath.Join(dir, "img.png")
-	if err := exec.CommandContext(ctx, ff, "-v", "error", "-y", "-i", path, "-frames:v", "1", "-vf", "scale='min(1600,iw)':-2", png).Run(); err != nil {
+	if err := hidecmd.Hide(exec.CommandContext(ctx, ff, "-v", "error", "-y", "-i", path, "-frames:v", "1", "-vf", "scale='min(1600,iw)':-2", png)).Run(); err != nil {
 		r.Problems = append(r.Problems, "it can't be decoded as a picture")
 		return
 	}
@@ -653,7 +655,7 @@ func checkAudio(ctx context.Context, ff, fp, path string, r *Report) {
 		r.Problems = append(r.Problems, fmt.Sprintf("it is only %.2f s long", d))
 	}
 	var errb bytes.Buffer
-	c := exec.CommandContext(ctx, ff, "-hide_banner", "-nostats", "-i", path, "-vn", "-af", "volumedetect,silencedetect=noise=-50dB:d=0.5", "-f", "null", "-")
+	c := hidecmd.Hide(exec.CommandContext(ctx, ff, "-hide_banner", "-nostats", "-i", path, "-vn", "-af", "volumedetect,silencedetect=noise=-50dB:d=0.5", "-f", "null", "-"))
 	c.Stderr = &errb
 	if err := c.Run(); err != nil {
 		r.Problems = append(r.Problems, "ffmpeg can't decode it")

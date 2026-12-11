@@ -183,6 +183,12 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
 	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
 	vg := newVerifyGate(a, s, lastUserText(s.hist))
+	// Unreleased (the owner, 11 Dec 2026): the turn and session notepads, the task note and the answer review
+	// (pure_notes.go). nil for a greeting or chit-chat.
+	notes := a.notesStart(ctx, s, lastUserText(s.hist), len(sent) > 0)
+	vg.rubric = notes.taskNote
+	final := ""
+	defer func() { notes.end(final) }()
 	outOfTime := false // agents plan, step B1: the turn hit its time budget, so its work stays resumable
 	a.mu.Lock()
 	s.handoff = false
@@ -260,10 +266,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn := cloudai.TurnFrom(ctx)
 		turn.Seed(pin)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName)), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system(), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
-			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine(), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system(), a.pureVoiceFor())
 		}
 		a.temit(s, "thinking", step)
 		var partial strings.Builder
@@ -441,6 +447,17 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					a.mu.Unlock()
 					a.temit(s, "retract", map[string]any{"text": partial.String()})
 					a.temit(s, "gate", map[string]any{"files": vg.Summary()})
+					notes.held(ctx, line) // a deep turn's task note follows what the check found (pure_notes.go)
+					continue
+				}
+				// Unreleased (the owner, 11 Dec 2026): a deep turn's reply is reviewed against its task note and the
+				// turn's evidence before it stands; defects send it back, twice at most (pure_notes.go).
+				if line := notes.review(ctx, text, vg.Evidence(), toolSent(sent, pureCodeName) || toolSent(sent, pureShellName)); line != "" {
+					a.mu.Lock()
+					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: line})
+					a.mu.Unlock()
+					a.temit(s, "retract", map[string]any{"text": partial.String()})
+					notes.held(ctx, line)
 					continue
 				}
 			}
@@ -514,6 +531,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			use.Steps = step + 1
 			vg.mark(done)
+			final = text
 			a.temit(s, "done", done)
 			return
 		}
@@ -623,6 +641,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 			}
 			res = vg.after(ctx, c, res) // Unreleased: a write's syntax check and status; a passing check marks files tested
+			notes.step(c, res)          // the turn pad's dump (pure_notes.go)
 			if v := verdict; v != "" {
 				ev := map[string]any{"id": c.ID, "name": c.Function.Name, "count": same + 1, "sim": loopPct(sim), "ran": v == "note"}
 				if backoff.waited > 0 {

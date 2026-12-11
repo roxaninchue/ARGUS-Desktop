@@ -74,7 +74,10 @@ type vfile struct {
 	failOut           string // the last covering test that failed, on the current version
 	failCmd           string
 	criticIssues      []criticIssue
-	checkJob          int // Unreleased: a background job checking the current version (a build kept as a job), 0 = none
+	checkJob          int       // Unreleased: a background job checking the current version (a build kept as a job), 0 = none
+	media             bool      // Unreleased (11 Dec 2026): a video, picture or sound the turn made, checked by the app itself (pure_mediagate.go)
+	mtime             time.Time // a media file's state when it was last checked
+	msize             int64
 }
 
 // vcheck is a test or build run that kept running as a job (Unreleased, the owner, 9 Dec 2026: a cargo build ran as a
@@ -119,10 +122,12 @@ type verifyGate struct {
 	last    []criticIssue   // what the last review found, for the next one
 	delHeld *delHold        // the delete held for its second call (pure_delgate.go)
 	checks  map[int]*vcheck // Unreleased: checks running as jobs, by job id
+	rubric  func() string   // Unreleased (11 Dec 2026): the task note, whose Done when the critic also checks (pure_notes.go)
+	since   time.Time       // when the turn started: media files older than this aren't the turn's
 }
 
 func newVerifyGate(a *App, s *session, request string) *verifyGate {
-	return &verifyGate{a: a, s: s, request: request, files: map[string]*vfile{}, critOK: map[string]int{},
+	return &verifyGate{a: a, s: s, request: request, files: map[string]*vfile{}, critOK: map[string]int{}, since: time.Now(),
 		env:  func() *tools.Env { return a.tenv(s) },
 		cfg:  func() *config.Config { return a.turnCfg(s) },
 		emit: func(ev string, d any) { a.temit(s, ev, d) },
@@ -168,6 +173,8 @@ func checksFor(lang string) string {
 		return "parsing it"
 	case "SQL":
 		return "running it in sqlite3 (or the target database) on a few sample rows whose answer you know"
+	case "video", "image", "audio":
+		return "the app checks it itself after every run that makes it (probe, sampled frames, on-screen text read back, loudness): fix what it reports and make the file again"
 	}
 	return "compiling or running it with a test case"
 }
@@ -199,10 +206,11 @@ func (g *verifyGate) afterCall(ctx context.Context, c llm.ToolCall, res string) 
 		if !strings.HasPrefix(res, "Wrote ") && !strings.HasPrefix(res, "Edited ") {
 			return res
 		}
-		return g.afterWrite(ctx, c, res)
+		return g.afterMedia(ctx, c, g.afterWrite(ctx, c, res))
 	case name == pureShellName || name == pureCodeName:
 		g.afterRun(c, res)
-		g.jobsExited(res) // a sleep can end on a check's exit
+		g.jobsExited(res)                // a sleep can end on a check's exit
+		return g.afterMedia(ctx, c, res) // Unreleased: a video, picture or sound it made is looked at (pure_mediagate.go)
 	case name == pureLogName:
 		g.jobsExited(res) // Unreleased: a check that ran as a job ended
 	case name == pureBOpenName:
@@ -489,6 +497,8 @@ func (g *verifyGate) Summary() []map[string]any {
 
 func (f *vfile) why() string {
 	switch {
+	case f.media && !f.syntaxOK:
+		return "the media check found problems"
 	case !f.syntaxOK:
 		return "syntax check failed (" + f.syntaxBy + ")"
 	case len(f.stubs) > 0:
@@ -569,6 +579,9 @@ func (g *verifyGate) block(ctx context.Context, canGo bool, reply string) string
 
 func (g *verifyGate) needsCriticLocked() bool {
 	for _, full := range g.order {
+		if g.files[full].media {
+			continue // the media check is its review
+		}
 		if g.critOK[full] != g.files[full].ver {
 			return true
 		}
@@ -589,7 +602,7 @@ func gateLine(red []*vfile) string {
 		w.WriteString("- " + f.shown + " (" + f.lang + "): " + f.why())
 		switch {
 		case !f.syntaxOK:
-			w.WriteString("\n  " + strings.ReplaceAll(vgClip(f.syntaxOut, 800), "\n", "\n  "))
+			w.WriteString("\n  " + strings.ReplaceAll(vgClip(f.syntaxOut, 1200), "\n", "\n  "))
 		case f.failOut != "":
 			w.WriteString("\n  " + strings.ReplaceAll(vgClip(f.failOut, 800), "\n", "\n  "))
 		case len(f.criticIssues) > 0:

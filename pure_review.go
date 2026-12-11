@@ -68,12 +68,21 @@ func (g *verifyGate) jobCurrentLocked(j *critJob) bool {
 func (g *verifyGate) reviewMsgsLocked() ([]llm.Message, map[string]int) {
 	vers := map[string]int{}
 	var w strings.Builder
-	w.WriteString("The user's request:\n" + vgClip(g.request, 4000) + "\n\nFiles written (line numbers added):\n")
+	w.WriteString("The user's request:\n" + vgClip(g.request, 4000) + "\n")
+	if g.rubric != nil {
+		if note := g.rubric(); note != "" {
+			w.WriteString("\nThe task note (its Done when is part of what to check):\n" + vgClip(note, 2000) + "\n")
+		}
+	}
+	w.WriteString("\nFiles written (line numbers added):\n")
 	left := pureCriticChars
 	var cleared []*vfile
 	for _, full := range g.order {
 		f := g.files[full]
 		vers[full] = f.ver
+		if f.media {
+			continue
+		}
 		if g.critOK[full] == f.ver {
 			cleared = append(cleared, f)
 			continue
