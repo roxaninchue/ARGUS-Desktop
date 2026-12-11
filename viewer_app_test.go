@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -260,6 +261,10 @@ func TestViewerDoc(t *testing.T) {
 	s := a.ViewerDoc(open("d.pptx", pptx), "")
 	if s.Error != "" || s.Pages == 0 || len(s.Slides) != s.Pages {
 		t.Fatalf("pptx: %+v", s)
+	}
+	// The page reads slides as {n, text} (viewer.js).
+	if js, _ := json.Marshal(s.Slides[0]); !strings.HasPrefix(string(js), `{"n":1,"text":`) {
+		t.Fatalf("slide json %s", js)
 	}
 	p := a.ViewerDoc(open("r.pdf", pdf), "")
 	if p.Error != "" || p.Pages != 1 || !strings.Contains(p.Text, "Some text here") {

@@ -70,8 +70,8 @@ func XLSXGrid(data []byte, sheet string, maxRows, maxCols int) (*Grid, error) {
 
 // Slide is one slide's text, a paragraph per line.
 type Slide struct {
-	N    int
-	Text string
+	N    int    `json:"n"`
+	Text string `json:"text"`
 }
 
 // PPTXSlides returns a deck's slides in order.
