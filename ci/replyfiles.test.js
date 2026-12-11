@@ -1,5 +1,6 @@
 // jsdom test (Dec 2026): a file attached to a reply (reply_files.go) is drawn by md.js as the composer's attachment
-// chip, and a click (or Enter) on it asks Go to open it; Alt-click shows it in its folder. Only this computer's own
+// chip, and a click (or Enter) on it opens it in the in-app viewer (ViewerOpenReply, viewer.js), whose "Open with
+// app" asks Go to open it with this computer's app; Alt-click shows it in its folder. Only this computer's own
 // /argus/file/<key>/ route becomes a card. Run: node ci/replyfiles.test.js (jsdom on NODE_PATH)
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -62,7 +63,7 @@ const K = "0123456789abcdef", K2 = "fedcba9876543210";
     ok(Object.entries(why).every(([r, w]) => S.notRun(r) && S.notRunWhy(r) === w), "a refusal reads as not run, with a short reason");
   }
 
-  // The whole app: clicking a card asks Go to open it.
+  // The whole app: clicking a card opens it in the viewer; the viewer's "Open with app" asks Go to open it.
   {
     const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
     const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
@@ -90,6 +91,7 @@ const K = "0123456789abcdef", K2 = "fedcba9876543210";
     const App = w.go.main.App;
     App.OpenReplyFile = async href => { calls.push(["open", href]); return href.includes(K2) ? "That file is no longer available here." : ""; };
     App.RevealReplyFile = async href => { calls.push(["reveal", href]); return ""; };
+    App.ViewerOpenReply = async href => { calls.push(["view", href]); return href.includes(K2) ? { kind: "error", name: "old.zip", error: "That file is no longer available here." } : { kind: "text", name: "report.pdf", ext: "pdf", size: 12, url: "/argus/view/" + "a".repeat(24) + "/report.pdf", text: "hello" }; };
 
     const host = d.createElement("div"); host.className = "md";
     host.innerHTML = w.MD.render(`[report.pdf · 1.2 MB](/argus/file/${K}/report.pdf)\n[old.zip · 9 MB](/argus/file/${K2}/old.zip)`);
@@ -98,21 +100,33 @@ const K = "0123456789abcdef", K2 = "fedcba9876543210";
     ok(!!(card && card.querySelector(".ak svg")), "the card has the file's icon (FileIcons)");
 
     const ev = new w.MouseEvent("click", { bubbles: true, cancelable: true });
-    card.querySelector(".an").dispatchEvent(ev); await tick();
-    ok(calls.length === 1 && calls[0][0] === "open" && calls[0][1] === `/argus/file/${K}/report.pdf`, "a click opens the file through OpenReplyFile: " + JSON.stringify(calls));
+    card.querySelector(".an").dispatchEvent(ev); await tick(60);
+    ok(calls.length === 1 && calls[0][0] === "view" && calls[0][1] === `/argus/file/${K}/report.pdf`, "a click opens the file in the viewer through ViewerOpenReply: " + JSON.stringify(calls));
     ok(ev.defaultPrevented && !card.classList.contains("gone"), "the click is the card's own and an opened card stays as it was");
+    const vw = d.querySelector(".vw-bg .vw");
+    ok(!!vw && d.querySelector(".vw-n").textContent === "report.pdf" && /hello/.test(d.querySelector(".vw-b").textContent), "the viewer shows the card's file");
+    ok(d.querySelector(".vw-copy").hidden, "a card's file has no path to copy (the page never sees it)");
+    d.querySelector(".vw-app").click(); await tick();
+    ok(calls.length === 2 && calls[1][0] === "open" && calls[1][1] === `/argus/file/${K}/report.pdf`, "Open with app asks Go by the card's link (OpenReplyFile)");
+    d.querySelector(".vw-reveal").click(); await tick();
+    ok(calls.length === 3 && calls[2][0] === "reveal" && calls[2][1] === `/argus/file/${K}/report.pdf`, "Show in folder goes by the card's link too");
+    d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); await tick();
+    ok(!d.querySelector(".vw-bg"), "Esc closes the viewer");
 
     card.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true, altKey: true })); await tick();
-    ok(calls.length === 2 && calls[1][0] === "reveal", "Alt-click shows it in its folder");
+    ok(calls.length === 4 && calls[3][0] === "reveal" && !d.querySelector(".vw-bg"), "Alt-click shows it in its folder, without the viewer");
 
     card.focus();
-    card.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await tick();
-    ok(calls.length === 3 && calls[2][0] === "open", "Enter on a focused card opens it");
+    card.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await tick(60);
+    ok(calls.length === 5 && calls[4][0] === "view" && d.querySelector(".vw-bg"), "Enter on a focused card opens it in the viewer");
+    w.ArgusViewer.close();
 
-    gone.click(); await tick();
+    gone.click(); await tick(60);
     ok(gone.classList.contains("gone") && /no longer available/.test(gone.title), "a card whose file is gone is dimmed and says why");
+    ok(/no longer available/.test(d.querySelector(".vw-b").textContent), "and the viewer says so too");
+    w.ArgusViewer.close();
 
-    ok(!errs.some(e => /OpenReplyFile|RevealReplyFile|rfile/.test(e)), "no script errors from the cards: " + errs.slice(0, 2).join(" | "));
+    ok(!errs.some(e => /OpenReplyFile|RevealReplyFile|ViewerOpen|ArgusViewer|rfile/.test(e)), "no script errors from the cards: " + errs.slice(0, 2).join(" | "));
   }
 
   console.log(`${n - fails}/${n} passed`);

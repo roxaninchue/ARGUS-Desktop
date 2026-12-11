@@ -401,6 +401,9 @@ const FileManager = (() => {
       if (isPicker && opts.onCommit) {
         st.selected.clear(); st.selected.set(e.path, e);
         opts.onCommit([e]);
+      } else if (window.ArgusViewer) {
+        // Dec 2026: files open in Argus's own viewer (viewer.js); ← and → walk this folder's files.
+        ArgusViewer.open(e.path, { list: visibleEntries().filter(x => !x.is_dir).map(x => x.path) });
       } else if (API().FMOpen) {
         API().FMOpen(e.path);
       }
