@@ -131,6 +131,7 @@ func (a *App) initNative() {
 		nt.nativeErr = err.Error()
 		return
 	}
+	watchNotifyActions()
 	wr.OnNotificationResponse(a.ctx, a.notificationClicked)
 	nt.nativeOK = true
 }
@@ -332,6 +333,9 @@ func (a *App) notificationClicked(res wr.NotificationResult) {
 	t := clickTarget(res)
 	if !uiCtx(a.ctx) {
 		return
+	}
+	if !notificationWasClicked() {
+		return // dismissed, not clicked (Linux reports both the same way): leave the user where they are
 	}
 	if t.suggest {
 		a.ShowOrb()
