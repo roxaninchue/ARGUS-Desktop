@@ -38,6 +38,8 @@ func TestViewerLiveServer(t *testing.T) {
 			out = a.ViewerDoc(arg(0), arg(1))
 		case "ViewerArchive":
 			out = a.ViewerArchive(arg(0))
+		case "ViewerPlayable":
+			out = a.ViewerPlayable(arg(0))
 		default:
 			http.NotFound(w, r)
 			return

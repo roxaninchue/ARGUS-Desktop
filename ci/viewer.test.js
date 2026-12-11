@@ -14,7 +14,9 @@ const URL0 = k => "/argus/view/" + String(k).padEnd(24, "0").slice(0, 24) + "/f"
 const XSS = '<img src=x onerror="window.__xss=1">';
 const F = {
   "/d/pic.png": { kind: "image", ext: "png", size: 2048, mod_text: "10:02", url: URL0("pic") },
-  "/d/clip.mp4": { kind: "video", ext: "mp4", size: 5e6, url: URL0("clip") },
+  "/d/clip.mp4": { kind: "video", ext: "mp4", size: 5e6, url: URL0("clip"), stream: "http://127.0.0.1:5555" + URL0("clip") + "?t=tok" },
+  "/d/movie.mkv": { kind: "video", ext: "mkv", size: 9e6, url: URL0("movie"), stream: "http://127.0.0.1:5555" + URL0("movie") + "?t=tok" },
+  "/d/intro.mp3": { kind: "audio", ext: "mp3", size: 19e3, url: URL0("intro"), stream: "http://127.0.0.1:5555" + URL0("intro") + "?t=tok" },
   "/d/song.flac": { kind: "audio", ext: "flac", size: 3e6, url: URL0("song") },
   "/d/paper.pdf": { kind: "pdf", ext: "pdf", size: 9e4, url: URL0("paper") },
   "/d/letter.docx": { kind: "doc", ext: "docx", size: 9e3, url: URL0("letter") },
@@ -74,6 +76,7 @@ async function load(opts = {}) {
         ViewerDoc: async (u, part) => { log("doc", u, part); return DOCS[u] ? DOCS[u](part) : { error: "Open the file again; the viewer lost track of it." }; },
         ViewerArchive: async u => { log("arc", u); return ARCH[u] || { error: "nope", entries: [] }; },
         FMOpen: async p => { log("fmopen", p); return null; },
+        ViewerPlayable: async u => { log("play", u); await new Promise(r => setTimeout(r, 20)); return (w.__playable || {})[u] || { error: "This video's format can't be played here, and converting it needs ffmpeg, which isn't installed." }; },
         RevealFile: async p => { log("reveal", p); },
         FMPlaces: async () => [{ name: "Home", path: "/d", icon: "home" }],
         FMList: async dir => ({ path: "/d", crumbs: [{ name: "d", path: "/d" }], entries: [
@@ -183,13 +186,44 @@ const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown"
   w.ArgusMusic.state = () => ({ playing: true }); let toggled = 0; w.ArgusMusic.toggle = () => { toggled++; };
   await open("/d/clip.mp4");
   const v = $(".vw-b video");
-  ok(v && v.getAttribute("src") === F["/d/clip.mp4"].url && v.controls && v.hasAttribute("playsinline"), "video plays from its address with controls");
+  ok(v && v.getAttribute("src") === F["/d/clip.mp4"].stream && v.controls && v.hasAttribute("playsinline"), "video plays from the loopback stream first, with controls");
   v.dispatchEvent(new w.Event("play"));
   ok(toggled === 1, "playing a video pauses Music");
   v.dispatchEvent(new w.Event("error")); await tick();
-  ok(/video's format can't be played/.test($(".vw-b").textContent) && $(".vw-fb-app"), "a video the WebView can't play offers the app");
+  ok(v.isConnected && v.getAttribute("src") === F["/d/clip.mp4"].url, "when the stream fails it tries the same-origin address");
+  v.dispatchEvent(new w.Event("error")); await tick(5);
+  ok(/Converting for playback/.test($(".vw-b").textContent), "then it says it is converting");
+  await tick(60);
+  ok(calls(w, "play").slice(-1)[0][1] === F["/d/clip.mp4"].url, "and asks Go for a playable copy of that file");
+  ok(/needs ffmpeg/.test($(".vw-b").textContent) && $(".vw-fb-app") && !$(".vw-converting"), "a video nothing can play says why and offers the app");
   $(".vw-fb-app").click(); await tick();
   ok(calls(w, "fmopen").slice(-1)[0][1] === "/d/clip.mp4", "and that button opens it with the app");
+  // A song the WebView can't decode plays from the copy ffmpeg made.
+  const CONV = { url: URL0("introogg"), stream: "http://127.0.0.1:5555" + URL0("introogg") + "?t=tok", mime: "audio/ogg" };
+  w.__playable = { [F["/d/intro.mp3"].url]: CONV };
+  await open("/d/intro.mp3");
+  let ia = $(".vw-b audio");
+  ok(ia && ia.getAttribute("src") === F["/d/intro.mp3"].stream && $(".vw-at").textContent === "intro.mp3", "an MP3 starts on the loopback stream");
+  ia.dispatchEvent(new w.Event("error")); await tick(5);
+  ia.dispatchEvent(new w.Event("error")); await tick(60);
+  ok(ia.isConnected && ia.getAttribute("src") === CONV.stream && !$(".vw-converting"), "when neither address plays, the converted copy plays in the same player");
+  ia.dispatchEvent(new w.Event("error")); await tick();
+  ok(ia.isConnected && ia.getAttribute("src") === CONV.url, "the copy also falls back to its same-origin address");
+  const playsBefore = calls(w, "play").length;
+  ia.dispatchEvent(new w.Event("error")); await tick(60);
+  ok(calls(w, "play").length === playsBefore && /audio format can't be played/.test($(".vw-b").textContent), "it converts once, then offers the app");
+  // Leaving while it converts doesn't paint over the next file.
+  w.__playable = {};
+  await open("/d/movie.mkv");
+  const mv = $(".vw-b video");
+  mv.dispatchEvent(new w.Event("error")); await tick(2); mv.dispatchEvent(new w.Event("error")); await tick(2);
+  await open("/d/main.go"); await tick(60);
+  ok($(".vw-b .vw-code") && !/needs ffmpeg/.test($(".vw-b").textContent), "a conversion that ends after moving on changes nothing");
+  // Closing stops media without starting a conversion.
+  await open("/d/intro.mp3");
+  const n0 = calls(w, "play").length; key(w, d.body, "Escape"); await tick(60);
+  ok(calls(w, "play").length === n0 && !$(".vw-bg"), "closing a song doesn't try to convert it");
+
   await open("/d/song.flac");
   const au = $(".vw-b audio");
   ok(au && au.getAttribute("src") === F["/d/song.flac"].url && $(".vw-at").textContent === "song.flac", "audio has its player and its name");

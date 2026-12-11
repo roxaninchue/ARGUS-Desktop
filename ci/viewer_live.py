@@ -25,6 +25,9 @@ def fixtures():
     ff = ["ffmpeg", "-loglevel", "error", "-y"]
     subprocess.run(ff + ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-t", "4", "-c:v", "libvpx", "-b:v", "300k", str(fx / "clip.webm")], check=True)
     subprocess.run(ff + ["-f", "lavfi", "-i", "sine=frequency=440:duration=5", str(fx / "tone.wav")], check=True)
+    subprocess.run(ff + ["-f", "lavfi", "-i", "sine=frequency=330:duration=6", "-c:a", "libmp3lame", "-b:a", "128k", str(fx / "argus_intro.mp3")], check=True)
+    # MPEG-4 Part 2 + MP2 in Matroska: no WebView decodes it, so it has to be converted.
+    subprocess.run(ff + ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=3", "-f", "lavfi", "-i", "sine=duration=3", "-shortest", "-c:v", "mpeg4", "-c:a", "mp2", str(fx / "old.mkv")], check=True)
     (fx / "font.ttf").write_bytes((root / "frontend/dist/vendor/fonts/JetBrainsMonoNerdFont-Regular.ttf").read_bytes())
     (fx / "main.go").write_text('package main\n\nimport "fmt"\n\n// hello\nfunc main() {\n\tfmt.Println("hi", 42)\n}\n')
     (fx / "README.md").write_text("# Viewer\n\nSome **bold** and a list:\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
@@ -62,7 +65,7 @@ def main():
 
 BRIDGE = """
 (() => {
-  const old = window.go.main.App, live = ["ViewerOpen", "ViewerOpenReply", "ViewerDoc", "ViewerArchive"];
+  const old = window.go.main.App, live = ["ViewerOpen", "ViewerOpenReply", "ViewerDoc", "ViewerArchive", "ViewerPlayable"];
   window.__appCalls = [];
   window.go.main.App = new Proxy({}, { get: (t, k) => live.includes(k)
     ? (...a) => fetch('/__api/' + k, { method: 'POST', body: JSON.stringify(a) }).then(r => r.json())
@@ -126,6 +129,25 @@ def run(url):
                 t = pg.evaluate("new Promise(r => { const v = document.querySelector('.vw-b video'); v.pause(); v.onseeked = () => r(v.currentTime); v.currentTime = 3; setTimeout(() => r(-1), 3000); })")
                 check("and seeks", abs(t - 3) < 0.3, f"currentTime {t}")
             shot("video")
+
+            def media(sel, f, secs, wait=1200):
+                view(f, wait)
+                st = None
+                for _ in range(60):  # a conversion may still be running
+                    st = pg.evaluate(f"(() => {{ const m = document.querySelector('.vw-b {sel}'); return m ? [m.readyState, Math.round(m.duration || 0), m.error && m.error.code, m.currentSrc || m.src] : null }})()")
+                    if st and st[0] >= 1 and st[1] == secs: break
+                    if not st: break
+                    pg.wait_for_timeout(250)
+                return st
+
+            a = media("audio", "argus_intro.mp3", 6)
+            check("an MP3 plays (6 s), straight or from the converted copy", a and a[0] >= 1 and a[1] == 6 and "can't be played" not in pg.inner_text(".vw-b"), str(a)); shot("mp3")
+            if a and a[0] >= 1:
+                t = pg.evaluate("new Promise(r => { const a = document.querySelector('.vw-b audio'); a.pause(); a.onseeked = () => r(a.currentTime); a.currentTime = 4; setTimeout(() => r(-1), 3000); })")
+                check("and the MP3 seeks", abs(t - 4) < 0.5, f"currentTime {t}")
+            check("media streams from the loopback server", a and a[3] and a[3].startswith("http://127.0.0.1:") and "?t=" in a[3], str(a and a[3]))
+            v2 = media("video", "old.mkv", 3, 2500)
+            check("an MKV no engine decodes plays from ffmpeg's copy", v2 and v2[0] >= 1 and v2[1] == 3 and "can't be played" not in pg.inner_text(".vw-b"), str(v2)); shot("mkv")
 
             view("tone.wav", 1200)
             a = pg.evaluate("(() => { const a = document.querySelector('.vw-b audio'); return a ? [a.readyState, Math.round(a.duration || 0), a.error && a.error.code] : null })()")

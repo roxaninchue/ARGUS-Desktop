@@ -64,8 +64,9 @@ type ViewerFile struct {
 	Mime    string `json:"mime,omitempty"`
 	Size    int64  `json:"size"`
 	ModText string `json:"mod_text,omitempty"`
-	URL     string `json:"url,omitempty"`  // /argus/view/<key>/<name>
-	Text    string `json:"text,omitempty"` // text kinds: the file (or its first viewTextMax bytes)
+	URL     string `json:"url,omitempty"`    // /argus/view/<key>/<name>
+	Stream  string `json:"stream,omitempty"` // video and audio: the same file over the loopback server (viewer_stream.go)
+	Text    string `json:"text,omitempty"`   // text kinds: the file (or its first viewTextMax bytes)
 	Trunc   bool   `json:"trunc,omitempty"`
 	Hex     string `json:"hex,omitempty"` // binary: the first viewHexBytes bytes, hex encoded
 	Error   string `json:"error,omitempty"`
@@ -283,6 +284,8 @@ func viewDescribe(full string, showPath bool) ViewerFile {
 			}
 		}
 		v.Text = strings.TrimPrefix(string(buf), "\uFEFF")
+	case "video", "audio":
+		v.Stream = viewStreamURL(v.URL)
 	case "binary":
 		v.Hex = hex.EncodeToString(head[:min(len(head), viewHexBytes)])
 	}
@@ -532,32 +535,38 @@ func viewHandler(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		full, ok := viewFileOf(r.URL.Path)
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		f, err := os.Open(full)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer f.Close()
-		st, err := f.Stat()
-		if err != nil || !st.Mode().IsRegular() {
-			http.NotFound(w, r)
-			return
-		}
-		name := filepath.Base(full)
-		w.Header().Set("Content-Type", viewMimeOf(name))
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
-		w.Header().Set("Cache-Control", "no-store")
-		http.ServeContent(w, r, path.Base(name), st.ModTime(), f)
+		viewServe(w, r)
 	})
+}
+
+// viewServe answers one /argus/view/<key>/<name> request, on the asset server or on the loopback server
+// (viewer_stream.go).
+func viewServe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	full, ok := viewFileOf(r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	name := filepath.Base(full)
+	w.Header().Set("Content-Type", viewMimeOf(name))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, path.Base(name), st.ModTime(), f)
 }

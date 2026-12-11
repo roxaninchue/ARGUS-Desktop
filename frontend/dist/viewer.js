@@ -105,7 +105,7 @@ const ArgusViewer = (() => {
     const p = L.neighbor(list, cur.src.path, dir);
     if (p) load({ path: p });
   }
-  function stopMedia() { if (bg) $$("video, audio", bg).forEach(m => { try { m.pause(); m.removeAttribute("src"); m.load && m.load(); } catch (e) {} }); }
+  function stopMedia() { if (bg) $$("video, audio", bg).forEach(m => { try { m.onerror = null; m.pause(); m.removeAttribute("src"); m.load && m.load(); } catch (e) {} }); }
   function openWithApp() {
     if (!cur) return;
     const p = cur.src.href ? API().OpenReplyFile(cur.src.href) : API().FMOpen(cur.src.path);
@@ -219,19 +219,42 @@ const ArgusViewer = (() => {
 
   // Video and audio: the WebView's own player. Music pauses while a video or song plays here.
   function pauseMusic() { try { if (window.ArgusMusic && ArgusMusic.state().playing) ArgusMusic.toggle(); } catch (e) {} }
+  // Where a video or song plays from, in order: the loopback server (f.stream; WebKitGTK and WKWebView stream
+  // over http far better than over the app's own scheme), then the same-origin address, then a copy ffmpeg made
+  // in a format this WebView plays (ViewerPlayable). Only when all of those fail does the page offer the app.
+  function playMedia(el, body, f, why) {
+    const tries = [f.stream, f.url].filter(Boolean);
+    let i = 0, converted = false;
+    el.onerror = async () => {
+      if (!el.isConnected) return;
+      if (++i < tries.length) { el.src = tries[i]; return; }
+      if (!converted && f.url && API().ViewerPlayable) {
+        converted = true;
+        const wait = h("div", "vw-converting", `<span class="vw-spin"></span><span>Converting for playback…</span>`);
+        el.parentNode && el.parentNode.append(wait);
+        let p;
+        try { p = await API().ViewerPlayable(f.url); } catch (e) { p = { error: String((e && e.message) || e) }; }
+        if (!el.isConnected) return;
+        wait.remove();
+        const more = p ? [p.stream, p.url].filter(Boolean) : [];
+        if (more.length) { tries.push(...more); el.src = tries[i]; return; }
+        return fallback(body, f, (p && p.error) || why);
+      }
+      fallback(body, f, why);
+    };
+    el.src = tries[0] || "";
+  }
   VIEWS.video = (body, f) => {
     body.innerHTML = `<div class="vw-media"><video class="vw-video" controls autoplay playsinline preload="metadata"></video></div>`;
     const v = $("video", body);
-    v.onerror = () => fallback(body, f, "This video's format can't be played here.");
     v.onplay = pauseMusic;
-    v.src = f.url;
+    playMedia(v, body, f, "This video's format can't be played here.");
   };
   VIEWS.audio = (body, f) => {
     body.innerHTML = `<div class="vw-media audio"><div class="vw-disc">${ic("note")}</div><div class="vw-at">${esc(f.name)}</div><audio class="vw-audio" controls autoplay preload="metadata"></audio></div>`;
     const a = $("audio", body);
-    a.onerror = () => fallback(body, f, "This audio format can't be played here.");
     a.onplay = pauseMusic;
-    a.src = f.url;
+    playMedia(a, body, f, "This audio format can't be played here.");
   };
 
   // PDFs: PDF.js draws each page as it scrolls into view. Without it (or when it fails), the PDF's text.
