@@ -27,6 +27,8 @@ papers, so Argus with a strong model can do serious work. And simple tasks (hi, 
 | Media evidence | `internal/mediacheck`, `pure_mediagate.go` | A video, picture or sound a command or write made this turn is probed, its frames sampled and looked at (flat, blown out, a white slab glowing into its surroundings), the text the request named read back with OCR, and sound measured (silent, mostly silence, clipping). Problems hold the reply like a failing test. |
 | Rubric for the code critic | `pure_review.go` | The existing critic also gets the task note. |
 
+Manual prompts for every depth: docs/DEPTH-TEST-PROMPTS.md.
+
 ## Running the tests
 
 ```sh
