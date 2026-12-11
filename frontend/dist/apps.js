@@ -295,13 +295,18 @@ window.drawApps = drawApps;
 window.drawAppsSummary = drawAppsSummary;
 
 // A chat card when Argus needs an app that isn't connected or is off.
-on("hub_suggest", async d => {
+// The card goes in at once, inside the turn that asked for it. It used to wait for the app list from the gateway first:
+// when that call was slow the reply finished and the card landed after it, and when it failed (offline, signed out,
+// gateway down) the handler threw and no card was shown at all, while the agent told the user it had shown one.
+on("hub_suggest", d => {
   const enable = d.action === "enable";
-  await loadHub();
-  const a = (HV.apps || []).find(x => x.id === d.id) || { id: d.id, name: d.name, kind: "key" };
+  let a = ((HV && HV.apps) || []).find(x => x.id === d.id) || { id: d.id, name: d.name, kind: "" };
   const card = chatCard(`<div class="title">${hubLogo(a)}<span class="label acc">${enable ? "Turn on" : "Connect"} ${esc(d.name)}</span></div><div>${esc(d.reason || "")}</div>
     <div class="actions"><button class="btn accent sm go">${enable ? "Turn on" : "Connect"} ${esc(d.name)}</button><button class="btn ghost sm no">Not now</button></div>`);
+  const fresh = async () => { try { await loadHub(); } catch (e) {} a = ((HV && HV.apps) || []).find(x => x.id === d.id) || a; return a; };
+  fresh();
   $(".go", card).onclick = async () => {
+    if (!a.kind) await fresh();
     if (enable) { const err = await API().HubSetEnabled(d.id, true); if (err) { toast(err, "error"); return; } card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Turned on · ask again</span>`; return; }
     if (a.kind === "oauth") { if (await hubOAuth(a)) { card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; } return; }
     appsOpen = d.id; acctTab = "apps"; show("accounts", "apps");
