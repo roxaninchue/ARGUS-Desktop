@@ -58,7 +58,7 @@ func pureSecretTools() []llm.Tool {
 		pureTool(pureListSecretName, "List the saved secrets you can use: id, type, title, purpose, fields with their placeholders and environment variables, preview. Values are not included.",
 			map[string]any{}),
 		pureTool(pureUpdSecretName, "Rename a saved secret, change its purpose or who may use it, or (new_value true) show the user a fresh form to replace its value. "+
-			"type \"login\" saves a sign-in the user filed under another type (e.g. an OAuth client holding their email and password) again as a login, after the user says yes; its values move inside the vault and you never see them. hosts limits it to sites, e.g. [\"google.com\"].",
+			"type \"login\" saves a sign-in the user filed under another type (e.g. an OAuth client holding their email and password) again as a login, after the user says yes; its values move inside the vault, out of your sight. hosts limits it to sites, e.g. [\"google.com\"].",
 			map[string]any{"id": str("The secret's id"), "title": str("New title"), "purpose": str("New purpose"),
 				"type":  map[string]any{"type": "string", "enum": []string{vault.KindLogin}, "description": "Save it again as this type (login)"},
 				"hosts": strs("With type: the sites the login is for, e.g. [\"google.com\"]"),
