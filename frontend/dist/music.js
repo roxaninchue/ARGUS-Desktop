@@ -37,6 +37,8 @@ const ArgusMusic = (() => {
     dl: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/>', x: '<path d="m4 4 8 8M12 4l-8 8"/>', plus: '<path d="M8 3v10M3 8h10"/>',
     retry: '<path d="M13 3.5v3h-3"/><path d="M12.6 6.5A5 5 0 1 0 13 9"/>', link: '<path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/>',
     dj: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.5"/><path d="M8 2.5v2"/>', spark: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M4 12l2-2M10 6l2-2"/>',
+    home: '<path d="M2.5 7.2 8 2.5l5.5 4.7V13a.5.5 0 0 1-.5.5H10V10H6v3.5H3a.5.5 0 0 1-.5-.5z"/>',
+    lib: '<path d="M3 2.5v11M6.5 2.5v11M10 2.8l3 10.4"/>',
     vol: '<path d="M2.5 6h2.5L8.5 3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/>',
   };
   const mi = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 16 16">${MI[n] || ""}</svg>`;
@@ -119,9 +121,39 @@ const ArgusMusic = (() => {
     P.playKey = ""; P.playFrom = 0;
   }
   function srcOf(t) { return t.stream ? url(t.stream) : fileURL(t); }
+  // A Home or playlist song from YouTube Music joins the queue as a "lazy" track: its stream is
+  // asked for (StoreOpen, the same path as the Store's Play) only when it's about to play.
+  const lazyTrack = it => ({ k: "stream:" + (it.source || "youtube") + ":" + it.id, t: it.title || "", a: it.author || "", art: it.thumb || "",
+    d: (it.duration_sec || 0) * 1000, kind: "audio", lazy: it });
+  const resolving = new Map();
+  function resolveLazy(t) {
+    if (!t || !t.lazy || t.stream) return Promise.resolve(!!(t && (t.stream || !t.lazy)));
+    if (resolving.has(t.k)) return resolving.get(t.k);
+    const pr = (async () => {
+      let v = null;
+      try { v = await API().MediaStoreOpen("audio", t.lazy); } catch (e) { v = null; }
+      resolving.delete(t.k);
+      if (!v || v.error || !v.stream) { t.failed = (v && v.error) || "This song can't stream right now."; return false; }
+      t.stream = v.stream; if (v.stream_ms) t.d = v.stream_ms; t.failed = "";
+      return true;
+    })();
+    resolving.set(t.k, pr);
+    return pr;
+  }
   function load(i, play = true, at = 0) {
     const t = P.queue[i]; if (!t) return;
-    P.idx = i; P.error = "";
+    if (t.lazy && !t.stream) {
+      P.idx = i; P.error = ""; P.wait = t.k;
+      if (P.audio && !P.audio.paused) P.audio.pause();
+      sync();
+      resolveLazy(t).then(ok => {
+        if (cur() !== t) return;
+        P.wait = "";
+        if (ok) load(i, play, at); else { P.error = t.failed; sync(); report(true); }
+      });
+      return;
+    }
+    P.idx = i; P.error = ""; P.wait = "";
     const a = audio();
     a.src = srcOf(t);
     if (at) a.currentTime = at / 1000;
@@ -129,6 +161,8 @@ const ArgusMusic = (() => {
     if (!t.stream) API().MediaPlayed(t.k);
     if (window.ArgusVideo && play) ArgusVideo.pause();
     session(); sync(); report(true);
+    const n = L.nextIndex(i, P.queue.length, P.repeat === "one" ? "off" : P.repeat, P.order);
+    if (n >= 0 && P.queue[n] && P.queue[n].lazy) resolveLazy(P.queue[n]);
   }
   function playList(list, start = 0, shuffle = false) {
     if (!list || !list.length) return;
@@ -315,35 +349,219 @@ const ArgusMusic = (() => {
   }
 
   // ---------------------------------------------------------------- the Music view
-  let tab = "library", section = "foryou", q = "", openGroup = null, openList = null, panel = "art";
-  let root = null;
+  // v0.27 layout (Spotify-style): a left rail (Home, Search, Library, Downloads and your playlists),
+  // the page in the middle, and a now-playing bar along the bottom. Home is a greeting with quick
+  // picks from your library, then YouTube Music's shelves (MediaMusicHome) as square cards that
+  // keep coming while you scroll. A playlist or album card opens its tracks (MediaMusicList).
+  const TABS = ["home", "store", "library", "downloads"];
+  let tab = "home", section = "foryou", q = "", openGroup = null, openList = null, panel = "art", detail = null;
+  let root = null, io = null;
+  // Home's feed lives outside the view, so coming back to Home keeps what was already loaded.
+  const feed = { shelves: [], next: "", busy: false, err: "", end: false, started: false, stuck: 0 };
+  let mixCache = null;
   function musicView(el, arg) {
-    if (arg) { const [a, b] = String(arg).split(":"); if (["library", "store", "downloads"].includes(a)) tab = a; if (b) section = b; }
+    if (arg) { const [a, b] = String(arg).split(":"); if (TABS.includes(a)) { tab = a; detail = null; } if (b) section = b; }
     root = h("div", "mz mzmusic");
     el.append(root);
-    init().then(paint);
+    init().then(() => paint());
+    paint();
+    dlCount();
+  }
+  function go(t, opts) {
+    tab = t; detail = null;
+    if (opts) { if (opts.section) section = opts.section; openList = opts.list || null; openGroup = null; q = ""; }
     paint();
   }
   function paint() {
     if (!root || !root.isConnected) return;
-    const songs = lib.songs || [];
-    root.innerHTML = `
-      <div class="mzhead">
-        <div class="mzh-t"><span class="label acc">${BrandName.NAME} Music</span><h1>${tab === "store" ? "Find music" : tab === "downloads" ? "Downloads" : "Your music"}</h1></div>
-        <div class="seg mzpill" role="tablist">${[["library", "Library"], ["store", "Store"], ["downloads", "Downloads"]].map(([id, n]) => `<button data-t="${id}" class="${tab === id ? "on" : ""}">${n}${id === "downloads" && dlActive ? ` <span class="mzbadge">${dlActive}</span>` : ""}</button>`).join("")}</div>
-        <span class="grow"></span>
-        <button class="btn ghost sm mzswitch" title="${BrandName.NAME} Video">${mi("film", "i sm")}Video</button>
-        ${tab === "library" ? `<button class="btn line sm mzfolders" title="Music folders">${mi("folder", "i sm")}Folders</button>` : ""}
-      </div>
-      <div class="mzbody"><div class="mzmain"></div><aside class="mznp glass"></aside></div>`;
-    $$(".mzpill button", root).forEach(b => b.onclick = () => { tab = b.dataset.t; paint(); });
-    $(".mzswitch", root).onclick = () => show("video");
-    const fb = $(".mzfolders", root); if (fb) fb.onclick = e => { e.stopPropagation(); folders(fb); };
+    const old = $(".mzmain", root), keep = old && old.dataset.page === pageKey() ? old.scrollTop : 0;
+    root.innerHTML = `<nav class="mzrail glass" aria-label="${esc(BrandName.NAME)} Music"></nav><div class="mzmain" data-page="${esc(pageKey())}"></div><div class="mzdock glass-high"></div>`;
+    rail($(".mzrail", root));
     const main = $(".mzmain", root);
-    if (tab === "store") ArgusMediaStore.view(main, "audio", { play: playStream });
-    else if (tab === "downloads") ArgusMediaStore.downloads(main, "audio");
-    else library(main, songs);
-    nowPlaying($(".mznp", root));
+    main.onscroll = () => { if (tab === "home" && !detail && L.nearEnd(main.scrollTop, main.clientHeight, main.scrollHeight)) more(); };
+    if (detail) listPage(main);
+    else if (tab === "home") home(main);
+    else {
+      main.append(h("div", "mzhead", `<div class="mzh-t"><h1>${tab === "store" ? "Search" : tab === "downloads" ? "Downloads" : "Your Library"}</h1></div><span class="grow"></span>${tab === "library" ? `<button class="btn line sm mzfolders" title="Music folders">${mi("folder", "i sm")}Folders</button>` : ""}`));
+      const fb = $(".mzfolders", main); if (fb) fb.onclick = e => { e.stopPropagation(); folders(fb); };
+      const body = h("div", "mzpage"); main.append(body);
+      if (tab === "store") ArgusMediaStore.view(body, "audio", { play: playStream });
+      else if (tab === "downloads") ArgusMediaStore.downloads(body, "audio");
+      else library(body, lib.songs || []);
+    }
+    if (keep) main.scrollTop = keep;
+    nowPlaying($(".mzdock", root));
+  }
+  const pageKey = () => (detail ? "list:" + detail.id : tab);
+
+  function rail(nav) {
+    const pls = lib.playlists || [], liked = (lib.liked || []).length;
+    const item = (id, icon, name, extra) => `<button class="mzr-i ${tab === id && !detail ? "on" : ""}" data-t="${id}">${mi(icon)}<span>${name}</span>${extra || ""}</button>`;
+    nav.innerHTML = `<div class="mzr-brand"><span class="label acc">${esc(BrandName.NAME)} Music</span></div>
+      <div class="mzr-nav">${item("home", "home", "Home")}${item("store", "search", "Search")}${item("library", "lib", "Your Library")}${item("downloads", "dl", "Downloads", dlActive ? `<span class="mzbadge">${dlActive}</span>` : "")}</div>
+      <div class="mzr-h"><span class="label">Playlists</span><span class="grow"></span><button class="mzround ghost sm mzr-new" aria-label="New playlist" title="New playlist">${mi("plus", "i sm")}</button></div>
+      <div class="mzr-list">
+        <button class="mzr-pl liked ${tab === "library" && section === "liked" && !detail ? "on" : ""}" data-liked="1"><span class="mzart sm heart">${mi("heartf")}</span><span class="m"><span class="t">Liked Songs</span><span class="s">${liked} song${liked === 1 ? "" : "s"}</span></span></button>
+        ${pls.map(p => { const f = (p.keys || []).map(track).find(t => t && t.art); return `<button class="mzr-pl ${tab === "library" && openList === p.id && !detail ? "on" : ""}" data-pl="${esc(p.id)}">${f ? cover(f, "sm") : `<span class="mzart none sm">${mi("queue")}</span>`}<span class="m"><span class="t">${esc(p.name)}</span><span class="s">Playlist \u00b7 ${p.keys.length}</span></span></button>`; }).join("")}
+      </div>
+      <div class="mzr-foot"><button class="btn ghost sm mzswitch" title="${esc(BrandName.NAME)} Video">${mi("film", "i sm")}Video</button></div>`;
+    $$("[data-t]", nav).forEach(b => b.onclick = () => go(b.dataset.t, b.dataset.t === "library" ? { section: section === "liked" ? "foryou" : section } : null));
+    $("[data-liked]", nav).onclick = () => go("library", { section: "liked" });
+    $$("[data-pl]", nav).forEach(b => b.onclick = () => go("library", { section: "playlists", list: b.dataset.pl }));
+    $(".mzr-new", nav).onclick = () => askName("New playlist", "", n => API().MediaPlaylistCreate(n, []));
+    $(".mzswitch", nav).onclick = () => show("video");
+  }
+
+  // ---------------------------------------------------------------- Home
+  function home(main) {
+    main.innerHTML = `<div class="mzgreet"><h1>${esc(L.greeting(new Date().getHours()))}</h1></div><div class="mzquick" role="list"></div><div class="mzshelves"></div><div class="mzfeedfoot"></div>`;
+    quick($(".mzquick", main));
+    const box = $(".mzshelves", main);
+    feed.shelves.forEach(s => box.append(shelf(s)));
+    foot();
+    if (!feed.started) more();
+  }
+  async function quick(box) {
+    const draw = () => {
+      const picks = L.quickPicks(lib, mixCache || [], track, 8);
+      box.innerHTML = "";
+      box.classList.toggle("none", !picks.length);
+      picks.forEach(p => {
+        const list = p.keys.map(track).filter(Boolean), art = list.find(t => t.art) || list[0];
+        const c = h("div", "mzqp", `${p.kind === "liked" ? `<span class="mzart heart">${mi("heartf")}</span>` : cover(art)}<span class="t">${esc(p.name)}</span><button class="mzfab sm" aria-label="Play ${esc(p.name)}">${mi("play", "i sm")}</button>`);
+        c.setAttribute("role", "listitem"); c.tabIndex = 0; c.dataset.id = p.id;
+        const play = () => playList(list, p.shuffle ? -1 : 0, !!p.shuffle);
+        const open = () => (p.kind === "liked" ? go("library", { section: "liked" }) : p.kind === "playlist" ? go("library", { section: "playlists", list: p.ref }) : play());
+        c.onclick = e => (e.target.closest(".mzfab") ? play() : open());
+        c.onkeydown = e => { if (e.key === "Enter") open(); };
+        box.append(c);
+      });
+    };
+    draw();
+    if (!mixCache) { try { mixCache = await API().MediaMixes() || []; } catch (e) { mixCache = []; } if (box.isConnected) draw(); }
+  }
+  // The next page of Home. One call at a time; an error keeps the cursor so Retry asks again.
+  async function more() {
+    if (feed.busy || feed.end || feed.err) return;
+    feed.busy = true; feed.started = true; foot();
+    const from = feed.next;
+    let r = null;
+    try { r = await API().MediaMusicHome(from); } catch (e) { r = { error: String((e && e.message) || e) }; }
+    feed.busy = false;
+    r = r || {};
+    const add = L.newShelves(feed.shelves, r.shelves);
+    if (add.length) {
+      feed.shelves.push(...add); feed.stuck = 0;
+      const box = root && root.isConnected && tab === "home" && !detail && $(".mzshelves", root);
+      if (box) add.forEach(s => box.append(shelf(s)));
+    } else if (r.error) feed.err = r.error;
+    else feed.stuck++;
+    if (!r.error) feed.next = r.next || "";
+    // The feed has no end, but a page with no next cursor, or three empty pages in a row, is one.
+    if (!r.error && (!r.next || feed.stuck >= 3)) feed.end = true;
+    foot();
+    if (io && add.length) watch();
+  }
+  function retry() { feed.err = ""; more(); }
+  function foot() {
+    const f = root && root.isConnected && $(".mzfeedfoot", root); if (!f) return;
+    if (feed.busy) f.innerHTML = `<div class="mzsmall center mzloading"><argus-emblem size="22" live></argus-emblem> ${feed.shelves.length ? "Loading more music\u2026" : "Finding music for you\u2026"}</div>`;
+    else if (feed.err) {
+      f.innerHTML = `<div class="mzempty sm"><b>${feed.shelves.length ? "Couldn't load more" : "Couldn't load Home"}</b>${esc(feed.err)}</div><div class="mzacts center"><button class="btn line sm retry">${mi("retry", "i sm")}Try again</button></div>`;
+      $(".retry", f).onclick = retry;
+    } else if (feed.end) f.innerHTML = feed.shelves.length ? `<div class="mzsmall center weak">That's all for now.</div>` : `<div class="mzempty sm"><b>Nothing on Home yet</b>Search for something to play.</div>`;
+    else { f.innerHTML = `<div class="mzsentinel" aria-hidden="true"></div><div class="mzacts center"><button class="btn ghost sm more">More music</button></div>`; $(".more", f).onclick = () => more(); watch(); }
+  }
+  // Keep loading while the end of Home is on screen (where IntersectionObserver exists; the
+  // scroll handler and the More button cover the rest).
+  function watch() {
+    if (!window.IntersectionObserver || !root) return;
+    const s = $(".mzsentinel", root), main = $(".mzmain", root); if (!s || !main) return;
+    if (io) io.disconnect();
+    io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { root: main, rootMargin: "0px 0px 600px 0px" });
+    io.observe(s);
+  }
+  function shelf(s) {
+    const songs = (s.items || []).filter(it => it.source !== "ytmusic");
+    const sec = h("section", "mzshelf");
+    sec.dataset.id = s.id || "";
+    sec.innerHTML = `<div class="mzlh"><span class="tt"><span class="t">${esc(s.title || "")}</span>${s.subtitle ? `<span class="s">${esc(s.subtitle)}</span>` : ""}</span></div><div class="mzcards"></div>`;
+    const row = $(".mzcards", sec);
+    (s.items || []).forEach(it => row.append(card(it, songs)));
+    return sec;
+  }
+  const kindWord = it => ({ album: "Album", playlist: "Playlist", song: "Song" })[(it.extra || {}).kind] || (it.source === "ytmusic" ? "Playlist" : "Song");
+  function card(it, songs) {
+    const list = it.source === "ytmusic";
+    const c = h("div", "mzcard" + (list ? " list" : ""), `<span class="mzcov">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy" onerror="this.remove()">` : mi("note")}<button class="mzfab" aria-label="Play ${esc(it.title)}">${mi("play", "i sm")}</button></span>
+      <span class="t" title="${esc(it.title)}">${esc(it.title)}</span><span class="s">${esc(list ? [kindWord(it), it.author].filter(Boolean).join(" \u00b7 ") : it.author || "")}</span>`);
+    c.tabIndex = 0; c.setAttribute("role", "button"); c.dataset.kind = list ? "list" : "song"; c.dataset.id = it.id;
+    const playSong = () => { const i = songs.indexOf(it); playList(songs.map(lazyTrack), Math.max(0, i)); };
+    const act = fab => { if (!list) playSong(); else if (fab) playMusicList(it, false); else openMusicList(it); };
+    c.onclick = e => act(!!e.target.closest(".mzfab"));
+    c.onkeydown = e => { if (e.key === "Enter") act(false); };
+    c.oncontextmenu = e => { e.preventDefault(); itemMenu(c, it, songs); };
+    return c;
+  }
+  function itemMenu(anchor, it, songs) {
+    if (it.source === "ytmusic") { menu(anchor, [["Open", () => openMusicList(it)], ["Play", () => playMusicList(it, false)], ["Shuffle", () => playMusicList(it, true)]]); return; }
+    menu(anchor, [
+      ["Play", () => { const i = songs.indexOf(it); playList(songs.map(lazyTrack), Math.max(0, i)); }],
+      ["Play next", () => { const t = lazyTrack(it); if (!P.queue.length) playList([t]); else { P.queue.splice(P.idx + 1, 0, t); if (P.order.length) { P.order = P.order.map(x => (x > P.idx ? x + 1 : x)); P.order.splice(P.order.indexOf(P.idx) + 1, 0, P.idx + 1); } sync(); toast("Plays next"); } }],
+      ["Add to queue", () => { enqueue([lazyTrack(it)]); toast("Added to the queue"); }],
+      ["Download\u2026", () => ArgusMediaStore.open(it, "audio", { play: playStream })],
+    ]);
+  }
+
+  // ---------------------------------------------------------------- a playlist or album from Home
+  const lists = new Map(); // id -> MusicTracks (MusicList caches for 20 minutes in Go too)
+  async function fetchList(id) {
+    if (lists.has(id)) return lists.get(id);
+    let r = null;
+    try { r = await API().MediaMusicList(id); } catch (e) { r = { error: String((e && e.message) || e) }; }
+    r = r || { error: "Couldn't open it." };
+    if (!r.error && (r.items || []).length) lists.set(id, r);
+    return r;
+  }
+  function openMusicList(it) { detail = { id: it.id, item: it }; paint(); }
+  async function playMusicList(it, shuffle) {
+    const r = await fetchList(it.id);
+    const items = (r.items || []).filter(x => x.source !== "ytmusic");
+    if (r.error || !items.length) { toast(r.error || "Nothing to play in it."); return; }
+    playList(items.map(lazyTrack), shuffle ? -1 : 0, shuffle);
+  }
+  async function listPage(main) {
+    const it = detail.item, id = detail.id;
+    main.innerHTML = `<div class="mzlp-top"><button class="btn ghost sm back">${mi("prev", "i sm")}Back</button></div>
+      <div class="mzlp-head"><span class="mzcov xl">${it.thumb ? `<img src="${esc(it.thumb)}" alt="">` : mi("note")}</span>
+        <div class="m"><span class="label">${esc(kindWord(it))}</span><h1>${esc(it.title)}</h1><div class="s">${esc(it.author || "")}</div><div class="mzacts"></div></div></div>
+      <div class="mzlp-rows"><div class="mzsmall center mzloading"><argus-emblem size="22" live></argus-emblem> Opening\u2026</div></div>`;
+    $(".back", main).onclick = () => { detail = null; paint(); };
+    const r = await fetchList(id);
+    if (!detail || detail.id !== id || !main.isConnected) return;
+    const rowsBox = $(".mzlp-rows", main), acts = $(".mzacts", main);
+    if (r.error) {
+      rowsBox.innerHTML = `<div class="mzempty sm"><b>Couldn't open it</b>${esc(r.error)}</div>`;
+      const b = h("button", "btn line sm", `${mi("retry", "i sm")}Try again`); b.onclick = () => listPage(main); rowsBox.append(b); return;
+    }
+    if (r.title) $("h1", main).textContent = r.title;
+    if (r.author) $(".mzlp-head .s", main).textContent = r.author;
+    const items = (r.items || []).filter(x => x.source !== "ytmusic"), tracks = items.map(lazyTrack);
+    $(".mzlp-head .s", main).textContent += (r.author || it.author ? " \u00b7 " : "") + `${items.length} song${items.length === 1 ? "" : "s"}`;
+    if (items.length) {
+      const pl = h("button", "mzfab lg", mi("play")); pl.setAttribute("aria-label", "Play"); pl.onclick = () => playList(tracks, 0);
+      const sh = h("button", "btn line sm", `${mi("shuffle", "i sm")}Shuffle`); sh.onclick = () => playList(tracks, -1, true);
+      acts.append(pl, sh);
+    }
+    rowsBox.innerHTML = "";
+    if (!items.length) { rowsBox.append(h("div", "mzempty sm", "<b>Nothing to play</b>This one has no songs we can play.")); return; }
+    const t0 = cur();
+    items.forEach((x, i) => {
+      const r2 = h("div", "mzrow mzlrow" + (t0 && t0.k === tracks[i].k ? " on" : ""), `<span class="n">${i + 1}</span>${cover(tracks[i], "sm")}<span class="m"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.author || "")}</span></span><span class="d">${esc(x.duration_text || "")}</span><button class="mzround ghost sm" aria-label="More">${mi("more")}</button>`);
+      r2.onclick = e => { if (e.target.closest("button")) return; playList(tracks, i); };
+      $("button", r2).onclick = e => { e.stopPropagation(); itemMenu(e.currentTarget, x, items); };
+      rowsBox.append(r2);
+    });
   }
 
   function folders(anchor) {
@@ -509,43 +727,52 @@ const ArgusMusic = (() => {
     setTimeout(() => f.focus(), 50);
   }
 
-  // ---------------------------------------------------------------- now playing (right column)
+  // ---------------------------------------------------------------- now playing (the bar along the bottom)
+  // Left: cover, title, artist, like. Middle: the controls over the progress bar. Right: lyrics,
+  // karaoke and queue (they open a drawer over the page), sleep, EQ, fade and volume.
   let npEl = null, lyr = { key: "", data: null, err: "" };
   function nowPlaying(el) {
     npEl = el;
-    const t = cur();
+    const t = cur(), a = P.audio, playing = !!(a && !a.paused) && !P.wait;
+    el.classList.toggle("idle", !t);
     if (!t) {
-      el.innerHTML = `<div class="mznp-empty"><span class="mzemblem"><argus-emblem size="40"></argus-emblem></span><b>Nothing playing</b><span>Pick a song, or ask ${BrandName.NAME}: \u201cplay something chill\u201d.</span></div>`;
+      el.innerHTML = `<div class="mzdk-bar"><div class="mzdk-l"><span class="mzemblem"><argus-emblem size="26"></argus-emblem></span><span class="m"><span class="t">Nothing playing</span><span class="s">Pick something, or ask ${esc(BrandName.NAME)}: \u201cplay something chill\u201d.</span></span></div>
+        <div class="mzdk-c"><div class="mzctl"><button class="mzround lg pp" aria-label="Play">${mi("play")}</button></div></div><div class="mzdk-r"></div></div>`;
+      $(".pp", el).onclick = toggle;
       return;
     }
-    const a = audio(), playing = !a.paused;
+    const lk = liked(t.k), drawer = panel !== "art";
     el.innerHTML = `
-      <div class="mznp-top"><span class="label">${playing ? "Now playing" : "Paused"}</span><span class="grow"></span><argus-emblem size="18" ${playing ? "live" : "dim"}></argus-emblem></div>
-      <div class="mznp-stage">${panel === "art" ? cover(t, "xl") : ""}<div class="mznp-panel"></div></div>
-      <div class="mznp-meta"><div class="m"><div class="t">${esc(t.t)}</div><div class="s">${esc(t.a || (t.stream ? "Streaming" : "Unknown artist"))}</div></div>
-        <button class="mzround ghost like ${liked(t.k) ? "on" : ""}" aria-label="${liked(t.k) ? "Unlike" : "Like"}">${mi(liked(t.k) ? "heartf" : "heart")}</button></div>
-      ${P.error ? `<div class="mzerr">${esc(P.error)} <button class="btn ghost xs skip">Skip</button></div>` : ""}
-      <div class="mzprog"><input type="range" min="0" max="1000" value="0" aria-label="Seek"><div class="tm"><span class="a">0:00</span><span class="b">${L.clock(t.d)}</span></div></div>
-      <div class="mzctl">
-        <button class="mzround ghost sh ${P.shuffle ? "on" : ""}" aria-label="Shuffle ${P.shuffle ? "on" : "off"}">${mi("shuffle")}</button>
-        <button class="mzround lg pv" aria-label="Previous">${mi("prev")}</button>
-        <button class="mzround xl pp" aria-label="${playing ? "Pause" : "Play"}">${mi(playing ? "pause" : "play")}</button>
-        <button class="mzround lg nx" aria-label="Next">${mi("next")}</button>
-        <button class="mzround ghost rp ${P.repeat !== "off" ? "on" : ""}" aria-label="Repeat ${P.repeat}">${mi("repeat")}${P.repeat === "one" ? '<span class="one">1</span>' : ""}</button>
-      </div>
-      <div class="mzchips np">
-        <button class="mzchip ${panel === "lyrics" ? "on" : ""}" data-p="lyrics">${mi("lyrics", "i sm")}Lyrics</button>
-        <button class="mzchip ${panel === "karaoke" ? "on" : ""}" data-p="karaoke">${mi("mic", "i sm")}Karaoke</button>
-        <button class="mzchip ${panel === "queue" ? "on" : ""}" data-p="queue">${mi("queue", "i sm")}Queue</button>
-        <button class="mzchip ${P.sleepAt ? "on" : ""}" data-x="sleep">${mi("sleep", "i sm")}<span class="sl">${sleepLabel()}</span></button>
-        <button class="mzchip ${P.eq !== "Flat" ? "on" : ""}" data-x="eq">${mi("eq", "i sm")}${P.eq === "Flat" ? "EQ" : esc(P.eq)}</button>
-        <button class="mzchip ${P.fade ? "on" : ""}" data-x="fade">${mi("fade", "i sm")}${P.fade ? "Fade " + P.fade + " s" : "Fade"}</button>
-        <label class="mzvol" title="Volume">${mi("vol", "i sm")}<input type="range" min="0" max="100" value="${Math.round(P.volume * 100)}" aria-label="Volume"></label>
+      <div class="mzdrawer glass-high ${drawer ? "in" : ""}" ${drawer ? "" : "hidden"}><div class="mzdr-h"><span class="label">${panel === "queue" ? "Queue" : panel === "karaoke" ? "Karaoke" : "Lyrics"}</span><span class="grow"></span><button class="mzround ghost sm close" aria-label="Close">${mi("x", "i sm")}</button></div><div class="mznp-panel"></div></div>
+      <div class="mzdk-bar">
+        <div class="mzdk-l">${cover(t, "md")}<span class="m"><span class="t" title="${esc(t.t)}">${esc(t.t)}</span><span class="s">${esc(P.wait ? "Loading\u2026" : t.a || (t.stream || t.lazy ? "Streaming" : "Unknown artist"))}</span></span>
+          <button class="mzround ghost sm like ${lk ? "on" : ""}" aria-label="${lk ? "Unlike" : "Like"}">${mi(lk ? "heartf" : "heart")}</button></div>
+        <div class="mzdk-c">
+          <div class="mzctl">
+            <button class="mzround ghost sm sh ${P.shuffle ? "on" : ""}" aria-label="Shuffle ${P.shuffle ? "on" : "off"}">${mi("shuffle", "i sm")}</button>
+            <button class="mzround ghost pv" aria-label="Previous">${mi("prev")}</button>
+            <button class="mzround lg pp" aria-label="${playing ? "Pause" : "Play"}">${mi(playing ? "pause" : "play")}</button>
+            <button class="mzround ghost nx" aria-label="Next">${mi("next")}</button>
+            <button class="mzround ghost sm rp ${P.repeat !== "off" ? "on" : ""}" aria-label="Repeat ${P.repeat}">${mi("repeat", "i sm")}${P.repeat === "one" ? '<span class="one">1</span>' : ""}</button>
+          </div>
+          <div class="mzprog"><span class="a">0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="b">${L.clock(t.d)}</span></div>
+          ${P.error ? `<div class="mzerr">${esc(P.error)} <button class="btn ghost xs skip">Skip</button></div>` : ""}
+        </div>
+        <div class="mzdk-r">
+          <button class="mzround ghost sm ${panel === "lyrics" ? "on" : ""}" data-p="lyrics" aria-label="Lyrics" title="Lyrics">${mi("lyrics", "i sm")}</button>
+          <button class="mzround ghost sm ${panel === "karaoke" ? "on" : ""}" data-p="karaoke" aria-label="Karaoke" title="Karaoke">${mi("mic", "i sm")}</button>
+          <button class="mzround ghost sm ${panel === "queue" ? "on" : ""}" data-p="queue" aria-label="Queue" title="Queue">${mi("queue", "i sm")}</button>
+          <button class="mzchip ${P.sleepAt ? "on" : ""}" data-x="sleep" title="Sleep timer">${mi("sleep", "i sm")}<span class="sl">${sleepLabel()}</span></button>
+          <button class="mzchip ${P.eq !== "Flat" ? "on" : ""}" data-x="eq" title="Equalizer">${mi("eq", "i sm")}${P.eq === "Flat" ? "EQ" : esc(P.eq)}</button>
+          <button class="mzchip ${P.fade ? "on" : ""}" data-x="fade" title="Fade between songs">${mi("fade", "i sm")}${P.fade ? P.fade + " s" : "Fade"}</button>
+          <label class="mzvol" title="Volume">${mi("vol", "i sm")}<input type="range" min="0" max="100" value="${Math.round(P.volume * 100)}" aria-label="Volume"></label>
+        </div>
       </div>`;
     $(".pp", el).onclick = toggle; $(".nx", el).onclick = () => next(false); $(".pv", el).onclick = prev;
     $(".sh", el).onclick = () => setShuffle(!P.shuffle); $(".rp", el).onclick = cycleRepeat;
-    $(".like", el).onclick = () => { if (t.stream) toast("Download it first to keep it in Liked."); else API().MediaLike(t.k); };
+    $(".like", el).onclick = () => { if (t.stream || t.lazy) toast("Download it first to keep it in Liked."); else API().MediaLike(t.k); };
     const sk = $(".skip", el); if (sk) sk.onclick = () => next(false);
+    $(".close", el).onclick = () => { panel = "art"; nowPlaying(el); };
     const r = $(".mzprog input", el);
     r.oninput = () => { r.dataset.drag = "1"; const d = audio().duration; if (isFinite(d)) $(".mzprog .a", el).textContent = L.clock(r.value / 1000 * d * 1000); };
     r.onchange = () => { delete r.dataset.drag; const d = audio().duration; if (isFinite(d)) audio().currentTime = r.value / 1000 * d; };
@@ -623,7 +850,7 @@ const ArgusMusic = (() => {
   let mini = null;
   function sync() {
     if (npEl && npEl.isConnected) nowPlaying(npEl);
-    else if (root && root.isConnected) { const n = $(".mznp", root); if (n) nowPlaying(n); }
+    else if (root && root.isConnected) { const n = $(".mzdock", root); if (n) nowPlaying(n); }
     if (root && root.isConnected) $$(".mzrow", root).forEach(r => r.classList.remove("on"));
     miniSync();
     window.dispatchEvent(new CustomEvent("argusmedia:player", { detail: state() }));
@@ -656,7 +883,7 @@ const ArgusMusic = (() => {
 
   // ---------------------------------------------------------------- downloads badge + events
   let dlActive = 0;
-  async function dlCount() { try { const d = await API().MediaDownloads() || []; const n = d.filter(j => j.st === "QUEUED" || j.st === "RUNNING").length; if (n !== dlActive) { dlActive = n; if (root && root.isConnected && tab !== "downloads") { const b = $(".mzpill [data-t=downloads]", root); if (b) b.innerHTML = "Downloads" + (n ? ` <span class="mzbadge">${n}</span>` : ""); } } } catch (e) {} }
+  async function dlCount() { try { const d = await API().MediaDownloads() || []; const n = d.filter(j => j.kind !== "video" && (j.st === "QUEUED" || j.st === "RUNNING")).length; if (n !== dlActive) { dlActive = n; if (root && root.isConnected) { const b = $(".mzrail [data-t=downloads]", root); if (b) { const x = $(".mzbadge", b); if (x) x.remove(); if (n) b.append(h("span", "mzbadge", String(n))); } } } } catch (e) {} }
   if (window.runtime) {
     on("media:library", soon);
     on("media:scan", s => { lib.scanning = !!s; if (!s) soon(); });
@@ -693,7 +920,7 @@ const ArgusMusic = (() => {
   // v0.19.14: the round Music | Video pair left the top bar (less chrome on the chat surface).
   // Both stay one click away in the account menu (shell.js), in Search and as /music and /video.
 
-  return { init, reload, cmd, playList, playKeys, toggle, next, prev, state, cur, track, lib: () => lib, info: () => info, url, fileURL, artURL, cover, mi, menu, dialog, toast, meta, paint,
+  return { go, feed: () => feed, init, reload, cmd, playList, playKeys, toggle, next, prev, state, cur, track, lib: () => lib, info: () => info, url, fileURL, artURL, cover, mi, menu, dialog, toast, meta, paint,
     pause: () => P.audio && P.audio.pause(), playing: () => !!(P.audio && !P.audio.paused) };
 })();
 window.ArgusMusic = ArgusMusic;

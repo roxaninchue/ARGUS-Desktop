@@ -90,7 +90,41 @@
   const artists = tracks => groupBy(tracks, t => t.a || "Unknown artist");
   const albums = tracks => groupBy(tracks, t => t.al || t.a || "Singles");
 
-  const api = { shuffleOrder, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums };
+
+  // ---------------------------------------------------------------- Music Home (music.js)
+  // The greeting over Home: morning 5 to 12, afternoon 12 to 18, evening otherwise.
+  function greeting(hour) {
+    const h = ((Math.floor(+hour) % 24) + 24) % 24;
+    if (!isFinite(h)) return "Hello";
+    return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
+  }
+  // Quick picks: up to `max` tiles from what's yours. Liked songs first, then playlists with
+  // songs in them, then mixes, then recently played songs; nothing empty, nothing twice.
+  // `track` maps a key to a song (or nothing when it's gone from the library).
+  function quickPicks(lib, mixes, track, max) {
+    lib = lib || {}; max = max == null ? 8 : max;
+    const out = [], seen = new Set();
+    const live = keys => (keys || []).filter(k => track(k));
+    const add = p => { if (out.length < max && p.keys.length && !seen.has(p.id)) { seen.add(p.id); out.push(p); } };
+    add({ id: "liked", kind: "liked", name: "Liked Songs", keys: live(lib.liked) });
+    (lib.playlists || []).forEach(p => add({ id: "pl:" + p.id, kind: "playlist", ref: p.id, name: p.name, keys: live(p.keys) }));
+    (mixes || []).forEach(m => add({ id: m.id, kind: "mix", name: m.name, keys: live(m.keys), shuffle: String(m.id).startsWith("mix") }));
+    (lib.recent || []).forEach(k => { const t = track(k); if (t) add({ id: "song:" + k, kind: "song", name: t.t, keys: [k] }); });
+    return out;
+  }
+  // Shelves a new Home page adds: drops empty shelves and any shelf already shown (same id, or
+  // the same title when there is no id), so a feed that repeats itself can't grow forever.
+  function newShelves(have, page) {
+    const sig = s => (s.id ? "id:" + s.id : "t:" + String(s.title || "").toLowerCase());
+    const seen = new Set((have || []).map(sig));
+    const out = [];
+    (page || []).forEach(s => { if (!s || !(s.items || []).length) return; const k = sig(s); if (seen.has(k)) return; seen.add(k); out.push(s); });
+    return out;
+  }
+  // Whether a scroller is close enough to its end to ask for the next page.
+  const nearEnd = (top, view, full, margin) => top + view >= full - (margin == null ? 600 : margin);
+
+  const api = { shuffleOrder, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums, greeting, quickPicks, newShelves, nearEnd };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ArgusMediaLogic = api;
 })(typeof window !== "undefined" ? window : this);
