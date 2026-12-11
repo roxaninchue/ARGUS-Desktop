@@ -409,7 +409,7 @@ func DetectCached(dir string) (in Info, ok bool) {
 		return in, true
 	}
 	in = Detect()
-	saveCache(filepath.Join(dir, cacheFile), in)
+	saveCache(filepath.Join(dir, cacheFile), cacheKey(), in)
 	return in, false
 }
 
@@ -420,9 +420,12 @@ func DetectCached(dir string) (in Info, ok bool) {
 // the caller runs it once the window has drawn, so the version probes don't compete with the page loading.
 func DetectCachedDeferred(dir string) (in Info, ok bool, refresh func() Info) {
 	path := filepath.Join(dir, cacheFile)
-	refresh = func() Info { full := Detect(); saveCache(path, full); return full }
+	// The key is taken now: a refresh that finishes after PATH changed must not label the old PATH's profile
+	// with the new key (it did, flakily: TestDetectCached "profile reused after PATH changed").
+	key := cacheKey()
+	refresh = func() Info { full := Detect(); saveCache(path, key, full); return full }
 	var c cached
-	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == cacheKey() && c.Info.OS == runtime.GOOS {
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &c) == nil && c.Key == key && c.Info.OS == runtime.GOOS {
 		in, ok = c.Info, true
 	} else {
 		in = Info{OS: runtime.GOOS, Arch: runtime.GOARCH, User: os.Getenv("USER")}
@@ -462,8 +465,8 @@ func DetectCachedDeferred(dir string) (in Info, ok bool, refresh func() Info) {
 	return in, ok, refresh
 }
 
-func saveCache(path string, in Info) {
-	b, err := json.Marshal(cached{Key: cacheKey(), Info: in})
+func saveCache(path, key string, in Info) {
+	b, err := json.Marshal(cached{Key: key, Info: in})
 	if err != nil {
 		return
 	}
