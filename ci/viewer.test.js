@@ -87,6 +87,10 @@ async function load(opts = {}) {
     },
   });
   const w = dom.window;
+  // The viewer loads highlight.js on first use with a <script src>; jsdom here fetches nothing, so run the file.
+  new w.MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.tagName === "SCRIPT" && /highlight\.min\.js$/.test(n.src || "")) setTimeout(() => { w.eval(fs.readFileSync(path.join(dist, "vendor/hljs/highlight.min.js"), "utf8")); n.onload && n.onload(); }, 5);
+  }))).observe(w.document.head, { childList: true });
   if (w.document.readyState !== "complete") await new Promise(r => w.addEventListener("load", r));
   await tick(300);
   return { w, d: w.document, errs };
@@ -98,7 +102,7 @@ const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown"
   const { w, d, errs } = await load();
   const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)], V = w.ArgusViewer;
   const open = async (p, o) => { await V.open(p, o); await tick(40); };
-  ok(!!V && !!w.ArgusViewerLogic && !!w.hljs, "viewer, its rules and highlight.js are loaded");
+  ok(!!V && !!w.ArgusViewerLogic && !w.hljs, "viewer and its rules are loaded; highlight.js waits for the first code view");
 
   // ---------------------------------------------------------------- the window
   const opener = d.createElement("button"); d.body.append(opener); opener.focus();
@@ -111,6 +115,8 @@ const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown"
   ok(!$(".vw-copy").hidden && !$(".vw-reveal").hidden && !$(".vw-app").hidden, "a file with a path offers Copy path, Show in folder and Open with app");
 
   // ---------------------------------------------------------------- code
+  for (let i = 0; i < 50 && !w.hljs; i++) await tick(20); await tick(20);
+  ok(!!w.hljs, "highlight.js loads when code is first shown");
   const code = $(".vw-b code");
   ok(code.classList.contains("hljs") && code.querySelector(".hljs-keyword") && /package/.test(code.querySelector(".hljs-keyword").textContent), "Go source is highlighted");
   ok($(".vw-gut").textContent === "1\n2\n3\n4\n5\n6\n7", "line numbers match the lines (7, no extra for the final newline)");

@@ -448,6 +448,15 @@ const ArgusViewer = (() => {
     }
     if (!text.length) body.querySelector(".vw-code").classList.add("empty");
   }
+  // perf (Dec 2026): highlight.js (131 KB) loads the first time code is shown, not with the app.
+  let hljsP = null;
+  function loadHljs() {
+    if (window.hljs) return Promise.resolve();
+    return hljsP || (hljsP = new Promise(res => {
+      const s = document.createElement("script"); s.src = "vendor/hljs/highlight.min.js";
+      s.onload = s.onerror = () => res(); document.head.append(s);
+    }));
+  }
   function paintCode(c, text) {
     const q = st.find, hits = q ? L.findAll(text, q) : [];
     if (hits.length) {
@@ -455,6 +464,9 @@ const ArgusViewer = (() => {
       hits.forEach(([a, b], i) => { html += esc(text.slice(at, a)) + `<mark class="${i === st.hit ? "on" : ""}">${esc(text.slice(a, b))}</mark>`; at = b; });
       c.innerHTML = html + esc(text.slice(at));
       c.className = "";
+    } else if (c.dataset.lang && !window.hljs && text.length <= TEXT_HL_MAX) {
+      c.textContent = text; c.className = ""; // plain now; highlighted once highlight.js has loaded
+      loadHljs().then(() => { if (c.isConnected && c._text === text && !(st.find && L.findAll(text, st.find).length)) paintCode(c, text); });
     } else if (c.dataset.lang && window.hljs && text.length <= TEXT_HL_MAX && hljs.getLanguage(c.dataset.lang)) {
       try { c.innerHTML = hljs.highlight(text, { language: c.dataset.lang, ignoreIllegals: true }).value; c.className = "hljs"; } catch (e) { c.textContent = text; }
     } else c.textContent = text;

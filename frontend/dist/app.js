@@ -1768,11 +1768,18 @@ function particleOrbSVG(svg, size) {
   const NS = "http://www.w3.org/2000/svg", N = size > 60 ? 260 : 60;
   const pts = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) * 2 / N, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
   const dots = pts.map(() => { const r = document.createElementNS(NS, "rect"); svg.append(r); return r; });
+  // perf (Dec 2026): the orb redrew 30 times a second for as long as it was in the DOM, hidden view or not (most of
+  // Argus's idle CPU: 6 attributes per dot per frame, each a style recalc and layout). Now it draws only while it is
+  // on screen, its layout stays inside the svg, and each dot's colour is set once.
+  svg.style.contain = "layout paint style";
+  let onScreen = true, io = null;
   const t0 = performance.now();
-  let raf = 0, last = 0, dead = false;
+  let raf = 0, last = 0, dead = false, fills = "";
   const draw = now => {
     if (!orbColors) { const css = getComputedStyle(document.documentElement); orbColors = { acc: css.getPropertyValue("--accent").trim() || "#E6E6EA", ink: css.getPropertyValue("--ink").trim() || "#111110" }; }
     const { acc, ink } = orbColors;
+    const fk = acc + "|" + ink;
+    if (fills !== fk) { fills = fk; for (let i = 0; i < N; i++) dots[i].setAttribute("fill", i % 7 === 0 ? ink : acc); }
     const still = window.ArgusMotion && !window.ArgusMotion.enabled, el = still ? 0 : now - t0;
     const a = el / 4000, R = size * .38, c = size / 2, breathe = 1 + Math.sin(el / 900) * .03;
     const ca = Math.cos(a), sa = Math.sin(a), c4 = Math.cos(.4), s4 = Math.sin(.4);
@@ -1784,20 +1791,24 @@ function particleOrbSVG(svg, size) {
       const r = dots[i];
       r.setAttribute("x", (c + xr * R * breathe - s / 2).toFixed(2)); r.setAttribute("y", (c + yr * R * breathe - s / 2).toFixed(2));
       r.setAttribute("width", s.toFixed(2)); r.setAttribute("height", s.toFixed(2));
-      r.setAttribute("fill", i % 7 === 0 ? ink : acc); r.setAttribute("opacity", (.18 + d * .82).toFixed(3));
+      r.setAttribute("opacity", (.18 + d * .82).toFixed(3));
     }
     return still;
   };
   // The two global listeners go when the orb leaves the page; before, every orb drawn (each Home visit, each greeting)
   // left them behind for good, holding the orb's 260 rects.
-  const gone = () => { if (svg.isConnected || performance.now() - t0 <= 1000) return false; dead = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); return true; };
+  const gone = () => { if (svg.isConnected || performance.now() - t0 <= 1000) return false; dead = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); if (io) io.disconnect(); return true; };
   const frame = now => {
     raf = 0;
     if (dead || gone()) return;
-    if (now - last >= 33) { last = now; if (draw(now)) return; }
-    if (!document.hidden) raf = requestAnimationFrame(frame);
+    if (now - last >= 50) { last = now; if (draw(now)) return; } // 20 fps: the turn is slow (a radian per 4 s)
+    if (!document.hidden && onScreen) raf = requestAnimationFrame(frame);
   };
-  const onVis = () => { if (!raf && !dead && !gone() && !document.hidden) raf = requestAnimationFrame(frame); };
+  const onVis = () => { if (!raf && !dead && !gone() && !document.hidden && onScreen) raf = requestAnimationFrame(frame); };
+  if (typeof IntersectionObserver !== "undefined") {
+    io = new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; if (onScreen) onVis(); });
+    io.observe(svg);
+  }
   const onMotion = () => { last = 0; if (!raf && !dead && !gone()) raf = requestAnimationFrame(frame); };
   document.addEventListener("visibilitychange", onVis);
   window.addEventListener("argusmotion", onMotion);
