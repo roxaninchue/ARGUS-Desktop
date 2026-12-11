@@ -46,7 +46,6 @@ const (
 var (
 	winUser32              = windows.NewLazySystemDLL("user32.dll")
 	winGdi32               = windows.NewLazySystemDLL("gdi32.dll")
-	winComctl32            = windows.NewLazySystemDLL("comctl32.dll")
 	procEnumWindows        = winUser32.NewProc("EnumWindows")
 	procGetWindowThreadPID = winUser32.NewProc("GetWindowThreadProcessId")
 	procIsWindowVisible    = winUser32.NewProc("IsWindowVisible")
@@ -67,9 +66,13 @@ var (
 	procCreateDIBSection   = winGdi32.NewProc("CreateDIBSection")
 	procSelectObject       = winGdi32.NewProc("SelectObject")
 	procDeleteObject       = winGdi32.NewProc("DeleteObject")
-	procSetWindowSubclass  = winComctl32.NewProc("SetWindowSubclass")
-	procDefSubclassProc    = winComctl32.NewProc("DefSubclassProc")
-	procRemoveWindowSub    = winComctl32.NewProc("RemoveWindowSubclass")
+	// The UI-thread pump: a WH_GETMESSAGE hook on the main window's thread. SetWindowSubclass only works from the
+	// thread that owns the window, and onMain runs on any goroutine, so on Windows the browser never opened
+	// ("SetWindowSubclass failed", Finn 2026-12-11). A thread hook can be set from any thread of the process.
+	procSetWindowsHookExW        = winUser32.NewProc("SetWindowsHookExW")
+	procUnhookWindowsHookEx      = winUser32.NewProc("UnhookWindowsHookEx")
+	procCallNextHookEx           = winUser32.NewProc("CallNextHookEx")
+	procGetWindowThreadProcessId = winUser32.NewProc("GetWindowThreadProcessId")
 )
 
 type winRect struct {
@@ -114,7 +117,8 @@ type winEvalRes struct {
 type windowsWV2Browser struct {
 	mu          sync.Mutex
 	mainHWND    uintptr
-	subclassed  bool
+	subclassed  bool    // the message hook is in place (name kept from the subclass it replaced)
+	hook        uintptr // its handle
 	inited      bool
 	tabs        []*winTab
 	current     int
@@ -138,12 +142,31 @@ var winWV2 = &windowsWV2Browser{
 	evalCh:      map[uintptr]chan winEvalRes{},
 }
 
-var winSubclassCB = syscall.NewCallback(func(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintptr) uintptr {
-	if msg == wmArgusBrowser {
-		winWV2.drainTasks()
-		return 0
+const (
+	winWHGetMessage = 3 // WH_GETMESSAGE
+	winPMRemove     = 1 // PM_REMOVE: the message is really being taken off the queue
+)
+
+// winMsg is MSG.
+type winMsg struct {
+	Hwnd    uintptr
+	Message uint32
+	WParam  uintptr
+	LParam  uintptr
+	Time    uint32
+	Pt      struct{ X, Y int32 }
+}
+
+// winGetMsgCB runs on the main window's thread each time its queue hands out a message: our wake-up message runs the
+// queued browser tasks there and is turned into WM_NULL so the window never sees it.
+var winGetMsgCB = syscall.NewCallback(func(code, wParam uintptr, m *winMsg) uintptr {
+	if int32(code) >= 0 && wParam == winPMRemove && m != nil {
+		if m.Message == wmArgusBrowser && m.WParam == argusSubclassID {
+			m.Message = 0 // WM_NULL
+			winWV2.drainTasks()
+		}
 	}
-	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
+	r, _, _ := procCallNextHookEx.Call(0, code, wParam, uintptr(unsafe.Pointer(m)))
 	return r
 })
 
@@ -226,11 +249,15 @@ func (b *windowsWV2Browser) ensureSubclassLocked() error {
 		return errors.New("main window not ready")
 	}
 	if !b.subclassed {
-		r, _, _ := procSetWindowSubclass.Call(b.mainHWND, winSubclassCB, argusSubclassID, 0)
-		if r == 0 {
-			return errors.New("SetWindowSubclass failed")
+		tid, _, _ := procGetWindowThreadProcessId.Call(b.mainHWND, 0)
+		if tid == 0 {
+			return errors.New("main window's thread not found")
 		}
-		b.subclassed = true
+		h, _, err := procSetWindowsHookExW.Call(winWHGetMessage, winGetMsgCB, 0, tid)
+		if h == 0 {
+			return fmt.Errorf("browser message hook failed: %v", err)
+		}
+		b.hook, b.subclassed = h, true
 	}
 	return nil
 }
@@ -250,7 +277,7 @@ func (b *windowsWV2Browser) onMain(ctx context.Context, fn func()) error {
 		fn()
 	})
 	b.taskMu.Unlock()
-	procPostMessageW.Call(hwnd, wmArgusBrowser, 0, 0)
+	procPostMessageW.Call(hwnd, wmArgusBrowser, argusSubclassID, 0)
 	select {
 	case <-done:
 		return nil
@@ -905,12 +932,11 @@ func (b *windowsWV2Browser) Stop() {
 	b.mu.Lock()
 	tabs := b.tabs
 	mainHWND := b.mainHWND
-	sub := b.subclassed
+	hook := b.hook
 	b.tabs = nil
 	b.current = 0
 	b.inited = false
 	b.visible = false
-	b.subclassed = false
 	b.mu.Unlock()
 	if mainHWND == 0 {
 		return
@@ -927,10 +953,13 @@ func (b *windowsWV2Browser) Stop() {
 				procDestroyWindow.Call(t.hwnd)
 			}
 		}
-		if sub {
-			procRemoveWindowSub.Call(mainHWND, winSubclassCB, argusSubclassID)
-		}
 	})
+	if hook != 0 {
+		b.mu.Lock()
+		b.hook, b.subclassed = 0, false
+		b.mu.Unlock()
+		procUnhookWindowsHookEx.Call(hook)
+	}
 }
 
 // WebView2 works in a tab behind the one in front: each browser task has its own (browser_tasktabs.go).
