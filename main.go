@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/inlineassets"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/sched"
 	"github.com/lacksonkapapahue/argus-desktop/internal/screen"
@@ -63,6 +65,7 @@ func main() {
 		time.Sleep(2500 * time.Millisecond)
 	}
 	traceMark("wails_run")
+	pages := appAssets()
 	err := wails.Run(&options.App{
 		Title:            brand.NAME,
 		Width:            1180,
@@ -70,7 +73,7 @@ func main() {
 		MinWidth:         760,
 		MinHeight:        520,
 		BackgroundColour: launchBackground(),
-		AssetServer:      &assetserver.Options{Assets: assets, Handler: browserFrameHandler(viewHandler(replyFileHandler(imageHandler(csvChartHandler(mediaHandler())))))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/view/*: files in the in-app viewer (viewer_app.go); /argus/file/*: files attached to replies (reply_files.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
+		AssetServer:      &assetserver.Options{Assets: pages, Handler: browserFrameHandler(viewHandler(replyFileHandler(imageHandler(csvChartHandler(mediaHandler())))))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/view/*: files in the in-app viewer (viewer_app.go); /argus/file/*: files attached to replies (reply_files.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		OnDomReady:       func(ctx context.Context) { traceMark("dom_ready"); hostTune(ctx) },
@@ -156,4 +159,17 @@ func runJob(name string) int {
 		}
 	}
 	return 1
+}
+
+// appAssets is the embedded frontend with index.html's scripts and stylesheets written into the page, so the
+// webview makes about 15 requests at startup instead of about 150 (internal/inlineassets says why and how).
+// ARGUS_INLINE_ASSETS=0 serves the files one by one, as they are written.
+func appAssets() fs.FS {
+	dist, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
+		return assets
+	}
+	pages, st := inlineassets.Wrap(dist)
+	traceMark(fmt.Sprintf("inline_assets scripts=%d styles=%d kept=%d", st.Scripts, st.Styles, st.Kept))
+	return pages
 }
