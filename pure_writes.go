@@ -156,6 +156,7 @@ var noFile = regexp.MustCompile(`(?i)\b(just|only) (show |give |paste )?(me )?th
 // replacing and editing too. A file is written only when the request, or one of the user's two messages before it,
 // is about files, or the user said yes to an offer to save one.
 func fileAsked(h []llm.Message) bool {
+	h = userWordsOnly(h)
 	u := strings.TrimSpace(lastUserText(h))
 	if u == "" {
 		return true // no user words to go by (a scheduled or agent run): don't hold the job back
@@ -196,6 +197,39 @@ func fileAsked(h []llm.Message) bool {
 		}
 	}
 	return false
+}
+
+// injectedUser is a "user" message the app put in the history itself, not words the user typed: the verify gate,
+// the answer review and the hand-figure check (gateMarker), the "finish the task" note after a cut-off reply, an
+// Autopilot auto-reply, a tool picture. 11 Dec 2026 (the owner, a Go ratelimit build in Full access): after
+// go.mod was written the reply broke off, pureContinueNote went in as the last user message, and fileAsked read
+// "Finish the task…" as the request: ratelimit.go was held as "the user didn't ask for a file".
+func injectedUser(c string) bool {
+	c = strings.TrimSpace(c)
+	return c == pureContinueNote || strings.HasPrefix(c, gateMarker) || strings.HasPrefix(c, autoPrefix) ||
+		strings.HasPrefix(c, "[Tool picture, not a message from the user]")
+}
+
+// userWordsOnly is the history without injectedUser messages (and their assistant replies stay, which is harmless:
+// fileAsked only reads the user's words and, for a short yes, the assistant line before it).
+func userWordsOnly(h []llm.Message) []llm.Message {
+	n := 0
+	for _, m := range h {
+		if m.Role == "user" && injectedUser(m.Content) {
+			n++
+		}
+	}
+	if n == 0 {
+		return h
+	}
+	out := make([]llm.Message, 0, len(h)-n)
+	for _, m := range h {
+		if m.Role == "user" && injectedUser(m.Content) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // ---------------- running a call ----------------
@@ -253,7 +287,9 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 		}
 		before = b
 	}
-	if !fileAsked(s.hist) {
+	if a.approval() != "autopilot" && !fileAsked(s.hist) {
+		// Full access (11 Dec 2026, the owner): writes run without a card there, so nothing is held as unasked; a
+		// build turn ("ratelimit/ratelimit.go") was stopped mid-way with no other way to finish it.
 		// The rest of the turn holds anything that would write or ask, without a card (live check: after three held
 		// writes the model ran "go mod init" to set the file up through the shell).
 		if d := turnDeclines(ctx); d != nil && d.declined == "" {

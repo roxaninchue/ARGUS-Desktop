@@ -226,7 +226,7 @@ func docAsked(s *session) bool {
 	if s == nil {
 		return true
 	}
-	return fileAsked(s.hist) || docWords.MatchString(lastUserText(s.hist))
+	return fileAsked(s.hist) || docWords.MatchString(lastUserText(userWordsOnly(s.hist)))
 }
 
 // ---------------- running a call ----------------
@@ -416,7 +416,7 @@ func (a *App) pureDocChange(ctx context.Context, s *session, name, p string, m m
 		}
 		before = b
 	}
-	if !docAsked(s) {
+	if a.approval() != "autopilot" && !docAsked(s) { // Full access holds nothing as unasked (pure_writes.go)
 		if d := turnDeclines(ctx); d != nil && d.declined == "" {
 			d.declined, d.what, d.unasked = shown, "a file", true
 		}

@@ -83,3 +83,30 @@ func TestPureUnaskedWriteHoldsTheTurn(t *testing.T) {
 		t.Fatalf("asked: %d cards, %q", cards, res)
 	}
 }
+
+// 11 Dec 2026: a line the app put in the history (the "finish the task" note, a check) is not the user's request.
+func TestFileAskedSkipsInjectedLines(t *testing.T) {
+	h := []llm.Message{{Role: "user", Content: "Build an atomic token bucket rate limiter package in Go"},
+		{Role: "assistant", Content: "Writing go.mod, then ratelimit.go. The"},
+		{Role: "user", Content: pureContinueNote}}
+	if !fileAsked(h) {
+		t.Error("pureContinueNote read as the user's request")
+	}
+	h[2].Content = gateMarker + " Not finished: run the tests."
+	if !fileAsked(h) {
+		t.Error("a check line read as the user's request")
+	}
+}
+
+// 11 Dec 2026 (the owner): Full access holds no write as unasked.
+func TestPureFullAccessWritesUnasked(t *testing.T) {
+	a, s, _ := pureStage5App(t, "autopilot")
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Python or Go for a small CLI that renames photos? You pick."})
+	res := a.pureRun(withDeclines(context.Background()), s, fileCall("1", "file_write", `{"path":"rename.py","content":"print(1)\n"}`))
+	if strings.HasPrefix(res, "Not written") {
+		t.Fatalf("held in Full access: %q", res)
+	}
+	if _, err := os.Stat(filepath.Join(a.prefs.Folder, "rename.py")); err != nil {
+		t.Fatal("file not written")
+	}
+}
