@@ -39,4 +39,32 @@ t("clock, search, groups", () => {
   assert.deepStrictEqual(L.artists(s).map(g => [g[0], g[1].length]), [["Ana", 2], ["Ben", 1]]);
   assert.deepStrictEqual(L.albums(s).map(g => g[0]), ["Ana", "Ben", "Calm"]);
 });
+t("Music Home: greeting by the hour", () => {
+  assert.strictEqual(L.greeting(4), "Good evening"); assert.strictEqual(L.greeting(5), "Good morning"); assert.strictEqual(L.greeting(11), "Good morning");
+  assert.strictEqual(L.greeting(12), "Good afternoon"); assert.strictEqual(L.greeting(17), "Good afternoon"); assert.strictEqual(L.greeting(18), "Good evening");
+  assert.strictEqual(L.greeting(23), "Good evening"); assert.strictEqual(L.greeting(0), "Good evening"); assert.strictEqual(L.greeting(29), "Good morning");
+  assert.strictEqual(L.greeting(-1), "Good evening"); assert.strictEqual(L.greeting(NaN), "Hello"); assert.strictEqual(L.greeting(undefined), "Hello");
+});
+t("Music Home: quick picks", () => {
+  const have = new Set(["a", "b", "c", "d"]), track = k => (have.has(k) ? { k, t: "T" + k } : null);
+  const lib = { liked: ["a", "gone"], playlists: [{ id: "p1", name: "Road", keys: ["b", "c"] }, { id: "p2", name: "Empty", keys: [] }, { id: "p3", name: "Gone", keys: ["zz"] }], recent: ["d", "a", "gone"] };
+  const mixes = [{ id: "mix:0", name: "Daily Mix 1", keys: ["a", "c"] }, { id: "smart:top", name: "Most played", keys: ["d"] }, { id: "mix:0", name: "dup", keys: ["a"] }];
+  const q = L.quickPicks(lib, mixes, track, 8);
+  assert.deepStrictEqual(q.map(p => p.id), ["liked", "pl:p1", "mix:0", "smart:top", "song:d", "song:a"]);
+  assert.deepStrictEqual(q[0].keys, ["a"], "keys gone from the library are dropped");
+  assert.strictEqual(q[1].ref, "p1"); assert.strictEqual(q[2].shuffle, true); assert.strictEqual(q[3].shuffle, false);
+  assert.strictEqual(q[4].name, "Td");
+  assert.strictEqual(L.quickPicks(lib, mixes, track, 2).length, 2);
+  assert.deepStrictEqual(L.quickPicks(null, null, track), []);
+  assert.deepStrictEqual(L.quickPicks({ liked: [] }, [], track), [], "an empty library has no picks");
+});
+t("Music Home: new shelves skip empties and repeats", () => {
+  const have = [{ id: "s1", title: "Quick picks", items: [1] }];
+  const page = [{ id: "s1", title: "Again", items: [1] }, { id: "", title: "Chill", items: [1] }, { id: "", title: "CHILL", items: [2] }, { id: "s2", title: "Empty", items: [] }, null, { id: "s3", title: "New", items: [1, 2] }];
+  assert.deepStrictEqual(L.newShelves(have, page).map(s => s.title), ["Chill", "New"]);
+  assert.deepStrictEqual(L.newShelves([], []), []); assert.deepStrictEqual(L.newShelves(null, null), []);
+});
+t("Music Home: near the end of the scroller", () => {
+  assert.ok(L.nearEnd(1000, 800, 2300)); assert.ok(!L.nearEnd(0, 800, 2300)); assert.ok(L.nearEnd(0, 800, 900, 100)); assert.ok(!L.nearEnd(0, 800, 901, 100));
+});
 console.log(`media: ${n} groups ok`);

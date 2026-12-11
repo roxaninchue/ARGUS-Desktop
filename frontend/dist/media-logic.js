@@ -90,36 +90,41 @@
   const artists = tracks => groupBy(tracks, t => t.a || "Unknown artist");
   const albums = tracks => groupBy(tracks, t => t.al || t.a || "Singles");
 
-  // Music Home (Spotify-style screen): the greeting for an hour of the day, the quick picks (recent, then liked, then
-  // the rest of the library, each song once), whether a scroll is near the end (load the next page), and the shelves
-  // of a new page that aren't on screen yet (a shelf id or title seen before is skipped; empty shelves too).
-  const greeting = hour => (hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
-  function quickPicks(lib, byKey, n = 6) {
-    const out = [], seen = new Set();
-    const add = t => { if (t && t.k && !seen.has(t.k) && out.length < n) { seen.add(t.k); out.push(t); } };
-    const get = k => (byKey && byKey.get ? byKey.get(k) : null);
-    ((lib && lib.recent) || []).forEach(k => add(get(k)));
-    ((lib && lib.liked) || []).forEach(k => add(get(k)));
-    ((lib && lib.songs) || []).forEach(add);
-    return out;
-  }
-  const nearEnd = (top, height, full, margin = 600) => full - (top + height) <= margin;
-  function newShelves(have, page) {
-    const seen = new Set();
-    (have || []).forEach(s => { if (s.id) seen.add("i:" + s.id); if (s.title) seen.add("t:" + s.title.toLowerCase()); });
-    const out = [];
-    (page || []).forEach(s => {
-      if (!s || !(s.items || []).length) return;
-      const ki = s.id ? "i:" + s.id : "", kt = s.title ? "t:" + s.title.toLowerCase() : "";
-      if ((ki && seen.has(ki)) || (kt && seen.has(kt))) return;
-      if (ki) seen.add(ki);
-      if (kt) seen.add(kt);
-      out.push(s);
-    });
-    return out;
-  }
 
-  const api = { shuffleOrder, greeting, quickPicks, nearEnd, newShelves, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums };
+  // ---------------------------------------------------------------- Music Home (music.js)
+  // The greeting over Home: morning 5 to 12, afternoon 12 to 18, evening otherwise.
+  function greeting(hour) {
+    const h = ((Math.floor(+hour) % 24) + 24) % 24;
+    if (!isFinite(h)) return "Hello";
+    return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
+  }
+  // Quick picks: up to `max` tiles from what's yours. Liked songs first, then playlists with
+  // songs in them, then mixes, then recently played songs; nothing empty, nothing twice.
+  // `track` maps a key to a song (or nothing when it's gone from the library).
+  function quickPicks(lib, mixes, track, max) {
+    lib = lib || {}; max = max == null ? 8 : max;
+    const out = [], seen = new Set();
+    const live = keys => (keys || []).filter(k => track(k));
+    const add = p => { if (out.length < max && p.keys.length && !seen.has(p.id)) { seen.add(p.id); out.push(p); } };
+    add({ id: "liked", kind: "liked", name: "Liked Songs", keys: live(lib.liked) });
+    (lib.playlists || []).forEach(p => add({ id: "pl:" + p.id, kind: "playlist", ref: p.id, name: p.name, keys: live(p.keys) }));
+    (mixes || []).forEach(m => add({ id: m.id, kind: "mix", name: m.name, keys: live(m.keys), shuffle: String(m.id).startsWith("mix") }));
+    (lib.recent || []).forEach(k => { const t = track(k); if (t) add({ id: "song:" + k, kind: "song", name: t.t, keys: [k] }); });
+    return out;
+  }
+  // Shelves a new Home page adds: drops empty shelves and any shelf already shown (same id, or
+  // the same title when there is no id), so a feed that repeats itself can't grow forever.
+  function newShelves(have, page) {
+    const sig = s => (s.id ? "id:" + s.id : "t:" + String(s.title || "").toLowerCase());
+    const seen = new Set((have || []).map(sig));
+    const out = [];
+    (page || []).forEach(s => { if (!s || !(s.items || []).length) return; const k = sig(s); if (seen.has(k)) return; seen.add(k); out.push(s); });
+    return out;
+  }
+  // Whether a scroller is close enough to its end to ask for the next page.
+  const nearEnd = (top, view, full, margin) => top + view >= full - (margin == null ? 600 : margin);
+
+  const api = { shuffleOrder, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums, greeting, quickPicks, newShelves, nearEnd };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ArgusMediaLogic = api;
 })(typeof window !== "undefined" ? window : this);
