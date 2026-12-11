@@ -98,6 +98,37 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     await tick(400);
     ok(!d.querySelector(".userpick") && !d.body.classList.contains("userwait"), "first boot: no picker, nothing held hidden");
   }
+  // Finn, 2026-12-11: a new account that isn't set up can be removed; a second copy of an account says so and asks first.
+  {
+    const { w, d } = await page({ show: true, current: "main", users: [
+      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true },
+      { id: "u2", name: "Roxan", email: "roxan@blup.me", signed_in: true, removable: true, dup: "Roxan" },
+      { id: "u3", name: "New user", signed_in: false, removable: true }] });
+    await wait(() => d.querySelector(".userpick"));
+    const p = () => d.querySelector(".userpick");
+    ok(!p().querySelector(".rmu"), "the first user has no Remove");
+    key(w, "ArrowRight"); await tick();
+    ok(/Same account as Roxan/.test(p().querySelector(".upline").textContent), "a copy says whose account it repeats");
+    p().querySelector(".rmu").click(); await tick();
+    ok(!(w.__userCalls || []).some(c => c[0] === "remove") && /chats and memory/.test(p().querySelector(".upout").textContent), "removing a copy asks first");
+    p().querySelector(".rmu").click(); await tick(60);
+    ok((w.__userCalls || []).some(c => c[0] === "remove" && c[1] === "u2"), "then removes it");
+    key(w, "ArrowRight"); await tick(); key(w, "ArrowRight"); await tick();
+    const rm = p().querySelector(".rmu");
+    ok(p().querySelector(".upname").textContent === "New user" && rm && rm.textContent === "Remove", "a new account not set up has Remove");
+  }
+  // The sign-in screen of a new account goes back to the picker.
+  {
+    const { w, d } = await page({ show: false, current: "u3", users: [
+      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true },
+      { id: "u3", name: "New user", signed_in: false, current: true, removable: true }] });
+    w.__acct.signed_in = false; w.__acct.user = null;
+    await w.loadAccount(); await tick(200);
+    const back = d.querySelector(".signgate .sgback");
+    ok(!!back, "sign-in has Back to users when there are other users");
+    if (back) { back.click(); await wait(() => d.querySelector(".userpick")); }
+    ok(!!d.querySelector(".userpick"), "Back to users opens the picker over sign-in");
+  }
   console.log(`\n${n - fails}/${n} passed`);
   process.exit(fails ? 1 : 0);
 })();

@@ -71,6 +71,7 @@ func (a *App) startUsers() {
 	userPick.mu.Lock()
 	userPick.id = id
 	userPick.mu.Unlock()
+	users.Prune(config.Dir()) // the folders of users removed from the picker
 	a.syncUserProfile()
 }
 
@@ -88,7 +89,25 @@ func (a *App) syncUserProfile() {
 		p.Email, p.Avatar = u.Email, u.AvatarURL
 		p.Name = userNickname(mindDB(), u.Name, u.Email)
 	}
+	before, _ := users.ByHome(config.Dir())
 	_ = users.SetProfile(config.Dir(), p)
+	// One user per account: a separate user's first sign-in to an account another user already has opens that
+	// user instead, so the account's chats, history and memory stay in one place.
+	if u != nil && before.ID != "" && !before.SignedIn {
+		if orig, dup := users.DuplicateOf(before.ID, u.Email); dup {
+			a.openExistingUser(before.ID, orig)
+		}
+	}
+}
+
+// openExistingUser removes the just-signed-in duplicate user id and starts Argus as orig.
+func (a *App) openExistingUser(id string, orig users.User) {
+	name := firstNonEmpty(orig.Name, firstNonEmpty(strings.SplitN(orig.Email, "@", 2)[0], "That account"))
+	notice := name + " (" + orig.Email + ") is already on this computer, so " + brand.NAME + " opened it instead of making a second copy with its own chats and memory."
+	if _, err := users.Remove(id, notice); err != nil {
+		return
+	}
+	_ = a.switchTo(orig.ID)
 }
 
 // nickRe finds the name the user asked to be called in a memory line ("Goes by Finn", "Prefers to be
@@ -134,6 +153,10 @@ type UserCard struct {
 	Current  bool   `json:"current"` // the user this Argus is running as
 	Kind     string `json:"kind"`    // "", account, instance
 	Num      int    `json:"num"`     // an instance's number (2, 3…)
+	// Removable: the picker offers Remove (a separate user that never finished signing in, or a duplicate of
+	// another user's account); Dup names the user it duplicates.
+	Removable bool   `json:"removable"`
+	Dup       string `json:"dup,omitempty"`
 }
 
 // UsersView is the picker.
@@ -141,6 +164,7 @@ type UsersView struct {
 	Show    bool       `json:"show"`    // put the picker up now
 	Current string     `json:"current"` // this Argus's user
 	Users   []UserCard `json:"users"`
+	Notice  string     `json:"notice,omitempty"` // shown once (users.List.Notice)
 }
 
 func (a *App) usersView() UsersView {
@@ -153,6 +177,12 @@ func (a *App) usersView() UsersView {
 		c := UserCard{ID: u.ID, Name: u.Name, Email: u.Email, Avatar: u.Avatar, HasPIN: u.HasPIN(), SignedIn: u.SignedIn, Current: u.ID == id, Kind: u.Kind, Num: u.Num}
 		if c.Name == "" {
 			c.Name = firstNonEmpty(strings.SplitN(u.Email, "@", 2)[0], "User")
+		}
+		_, c.Removable = users.Removable(u.ID)
+		if u.SignedIn {
+			if o, dup := users.DuplicateOf(u.ID, u.Email); dup {
+				c.Dup = firstNonEmpty(o.Name, o.Email)
+			}
 		}
 		if c.Current {
 			signedIn = u.SignedIn
@@ -168,7 +198,44 @@ func (a *App) usersView() UsersView {
 // UsersState is the picker's state (asked on load).
 func (a *App) UsersState() UsersView {
 	a.waitReady()
-	return a.usersView()
+	v := a.usersView()
+	v.Notice = users.TakeNotice()
+	return v
+}
+
+// UsersRemove takes a user off this computer from the picker: one that never finished signing in (a new account
+// the user backed out of) or a duplicate of another user's account. Removing the user this Argus runs as opens
+// the user it duplicates, else whoever used Argus last.
+func (a *App) UsersRemove(id string) string {
+	a.waitReady()
+	u, ok := users.Removable(id)
+	if !ok {
+		if u.ID == "" {
+			return "That user isn't on this computer anymore."
+		}
+		return u.Name + " can't be removed here: only a new account that isn't set up yet, or a second copy of an account, can."
+	}
+	next := ""
+	if o, dup := users.DuplicateOf(u.ID, u.Email); dup {
+		next = o.ID
+	}
+	last, err := users.Remove(id, "")
+	if err != nil {
+		return err.Error()
+	}
+	userPick.mu.Lock()
+	self := id == userPick.id
+	userPick.mu.Unlock()
+	if !self {
+		return ""
+	}
+	if next == "" {
+		next = last
+	}
+	if next == "" {
+		return "Removed. There's no other user to open, so add one from the picker."
+	}
+	return a.switchTo(next)
 }
 
 // UsersEnter opens Argus as user id, checking their PIN when they have one. For this Argus's own user

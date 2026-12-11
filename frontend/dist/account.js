@@ -39,6 +39,14 @@ function signGate(st) {
   col.append(h("div", "sgbrand", `<img class="logo big" src="logo.svg" alt=""><div class="bname">${BrandName.UPPER}</div>`));
   const f = signinForm(async () => { await loadAccount(); });
   col.append(f); signGateEl.append(col);
+  // A new account added from the user picker can go back to it (and the picker can remove it) instead of
+  // being stuck on sign-in (Finn, 2026-12-11).
+  if (window.Users && window.Users.count) window.Users.count().then(n => {
+    if (n < 2 || !signGateEl || !signGateEl.contains(col) || col.querySelector(".sgback")) return;
+    const b = h("button", "btn ghost sm sgback", "← Back to users");
+    b.type = "button"; b.onclick = () => window.Users.switchUser();
+    col.append(b);
+  }).catch(() => {});
   const first = sgFirst();
   if (first && !signGateEl.contains(document.activeElement)) { try { first.focus(); } catch (e) {} setTimeout(() => { if (signGateEl && !signGateEl.contains(document.activeElement)) try { first.focus(); } catch (e) {} }, 400); }
 }

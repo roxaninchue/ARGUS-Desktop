@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -45,8 +46,24 @@ func (a *App) secrets() *vault.Vault {
 		vaultStore.Locked = func() bool { return a != nil && a.cloud != nil && a.cloud.lock != nil && a.cloud.lock.Locked() }
 		vaultStore.Changed = func() { emit(a.ctx, "secrets_changed", nil) }
 		vaultForms = &vault.Forms{V: vaultStore}
+		go mergeVaultCopies(vaultStore)
 	})
 	return vaultStore
+}
+
+// mergeVaultCopies folds secrets saved more than once into one (vault.MergeDuplicates), once per launch, waiting
+// for the lock screen when Argus starts locked.
+func mergeVaultCopies(v *vault.Vault) {
+	for i := 0; i < 40; i++ {
+		n, err := v.MergeDuplicates()
+		if err != vault.ErrLocked {
+			if n > 0 {
+				log.Printf("vault: merged %d duplicate secret(s)", n)
+			}
+			return
+		}
+		time.Sleep(15 * time.Second)
+	}
 }
 
 func (a *App) forms() *vault.Forms { a.secrets(); return vaultForms }

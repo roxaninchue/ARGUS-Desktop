@@ -4,7 +4,7 @@
 // that add a user. The first sign-in screen (account.js signGate) and the Windows Hello / Touch ID lock
 // (bioLockScreen) are unchanged: the picker sits over them and goes away once a user comes in.
 (function () {
-  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "";
+  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "", confirmRm = false;
   const ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -52,7 +52,7 @@
     }
     const u = sel(), n = st.users.length;
     const side = adding ? ["back", ARROW_L, "Back to " + u.name, "none", "", ""] : many() ? ["prev", ARROW_L, "Previous user", "next", ARROW_R, "Next user"] : ["add", PLUS, "Add a user", "add", PLUS, "Add a user"];
-    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.kind === "instance" ? `Instance ${u.num || 2} · same account` : many() ? `${u.current ? "Signed in" : esc(u.email || "User")} · ${idx + 1} of ${n}` : "Only user on this computer";
+    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.dup && !confirmRm ? `Same account as ${esc(u.dup)} · ${idx + 1} of ${n}` : u.kind === "instance" ? `Instance ${u.num || 2} · same account` : many() ? `${u.current ? "Signed in" : esc(u.email || "User")} · ${idx + 1} of ${n}` : "Only user on this computer";
     el.innerHTML = `<div class="upbrand"><img class="logo" src="logo.svg" alt=""><span>${BrandName.UPPER}</span></div>
       <div class="upclock"><div class="upt"></div><div class="upd"></div></div>
       <div class="upstage">
@@ -108,10 +108,12 @@
       const bits = [];
       if (u.current && u.signed_in && !u.has_pin) bits.push(`<button class="btn ghost xs setpin">Set a PIN</button>`);
       if (many()) bits.push(`<button class="btn ghost xs addu">Add a user</button>`);
+      if (u.removable) bits.push(`<button class="btn ghost xs rmu">${u.dup ? "Remove this copy" : "Remove"}</button>`);
       bits.push(`<span class="uphint">${many() ? "← → switch user · Enter to open" : "+ adds a user · Enter to open"}</span>`);
       links.innerHTML = bits.join("");
       const sp = $(".setpin", links); if (sp) sp.onclick = () => { setting = true; draw(); };
       const au = $(".addu", links); if (au) au.onclick = choose;
+      const rm = $(".rmu", links); if (rm) rm.onclick = () => remove(u, rm);
     }
     $$(".upnav.prev", el).forEach(b => b.onclick = () => move(-1));
     $$(".upnav.next", el).forEach(b => b.onclick = () => move(1));
@@ -123,7 +125,7 @@
   function choose() { if (busy) return; setting = false; adding = true; slide = "fromr"; draw(); }
   function back() { if (!adding) return; adding = false; slide = "froml"; draw(); }
 
-  function move(d) { if (busy) return; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
+  function move(d) { if (busy) return; confirmRm = false; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
 
   async function enter(pin) {
     if (busy) return;
@@ -145,8 +147,27 @@
     if (err) { $(".upout", el).className = "out small bad upout"; $(".upout", el).textContent = err; }
   }
 
+  // Remove: a new account that was never set up goes at once; a second copy of an account asks first, since its
+  // own chats and memory go with it.
+  async function remove(u, btn) {
+    if (busy) return;
+    if (u.signed_in && !confirmRm) {
+      confirmRm = true;
+      $(".upout", el).className = "out small bad upout";
+      $(".upout", el).textContent = `This removes ${u.name}'s copy of ${u.email || "this account"}, with the chats and memory made in it. ${u.dup} keeps everything else.`;
+      btn.textContent = "Remove for good"; btn.classList.add("danger");
+      return;
+    }
+    busy = true; confirmRm = false;
+    const err = await API().UsersRemove(u.id);
+    busy = false;
+    if (err) { draw(err); $(".upout", el).className = "out small bad upout"; return; }
+    if (!u.current) { idx = Math.max(0, idx - 1); await refresh(); toast("User removed", "ok"); }
+  }
+
   async function refresh() {
     try { st = await API().UsersState(); } finally { document.body.classList.remove("userwait"); }
+    if (st && st.notice) toast(st.notice, "ok");
     if (!st || !st.show || !st.users || !st.users.length) { close(); return; }
     show(st);
   }
@@ -172,7 +193,7 @@
     const f = $("input, .upenter", el); if (f) f.focus();
   }, true);
 
-  window.Users = { refresh, switchUser: async () => { const s = await API().UsersSwitch(); if (s && s.show) { setting = adding = false; show(s); } } };
+  window.Users = { refresh, count: async () => { const s = await API().UsersState(); return s && s.users ? s.users.length : 0; }, switchUser: async () => { const s = await API().UsersSwitch(); if (s && s.show) { setting = adding = false; show(s); } } };
   COMMANDS.push({ name: "switch-user", desc: "Switch user, or add a new one", run: () => window.Users.switchUser() });
   // Until the first answer, nothing shows (so the app doesn't flash before the picker).
   document.body.classList.add("userwait");

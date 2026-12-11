@@ -327,6 +327,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     UsersEnter: async (id, pin) => { (window.__userCalls = window.__userCalls || []).push(["enter", id, pin]); const u = ((window.__users || {}).users || []).find(x => x.id === id); return u && u.pin && u.pin !== pin ? "That PIN isn't right." : ""; },
     UsersAdd: async (kind, of) => { (window.__userCalls = window.__userCalls || []).push(["add", kind, of]); return ""; },
     UsersSetPIN: async pin => { (window.__userCalls = window.__userCalls || []).push(["pin", pin]); return ""; },
+    UsersRemove: async id => { (window.__userCalls = window.__userCalls || []).push(["remove", id]); return ""; },
     UsersSwitch: async () => ({ ...(window.__users || { users: [] }), show: true }),
     WritingMenu: async () => ({ tones: ["Clearer", "Shorter", "Friendlier", "More formal"], languages: ["English", "French", "Swahili"] }),
     // v0.19.11 Post kit (postkit.js): a valid argus.postkit/1 kit for an idea or a photo.

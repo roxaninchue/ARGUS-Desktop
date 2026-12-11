@@ -89,3 +89,58 @@ func TestUsersPicker(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+// Finn, 2026-12-11: a new account's first sign-in to an account another user has opens that user; the picker
+// can remove a user that was never set up.
+func TestUsersOneUserPerAccount(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARGUS_USERS_FILE", filepath.Join(dir, "users.json"))
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	home := filepath.Join(dir, ".argus")
+	users.Seen(home)
+	users.SetProfile(home, users.Profile{Name: "Roxan", Email: "roxan@blup.me", SignedIn: true})
+	var to []string
+	r0, q0 := relaunchAs, quitForSwitch
+	relaunchAs = func(id string) error { to = append(to, id); return nil }
+	quitForSwitch = func(*App) {}
+	t.Cleanup(func() { relaunchAs, quitForSwitch = r0, q0 })
+	acct, _ := users.Add(users.KindAccount, "")
+	t.Setenv("ARGUS_HOME", acct.Home)
+	a := NewApp()
+	close(a.ready)
+	userPick.id, userPick.chosen = "", false
+	a.startUsers()
+	v := a.usersView()
+	var mine UserCard
+	for _, c := range v.Users {
+		if c.Current {
+			mine = c
+		}
+	}
+	if !mine.Removable || mine.SignedIn {
+		t.Fatalf("new account: %+v", mine)
+	}
+	// Signing in to Roxan's account again opens Roxan instead.
+	a.openExistingUser(acct.ID, mustUser(t, "main"))
+	if len(to) != 1 || to[0] != "main" {
+		t.Fatalf("switched to %v", to)
+	}
+	if _, ok := users.Get(acct.ID); ok {
+		t.Fatal("the copy is still a user")
+	}
+	if n := a.UsersState().Notice; n == "" {
+		t.Fatal("no notice for the switch")
+	}
+	if e := a.UsersRemove("main"); e == "" {
+		t.Fatal("removed the first user")
+	}
+}
+
+func mustUser(t *testing.T, id string) users.User {
+	u, ok := users.Get(id)
+	if !ok {
+		t.Fatal("no user " + id)
+	}
+	return u
+}
