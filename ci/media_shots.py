@@ -27,7 +27,7 @@ def run(b, root, out, mock, url, sample, guard):
         pg.evaluate("document.querySelector('.mzchip[data-s=playlists]').click()"); pg.wait_for_timeout(300)
         pg.evaluate("document.querySelector('.mznp [data-p=queue]').click()"); pg.wait_for_timeout(300)
         pg.screenshot(path=str(out / f"music-playlists-queue-{theme}.png"))
-        pg.evaluate("document.querySelector('.mzpill [data-t=store]').click()"); pg.wait_for_timeout(700)
+        pg.evaluate("document.querySelector('.mzrail [data-t=store]').click()"); pg.wait_for_timeout(700)
         pg.screenshot(path=str(out / f"music-store-ideas-{theme}.png"))
         pg.evaluate("document.querySelector('.mzchip.idea').click()"); pg.wait_for_timeout(600)
         pg.screenshot(path=str(out / f"music-store-{theme}.png"))
@@ -35,7 +35,7 @@ def run(b, root, out, mock, url, sample, guard):
             errs.append("music: Store results missing")
         pg.evaluate("document.querySelector('.mzsgrid .mzitem').click()"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"music-store-item-{theme}.png"))
-        pg.evaluate("document.querySelector('.mzsheet-bg').remove(); document.querySelector('.mzpill [data-t=downloads]').click()"); pg.wait_for_timeout(500)
+        pg.evaluate("document.querySelector('.mzsheet-bg').remove(); document.querySelector('.mzrail [data-t=downloads]').click()"); pg.wait_for_timeout(500)
         pg.screenshot(path=str(out / f"music-downloads-{theme}.png"))
         # The mini player stays on other tabs.
         pg.evaluate("show('work')"); pg.wait_for_timeout(500)

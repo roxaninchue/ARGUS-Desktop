@@ -90,7 +90,36 @@
   const artists = tracks => groupBy(tracks, t => t.a || "Unknown artist");
   const albums = tracks => groupBy(tracks, t => t.al || t.a || "Singles");
 
-  const api = { shuffleOrder, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums };
+  // Music Home (Spotify-style screen): the greeting for an hour of the day, the quick picks (recent, then liked, then
+  // the rest of the library, each song once), whether a scroll is near the end (load the next page), and the shelves
+  // of a new page that aren't on screen yet (a shelf id or title seen before is skipped; empty shelves too).
+  const greeting = hour => (hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
+  function quickPicks(lib, byKey, n = 6) {
+    const out = [], seen = new Set();
+    const add = t => { if (t && t.k && !seen.has(t.k) && out.length < n) { seen.add(t.k); out.push(t); } };
+    const get = k => (byKey && byKey.get ? byKey.get(k) : null);
+    ((lib && lib.recent) || []).forEach(k => add(get(k)));
+    ((lib && lib.liked) || []).forEach(k => add(get(k)));
+    ((lib && lib.songs) || []).forEach(add);
+    return out;
+  }
+  const nearEnd = (top, height, full, margin = 600) => full - (top + height) <= margin;
+  function newShelves(have, page) {
+    const seen = new Set();
+    (have || []).forEach(s => { if (s.id) seen.add("i:" + s.id); if (s.title) seen.add("t:" + s.title.toLowerCase()); });
+    const out = [];
+    (page || []).forEach(s => {
+      if (!s || !(s.items || []).length) return;
+      const ki = s.id ? "i:" + s.id : "", kt = s.title ? "t:" + s.title.toLowerCase() : "";
+      if ((ki && seen.has(ki)) || (kt && seen.has(kt))) return;
+      if (ki) seen.add(ki);
+      if (kt) seen.add(kt);
+      out.push(s);
+    });
+    return out;
+  }
+
+  const api = { shuffleOrder, greeting, quickPicks, nearEnd, newShelves, nextIndex, prevIndex, upNext, nextRepeat, fadeVolume, sleepVolume, lrcCurrent, resumeAt, showSkip, countdown, SPEEDS, nextSpeed, speedLabel, clock, episode, search, artists, albums };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ArgusMediaLogic = api;
 })(typeof window !== "undefined" ? window : this);
