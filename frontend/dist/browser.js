@@ -704,3 +704,27 @@ const ArgusBrowser = (() => {
   return { mount, open, get state() { return st; } };
 })();
 window.ArgusBrowser = ArgusBrowser;
+
+// Dec 2026: when a turn ends, offer to close the browser tabs Argus opened for it (browser_agenttabs.go). Argus
+// works in its own tabs so the user's pages stay as they were; nothing is closed unless the user says so.
+(() => {
+  if (typeof on !== "function") return;
+  const api = () => (window.go && go.main && go.main.App) || {};
+  on("done", async () => {
+    if (!api().BrowserAgentTabs || typeof chatCard !== "function") return;
+    let tabs = [];
+    try { tabs = (await api().BrowserAgentTabs()) || []; } catch (e) { return; }
+    if (!tabs.length) return;
+    const one = tabs.length === 1;
+    const names = tabs.map(t => esc(t.title || t.url || "a tab")).join(", ");
+    const card = chatCard(`<div class="title"><span class="label acc">${one ? "Close the tab" : "Close the " + tabs.length + " tabs"} ${BrandName.NAME} used?</span></div>
+      <div>${names}</div>
+      <div class="actions"><button class="btn accent sm go">${one ? "Close tab" : "Close tabs"}</button><button class="btn ghost sm no">Keep</button></div>`);
+    card.classList.add("tabclean");
+    $(".go", card).onclick = async () => {
+      for (const t of tabs) { try { await api().BrowserCloseTab(t.id); } catch (e) {} }
+      card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">${one ? "Tab closed" : "Tabs closed"}</span>`;
+    };
+    $(".no", card).onclick = () => card.remove();
+  });
+})();

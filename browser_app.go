@@ -325,6 +325,9 @@ func (b *hostBrowserT) stopLocked() {
 
 // Stop closes the browser (the app is quitting).
 func (b *hostBrowserT) Stop() {
+	if v := b.view(); v.Native {
+		saveBrowserTabs(v) // the tabs as they were when Argus quit
+	}
 	if platformNativeBrowser != nil {
 		platformNativeBrowser.Stop()
 	}
@@ -716,7 +719,7 @@ func (b *hostBrowserT) view() BrowserView {
 			URL:     curURL,
 			Title:   curTitle,
 			Loading: loading,
-			Tabs:    tabs,
+			Tabs:    withSleeping(tabs), // tabs restored asleep (browser_session.go) follow the live ones
 			Current: cur,
 			Driving: driving,
 			Action:  action,
@@ -746,8 +749,12 @@ func (b *hostBrowserT) view() BrowserView {
 }
 
 func (b *hostBrowserT) emitState() {
+	v := b.view()
+	if v.Native {
+		saveBrowserTabs(v) // remembered for the next launch (browser_session.go)
+	}
 	if theApp != nil {
-		theApp.termEmit("browser_state", b.view())
+		theApp.termEmit("browser_state", v)
 	}
 }
 
@@ -773,6 +780,7 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 		if err := nb.Ensure(b.emitState); err != nil {
 			return BrowserView{OK: false, Native: true, Name: nb.Name(), Error: err.Error(), Tabs: []BrowserTab{}}
 		}
+		restoreBrowserTabs(nb) // once per launch: the tabs from last time (browser_session.go)
 		return b.view()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -1179,6 +1187,9 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 // BrowserSwitchTab shows another tab; Argus's next step works in it too.
 func (a *App) BrowserSwitchTab(id string) BrowserView {
 	if nb := activeNativeBrowser(); nb != nil {
+		if u, ok := wakeTab(id); ok { // a tab restored asleep loads now, as a real tab
+			return a.BrowserNewTab(u)
+		}
 		_ = nb.SwitchTab(id)
 		return hostBrowser.view()
 	}
@@ -1219,7 +1230,12 @@ func (b *hostBrowserT) focusTab(ctx context.Context, id string) {
 func (a *App) BrowserCloseTab(id string) BrowserView {
 	b := hostBrowser
 	if nb := activeNativeBrowser(); nb != nil {
+		if _, ok := wakeTab(id); ok { // closing a sleeping tab only forgets it
+			b.emitState()
+			return b.view()
+		}
 		_ = nb.CloseTab(id)
+		forgetAgentTab(id)
 		return b.view()
 	}
 	b.mu.Lock()

@@ -234,7 +234,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 			return "", "", err
 		}
 		tok := nativeMarkDoc(ctx, nb)
-		if err := nb.Navigate(u); err != nil {
+		if err := nativeOpenInOwnTab(nb, u); err != nil { // never over the user's own page (browser_agenttabs.go)
 			return "", "", err
 		}
 		did = "Opened " + u
@@ -274,6 +274,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 				if t.ID != curID {
 					_ = nb.SwitchTab(t.ID)
 				}
+				markAgentTab(t.ID) // a tab Argus's click opened is Argus's to offer to close
 				did += "; it opened a new tab, now reading that tab"
 				tok = ""
 				break
