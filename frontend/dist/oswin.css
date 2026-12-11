@@ -1,4 +1,4 @@
-/* The OS window's own buttons, the drag handle and the power menu (oswin.js; Finn, 2026-12-10). */
+/* The OS window's own buttons, the drag handle and the power menu (oswin.js, 2026-12-10). */
 
 /* The buttons sit at the top of the rail, in a row. */
 #osWinCtl { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; flex: none; margin: -4px 0 10px; }
@@ -31,7 +31,9 @@ html.os-drag #osRail button, html.os-drag #osRail input { --wails-draggable: no-
 
 /* The power menu: Shut down or Log out, beside the power button. */
 .ospower { position: fixed; z-index: 2147482500; min-width: 190px; padding: 6px; border-radius: 12px; display: grid; gap: 2px;
-  background: var(--raised, var(--paper, #1a1d24)); color: var(--ink, #eef2ff); box-shadow: 0 0 0 1px var(--hair, rgba(255,255,255,.12)), 0 14px 40px rgba(0,0,0,.35);
+  /* Solid, not glass: --raised is translucent in most themes, so the chat box behind showed through Shut down and
+     Log out and they were hard to read. */
+  background: var(--ground, #121318); color: var(--ink, #eef2ff); box-shadow: 0 0 0 1px var(--hair2, rgba(255,255,255,.18)), 0 14px 40px rgba(0,0,0,.45);
   font-family: var(--sans, Inter, system-ui, sans-serif); font-size: 13px; }
 .ospower button { appearance: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: flex; align-items: center; gap: 10px;
   padding: 8px 10px; border-radius: 8px; text-align: left; --wails-draggable: no-drag; }
