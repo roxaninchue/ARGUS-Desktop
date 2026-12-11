@@ -30,7 +30,7 @@
   --spec: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.40) 45%, rgba(255,255,255,.20));
   --accent: #111114; --accent-ink: #111114; --accent-soft: rgba(0,0,0,.07); --on-accent: #FFFFFF; --on-ink: #FFFFFF;
   --brand: #0D28FF; --brand-text: #0D28FF; --brand-soft: rgba(13,40,255,.12);
-  --error: #C0272D; --danger: #E5484D; --warning: #895C00; --waiting: #E0A020; --success: #0D744A; --success-fill: #128A59; --unread: #2F7BFF;
+  --error: #A61E24; --danger: #E5484D; --warning: #895C00; --waiting: #E0A020; --success: #0D744A; --success-fill: #128A59; --unread: #2F7BFF;
   --shadow: 0 6px 22px rgba(0,0,0,.12);
   --shadow-lg: 0 10px 34px rgba(30,30,60,.10), 0 2px 6px rgba(30,30,60,.06);
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
