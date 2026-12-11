@@ -107,7 +107,7 @@ const ArgusWidgets = (() => {
     const m = e.target.closest("[data-m]"), M = window.ArgusMusic;
     if (m && M) { M[m.dataset.m] && M[m.dataset.m](); setTimeout(() => mark("m"), 60); return; }
     const r = e.target.closest("[data-chat],[data-go]"); if (!r) return;
-    if (r.dataset.chat && typeof openChat === "function") { if (window.ArgusWM && !ArgusWM.isOpen("main")) ArgusWM.open("main"); openChat(r.dataset.chat); }
+    if (r.dataset.chat && typeof openChat === "function") { if (window.ArgusWM) { if (!ArgusWM.isOpen("main")) ArgusWM.open("main"); else ArgusWM.focus("main"); } openChat(r.dataset.chat); }
     else if (r.dataset.go && typeof show === "function") show(r.dataset.go, r.dataset.arg || undefined);
   }
 

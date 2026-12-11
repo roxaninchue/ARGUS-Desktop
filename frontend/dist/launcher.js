@@ -42,7 +42,7 @@ const ArgusLauncher = (() => {
     { name: "Shut down", icon: "power", kw: "quit exit close stop power off turn off", run: () => window.ArgusOSWin ? ArgusOSWin.shutdown() : (API().QuitApp && API().QuitApp()) },
     { name: "Switch user", icon: "users", kw: "account profile power sign out", run: () => window.Users && Users.switchUser && Users.switchUser() },
   ];
-  const openMain = () => { const W = window.ArgusWM; if (W && !W.isOpen("main")) W.open("main"); };
+  const openMain = () => { const W = window.ArgusWM; if (!W) return; if (!W.isOpen("main")) W.open("main"); else W.focus("main"); }; // in front of an app window too
   const goChat = () => { openMain(); if (window.Shell && Shell.go) Shell.go("chat"); else show("work"); };
 
   function apps() {
