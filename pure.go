@@ -547,6 +547,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				state = fmt.Sprint(changed) // 0.38.0: recall after a remember or forget isn't a repeat of the one before it
 			} else if c.Function.Name == pureBReadName || c.Function.Name == pureBShotName {
 				state = pureBrowserState(changed) // 0.39.0: a read after a click, a typed field or an open isn't a repeat
+			} else if isPureBrowserAct(c.Function.Name) {
+				state = hostBrowserURL() // 11 Dec 2026: the same click on another page isn't a repeat
 			} else if c.Function.Name == pureShellName {
 				// Unreleased: running the checks again after fixing a file isn't a repeat, nor after a job of this chat
 				// started, stopped or exited. A command that edits from the shell counts only the file tools' edits, so
@@ -598,19 +600,18 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				res = delHeld
 			} else {
 				backup := delBackup(delPaths)
-				switch verdict {
-				case "note":
-					res = a.pureRunStoppable(rctx, s, c)
-					raw = res
-					if !pureNotRun(res) {
-						res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
-						if l := backoff.line(); l != "" {
-							res += "\n[" + l + "]"
-						}
+				res = a.pureRunStoppable(rctx, s, c)
+				raw = res
+				// 11 Dec 2026: a repeat that brought back something new is progress (a page that moved, a poll whose
+				// output grew, a test run whose failures changed): it gets no "Same as" line and no Loop guard row.
+				if progress := guard.done(raw); verdict == "note" && !pureNotRun(res) && progress && backoff.waited == 0 {
+					verdict = ""
+				}
+				if verdict == "note" && !pureNotRun(res) {
+					res = strings.TrimRight(res, "\n") + "\n" + loopNoteLine(same, sim)
+					if l := backoff.line(); l != "" {
+						res += "\n[" + l + "]"
 					}
-				default:
-					res = a.pureRunStoppable(rctx, s, c)
-					raw = res
 				}
 				if backup != "" {
 					if pureNotRun(res) {
@@ -642,7 +643,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				use.Called = append(use.Called, c.Function.Name)
 			}
 			if !pureNotRun(res) { // progress: a result this turn hasn't seen (a poll whose output moved counts)
-				k := sha256.Sum256([]byte(c.Function.Name + "\x00" + raw))
+				rk := loopResultKey(raw) // 11 Dec 2026: timings aren't news
+				k := sha256.Sum256(append([]byte(c.Function.Name+"\x00"), rk[:]...))
 				if !seenRes[k] {
 					seenRes[k], fresh = true, true
 				}

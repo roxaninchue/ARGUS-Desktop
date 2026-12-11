@@ -306,3 +306,98 @@ func TestLoopGuardRecentOnly(t *testing.T) {
 		}
 	}
 }
+
+// 11 Dec 2026: browser actions are compared by what they do. A sign-in that clicks through numbered elements, pages
+// through a list or types two codes into one field isn't a loop; the same click on the same page is.
+func TestLoopGuardBrowserActions(t *testing.T) {
+	g := &loopGuard{}
+	for _, ref := range []int{5, 7, 12, 15, 21, 23} {
+		if n, _ := g.seeState(pureBClickName, fmt.Sprintf(`{"ref":%d}`, ref), "https://gitlab.com/users/sign_in"); n != 0 {
+			t.Fatalf("click on [%d] counted as a repeat (%d)", ref, n)
+		}
+	}
+	for i := 2; i < 6; i++ {
+		if n, _ := g.seeState(pureBOpenName, fmt.Sprintf(`{"url":"https://gitlab.com/explore/projects?page=%d"}`, i), ""); n != 0 {
+			t.Fatalf("page %d counted (%d)", i, n)
+		}
+	}
+	if n, _ := g.seeState(pureBOpenName, `{"url":"https://gitlab.com/users/sign_up"}`, ""); n != 0 {
+		t.Fatal("sign_up counted as sign_in")
+	}
+	g.seeState(pureBTypeName, `{"ref":7,"text":"123456","submit":true}`, "u")
+	if n, _ := g.seeState(pureBTypeName, `{"ref":7,"text":"654321","submit":true}`, "u"); n != 0 {
+		t.Fatal("a second code counted")
+	}
+	if n, _ := g.seeState(pureBTypeName, `{"ref":7,"text":"654321"}`, "u"); n != 0 {
+		t.Fatal("the same text without Enter counted")
+	}
+	// The same click on the same page is a repeat; on another page it isn't.
+	h := &loopGuard{}
+	h.seeState(pureBClickName, `{"ref":9}`, "https://a.test/x")
+	if n, _ := h.seeState(pureBClickName, `{"ref": 9}`, "https://a.test/x"); n != 1 {
+		t.Fatalf("same click, same page: n=%d", n)
+	}
+	if n, _ := h.seeState(pureBClickName, `{"ref":9}`, "https://a.test/y"); n != 0 {
+		t.Fatalf("same click, other page: n=%d", n)
+	}
+	if n, _ := h.seeState(pureBOpenName, `{"url":"https://www.A.test/x/#top"}`, ""); n != 0 {
+		t.Fatal("first open counted")
+	}
+	if n, _ := h.seeState(pureBOpenName, `{"url":"http://a.test/x"}`, ""); n != 1 {
+		t.Fatal("the same address written another way didn't count")
+	}
+}
+
+// 11 Dec 2026: a repeat that brings back something new is progress; one that brings back the same thing isn't.
+// Timings don't make a result new.
+func TestLoopGuardProgress(t *testing.T) {
+	g := &loopGuard{}
+	g.see("job_log", `{"id":3}`)
+	if !g.done("building… 10%") {
+		t.Fatal("first result not new")
+	}
+	g.see("job_log", `{"id":3}`)
+	if !g.done("building… 40%") {
+		t.Fatal("output that moved read as no progress")
+	}
+	g.see("job_log", `{"id":3}`)
+	if g.done("building… 40%") {
+		t.Fatal("the same output read as progress")
+	}
+	h := &loopGuard{}
+	h.see("browser_read", `{}`)
+	h.done("OK (1.2s) · Page: \"Sign in\" · https://x.test took 3.4s at 10:41:07")
+	h.see("browser_read", `{}`)
+	if h.done("OK (0.7s) · Page: \"Sign in\" · https://x.test took 0.9s at 10:41:19") {
+		t.Fatal("only the timings changed, read as progress")
+	}
+	// Results are only compared with the calls the newest one was alike.
+	k := &loopGuard{}
+	k.see("run_shell", `{"command":"go test ./..."}`)
+	k.done("ok")
+	k.see("run_shell", `{"command":"ls"}`)
+	if !k.done("ok") {
+		t.Fatal("a different call with the same result read as no progress")
+	}
+}
+
+// 11 Dec 2026: in a turn, the third alike call whose result changed each time gets no "Same as" line and no row.
+func TestLoopGuardNoNoteWhenResultsMove(t *testing.T) {
+	a, s, tp := pureToolApp(t, "autopilot")
+	var calls []llm.ToolCall
+	for i := 0; i < 4; i++ {
+		calls = append(calls, shellCall(fmt.Sprintf("c%d", i+1), `{"command":"echo x >> grow.txt; wc -c < grow.txt"}`))
+	}
+	res, guards := loopGuardTurn(t, a, s, tp, calls)
+	if len(res) != 4 {
+		t.Fatalf("results: %q", res)
+	}
+	for i, r := range res {
+		if strings.Contains(r, "[Same as") {
+			t.Fatalf("call %d noted though its output moved: %q", i+1, r)
+		}
+	}
+	if len(guards) != 0 {
+		t.Fatalf("events: %+v", guards)
+	}
+}

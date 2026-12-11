@@ -52,7 +52,17 @@ package main
 // (pureStallSteps, raised from 5 to 15 the same day), the step limit and the time budget in pure.go, which wrap the
 // turn up without cancelling a call.
 
+// Unreleased, progress (the owner, 11 Dec 2026: "adapt it for browser and different tasks so real work doesn't get read
+// as a useless/stuck loop"). Two changes, both code:
+//
+//   - Every call's result is remembered, normalised (loopResultKey: timings out). A call alike earlier ones whose result
+//     none of them brought back is progress (done): no "Same as" line, no Loop guard row. Only the same call with the
+//     same result, a third time, is noted.
+//   - browser_click, browser_type and browser_open are compared by what they do (browserStepSimilarity), and their
+//     state is the page's address: a sign-in clicking through numbered elements, or paging a list, isn't a repeat.
+
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -84,10 +94,13 @@ const (
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
 type loopGuard struct {
 	calls []loopCall
+	last  []int // the earlier calls the newest call was alike (seeState), for done
 }
 
 type loopCall struct {
 	name, args, state string
+	res               [32]byte // the call's result, normalised (loopResultKey); set by done
+	hasRes            bool
 }
 
 // see compares a call with the earlier calls this turn (same tool name only) and records it. It returns how many earlier
@@ -99,6 +112,7 @@ func (g *loopGuard) see(name, args string) (n int, sim float64) { return g.seeSt
 func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 	c := loopCall{name: name, args: canonArgs(args), state: state}
 	total := 0.0
+	g.last = g.last[:0]
 	from := max(0, len(g.calls)-loopWindow) // Unreleased: only the recent calls count, not the start of a long turn
 	for i := from; i < len(g.calls); i++ {
 		e := g.calls[i]
@@ -115,9 +129,13 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 		if c.name == pureReadName {
 			s = readSimilarity(e.args, c.args)
 		}
+		if isPureBrowserAct(c.name) {
+			s = browserStepSimilarity(c.name, e.args, c.args)
+		}
 		if s >= bar {
 			n++
 			total += s
+			g.last = append(g.last, i)
 		}
 	}
 	g.calls = append(g.calls, c)
@@ -125,6 +143,86 @@ func (g *loopGuard) seeState(name, args, state string) (n int, sim float64) {
 		sim = total / float64(n)
 	}
 	return n, sim
+}
+
+// done records the newest call's result and says whether it is progress (11 Dec 2026, the owner: "adapt it for browser
+// and different tasks so real work doesn't get read as a useless/stuck loop"): true when no earlier alike call
+// brought back the same result. A poll whose output moved, a build whose errors changed, a page that changed after
+// a click: the call is alike, the work isn't stuck, so it gets no "Same as" line. Timings don't make a result new.
+func (g *loopGuard) done(res string) bool {
+	if len(g.calls) == 0 {
+		return true
+	}
+	k := loopResultKey(res)
+	c := &g.calls[len(g.calls)-1]
+	c.res, c.hasRes = k, true
+	for _, i := range g.last {
+		if i < len(g.calls)-1 && g.calls[i].hasRes && g.calls[i].res == k {
+			return false
+		}
+	}
+	return true
+}
+
+// loopTimeRe are the parts of a result that change on every run without saying anything new: "OK (1.2s)",
+// "took 3.4s", "in 120ms", clock times and elapsed counters.
+var loopTimeRe = regexp.MustCompile(`(?i)\(\d+(\.\d+)?\s*(ms|s|m)\)|\b\d+(\.\d+)?\s*(ms|s|sec|secs|seconds?)\b|\b\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\b`)
+
+// loopResultKey is a result with its timings taken out, hashed: two runs that read the same are the same key.
+func loopResultKey(res string) [32]byte {
+	return sha256.Sum256([]byte(loopTimeRe.ReplaceAllString(strings.TrimSpace(res), "#")))
+}
+
+// isPureBrowserAct: the browser tools that act on a page. They are compared by what they do (browserStepSimilarity).
+func isPureBrowserAct(name string) bool {
+	return name == pureBClickName || name == pureBTypeName || name == pureBOpenName
+}
+
+// browserStepSimilarity compares two browser actions by what they do (11 Dec 2026). Their arguments are short, so by
+// letters {"ref":5} and {"ref":7} read 89% alike, and two pages of a list ("?page=2", "?page=3") 98%; a sign-in that
+// clicked through a few numbered elements was reported as a loop. Now: a click is the same only on the same element,
+// typing only the same text into the same element (and Enter or not), an open only the same address. Then 1, else 0.
+func browserStepSimilarity(name, a, b string) float64 {
+	if a == b {
+		return 1
+	}
+	pa, pb := parseArgsMap(a), parseArgsMap(b)
+	if pa == nil || pb == nil {
+		return argSimilarity(a, b)
+	}
+	switch name {
+	case pureBOpenName:
+		ua, _ := pa["url"].(string)
+		ub, _ := pb["url"].(string)
+		if loopURL(ua) == loopURL(ub) {
+			return 1
+		}
+		return 0
+	case pureBClickName, pureBTypeName:
+		if browserRefOf(pa["ref"]) != browserRefOf(pb["ref"]) {
+			return 0
+		}
+		ta, _ := pa["text"].(string)
+		tb, _ := pb["text"].(string)
+		sa, _ := anyBool(pa["submit"])
+		sb, _ := anyBool(pb["submit"])
+		if ta != tb || sa != sb {
+			return 0
+		}
+		return 1
+	}
+	return argSimilarity(a, b)
+}
+
+// loopURL is an address as the guard compares it: no scheme, no fragment, no trailing slash, lower case.
+func loopURL(raw string) string {
+	u := strings.ToLower(strings.TrimSpace(raw))
+	if i := strings.Index(u, "#"); i >= 0 {
+		u = u[:i]
+	}
+	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	u = strings.TrimPrefix(u, "www.")
+	return strings.TrimRight(u, "/")
 }
 
 // loopVerdict is what the guard does with a call that matches n earlier calls: "" (nothing) or "note" (it runs, and
