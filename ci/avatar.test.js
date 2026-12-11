@@ -54,6 +54,17 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   ok(/Upgrade/.test((d.querySelector(".shmenu") || {}).textContent || ""), "Upgrade row on Basic");
   w.__acct.user.avatar_url = "https://example.test/v1/avatar/u1?v=1"; await w.eval("loadAccount()"); await tick(30);
   ok(av.dataset.key && av.dataset.key.startsWith("https://"), "picture URL is used when set");
+  // Settings' account row uses the same picture as the rail badge and the Account card (it showed only the letter).
+  { const RealImage = w.Image; // jsdom loads no images: fire onload once src is set
+    w.Image = function () { const i = new RealImage(); Object.defineProperty(i, "src", { set(v) { i.setAttribute("src", v); setTimeout(() => i.onload && i.onload(), 0); }, get() { return i.getAttribute("src"); } }); return i; };
+    const nav = d.createElement("div"); w.eval("settingsNav")(nav, () => {}); await tick(30);
+    const sp = nav.querySelector(".sme .smeav"), img = sp && sp.querySelector("img");
+    ok(img && img.getAttribute("src") === "https://example.test/v1/avatar/u1?v=1" && !sp.textContent.trim(), "Settings' account row shows the picture, not the letter");
+    w.__acct.user.avatar_url = ""; await w.eval("loadAccount()"); await tick(30);
+    const nav2 = d.createElement("div"); w.eval("settingsNav")(nav2, () => {}); await tick(30);
+    const sp2 = nav2.querySelector(".sme .smeav");
+    ok(sp2 && !sp2.querySelector("img") && sp2.textContent.trim() === "A", "without a picture it keeps the letter");
+    w.Image = RealImage; }
   w.__acct.signed_in = false; w.__acct.user = null; await w.eval("loadAccount()"); await tick(30);
   ok(!d.querySelector(".avwrap .avplan") && !av.classList.contains("hasav"), "signed out: icon back, no pill");
   ok(!errs.length, "no page errors" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));

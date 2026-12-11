@@ -30,7 +30,7 @@ const ArgusNotes = (() => {
 
   // What clicking it does: the same as clicking the system notification (notify_app.go notificationClicked).
   function act(e) {
-    const W = window.ArgusWM; if (W && !W.isOpen("main")) W.open("main");
+    const W = window.ArgusWM; if (W) { if (!W.isOpen("main")) W.open("main"); else W.focus("main"); }
     const chat = e.chat || "";
     if (e.kind === "suggest" && e.prompt) {
       if (window.Shell && Shell.go) Shell.go("chat"); else show("work");

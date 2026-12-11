@@ -144,6 +144,15 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
     ok(parseInt(app.style.zIndex) > parseInt(files.style.zIndex), "focusing Chat puts it in front of an app window");
     files.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true })); await tick();
     ok(parseInt(files.style.zIndex) > parseInt(app.style.zIndex) && files.classList.contains("wm-front"), "clicking an app window brings it in front of Chat");
+    // The Chat app on the rail brings an open Argus window in front of Settings (it used to switch the view behind it).
+    w.eval('show("settings", "mcp")'); await tick(80);
+    const set1 = d.getElementById("aw-settings");
+    ok(set1.classList.contains("wm-front") && parseInt(set1.style.zIndex) > parseInt(app.style.zIndex), "Settings opens in front of Chat");
+    await tick(900); // no key press just before: a view focusing its input must not be what raises the window
+    rail.querySelector("[data-app=chat]").click(); await tick(60);
+    ok(app.classList.contains("wm-front") && !set1.classList.contains("wm-front") && parseInt(app.style.zIndex) > parseInt(set1.style.zIndex) && !set1.classList.contains("wm-hidden"),
+      "clicking Chat on the rail brings the Argus window in front of Settings (Settings stays open behind)");
+    ok(rail.querySelector("[data-app=chat]").classList.contains("on"), "the rail marks Chat as the app in front");
     w.eval('ArgusWM.close("files")'); key(w, s0); await tick(60); }
   // Keyboard: Super+Arrows move the window in front; tabbing into a window raises it, background focus doesn't.
   { const sup = k => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true }));

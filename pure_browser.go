@@ -60,6 +60,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
 )
 
 var pureBrowserOn = true
@@ -532,7 +533,11 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 	if strings.HasPrefix(out, "Stopped: ") {
 		return not + " the turn was stopped."
 	}
-	return a.pureBrowserShown(ctx, out)
+	shown := a.pureBrowserShown(ctx, out)
+	if mm := pagePrefix.FindStringSubmatch(shown); mm != nil && vault.IsSignInPage(mm[1]) {
+		shown += signInHint(mm[1], a.secrets().ListFor(vault.AgentArgus))
+	}
+	return shown
 }
 
 // armRecorder starts browser_api's recorder on the browser's tab before and after an action, so a page's requests

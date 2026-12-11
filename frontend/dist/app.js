@@ -607,8 +607,8 @@ function loadConvInner(conv) {
       if (m.content && m.content !== "…") turnText(turn, (turn.text ? "\n\n" : "") + m.content.replace(/\n\n\(cut off here\)$/, ""));
       (m.tool_calls || []).forEach(tc => {
         if (Agents.isMainTool(tc.function.name)) {
-          const hm = /(?:agent|browser task) "([^"]+)"/.exec(results[tc.id] || "");
-          if ((tc.function.name === "dispatch_agent" || tc.function.name === "agent_start" || tc.function.name === "browser_task") && hm) anchors[hm[1]] = turn.el;
+          const hm = /agent "([^"]+)"/.exec(results[tc.id] || "");
+          if ((tc.function.name === "dispatch_agent" || tc.function.name === "agent_start") && hm) anchors[hm[1]] = turn.el;
           return;
         }
         if (tc.function.name === "request_secret" && window.SecretForm && tc.id in results) { // 0.40.0: a saved chat shows the pill, never a form
@@ -1310,7 +1310,7 @@ on("retract", d => {
 on("tool", t => {
   if (!current) return;
   dropFileStreams(current); // Unreleased: the live preview gives way to the real step and its approval card
-  if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" || t.name === "agent_start" ? "Handing this to a background agent" : t.name === "browser_task" ? "Handing this to a browser task" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
+  if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" || t.name === "agent_start" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
   if (t.name === "request_secret") { thinking(false); return; } // 0.40.0: its form card is the step (secret_form)
   thinking(false);
   if (current.text) current.text += "\n\n";
@@ -2685,6 +2685,12 @@ function settingsNav(nav, onPick) {
     const sub = acct ? (acct.name && acct.email ? acct.email : "Account") : "Sign in (optional)";
     const av = acct && typeof avColor === "function" ? `<span class="smeav" style="background:${avColor(acct)}">${esc(avLetter(acct))}</span>` : `<span class="smeav off">${Lucide.svg("user")}</span>`;
     me.innerHTML = `${av}<span class="smet"><span class="smen">${esc(nm)}</span><span class="smes">${esc(sub)}</span></span>${Lucide.svg("chevron-right", "i sm schev")}`;
+    // The account's picture, as the rail badge and the Account card show it (the letter until it loads, or without one).
+    if (acct && /^https:\/\//.test(acct.avatar_url || "")) {
+      const sp = me.querySelector(".smeav"), img = new Image(); img.alt = ""; img.referrerPolicy = "no-referrer";
+      img.onload = () => { sp.textContent = ""; sp.append(img); };
+      img.src = acct.avatar_url;
+    }
     me.onclick = () => onPick("account", me);
     nav.append(me);
   }

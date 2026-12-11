@@ -91,6 +91,8 @@ var googleScopeNames = map[string]string{
 	gScope + "contacts.readonly":        "see your contacts",
 	scopeCourses:                        "see your Google Classroom classes",
 	scopeCoursework:                     "see your Classroom assignments and grades",
+	scopeYouTubeRead:                    "see your YouTube channel, subscriptions, playlists and likes",
+	scopeYouTubeManage:                  "like videos, subscribe and add to playlists on YouTube",
 }
 
 // implies: holding the key scope also satisfies the listed ones.
@@ -98,6 +100,7 @@ var implies = map[string][]string{
 	gScope + "calendar.events": {gScope + "calendar.events.readonly"},
 	gScope + "gmail.modify":    {gScope + "gmail.readonly", gScope + "gmail.compose"},
 	"https://mail.google.com/": {gScope + "gmail.readonly", gScope + "gmail.compose", gScope + "gmail.send"},
+	scopeYouTubeManage:         {scopeYouTubeRead},
 }
 
 // ScopeLabel is a scope in words.
@@ -111,7 +114,7 @@ func ScopeLabel(s string) string {
 // Catalog is every built-in connector, in display order.
 var Catalog = []*Connector{
 	{
-		ID: "google", Name: "Google", Blurb: "Gmail, Calendar, Drive, Contacts and Classroom", Auth: AuthOAuth,
+		ID: "google", Name: "Google", Blurb: "Gmail, Calendar, Drive, Contacts, Classroom and YouTube", Auth: AuthOAuth,
 		AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
 		BaseScopes: []string{"openid", "email"},
 		AuthParams: url.Values{"access_type": {"offline"}, "prompt": {"consent"}, "include_granted_scopes": {"true"}},
@@ -121,14 +124,14 @@ var Catalog = []*Connector{
 		},
 		Steps: []string{
 			"Open Google Cloud Console and create a project (any name).",
-			"APIs & Services › Library: enable Gmail API, Google Calendar API, Google Drive API and People API (and Google Classroom API for the student tools).",
+			"APIs & Services › Library: enable Gmail API, Google Calendar API, Google Drive API and People API (plus YouTube Data API v3 for YouTube, and Google Classroom API for the student tools).",
 			"OAuth consent screen: External, then add your own Google address as a test user.",
 			"Credentials › Create credentials › OAuth client ID › Application type: Desktop app.",
 			"Paste the client ID and client secret here, then Connect. Google signs in through 127.0.0.1, so there's no redirect URI to add.",
 		},
 		Console: "https://console.cloud.google.com/apis/credentials", ConsoleName: "Google Cloud Console",
 		AnyPort: true, SecretRequired: true,
-		Groups: []string{"gmail", "calendar", "drive", "contacts", "classroom"},
+		Groups: []string{"gmail", "calendar", "drive", "contacts", "classroom", "youtube"},
 		WhoAmI: googleWho,
 	},
 	{
@@ -184,7 +187,7 @@ var Catalog = []*Connector{
 
 // GroupNames are the tool groups in words, for the prompt and the UI.
 var GroupNames = map[string]string{
-	"gmail": "Gmail", "calendar": "Google Calendar", "drive": "Google Drive", "contacts": "Google Contacts", "classroom": "Google Classroom",
+	"gmail": "Gmail", "calendar": "Google Calendar", "drive": "Google Drive", "contacts": "Google Contacts", "classroom": "Google Classroom", "youtube": "YouTube",
 	"github": "GitHub", "spotify": "Spotify", "notion": "Notion", "slack": "Slack",
 }
 

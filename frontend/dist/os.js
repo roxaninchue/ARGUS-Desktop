@@ -42,8 +42,9 @@ const ArgusOS = (() => {
   const WM = () => window.ArgusWM;
   const winApp = v => !!(window.AppWin && AppWin.handles(v));
   const mainOpen = () => !WM() || WM().isOpen("main");
-  // Opening an app shows the Argus window first (restored from minimised or reopened after close).
-  const openMain = () => { if (WM() && !WM().isOpen("main")) WM().open("main"); };
+  // Opening an app shows the Argus window first (restored from minimised or reopened after close) and brings it in
+  // front: an open Argus window behind Settings or another app window stays hidden otherwise.
+  const openMain = () => { if (!WM()) return; if (!WM().isOpen("main")) WM().open("main"); else WM().focus("main"); };
 
   // The window buttons setupFrame (app.js) draws on the top bar act on the Argus window, not the OS window.
   function frame(ctl) {

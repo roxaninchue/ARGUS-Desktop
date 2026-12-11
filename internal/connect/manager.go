@@ -63,12 +63,12 @@ func New(dir string, sec Secrets, host Host) *Manager {
 // BuiltinTools is every connector tool, in display order.
 func BuiltinTools() []*Tool {
 	var all []*Tool
-	for _, l := range [][]*Tool{googleTools(), classroomTools(), githubTools(), spotifyTools(), notionTools(), slackTools()} {
+	for _, l := range [][]*Tool{googleTools(), classroomTools(), youtubeTools(), githubTools(), spotifyTools(), notionTools(), slackTools()} {
 		all = append(all, l...)
 	}
 	for _, t := range all {
 		switch t.Group {
-		case "gmail", "calendar", "drive", "contacts", "classroom":
+		case "gmail", "calendar", "drive", "contacts", "classroom", "youtube":
 			t.Connector = "google"
 		default:
 			t.Connector = t.Group
