@@ -1,0 +1,49 @@
+{
+ "pops": [
+  {
+   "i": 1,
+   "kind": "cookie",
+   "ad": false,
+   "text": "We use cookies to improve your experience and for personalised ads. Accept all cookies Cookie settings ×",
+   "cover": 0.19,
+   "ctrls": [
+    {
+     "j": 1,
+     "tag": "button",
+     "role": "",
+     "text": "Accept all cookies",
+     "label": "",
+     "title": "",
+     "cls": "accept",
+     "href": "",
+     "w": 300,
+     "h": 60
+    },
+    {
+     "j": 2,
+     "tag": "button",
+     "role": "",
+     "text": "Cookie settings",
+     "label": "",
+     "title": "",
+     "cls": "",
+     "href": "",
+     "w": 120,
+     "h": 40
+    },
+    {
+     "j": 3,
+     "tag": "button",
+     "role": "",
+     "text": "×",
+     "label": "Close",
+     "title": "",
+     "cls": "banner-close-button",
+     "href": "",
+     "w": 24,
+     "h": 24
+    }
+   ]
+  }
+ ]
+}

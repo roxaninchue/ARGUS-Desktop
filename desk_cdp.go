@@ -33,6 +33,7 @@ import (
 	"image/jpeg"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -473,21 +474,29 @@ func (s *webSess) attach(ctx context.Context, t webTarget) error {
 	return nil
 }
 
-// followNewTab: a click that opened a new tab moves Argus to it.
-func (s *webSess) followNewTab(ctx context.Context, before map[string]bool) bool {
+// followNewTab: a click that opened a new tab moves Argus to it. A new tab on an ad network (a pop-under) is
+// closed again and Argus stays where it was: adHost is its host then, and followed is false.
+func (s *webSess) followNewTab(ctx context.Context, before map[string]bool) (followed bool, adHost string) {
 	pages, err := webTargets(s.base)
 	if err != nil {
-		return false
+		return false, ""
 	}
 	for _, p := range pages {
 		if !before[p.ID] {
+			if webIsAdURL(p.URL) {
+				if resp, err := webHTTP.Get(s.base + "/json/close/" + url.PathEscape(p.ID)); err == nil {
+					resp.Body.Close()
+				}
+				u, _ := url.Parse(p.URL)
+				return false, u.Hostname()
+			}
 			s.mu.Lock()
 			err := s.attach(ctx, p)
 			s.mu.Unlock()
-			return err == nil
+			return err == nil, ""
 		}
 	}
-	return false
+	return false, ""
 }
 
 func (s *webSess) pageIDs() map[string]bool {
@@ -525,27 +534,35 @@ type webPage struct {
 }
 
 // webSnapshotJS numbers the visible, usable elements near the viewport (data-argus-ref) and returns
-// the page as text. %d, %d, %t: max elements, text cap, whole page.
+// the page as text. %d, %d, %t: max elements, text cap, whole page. An element keeps its number for as long as the
+// document lives (Dec 2026): new elements get the next unused numbers, so a banner closed or a list grown between two
+// reads never shifts [12] to [9]. Links and buttons inside ads (browser_popups.go) aren't numbered.
 const webSnapshotJS = `(() => {
  const MAX = %d, TEXT = %d, ALL = %t;
  const clean = s => String(s || "").replace(/\s+/g, " ").trim();
+` + webAdJS + `
  const q = s => clean(s).slice(0, 80).replace(/"/g, "'");
  const vis = el => { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return null;
    const s = getComputedStyle(el); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return null; return r; };
  const near = r => ALL || (r.bottom > -innerHeight * 0.25 && r.top < innerHeight * 1.25);
- document.querySelectorAll("[data-argus-ref]").forEach(e => e.removeAttribute("data-argus-ref"));
  const SEL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=option],[role=combobox],[role=searchbox],[role=switch],[contenteditable=""],[contenteditable=true],[onclick]';
  const label = el => { if (el.labels && el.labels[0]) { const l = el.labels[0]; return el.tagName === "SELECT" && l.contains(el) ? l.innerText.replace(el.innerText, "") : l.innerText; } const id = el.getAttribute("aria-labelledby"); const l = id && document.getElementById(id); return l ? l.innerText : ""; };
  const name = el => q(el.getAttribute("aria-label") || (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" ? label(el) : el.innerText) || el.title || el.alt || ((el.querySelector && el.querySelector("img[alt]")) || {}).alt || el.getAttribute("name") || "");
- let n = 0, more = 0; const els = [], seen = new Set();
+ let n = 0, more = 0, last = +window.__argusRefN || 0; const els = [], seen = new Set(), used = new Set();
+ const firstOf = new Set(); // a copied element (cloneNode keeps attributes) gets a number of its own
+ document.querySelectorAll("[data-argus-ref]").forEach(e => { const v = e.getAttribute("data-argus-ref"); if (firstOf.has(v)) e.removeAttribute("data-argus-ref"); else firstOf.add(v); });
+ const inSeen = el => { for (let p = el.parentElement; p; p = p.parentElement) if (seen.has(p)) return true; return false; };
  for (const el of document.querySelectorAll(SEL)) {
-   if (seen.has(el) || (el.parentElement && el.parentElement.closest("[data-argus-ref]") && el.tagName !== "INPUT")) continue;
+   if (seen.has(el) || (el.tagName !== "INPUT" && inSeen(el)) || isAd(el)) continue;
    const r = vis(el); if (!r) continue;
    if (!near(r) || n >= MAX) { more++; continue; }
-   seen.add(el); n++; el.setAttribute("data-argus-ref", String(n));
+   let id = +el.getAttribute("data-argus-ref") || 0;
+   if (!id || used.has(id)) { id = ++last; el.setAttribute("data-argus-ref", String(id)); }
+   if (id > last) last = id;
+   used.add(id); seen.add(el); n++;
    const tag = el.tagName.toLowerCase(), type = (el.getAttribute("type") || "").toLowerCase();
    let kind = el.getAttribute("role") || (tag === "a" ? "link" : tag === "input" ? (type || "text") + " field" : tag === "textarea" ? "text box" : tag);
-   let line = "[" + n + "] " + kind + ' "' + name(el) + '"';
+   let line = "[" + id + "] " + kind + ' "' + name(el) + '"';
    if ((tag === "input" || tag === "textarea") && type !== "password" && el.value && !/checkbox|radio|submit|button/.test(type)) line += ' value="' + q(el.value) + '"';
    if ((tag === "input" || tag === "textarea") && el.placeholder) line += ' hint="' + q(el.placeholder) + '"';
    if (type === "checkbox" || type === "radio") line += el.checked ? " checked" : " unchecked";
@@ -554,6 +571,7 @@ const webSnapshotJS = `(() => {
    if (el.disabled || el.getAttribute("aria-disabled") === "true") line += " (disabled)";
    els.push(line);
  }
+ window.__argusRefN = last;
  let text = clean(document.body ? document.body.innerText : "");
  if (text.length > TEXT) text = text.slice(0, TEXT) + " …";
  return { url: location.href, title: document.title, text, els, more, y: Math.round(scrollY), h: Math.round(document.documentElement.scrollHeight), vh: innerHeight, ready: document.readyState };
@@ -881,12 +899,16 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			did = "Opened " + u
 		}
 		s.settle(ctx, tok, webLoadWait)
+		if nav.ErrorText == "" {
+			did = joinNote(did, webDismissPopups(ctx, s.conn.eval))
+		}
 		detail = "opened " + clipShortCU(u, 60)
 	case "read", "screenshot":
 		if act == "screenshot" {
 			detail = "Captured page"
 		} else {
 			detail = "Read the page"
+			did = webDismissPopups(ctx, s.conn.eval)
 		}
 	case "click":
 		if ref <= 0 {
@@ -910,11 +932,14 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			did += " (note: it was " + p.Why + ")"
 		}
 		deskPause(250 * time.Millisecond)
-		if s.followNewTab(ctx, before) {
+		if followed, ad := s.followNewTab(ctx, before); followed {
 			did += "; it opened a new tab, now reading that tab"
 			tok = ""
+		} else if ad != "" {
+			did += "; it opened an ad (" + ad + ") in a new tab, which was closed"
 		}
 		s.settle(ctx, tok, webLoadWait)
+		did = joinNote(did, webDismissPopups(ctx, s.conn.eval))
 		detail = fmt.Sprintf("clicked [%d]", ref)
 	case "type":
 		if ref <= 0 {

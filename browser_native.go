@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"image/jpeg"
 	"image/png"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -81,6 +82,11 @@ func nativeEvalJSON(ctx context.Context, nb nativeBrowser, expr string, out any)
 		return nil
 	}
 	return json.Unmarshal([]byte(raw), out)
+}
+
+// nativePageEval runs scripts in the native browser's tab for webDismissPopups.
+func nativePageEval(nb nativeBrowser) pageEval {
+	return func(ctx context.Context, js string, out any) error { return nativeEvalJSON(ctx, nb, js, out) }
 }
 
 func nativeReadPage(ctx context.Context, nb nativeBrowser, full bool) (webPage, error) {
@@ -239,18 +245,20 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		}
 		did = "Opened " + u
 		nativeSettle(ctx, nb, tok, true, webLoadWait)
+		did = joinNote(did, webDismissPopups(ctx, nativePageEval(nb)))
 		detail = "opened " + clipShortCU(u, 60)
 	case "read", "screenshot":
 		if act == "screenshot" {
 			detail = "Captured page"
 		} else {
 			detail = "Read the page"
+			did = webDismissPopups(ctx, nativePageEval(nb))
 		}
 	case "click":
 		if ref <= 0 {
 			return "", "", errors.New("click needs ref: the element's number from the page text")
 		}
-		beforeTabs, _, _ := nb.Tabs()
+		beforeTabs, beforeCur, _ := nb.Tabs()
 		beforeIDs := map[string]bool{}
 		for _, t := range beforeTabs {
 			beforeIDs[t.ID] = true
@@ -271,6 +279,16 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		afterTabs, curID, _ := nb.Tabs()
 		for _, t := range afterTabs {
 			if !beforeIDs[t.ID] {
+				if webIsAdURL(t.URL) { // a pop-under ad: closed, and Argus stays on its page (browser_popups.go)
+					_ = nb.CloseTab(t.ID)
+					if t.ID == curID && beforeCur != "" {
+						_ = nb.SwitchTab(beforeCur)
+					}
+					if u, err := url.Parse(t.URL); err == nil {
+						did += "; it opened an ad (" + u.Hostname() + ") in a new tab, which was closed"
+					}
+					break
+				}
 				if t.ID != curID {
 					_ = nb.SwitchTab(t.ID)
 				}
@@ -281,6 +299,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 			}
 		}
 		nativeSettle(ctx, nb, tok, false, webLoadWait)
+		did = joinNote(did, webDismissPopups(ctx, nativePageEval(nb)))
 		detail = fmt.Sprintf("clicked [%d]", ref)
 	case "type":
 		if ref <= 0 {

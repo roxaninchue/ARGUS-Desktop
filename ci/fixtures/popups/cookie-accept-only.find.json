@@ -1,0 +1,25 @@
+{
+ "pops": [
+  {
+   "i": 1,
+   "kind": "cookie",
+   "ad": false,
+   "text": "This website uses cookies to ensure you get the best experience. Accept all",
+   "cover": 0.13,
+   "ctrls": [
+    {
+     "j": 1,
+     "tag": "a",
+     "role": "button",
+     "text": "Accept all",
+     "label": "",
+     "title": "",
+     "cls": "cc-btn cc-allow",
+     "href": "#",
+     "w": 200,
+     "h": 50
+    }
+   ]
+  }
+ ]
+}

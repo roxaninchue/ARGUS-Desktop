@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><title>Shop</title></head>
+<body>
+<!-- A newsletter modal over a backdrop: "Subscribe" is never pressed, "No thanks" closes it. -->
+<main data-box="0 0 1024 700"><a href="/shoes" data-box="10 10 60 20">Shoes</a><a href="/bags" data-box="80 10 60 20">Bags</a><button data-box="10 60 100 30">Filter</button></main>
+<div class="modal-backdrop" style="position:fixed" data-box="0 0 1024 768">
+  <div role="dialog" aria-modal="true" data-box="312 200 400 300">
+    <h2>Get 10% off</h2><p>Join our newsletter for deals.</p>
+    <input type="email" placeholder="Email" data-box="340 300 340 30">
+    <button data-box="340 350 340 40" onclick="window.__subscribed = true">Subscribe</button>
+    <a href="#" data-box="460 410 100 20" onclick="document.querySelector('.modal-backdrop').remove(); return false">No thanks</a>
+  </div>
+</div>
+</body></html>

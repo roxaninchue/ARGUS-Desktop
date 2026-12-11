@@ -1,0 +1,25 @@
+{
+ "pops": [
+  {
+   "i": 1,
+   "kind": "overlay",
+   "ad": true,
+   "text": "×",
+   "cover": 1,
+   "ctrls": [
+    {
+     "j": 1,
+     "tag": "button",
+     "role": "",
+     "text": "×",
+     "label": "Close",
+     "title": "",
+     "cls": "",
+     "href": "",
+     "w": 24,
+     "h": 24
+    }
+   ]
+  }
+ ]
+}

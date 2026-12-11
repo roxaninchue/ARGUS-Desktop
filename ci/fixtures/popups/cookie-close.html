@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><title>Bakery</title></head>
+<body>
+<!-- A cookie banner whose biggest button is "Accept all"; × closes it. data-box is the layout the test gives jsdom (x y w h). -->
+<nav data-box="0 0 1024 40"><a href="/menu" data-box="10 10 60 20">Menu</a> <a href="/order" data-box="80 10 60 20">Order</a></nav>
+<main data-box="0 40 1024 600"><h1>Fresh bread</h1><button id="buy" data-box="10 100 120 30">Add to basket</button><a href="/about" data-box="10 140 60 20">About us</a></main>
+<div id="onetrust-banner-sdk" style="position:fixed" data-box="0 620 1024 148">
+  <p>We use cookies to improve your experience and for personalised ads.</p>
+  <button id="accept" data-box="700 660 300 60" onclick="window.__accepted = true">Accept all cookies</button>
+  <button data-box="560 660 120 40">Cookie settings</button>
+  <button class="banner-close-button" aria-label="Close" data-box="990 625 24 24" onclick="this.closest('#onetrust-banner-sdk').remove()">×</button>
+</div>
+</body></html>
