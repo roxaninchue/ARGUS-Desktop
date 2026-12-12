@@ -14,6 +14,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/base64"
@@ -131,6 +132,7 @@ var stt struct {
 	busy bool
 	rec  *exec.Cmd
 	wav  string
+	done chan struct{} // closed when rec has exited (one Wait, owned by RecStart)
 }
 
 func (a *App) sttPrefs() ComposerPrefs { a.mu.Lock(); defer a.mu.Unlock(); return a.prefs.Composer }
@@ -596,11 +598,29 @@ func (a *App) RecStart() string {
 	wav := tf.Name()
 	tf.Close()
 	c := quiet(exec.Command(lookCmd(prog), recordArgs(prog, wav)...))
+	var errBuf bytes.Buffer
+	c.Stderr = &errBuf
 	if err := c.Start(); err != nil {
 		_ = os.Remove(wav)
 		return "Couldn't start the microphone: " + err.Error()
 	}
-	stt.rec, stt.wav = c, wav
+	done := make(chan struct{})
+	go func() { _ = c.Wait(); close(done) }()
+	// A recorder that can't open the device (no PulseAudio for ffmpeg -f pulse, a busy
+	// ALSA card, no permission) exits at once. Before, RecStart still said "recording",
+	// the UI showed a running timer, and the user only learned "Nothing was recorded"
+	// after speaking. Give it a moment and report its own error instead.
+	select {
+	case <-done:
+		_ = os.Remove(wav)
+		msg := sttLastLine(errBuf.String())
+		if msg == "no details" {
+			msg = prog + " stopped right away"
+		}
+		return "Couldn't start the microphone: " + msg
+	case <-time.After(recStartGrace):
+	}
+	stt.rec, stt.wav, stt.done = c, wav, done
 	go func() { // never record forever
 		time.Sleep(3 * time.Minute)
 		stt.Lock()
@@ -616,13 +636,13 @@ func (a *App) RecStart() string {
 // RecStop ends a RecStart recording and transcribes it (cancel = throw it away).
 func (a *App) RecStop(cancel bool) Transcript {
 	stt.Lock()
-	c, wav := stt.rec, stt.wav
-	stt.rec, stt.wav = nil, ""
+	c, wav, done := stt.rec, stt.wav, stt.done
+	stt.rec, stt.wav, stt.done = nil, "", nil
 	stt.Unlock()
 	if c == nil {
 		return Transcript{Error: "Nothing was recording."}
 	}
-	stopGently(c)
+	stopGently(c, done)
 	defer os.Remove(wav)
 	if cancel {
 		return Transcript{}
@@ -633,9 +653,17 @@ func (a *App) RecStop(cancel bool) Transcript {
 	return a.transcribeFile(wav)
 }
 
-func stopGently(c *exec.Cmd) {
-	done := make(chan struct{})
-	go func() { _ = c.Wait(); close(done) }()
+// recStartGrace is how long RecStart waits to see whether the recorder dies at once.
+var recStartGrace = 400 * time.Millisecond
+
+// stopGently interrupts the recorder (so it finishes the WAV header) and waits for the
+// exit RecStart's goroutine reports; c.Wait must only be called once.
+func stopGently(c *exec.Cmd, done <-chan struct{}) {
+	select {
+	case <-done:
+		return // already exited
+	default:
+	}
 	interrupt(c)
 	select {
 	case <-done:

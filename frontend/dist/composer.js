@@ -425,26 +425,55 @@ on("stt_error", msg => {
 });
 on("rec_limit", () => { if (rec) stopRec(false); });
 
-async function startRec() {
-  if (rec) return;
-  // 1) The window's own microphone (WebView2 on Windows, WKWebView on macOS).
+// webMicStart opens the window's microphone and starts collecting mono float chunks.
+// Returns {rec} on success, {denied} when the user or OS refused, {} when there is no
+// usable WebView microphone. The AudioContext is resumed explicitly: WebKit (and Chromium's
+// autoplay policy) start it "suspended" when it is created outside a click (after an await,
+// or from the stt_ready event), and a suspended context never calls onaudioprocess, so the
+// recording came back empty ("Nothing was recorded"). Anything opened is released on failure
+// so the mic indicator never stays on.
+async function webMicStart() {
   const md = navigator.mediaDevices;
-  if (md && md.getUserMedia) {
-    try {
-      const stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-      const AC = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AC();
-      const src = ctx.createMediaStreamSource(stream);
-      const node = ctx.createScriptProcessor(4096, 1, 1);
-      const chunks = [];
-      node.onaudioprocess = ev => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-      src.connect(node); node.connect(ctx.destination);
-      rec = { kind: "web", stream, ctx, node, src, chunks, rate: ctx.sampleRate, t0: Date.now() };
-      recUI(true); return;
-    } catch (e) {
-      if (e && e.name === "NotAllowedError" && !(STT && STT.native)) { voiceCard({ error: (BrandName.NAME + " isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again.") }); return; }
-    }
+  if (!md || !md.getUserMedia) return {};
+  let stream = null, ctx = null;
+  try {
+    stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("no AudioContext");
+    ctx = new AC();
+    if (ctx.state === "suspended" && ctx.resume) { try { await ctx.resume(); } catch (e) {} }
+    if (ctx.state && ctx.state !== "running") throw new Error("audio context " + ctx.state);
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    node.onaudioprocess = ev => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    src.connect(node); node.connect(ctx.destination);
+    return { rec: { kind: "web", stream, ctx, node, src, chunks, rate: ctx.sampleRate, t0: Date.now() } };
+  } catch (e) {
+    try { if (stream) stream.getTracks().forEach(x => x.stop()); } catch (_) {}
+    try { if (ctx) ctx.close(); } catch (_) {}
+    return { denied: !!(e && (e.name === "NotAllowedError" || e.name === "SecurityError")) };
   }
+}
+
+// webMicStop releases a webMicStart recording.
+function webMicStop(r) {
+  try { r.node.disconnect(); r.src.disconnect(); } catch (e) {}
+  try { r.stream.getTracks().forEach(x => x.stop()); } catch (e) {}
+  try { r.ctx.close(); } catch (e) {}
+}
+
+let recStarting = false; // a second click while the mic is still opening must not start a second recording
+async function startRec() {
+  if (rec || recStarting) return;
+  recStarting = true;
+  try { await startRecInner(); } finally { recStarting = false; }
+}
+async function startRecInner() {
+  // 1) The window's own microphone (WebView2 on Windows, WKWebView on macOS).
+  const w = await webMicStart();
+  if (w.rec) { rec = w.rec; recUI(true); return; }
+  if (w.denied && !(STT && STT.native)) { voiceCard({ error: (BrandName.NAME + " isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again.") }); return; }
   // 2) A recorder program (WebKitGTK on Linux has no WebView microphone).
   if (STT && STT.native) {
     const err = await API().RecStart();
@@ -459,10 +488,11 @@ async function stopRec(cancel) {
   rec = null; recUI(false);
   let t = null;
   if (r.kind === "web") {
-    try { r.node.disconnect(); r.src.disconnect(); r.stream.getTracks().forEach(x => x.stop()); r.ctx.close(); } catch (e) {}
+    webMicStop(r);
     if (cancel) return;
     const secs = (Date.now() - r.t0) / 1000;
     if (secs < 0.4) { toastLine("Hold on a little longer: click the mic, speak, then click again."); return; }
+    if (!r.chunks.length) { toastLine("Nothing was recorded. Check that a microphone is connected and allowed."); return; }
     micBusy(true);
     try { t = await API().Transcribe(wavB64(r.chunks, r.rate)); } catch (e) { t = { error: String(e) }; }
   } else {
@@ -528,8 +558,11 @@ function wavB64(chunks, rate) {
   v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, len * 2, true);
   for (let i = 0; i < len; i++) {
     const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio));
+    // Downsampling averages the source samples in this slot; when the source is slower than
+    // 16 kHz (ratio < 1, e.g. a Bluetooth headset at 8 kHz) the slot can be empty, so take the
+    // nearest sample instead of writing silence.
     let s = 0; for (let j = a; j < b; j++) s += all[j];
-    const x = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+    const x = Math.max(-1, Math.min(1, b > a ? s / (b - a) : (all[Math.min(a, all.length - 1)] || 0)));
     v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
   }
   const bytes = new Uint8Array(buf); let bin = "";
