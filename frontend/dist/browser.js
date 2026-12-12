@@ -34,6 +34,16 @@ const ArgusBrowser = (() => {
   const tabName = t => (t.title && t.title !== "about:blank" ? t.title : isBlank(t.url) ? "New tab" : hostOf(t.url) || t.url);
   // 0.24.5: a tab shows the site's real icon (the browser's own faviconUrl), never a made-up letter. A new tab
   // shows the Argus mark; a page with no icon (or one that fails to load) a plain globe.
+  // Browser profiles (browser_profiles.go): a tab outside the shared default profile wears a small chip with its
+  // profile's name (a throwaway profile's reads "temp") and a colour of its own, so the tabs of one profile match and
+  // two sessions of one site side by side can be told apart.
+  const PROF_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
+  const isTmpProf = p => /^tmp-[0-9a-f]{8}$/.test(p || "");
+  const profColor = p => { let h = 0; for (const c of String(p || "")) h = (h * 31 + c.codePointAt(0)) >>> 0; return PROF_COLORS[h % PROF_COLORS.length]; };
+  const profLabel = p => (isTmpProf(p) ? "temp" : String(p || "").slice(0, 14));
+  const profTitle = p => (isTmpProf(p) ? `Profile: throwaway (${p}), deleted when its last tab closes` : `Profile: ${p}, isolated: its own cookies and sign-ins`);
+  const profChip = t => (!t || !t.profile ? "" :
+    `<span class="ab-prof${isTmpProf(t.profile) ? " tmp" : ""}" style="--pc:${profColor(t.profile)}" title="${esc(profTitle(t.profile))}">${esc(profLabel(t.profile))}</span>`);
   const safeIcon = u => (/^(https?:\/\/|data:image\/)/i.test(u || "") && String(u).length < 4096 ? u : "");
   const globe = () => `<span class="ab-fav ab-fav-ic">${ic("globe", "i xs")}</span>`;
   function favHTML(t, loading) {
@@ -564,8 +574,8 @@ const ArgusBrowser = (() => {
     if (!isLive()) return;
     const tabsEl = q(".ab-tabs", hostEl);
     const tabs = st.tabs || [];
-    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}" title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}">
-        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>
+    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
+        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>${profChip(t)}
         <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
       + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
     fallbackIcons(tabsEl);
@@ -803,7 +813,7 @@ const ArgusBrowser = (() => {
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.browser = el => mount(el);
-  return { mount, open, get state() { return st; } };
+  return { mount, open, get state() { return st; }, profChip, profColor, profLabel };
 })();
 window.ArgusBrowser = ArgusBrowser;
 

@@ -357,7 +357,7 @@
       // Unreleased (pure_browser_gestures.go, pure_browser_tabs.go, pure_views.go close_view).
       case "browser_swipe": { const d = String(v("direction") || "").toLowerCase(); const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return "Swiping" + (/^(up|down|left|right)$/.test(d) ? " " + d : "") + (n ? ` on [${n}]` : "") + " in the browser"; }
       case "browser_watch": { const sec = Math.round(+a.seconds || 20); return `Watching the browser's page for ${Math.min(Math.max(sec, 2), 120)}s`; }
-      case "browser_tabs": return String(v("action")).toLowerCase() === "close" ? (Array.isArray(a.ids) && a.ids.length > 1 ? `Closing ${a.ids.length} browser tabs` : "Closing a browser tab") : "Checking the browser's tabs";
+      case "browser_tabs": return String(v("action")).toLowerCase() === "close" ? (Array.isArray(a.ids) && a.ids.length > 1 ? `Closing ${a.ids.length} browser tabs` : "Closing a browser tab") : String(v("action")).toLowerCase() === "profiles" ? "Checking the browser's profiles" : "Checking the browser's tabs";
       case "close_view": return "Closing " + (v("view") ? clip(String(v("view")).replace(/^./, c => c.toUpperCase()), 24) : "an app");
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       // 0.40.0: secure forms.
