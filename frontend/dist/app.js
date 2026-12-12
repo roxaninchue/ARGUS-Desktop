@@ -3154,26 +3154,50 @@ function doctorView(el) {
 }
 
 // ---------- jobs ----------
+// Unreleased: a row's × removes the job (a running one is stopped first, jobs_dismiss_app.go); Clear removes every
+// finished one. Shares the removal rules with the Overview's Background Tasks (jobs-logic.js).
+const jobsPageGone = window.ArgusJobsLogic ? ArgusJobsLogic.Removals() : null;
 function jobsView(el) {
   const { col, acts } = page(el, "Jobs", "Background jobs", ("Servers, watchers and long builds " + BrandName.NAME + " started. They stop when you quit " + BrandName.NAME + "."));
-  const rf = h("button", "btn line sm", `${icon("retry", "i sm")}Refresh`); acts.append(rf);
+  const JL = window.ArgusJobsLogic;
+  const clr = h("button", "btn ghost sm jobs-clear", "Clear"); clr.title = "Remove finished jobs"; clr.style.display = "none";
+  const rf = h("button", "btn line sm", `${icon("retry", "i sm")}Refresh`); acts.append(clr, rf);
   const rows = h("div", "rows"); const box = h("div", "logbox"); box.style.marginTop = "14px"; box.style.display = "none";
   col.append(rows, box);
-  const draw = async () => {
-    const t = String(await API().Jobs() || "");
+  let lines = [];
+  const paint = () => {
     rows.innerHTML = "";
-    const jobs = [...t.matchAll(/^Job (\d+) \[([^\]]+)\] (.*)$/gm)];
-    jobs.forEach(m => {
+    const shown = jobsPageGone ? jobsPageGone.visible(lines) : lines;
+    clr.style.display = JL && shown.some(JL.isFinished) ? "" : "none";
+    shown.forEach(l => {
+      const m = /^Job (\d+) \[([^\]]+)\] (.*)$/.exec(l); if (!m) return;
       const id = +m[1], running = /^running/.test(m[2]);
-      const r = h("div", "r", `<span class="dot ${running ? "" : "off"}"></span><div class="main"><div class="t mono small">${esc(m[3])}</div><div class="s">Job ${id} · ${esc(m[2])}</div></div>`);
+      const r = h("div", "r jobrow", `<span class="dot ${running ? "" : "off"}"></span><div class="main"><div class="t mono small">${esc(m[3])}</div><div class="s">Job ${id} · ${esc(m[2])}</div></div>`);
       const a = h("div", "acts");
       const lg = h("button", "btn ghost xs", "Log"); lg.onclick = async () => { box.style.display = ""; box.textContent = await API().JobLog(id); };
       a.append(lg);
       if (running) { const st = h("button", "btn line xs", "Stop"); st.onclick = async () => { box.style.display = ""; box.textContent = await API().JobStop(id); refreshJobCount(); draw(); }; a.append(st); }
+      if (JL) {
+        const x = h("button", "jobx", icon("x", "i sm")); x.type = "button"; x.title = running ? "Stop and remove" : "Remove"; x.setAttribute("aria-label", "Remove task");
+        x.onclick = async ev => {
+          ev.stopPropagation();
+          const res = await JL.removeJob(API(), jobsPageGone, id, paint);
+          if (res && !res.removed && res.error && !/^No job \d+/.test(res.error)) { box.style.display = ""; box.textContent = res.error; }
+          refreshJobCount(); draw();
+        };
+        a.append(x);
+      }
       r.append(a); rows.append(r);
     });
-    if (!jobs.length) { rows.append(h("div", "empty", ("<b>No background jobs</b>When " + BrandName.NAME + " starts a server or watcher, it shows up here."))); if (t.trim() && !/no jobs/i.test(t)) { box.style.display = ""; box.textContent = t; } }
+    if (!shown.length) { rows.append(h("div", "empty", ("<b>No background jobs</b>When " + BrandName.NAME + " starts a server or watcher, it shows up here."))); }
   };
+  const draw = async () => {
+    const t = String(await API().Jobs() || "");
+    lines = t.split("\n").map(x => x.trim()).filter(x => /^Job \d+ \[/.test(x));
+    paint();
+    if (!lines.length && t.trim() && !/no (background )?jobs/i.test(t)) { box.style.display = ""; box.textContent = t; }
+  };
+  clr.onclick = async () => { if (!JL) return; await JL.clearFinished(API(), jobsPageGone, lines, paint); refreshJobCount(); draw(); };
   rf.onclick = draw; draw();
 }
 

@@ -393,6 +393,10 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .rows .main .s { color: var(--sub); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
 .rows .r.click { cursor: pointer; } .rows .r.click:hover { background: var(--faint); }
 .rows .acts { display: flex; gap: 4px; align-items: center; }
+/* Unreleased: the Jobs page's × (remove a job): shows on the row's hover or keyboard focus, like the Overview's. */
+.rows .jobx { width: 26px; height: 26px; border-radius: 7px; display: inline-grid; place-items: center; color: var(--weak); opacity: 0; transition: opacity .12s, color .12s, background .12s; }
+.rows .jobrow:hover .jobx, .rows .jobrow:focus-within .jobx { opacity: 1; }
+.rows .jobx:hover, .rows .jobx:focus-visible { color: var(--ink); background: var(--faint2); }
 .kv { display: grid; grid-template-columns: 130px 1fr; border: 1px solid var(--hair2); background: var(--raised); }
 .kv > * { padding: 9px 14px; border-top: 1px solid var(--hair); }
 .kv > :nth-child(1), .kv > :nth-child(2) { border-top: 0; }
