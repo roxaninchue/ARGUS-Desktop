@@ -93,7 +93,10 @@ type turnNotes struct {
 	loaded string
 	// refreshing is a task note pass running in the background (tick), so the turn never waits on one.
 	refreshing bool
-	wg         sync.WaitGroup // background refreshes; end waits for them so the session entry has the last note
+	// browsed: the turn used the browser (12 Dec 2026). What it read there never reaches the review's evidence, so
+	// the review called right answers "fabricated" and sent them back; a browser turn's reply now stands unreviewed.
+	browsed bool
+	wg      sync.WaitGroup // background refreshes; end waits for them so the session entry has the last note
 }
 
 // notesStart opens the turn's notepads. nil when they're off or the request needs none.
@@ -157,6 +160,9 @@ func (n *turnNotes) step(c llm.ToolCall, res string) {
 		what += " " + p
 	}
 	n.mu.Lock()
+	if strings.HasPrefix(c.Function.Name, "browser") {
+		n.browsed = true
+	}
 	n.t.Add("step", what+" → "+notesFlat(res, 360))
 	if len(n.t.Entries) > notepad.TurnEntries {
 		n.t.Entries = n.t.Entries[len(n.t.Entries)-notepad.TurnEntries:]
@@ -270,7 +276,7 @@ func (n *turnNotes) review(ctx context.Context, reply string, evidence []string,
 		return ""
 	}
 	n.mu.Lock()
-	if n.t.Reviews >= notesReviews {
+	if n.browsed || n.t.Reviews >= notesReviews {
 		n.mu.Unlock()
 		return ""
 	}

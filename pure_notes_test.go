@@ -345,3 +345,16 @@ func TestNotesLiveRefreshAndLessons(t *testing.T) {
 		t.Fatalf("lesson not kept: %v", l)
 	}
 }
+
+func TestReviewSkipsBrowserTurns(t *testing.T) {
+	n := &turnNotes{t: &notepad.Turn{Depth: notepad.DepthDeep}}
+	var c llm.ToolCall
+	c.Function.Name = pureBReadName
+	n.step(c, "page")
+	if !n.browsed {
+		t.Fatal("a browser call didn't mark the turn")
+	}
+	if line := n.review(context.Background(), strings.Repeat("answer ", 200), nil, false); line != "" {
+		t.Fatal(line)
+	}
+}
