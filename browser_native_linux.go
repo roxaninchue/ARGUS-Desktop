@@ -407,6 +407,7 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		defer C.free(unsafe.Pointer(cCache))
 		defer C.free(unsafe.Pointer(cCookies))
 
+		linuxSchemeLight()
 		if C.argus_wk_init_host(cData, cCache, cCookies) == 0 {
 			initErr = errors.New("could not attach native WebKit view to window")
 			return
@@ -913,7 +914,10 @@ func hostTune(ctx context.Context) {
 		found := C.int(0)
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		if err := linuxWK.onMain(cctx, func() { found = C.argus_host_tune(&smooth, &major, &minor) }); err != nil {
+		if err := linuxWK.onMain(cctx, func() {
+			found = C.argus_host_tune(&smooth, &major, &minor)
+			linuxSchemeLight()
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "argus: render: %v\n", err)
 			return
 		}
@@ -952,4 +956,18 @@ func argusWKMediaAllowed(uri *C.char) C.int {
 		return 1
 	}
 	return 0
+}
+
+// linuxSchemeLight (GTK thread) makes pages load light unless ARGUS_BROWSER_SCHEME says otherwise, and notes what the
+// desktop asked for so the app's own System theme still follows it (browser_native_linux.c, argus_scheme_light).
+func linuxSchemeLight() {
+	light := C.int(0)
+	if browserColorScheme() == "light" {
+		light = 1
+	}
+	if C.argus_scheme_light(light) != 0 {
+		systemDark.Store(1)
+	} else {
+		systemDark.Store(0)
+	}
 }
