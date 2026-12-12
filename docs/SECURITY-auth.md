@@ -28,8 +28,10 @@ database.
    - `state` matches `^[A-Za-z0-9_-]{16,128}$`;
    - `code_challenge` is 43 base64url chars and the method is `S256` (plain is refused);
    - `redirect` is `http://127.0.0.1:<1024-65535>/…` or `http://[::1]:<port>/…` with no
-     user info, query or fragment (`loopbackRedirect` in `cloud/src/util.ts`). `localhost`
-     and every non-loopback host are refused;
+     user info, query or fragment (`loopbackRedirect` in `cloud/src/util.ts`), or exactly
+     the app's own scheme `blaze://auth/cb` (`appRedirect`, same file). `localhost` and every
+     other host are refused. Any local app can register a custom scheme, so the `blaze://`
+     return relies on PKCE: the one-time code is useless without the verifier;
    - every requested scope is on that provider's allow-list (`cloud/src/providers.ts`).
    It then stores a state record under a fresh Worker-side state (24 random bytes) and
    redirects to the provider.
@@ -56,6 +58,8 @@ database.
 | from the provider (server side) | access token, refresh token, token type, granted scopes, expiry; Slack team name; Notion workspace name |
 | sign-in only (server side) | Google: `sub`, email, `email_verified`, name, picture (`openidconnect.googleapis.com/v1/userinfo`). GitHub: user id, login, name, avatar URL, and verified emails (`api.github.com/user`, `/user/emails`) |
 | `POST /oauth/redeem` | one-time code, PKCE verifier, client label |
+| `GET /v1/auth/<p>/web`, `POST /v1/auth/web/redeem` | web sign-in from the website: an https return URL on an `ALLOWED_ORIGINS` origin; the one-time code the callback leaves in the return URL's fragment (`#bz_oauth=`) |
+| `GET /v1/keys`, `POST /v1/keys` | the session token; the account's model-key blob, encrypted on the client with AES-256-GCM (`internal/keystore/sync.go`, `cloud/src/keys.ts`) |
 | `POST /oauth/<p>/refresh` | a provider refresh token (passed to the provider; the response is returned, nothing is stored) |
 | `GET /v1/me`, `POST /v1/logout`, `POST /v1/account/delete` | the Argus session token (`Authorization: Bearer bz_…`) |
 
@@ -71,8 +75,11 @@ is used once to read the profile and is then dropped; it is not stored.
 | `email:<lower-case email>` | user id | none |
 | `ident:<provider>:<subject>` | user id | none |
 | `sess:<sha256(session token)>` | user id, created, expiry, client label | 90 days |
-| `oauthstate:<worker state>` | flow (login/connect), provider, loopback redirect, desktop state, PKCE challenge, scopes, expiry | 10 minutes; deleted on first callback |
+| `oauthstate:<worker state>` | flow (login/connect/web), provider, redirect (loopback, `blaze://auth/cb`, or the web return URL), desktop state, PKCE challenge, scopes, expiry | 10 minutes; deleted on first callback |
 | `oauthcode:<sha256(one-time code)>` | **connect:** the provider tokens (access + refresh, plaintext) and scopes. **sign-in:** the user id. Plus provider, PKCE challenge, expiry | **2 minutes** (5 before Worker 0.5.1); deleted on a successful redeem |
+| `keys:<uid>` | the encrypted model-key blob, its revision, updated time | none |
+| `keykey:<uid>` | the 32-byte key that decrypts that blob | none |
+| `webcode:<sha256(one-time code)>` | a web sign-in's result for `/v1/auth/web/redeem` | 2 minutes |
 | `rl:signup:<ip>` | count of sign-ups refused as `email_taken` from that IP | 1 hour window |
 | `rl:login:ip:<ip>`, `rl:login:email:<sha256(email)>` | count of failed sign-ins | 15 minute window |
 
@@ -95,18 +102,25 @@ exchange are turned into `HttpError`s and are not logged. What can reach these l
 exception from KV, `fetch`, crypto or JSON parsing; a JSON parse failure on a profile
 response may quote part of that response in its message (profile fields, not tokens).
 
-`cloud/wrangler.toml` has no `[observability]` block, so this config does not turn on
-persisted Workers Logs. Cloudflare's live log stream (`wrangler tail` / dashboard) shows
+The Worker's config is rendered from `cloud/wrangler.template.toml` (`render-config.sh`);
+its `[observability]` block sets `enabled = false`, so persisted Workers Logs are off. Cloudflare's live log stream (`wrangler tail` / dashboard) shows
 each request's URL: the `start` URL (desktop state, PKCE challenge, loopback port,
 scopes) and the `callback` URL (the provider's authorization code and the Worker state).
 By the time anyone could read it, that provider code has been exchanged and is single-use.
 
 ## What it never sees
 
-- Your model API keys, MCP server tokens, or anything else in your keychain.
+- Your MCP server tokens, connector tokens after redeem, or anything else in your keychain
+  except model API keys (below).
+- Your model API keys in the clear. While you are signed in, key sync (`keysync.go`,
+  `internal/keystore/sync.go`) uploads them as a blob encrypted on the client, but the
+  Worker makes and keeps the blob's key (`keykey:<uid>`) and hands it to every session of
+  the account. This is not end-to-end encryption: whoever controls this Worker and its KV
+  could decrypt your model keys. Signing out stops the sync.
 - The data your connectors read or write (mail, calendar, files, repos, playlists, pages,
-  messages). After redeem, the desktop calls provider APIs directly with its tokens; the
-  only desktop code that talks to the Worker is `internal/cloud/cloud.go`.
+  messages). After redeem, the desktop calls provider APIs directly with its tokens. The
+  desktop talks to the Worker from `internal/cloud/cloud.go` (sign-in, connectors) and
+  `internal/keystore/sync.go` (model-key sync).
 - Your Google/GitHub/Spotify/Notion/Slack password. You type it on the provider's page.
 - Connectors set up with your own developer app ("Use your own key/developer app" under
   *Advanced*): that OAuth runs on the desktop and never touches the Worker.
@@ -169,9 +183,11 @@ provider's console and `wrangler secret put` stops refreshes with the old one.
 - State: random Worker state, single use, 10-minute expiry, bound to the provider; the
   desktop rejects a loopback hit whose `state` isn't its own.
 - PKCE: S256 only, verifier checked in constant time before tokens are released.
-- Redirects: loopback only (`127.0.0.1` / `[::1]`, port ≥ 1024).
-- CORS: no wildcard. Only origins listed in `ALLOWED_ORIGINS` (empty in `wrangler.toml`)
-  get CORS headers; a browser request with any other `Origin` can't POST (403).
+- Redirects: loopback (`127.0.0.1` / `[::1]`, port ≥ 1024), the app scheme
+  `blaze://auth/cb`, and for web sign-in an https return URL on an allowed origin.
+- CORS: no wildcard. Only origins listed in `ALLOWED_ORIGINS` get CORS headers
+  (`cloud/wrangler.template.toml` lists `https://blazeinchue.pages.dev` and
+  `https://cyp-apps.pages.dev`, which are also the allowed web sign-in return origins); a browser request with any other `Origin` can't POST (403).
 - Responses carry `Cache-Control: no-store`, `nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`; the HTML error page has a `default-src 'none'` CSP and escapes
   its text.

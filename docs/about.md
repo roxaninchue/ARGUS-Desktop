@@ -19,7 +19,7 @@ Argus Desktop is a free AI assistant for Windows, macOS, and Linux (Go + Wails) 
 - **One continuous conversation** with topics, markdown, code blocks, diagrams, and live tool-step folding.
 - **Quote / Reply**: quote any reply or highlighted snippet directly into the composer's integrated quote band and jump back to the original message.
 - **Text highlight bar**: highlight text in a reply or the composer for quick **Copy**, **Cut**, **Select all**, **Quote**, **Explain**, **Rewrite**, and **Translate**.
-- **Model Picker & Effort**: choose **Auto** (Argus Cloud picks the best model) or pick any live model from the gateway with signal bars, search, capability filters, and reasoning effort control.
+- **Model Picker & Effort**: choose **Auto** (free routing across your own providers and keys, fastest healthy model first) or pick any model from a provider you added, with signal bars, search, capability filters, and reasoning effort control.
 
 ### Inbuilt File Manager, Terminal & Isolated Linux Environments
 - **Inbuilt File Manager (`/files`)**: browse folders, inspect code/images, and view live Git diffs right inside Argus.

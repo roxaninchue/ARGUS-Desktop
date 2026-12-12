@@ -81,6 +81,9 @@ func (a *App) tabsForgetProfile(raw string) string {
 	case profNewWords[s] || strings.HasPrefix(s, profEphPrefix):
 		return "Not deleted: a throwaway profile is deleted by itself when its last tab closes. Close its tabs with " + pureBTabsName + " close."
 	}
+	if a != nil && a.workMode() == "plan" { // Plan deletes nothing (a is nil when no app is running, as in tests)
+		return "Not deleted: Plan mode."
+	}
 	name, err := validProfileName(s)
 	if err != nil {
 		return "Not deleted: " + err.Error() + "."

@@ -1,5 +1,9 @@
 # Lean tools (Desktop 0.22, ported from Argus Mobile's lean harness)
 
+> **Old loop only (12 Dec 2026).** Chat turns run on the pure chat (`pureChat = true`, pure.go), which sends every
+> tool and has `find_tools` off (`pureLookupOn = false`, pure_lookup.go). This page describes the old turn loop and
+> the Cloud-run path (`chatRuns = false`, runs_app.go); neither runs in a chat today.
+
 Owner rule (the owner, Mobile 2026-11-24, Desktop 2026-11-26): don't add tools to every turn. Every tool in a turn's
 list costs input tokens on every step, slows the first token and makes smaller models choose worse. New features put
 their tools in the **tool table**; the model finds them with `find_tools` when a request needs them.
@@ -7,7 +11,7 @@ their tools in the **tool table**; the model finds them with `find_tools` when a
 ## What a turn sends
 | Part | What | Where |
 |---|---|---|
-| Core (16) | `run_shell`, `file_read`, `file_write`, `file_edit`, `file_list`, `file_search`, `web_search`, `fetch_page`, `job_log`, `remember`, `recall`, `memory_search`, `memory_save`, `search_chat`, `load_skill`, `find_tools` | `internal/tools/select.go` `core` |
+| Core (15) | `run_shell`, `file_read`, `file_write`, `file_edit`, `file_list`, `file_search`, `web_search`, `fetch_page`, `job_log`, `memory_search`, `memory_save`, `forget`, `search_chat`, `load_skill`, `find_tools` (`remember`/`recall` hidden since 0.27.2: one memory store) | `internal/tools/select.go` `core` |
 | Always added | `get_weather` (Mobile put weather back in its core after a regression), the main agent tools, connector meta tools | `app.go`, `runs_app.go` |
 | Turned on | what `find_tools` (or a call by exact name) turned on in this chat | argus.db `active_tools` |
 | Prompt pointer | one fixed `MORE TOOLS` line: no list of names, the same text every turn, so provider prompt caches hit | `tools.ExtraLine` |

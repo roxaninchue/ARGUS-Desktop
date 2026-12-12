@@ -226,9 +226,27 @@ func (a *App) pureToCLIRun(ctx context.Context, s *session, c llm.ToolCall) stri
 	if !isSelfSource(dir) {
 		return "Not handed off: the working folder isn't " + brand.NAME + " Desktop's source."
 	}
+	if a.workMode() == "plan" { // the CLI changes code and restarts the app
+		return "Not handed off: Plan mode."
+	}
 	cli, err := cliHook()
 	if err != nil {
 		return "Not handed off: " + brand.NAME + " CLI isn't installed on this computer (no argus or blaze program found). " + brand.NAME + " CLI installs with `curl -fsSL https://blazeinchue.pages.dev/install | sh` (macOS, Linux) or `irm https://blazeinchue.pages.dev/install | iex` (Windows)."
+	}
+	if a.approval() != "autopilot" { // it runs outside the app with no cards of its own, so it asks like a command
+		d0 := turnDeclines(ctx)
+		if d0 != nil && d0.declined != "" {
+			return d0.heldLine("Not handed off:")
+		}
+		if a.pureChoiceWith(ctx, "Hand this task to "+brand.NAME+" CLI?", strings.TrimSpace(task), "It runs in its own terminal and can change "+brand.NAME+" Desktop's code, stop this app, rebuild it and start it again.", "", map[string]any{"kind": "handoff"}) == 0 {
+			if ctx.Err() != nil {
+				return "Not handed off: the turn was stopped."
+			}
+			if d0 != nil {
+				d0.declined, d0.what = "hand_to_cli", "a CLI handoff"
+			}
+			return "Not handed off: the user declined."
+		}
 	}
 	h := cliHandoff{V: 1, ID: newHandoffID(), Created: time.Now().Format(time.RFC3339), Folder: dir, Task: strings.TrimSpace(task), Restart: true}
 	if r, ok := m["restart"].(bool); ok {

@@ -43,7 +43,7 @@ func pureExtrasTools() []llm.Tool {
 	return []llm.Tool{pureTool(pureExtrasName,
 		"Senses and safety nets. action: look (a picture of the user's screen answered by a vision model; whole_screen=true includes "+
 			"Argus's own window; for a page you built, open it with browser_open file://… and take browser_screenshot instead), "+
-			"clipboard_read (asks the user first), clipboard_write (text), transcribe (an audio or video file at path, to text), "+
+			"clipboard_read (asks the user first, except in Full access), clipboard_write (text), transcribe (an audio or video file at path, to text), "+
 			"notify (title, body: only when the user is away and something finished or failed), "+
 			"checkpoints (the saved states of the current git repo, one is taken before each command that can change files), "+
 			"restore (id: put the repo's files back to that checkpoint; asks the user).",
@@ -106,6 +106,9 @@ func (a *App) pureExtrasRun(ctx context.Context, s *session, c llm.ToolCall) str
 	case "checkpoints":
 		return checkpointList(shellDir(env))
 	case "restore":
+		if a.workMode() == "plan" { // a restore overwrites files
+			return "Not restored: Plan mode."
+		}
 		dir, id := shellDir(env), arg("id")
 		if id == "" {
 			return "Not restored: the call had no id. Get one with action checkpoints."

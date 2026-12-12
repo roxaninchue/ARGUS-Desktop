@@ -13,7 +13,8 @@ package main
 //
 //	browser_open:       opens an http(s) address in the browser's current tab and returns the page. A public page
 //	                    never asks, Plan included. A page on this computer or its network asks like fetch_page: Ask
-//	                    and Auto show a card, Full access opens it, Plan answers "Not opened: Plan mode." A file path
+//	                    shows a card; Auto opens this computer's own pages (autoLocalPage) and shows a card for
+//	                    other hosts on the network; Full access opens it; Plan answers "Not opened: Plan mode." A file path
 //	                    is refused with the fact that file_read reads files.
 //	browser_read:       the current page as text (full=true for the whole page, not only what is around the screen).
 //	                    Never asks.
