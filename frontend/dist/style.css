@@ -264,6 +264,8 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .md strong { color: var(--ink); font-weight: 600; }
 .md a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-soft); cursor: pointer; }
 .md a:hover { border-bottom-color: var(--accent); }
+/* A long link or path (a sign-in URL, a hash) has no place to break: it ran past the reply column, cut off. It breaks anywhere instead. */
+.md p, .md li, .md a, .md :not(pre) > code { overflow-wrap: anywhere; }
 .md code { font: 12.5px var(--mono); color: var(--ink); background: var(--faint2); padding: 1px 5px; border: 1px solid var(--hair); }
 .md ul { list-style: none; } .md ul li { position: relative; padding-left: 18px; }
 .md ul li::before { content: ""; position: absolute; left: 4px; top: .72em; width: 5px; height: 5px; background: var(--weak); }

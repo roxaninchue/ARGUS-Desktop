@@ -199,6 +199,18 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
     ok(!files.classList.contains("wm-under"), "a minimised maximised window covers nothing");
     w.eval('ArgusWM.open("settings")'); await tick(40);
   }
+  { // a link in a reply opens on Ctrl/Cmd+click; a plain click leaves it to select
+    const box = d.createElement("div"); box.className = "md"; box.innerHTML = '<p>See <a data-href="https://example.com/x">https://example.com/x</a></p>'; d.body.append(box);
+    const opened = []; const ab = w.ArgusBrowser, api = w.go.main.App, oo = api.OpenURL, ao = ab.open;
+    ab.open = u => opened.push("argus " + u); api.OpenURL = u => opened.push("own " + u);
+    const lk = box.querySelector("a"), click = o => lk.dispatchEvent(new w.MouseEvent("click", Object.assign({ bubbles: true, cancelable: true }, o)));
+    click({}); click({ detail: 2 });
+    ok(opened.length === 0, "a plain or double click on a reply link opens nothing (the text can be selected and copied)");
+    click({ ctrlKey: true }); click({ metaKey: true }); click({ ctrlKey: true, shiftKey: true });
+    ok(opened.join("|") === "argus https://example.com/x|argus https://example.com/x|own https://example.com/x", "Ctrl/Cmd+click opens it in Argus's browser, Ctrl+Shift+click in your own (" + opened.join("|") + ")");
+    ab.open = ao; api.OpenURL = oo; box.remove();
+    ok(/\.md a\[data-href\][^{]*\{ cursor: text; user-select: text/.test(fs.readFileSync(path.join(dist, "native.css"), "utf8")), "reply links read as selectable text until Ctrl/Cmd is held");
+  }
   w.eval('show("settings", "usage"); show("settings", "appearance")'); await tick(120);
   ok(set.querySelectorAll(".aw-body > .settings").length === 1, "two quick opens draw one view, not two");
   set.querySelector(".winctl [data-w=close]").click(); files.querySelector(".winctl [data-w=close]").click(); await tick();

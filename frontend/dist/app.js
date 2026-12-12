@@ -232,17 +232,18 @@ async function newChat() {
   hero(); show(tab === "design" ? "design" : "work"); refreshSide();
 }
 
-// Links open in Argus's browser beside the chat (0.24.5); Ctrl/Cmd/Shift-click opens your own browser. Code copy;
-// step toggles.
+// Links open in Argus's browser beside the chat (0.24.5) on Ctrl/Cmd+click (Finn, 12 Dec 2026: "make ctrl + click open
+// the link rather than just click or double so I can copy or highlight it"); Ctrl/Cmd+Shift+click opens your own
+// browser. A plain click or drag on a link selects its text, like the words around it. Code copy; step toggles.
 document.addEventListener("click", e => {
   // Dec 2026: a file card in a reply (md.js) opens the file with this computer's app; Alt/Option-click shows it in its folder.
   const rf = e.target.closest && e.target.closest("a.rfile[data-file]");
   if (rf) { e.preventDefault(); openReplyFile(rf, e.altKey); return; }
   const a = e.target.closest("a[data-href]");
-  if (a) {
+  if (a && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     const u = a.dataset.href;
-    const own = e.ctrlKey || e.metaKey || e.shiftKey || !/^https?:\/\//i.test(u || "") || !window.ArgusBrowser || !(window.go && window.go.main && window.go.main.App && window.go.main.App.BrowserOpen);
+    const own = e.shiftKey || !/^https?:\/\//i.test(u || "") || !window.ArgusBrowser || !(window.go && window.go.main && window.go.main.App && window.go.main.App.BrowserOpen);
     if (own) API().OpenURL(u); else ArgusBrowser.open(u);
   }
   const c = e.target.closest(".copy");
@@ -281,6 +282,13 @@ async function openReplyFile(el, reveal) {
   el.classList.toggle("gone", !!why);
   if (why) el.title = why;
 }
+
+// Holding Ctrl/Cmd shows links as clickable (html.link-mod); without it they read as text you can select.
+const linkMod = on => document.documentElement.classList.toggle("link-mod", !!on);
+addEventListener("keydown", e => linkMod(e.ctrlKey || e.metaKey), true);
+addEventListener("keyup", e => linkMod(e.ctrlKey || e.metaKey), true);
+addEventListener("blur", () => linkMod(false));
+document.addEventListener("mouseover", e => { const a = e.target.closest && e.target.closest("a[data-href]"); if (a && !a.title) a.title = (/Mac/.test(navigator.platform) ? "⌘" : "Ctrl") + "+click to open"; });
 
 document.addEventListener("keydown", e => {
   if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("a.rfile[data-file]")) { e.preventDefault(); openReplyFile(e.target.closest("a.rfile[data-file]"), e.altKey); return; }

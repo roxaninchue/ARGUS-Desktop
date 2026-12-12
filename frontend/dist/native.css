@@ -22,7 +22,10 @@ pre, code, kbd, samp, .cmd, .xterm, .selectable, [data-selectable] {
 input, textarea, [contenteditable]:not([contenteditable=false]) { cursor: text; }
 input[type=checkbox], input[type=radio], input[type=range], input[type=color], input[type=button], input[type=submit], input[type=file] { cursor: pointer; -webkit-user-select: none; user-select: none; }
 .md, .md2, .bubble, .utext, .uqtext, .msgtext, .qtext, .sbtext, pre, code, .cmd { cursor: text; }
-.md a, .md2 a, .bubble a { cursor: pointer; }
+/* Links are text until Ctrl/Cmd is held (app.js link-mod): a plain click or drag selects them; Ctrl/Cmd+click opens. */
+.md a[data-href], .md2 a[data-href], .bubble a[data-href] { cursor: text; user-select: text; -webkit-user-select: text; }
+html.link-mod .md a[data-href], html.link-mod .md2 a[data-href], html.link-mod .bubble a[data-href] { cursor: pointer; }
+.md a:not([data-href]), .md2 a:not([data-href]), .bubble a:not([data-href]) { cursor: pointer; }
 /* Buttons and chips inside a reply never select along with it. */
 button, [role=button], .chip, .btn, svg { -webkit-user-select: none; user-select: none; }
 
