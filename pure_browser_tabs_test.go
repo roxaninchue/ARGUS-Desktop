@@ -8,6 +8,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // tabsWorld is a browser with these tabs, looks for the ones that can be read from behind, and closes recorded.
@@ -219,5 +220,30 @@ func TestCloseView(t *testing.T) {
 	a.ctx = nil
 	if r := run(`{"view":"browser"}`); r != "Not closed: there is no window here." {
 		t.Fatalf("no window: %q", r)
+	}
+}
+
+// The old chat loop's open_view takes close=true too (the pure chat had it alone).
+func TestOldLoopOpenViewClose(t *testing.T) {
+	a := testApp(t)
+	oldApp := theApp
+	theApp = a
+	t.Cleanup(func() { theApp = oldApp })
+	var got []string
+	old := viewCloseHook
+	viewCloseHook = func(v string) { got = append(got, v) }
+	t.Cleanup(func() { viewCloseHook = old })
+	e := &tools.Env{Yolo: true}
+	if r := tools.Run(e, "open_view", `{"view":"browser","close":true}`); r != "Closed Browser. Its tabs stay open for next time." {
+		t.Fatalf("browser: %q", r)
+	}
+	if r := tools.Run(e, "open_view", `{"view":"music","close":true}`); r != "Closed Music." {
+		t.Fatalf("music: %q", r)
+	}
+	if r := tools.Run(e, "open_view", `{"view":"chat","close":true}`); !strings.HasPrefix(r, "Not closed") {
+		t.Fatalf("chat: %q", r)
+	}
+	if strings.Join(got, ",") != "browser,music" {
+		t.Fatalf("emitted %v", got)
 	}
 }

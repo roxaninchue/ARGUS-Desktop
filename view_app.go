@@ -75,9 +75,17 @@ func openView(view, reason string, ask bool, confirm func(title, detail string) 
 
 func init() {
 	tools.Register("open_view", openViewDesc,
-		[][3]string{{"view", "string", viewList()}, {"ask", "boolean", "Ask the user before switching"}, {"reason", "string", "One short line shown when asking"}, {"path", "string", "design only: the page file to put on screen (opens that design and its own chat). Without it, the design this chat last worked on. An image file (a chart, a photo) is shown in the chat instead."}},
+		[][3]string{{"view", "string", viewList()}, {"ask", "boolean", "Ask the user before switching"}, {"reason", "string", "One short line shown when asking"}, {"close", "boolean", "Close that view (its window) instead of opening it"}, {"path", "string", "design only: the page file to put on screen (opens that design and its own chat). Without it, the design this chat last worked on. An image file (a chart, a photo) is shown in the chat instead."}},
 		[]string{"view"}, func(e *tools.Env, args map[string]any) string {
 			a := theApp
+			// close=true closes the view, as in the pure chat (pure_views.go closeViewRun). Closing loses nothing, so it never asks.
+			if tools.ArgB(args, "close") {
+				if a == nil {
+					return "Not closed: there is no window here."
+				}
+				// The old loop has no browser_tabs tool, so its result doesn't point at one.
+				return strings.Replace(a.closeViewRun(args), " ("+pureBTabsName+" lists and closes them)", "", 1)
+			}
 			var emit func(string)
 			if a != nil && a.ctx != nil {
 				emit = func(v string) { wr.EventsEmit(a.ctx, "view:open", v) }

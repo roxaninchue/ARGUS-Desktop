@@ -17,6 +17,7 @@ import (
 func testApp(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("ARGUS_HOME", t.TempDir())
+	freshKeychain(t)
 	// Cleanups run last-registered first, so the shared databases close before TempDir's removal
 	// (Windows can't delete an open file).
 	t.Cleanup(func() { store.CloseDefault(); longchat.CloseDefault(); mind.CloseDefault() })

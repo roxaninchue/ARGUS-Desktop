@@ -74,3 +74,17 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
+
+// freshKeychain gives one test an empty in-memory keychain of its own and puts the suite's back after it. The suite's
+// keychain is one map for the whole run, so a key a test saved (gemini, say) was still there for every later test,
+// and under -count=2 the second pass of TestModelsMenuNeverOffersKeyless saw a Gemini key it never set. testApp
+// calls this, so every test built on it starts with no keys. Live and real-key runs keep the real keychain.
+func freshKeychain(t *testing.T) {
+	t.Helper()
+	if _, ok := keystore.Keychain.(*memKeychain); !ok {
+		return
+	}
+	old := keystore.Keychain
+	keystore.Keychain = &memKeychain{m: map[string]string{}}
+	t.Cleanup(func() { keystore.Keychain = old })
+}
