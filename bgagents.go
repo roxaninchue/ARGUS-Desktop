@@ -40,7 +40,7 @@ func (a *App) agentGuard(ag *agents.Agent) string {
 		mins := a.prefs.Composer.APMinutes
 		a.mu.Unlock()
 		if mins > 0 && time.Since(ag.Started) > time.Duration(mins)*time.Minute {
-			return fmt.Sprintf("stopped at Autopilot's time budget (%d min)", mins)
+			return fmt.Sprintf("stopped at the Full access time budget (%d min)", mins)
 		}
 	}
 	return ""

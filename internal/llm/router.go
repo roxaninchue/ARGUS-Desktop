@@ -200,6 +200,9 @@ func Entries(cfg *config.Config) []config.Entry {
 func Targets(cfg *config.Config, needTools bool) []Target {
 	var out []Target
 	seen := map[string]bool{}
+	// Past today's spend cap the chain keeps only models that cost nothing by our own price table: a paid model in
+	// the chain (DeepSeek and Kimi are in the default order) would otherwise keep spending after the cap.
+	capped := cfg.DailyCap > 0 && TodayCost() >= cfg.DailyCap
 	push := func(provider, model string, fixed bool) {
 		if model == "" {
 			model = cfg.Model(provider)
@@ -208,6 +211,11 @@ func Targets(cfg *config.Config, needTools bool) []Target {
 		t := Target{Provider: provider, Model: model, Name: config.Name(provider), Fixed: fixed}
 		if model == "" || seen[t.key()] || !usable(cfg, provider) {
 			return
+		}
+		if capped && !fixed {
+			if pi, po, ok := price(provider, model); ok && (pi > 0 || po > 0) {
+				return
+			}
 		}
 		if needTools && !CanUseTools(provider, model) {
 			return

@@ -42,7 +42,7 @@ func pureSecretTools() []llm.Tool {
 	}
 	return []llm.Tool{
 		pureTool(pureReqSecretName, "Show the user a secure form for a credential and wait until they save it. The values go from the form to the system keychain; you get back only the secret's id, its fields and a preview (last 4, a username), not the values. "+
-			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or http_request, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs. "+
+			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or fetch_page, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs. "+
 			"Only this call puts the form in front of the user: asking for a password, key or form in your reply shows nothing. For a sign-up, call it too (the user fills in the email and password they want). A login form asks first how the user signs in when the page offers Google, GitHub and the like.",
 			map[string]any{
 				"type":      map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
@@ -50,7 +50,7 @@ func pureSecretTools() []llm.Tool {
 				"purpose":   str("One short line on what it's for, e.g. \"Your GitLab personal access token for work.\""),
 				"service":   str("The service, e.g. gitlab, github, stripe"),
 				"hosts":     strs("Hosts the value may be sent to, e.g. [\"gitlab.com\"]"),
-				"scope":     map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only this chat)"},
+				"scope":     map[string]any{"type": "string", "enum": []string{vault.ScopeTeam, vault.ScopePrivate}, "description": "team (default: Argus and the user's bots) or private (only Argus, not the user's bots)"},
 				"fields":    fields,
 				"from_page": boolSchema("A login: build the form from what the browser's current page asks for (one page of a sign-in at a time)"),
 				"add_to":    str("A saved login's id: ask only for the fields it lacks and add them to it"),
@@ -154,6 +154,9 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		o, err := a.askSecretVia(ctx, spec, via, vault.AgentArgus, conv)
 		return secretOutcome(o, err, false) + viaLine(o, spec)
 	case pureUpdSecretName:
+		if a.workMode() == "plan" { // Plan changes nothing on disk, the keychain included
+			return "Not saved: Plan mode."
+		}
 		old, ok := v.Get(strings.TrimSpace(in.ID))
 		if !ok {
 			return "Not saved: there is no saved secret " + fmt.Sprintf("%q", in.ID) + ". " + pureListSecretName + " shows the ids."
@@ -210,6 +213,9 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		now, _ := v.Get(old.ID)
 		return "Updated " + now.Title + " (" + now.ID + "). " + secretAccess(now)
 	case pureRmSecretName:
+		if a.workMode() == "plan" {
+			return "Not removed: Plan mode."
+		}
 		old, ok := v.Get(strings.TrimSpace(in.ID))
 		if !ok {
 			return "Not removed: there is no saved secret " + fmt.Sprintf("%q", in.ID) + "."

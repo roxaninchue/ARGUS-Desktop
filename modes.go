@@ -1,11 +1,12 @@
 package main
 
-// Composer modes (v0.5): Work mode Plan / Build and Approval mode Auto / Autopilot.
+// Composer modes (v0.5): Work mode Plan / Build and Approval mode Ask / Auto / Full access (stored as "autopilot").
 //
 //   Plan       read + scout only: the tool list is filtered and any other call is refused.
 //   Build      every tool (the old behaviour).
-//   Auto       dangerous actions still show a confirm card (danger classification in tools).
-//   Autopilot  no confirm cards; a hard blocklist of catastrophic actions stays blocked;
+//   Ask        every command asks first (the default since 0.31.0).
+//   Auto       read-only commands run; dangerous actions still show a confirm card.
+//   Full access ("autopilot") no confirm cards; a hard blocklist of catastrophic actions stays blocked;
 //              questions to the user get an automatic "decide yourself" reply; the run is
 //              bounded by a step and time budget and the daily spend cap.
 
@@ -33,7 +34,7 @@ type ComposerPrefs struct {
 	Migrated  bool   `json:"migrated"`          // the old auto_approve switch was read once
 	Ask0310   bool   `json:"ask_0310"`          // 0.31.0: Auto became Ask once, when the terminal came back
 	KeyWork   string `json:"key_work"`          // default ctrl+tab (cycles Plan/Build while typing)
-	KeyAppr   string `json:"key_approval"`      // default shift+tab (toggles Auto/Autopilot while typing)
+	KeyAppr   string `json:"key_approval"`      // default shift+tab (toggles Ask/Auto while typing; Full access is chosen in the menu)
 	KeyMic    string `json:"key_mic"`           // default ctrl+shift+m (voice input)
 	APSteps   int    `json:"autopilot_steps"`   // default 150
 	APMinutes int    `json:"autopilot_minutes"` // default 45
@@ -90,8 +91,8 @@ func (c *ComposerPrefs) defaults() {
 }
 
 // migrateComposer runs once at startup. The old AUTO-APPROVE switch (config auto_approve,
-// shared with the CLI) maps to Auto either way: true keeps its old meaning only in the
-// CLI; the desktop starts safe and Autopilot is always an explicit choice.
+// shared with the CLI) maps to Ask either way: true keeps its old meaning only in the
+// CLI; the desktop starts safe and Full access is always an explicit choice.
 func (a *App) migrateComposer() {
 	c := &a.prefs.Composer
 	if !c.Migrated {
@@ -447,10 +448,10 @@ func (r *autopilotRun) stop(capUSD, spent float64) string {
 		return ""
 	}
 	if !r.deadline.IsZero() && time.Now().After(r.deadline) {
-		return fmt.Sprintf("Autopilot stopped at its time budget (%s). Say \"continue\" to keep going.", r.deadline.Sub(r.started).Round(time.Minute))
+		return fmt.Sprintf("Full access stopped at its time budget (%s). Say \"continue\" to keep going.", r.deadline.Sub(r.started).Round(time.Minute))
 	}
 	if capUSD > 0 && spent >= capUSD {
-		return fmt.Sprintf("Autopilot stopped: today's spend cap ($%.2f) is reached. Raise it in Settings › Models, or continue tomorrow.", capUSD)
+		return fmt.Sprintf("Full access stopped: today's spend cap ($%.2f) is reached. Raise it in Settings › Models, or continue tomorrow.", capUSD)
 	}
 	return ""
 }

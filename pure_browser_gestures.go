@@ -52,7 +52,7 @@ func pureBGestureTools() []llm.Tool {
 			map[string]any{
 				"direction": map[string]any{"type": "string", "enum": []string{"up", "down", "left", "right"}, "description": "The way the finger moves"},
 				"ref":       num("Element number to swipe on (default: the page)"),
-				"distance":  num("How far, as a share of the element or screen from 0.1 to 1 (default 0.6)"),
+				"distance":  map[string]any{"type": "number", "description": "How far, as a share of the element or screen from 0.1 to 1 (default 0.6)"},
 			}, "direction"),
 		pureTool(pureBWatchName, "Read the browser's page for a while (a live feed, a score, a build log, a page that loads in steps) and return only what changed since the watch began, with when; a page replaced by another is returned whole.",
 			map[string]any{

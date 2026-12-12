@@ -61,7 +61,8 @@ var Providers = []Provider{
 	{KeylessID, "Pollinations (keyless)", "https://text.pollinations.ai/openai/", "openai-fast", "(no key)", "https://pollinations.ai", "", true, ""},
 }
 
-// FreeOrder is the default fill-first order for Auto (providers with a real free tier).
+// FreeOrder is the default fill-first order for Auto: providers with a real free tier first, then the low-cost paid
+// ones (DeepSeek, Kimi). Past the daily spend cap, llm.Targets drops the paid ones.
 var FreeOrder = []string{"gemini", "groq", "cerebras", "nvidia", "openrouter", "mistral", "deepseek", "moonshot"}
 
 var (
