@@ -96,7 +96,7 @@ type BrowserView struct {
 	NoticeID int          `json:"notice_id,omitempty"` // changes with each new notice
 	MediaMsg string       `json:"media_msg,omitempty"` // a banner kept while web video can't fully play (missing GStreamer plugins)
 	MediaCmd string       `json:"media_cmd,omitempty"` // the install command for it
-	Perms    []PermAsk    `json:"perms,omitempty"`     // the current tab's site asks for the mic, camera… (browser_permissions.go)
+	Perms    []PermAsk    `json:"perms"`               // always sent (null = nothing waiting), so the bar clears; the current tab's site asks for the mic, camera… (browser_permissions.go)
 	System   string       `json:"system,omitempty"`    // why this page should open in the user's own browser (DRM, Google sign-in)
 	Missing  bool         `json:"missing,omitempty"`   // no Chrome-family browser on this computer
 	Name     string       `json:"name,omitempty"`      // which browser runs it (WebKit, WebView2, Chrome…)
