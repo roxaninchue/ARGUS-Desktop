@@ -87,6 +87,7 @@ const ArgusOS = (() => {
       <div class="or-ws" role="tablist" aria-label="Workspaces">${WS.map(n => `<button type="button" role="tab" data-ws="${n}" title="Workspace ${n} (Ctrl+${n})">${n}</button>`).join("")}</div>
       <span class="or-sep"></span>
       <div class="or-apps">${APPS.map(a => `<button type="button" class="or-app or-${a.id}" data-app="${a.id}" title="${a.name}" aria-label="${a.name}">${svg(a.icon)}</button>`).join("")}
+        <div class="or-running"></div>
         <button type="button" class="or-app or-more" title="All apps" aria-label="All apps">${svg("plus")}</button></div>
       </div>
       <span class="or-grow"></span>
@@ -158,7 +159,8 @@ const ArgusOS = (() => {
     });
     const running = new Set(WS.filter(used).map(n => n === ws.cur ? v : ws.views[n]));
     const front = WM() ? WM().front : "", appsOpen = new Set(window.AppWin ? AppWin.openApps() : []); // once per paint, not per button
-    railEl.querySelectorAll("[data-app]").forEach(b => {
+    paintRunning(appsOpen, front);
+    railEl.querySelectorAll(".or-apps > [data-app]").forEach(b => {
       const a = APPS.find(x => x.id === b.dataset.app);
       if (a.id !== "chat" && winApp(a.id)) { // its own window: on while it is in front here, running while open anywhere
         b.classList.toggle("on", WM().isOpen(a.id) && front === a.id);
@@ -167,6 +169,28 @@ const ArgusOS = (() => {
       }
       b.classList.toggle("on", open && a.views.includes(v) && (!WM() || front === "main" || !front));
       b.classList.toggle("run", a.views.some(x => running.has(x)));
+    });
+  }
+
+  // Open app windows with no pinned button (Bots, Settings, Memory…) get one under the pinned apps while they are
+  // open, like a taskbar: so a window behind a maximised one can always be brought back (Dec 2026).
+  function paintRunning(appsOpen, front) {
+    const box = railEl.querySelector(".or-running"); if (!box || !window.AppWin) return;
+    const pinned = new Set(APPS.map(a => a.id));
+    const ids = [...appsOpen].filter(id => !pinned.has(id) && AppWin.APPS[id]);
+    const key = ids.join(",");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = ids.map(id => `<button type="button" class="or-app" data-run="${id}" title="${AppWin.APPS[id].name}" aria-label="${AppWin.APPS[id].name}">${svg(AppWin.APPS[id].icon)}</button>`).join("");
+      box.querySelectorAll("[data-run]").forEach(b => b.onclick = () => {
+        const id = b.dataset.run;
+        if (WM().isOpen(id) && WM().front === id) { WM().minimise(id); return; }
+        AppWin.open(id);
+      });
+    }
+    box.querySelectorAll("[data-run]").forEach(b => {
+      const id = b.dataset.run;
+      b.classList.add("run"); b.classList.toggle("on", WM().isOpen(id) && front === id);
     });
   }
 

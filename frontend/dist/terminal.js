@@ -925,6 +925,13 @@ const ArgusTerminal = (() => {
 
   function paintEnvModal() {
     if (!envModal) return;
+    // Install progress repaints this dialog several times a second; keep the list where the user scrolled it,
+    // or it jumps back to the top while they read (Dec 2026).
+    const prevList = envModal.querySelector(".tm-mlist"), keepTop = prevList ? prevList.scrollTop : 0;
+    paintEnvModalInner();
+    const list = envModal.querySelector(".tm-mlist"); if (list && keepTop) list.scrollTop = keepTop;
+  }
+  function paintEnvModalInner() {
     const distros = (info && info.distros) || [];
     envModal.innerHTML = `
       <div class="tm-dialog" role="dialog" aria-label="Terminal environments and instances">
@@ -1170,17 +1177,21 @@ const ArgusTerminal = (() => {
     };
     const thBtn = $(".tm-thbtn", toolsEl);
     if (thBtn) thBtn.onclick = ev => { ev.stopPropagation(); openThemePop(thBtn); };
-    $$(".tm-fbtn", toolsEl).forEach(b => b.onclick = () => {
-      const delta = parseInt(b.dataset.fs, 10) || 0;
-      fontSize = Math.max(11, Math.min(20, fontSize + delta));
-      try { localStorage.setItem("argus.term.fs", String(fontSize)); } catch (e) {}
-      if (xterm) {
-        xterm.options.fontSize = fontSize;
-        fitAndResize();
-        xterm.focus();
-      }
-    });
+    $$(".tm-fbtn", toolsEl).forEach(b => b.onclick = () => zoom(parseInt(b.dataset.fs, 10) || 0));
     updateExitBanner();
+  }
+
+  // Text size: A-/A+ and the keyboard (keys.js: Ctrl +, Ctrl -, Ctrl 0 while the terminal has focus). 0 resets to 13.
+  function zoom(delta) {
+    fontSize = delta === 0 ? 13 : Math.max(11, Math.min(20, fontSize + delta));
+    try { localStorage.setItem("argus.term.fs", String(fontSize)); } catch (e) {}
+    if (xterm) { xterm.options.fontSize = fontSize; fitAndResize(); xterm.focus(); }
+    return fontSize;
+  }
+  // Ctrl+Shift+W (keys.js): closes the tab in front. Returns false on the last tab, so the caller closes the window.
+  function closeActiveTab() {
+    const t = activeTab(); if (!t || tabs.length < 2) return false;
+    closeTab(t.id); return true;
   }
 
   // ---------- Theme picker (0.24.4) ----------
@@ -1399,6 +1410,6 @@ const ArgusTerminal = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.terminal = el => mount(el);
 
-  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged };
+  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged, zoom, closeActiveTab };
 })();
 window.ArgusTerminal = ArgusTerminal;

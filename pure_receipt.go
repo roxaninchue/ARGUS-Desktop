@@ -194,7 +194,8 @@ var claimKinds = []claimKind{
 		}},
 	{"opened", regexp.MustCompile(iSaid + `opened\b`),
 		func(it receiptItem) bool {
-			return isBrowser(it.k()) || it.k() == pureReadName || it.k() == pureShellName || it.k() == pureDocReadName
+			// open_view opens a view or a design: "I've opened the Bots view" is backed by it (Dec 2026).
+			return isBrowser(it.k()) || it.k() == pureReadName || it.k() == pureShellName || it.k() == pureDocReadName || it.k() == pureViewName
 		}},
 }
 

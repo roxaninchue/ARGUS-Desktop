@@ -5,7 +5,7 @@ package main
 // Features:
 //   - Built-in Host Shell ("host"): spawns a real interactive PTY shell (bash/zsh) directly on the
 //     user's PC with full access and ZERO approval prompts.
-//   - Base Linux Distros (Alpine 3.21, Ubuntu 24.04 LTS, Debian 12 Bookworm, Fedora 41, Arch Linux):
+//   - Base Linux Distros (Alpine 3.21, Ubuntu 24.04 LTS, Debian 12 Bookworm, Fedora 45, Arch Linux):
 //     each distro installs basic dev tools (python3, pip, go, git, curl, node, build tools) inside
 //     its rootfs so every cloned instance starts dev-ready.
 //   - Unique Isolated Instances (~/.argus/desktop/instances/<id>/):
@@ -410,12 +410,12 @@ var termDistroSpecs = []termDistroSpec{
 	{
 		ID:              "fedora",
 		Name:            "Fedora",
-		Version:         "41",
-		SizeMB:          34,
+		Version:         "45",
+		SizeMB:          70,
 		Desc:            "Modern isolated Fedora Linux userland with dnf, Python, Go, Git, Node & desktop.",
 		Hint:            []string{"dnf install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/x86_64/images/Fedora-Container-Base-Generic-41-1.4.x86_64.oci.tar.xz",
-		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/41/Container/aarch64/images/Fedora-Container-Base-Generic-41-1.4.aarch64.oci.tar.xz",
+		URLAMD64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-Container-Base-Generic-45-1.4.x86_64.oci.tar.xz",
+		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-Container-Base-Generic-45-1.4.aarch64.oci.tar.xz",
 		DevSetupCmd:     "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
 		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
 		DesktopAppsCmd:  "dnf install -y chromium || dnf install -y firefox",
@@ -2004,6 +2004,13 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 		return TermActionResp{OK: false, Error: "Unpack failed: " + unpackErr.Error()}
 	}
 
+	// An OCI image layout (Fedora's container base) holds the rootfs as a layer: unpack it in place.
+	if isOCI, oerr := termUnpackOCI(destDir); isOCI && oerr != nil {
+		_ = os.RemoveAll(destDir)
+		emitProg("", 0, true, oerr.Error())
+		return TermActionResp{OK: false, Error: "Unpack failed: " + oerr.Error()}
+	}
+
 	// Unwrap single top-level directory (e.g. root.x86_64/ in Arch bootstrap).
 	if ents, err := os.ReadDir(destDir); err == nil && len(ents) == 1 && ents[0].IsDir() {
 		sub := filepath.Join(destDir, ents[0].Name())
@@ -2130,12 +2137,142 @@ func termExtractTarGz(archivePath, destDir string) error {
 	return nil
 }
 
+// termExtractViaTar unpacks .tar.xz / .tar.zst with the system tar. Some rootfs tarballs (Arch's bootstrap) hold
+// read-only directories such as etc/ca-certificates/extracted/cadir (0555): unpacked as a normal user, tar made the
+// directory read-only first and then could not write the files inside it ("Cannot create symlink: Permission
+// denied"). GNU tar's --delay-directory-restore sets directory modes only at the end; afterwards every directory is
+// made writable by its owner, so dnf/pacman inside the instance and Remove can change it.
 func termExtractViaTar(archivePath, destDir string) error {
-	cmd := hidecmd.Hide(exec.Command("tar", "--no-same-owner", "--no-same-permissions", "-xf", archivePath, "-C", destDir))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	args := []string{"--no-same-owner", "--no-same-permissions"}
+	if termGNUTar() {
+		args = append(args, "--delay-directory-restore")
+	}
+	args = append(args, "-xf", archivePath, "-C", destDir)
+	cmd := hidecmd.Hide(exec.Command("tar", args...))
+	out, err := cmd.CombinedOutput()
+	termOwnerWritable(destDir)
+	if err != nil {
+		return fmt.Errorf("%v: %s", err, termShortErr(string(out)))
 	}
 	return nil
+}
+
+var termGNUTarOnce = sync.OnceValue(func() bool {
+	out, err := hidecmd.Hide(exec.Command("tar", "--version")).Output()
+	return err == nil && strings.Contains(string(out), "GNU tar")
+})
+
+func termGNUTar() bool { return termGNUTarOnce() }
+
+// termOwnerWritable gives the owner write and search on every directory under root (never follows symlinks).
+func termOwnerWritable(root string) {
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d == nil || !d.IsDir() {
+			return nil
+		}
+		if info, ierr := d.Info(); ierr == nil && info.Mode().Perm()&0o700 != 0o700 {
+			_ = os.Chmod(p, info.Mode().Perm()|0o700)
+		}
+		return nil
+	})
+}
+
+// termShortErr keeps an unpack error readable: tar can print thousands of lines, and the install card showed them all.
+func termShortErr(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) > 3 {
+		return strings.Join(lines[:3], "\n") + fmt.Sprintf("\n(and %d more lines)", len(lines)-3)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// termUnpackOCI turns an unpacked OCI image layout (oci-layout, index.json, blobs/; Fedora ships its container base
+// this way) into a plain rootfs in dir: it reads the first manifest and applies its layers in order, honouring
+// whiteouts. It reports false when dir is not an OCI layout.
+func termUnpackOCI(dir string) (bool, error) {
+	if _, err := os.Stat(filepath.Join(dir, "oci-layout")); err != nil {
+		return false, nil
+	}
+	blob := func(digest string) string {
+		algo, hex, _ := strings.Cut(digest, ":")
+		return filepath.Join(dir, "blobs", algo, hex)
+	}
+	var index struct {
+		Manifests []struct {
+			Digest string `json:"digest"`
+		} `json:"manifests"`
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "index.json"))
+	if err != nil {
+		return true, err
+	}
+	if err := json.Unmarshal(raw, &index); err != nil || len(index.Manifests) == 0 {
+		return true, fmt.Errorf("OCI image has no manifest")
+	}
+	var manifest struct {
+		Layers []struct {
+			MediaType string `json:"mediaType"`
+			Digest    string `json:"digest"`
+		} `json:"layers"`
+	}
+	if raw, err = os.ReadFile(blob(index.Manifests[0].Digest)); err != nil {
+		return true, err
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil || len(manifest.Layers) == 0 {
+		return true, fmt.Errorf("OCI manifest has no layers")
+	}
+	rootfs := filepath.Join(dir, ".oci-rootfs")
+	_ = os.RemoveAll(rootfs)
+	if err := os.MkdirAll(rootfs, 0o755); err != nil {
+		return true, err
+	}
+	for _, l := range manifest.Layers {
+		var lerr error
+		if strings.HasSuffix(l.MediaType, "+gzip") || strings.HasSuffix(l.MediaType, ".gzip") {
+			lerr = termExtractTarGz(blob(l.Digest), rootfs)
+		} else {
+			lerr = termExtractViaTar(blob(l.Digest), rootfs)
+		}
+		if lerr != nil {
+			return true, lerr
+		}
+		termApplyWhiteouts(rootfs)
+	}
+	// The layout's own files go; the rootfs takes their place.
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if e.Name() != ".oci-rootfs" {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
+	ents, _ = os.ReadDir(rootfs)
+	for _, e := range ents {
+		if err := os.Rename(filepath.Join(rootfs, e.Name()), filepath.Join(dir, e.Name())); err != nil {
+			return true, err
+		}
+	}
+	return true, os.Remove(rootfs)
+}
+
+// termApplyWhiteouts removes what an OCI layer deleted: ".wh.name" hides name, ".wh..wh..opq" empties its directory
+// of earlier layers' files. With one layer (Fedora) there are none; later layers of other images need it.
+func termApplyWhiteouts(root string) {
+	var marks []string
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d != nil && strings.HasPrefix(d.Name(), ".wh.") {
+			marks = append(marks, p)
+		}
+		return nil
+	})
+	for _, m := range marks {
+		name := filepath.Base(m)
+		if name == ".wh..wh..opq" {
+			_ = os.Remove(m)
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(filepath.Dir(m), strings.TrimPrefix(name, ".wh.")))
+		_ = os.Remove(m)
+	}
 }
 
 // ---------- Checkpoints & Rollback ----------

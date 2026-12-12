@@ -146,6 +146,13 @@ const ArgusWM = (() => {
     const w = wins.get(id); if (!w) return;
     // Every click inside a window lands here (pointerdown, capture): nothing to do when it is already in front.
     if (front === id && w.el.style.zIndex === String(z)) return;
+    // Keep every window under the rail (z-index 40) and the launcher: once the counter nears it, renumber the
+    // windows in their current order from 11 up (Dec 2026: after ~30 focuses a window covered the rail).
+    if (z >= 34) {
+      let n = 10;
+      [...wins.entries()].sort((a, b) => (+a[1].el.style.zIndex || 0) - (+b[1].el.style.zIndex || 0)).forEach(([, x]) => { x.el.style.zIndex = String(++n); });
+      z = n;
+    }
     w.el.style.zIndex = String(++z); front = id;
     wins.forEach((x, k) => x.el.classList.toggle("wm-front", k === id));
     window.dispatchEvent(new CustomEvent("argus-wm-focus", { detail: id })); // the rail marks the app in front

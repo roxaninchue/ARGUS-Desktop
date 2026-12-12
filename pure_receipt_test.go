@@ -76,6 +76,7 @@ func TestUnprovenClaims(t *testing.T) {
 		{"You spent 672.54 in November.", items("file_read:done", "run_code:not run"), "didn't run"},
 		{"It shipped in 2026 with 3 parts.", items("run_code:not run"), ""},
 		{"$10,048.31 after ten years.", nil, ""},
+		{"I've opened the Bots view for you.", items("open_view:done"), ""},
 	} {
 		got := unproven(c.reply, c.calls)
 		switch {

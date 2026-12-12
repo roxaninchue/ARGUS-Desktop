@@ -66,6 +66,8 @@ html.os-desktop[data-theme=light] #osRail .or-app.run::after { background: #161a
 #osRail .or-sep { width: 26px; height: 1px; background: var(--os-rim); margin: 8px 0; opacity: .7; }
 #osRail .or-apps { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #osRail .or-apps > * { flex: none; }
+#osRail .or-running { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#osRail .or-running:empty { display: none; }
 /* Layout C (2026-12): one monochrome rail. App buttons are plain icons in the rail's ink, no coloured tiles;
    hover and the front app get a quiet fill. The light theme gets the same in dark ink. */
 #osRail .or-app { position: relative; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
