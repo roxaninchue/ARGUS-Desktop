@@ -606,7 +606,10 @@ const Rails = (() => {
     window.addEventListener("arguschanges", () => renderOverview());
     if (window.runtime && runtime.EventsOn) {
       runtime.EventsOn("done", () => { setTimeout(() => { refreshOverview(); refreshTeam(); }, 180); });
-      runtime.EventsOn("agent_update", () => renderOverview());
+      // Go sends "agent" (a background agent changed) and "agent_removed"; there is no "agent_update".
+      // Agents.recs updates on the same events, so render after it has.
+      runtime.EventsOn("agent", () => setTimeout(renderOverview, 0));
+      runtime.EventsOn("agent_removed", () => setTimeout(renderOverview, 0));
       runtime.EventsOn("jobs_changed", () => refreshOverview()); // 0.35.0: a chat started or stopped a job
     }
     // Keep rails synced whenever Shell.sync runs

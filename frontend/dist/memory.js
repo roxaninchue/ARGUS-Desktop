@@ -821,4 +821,6 @@
     stats() { return M ? { nodes: M.nodes.length, edges: M.edges.length, cats: M.cats.length, alpha: M.alpha, running: !!M.raf || !!M.timer } : null; },
   };
   on("memory", () => { if (M && !M.dead) M.reload(); });
+  // Notes another computer synced in (cloudsync_app.go afterSync) refresh the view too.
+  on("sync:memory", () => { if (M && !M.dead) M.reload(); });
 })();

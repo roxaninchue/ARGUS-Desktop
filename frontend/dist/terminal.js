@@ -189,7 +189,6 @@ const ArgusTerminal = (() => {
   async function pasteFromClipboard() {
     let txt = "";
     try { if (navigator.clipboard && navigator.clipboard.readText) txt = await navigator.clipboard.readText(); } catch (e) {}
-    if (!txt && typeof tapi().ClipboardGetText === "function") { try { txt = await tapi().ClipboardGetText(); } catch (e) {} }
     if (!txt && window.runtime && typeof window.runtime.ClipboardGetText === "function") { try { txt = await window.runtime.ClipboardGetText(); } catch (e) {} }
     pasteInto(txt);
   }
