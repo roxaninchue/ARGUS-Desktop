@@ -85,6 +85,7 @@ const ArgusTerminal = (() => {
   let autoCp = localStorage.getItem("argus.term.autocp") !== "0";
   let fontSize = Math.max(11, Math.min(20, parseInt(localStorage.getItem("argus.term.fs") || "13", 10) || 13));
   let dlProgress = {};
+  let devProgress = {};   // background dev tools installs, keyed by instance id or distro id
   let hostEl = null;
 
   // Per-tab view mode for Linux distro instances ("terminal" | "desktop" | "split")
@@ -954,7 +955,7 @@ const ArgusTerminal = (() => {
                   <span class="tm-dver">${esc(inItem.distro_name)}</span>
                   <span class="tm-dsize mono">${esc(stateLbl)}</span>
                 </div>
-                <div class="tm-ddesc">${inItem.dev_ready ? "Python, Go, Git, Node ready" : "Basic tools"}${inItem.desktop_running ? " · desktop open" : ""}</div>
+                <div class="tm-ddesc">${inItem.dev_ready ? "Python, Go, Git, Node ready" : (devProgress[inItem.id] && !devProgress[inItem.id].done ? "Terminal ready · installing Python, Go, Git, Node…" : "Basic tools")}${inItem.desktop_running ? " · desktop open" : ""}</div>
               </div>
               <div class="tm-dacts">
                 <button type="button" class="btn accent sm" data-inst-open="${esc(inItem.id)}">Terminal</button>
@@ -987,6 +988,7 @@ const ArgusTerminal = (() => {
                 ${d.hint && d.hint.length ? `<div class="tm-dhint mono">${esc(d.hint.join("  ·  "))}</div>` : ""}
                 ${busy ? `<div class="tm-dprog"><div class="tm-dpbar"><span style="width:${prog.percent || 8}%"></span></div><span class="tm-dptxt">${esc(prog.status)}</span></div>` : ""}
                 ${prog && prog.error ? `<div class="tm-derr">${esc(prog.error)}</div>` : ""}
+                ${!busy && d.installed && devProgress[d.id] ? (devProgress[d.id].error ? `<div class="tm-derr">${esc(devProgress[d.id].error)}</div>` : `<div class="tm-dptxt">${esc(devProgress[d.id].status)}</div>`) : ""}
               </div>
               <div class="tm-dacts">
                 ${d.built_in
@@ -1354,6 +1356,13 @@ const ArgusTerminal = (() => {
     on("term_dl", d => {
       if (!d || !d.id) return;
       dlProgress[d.id] = { status: d.status || "", percent: d.percent || 0, done: !!d.done, error: d.error || "" };
+      if (envModal) paintEnvModal();
+    });
+    on("term_dev", d => {
+      if (!d || !d.id) return;
+      const key = d.instance_id || d.id;
+      devProgress[key] = { status: d.status || "", done: !!d.done, error: d.error || "" };
+      if (d.done && !d.error) setTimeout(() => { if (devProgress[key] && devProgress[key].done) { delete devProgress[key]; if (envModal) paintEnvModal(); } }, 4000);
       if (envModal) paintEnvModal();
     });
     on("term_instances", list => {

@@ -32,8 +32,10 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -253,6 +255,8 @@ type termManager struct {
 	desktops   map[string]*termDesktopProc
 	dlMu       sync.Mutex
 	dlBusy     map[string]bool
+	devMu      sync.Mutex
+	devRuns    map[string]context.CancelFunc // rootfs dir -> its background dev tools install
 	instMu     sync.Mutex
 	watchdogOn atomic.Bool
 }
@@ -269,6 +273,7 @@ func getTermMgr() *termManager {
 			tabs:     map[string]*termSession{},
 			desktops: map[string]*termDesktopProc{},
 			dlBusy:   map[string]bool{},
+			devRuns:  map[string]context.CancelFunc{},
 		}
 	})
 	return termMgrInst
@@ -388,8 +393,8 @@ var termDistroSpecs = []termDistroSpec{
 		SizeMB:          29,
 		Desc:            "Isolated Ubuntu Noble userland with apt, Python, Go, Git, Node & visual desktop.",
 		Hint:            []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-amd64.tar.gz",
-		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
+		URLAMD64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz",
+		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
 		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends epiphany-browser",
@@ -777,7 +782,7 @@ func (a *App) TermInstanceCreate(distroID, name string) TermInstanceResp {
 			return TermInstanceResp{OK: false, Error: res.Error}
 		}
 	} else if _, err := os.Stat(filepath.Join(baseDir, ".argus_dev_ok")); err != nil {
-		_ = a.TermDistroEnsureDevTools(distroID)
+		a.termDevSetupBg(distroID, "", baseDir, filepath.Join(baseDir, ".setup-tmp"), distroID, spec) // for later clones
 	}
 
 	mgr := getTermMgr()
@@ -786,6 +791,9 @@ func (a *App) TermInstanceCreate(distroID, name string) TermInstanceResp {
 	mgr.instMu.Unlock()
 	if err != nil {
 		return TermInstanceResp{OK: false, Error: err.Error()}
+	}
+	if !inst.DevReady { // cloned before the base had its tools: this instance installs its own, in the background
+		a.termDevSetupBg(distroID, inst.ID, termInstanceRootfs(inst.ID), termInstanceTmp(inst.ID), inst.ID, spec)
 	}
 	a.termEmit("term_instances", a.TermInstances())
 	return TermInstanceResp{OK: true, Instance: &inst}
@@ -827,7 +835,7 @@ func (a *App) termCreateInstanceLocked(distroID, name string) (TermInstance, err
 	// Clone base rootfs rapidly using reflink if available.
 	cpCmd := hidecmd.Hide(exec.Command("cp", "-a", "--reflink=auto", baseDir, rf))
 	if out, err := cpCmd.CombinedOutput(); err != nil {
-		_ = os.RemoveAll(instDir)
+		_ = termRemoveAll(instDir)
 		return TermInstance{}, fmt.Errorf("clone rootfs failed: %v (%s)", err, strings.TrimSpace(string(out)))
 	}
 	_ = os.MkdirAll(filepath.Join(rf, "root"), 0o755)
@@ -850,7 +858,7 @@ func (a *App) termCreateInstanceLocked(distroID, name string) (TermInstance, err
 		SavedCwd:     "/root",
 	}
 	if err := a.termWriteInstanceMeta(inst); err != nil {
-		_ = os.RemoveAll(instDir)
+		_ = termRemoveAll(instDir)
 		return TermInstance{}, err
 	}
 	return inst, nil
@@ -879,7 +887,8 @@ func (a *App) TermInstanceDelete(instanceID string) TermActionResp {
 	}
 	a.TermDesktopStop(instanceID)
 
-	if err := os.RemoveAll(termInstanceDir(instanceID)); err != nil {
+	termDevStop(termInstanceRootfs(instanceID))
+	if err := termRemoveAll(termInstanceDir(instanceID)); err != nil {
 		return TermActionResp{OK: false, Error: err.Error()}
 	}
 	if a != nil && a.prefs.Workspace == instanceID {
@@ -1280,12 +1289,8 @@ func (a *App) termExecInstanceCommand(ctx context.Context, instanceID, command s
 	// Guarantee basic dev tools are present if running in an older base clone.
 	rf := termInstanceRootfs(instanceID)
 	if _, err := os.Stat(filepath.Join(rf, ".argus_dev_ok")); err != nil {
-		if spec := termFindDistroSpec(inst.DistroID); spec != nil && spec.DevSetupCmd != "" {
-			tmp := termInstanceTmp(instanceID)
-			if _, code, err := termRunInRootfs(cctx, rf, tmp, instanceID, "/root", spec.DevSetupCmd); err == nil && code == 0 {
-				_ = os.WriteFile(filepath.Join(rf, ".argus_dev_ok"), []byte("ok"), 0o644)
-			}
-		}
+		// Installed in the background so the command runs now instead of waiting minutes on apt/apk.
+		a.termDevSetupBg(inst.DistroID, instanceID, rf, termInstanceTmp(instanceID), instanceID, termFindDistroSpec(inst.DistroID))
 	}
 
 	cwd, gone := termLiveCwd(rf, inst.SavedCwd)
@@ -1931,6 +1936,17 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 		return TermActionResp{OK: false, Error: "Download failed: " + err.Error()}
 	}
 	defer resp.Body.Close()
+	// A pinned point release that the mirror has since replaced (Ubuntu 24.04.2 → 24.04.5) 404s: take the newest file
+	// of the same name in the same folder instead (Dec 2026).
+	if resp.StatusCode == http.StatusNotFound {
+		if alt := termNewestSibling(ctx, url); alt != "" && alt != url {
+			resp.Body.Close()
+			if r2, err2 := termGet(ctx, alt); err2 == nil {
+				resp = r2
+				defer resp.Body.Close()
+			}
+		}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg := fmt.Sprintf("Download returned HTTP %d", resp.StatusCode)
 		emitProg("", 0, true, msg)
@@ -1983,7 +1999,7 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 
 	emitProg("Unpacking "+spec.Name+" rootfs…", 65, false, "")
 	destDir := termDistroDir(id)
-	_ = os.RemoveAll(destDir)
+	_ = termRemoveAll(destDir)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		emitProg("", 0, true, err.Error())
 		return TermActionResp{OK: false, Error: err.Error()}
@@ -1999,14 +2015,14 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 		unpackErr = termExtractViaTar(tmpArchive, destDir)
 	}
 	if unpackErr != nil {
-		_ = os.RemoveAll(destDir)
+		_ = termRemoveAll(destDir)
 		emitProg("", 0, true, unpackErr.Error())
 		return TermActionResp{OK: false, Error: "Unpack failed: " + unpackErr.Error()}
 	}
 
 	// An OCI image layout (Fedora's container base) holds the rootfs as a layer: unpack it in place.
 	if isOCI, oerr := termUnpackOCI(destDir); isOCI && oerr != nil {
-		_ = os.RemoveAll(destDir)
+		_ = termRemoveAll(destDir)
 		emitProg("", 0, true, oerr.Error())
 		return TermActionResp{OK: false, Error: "Unpack failed: " + oerr.Error()}
 	}
@@ -2027,20 +2043,99 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 	_ = os.MkdirAll(filepath.Join(destDir, "tmp"), 0o777)
 	_ = os.WriteFile(filepath.Join(destDir, ".argus_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
 
-	// Auto-install basic dev tools (python3, pip, go, git, node, build tools) inside base image.
-	if spec.DevSetupCmd != "" {
-		emitProg("Installing dev tools (python3, go, git, node)…", 80, false, "")
-		tmpDir := filepath.Join(destDir, ".setup-tmp")
-		defer os.RemoveAll(tmpDir)
-		if out, code, berr := termRunInRootfs(ctx, destDir, tmpDir, id, "/root", spec.DevSetupCmd); berr == nil && code == 0 {
-			_ = os.WriteFile(filepath.Join(destDir, ".argus_dev_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
-		} else {
-			_ = out // keep base usable even if offline; TermDistroEnsureDevTools can retry later
-		}
-	}
-
+	// The rootfs is usable now: open it straight away and add the dev tools (python3, go, git, node, build tools)
+	// in the background. A terminal works meanwhile; the tools appear as they land.
 	emitProg(spec.Name+" ready", 100, true, "")
-	return TermActionResp{OK: true, Msg: spec.Name + " installed with dev tools."}
+	if spec.DevSetupCmd != "" {
+		a.termDevSetupBg(id, "", destDir, filepath.Join(destDir, ".setup-tmp"), id, spec)
+		return TermActionResp{OK: true, Msg: spec.Name + " is ready. Python, Go, Git and Node are installing in the background."}
+	}
+	return TermActionResp{OK: true, Msg: spec.Name + " is ready."}
+}
+
+// termDevSetupBg installs a distro's dev tools into rootfs on its own goroutine, once per rootfs at a time, and
+// reports on "term_dev" ({id, instance_id, status, done, error}). The terminal stays usable throughout.
+func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string, spec *termDistroSpec) {
+	if spec == nil || spec.DevSetupCmd == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(rootfs, ".argus_dev_ok")); err == nil {
+		return
+	}
+	mgr := getTermMgr()
+	mgr.devMu.Lock()
+	if _, busy := mgr.devRuns[rootfs]; busy {
+		mgr.devMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	mgr.devRuns[rootfs] = cancel
+	mgr.devMu.Unlock()
+
+	emit := func(status string, done bool, errStr string) {
+		a.termEmit("term_dev", map[string]any{"id": distroID, "instance_id": instanceID, "status": status, "done": done, "error": errStr})
+	}
+	emit("Installing Python, Go, Git and Node in the background…", false, "")
+	go func() {
+		defer func() {
+			cancel()
+			mgr.devMu.Lock()
+			delete(mgr.devRuns, rootfs)
+			mgr.devMu.Unlock()
+		}()
+		_ = os.MkdirAll(tmpDir, 0o777)
+		out, code, err := termRunInRootfs(ctx, rootfs, tmpDir, runID, "/root", termDevCmd(spec.DevSetupCmd, instanceID != ""))
+		if instanceID == "" {
+			_ = termRemoveAll(tmpDir)
+		}
+		if ctx.Err() == context.Canceled {
+			return // removed while installing
+		}
+		if err != nil || code != 0 {
+			msg := strings.TrimSpace(out)
+			if err != nil {
+				msg = err.Error()
+			}
+			emit("", true, "Dev tools didn't install ("+termShortErr(msg)+"). The terminal works; they'll retry next time.")
+			return
+		}
+		_ = os.WriteFile(filepath.Join(rootfs, ".argus_dev_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
+		if instanceID != "" {
+			if inst, ok := a.termReadInstanceMeta(instanceID); ok {
+				inst.DevReady = true
+				_ = a.termWriteInstanceMeta(inst)
+			}
+		}
+		emit("Python, Go, Git and Node ready", true, "")
+		a.termEmit("term_instances", a.TermInstances())
+	}()
+}
+
+// termDevCmd is the dev tools command for a run. An instance cloned while its base was still installing can
+// carry that install's leftovers (an unfinished dpkg run, pacman's lock file), so its own run clears them first.
+func termDevCmd(cmd string, clone bool) string {
+	if !clone {
+		return cmd
+	}
+	switch {
+	case strings.Contains(cmd, "apt-get"):
+		return "rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; dpkg --configure -a >/dev/null 2>&1; " + cmd
+	case strings.Contains(cmd, "pacman"):
+		return "rm -f /var/lib/pacman/db.lck; " + cmd
+	case strings.Contains(cmd, "apk "):
+		return "rm -f /lib/apk/db/lock; " + cmd
+	}
+	return cmd
+}
+
+// termDevStop cancels a background dev tools install into rootfs (before it is removed).
+func termDevStop(rootfs string) {
+	mgr := getTermMgr()
+	mgr.devMu.Lock()
+	if c, ok := mgr.devRuns[rootfs]; ok {
+		c()
+	}
+	mgr.devMu.Unlock()
 }
 
 func (a *App) TermDistroEnsureDevTools(id string) TermActionResp {
@@ -2071,7 +2166,8 @@ func (a *App) TermDistroUninstall(id string) TermActionResp {
 	if id == "" || id == "host" {
 		return TermActionResp{OK: false, Error: "Cannot remove built-in host shell."}
 	}
-	if err := os.RemoveAll(termDistroDir(id)); err != nil {
+	termDevStop(termDistroDir(id))
+	if err := termRemoveAll(termDistroDir(id)); err != nil {
 		return TermActionResp{OK: false, Error: err.Error()}
 	}
 	return TermActionResp{OK: true, Msg: "Removed " + id}
@@ -2164,6 +2260,17 @@ var termGNUTarOnce = sync.OnceValue(func() bool {
 
 func termGNUTar() bool { return termGNUTarOnce() }
 
+// termRemoveAll removes a rootfs tree. Distro images ship read-only directories (Arch's root is 0555, its /dev
+// too), and os.RemoveAll can't empty those: a failed install then left a half tree behind, and the next try
+// failed on it ("Cannot create symlink to 'usr/bin': File exists"). It makes every directory writable first.
+func termRemoveAll(p string) error {
+	if err := os.RemoveAll(p); err == nil {
+		return nil
+	}
+	termOwnerWritable(p)
+	return os.RemoveAll(p)
+}
+
 // termOwnerWritable gives the owner write and search on every directory under root (never follows symlinks).
 func termOwnerWritable(root string) {
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
@@ -2222,7 +2329,7 @@ func termUnpackOCI(dir string) (bool, error) {
 		return true, fmt.Errorf("OCI manifest has no layers")
 	}
 	rootfs := filepath.Join(dir, ".oci-rootfs")
-	_ = os.RemoveAll(rootfs)
+	_ = termRemoveAll(rootfs)
 	if err := os.MkdirAll(rootfs, 0o755); err != nil {
 		return true, err
 	}
@@ -2475,7 +2582,7 @@ func (a *App) termSnapshot(dir, label, command, kind string) (TermCheckpoint, ma
 		return nil
 	})
 	if walkErr != nil {
-		_ = os.RemoveAll(cpDir)
+		_ = termRemoveAll(cpDir)
 		return TermCheckpoint{}, nil, walkErr
 	}
 
@@ -2503,7 +2610,7 @@ func (a *App) termSnapshot(dir, label, command, kind string) (TermCheckpoint, ma
 	}
 	metaBytes, _ := json.MarshalIndent(cp, "", "  ")
 	if err := os.WriteFile(filepath.Join(cpDir, "meta.json"), metaBytes, 0o644); err != nil {
-		_ = os.RemoveAll(cpDir)
+		_ = termRemoveAll(cpDir)
 		return TermCheckpoint{}, nil, err
 	}
 
@@ -2678,7 +2785,7 @@ func (a *App) TermCheckpointDelete(id string) bool {
 	if id == "" || strings.Contains(id, "/") || strings.Contains(id, "..") {
 		return false
 	}
-	return os.RemoveAll(filepath.Join(termCheckpointsRoot(), id)) == nil
+	return termRemoveAll(filepath.Join(termCheckpointsRoot(), id)) == nil
 }
 
 func termPruneCheckpoints() {
@@ -2708,7 +2815,7 @@ func termPruneCheckpoints() {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].at > all[j].at })
 	for i := termMaxCheckpointsKept; i < len(all); i++ {
-		_ = os.RemoveAll(all[i].path)
+		_ = termRemoveAll(all[i].path)
 	}
 }
 
@@ -2735,4 +2842,81 @@ func copyFileSimple(src, dst string, mode os.FileMode) error {
 	}
 	_ = os.Chmod(dst, mode)
 	return nil
+}
+
+func termGet(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Argus-Desktop/1.0")
+	return http.DefaultClient.Do(req)
+}
+
+var termDigits = regexp.MustCompile(`\d+`)
+
+// termNewestSibling reads the folder listing of a file URL that 404'd and returns the URL of the newest file whose
+// name differs only in its numbers (ubuntu-base-24.04.2-base-arm64.tar.gz → ubuntu-base-24.04.5-base-arm64.tar.gz).
+// "" when the folder has none or can't be read.
+func termNewestSibling(ctx context.Context, fileURL string) string {
+	i := strings.LastIndex(fileURL, "/")
+	if i < 0 {
+		return ""
+	}
+	dir, name := fileURL[:i+1], fileURL[i+1:]
+	resp, err := termGet(ctx, dir)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return ""
+	}
+	return termPickNewest(name, string(body), dir)
+}
+
+// termPickNewest finds, in a folder listing, the newest file named like name with other numbers.
+func termPickNewest(name, listing, dir string) string {
+	parts := termDigits.Split(name, -1)
+	for k, p := range parts {
+		parts[k] = regexp.QuoteMeta(p)
+	}
+	re, err := regexp.Compile(strings.Join(parts, `\d+`))
+	if err != nil {
+		return ""
+	}
+	best := ""
+	var bestNums []int
+	seen := map[string]bool{}
+	for _, m := range re.FindAllString(listing, -1) {
+		if seen[m] {
+			continue
+		}
+		seen[m] = true
+		var nums []int
+		for _, d := range termDigits.FindAllString(m, -1) {
+			n, _ := strconv.Atoi(d)
+			nums = append(nums, n)
+		}
+		if best == "" || termNumsLess(bestNums, nums) {
+			best, bestNums = m, nums
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return dir + best
+}
+
+func termNumsLess(a, b []int) bool {
+	for k := 0; k < len(a) && k < len(b); k++ {
+		if a[k] != b[k] {
+			return a[k] < b[k]
+		}
+	}
+	return len(a) < len(b)
 }
