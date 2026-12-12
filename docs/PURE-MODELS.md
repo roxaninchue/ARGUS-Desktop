@@ -130,7 +130,7 @@ The owner, 2026-12-04: "Okay let's continue with tools please", then the design:
 - **One no holds** for the rest of the turn across kinds: a declined browser action ("a browser action") holds commands, writes, input and memory changes, and they hold it.
 - **The system line** names each tool in one clause and now ends "Nothing else is connected: you can't see the user's screen." Results are facts; the old browser tool's advice lines (BLOCKED "Don't retry … Next: …", "Tell the user …", "scroll, or read with full=true") are taken out of the results.
 - Not in this stage (Stage 9): the selected Linux instance's desktop as screen tools (distro_desktop / computer use), keys other than Enter, scrolling, tabs, back/forward.
-- The pure chat now sends up to 24 tools (23 without vision). The plan brings back find_tools or a picker only past about 15 to 20, measured against tool-usage.jsonl first; that measurement is owed now.
+- The pure chat now sends 31 tools (pure_lookup.go, 12 Dec 2026; it was 24 when this was written). The plan brings back find_tools or a picker only past about 15 to 20, measured against tool-usage.jsonl first; that measurement is owed now.
 
 Next stage: Stage 9 (now on main: "Screen tools" below), then per the plan topic context (Phase 2 item 5) only if long chats measurably fail without it, then background agents, bots and Design on the same loop. Phase 1's eval set is still owed before any of these ship.
 
@@ -345,7 +345,7 @@ primary source answers).
 
 12. **A turn runs while it makes progress.** The fixed 20-step cap ended long jobs with "Stopped after 20 steps." and
     no answer, so the user had to press Continue again and again. Now a turn wraps up (no tools sent; the last result
-    asks for what was done and what is left) when 5 steps in a row return no result it hasn't already seen, when it
+    asks for what was done and what is left) when 5 (15 since 9 Dec, `pureStallSteps`) steps in a row return no result it hasn't already seen, when it
     has run for `composer.turn_minutes` (default 30), or at a 300-step backstop. A job poll whose output moved counts
     as progress. Unit tests: pure_budget_test.go (60 new steps run on; repeats wrap up; time budget wraps up).
 13. **A deleted saved folder no longer breaks an instance.** An instance remembered its last folder; when that folder
@@ -553,7 +553,7 @@ instead of "default". Antigravity starts as `agy acp`. Not checked end to end wi
 ### Add a program by hand (5 Dec 2026)
 
 Settings › Providers & keys › Add a program checks any program (ACP handshake, or a plain stdin/stdout command) and
-saves it to harnesses.json; it is a model source like any other harness (programs_app.go, harness_user.go).
+saves it to harnesses.json; it is a model source like any other harness (programs_app.go, internal/llm/harness_user.go).
 
 ### add_model_program (Unreleased, 12 Dec 2026)
 

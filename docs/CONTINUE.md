@@ -25,13 +25,13 @@ layout reads. `ci/perf.test.js` enforces the budgets.
 | Area | What | Main files |
 |---|---|---|
 | Web search | race fixed, relevance gate and ranking | `pure_web.go` |
-| Long jobs | progress turn budget (stall 15 since 9 Dec, 30 min, 300-step backstop) | `pure.go` |
+| Long jobs | progress turn budget (stall 15 since 9 Dec, 30 min, 300-step backstop) | `pure_tools.go` (`pureMaxSteps`, `pureTurnMinutes`, `pureStallSteps`) |
 | Writes | no file card for files nobody asked for (`fileAsked`) | `pure_writes.go` |
 | Auto mode | read-only commands (also inside `sh -c`) and loopback checks run without a card | `pure_tools.go`, `allowrules.go` |
 | Stage 9 | `screen_look` / `screen_act` on Linux instances only, menus and dialogs read with points | `pure_screen*.go` |
 | Harness models | installed agent CLIs as model providers `cli-<name>`; Argus stays the leader, the CLI only supplies the model with its own tools off | `internal/llm/harness*.go` |
 | Discovery | agents found by what they are: npm/Python packages on an ACP library are probed once and cached; ACP registry; Antigravity starts as `agy acp`; model lists read from the agent's `model` config option | `harness_scan.go`, `harness_acp.go` |
-| Add a program | Settings › Providers & keys › Add a program: any program, ACP or plain stdin/stdout command, saved to `~/.argus/desktop/harnesses.json` | `programs_app.go`, `harness_user.go`, `frontend/dist/addprov.js` |
+| Add a program | Settings › Providers & keys › Add a program: any program, ACP or plain stdin/stdout command, saved to `~/.argus/desktop/harnesses.json` | `programs_app.go`, `internal/llm/harness_user.go`, `frontend/dist/addprov.js` |
 
 ## Startup time (5 Dec 2026, on main)
 
@@ -70,7 +70,7 @@ Small samples: treat a one-task change as noise until three runs agree.
 3. Eval fails above: fix by tool shape, never by prompt wording for one task.
 4. Stage 9 leftovers: file manager right-click menus (0/3), rename and copy (1/3). Consider reading menus by X window
    type (menu, popup, dialog) instead of the 640x520 size cap, then re-measure on 3 runs.
-5. Budgets for real-git-who and held-lic-rust; tool-count measurement (24 tools: is a picker worth it?).
+5. Budgets for real-git-who and held-lic-rust; tool-count measurement (31 tools now: is a picker worth it?).
 6. Gateway: move from the Cloudflare Free plan to a free Oracle VM when it is ready. Nothing may require a paid plan.
 
 ## Running checks

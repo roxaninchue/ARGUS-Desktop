@@ -95,7 +95,7 @@ update. If the secret is missing, CI still publishes, warns, and skips the signa
 then refuse that release.
 
 ## Build
-Go 1.26 + `go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0`, then `wails build`
+Go 1.26 + `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`, then `wails build`
 (Linux: `-tags webkit2_41`). CI builds every platform on push and publishes a release;
 UI screenshots go to the `shots` branch.
 
