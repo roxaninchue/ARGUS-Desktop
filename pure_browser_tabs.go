@@ -36,10 +36,11 @@ func pureBTabsTools() []llm.Tool {
 	if !pureBTabsOn {
 		return nil
 	}
-	return []llm.Tool{pureTool(pureBTabsName, "List every tab of the built-in browser with who opened it, its browser profile, whether a task still works in it, typed text not yet sent, sound or video playing, and the start of its text; or close tabs by id; or list the browser profiles and which tabs use each.",
+	return []llm.Tool{pureTool(pureBTabsName, "List every tab of the built-in browser with who opened it, its browser profile, whether a task still works in it, typed text not yet sent, sound or video playing, and the start of its text; or close tabs by id; or list the browser profiles and which tabs use each; or delete a named profile with no open tabs and its sign-ins, after a yes from the user.",
 		map[string]any{
-			"action": map[string]any{"type": "string", "enum": []string{"list", "close", "profiles"}, "description": "list (default), close, or profiles"},
-			"ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "close: the tab ids from list"},
+			"action":  map[string]any{"type": "string", "enum": []string{"list", "close", "profiles", "forget_profile"}, "description": "list (default), close, profiles, or forget_profile"},
+			"ids":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "close: the tab ids from list"},
+			"profile": map[string]any{"type": "string", "description": "forget_profile: the named profile to delete, as profiles lists it"},
 		})}
 }
 
@@ -154,13 +155,15 @@ func (a *App) pureTabsRun(ctx context.Context, m map[string]any) string {
 		return a.tabsList(ctx)
 	case "profiles", "list_profiles", "profile":
 		return a.tabsProfiles()
+	case "forget_profile", "delete_profile", "remove_profile", "forget":
+		return a.tabsForgetProfile(firstStr(m, []string{"profile", "name"}))
 	case "close", "close_tabs", "remove":
 		if len(ids) == 0 {
 			return "Not closed: the call had no ids. " + pureBTabsName + " list gives each tab's id."
 		}
 		return a.tabsClose(ids)
 	}
-	return "Not done: " + pureBTabsName + " does list, close or profiles (it had " + act + ")."
+	return "Not done: " + pureBTabsName + " does list, close, profiles or forget_profile (it had " + act + ")."
 }
 
 func (a *App) tabsList(ctx context.Context) string {

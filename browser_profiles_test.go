@@ -496,7 +496,7 @@ func TestProfileToolSchemasBackCompat(t *testing.T) {
 	}
 	p, r := props(pureBTabsName)
 	enum := p["action"].(map[string]any)["enum"].([]string)
-	if strings.Join(enum, ",") != "list,close,profiles" || len(r) != 0 {
+	if strings.Join(enum, ",") != "list,close,profiles,forget_profile" || len(r) != 0 {
 		t.Fatalf("browser_tabs: %v %v", enum, r)
 	}
 	// Other agents' names for the profile argument reach browser_open.

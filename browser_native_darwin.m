@@ -255,6 +255,23 @@ void argus_mac_drop_profile(const char *key) {
     [g_macStores removeObjectForKey:[NSString stringWithUTF8String:key]];
 }
 
+/* argus_mac_forget_profile deletes named profile key (browser_profiles_forget.go): its store is dropped and, on
+ * macOS 14+, the persistent store with identifier uuid is removed with its cookies, storage and cache. WebKit
+ * refuses to remove a store a web view still uses; the caller checked that no tab is in the profile. Returns 1 when
+ * the removal was asked for. */
+int argus_mac_forget_profile(const char *key, const char *uuid) {
+    argus_mac_drop_profile(key);
+    if (!uuid || !uuid[0]) return 0;
+    if (@available(macOS 14.0, *)) {
+        NSUUID *uid = [[NSUUID alloc] initWithUUIDString:[NSString stringWithUTF8String:uuid]];
+        if (!uid) return 0;
+        [WKWebsiteDataStore removeDataStoreForIdentifier:uid completionHandler:^(NSError *err) { (void)err; }];
+        [uid release];
+        return 1;
+    }
+    return 0;
+}
+
 void *argus_mac_new_tab(int tabId, const char *uri) {
     return argus_mac_new_tab_in(tabId, uri, NULL, NULL, 0, 1);
 }

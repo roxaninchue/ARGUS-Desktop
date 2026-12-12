@@ -745,6 +745,29 @@ func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
 	return nil
 }
 
+// ForgetProfile lets go of named profile key's WebKitWebContext (browser_profiles_forget.go), so its network session
+// closes its cookie database and storage before the profile's folder is deleted. The caller checked that no tab is
+// in it; a tab that opened since keeps the context and the call says so.
+func (b *linuxWebKitBrowser) ForgetProfile(key string) error {
+	if key == profMain || isEphemeralKey(key) {
+		return nil
+	}
+	b.mu.Lock()
+	if b.profileUsedLocked(key) {
+		b.mu.Unlock()
+		return fmt.Errorf("a tab opened in profile %s meanwhile", key)
+	}
+	c := b.ctxs[key]
+	delete(b.ctxs, key)
+	b.mu.Unlock()
+	if c == nil || C.argus_wk_gtk_running() == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return b.onMain(ctx, func() { C.argus_wk_free_ctx(c) })
+}
+
 // profileUsedLocked says whether an open tab is in profile key.
 func (b *linuxWebKitBrowser) profileUsedLocked(key string) bool {
 	for _, t := range b.tabs {

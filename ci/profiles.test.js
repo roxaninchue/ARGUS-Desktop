@@ -3,7 +3,8 @@
 //  - browser.js: a tab in the default profile looks as it always did; a tab in a named profile wears a chip with the
 //    name and the profile's colour (the same colour for every tab of that profile); a throwaway profile's chip reads
 //    "temp" and is dashed; the tab's tooltip says which profile it is in.
-//  - steps.js: browser_open with a profile and browser_tabs profiles read as plain steps.
+//  - steps.js: browser_open with a profile and browser_tabs profiles read as plain steps; forget_profile never
+//    reads "Deleted" when nothing was deleted.
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const dist = path.join(__dirname, "..", "frontend", "dist");
@@ -71,6 +72,13 @@ const TABS = [
   const r = S.row("browser_tabs", JSON.stringify({ action: "profiles" }), "Browser profiles (…):\n- default");
   ok(/^Checked the browser's profiles/.test((r.verb + " " + r.obj).trim()), "browser_tabs profiles row: " + (r.verb + " " + r.obj));
   ok(S.describe("browser_tabs", JSON.stringify({})) === "Checking the browser's tabs", "browser_tabs list unchanged");
+  const fa = JSON.stringify({ action: "forget_profile", profile: "work-2" });
+  const fd = S.describe("browser_tabs", fa);
+  ok(fd === "Deleting browser profile work-2", "browser_tabs forget_profile: " + fd);
+  const fr = r2 => { const x = S.row("browser_tabs", fa, r2); return (x.verb + " " + x.obj).trim(); };
+  ok(fr("Deleted profile work-2: its sign-ins … are gone.") === "Deleted browser profile work-2", "a deleted profile's row: " + fr("Deleted profile work-2: …"));
+  ok(fr("Not deleted: the user said no. Profile work-2 and its sign-ins are kept.") === "Kept browser profile work-2", "a no never reads Deleted: " + fr("Not deleted: the user said no."));
+  ok(fr("Not deleted: profile work-2 still has tab(s) 3 open.") === "Didn't delete browser profile work-2", "a refusal never reads Deleted: " + fr("Not deleted: profile work-2 still has tab(s) 3 open."));
 
   if (fails) { console.log(fails + " failure(s)"); process.exit(1); }
   console.log("all profile checks passed");

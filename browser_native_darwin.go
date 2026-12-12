@@ -378,6 +378,28 @@ func (b *darwinWKBrowser) NewTab(rawURL string) (string, error) {
 // ProfilesKept: a second persistent WKWebsiteDataStore needs macOS 14; before it, named profiles last while Argus runs.
 func (b *darwinWKBrowser) ProfilesKept() bool { return C.argus_mac_profiles_persist() != 0 }
 
+// ForgetProfile drops named profile key's WKWebsiteDataStore and, on macOS 14+, removes the persistent store with
+// its sign-ins (browser_profiles_forget.go). The caller checked that no tab is in it.
+func (b *darwinWKBrowser) ForgetProfile(key string) error {
+	if key == profMain || isEphemeralKey(key) {
+		return nil
+	}
+	b.mu.Lock()
+	for _, t := range b.tabs {
+		if t.profile == key {
+			b.mu.Unlock()
+			return fmt.Errorf("a tab opened in profile %s meanwhile", key)
+		}
+	}
+	b.mu.Unlock()
+	ck, cu := C.CString(key), C.CString(profileStoreUUID(key))
+	defer C.free(unsafe.Pointer(ck))
+	defer C.free(unsafe.Pointer(cu))
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return b.onMain(ctx, func() { C.argus_mac_forget_profile(ck, cu) })
+}
+
 // TabProfile is the profile of tab idStr, and whether it is open.
 func (b *darwinWKBrowser) TabProfile(idStr string) (string, bool) {
 	b.mu.Lock()

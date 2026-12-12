@@ -11,6 +11,7 @@ int   argus_mac_init_host(void);
 void *argus_mac_new_tab(int tabId, const char *uri);
 void *argus_mac_new_tab_in(int tabId, const char *uri, const char *key, const char *uuid, int ephemeral, int front);
 void  argus_mac_drop_profile(const char *key);
+int   argus_mac_forget_profile(const char *key, const char *uuid);
 int   argus_mac_profiles_persist(void);
 void  argus_mac_switch_tab(void *wv);
 void  argus_mac_destroy_tab(void *wv);

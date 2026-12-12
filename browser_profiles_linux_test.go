@@ -200,3 +200,44 @@ func TestBrowserProfilesIsolateLive(t *testing.T) {
 	readTabUntil(t, r2, "server-cookie: main")
 }
 
+// TestBrowserProfileForgetLive deletes a named profile in the real WebKitGTK browser: its context is let go, its
+// folder is gone, the default profile keeps its sign-in, and the same name opens empty afterwards.
+func TestBrowserProfileForgetLive(t *testing.T) {
+	a := liveWebKit(t)
+	resetProfilesForTest(t)
+	site := profileSite(t)
+	browse(t, a, `{"action":"open","url":"`+site.URL+`/set?v=main"}`)
+	out := browse(t, a, `{"action":"open","url":"`+site.URL+`/set?v=w9","profile":"gone-9"}`)
+	w := tabOfOpen(t, out)
+	readTabUntil(t, w, "stored w9")
+	dir, _ := profileDir("webkit", "gone-9")
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("named profile folder: %v", err)
+	}
+	forgetConfirmHook = func(string, string) bool { return true }
+	defer func() { forgetConfirmHook = nil }()
+	if got := a.tabsForgetProfile("gone-9"); !strings.HasPrefix(got, "Not deleted: profile gone-9 still has tab(s) "+w+" open.") {
+		t.Fatalf("an open tab didn't stop it: %s", got)
+	}
+	a.BrowserCloseTab(w)
+	if got := a.tabsForgetProfile("gone-9"); !strings.HasPrefix(got, "Deleted profile gone-9:") {
+		t.Fatalf("forget: %s", got)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("%s is still there (%v)", dir, err)
+	}
+	linuxWK.mu.Lock()
+	_, kept := linuxWK.ctxs["gone-9"]
+	linuxWK.mu.Unlock()
+	if kept {
+		t.Fatal("the profile's WebKitWebContext is still held")
+	}
+	again, err := linuxWK.NewTabIn(site.URL+"/get", "gone-9", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readTabUntil(t, again, "server-cookie: none")
+	readTabUntil(t, again, "ls: none")
+	m, _ := linuxWK.NewTabIn(site.URL+"/get", profMain, true)
+	readTabUntil(t, m, "server-cookie: main")
+}

@@ -34,7 +34,12 @@ throwaway profiles open at once.
   can work in two independent sessions of the same site at once. A later task in the same session keeps the profile
   unless it names another.
 - **`browser_tabs {action: "profiles"}`** — every profile (default, named, live throwaway), what kind it is and which
-  tab ids are in it. `browser_tabs list` shows `profile …` on each tab that is not in the default profile.
+  tab ids are in it.
+- **`browser_tabs {action: "forget_profile", profile: "work-2"}`** — deletes a named profile: its sign-ins, cookies,
+  site data and cache, on every engine. The user answers a confirm card first (also in Autopilot); with no yes,
+  nothing is deleted. It is refused while a tab is open in the profile (close it first), for the default profile
+  (the user's own browser) and for throwaway profiles (they go with their last tab). Only that profile's folders under
+  `~/.argus/browser-profiles/` and its line in `browser-profiles.json` are removed. `browser_tabs list` shows `profile …` on each tab that is not in the default profile.
 - The old loop's `browser` tool takes the same `profile` with `action=open`, and `action=tabs` marks
   `[profile …]`.
 
@@ -66,14 +71,16 @@ is the engine's own, not a label. All engines run several profiles side by side.
 - **Memory:** on Windows each profile in use is a WebView2 browser process of its own (roughly 100 MB or more).
 - A throwaway profile's data that a crash left on disk (Windows) is deleted at the next start, before the first tab
   opens. Only folders named like a throwaway id under `browser-profiles/*-ephemeral/` are ever deleted.
-- To remove a named profile and its sign-ins, close its tabs and delete `~/.argus/browser-profiles/<engine>/<name>`
-  and its line in `~/.argus/browser-profiles.json` (on macOS 14+ the store is WebKit's; `WKWebsiteDataStore
-  removeDataStoreForIdentifier:` removes it). There is no tool for it yet.
+- Deleting a named profile (`forget_profile`): WebKitGTK lets go of the profile's `WebKitWebContext` before its folder
+  goes; WebView2's folder is deleted with retries while the last tab's browser process exits; on macOS 14+ the store
+  is WebKit's and `WKWebsiteDataStore removeDataStoreForIdentifier:` removes it (asynchronously; WebKit refuses a store
+  a web view still holds, and the result can't report that yet); the Chromium engine disposes its browser context.
+  If a folder can't be deleted, the result says which, so the user can remove it before reusing the name.
 
 ## Files
 
 `browser_profiles.go` (what an argument means, names, folders, clean-up, the list of named profiles),
-`browser_profiles_cdp.go` (Chromium engine), the backends `browser_native_linux.{go,c}`, `browser_native_windows.go`,
+`browser_profiles_cdp.go` (Chromium engine), `browser_profiles_forget.go` (forget_profile), the backends `browser_native_linux.{go,c}`, `browser_native_windows.go`,
 `browser_native_darwin.{go,m}`, the tools in `pure_browser.go`, `pure_browsertask.go`, `pure_browser_tabs.go`,
 `browser_agenttabs.go`, `browser_tasktabs.go`, restore in `browser_session.go`, the chip in `frontend/dist/browser.js`
 and `browser.css`.
@@ -81,4 +88,5 @@ and `browser.css`.
 Tests: `browser_profiles_test.go` (names, parsing, caps, folders, sweep, registry, tab choice, task tabs, restore, tool
 schemas), `browser_profiles_linux_test.go` (live WebKitGTK: cookies and localStorage stay apart across default, named
 and two throwaway profiles, a named profile survives a browser restart), `browser_profiles_cdp_test.go` (live
-Chromium, the same checks), `browser_profiles_windows_test.go`, `ci/profiles.test.js` (the tab chip).
+Chromium, the same checks), `browser_profiles_forget_test.go` (forget_profile: the card, refusals, only that profile's
+folders, Chromium context), `TestBrowserProfileForgetLive` (live WebKitGTK), `browser_profiles_windows_test.go`, `ci/profiles.test.js` (the tab chip).
