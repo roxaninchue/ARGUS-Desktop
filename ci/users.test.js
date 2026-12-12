@@ -58,6 +58,12 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "account"), "or a new account with its own sign-in");
     key(w, "Escape"); await tick();
     ok(!pk.querySelector(".upopt") && pk.querySelector(".upname").textContent === "Finn", "Esc goes back to the user");
+    // Shut Down, bottom centre as under a Mac's login window: quits Argus completely.
+    const off = pk.querySelector(".uppower .upoff");
+    ok(off && /Shut Down/.test(off.textContent), "a Shut Down button at the bottom");
+    let shut = 0; w.ArgusOSWin.shutdown = () => { shut++; };
+    if (off) off.click();
+    ok(shut === 1, "Shut Down quits the app");
     pk.querySelector(".upnav.add").click(); await tick(); pk.querySelector(".upnav.back").click(); await tick();
     ok(!pk.querySelector(".upopt"), "the back arrow goes back too");
     d.querySelector(".upav.go").click(); await tick(60);
