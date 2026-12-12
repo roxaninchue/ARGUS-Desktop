@@ -65,7 +65,12 @@ const ArgusBrowser = (() => {
     }
     return false;
   }
+  // stageObscured says whether something drawn over the page (a menu, a dialog, a side panel) leaves no room for the
+  // live page. The native page always draws on top of the app, so anything over it must make it step aside. A panel
+  // docked along one edge (notifications, a drawer) only trims the page on that side, so the rest stays visible; a
+  // popup in the middle still hides it. It returns true to hide, or the rect still free, which may be r itself.
   function stageObscured(r, stage) {
+    let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
     const els = document.querySelectorAll(OVERLAY_SEL);
     for (let i = 0; i < els.length; i++) {
       const el = els[i];
@@ -75,9 +80,17 @@ const ArgusBrowser = (() => {
       if (stage && (el.contains(stage) || el.classList.contains("wm-win"))) continue;
       const o = el.getBoundingClientRect();
       if (o.width < 2 || o.height < 2) continue;
-      if (o.right > r.left + 1 && o.left < r.right - 1 && o.bottom > r.top + 1 && o.top < r.bottom - 1) return true;
+      if (!(o.right > x0 + 1 && o.left < x1 - 1 && o.bottom > y0 + 1 && o.top < y1 - 1)) continue;
+      const tall = o.top <= y0 + 1 && o.bottom >= y1 - 1, wide = o.left <= x0 + 1 && o.right >= x1 - 1;
+      if (tall && o.left > x0 + 1) x1 = Math.min(x1, o.left);        // docked on the right
+      else if (tall && o.right < x1 - 1) x0 = Math.max(x0, o.right); // docked on the left
+      else if (wide && o.top > y0 + 1) y1 = Math.min(y1, o.top);     // along the bottom
+      else if (wide && o.bottom < y1 - 1) y0 = Math.max(y0, o.bottom); // along the top
+      else return true;
+      if (x1 - x0 < 40 || y1 - y0 < 40) return true;
     }
-    return false;
+    if (x0 === r.left && y0 === r.top && x1 === r.right && y1 === r.bottom) return false;
+    return { left: x0, top: y0, right: x1, bottom: y1, width: x1 - x0, height: y1 - y0 };
   }
 
   function teardownObservers() {
@@ -121,8 +134,10 @@ const ArgusBrowser = (() => {
       setTimeout(() => pic.remove(), 120); // the live page is in place before the picture goes
       return;
     }
-    const r = stage.getBoundingClientRect();
-    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && !stageObscured(r, stage) && !coveredByWindow(stage, r);
+    let r = stage.getBoundingClientRect();
+    const ob = stageObscured(r, stage);
+    if (ob && ob !== true) r = ob; // a side panel trims the page instead of hiding it
+    const show = r.width >= 40 && r.height >= 40 && !isBlank(st.url) && ob !== true && !coveredByWindow(stage, r);
     const x = Math.round(r.left), y = Math.round(r.top), w = Math.round(r.width), h = Math.round(r.height);
     const key = show ? `${x},${y},${w},${h},${window.innerWidth},${window.innerHeight},1` : "0";
     if (force || key !== lastBoundsKey) {
