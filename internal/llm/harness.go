@@ -41,6 +41,7 @@ const (
 	KindPi     = "pi"     // pi -p --no-session --no-tools
 	KindCrush  = "crush"  // crush run -q, in a folder whose crush.json turns its tools off
 	KindCmd    = "cmd"    // a plain command: the prompt on stdin, the reply on stdout
+	KindPerch  = "perch"  // perch run --json --mode ask --no-local-tools: its ACP mode can't list or pick models
 )
 
 // Harness is one installed agent CLI.
@@ -79,7 +80,7 @@ var knownHarnesses = []spec{
 	{id: "pi", name: "Pi", kind: KindPi, bins: []string{"pi"}, list: []string{"--list-models"}},
 	{id: "omp", name: "Oh My Pi", kind: KindACP, bins: []string{"omp"}, args: []string{"acp"}, list: []string{"--list-models"}},
 	{id: "crush", name: "Crush", kind: KindCrush, bins: []string{"crush"}, list: []string{"models"}},
-	{id: "perch", name: "Perch", kind: KindACP, bins: []string{"perch"}, args: []string{"acp"}}, // perchai-cli (Dec 2026)
+	{id: "perch", name: "Perch", kind: KindPerch, bins: []string{"perch"}, list: perchListArgs}, // perchai-cli (Dec 2026); see harness_models.go
 	{id: "kimi", name: "Kimi Code", kind: KindACP, bins: []string{"kimi"}, args: []string{"acp"}},
 	{id: "cursor", name: "Cursor Agent", kind: KindACP, bins: []string{"cursor-agent"}, args: []string{"acp"}, list: []string{"models"}},
 	{id: "copilot", name: "GitHub Copilot CLI", kind: KindACP, bins: []string{"copilot"}, args: []string{"--acp"}},
@@ -154,6 +155,7 @@ func AddHarness(h Harness) {
 	if !strings.HasPrefix(h.ID, config.HarnessPrefix) {
 		h.ID = config.HarnessPrefix + h.ID
 	}
+	adoptKnown(&h)
 	harnessMu.Lock()
 	harnesses[h.ID] = &h
 	harnessMu.Unlock()
@@ -301,7 +303,7 @@ func userHarnesses() []Harness {
 		if h.ID == "" || h.Path == "" {
 			continue
 		}
-		if h.Kind != KindACP && h.Kind != KindClaude && h.Kind != KindCodex && h.Kind != KindGemini && h.Kind != KindPi && h.Kind != KindCrush {
+		if h.Kind != KindACP && h.Kind != KindClaude && h.Kind != KindCodex && h.Kind != KindGemini && h.Kind != KindPi && h.Kind != KindCrush && h.Kind != KindPerch {
 			h.Kind = KindCmd
 		}
 		if h.Name == "" {
@@ -350,18 +352,34 @@ func listHarnessModels(ctx context.Context, h *Harness) ([]string, error) {
 	}
 	var ids []string
 	var why error
-	if h.Kind == KindACP {
+	switch h.Kind {
+	case KindACP:
 		ids, why = acpModels(ctx, h)
+	case KindPerch:
+		ids, why = perchModels(ctx, h)
 	}
-	if len(ids) == 0 && len(h.List) > 0 {
+	if len(ids) == 0 && len(h.List) > 0 && h.Kind != KindPerch {
 		lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		c := harnessCmd(lctx, h, "", h.List...)
 		out, err := runOut(c, "", h.Name)
 		cancel()
-		if got := modelLines(string(out)); len(got) > 0 {
+		got := modelLines(string(out))
+		if len(got) == 0 {
+			got = proseModelList(string(out))
+		}
+		if len(got) == 0 && err != nil {
+			got = proseModelList(err.Error()) // listed as part of an error
+		}
+		if len(got) > 0 {
 			ids, why = got, nil
 		} else if why == nil && err != nil {
 			why = err
+		}
+	}
+	if len(ids) == 0 && h.Kind != KindCmd {
+		// The program's --help often names its model choices (Copilot CLI: --model (choices: …)).
+		if got := helpModels(ctx, h); len(got) > 0 {
+			ids, why = got, nil
 		}
 	}
 	if len(ids) == 0 {
@@ -456,6 +474,8 @@ func harnessChat(ctx context.Context, p config.Provider, model string, msgs []Me
 		text, err = runPi(ctx, h, model, sys, convo, dir)
 	case KindCrush:
 		text, err = runCrush(ctx, h, model, sys+"\n\n"+convo, dir)
+	case KindPerch:
+		text, err = runPerch(ctx, h, model, sys+"\n\n"+convo, dir)
 	default:
 		text, err = runCmd(ctx, h, model, sys+"\n\n"+convo, dir)
 	}

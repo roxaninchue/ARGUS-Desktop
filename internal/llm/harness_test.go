@@ -95,6 +95,12 @@ func TestHarnessHelper(t *testing.T) {
 		fakeACP(mode)
 	case "list":
 		fmt.Print("Available models:\n  fake/alpha   (fast)\n  fake/beta\n\n")
+	case "perch":
+		fakePerch(args)
+	case "acplate":
+		fakeACPLate()
+	case "helpchoices":
+		fakeHelpChoices(args)
 	}
 	os.Exit(0)
 }

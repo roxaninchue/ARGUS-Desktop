@@ -78,3 +78,56 @@ func fileReadTool() Tool {
 	t.Function.Parameters = map[string]any{"type": "object", "properties": map[string]any{"path": map[string]any{"type": "string"}}, "required": []string{"path"}}
 	return t
 }
+
+// TestPerchLive lists the real Perch's models (no sign-in needed) and, when ARGUS_PERCH_MODEL is set and Perch is
+// signed in, gets one reply on that model.
+func TestPerchLive(t *testing.T) {
+	if os.Getenv("ARGUS_HARNESS_LIVE") == "" {
+		t.Skip("set ARGUS_HARNESS_LIVE=1")
+	}
+	DiscoverHarnesses()
+	h, ok := HarnessByID("cli-perch")
+	if !ok {
+		t.Skip("perch isn't on PATH")
+	}
+	if h.Kind != KindPerch {
+		t.Fatalf("perch should use its own driver, got %s", h.Kind)
+	}
+	ms, err := HarnessModels(context.Background(), h.ID)
+	if err != nil || len(ms) < 10 {
+		t.Fatalf("Perch should list its tiers and named models: %v %+v", err, ms)
+	}
+	var ids []string
+	for _, m := range ms {
+		ids = append(ids, m.ID)
+	}
+	t.Logf("%d models: %s", len(ms), strings.Join(ids, ", "))
+	model := os.Getenv("ARGUS_PERCH_MODEL")
+	if model == "" {
+		return
+	}
+	p, _ := config.ProviderByID(h.ID)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	start := time.Now()
+	r, err := Chat(ctx, p, "", model, []Message{{Role: "user", Content: "Reply with exactly: PONG"}}, nil, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", model, err)
+	}
+	t.Logf("%s answered in %s: %q", model, time.Since(start).Round(time.Millisecond), r.Text)
+	if !strings.Contains(strings.ToUpper(r.Text), "PONG") {
+		t.Fatalf("unexpected reply %q", r.Text)
+	}
+}
+
+// TestCheckProgramPerchLive adds Perch the way a user would and expects its whole model list.
+func TestCheckProgramPerchLive(t *testing.T) {
+	c, err := CheckProgram(context.Background(), "", "perch", "auto", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Harness.Kind != KindPerch || len(c.Models) < 10 {
+		t.Fatalf("kind %q, %d models: %v", c.Harness.Kind, len(c.Models), c.Models)
+	}
+	t.Logf("%d models; note: %s", len(c.Models), c.Note)
+}

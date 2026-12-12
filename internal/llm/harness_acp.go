@@ -43,6 +43,9 @@ type acpConn struct {
 	onText  func(string)
 	done    chan struct{}
 	err     error
+	cfgMu   sync.Mutex
+	cfg     json.RawMessage // the newest config_option_update's options (sent after session/new by some agents)
+	cfgSeen chan struct{}   // closed when the first one arrives
 }
 
 func (c *acpConn) send(m any) error {
@@ -139,17 +142,31 @@ func (c *acpConn) answer(m rpcMsg) {
 func (c *acpConn) update(raw json.RawMessage) {
 	var p struct {
 		Update struct {
-			Kind    string `json:"sessionUpdate"`
-			Content struct {
+			Kind          string          `json:"sessionUpdate"`
+			ConfigOptions json.RawMessage `json:"configOptions"`
+			Content       struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
 			} `json:"content"`
 		} `json:"update"`
 	}
-	if json.Unmarshal(raw, &p) == nil && p.Update.Kind == "agent_message_chunk" && p.Update.Content.Type == "text" && c.onText != nil {
+	if json.Unmarshal(raw, &p) == nil && p.Update.Kind == "config_option_update" && len(p.Update.ConfigOptions) > 0 {
+		c.cfgMu.Lock()
+		first := c.cfg == nil
+		c.cfg = p.Update.ConfigOptions
+		c.cfgMu.Unlock()
+		if first && c.cfgSeen != nil {
+			close(c.cfgSeen)
+		}
+		return
+	}
+	if p.Update.Kind == "agent_message_chunk" && p.Update.Content.Type == "text" && c.onText != nil {
 		c.onText(p.Update.Content.Text)
 	}
 }
+
+// acpConfigWait is how long a session that offered no models waits for a config_option_update.
+var acpConfigWait = 400 * time.Millisecond
 
 type acpSession struct {
 	conn     *acpConn
@@ -226,7 +243,7 @@ func startACP(ctx context.Context, h *Harness, dir string, onText func(string)) 
 	if err := cmd.Start(); err != nil {
 		return nil, &HTTPError{Code: 502, Body: h.Name + " didn't start: " + err.Error()}
 	}
-	c := &acpConn{w: in, pending: map[string]chan rpcMsg{}, onText: onText, done: make(chan struct{})}
+	c := &acpConn{w: in, pending: map[string]chan rpcMsg{}, onText: onText, done: make(chan struct{}), cfgSeen: make(chan struct{})}
 	go c.read(out)
 	stop := func() {
 		_ = in.Close()
@@ -289,6 +306,9 @@ func runACP(ctx context.Context, h *Harness, model, prompt, dir string) (string,
 	}
 	defer s.stop()
 	if model != "" {
+		if len(s.models) == 0 {
+			s.models, s.modelCfg = s.conn.lateModels(ctx)
+		}
 		var err error
 		if s.modelCfg != "" {
 			_, err = s.conn.call(ctx, "session/set_config_option", map[string]any{"sessionId": s.id, "configId": s.modelCfg, "value": model})
@@ -327,7 +347,28 @@ func acpModels(ctx context.Context, h *Harness) ([]string, error) {
 		return nil, err
 	}
 	defer s.stop()
+	if len(s.models) == 0 {
+		s.models, s.modelCfg = s.conn.lateModels(ctx)
+	}
 	return s.models, nil
+}
+
+// lateModels waits briefly for a config_option_update: some agents answer session/new bare and send their
+// options right after. Only listing waits; a reply doesn't.
+func (c *acpConn) lateModels(ctx context.Context) ([]string, string) {
+	select {
+	case <-c.cfgSeen:
+	case <-time.After(acpConfigWait):
+	case <-ctx.Done():
+	}
+	c.cfgMu.Lock()
+	cfg := c.cfg
+	c.cfgMu.Unlock()
+	if cfg == nil {
+		return nil, ""
+	}
+	b, _ := json.Marshal(map[string]json.RawMessage{"configOptions": cfg})
+	return acpModelChoices(b)
 }
 
 // signInHint names how to sign in: the agent's own sign-in methods when it lists them.

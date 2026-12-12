@@ -108,13 +108,23 @@ func CheckProgram(ctx context.Context, name, program, kind string, args, models 
 			h.Models = append(h.Models, m)
 		}
 	}
-	if h.Kind == KindACP {
-		ids, err := acpModels(ctx, &h)
-		if err != nil {
+	// A program Argus knows (Perch) runs its own way, and every program but a bare command is asked for its
+	// models the same way the model picker asks: ACP, then its list command, then its --help choices.
+	adoptKnown(&h)
+	if h.Kind != KindCmd {
+		harnessMu.Lock()
+		delete(modelMemo, h.ID) // a check always asks afresh
+		harnessMu.Unlock()
+		ids, err := listHarnessModels(ctx, &h)
+		if err != nil && len(ids) == 0 {
 			return ProgramCheck{}, err
 		}
-		out.Models = append(ids, h.Models...)
-		out.Note = "It speaks ACP" + argWords(h.Args) + ". Argus refuses its own tools and file access, and runs the work itself."
+		out.Models = uniq(append(ids, h.Models...))
+		if h.Kind == KindPerch {
+			out.Note = "Argus runs it with perch run --model, so every model your Perch plan offers can be picked."
+		} else {
+			out.Note = "It speaks ACP" + argWords(h.Args) + ". Argus refuses its own tools and file access, and runs the work itself."
+		}
 	} else {
 		out.Models = h.Models
 		out.Note = "Argus will send each turn on stdin" + argWords(h.Args) + " and read the reply from stdout. Put {model} in the arguments to pass the model."
