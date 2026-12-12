@@ -25,6 +25,7 @@ void  argus_wk_set_no_media(int on);
 void  argus_wk_set_user_agent(const char *ua);
 void  argus_wk_permission_answer(uintptr_t id, int allow);
 int   argus_host_tune(int *smooth_was, int *major, int *minor);
+int   argus_scheme_light(int light);
 int   argus_wk_test_gtk_start(void);
 void  argus_wk_test_gtk_main(void);
 void  argus_wk_test_gtk_stop(void);

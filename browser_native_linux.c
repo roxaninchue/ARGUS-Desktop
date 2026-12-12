@@ -129,6 +129,51 @@ static gboolean argus_wk_child_pos(GtkOverlay *ov, GtkWidget *widget, GdkRectang
     return TRUE;
 }
 
+/* Page colour scheme (Dec 2026). WebKitGTK has no per-view colour scheme: every view, the app's own included, tells
+   pages "prefers dark" when GTK's settings say so (gtk-application-prefer-dark-theme, a theme named *-dark, or
+   GTK_THEME=...:dark). On a dark desktop Hark and every other site loaded black in Argus's browser and light in
+   Chrome, and a desktop settings daemon setting prefer-dark again brought it back on the next tab. Pages now load
+   light as in Chrome (browser_scheme.go; ARGUS_BROWSER_SCHEME=dark|auto opts out), and the app's own "System"
+   theme follows what the desktop said before this (argus_scheme_was_dark, App.SystemDark). */
+static int g_scheme_light = 0, g_scheme_was_dark = -1, g_scheme_busy = 0;
+static int argus_name_dark(const char *n) {
+    return n && (g_str_has_suffix(n, "-dark") || g_str_has_suffix(n, "-Dark") || g_str_has_suffix(n, ":dark"));
+}
+static void argus_scheme_apply(GtkSettings *gs) {
+    if (!gs || g_scheme_busy) return;
+    g_scheme_busy = 1;
+    gboolean pd = FALSE; gchar *name = NULL;
+    g_object_get(gs, "gtk-application-prefer-dark-theme", &pd, "gtk-theme-name", &name, NULL);
+    int dark = pd || argus_name_dark(name) || argus_name_dark(g_getenv("GTK_THEME"));
+    if (g_scheme_was_dark < 0 || dark) g_scheme_was_dark = dark;
+    if (g_scheme_light) {
+        if (pd) g_object_set(gs, "gtk-application-prefer-dark-theme", FALSE, NULL);
+        if (argus_name_dark(name)) {
+            gchar *light = g_strndup(name, strlen(name) - 5);
+            g_object_set(gs, "gtk-theme-name", light, NULL);
+            g_free(light);
+        }
+        if (argus_name_dark(g_getenv("GTK_THEME"))) g_unsetenv("GTK_THEME");
+    }
+    g_free(name);
+    g_scheme_busy = 0;
+}
+static void argus_scheme_changed(GObject *o, GParamSpec *ps, gpointer d) { argus_scheme_apply(GTK_SETTINGS(o)); }
+/* argus_scheme_light: light = 1 makes pages load light from now on. Returns whether the desktop asked for dark. */
+int argus_scheme_light(int light) {
+    GtkSettings *gs = gtk_settings_get_default();
+    if (!gs) return g_scheme_was_dark > 0;
+    static int hooked = 0;
+    if (light) g_scheme_light = 1;
+    if (!hooked) {
+        hooked = 1;
+        g_signal_connect(gs, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(argus_scheme_changed), NULL);
+        g_signal_connect(gs, "notify::gtk-theme-name", G_CALLBACK(argus_scheme_changed), NULL);
+    }
+    argus_scheme_apply(gs);
+    return g_scheme_was_dark > 0;
+}
+
 int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *cookies_path) {
     if (g_wk.stack != NULL && g_wk.ctx != NULL) return 1;
     GtkWindow *win = argus_wk_find_main_window();
