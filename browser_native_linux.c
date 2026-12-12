@@ -219,20 +219,73 @@ static void argus_wk_configure_view(WebKitWebView *wv) {
 }
 
 /* A page asked for something only the user can grant. EME's key-system request (navigator.requestMediaKeySystemAccess)
- * is allowed, as Chrome does without asking; WebKit would otherwise deny it and every EME page fails. Everything else
- * (camera, microphone, location, notifications) keeps WebKit's default, which denies it. */
+ * is allowed, as Chrome does without asking; WebKit would otherwise deny it and every EME page fails.
+ * Camera, microphone, location and notifications go to Go (browser_permissions.go): a saved answer for the site
+ * settles it at once, otherwise the Browser view shows an Allow / Block bar and Go answers later through
+ * argus_wk_permission_answer, on this thread. Until Dec 2026 these were all denied without a word, so a page's
+ * mic button only said "Microphone access is blocked" and there was nowhere to allow it.
+ * Device info (enumerateDevices labels) follows the site's camera/microphone answer, as in Chrome. */
+extern void argusWKPermission(int tabId, uintptr_t reqId, char *uri, int mic, int cam, int geo, int notify);
+extern int  argusWKMediaAllowed(char *uri);
+
+static GHashTable *g_wk_perm_reqs = NULL; /* id -> WebKitPermissionRequest* (a ref we hold until answered) */
+static uintptr_t   g_wk_perm_next = 0;
+
+void argus_wk_permission_answer(uintptr_t id, int allow) {
+    if (!g_wk_perm_reqs) return;
+    gpointer req = NULL;
+    if (!g_hash_table_steal_extended(g_wk_perm_reqs, (gconstpointer)id, NULL, &req) || !req) return;
+    if (allow) webkit_permission_request_allow(WEBKIT_PERMISSION_REQUEST(req));
+    else webkit_permission_request_deny(WEBKIT_PERMISSION_REQUEST(req));
+    g_object_unref(req);
+}
+
 static gboolean argus_wk_on_permission(WebKitWebView *wv, WebKitPermissionRequest *req, gpointer data) {
-    (void)wv;
     (void)data;
 #if WEBKIT_CHECK_VERSION(2, 32, 0)
     if (WEBKIT_IS_MEDIA_KEY_SYSTEM_PERMISSION_REQUEST(req)) {
         webkit_permission_request_allow(req);
         return TRUE;
     }
-#else
-    (void)req;
 #endif
-    return FALSE;
+    const char *uri = webkit_web_view_get_uri(wv);
+    char *u = (char *)(uri ? uri : "");
+#if WEBKIT_CHECK_VERSION(2, 24, 0)
+    if (WEBKIT_IS_DEVICE_INFO_PERMISSION_REQUEST(req)) {
+        if (argusWKMediaAllowed(u)) webkit_permission_request_allow(req);
+        else webkit_permission_request_deny(req);
+        return TRUE;
+    }
+#endif
+    int mic = 0, cam = 0, geo = 0, notify = 0;
+    if (WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(req)) {
+        WebKitUserMediaPermissionRequest *m = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(req);
+        mic = webkit_user_media_permission_is_for_audio_device(m) ? 1 : 0;
+        cam = webkit_user_media_permission_is_for_video_device(m) ? 1 : 0;
+#if WEBKIT_CHECK_VERSION(2, 34, 0)
+        /* getDisplayMedia (screen sharing) isn't offered yet: deny rather than call it a camera. */
+        if (webkit_user_media_permission_is_for_display_device(m)) {
+            webkit_permission_request_deny(req);
+            return TRUE;
+        }
+#endif
+    } else if (WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(req)) {
+        geo = 1;
+    } else if (WEBKIT_IS_NOTIFICATION_PERMISSION_REQUEST(req)) {
+        notify = 1;
+    } else {
+        return FALSE; /* anything else keeps WebKit's default */
+    }
+    if (!mic && !cam && !geo && !notify) {
+        webkit_permission_request_deny(req);
+        return TRUE;
+    }
+    if (!g_wk_perm_reqs) g_wk_perm_reqs = g_hash_table_new(g_direct_hash, g_direct_equal);
+    uintptr_t id = ++g_wk_perm_next;
+    g_hash_table_insert(g_wk_perm_reqs, (gpointer)id, g_object_ref(req));
+    int tabId = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-tab-id"));
+    argusWKPermission(tabId, id, u, mic, cam, geo, notify);
+    return TRUE;
 }
 
 static void argus_wk_notify_state(WebKitWebView *wv, int finished) {

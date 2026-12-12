@@ -19,5 +19,6 @@ void  argus_mac_eval(void *wv, const char *script, uintptr_t reqId);
 void  argus_mac_snapshot(void *wv, uintptr_t reqId);
 void  argus_mac_stop(void);
 void  argus_mac_set_user_agent(const char *ua);
+void  argus_mac_permission_answer(uintptr_t id, int allow);
 
 #endif
