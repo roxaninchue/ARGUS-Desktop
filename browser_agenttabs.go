@@ -6,7 +6,10 @@ package main
 // ends, the chat offers to close the tabs Argus opened (BrowserAgentTabs, browser.js), and nothing is closed
 // without the user saying so.
 
-import "sync"
+import (
+	"errors"
+	"sync"
+)
 
 var agentTabs struct {
 	mu      sync.Mutex
@@ -41,23 +44,55 @@ func forgetAgentTab(id string) {
 
 // nativeOpenInOwnTab opens u for Argus: in place when the tab in front is Argus's own or blank, else in a new tab.
 func nativeOpenInOwnTab(nb nativeBrowser, u string) error {
+	_, err := nativeOpenInProfile(nb, u, profileReq{Kind: profUnset})
+	return err
+}
+
+// nativeOpenInProfile opens u for Argus in the profile req asks for and returns the tab it is in. With no profile
+// asked for, it is nativeOpenInOwnTab as it always was (a new tab is in the default profile). With one, the tab in
+// front is reused only when it is Argus's own or blank and already in that profile; otherwise a new tab opens in it
+// (browser_profiles.go). A fresh throwaway profile ("new") always gets a new tab.
+func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, error) {
 	tabs, cur, _ := nb.Tabs()
-	curURL := ""
+	curURL, curProf := "", profMain
 	for _, t := range tabs {
 		if t.ID == cur {
-			curURL = t.URL
+			curURL, curProf = t.URL, t.Profile
 		}
 	}
-	if cur != "" && (isAgentTab(cur) || !worthKeeping(curURL)) {
-		markAgentTab(cur)
-		return nb.Navigate(u)
+	reusable := cur != "" && (isAgentTab(cur) || !worthKeeping(curURL))
+	if req.Kind == profUnset {
+		if reusable {
+			markAgentTab(cur)
+			return cur, nb.Navigate(u)
+		}
+		id, err := nb.NewTab(u)
+		if err != nil {
+			return "", err
+		}
+		markAgentTab(id)
+		return id, nil
 	}
-	id, err := nb.NewTab(u)
+	pt, ok := nb.(profileTabber)
+	if !ok {
+		_, why := profilesSupported(nb)
+		return "", errors.New("not opened in profile " + profileLabel(req.Key) + ": " + why)
+	}
+	if p, open := pt.TabProfile(cur); open {
+		curProf = p
+	}
+	if reusable && !req.New && curProf == req.Key {
+		markAgentTab(cur)
+		profileTouch(req.Key)
+		return cur, nb.Navigate(u)
+	}
+	id, err := pt.NewTabIn(u, req.Key, true)
 	if err != nil {
-		return err
+		return "", err
 	}
 	markAgentTab(id)
-	return nil
+	profileTouch(req.Key)
+	return id, nil
 }
 
 // BrowserAgentTabs lists the tabs Argus opened that are still open, once after it used them: the chat asks

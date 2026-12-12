@@ -240,11 +240,20 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		if err != nil {
 			return "", "", err
 		}
+		req, err := parseProfileArg(tools.ArgS(args, "profile"))
+		if err != nil {
+			return "", "", errors.New("not opened: " + err.Error())
+		}
 		tok := nativeMarkDoc(ctx, nb)
-		if err := nativeOpenInOwnTab(nb, u); err != nil { // never over the user's own page (browser_agenttabs.go)
+		// never over the user's own page (browser_agenttabs.go), and in the profile asked for (browser_profiles.go)
+		tabID, err := nativeOpenInProfile(nb, u, req)
+		if err != nil {
 			return "", "", err
 		}
 		did = "Opened " + u
+		if note := profileOpenNote(nb, tabID, req); note != "" {
+			did += note
+		}
 		nativeSettle(ctx, nb, tok, true, webLoadWait)
 		did = joinNote(did, webDismissPopups(ctx, nativePageEval(nb)))
 		detail = "opened " + clipShortCU(u, 60)
@@ -388,6 +397,9 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 			mark := ""
 			if t.ID == cur {
 				mark = " (current)"
+			}
+			if t.Profile != profMain {
+				mark += " [profile " + profileLabel(t.Profile) + "]"
 			}
 			lines = append(lines, fmt.Sprintf("tab %d: %q %s%s", i+1, clean1(t.Title), t.URL, mark))
 		}

@@ -36,9 +36,9 @@ func pureBTabsTools() []llm.Tool {
 	if !pureBTabsOn {
 		return nil
 	}
-	return []llm.Tool{pureTool(pureBTabsName, "List every tab of the built-in browser with who opened it, whether a task still works in it, typed text not yet sent, sound or video playing, and the start of its text; or close tabs by id.",
+	return []llm.Tool{pureTool(pureBTabsName, "List every tab of the built-in browser with who opened it, its browser profile, whether a task still works in it, typed text not yet sent, sound or video playing, and the start of its text; or close tabs by id; or list the browser profiles and which tabs use each.",
 		map[string]any{
-			"action": map[string]any{"type": "string", "enum": []string{"list", "close"}, "description": "list (default) or close"},
+			"action": map[string]any{"type": "string", "enum": []string{"list", "close", "profiles"}, "description": "list (default), close, or profiles"},
 			"ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "close: the tab ids from list"},
 		})}
 }
@@ -152,13 +152,15 @@ func (a *App) pureTabsRun(ctx context.Context, m map[string]any) string {
 			return "Not done: ids were given without an action. " + pureBTabsName + " takes {\"action\": \"close\", \"ids\": [\"…\"]}."
 		}
 		return a.tabsList(ctx)
+	case "profiles", "list_profiles", "profile":
+		return a.tabsProfiles()
 	case "close", "close_tabs", "remove":
 		if len(ids) == 0 {
 			return "Not closed: the call had no ids. " + pureBTabsName + " list gives each tab's id."
 		}
 		return a.tabsClose(ids)
 	}
-	return "Not done: " + pureBTabsName + " does list or close (it had " + act + ")."
+	return "Not done: " + pureBTabsName + " does list, close or profiles (it had " + act + ")."
 }
 
 func (a *App) tabsList(ctx context.Context) string {
@@ -196,6 +198,9 @@ func (a *App) tabsList(ctx context.Context) string {
 			facts = append(facts, "opened by "+brand.NAME)
 		default:
 			facts = append(facts, "the user's")
+		}
+		if t.Profile != profMain {
+			facts = append(facts, "profile "+profileLabel(t.Profile))
 		}
 		if isSleepingTab(t.ID) {
 			facts = append(facts, "asleep")
@@ -272,3 +277,30 @@ func (a *App) tabsClose(ids []string) string {
 
 // isSleepingTab says the tab was restored asleep (shown, not loaded; browser_session.go).
 func isSleepingTab(id string) bool { return isSleepTab(id) }
+
+// tabsProfiles answers browser_tabs profiles: every profile, what kind it is and which tabs are in it.
+func (a *App) tabsProfiles() string {
+	v := tabsView()
+	var b strings.Builder
+	b.WriteString("Browser profiles (browser_open profile=… opens a tab in one; different profiles share no cookies or sign-ins):\n")
+	for _, p := range listProfiles(v.Tabs) {
+		var kind string
+		switch p.Kind {
+		case "default":
+			kind = "the shared main profile (every tab the user opens)"
+		case "named":
+			kind = "isolated, kept across restarts"
+		default:
+			kind = "isolated, throwaway: deleted when its last tab closes"
+		}
+		tabs := "no tabs open"
+		if len(p.Tabs) > 0 {
+			tabs = "tabs " + strings.Join(p.Tabs, ", ")
+		}
+		fmt.Fprintf(&b, "- %s · %s · %s\n", p.Name, kind, tabs)
+	}
+	if ok, why := profilesSupported(activeNativeBrowser()); !ok && tabsViewHook == nil {
+		b.WriteString("This browser can't open tabs in other profiles: " + why + ".\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}

@@ -89,7 +89,7 @@ func pureBrowserTools() []llm.Tool {
 	ref := num("Element number from the page text")
 	return []llm.Tool{
 		pureTool(pureBOpenName, "Open a web page in the built-in browser. Returns the page as text with numbered elements. For a task that names no site, a search page (https://duckduckgo.com/?q=words) is a starting point.",
-			map[string]any{"url": str("http or https address")}, "url"),
+			map[string]any{"url": str("http or https address"), "profile": str(pureBProfileDesc)}, "url"),
 		pureTool(pureBReadName, "Return the browser's current page as text with numbered elements.",
 			map[string]any{"full": boolSchema("The whole page, not only what is around the screen")}),
 		pureTool(pureBClickName, "Click a numbered element on the browser's page. Returns the page after the click.",
@@ -101,6 +101,16 @@ func pureBrowserTools() []llm.Tool {
 		pureCloseTool(),
 	}
 }
+
+// pureBProfileDesc describes browser_open's and browser_task's profile argument (browser_profiles.go).
+const pureBProfileDesc = "Browser profile of the tab (cookies, storage, sign-ins). Omit to keep working as before: the tab you are in, " +
+	"else a new tab in the shared default profile. default: the shared main profile. A name such as work-2: an isolated profile kept " +
+	"across restarts; every tab opened with that name shares its session. new: a fresh throwaway isolated profile, deleted when its last " +
+	"tab closes; the result gives its id (tmp-…) to open another tab in it. Different profiles share no cookies or sign-ins, so two " +
+	"profiles hold two independent sessions of the same site side by side."
+
+// bProfileKeys are other agents' names for the profile argument.
+var bProfileKeys = []string{"profile", "profile_name", "profileName", "browser_profile", "browserProfile", "container"}
 
 // ---------------- names and arguments ----------------
 
@@ -213,6 +223,9 @@ func pureBrowserArgsFor(tool, raw string) string {
 			out["url"] = strings.TrimSpace(fmt.Sprint(v))
 		} else if r, ok := m["_raw"].(string); ok {
 			out["url"] = r
+		}
+		if v := strings.TrimSpace(firstStr(m, bProfileKeys)); v != "" {
+			out["profile"] = v
 		}
 	case pureBReadName:
 		if v, ok := firstVal(m, bFullKeys); ok {
@@ -474,6 +487,12 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 			}
 		}
 		args = map[string]any{"action": "open", "url": u.String()}
+		if p, _ := m["profile"].(string); strings.TrimSpace(p) != "" {
+			if _, err := parseProfileArg(p); err != nil { // a bad name is refused before anything opens
+				return not + " profile: " + err.Error() + "."
+			}
+			args["profile"] = strings.TrimSpace(p)
+		}
 	case pureBReadName:
 		args = map[string]any{"action": "read"}
 		if b, _ := anyBool(m["full"]); b {
