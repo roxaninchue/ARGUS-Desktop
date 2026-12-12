@@ -121,6 +121,9 @@ func pureSet() []llm.Tool {
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
 	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureManualOn {
+		out = append(out, pureManualTools()...) // Unreleased: the built-in user guide (pure_manual.go)
+	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureSecretsOn {
 		out = append(out, pureSecretTools()...) // 0.40.0: secure forms (pure_secrets.go)
 	}
@@ -1106,6 +1109,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if c.Function.Name == pureStatusName && toolSent(sent, c.Function.Name) {
 		return a.pureStatusRun(ctx, s)
 	}
+	if c.Function.Name == pureManualName && toolSent(sent, c.Function.Name) {
+		return a.pureManualRun(c)
+	}
 	if c.Function.Name != pureShellName {
 		return "Not run: there is no tool called " + c.Function.Name + " in this chat. " + pureConnected(sent)
 	}
@@ -1371,6 +1377,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureSActName+", which clicks, types, presses keys, scrolls, drags and opens programs or pages on that desktop")
 		case pureStatusName:
 			parts = append(parts, pureStatusName+", which returns "+brand.NAME+"'s own state: version, models, and where each API key is stored")
+		case pureManualName:
+			parts = append(parts, pureManualName+", which searches "+brand.NAME+"'s built-in user guide (features, settings, commands, where things are stored, troubleshooting)")
 		case pureReqSecretName:
 			parts = append(parts, pureReqSecretName+", which shows the user a secure form for a credential and returns its id, never its value")
 		case pureListSecretName:
