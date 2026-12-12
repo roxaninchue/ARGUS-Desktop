@@ -89,7 +89,7 @@ func pureBrowserTools() []llm.Tool {
 	ref := num("Element number from the page text")
 	return []llm.Tool{
 		pureTool(pureBOpenName, "Open a web page in the built-in browser. Returns the page as text with numbered elements. For a task that names no site, a search page (https://duckduckgo.com/?q=words) is a starting point.",
-			map[string]any{"url": str("http or https address"), "profile": str(pureBProfileDesc)}, "url"),
+			map[string]any{"url": str("http or https address"), "profile": str(pureBProfileShort)}, "url"),
 		pureTool(pureBReadName, "Return the browser's current page as text with numbered elements.",
 			map[string]any{"full": boolSchema("The whole page, not only what is around the screen")}),
 		pureTool(pureBClickName, "Click a numbered element on the browser's page. Returns the page after the click.",
@@ -108,6 +108,10 @@ const pureBProfileDesc = "Browser profile of the tab (cookies, storage, sign-ins
 	"across restarts; every tab opened with that name shares its session. new: a fresh throwaway isolated profile, deleted when its last " +
 	"tab closes; the result gives its id (tmp-…) to open another tab in it. Different profiles share no cookies or sign-ins, so two " +
 	"profiles hold two independent sessions of the same site side by side."
+
+// pureBProfileShort is browser_open's profile argument, short: the browser tools' schemas stay inside their budget
+// (TestPureBrowserOffIs038Set). browser_tabs profiles and the open's result say the rest.
+const pureBProfileShort = "Omit: as before. default (shared), a name like work-2 (isolated, kept), or new (throwaway, gone on close)"
 
 // bProfileKeys are other agents' names for the profile argument.
 var bProfileKeys = []string{"profile", "profile_name", "profileName", "browser_profile", "browserProfile", "container"}
