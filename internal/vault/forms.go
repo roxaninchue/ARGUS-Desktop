@@ -25,6 +25,10 @@ type Form struct {
 	Agent   string   `json:"agent,omitempty"`   // who asked ("argus", "bot:<id>", "user" for Settings)
 	Conv    string   `json:"conv,omitempty"`
 	Created int64    `json:"created"`
+	// Via are the ways the site signs in ("google", "github", "microsoft", "apple", "email"), when it offers more
+	// than one: the card asks how first. Chosen is the one picked (a provider's own login is asked for then).
+	Via    []string `json:"via,omitempty"`
+	Chosen string   `json:"chosen,omitempty"`
 }
 
 // Outcome is how a form ended.
@@ -32,6 +36,7 @@ type Outcome struct {
 	Saved     bool   `json:"saved"`
 	Cancelled bool   `json:"cancelled,omitempty"`
 	Secret    Secret `json:"secret"`
+	Via       string `json:"via,omitempty"` // how the user signs in, when the form asked ("google" … or "email")
 }
 
 // SubmitResult is what the card gets back from Submit.
@@ -211,11 +216,39 @@ func (fs *Forms) Submit(id string, values map[string]string) SubmitResult {
 		return SubmitResult{Error: err.Error()}
 	}
 	select {
-	case p.done <- Outcome{Saved: true, Secret: s}:
+	case p.done <- Outcome{Saved: true, Secret: s, Via: f.Chosen}:
 	default:
 	}
 	fs.close(id)
 	return SubmitResult{OK: true, Secret: &s}
+}
+
+// Retarget changes an open form (the way to sign in was picked) and returns it as it is now.
+func (fs *Forms) Retarget(id string, change func(*Form)) (Form, bool) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	p, ok := fs.open[id]
+	if !ok {
+		return Form{}, false
+	}
+	change(&p.f)
+	return p.f, true
+}
+
+// Finish ends an open form with o (a saved login answered it, so nothing new is typed).
+func (fs *Forms) Finish(id string, o Outcome) bool {
+	fs.mu.Lock()
+	p, ok := fs.open[id]
+	fs.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case p.done <- o:
+	default:
+	}
+	fs.close(id)
+	return true
 }
 
 // Cancel closes the form without saving.

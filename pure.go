@@ -508,6 +508,22 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			// Unreleased (plan step 5, the owner 2026-12-04): "Remember that I prefer tabs" answered "Got it" with no remember
 			// call in 3 of 3 runs. An explicit ask to keep something is kept by the app when the model didn't call
 			// remember; the receipt shows the app did it.
+			// 12 Dec 2026 (the owner's screenshot): a reply that asks for a login or the secure form in words shows the user
+			// nothing to fill in. The app opens the form the reply asked for; the receipt shows the app did it.
+			if toolSent(sent, pureReqSecretName) && !receiptHas(receipt, pureReqSecretName, pureListSecretName, pureUpdSecretName) && ctx.Err() == nil {
+				if c, ok := appSecretCall(text, hostBrowserURL()); ok {
+					t0 := time.Now()
+					res := a.pureRun(ctx, s, c)
+					it := receiptFor(c, res, time.Since(t0))
+					it.On = "opened by " + brand.NAME + ": " + it.On
+					receipt = append(receipt, it)
+					a.mu.Lock()
+					if n := len(s.hist); n > 0 && s.hist[n-1].Role == "assistant" { // the next turn knows the secret's id
+						s.hist[n-1].Content += "\n\n[" + brand.NAME + " opened the secure form this reply asked for. " + res + "]"
+					}
+					a.mu.Unlock()
+				}
+			}
 			if toolSent(sent, pureRememberName) && !receiptHas(receipt, pureRememberName, pureForgetName) {
 				if line := memoryAsk(lastUserText(s.hist)); line != "" {
 					c := appRememberCall(line)

@@ -146,6 +146,37 @@
       fold(c, { title: form.title, type: form.type, service: form.service }, false);
       if (opts.onDone) opts.onDone({ saved: false });
     };
+    // Dec 2026: a site that also signs in with Google, GitHub … asks how first; the fields wait until "Email" is picked.
+    const via = form.via || [];
+    if (via.length > 1) {
+      const NAMES = { google: "Google", github: "GitHub", microsoft: "Microsoft", apple: "Apple", email: "Email and password" };
+      const site = (form.hosts || [])[0] || "this site";
+      const ask = el("div", "sf-via", `<div class="sf-via-q">How do you sign in to ${esc(site)}?</div><div class="sf-via-row"></div><div class="sf-via-err td"></div>`);
+      const row = ask.querySelector(".sf-via-row");
+      via.forEach(k => {
+        const b = el("button", "btn ghost sm sf-via-b", esc(NAMES[k] || k)); b.type = "button"; b.dataset.via = k;
+        b.onclick = async () => {
+          row.querySelectorAll("button").forEach(x => { x.disabled = true; });
+          let r = null;
+          try { r = await api().SecretFormVia(form.id, k); } catch (err) { r = { error: String(err) }; }
+          if (r && r.done && r.secret) { fold(c, r.secret, true); if (opts.onDone) opts.onDone({ saved: true, secret: r.secret }); return; }
+          if (r && r.form) {
+            const nc = card(r.form, opts);
+            if (open[form.id] === c) open[form.id] = nc;
+            c.replaceWith(nc);
+            return;
+          }
+          row.querySelectorAll("button").forEach(x => { x.disabled = false; });
+          ask.querySelector(".sf-via-err").textContent = (r && r.error) || "Couldn't switch. Try again.";
+        };
+        row.append(b);
+      });
+      f.style.display = "none";
+      c.insertBefore(ask, f);
+      ask.append(el("div", "sf-actions", `<button type="button" class="btn ghost sm sf-cancel2">Not now</button>`));
+      ask.querySelector(".sf-cancel2").onclick = () => acts.querySelector(".sf-cancel").onclick();
+      return c;
+    }
     setTimeout(() => { const first = rows[0] && rows[0]._inp; if (first && opts.focus !== false) first.focus({ preventScroll: true }); }, 0);
     return c;
   }

@@ -42,7 +42,8 @@ func pureSecretTools() []llm.Tool {
 	}
 	return []llm.Tool{
 		pureTool(pureReqSecretName, "Show the user a secure form for a credential and wait until they save it. The values go from the form to the system keychain; you get back only the secret's id, its fields and a preview (last 4, a username), not the values. "+
-			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or http_request, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs.",
+			"Use a saved secret as {{secret:<id>.<field>}} in run_shell or http_request, or in browser_type's text; in run_code read its environment variable. It is filled in when the tool runs. "+
+			"Only this call puts the form in front of the user: asking for a password, key or form in your reply shows nothing. For a sign-up, call it too (the user fills in the email and password they want). A login form asks first how the user signs in when the page offers Google, GitHub and the like.",
 			map[string]any{
 				"type":      map[string]any{"type": "string", "enum": vault.Kinds, "description": "api_key (one key or token), login (username, password, site), card, oauth (client id and secret), ssh_key, custom"},
 				"title":     str("A few words, e.g. \"GitLab access token\""),
@@ -53,6 +54,7 @@ func pureSecretTools() []llm.Tool {
 				"fields":    fields,
 				"from_page": boolSchema("A login: build the form from what the browser's current page asks for (one page of a sign-in at a time)"),
 				"add_to":    str("A saved login's id: ask only for the fields it lacks and add them to it"),
+				"ways":      strs("A login: other ways the site signs in besides email, e.g. [\"google\", \"github\"] (from_page finds them)"),
 				"another":   boolSchema("Only when the user said this is a second, different account or key for a site that already has one saved"),
 			}, "type", "title", "purpose"),
 		pureTool(pureListSecretName, "List the saved secrets you can use: id, type, title, purpose, fields with their placeholders and environment variables, preview. Values are not included.",
@@ -87,6 +89,7 @@ type pureSecretArgs struct {
 	Allow    []string        `json:"allow"`
 	NewValue bool            `json:"new_value"`
 	Another  bool            `json:"another"`
+	Ways     []string        `json:"ways"`
 }
 
 // pureSecretRun answers one of the four tools.
@@ -116,6 +119,10 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 				return "Not shown: couldn't read the browser's page (" + err.Error() + "). Give the fields by name instead."
 			}
 			fields, code := loginFromPage(p)
+			if len(fields) == 0 && len(p.Ways) > 0 && !code {
+				fields = []vault.Field{{Name: "email"}, {Name: "password"}} // only "Continue with …" buttons: ask how first
+			}
+			in.Ways = append(in.Ways, p.Ways...)
 			if len(fields) == 0 {
 				where := strings.TrimPrefix(strings.TrimPrefix(p.Page, "https://"), "http://")
 				if code {
@@ -140,8 +147,12 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 			o, err := a.askAddFields(ctx, in.AddTo, spec.Fields, spec.Purpose, vault.AgentArgus, conv)
 			return secretOutcome(o, err, false)
 		}
-		o, err := a.askSecret(ctx, spec, "", vault.AgentArgus, conv)
-		return secretOutcome(o, err, false)
+		var via []string
+		if strings.EqualFold(spec.Kind, vault.KindLogin) {
+			via = signinVia(in.Ways)
+		}
+		o, err := a.askSecretVia(ctx, spec, via, vault.AgentArgus, conv)
+		return secretOutcome(o, err, false) + viaLine(o, spec)
 	case pureUpdSecretName:
 		old, ok := v.Get(strings.TrimSpace(in.ID))
 		if !ok {
@@ -268,6 +279,17 @@ func secretOutcome(o vault.Outcome, err error, replaced bool) string {
 	}
 	return verb + " " + sec.Title + " (" + sec.Kind + ") as secret " + sec.ID + ". " + secretLine(sec) + " " +
 		"Values are filled in when a tool runs: {{secret:" + sec.ID + "." + vault.Primary(sec) + "}} in run_shell (as an environment variable), http_request or browser_type's text; in run_code read " + vault.EnvName(sec.ID, vault.Primary(sec)) + ". You never see the value."
+}
+
+// viaLine tells the model how the user signs in when the form asked: with a provider, the site's own button is the
+// way in, and the saved login is the provider's.
+func viaLine(o vault.Outcome, spec vault.Secret) string {
+	pv, ok := signinProviders[o.Via]
+	if !o.Saved || !ok {
+		return ""
+	}
+	site := firstNonEmpty(strings.Join(spec.Hosts, ", "), "the site")
+	return " The user signs in to " + site + " with " + pv.Name + ": click the page's " + pv.Name + " button, and when " + pv.Name + "'s own sign-in page asks, type this login's fields there (" + pv.Host + " only)."
 }
 
 // secretLine is one secret's facts: preview, fields, hosts and who may use it.

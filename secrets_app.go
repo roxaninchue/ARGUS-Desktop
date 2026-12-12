@@ -129,6 +129,16 @@ func (a *App) askSecret(ctx context.Context, spec vault.Secret, replace, agent, 
 	return a.askForm(ctx, f, agent, conv)
 }
 
+// askSecretVia is askSecret with the ways the site signs in: the card asks how first when there is more than one.
+func (a *App) askSecretVia(ctx context.Context, spec vault.Secret, via []string, agent, conv string) (vault.Outcome, error) {
+	f, err := a.forms().NewForm(spec, "")
+	if err != nil {
+		return vault.Outcome{}, err
+	}
+	f.Via = via
+	return a.askForm(ctx, f, agent, conv)
+}
+
 // askAddFields shows a form for the fields a saved login lacks (Unreleased, pure_signin.go) and waits for it.
 func (a *App) askAddFields(ctx context.Context, id string, asked []vault.Field, purpose, agent, conv string) (vault.Outcome, error) {
 	fs := a.forms()
@@ -233,6 +243,47 @@ func (a *App) SecretFormSubmit(id string, values map[string]string) vault.Submit
 		values[k] = ""
 	}
 	return r
+}
+
+// SecretFormVia is the card's answer to "How do you sign in?" (Dec 2026). email keeps the site's own fields. A provider
+// (google, github …) is answered by a saved login for that provider when there is one, which ends the form; otherwise
+// the form turns into that provider's login (email and password, sent only to its site).
+type SecretFormViaResult struct {
+	Form   *vault.Form   `json:"form,omitempty"`
+	Done   bool          `json:"done,omitempty"`
+	Secret *vault.Secret `json:"secret,omitempty"`
+	Error  string        `json:"error,omitempty"`
+}
+
+func (a *App) SecretFormVia(id, via string) SecretFormViaResult {
+	fs := a.forms()
+	f, ok := fs.Pending(id)
+	if !ok {
+		return SecretFormViaResult{Error: "This form is closed. Ask for a new one."}
+	}
+	via = strings.ToLower(strings.TrimSpace(via))
+	if via == "email" || via == "" {
+		nf, _ := fs.Retarget(id, func(x *vault.Form) { x.Via, x.Chosen = nil, "email" })
+		return SecretFormViaResult{Form: &nf}
+	}
+	pv, ok := signinProviders[via]
+	if !ok {
+		return SecretFormViaResult{Error: "Unknown way to sign in."}
+	}
+	agent := firstNonEmpty(f.Agent, vault.AgentArgus)
+	if old, ok := vault.Existing(a.secrets().ListFor(agent), vault.Secret{Kind: vault.KindLogin, Title: pv.Name + " account", Hosts: []string{pv.Host}}); ok && old.Kind == vault.KindLogin {
+		fs.Finish(id, vault.Outcome{Saved: true, Secret: old, Via: via})
+		return SecretFormViaResult{Done: true, Secret: &old}
+	}
+	site := strings.Join(f.Hosts, ", ")
+	nf, _ := fs.Retarget(id, func(x *vault.Form) {
+		x.Via, x.Chosen = nil, via
+		x.Title = pv.Name + " account"
+		x.Hosts = []string{pv.Host}
+		x.Fields = []vault.Field{{Name: "email", Label: "Email", Input: "email"}, {Name: "password", Label: "Password", Secret: true}}
+		x.Purpose = "Signing in to " + firstNonEmpty(site, "the site") + " with " + pv.Name
+	})
+	return SecretFormViaResult{Form: &nf}
 }
 
 // SecretFormCancel closes a form without saving.
