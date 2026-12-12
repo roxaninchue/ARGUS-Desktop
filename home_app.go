@@ -227,7 +227,6 @@ func (a *App) HomeInto(text string) int {
 
 func (a *App) HomeRemove(id string)               { homeBoard().Remove(id) }
 func (a *App) HomeMove(id string, delta int) bool { return homeBoard().Move(id, delta) }
-func (a *App) HomeReorder(ids []string)           { homeBoard().Reorder(ids) }
 
 // HomeResize sets S, M or L.
 func (a *App) HomeResize(id, size string) {

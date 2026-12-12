@@ -323,7 +323,6 @@ func itoaM(n int) string {
 
 // ---- video ----
 
-func (a *App) MediaSeries() []media.Group { return media.Series(mediaGet().Videos()) }
 func (a *App) MediaNextEpisode(key string) *media.Track {
 	m := mediaGet()
 	t, ok := m.Find(key)

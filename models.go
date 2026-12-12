@@ -251,9 +251,6 @@ func (a *App) Models() []ModelItem {
 	return out
 }
 
-// UseModel makes a provider (with its current model) the default. Kept for older callers.
-func (a *App) UseModel(provider string) string { return a.SelectModel(provider, "") }
-
 // ---------------- providers & keys ----------------
 
 type KeyResult struct {
@@ -515,8 +512,6 @@ func (a *App) SetRouting(r RoutingView) {
 	a.cfg.DailyCap = r.DailyCap
 	_ = a.cfg.Save()
 }
-
-func (a *App) SetKeyless(v bool) { a.cfg.NoKeyless = !v; _ = a.cfg.Save() }
 
 // RouterStatus is the live health of each model a turn would try, in order.
 func (a *App) RouterStatus() []llm.TargetStatus {
