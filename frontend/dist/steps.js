@@ -357,7 +357,7 @@
       // Unreleased (pure_browser_gestures.go, pure_browser_tabs.go, pure_views.go close_view).
       case "browser_swipe": { const d = String(v("direction") || "").toLowerCase(); const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return "Swiping" + (/^(up|down|left|right)$/.test(d) ? " " + d : "") + (n ? ` on [${n}]` : "") + " in the browser"; }
       case "browser_watch": { const sec = Math.round(+a.seconds || 20); return `Watching the browser's page for ${Math.min(Math.max(sec, 2), 120)}s`; }
-      case "browser_tabs": return String(v("action")).toLowerCase() === "close" ? (Array.isArray(a.ids) && a.ids.length > 1 ? `Closing ${a.ids.length} browser tabs` : "Closing a browser tab") : "Checking the browser's tabs";
+      case "browser_tabs": return String(v("action")).toLowerCase() === "close" ? (Array.isArray(a.ids) && a.ids.length > 1 ? `Closing ${a.ids.length} browser tabs` : "Closing a browser tab") : String(v("action")).toLowerCase() === "profiles" ? "Checking the browser's profiles" : /^(forget|delete|remove)_?profile$|^forget$/.test(String(v("action")).toLowerCase()) ? `Deleting browser profile ${String(v("profile") || v("name") || "").trim() || "(unnamed)"}` : "Checking the browser's tabs";
       case "close_view": return "Closing " + (v("view") ? clip(String(v("view")).replace(/^./, c => c.toUpperCase()), 24) : "an app");
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       // 0.40.0: secure forms.
@@ -494,6 +494,9 @@
       const n = +((/^Deleted (\d+) line/.exec(String(result || "")) || [])[1] || 0);
       return { verb: "Deleted", obj: n === 1 ? "1 line from memory" : n ? `${n} lines from memory` : "lines from memory", file: false, range: "", shell: false };
     }
+    // Browser profiles: a profile the call didn't delete (the user said no, tabs still open, no such profile) never
+    // reads "Deleted".
+    if (name === "browser_tabs" && p.verb === "Deleted" && /^Not deleted: /.test(String(result || ""))) return { verb: /the user said no/.test(String(result)) ? "Kept" : "Didn't delete", obj: p.rest, file: false, range: "", shell: false };
     // 0.36.0: an install that ran and failed reads "Couldn't install ripgrep", never "Installed".
     if (name === "install_tool" && /^.+ wasn't installed: /.test(String(result || ""))) return { verb: "Couldn't install", obj: p.rest, file: false, range: "", shell: false };
     const started = shell && /^Job (\d+) started: /.exec(String(result || ""));

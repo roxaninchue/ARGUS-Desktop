@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 )
@@ -155,17 +156,71 @@ type taskTab struct {
 	id   string
 }
 
-// bind finds the session's tab, or opens a blank one behind the user's tab.
+// sessProfiles is the browser profile each browser task session's tab opens in (browser_task's profile argument;
+// browser_profiles.go). A session with none opens in the default profile, as before.
+var sessProfiles struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+// setSessionProfile records the profile session sess works in; clear drops it (back to the default).
+func setSessionProfile(sess, key string, clear bool) {
+	if sess == "" {
+		return
+	}
+	sessProfiles.mu.Lock()
+	defer sessProfiles.mu.Unlock()
+	if sessProfiles.m == nil {
+		sessProfiles.m = map[string]string{}
+	}
+	if clear {
+		delete(sessProfiles.m, sess)
+		return
+	}
+	sessProfiles.m[sess] = key
+}
+
+// sessionProfile is the profile session sess works in, and whether one was chosen.
+func sessionProfile(sess string) (string, bool) {
+	sessProfiles.mu.Lock()
+	defer sessProfiles.mu.Unlock()
+	k, ok := sessProfiles.m[sess]
+	return k, ok
+}
+
+// bind finds the session's tab, or opens a blank one behind the user's tab (in the session's profile when it has one).
 func (t *taskTab) bind() error {
+	key, hasProf := sessionProfile(t.sess)
+	pt, canProf := t.nb.(profileTabber)
 	id := taskTabOf(t.sess)
 	if id != "" {
 		if _, ok := t.ta.TabLoading(id); ok {
-			t.setID(id)
-			return nil
+			same := true
+			if hasProf && canProf {
+				p, _ := pt.TabProfile(id)
+				same = p == key // a tab left in another profile by an earlier task stays; this task gets its own
+			}
+			if same {
+				t.setID(id)
+				return nil
+			}
 		}
 		setTaskTab(t.sess, "") // closed meanwhile (by the user, or the task)
 	}
-	nid, err := t.ta.NewTabBehind("about:blank")
+	var nid string
+	var err error
+	switch {
+	case hasProf && key != profMain && !canProf:
+		_, why := profilesSupported(t.nb)
+		return errors.New("this task's profile " + profileLabel(key) + " can't be used: " + why)
+	case hasProf && canProf:
+		nid, err = pt.NewTabIn("about:blank", key, false)
+		if err == nil {
+			profileTouch(key)
+		}
+	default:
+		nid, err = t.ta.NewTabBehind("about:blank")
+	}
 	if err != nil {
 		return err
 	}
@@ -223,6 +278,33 @@ func (t *taskTab) NewTab(rawURL string) (string, error) {
 	}
 	t.setID(id)
 	return id, nil
+}
+
+// NewTabIn opens a tab in profile key behind the user's tab and makes it this task's (front is ignored: a task's
+// tabs never come to the front).
+func (t *taskTab) NewTabIn(rawURL, key string, front bool) (string, error) {
+	pt, ok := t.nb.(profileTabber)
+	if !ok {
+		_, why := profilesSupported(t.nb)
+		return "", errors.New(why)
+	}
+	id, err := pt.NewTabIn(rawURL, key, false)
+	if err != nil {
+		return "", err
+	}
+	t.setID(id)
+	return id, nil
+}
+
+// TabProfile is the profile of tab id.
+func (t *taskTab) TabProfile(id string) (string, bool) {
+	if pt, ok := t.nb.(profileTabber); ok {
+		return pt.TabProfile(id)
+	}
+	if _, ok := t.ta.TabLoading(id); ok {
+		return profMain, true
+	}
+	return "", false
 }
 
 // SwitchTab moves this task to another tab without bringing it to the front.
@@ -338,12 +420,12 @@ func taskWebSession(ctx context.Context, sess string) (*webSess, error) {
 	}
 	var t webTarget
 	for _, p := range pages {
-		if p.ID == want {
+		if p.ID == want && cdpProfileFits(ctx, base, sess, p.ID, pages) {
 			t = p
 		}
 	}
 	if t.ID == "" {
-		if t, err = webNewTarget(base); err != nil {
+		if t, err = cdpTaskTarget(ctx, base, sess); err != nil { // in the session's profile (browser_profiles_cdp.go)
 			return nil, err
 		}
 	}
@@ -450,6 +532,11 @@ func closeTaskTab(sess string) string {
 		if base != "" {
 			if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(id)); err == nil {
 				resp.Body.Close()
+			}
+			if pages, err := webTargets(base); err == nil { // a throwaway profile whose last tab this was goes too
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				cdpSweepProfiles(ctx, base, pages)
+				cancel()
 			}
 		}
 		webForget(hostTaskWebID(sess))

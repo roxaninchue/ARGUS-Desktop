@@ -50,6 +50,7 @@ func pureBrowserTaskTool() llm.Tool {
 			"start_url": str("The page to start on (http or https). Optional."),
 			"session":   str("A name for this browser work, such as gitlab. A later task with the same session carries on where this one ended. Default: the start page's site."),
 			"context":   str("Anything else the task needs: what the user chose, limits, an address. Optional."),
+			"profile":   str("Browser profile of the task's tab. Optional; " + pureBProfileDesc),
 		}, "goal")
 }
 
@@ -60,6 +61,7 @@ type browserTaskArgs struct {
 	URL      string `json:"url"`
 	Session  string `json:"session"`
 	Context  string `json:"context"`
+	Profile  string `json:"profile"`
 }
 
 // browserTaskStart answers browser_task: the agent is started (or queued), or why not.
@@ -84,6 +86,17 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 			return "Not started: " + start + " isn't an http or https address."
 		}
 		start = u.String()
+	}
+	// Browser profiles (browser_profiles.go): the session's tab opens in the profile asked for. Nothing asked keeps
+	// whatever the session had; default puts it back in the shared profile.
+	preq, perr := parseProfileArg(in.Profile)
+	if perr != nil {
+		return "Not started: profile: " + perr.Error() + "."
+	}
+	if preq.Kind != profUnset {
+		if ok, why := profilesSupported(activeNativeBrowser()); !ok && preq.Key != profMain {
+			return "Not started: profile " + profileLabel(preq.Key) + " can't be used: " + why + "."
+		}
 	}
 	sess := browserSessionName(in.Session, start, goal)
 	if strings.TrimSpace(in.Session) == "" {
@@ -113,15 +126,28 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 	if a.workMode() == "plan" {
 		spec.Mode = "plan"
 	}
+	if preq.Kind != profUnset {
+		setSessionProfile(sess, preq.Key, false)
+		if preq.Kind == profNamed {
+			profileTouch(preq.Key) // a throwaway profile is marked live when its tab opens (taskTab.bind)
+		}
+	}
 	h, state, err := a.agents.DispatchAgent(spec)
 	if err != nil {
 		return "Not started: " + err.Error() + "."
 	}
+	profNote := ""
+	if preq.Kind != profUnset {
+		profNote = " Its tab is in browser profile " + profileLabel(preq.Key) + "."
+		if preq.New {
+			profNote += " That profile is deleted when its last tab closes."
+		}
+	}
 	if state == "queued" {
 		v, _ := a.agents.Get(h)
-		return fmt.Sprintf("Queued browser task %q (session %q): %d agents run at once and it is number %d in the queue. Its report comes back to this chat as a message.", h, sess, a.agents.Cap(), max(v.Queue, 1))
+		return fmt.Sprintf("Queued browser task %q (session %q): %d agents run at once and it is number %d in the queue. Its report comes back to this chat as a message.", h, sess, a.agents.Cap(), max(v.Queue, 1)) + profNote
 	}
-	return fmt.Sprintf("Started browser task %q (session %q). Its steps, approvals and questions show on its card; its report comes back to this chat as a message when it finishes.", h, sess)
+	return fmt.Sprintf("Started browser task %q (session %q). Its steps, approvals and questions show on its card; its report comes back to this chat as a message when it finishes.", h, sess) + profNote
 }
 
 // browserTaskRoom says why another browser task can't start now ("" = it can): one task per session (a session

@@ -107,6 +107,7 @@ type winTab struct {
 	title   string
 	favicon string
 	loading bool
+	profile string // browser profile key ("" = default; browser_profiles.go)
 }
 
 type winEvalRes struct {
@@ -296,7 +297,25 @@ func winDPI(hwnd uintptr) float64 {
 	return 1.0
 }
 
-func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL string) (*winTab, error) {
+// wv2DataDir is the WebView2 user data folder of profile key: the one the browser always had for the default
+// profile, its own folder for any other (browser_profiles.go). A user data folder is a WebView2 environment of its
+// own with its own browser process, so cookies, storage, cache, service workers and sign-ins can't cross between
+// profiles. Two folders run side by side in one app.
+func wv2DataDir(key string) (string, error) {
+	if key == profMain {
+		return filepath.Join(config.Dir(), "browser-webview2"), nil
+	}
+	return profileDir("webview2", key)
+}
+
+func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL, key string) (*winTab, error) {
+	dataDir, err := wv2DataDir(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
 	className, _ := windows.UTF16PtrFromString("STATIC")
 	empty, _ := windows.UTF16PtrFromString("")
 	childHWND, _, err := procCreateWindowExW.Call(
@@ -312,9 +331,6 @@ func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL string) (*winTab, 
 		return nil, fmt.Errorf("CreateWindowExW failed: %v", err)
 	}
 
-	dataDir := filepath.Join(config.Dir(), "browser-webview2")
-	_ = os.MkdirAll(dataDir, 0o700)
-
 	ch := edge.NewChromium()
 	ch.DataPath = dataDir
 	ch.SetErrorCallback(func(error) {})
@@ -326,6 +342,7 @@ func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL string) (*winTab, 
 		ch:      ch,
 		url:     rawURL,
 		loading: rawURL != "" && rawURL != "about:blank",
+		profile: key,
 	}
 
 	ch.MessageCallback = func(msg string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
@@ -509,6 +526,7 @@ func (b *windowsWV2Browser) Ensure(onChange func()) error {
 		return nil
 	}
 
+	sweepEphemeralProfiles() // what a crash left of throwaway profiles, before the first tab (browser_profiles.go)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var initErr error
@@ -523,7 +541,7 @@ func (b *windowsWV2Browser) Ensure(onChange func()) error {
 		}
 		b.mu.Unlock()
 		if needTab {
-			tab, err := b.createTabOnMain(tabID, "about:blank")
+			tab, err := b.createTabOnMain(tabID, "about:blank", profMain)
 			if err != nil {
 				initErr = err
 				return
@@ -566,7 +584,7 @@ func (b *windowsWV2Browser) Tabs() ([]BrowserTab, string, bool) {
 	curStr := ""
 	loading := false
 	for _, t := range b.tabs {
-		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon})
+		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon, Profile: t.profile})
 		if t.id == b.current {
 			curStr = t.idStr
 			loading = t.loading
@@ -596,6 +614,26 @@ func (b *windowsWV2Browser) NewTabBehind(rawURL string) (string, error) {
 }
 
 func (b *windowsWV2Browser) newTabAt(rawURL string, front bool) (string, error) {
+	return b.NewTabIn(rawURL, profMain, front)
+}
+
+// TabProfile is the profile of tab idStr, and whether it is open.
+func (b *windowsWV2Browser) TabProfile(idStr string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t := b.tabLocked(idStr); t != nil && idStr != "" {
+		return t.profile, true
+	}
+	return "", false
+}
+
+// NewTabIn opens a tab in profile key (browser_profiles.go); front=false leaves the tab in front where it is.
+func (b *windowsWV2Browser) NewTabIn(rawURL, key string, front bool) (string, error) {
+	if key != profMain && !isEphemeralKey(key) {
+		if _, err := validProfileName(key); err != nil {
+			return "", err
+		}
+	}
 	if err := b.Ensure(nil); err != nil {
 		return "", err
 	}
@@ -613,7 +651,7 @@ func (b *windowsWV2Browser) newTabAt(rawURL string, front bool) (string, error) 
 	var tab *winTab
 	var createErr error
 	if err := b.onMain(ctx, func() {
-		tab, createErr = b.createTabOnMain(id, u)
+		tab, createErr = b.createTabOnMain(id, u, key)
 		if createErr == nil {
 			b.mu.Lock()
 			b.tabs = append(b.tabs, tab)
@@ -677,6 +715,13 @@ func (b *windowsWV2Browser) CloseTab(idStr string) error {
 	}
 	victim := b.tabs[idx]
 	b.tabs = append(b.tabs[:idx], b.tabs[idx+1:]...)
+	// A throwaway profile whose last tab this was: its user data folder is deleted once its browser process lets go.
+	lastOfEph := isEphemeralKey(victim.profile)
+	for _, t := range b.tabs {
+		if t.profile == victim.profile {
+			lastOfEph = false
+		}
+	}
 	needBlank := len(b.tabs) == 0
 	if !needBlank && b.current == victim.id {
 		pick := idx
@@ -693,12 +738,18 @@ func (b *windowsWV2Browser) CloseTab(idStr string) error {
 		if victim.ch != nil {
 			victim.ch.ShuttingDown()
 			_ = victim.ch.Hide()
+			if victim.profile != profMain {
+				wv2CloseController(victim.ch) // so the profile's browser process can exit and free its folder
+			}
 		}
 		if victim.hwnd != 0 {
 			procDestroyWindow.Call(victim.hwnd)
 		}
 		b.applyLayoutOnMain()
 	})
+	if lastOfEph {
+		wv2DropProfileFolder(victim.profile)
+	}
 	if needBlank {
 		_, _ = b.NewTab("about:blank")
 	} else {
@@ -934,6 +985,17 @@ func (b *windowsWV2Browser) snapshot(ctx context.Context, t *winTab) ([]byte, er
 func (b *windowsWV2Browser) Stop() {
 	b.mu.Lock()
 	tabs := b.tabs
+	gone := map[string]bool{}
+	for _, t := range tabs {
+		if isEphemeralKey(t.profile) {
+			gone[t.profile] = true
+		}
+	}
+	defer func() {
+		for k := range gone {
+			wv2DropProfileFolder(k)
+		}
+	}()
 	mainHWND := b.mainHWND
 	hook := b.hook
 	b.tabs = nil
@@ -951,6 +1013,9 @@ func (b *windowsWV2Browser) Stop() {
 			if t.ch != nil {
 				t.ch.ShuttingDown()
 				_ = t.ch.Hide()
+				if t.profile != profMain {
+					wv2CloseController(t.ch)
+				}
 			}
 			if t.hwnd != 0 {
 				procDestroyWindow.Call(t.hwnd)
@@ -1006,4 +1071,33 @@ func wv2SetColorScheme(ch *edge.Chromium, scheme string) {
 	}
 	defer call(prof, 2)
 	call(prof, 9, val)
+}
+
+// wv2CloseController closes a tab's WebView2 controller (ICoreWebView2Controller::Close, slot 24 of its vtable:
+// IUnknown 3 + 21 before it in WebView2.h), which go-webview2 doesn't bind. When the last controller of a user data
+// folder closes, that folder's browser process exits and lets go of its files.
+func wv2CloseController(ch *edge.Chromium) {
+	defer func() { _ = recover() }()
+	ctl := ch.GetController()
+	if ctl == nil {
+		return
+	}
+	obj := unsafe.Pointer(ctl)
+	fn := *(*uintptr)(unsafe.Add(*(*unsafe.Pointer)(obj), 24*int(unsafe.Sizeof(uintptr(0)))))
+	_, _, _ = syscall.SyscallN(fn, uintptr(obj))
+}
+
+// wv2DropProfileFolder forgets throwaway profile key and deletes its user data folder in the background, trying for
+// up to about half a minute while its browser process exits. A folder still held after that is deleted at the next
+// start (sweepEphemeralProfiles).
+func wv2DropProfileFolder(key string) {
+	if !isEphemeralKey(key) {
+		return
+	}
+	profileGone(key)
+	dir, err := profileDir("webview2", key)
+	if err != nil {
+		return
+	}
+	go func() { _ = removeAllRetry(dir, 12, 250*time.Millisecond) }()
 }

@@ -118,6 +118,9 @@ type BrowserTab struct {
 	// Favicon (0.24.5): the site's own icon, so a tab shows it instead of a made-up letter. Only http(s) and
 	// data:image addresses are passed on.
 	Favicon string `json:"favicon,omitempty"`
+	// Profile (Unreleased) is the browser profile the tab lives in: "" for the default shared profile, a name
+	// ("work-2") for a persistent isolated one, a tmp- id for a throwaway one (browser_profiles.go).
+	Profile string `json:"profile,omitempty"`
 }
 
 // tabFavicon keeps only an icon address the view can show safely.
@@ -743,8 +746,9 @@ func (b *hostBrowserT) view() BrowserView {
 	}
 	if base != "" {
 		if pages, err := webTargets(base); err == nil {
+			profs := cdpTabProfiles(context.Background(), base, pages)
 			for _, p := range pages {
-				v.Tabs = append(v.Tabs, BrowserTab{ID: p.ID, URL: p.URL, Title: p.Title, Favicon: tabFavicon(p.Favicon)})
+				v.Tabs = append(v.Tabs, BrowserTab{ID: p.ID, URL: p.URL, Title: p.Title, Favicon: tabFavicon(p.Favicon), Profile: profs[p.ID]})
 			}
 		}
 	}
@@ -1194,7 +1198,15 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 // BrowserSwitchTab shows another tab; Argus's next step works in it too.
 func (a *App) BrowserSwitchTab(id string) BrowserView {
 	if nb := activeNativeBrowser(); nb != nil {
-		if u, ok := wakeTab(id); ok { // a tab restored asleep loads now, as a real tab
+		if u, prof, ok := wakeTabIn(id); ok { // a tab restored asleep loads now, as a real tab, in its profile
+			if pt, isPT := nb.(profileTabber); isPT && prof != profMain {
+				if err := nb.Ensure(hostBrowser.emitState); err == nil {
+					if _, err := pt.NewTabIn(browserNormalize(u), prof, true); err == nil {
+						profileTouch(prof)
+						return hostBrowser.view()
+					}
+				}
+			}
 			return a.BrowserNewTab(u)
 		}
 		_ = nb.SwitchTab(id)
@@ -1259,6 +1271,7 @@ func (a *App) BrowserCloseTab(id string) BrowserView {
 	defer cancel()
 	time.Sleep(150 * time.Millisecond)
 	pages, _ := webTargets(base)
+	cdpSweepProfiles(ctx, base, pages) // a throwaway profile whose last tab this was goes with it
 	next := ""
 	if len(pages) > 0 {
 		next = pages[0].ID
@@ -1326,6 +1339,7 @@ func init() {
 		[][3]string{
 			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
 			{"url", "string", "Web address for action=open (e.g. github.com)"},
+			{"profile", "string", "With action=open: the browser profile of the tab. Omit (or default) for the shared main profile; a name such as work-2 for an isolated profile that keeps its sign-ins and is shared by every tab opened with that name; new for a throwaway isolated profile deleted when its last tab closes. Different profiles share no cookies or sign-ins."},
 			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},
 			{"text", "string", "Text for action=type (replaces what's in the field), or the option to pick in a dropdown"},
 			{"submit", "boolean", "With action=type: press Enter afterwards"},
@@ -1423,6 +1437,22 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 		}
 		return fmt.Sprintf("OK (%.1fs) · %s", time.Since(started).Seconds(), out)
 	}
+	var preq profileReq
+	profTab := ""
+	if act == "open" { // browser profiles on the Chrome-family engine (browser_profiles_cdp.go)
+		var perr error
+		if preq, perr = parseProfileArg(tools.ArgS(args, "profile")); perr != nil {
+			return "Error: not opened: " + perr.Error()
+		}
+		if preq.Kind != profUnset {
+			if profTab, perr = chromiumOpenInProfile(ctx, preq); perr != nil {
+				if errors.Is(perr, errNoHostBrowser) {
+					return "Error: " + perr.Error() + ". Tell the user, in one line, which browser to install; don't try another way to browse."
+				}
+				return "Error: not opened in profile " + profileLabel(preq.Key) + ": " + perr.Error()
+			}
+		}
+	}
 	s, err := webSessionFor(ctx)
 	if err != nil {
 		if errors.Is(err, errNoHostBrowser) {
@@ -1447,6 +1477,11 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 		webForgetFor(ctx)
 		if s, err = webSessionFor(ctx); err == nil {
 			out, _, err = webDo(ctx, s, act, args)
+		}
+	}
+	if err == nil && profTab != "" {
+		if note := cdpProfileNote(profTab, preq); note != "" {
+			out = addOpenNote(out, note)
 		}
 	}
 	if own {

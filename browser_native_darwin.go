@@ -35,6 +35,7 @@ type macTab struct {
 	title   string
 	favicon string
 	loading bool
+	profile string // browser profile key ("" = default; browser_profiles.go)
 }
 
 type macEvalRes struct {
@@ -151,12 +152,17 @@ func argusMacRunTask(id C.uintptr_t) {
 }
 
 //export argusMacRegisterPopupTab
-func argusMacRegisterPopupTab(wv unsafe.Pointer) C.int {
+func argusMacRegisterPopupTab(wv, parent unsafe.Pointer) C.int {
 	b := darwinWK
 	b.mu.Lock()
 	b.nextTab++
 	id := b.nextTab
 	t := &macTab{id: id, idStr: strconv.Itoa(id), wv: wv, url: "about:blank"}
+	for _, p := range b.tabs {
+		if p.wv == parent {
+			t.profile = p.profile // a popup gets its opener's configuration, data store included
+		}
+	}
 	b.tabs = append(b.tabs, t)
 	b.current = id
 	cb := b.onChange
@@ -270,6 +276,7 @@ func (b *darwinWKBrowser) Ensure(onChange func()) error {
 		return nil
 	}
 
+	sweepEphemeralProfiles() // nothing of a throwaway profile reaches the disk here, but keep the folders tidy
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var initErr error
@@ -342,7 +349,7 @@ func (b *darwinWKBrowser) Tabs() ([]BrowserTab, string, bool) {
 	curStr := ""
 	loading := false
 	for _, t := range b.tabs {
-		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon})
+		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon, Profile: t.profile})
 		if t.id == b.current {
 			curStr = t.idStr
 			loading = t.loading
@@ -365,6 +372,56 @@ func (b *darwinWKBrowser) activeTabLocked() *macTab {
 }
 
 func (b *darwinWKBrowser) NewTab(rawURL string) (string, error) {
+	return b.NewTabIn(rawURL, profMain, true)
+}
+
+// ProfilesKept: a second persistent WKWebsiteDataStore needs macOS 14; before it, named profiles last while Argus runs.
+func (b *darwinWKBrowser) ProfilesKept() bool { return C.argus_mac_profiles_persist() != 0 }
+
+// ForgetProfile drops named profile key's WKWebsiteDataStore and, on macOS 14+, removes the persistent store with
+// its sign-ins (browser_profiles_forget.go). The caller checked that no tab is in it.
+func (b *darwinWKBrowser) ForgetProfile(key string) error {
+	if key == profMain || isEphemeralKey(key) {
+		return nil
+	}
+	b.mu.Lock()
+	for _, t := range b.tabs {
+		if t.profile == key {
+			b.mu.Unlock()
+			return fmt.Errorf("a tab opened in profile %s meanwhile", key)
+		}
+	}
+	b.mu.Unlock()
+	ck, cu := C.CString(key), C.CString(profileStoreUUID(key))
+	defer C.free(unsafe.Pointer(ck))
+	defer C.free(unsafe.Pointer(cu))
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return b.onMain(ctx, func() { C.argus_mac_forget_profile(ck, cu) })
+}
+
+// TabProfile is the profile of tab idStr, and whether it is open.
+func (b *darwinWKBrowser) TabProfile(idStr string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, t := range b.tabs {
+		if t.idStr == idStr {
+			return t.profile, true
+		}
+	}
+	return "", false
+}
+
+// NewTabIn opens a tab in profile key (browser_profiles.go); front=false leaves the tab in front where it is.
+func (b *darwinWKBrowser) NewTabIn(rawURL, key string, front bool) (string, error) {
+	uuid, eph := "", isEphemeralKey(key)
+	if key != profMain && !eph {
+		name, err := validProfileName(key)
+		if err != nil || name != key {
+			return "", fmt.Errorf("bad profile %q", key)
+		}
+		uuid = profileStoreUUID(key)
+	}
 	if err := b.Ensure(nil); err != nil {
 		return "", err
 	}
@@ -383,7 +440,17 @@ func (b *darwinWKBrowser) NewTab(rawURL string) (string, error) {
 	if err := b.onMain(ctx, func() {
 		cu := C.CString(u)
 		defer C.free(unsafe.Pointer(cu))
-		wv = C.argus_mac_new_tab(C.int(id), cu)
+		ck, cid := C.CString(key), C.CString(uuid)
+		defer C.free(unsafe.Pointer(ck))
+		defer C.free(unsafe.Pointer(cid))
+		e, f := C.int(0), C.int(0)
+		if eph {
+			e = 1
+		}
+		if front {
+			f = 1
+		}
+		wv = C.argus_mac_new_tab_in(C.int(id), cu, ck, cid, e, f)
 	}); err != nil {
 		return "", err
 	}
@@ -392,8 +459,10 @@ func (b *darwinWKBrowser) NewTab(rawURL string) (string, error) {
 	}
 	idStr := strconv.Itoa(id)
 	b.mu.Lock()
-	b.tabs = append(b.tabs, &macTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank"})
-	b.current = id
+	b.tabs = append(b.tabs, &macTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank", profile: key})
+	if front || len(b.tabs) == 1 {
+		b.current = id
+	}
 	cb := b.onChange
 	b.mu.Unlock()
 	if cb != nil {
@@ -443,6 +512,12 @@ func (b *darwinWKBrowser) CloseTab(idStr string) error {
 	}
 	victim := b.tabs[idx]
 	b.tabs = append(b.tabs[:idx], b.tabs[idx+1:]...)
+	lastOfEph := isEphemeralKey(victim.profile) // a throwaway profile whose last tab this is: its store goes too
+	for _, t := range b.tabs {
+		if t.profile == victim.profile {
+			lastOfEph = false
+		}
+	}
 	var next *macTab
 	if len(b.tabs) > 0 {
 		if b.current == victim.id {
@@ -465,7 +540,15 @@ func (b *darwinWKBrowser) CloseTab(idStr string) error {
 		if next != nil {
 			C.argus_mac_switch_tab(next.wv)
 		}
+		if lastOfEph {
+			ck := C.CString(victim.profile)
+			C.argus_mac_drop_profile(ck)
+			C.free(unsafe.Pointer(ck))
+		}
 	})
+	if lastOfEph {
+		profileGone(victim.profile)
+	}
 	if next == nil {
 		_, _ = b.NewTab("about:blank")
 	} else {
@@ -642,6 +725,17 @@ func (b *darwinWKBrowser) Screenshot(ctx context.Context) ([]byte, error) {
 func (b *darwinWKBrowser) Stop() {
 	b.mu.Lock()
 	inited := b.inited
+	var eph []string
+	for _, t := range b.tabs {
+		if isEphemeralKey(t.profile) {
+			eph = append(eph, t.profile)
+		}
+	}
+	defer func() {
+		for _, k := range eph {
+			profileGone(k)
+		}
+	}()
 	b.tabs = nil
 	b.current = 0
 	b.inited = false
@@ -653,6 +747,11 @@ func (b *darwinWKBrowser) Stop() {
 	defer cancel()
 	_ = b.onMain(ctx, func() {
 		C.argus_mac_stop()
+		for _, k := range eph {
+			ck := C.CString(k)
+			C.argus_mac_drop_profile(ck)
+			C.free(unsafe.Pointer(ck))
+		}
 	})
 }
 

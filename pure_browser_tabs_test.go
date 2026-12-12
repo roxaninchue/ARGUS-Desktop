@@ -147,7 +147,7 @@ func TestTabsCloseSafely(t *testing.T) {
 	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "close", "ids": "t1, t9"}); !strings.Contains(r, `Closed 1 tab(s): "A".`) || !strings.Contains(r, "No tab with id t9") {
 		t.Fatalf("comma ids: %q", r)
 	}
-	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "wipe"}); !strings.HasPrefix(r, "Not done: browser_tabs does list or close") {
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "wipe"}); !strings.HasPrefix(r, "Not done: browser_tabs does list, close, profiles or forget_profile") {
 		t.Fatalf("unknown action: %q", r)
 	}
 }

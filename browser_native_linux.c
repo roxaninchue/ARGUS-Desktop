@@ -444,11 +444,53 @@ void *argus_wk_new_tab(int tabId, const char *uri) {
     return argus_wk_new_tab_at(tabId, uri, 1);
 }
 
-/* argus_wk_new_tab_at opens a tab; front = 0 leaves the tab in front where it is (a browser task's own tab). */
+/* argus_wk_new_tab_at opens a tab in the default profile; front = 0 leaves the tab in front where it is (a browser
+ * task's own tab). */
 void *argus_wk_new_tab_at(int tabId, const char *uri, int front) {
+    return argus_wk_new_tab_in(NULL, tabId, uri, front);
+}
+
+/* Browser profiles (browser_profiles.go). A profile other than the default is a WebKitWebContext of its own: a
+ * persistent one with its own WebKitWebsiteDataManager (its own data, cache and cookie database under the profile's
+ * folder), or an ephemeral one that keeps everything in memory. WebKit gives each data manager its own network
+ * session, so cookies, local storage, IndexedDB, service workers, cache and HSTS are never shared between profiles.
+ * Popups (webkit_web_view_new_with_related_view) stay in their opener's context, so in its profile. The returned
+ * reference is the caller's; argus_wk_free_ctx drops it once the profile's last tab is gone. */
+void *argus_wk_profile_ctx(const char *data_dir, const char *cache_dir, const char *cookies_path, int ephemeral) {
+    WebKitWebContext *ctx = NULL;
+    if (ephemeral) {
+        ctx = webkit_web_context_new_ephemeral();
+    } else {
+        if (!data_dir || !data_dir[0] || !cache_dir || !cache_dir[0]) return NULL;
+        WebKitWebsiteDataManager *mgr = webkit_website_data_manager_new(
+            "base-data-directory", data_dir,
+            "base-cache-directory", cache_dir,
+            NULL
+        );
+        WebKitCookieManager *cm = webkit_website_data_manager_get_cookie_manager(mgr);
+        if (cm && cookies_path && cookies_path[0]) {
+            webkit_cookie_manager_set_persistent_storage(cm, cookies_path, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+        }
+        ctx = webkit_web_context_new_with_website_data_manager(mgr);
+        g_object_unref(mgr);
+    }
+    if (ctx) {
+        WebKitCookieManager *cm = webkit_web_context_get_cookie_manager(ctx);
+        if (cm) webkit_cookie_manager_set_accept_policy(cm, WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS);
+    }
+    return (void *)ctx;
+}
+
+void argus_wk_free_ctx(void *ctx) {
+    if (ctx && WEBKIT_IS_WEB_CONTEXT(ctx)) g_object_unref(G_OBJECT(ctx));
+}
+
+/* argus_wk_new_tab_in opens a tab in context ctx (NULL = the default profile's). */
+void *argus_wk_new_tab_in(void *ctx, int tabId, const char *uri, int front) {
     if (!g_wk.stack || !g_wk.ctx) return NULL;
+    WebKitWebContext *c = ctx ? WEBKIT_WEB_CONTEXT(ctx) : g_wk.ctx;
     GtkWidget *was = gtk_stack_get_visible_child(GTK_STACK(g_wk.stack));
-    WebKitWebView *wv = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(g_wk.ctx));
+    WebKitWebView *wv = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(c));
     argus_wk_wire_view(wv, tabId);
     if (front || !was) {
         gtk_stack_set_visible_child(GTK_STACK(g_wk.stack), GTK_WIDGET(wv));
