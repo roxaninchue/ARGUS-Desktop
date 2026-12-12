@@ -26,7 +26,7 @@ function signGate(st) {
   const show = out && !locked;
   document.body.classList.toggle("signgated", show);
   if (!show) { if (signGateEl) { signGateEl.remove(); signGateEl = null; } signGateKey = ""; return; }
-  const key = [st && st.pending, st && st.code && st.code.code, st && st.online, !!MFA].join("|");
+  const key = [st && st.pending, st && st.code && st.code.code, st && st.online, !!MFA, !!VERIFY].join("|");
   if (signGateEl && key === signGateKey) return; // keep what the user is typing
   signGateKey = key;
   if (!signGateEl) {
@@ -220,9 +220,51 @@ function mfaForm(onDone) {
   return box;
 }
 
+// Confirming the email (blaze-auth 0.10.0): a new account, or a sign-in to an account whose email
+// isn't confirmed yet, waits for the 6-digit code the server already mailed.
+let VERIFY = null;
+function verifyForm(onDone) {
+  const v = VERIFY;
+  const box = h("div", "signbox mfabox verifybox");
+  box.innerHTML = `<div class="label acc">${BrandName.NAME} account</div><h2>Confirm your email</h2>
+    <p class="sub small">${BrandName.NAME} sent a 6-digit code to <span class="mono">${esc(v.email_hint || "your email")}</span>. It works for 10 minutes.</p>
+    <form class="formgrid signform" autocomplete="off">
+      <div class="fg"><label class="label">6-digit code from the email</label><input class="field mono" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required></div>
+      <div class="out small" role="alert"></div>
+      <button class="btn accent go" type="submit">Confirm</button>
+    </form>
+    <div class="switch small sub mfalinks"></div>`;
+  const out = $(".out", box), links = $(".mfalinks", box);
+  const link = (t, f) => { const b = h("button", "btn ghost xs", t); b.type = "button"; b.onclick = f; links.append(b); };
+  link("Send a new code", async () => {
+    out.className = "out small sub"; out.textContent = "Sending a code…";
+    const r = await API().AccountVerifyResend(v.token);
+    if (!r || r.error) { out.className = "out small bad"; out.textContent = (r && r.error) || "Couldn't send the code."; return; }
+    out.className = "out small ok"; out.textContent = "Code sent.";
+  });
+  link("Start over", () => { VERIFY = null; box.replaceWith(signinForm(onDone)); });
+  const form = $("form", box);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const go = $(".go", box);
+    go.disabled = true; out.className = "out small sub"; out.textContent = "Checking…";
+    const r = await API().AccountVerifyEmail(v.token, new FormData(form).get("code") || "");
+    go.disabled = false;
+    if (r && r.mfa) { VERIFY = null; MFA = r.mfa; box.replaceWith(mfaForm(onDone)); return; }
+    if (!r || r.error) { out.className = "out small bad"; out.textContent = (r && r.error) || "That code didn't work."; if (r && /expired/.test(r.error || "")) { VERIFY = null; setTimeout(() => box.replaceWith(signinForm(onDone)), 1500); } return; }
+    VERIFY = null;
+    ACCT = r.state || await loadAccount();
+    toast("Welcome to " + BrandName.NAME, "ok");
+    onDone && onDone();
+  };
+  setTimeout(() => { const i = $("input", box); if (i) i.focus(); }, 30);
+  return box;
+}
+
 // The sign-in / sign-up form. onDone runs after a successful sign-in.
 function signinForm(onDone) {
   if (MFA) return mfaForm(onDone);
+  if (VERIFY) return verifyForm(onDone);
   const st = ACCT || { login: {} };
   const box = h("div", "signbox");
   const pend = st.pending;
@@ -295,6 +337,7 @@ function signinForm(onDone) {
     const r = await API().AccountEmail(up ? "signup" : "signin", f.get("name") || "", f.get("email") || "", f.get("password") || "");
     go.disabled = false;
     if (r && r.mfa) { MFA = r.mfa; box.replaceWith(mfaForm(onDone)); return; }
+    if (r && r.verify) { VERIFY = r.verify; box.replaceWith(verifyForm(onDone)); return; }
     if (!r || r.error) { out.className = "out small bad"; out.textContent = (r && r.error) || "Sign-in failed."; return; }
     ACCT = r.state || await loadAccount();
     toast(up ? ("Welcome to " + BrandName.NAME) : "Signed in as " + ACCT.user.email, "ok");

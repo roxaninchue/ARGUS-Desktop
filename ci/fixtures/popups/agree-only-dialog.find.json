@@ -4,6 +4,8 @@
    "i": 1,
    "kind": "dialog",
    "ad": false,
+   "signin": false,
+   "captcha": false,
    "text": "Community rulesPlease read and accept the community rules to continue. I agree",
    "cover": 0.25,
    "ctrls": [

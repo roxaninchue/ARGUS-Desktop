@@ -4,6 +4,8 @@
    "i": 1,
    "kind": "overlay",
    "ad": true,
+   "signin": false,
+   "captcha": false,
    "text": "×",
    "cover": 1,
    "ctrls": [

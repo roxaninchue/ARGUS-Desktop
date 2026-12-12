@@ -116,8 +116,14 @@ const ArgusViewer = (() => {
     if (cur.src.href) API().RevealReplyFile(cur.src.href); else API().RevealFile(cur.path || cur.src.path);
   }
   function copy(text, msg) {
-    const done = () => toast(msg);
-    try { navigator.clipboard.writeText(text).then(done, () => { if (API().ClipboardSet) API().ClipboardSet(text); done(); }); } catch (e) { if (API().ClipboardSet) API().ClipboardSet(text); done(); }
+    // navigator.clipboard is refused in some WebViews (WebKitGTK); fall back to the Wails runtime,
+    // as postkit.js and writing.js do, and only say "copied" when something took the text.
+    const viaRuntime = () => {
+      try { if (window.runtime && window.runtime.ClipboardSetText) return Promise.resolve(window.runtime.ClipboardSetText(text)).catch(() => false); } catch (e) {}
+      return Promise.resolve(false);
+    };
+    const report = ok => toast(ok ? msg : "Couldn't copy");
+    try { navigator.clipboard.writeText(text).then(() => report(true), () => viaRuntime().then(report)); } catch (e) { viaRuntime().then(report); }
   }
   function toast(msg) {
     if (!bg) return;

@@ -4,6 +4,8 @@
    "i": 1,
    "kind": "dialog",
    "ad": false,
+   "signin": false,
+   "captcha": false,
    "text": "Get 10% offJoin our newsletter for deals. Subscribe No thanks",
    "cover": 1,
    "ctrls": [

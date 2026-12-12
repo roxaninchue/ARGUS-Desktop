@@ -206,10 +206,59 @@ func (a *App) AccountState() AccountView {
 
 // AccountResult answers a sign-in or sign-up.
 type AccountResult struct {
-	Error string       `json:"error,omitempty"`
-	State *AccountView `json:"state,omitempty"`
-	MFA   *MFAStep     `json:"mfa,omitempty"`  // the sign-in needs a second factor
-	Sent  string       `json:"sent,omitempty"` // a code was emailed to this (masked) address
+	Error  string       `json:"error,omitempty"`
+	State  *AccountView `json:"state,omitempty"`
+	MFA    *MFAStep     `json:"mfa,omitempty"`    // the sign-in needs a second factor
+	Verify *VerifyStep  `json:"verify,omitempty"` // the email needs confirming with a mailed code (blaze-auth 0.10.0)
+	Sent   string       `json:"sent,omitempty"`   // a code was emailed to this (masked) address
+}
+
+// VerifyStep is the email-confirmation step of a sign-up, or of signing in to an account
+// whose email isn't confirmed yet (blaze-auth 0.10.0). The code is already in the mail.
+type VerifyStep struct {
+	Token     string `json:"token"`
+	EmailHint string `json:"email_hint"`
+}
+
+// verifyStep turns an email_unverified refusal into the confirmation step.
+func verifyStep(err error) *VerifyStep {
+	var ae *cloud.APIError
+	if !errors.As(err, &ae) || ae.Code != "email_unverified" || ae.VerifyToken == "" {
+		return nil
+	}
+	return &VerifyStep{Token: ae.VerifyToken, EmailHint: ae.EmailHint}
+}
+
+// AccountVerifyEmail confirms the email with the mailed code and signs in.
+func (a *App) AccountVerifyEmail(token, code string) AccountResult {
+	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
+	if code == "" {
+		return AccountResult{Error: "Enter the code."}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := a.cloud.client.SignUpVerify(ctx, token, code)
+	if err != nil {
+		if m := a.mfaStep(err); m != nil {
+			return AccountResult{MFA: m}
+		}
+		return AccountResult{Error: cloud.Message(err)}
+	}
+	if err := a.setSession(s); err != nil {
+		return AccountResult{Error: err.Error()}
+	}
+	st := a.AccountState()
+	return AccountResult{State: &st}
+}
+
+// AccountVerifyResend mails a new confirmation code.
+func (a *App) AccountVerifyResend(token string) AccountResult {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := a.cloud.client.SignUpResend(ctx, token); err != nil {
+		return AccountResult{Error: cloud.Message(err)}
+	}
+	return AccountResult{Sent: "sent"}
 }
 
 // MFAStep is the two-factor step of a sign-in (blaze-auth 0.9.1).
@@ -388,13 +437,23 @@ func (a *App) AccountEmail(mode, name, email, password string) AccountResult {
 		if len(password) < 8 {
 			return AccountResult{Error: "Use a password of at least 8 characters."}
 		}
-		s, err = a.cloud.client.SignUp(ctx, strings.TrimSpace(name), email, password)
+		var r *cloud.SignUpResult
+		r, err = a.cloud.client.SignUp(ctx, strings.TrimSpace(name), email, password)
+		if err == nil && r.VerifyRequired {
+			return AccountResult{Verify: &VerifyStep{Token: r.VerifyToken, EmailHint: r.EmailHint}}
+		}
+		if r != nil {
+			s = &r.Session
+		}
 	} else {
 		s, err = a.cloud.client.SignIn(ctx, email, password)
 	}
 	if err != nil {
 		if m := a.mfaStep(err); m != nil {
 			return AccountResult{MFA: m}
+		}
+		if v := verifyStep(err); v != nil {
+			return AccountResult{Verify: v}
 		}
 		return AccountResult{Error: cloud.Message(err)}
 	}

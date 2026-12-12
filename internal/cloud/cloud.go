@@ -82,6 +82,9 @@ type APIError struct {
 	Methods   []string // "app", "email", "recovery"
 	EmailHint string   // l**e@example.com
 	TriesLeft int      // invalid_code
+	// email_unverified (blaze-auth 0.10.0): the account waits for the code mailed to it.
+	VerifyToken string
+	Reason      string // account_locked: email_unverified | disposable_email
 }
 
 func (e *APIError) Error() string { return e.Code }
@@ -142,6 +145,17 @@ func Message(err error) string {
 			return "That's the most codes for one sign-in. Start again in a few minutes."
 		case "mail_failed":
 			return "Argus couldn't send the email. Try again in a moment."
+		case "email_unverified":
+			return "Confirm your email with the code Argus sent to finish signing in."
+		case "verify_expired":
+			return "This code expired. Start again with your email and password."
+		case "disposable_email":
+			return "Use a permanent email address. Throwaway addresses can't hold an Argus account."
+		case "account_locked":
+			if ae.Reason == "disposable_email" {
+				return "This account uses a throwaway email address, so it's locked. Sign in with a permanent one."
+			}
+			return "Confirm your email to use this account. Sign in again to get a code."
 		}
 		if ae.Status >= 500 && strings.HasPrefix(ae.Code, "http_") {
 			return "Argus's sign-in service is having trouble right now. Try again in a moment."
@@ -242,6 +256,8 @@ func (c *Client) do(ctx context.Context, method, path, bearer string, body, out 
 			Methods    []string `json:"methods"`
 			EmailHint  string   `json:"email_hint"`
 			TriesLeft  int      `json:"tries_left"`
+			VerifyTok  string   `json:"verify_token"`
+			Reason     string   `json:"reason"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
@@ -250,7 +266,7 @@ func (c *Client) do(ctx context.Context, method, path, bearer string, body, out 
 		if e.Error == "not_configured" {
 			return ErrNotConfigured
 		}
-		return &APIError{Status: resp.StatusCode, Code: e.Error, Retry: e.RetryAfter, MFAToken: e.MFAToken, Methods: e.Methods, EmailHint: e.EmailHint, TriesLeft: e.TriesLeft}
+		return &APIError{Status: resp.StatusCode, Code: e.Error, Retry: e.RetryAfter, MFAToken: e.MFAToken, Methods: e.Methods, EmailHint: e.EmailHint, TriesLeft: e.TriesLeft, VerifyToken: e.VerifyTok, Reason: e.Reason}
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -269,10 +285,32 @@ func (c *Client) Providers(ctx context.Context) (*Providers, error) {
 	return &p, nil
 }
 
-func (c *Client) SignUp(ctx context.Context, name, email, password string) (*Session, error) {
+// SignUpResult is what POST /v1/auth/signup answers: a session (blaze-auth before 0.10.0), or
+// since 0.10.0 a 202 asking for the 6-digit code mailed to the new address.
+type SignUpResult struct {
+	Session
+	VerifyRequired bool   `json:"verify_required"`
+	VerifyToken    string `json:"verify_token"`
+	EmailHint      string `json:"email_hint"`
+}
+
+func (c *Client) SignUp(ctx context.Context, name, email, password string) (*SignUpResult, error) {
+	var r SignUpResult
+	err := c.do(ctx, "POST", "/v1/auth/signup", "", map[string]string{"name": name, "email": email, "password": password, "client": "Argus Desktop"}, &r)
+	return &r, err
+}
+
+// SignUpVerify finishes a sign-up (or an unverified account's sign-in) with the emailed code.
+// It can still answer mfa_required, like a password sign-in.
+func (c *Client) SignUpVerify(ctx context.Context, verifyToken, code string) (*Session, error) {
 	var s Session
-	err := c.do(ctx, "POST", "/v1/auth/signup", "", map[string]string{"name": name, "email": email, "password": password, "client": "Argus Desktop"}, &s)
+	err := c.do(ctx, "POST", "/v1/auth/signup/verify", "", map[string]string{"verify_token": verifyToken, "code": code, "client": "Argus Desktop"}, &s)
 	return &s, err
+}
+
+// SignUpResend mails a new verification code (3 mails per token in all).
+func (c *Client) SignUpResend(ctx context.Context, verifyToken string) error {
+	return c.do(ctx, "POST", "/v1/auth/signup/resend", "", map[string]string{"verify_token": verifyToken}, nil)
 }
 
 func (c *Client) SignIn(ctx context.Context, email, password string) (*Session, error) {
