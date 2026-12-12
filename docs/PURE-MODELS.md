@@ -555,6 +555,18 @@ instead of "default". Antigravity starts as `agy acp`. Not checked end to end wi
 Settings › Providers & keys › Add a program checks any program (ACP handshake, or a plain stdin/stdout command) and
 saves it to harnesses.json; it is a model source like any other harness (programs_app.go, harness_user.go).
 
+### add_model_program (Unreleased, 12 Dec 2026)
+
+The same from the chat: `add_model_program {program, name?, args?}` (pure_programs.go), sent with argus_status. A program
+Argus knows by name (Perch `perch acp`, OpenCode, Kimi… `llm.KnownHarnessID`) is found again with its known launch
+arguments and un-hidden, so the next start doesn't add it twice; any other program goes through Add a program's check.
+Its models (up to 12) go in the picker and the chain; this chat's model is unchanged. It starts the program, so it asks
+like a command (card in Ask and Auto, runs in Full access, refused in Plan). System-line clause: "add_model_program,
+which adds an agent program on this computer (such as perch) as a model source in the model picker". Schema under 800
+bytes (TestAddModelProgramTool). Live: TestAddModelProgramPerchLive with perchai-cli installed and signed out returns
+"Not added: Perch was found at … but listing its models failed: HTTP 401: Perch isn't signed in…" (the ACP handshake
+ran for real).
+
 ### Handoff (5 Dec 2026)
 
 `docs/CONTINUE.md` holds the current state, results, unverified parts and next steps for this work.

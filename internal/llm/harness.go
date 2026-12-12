@@ -79,6 +79,7 @@ var knownHarnesses = []spec{
 	{id: "pi", name: "Pi", kind: KindPi, bins: []string{"pi"}, list: []string{"--list-models"}},
 	{id: "omp", name: "Oh My Pi", kind: KindACP, bins: []string{"omp"}, args: []string{"acp"}, list: []string{"--list-models"}},
 	{id: "crush", name: "Crush", kind: KindCrush, bins: []string{"crush"}, list: []string{"models"}},
+	{id: "perch", name: "Perch", kind: KindACP, bins: []string{"perch"}, args: []string{"acp"}}, // perchai-cli (Dec 2026)
 	{id: "kimi", name: "Kimi Code", kind: KindACP, bins: []string{"kimi"}, args: []string{"acp"}},
 	{id: "cursor", name: "Cursor Agent", kind: KindACP, bins: []string{"cursor-agent"}, args: []string{"acp"}, list: []string{"models"}},
 	{id: "copilot", name: "GitHub Copilot CLI", kind: KindACP, bins: []string{"copilot"}, args: []string{"--acp"}},
@@ -100,6 +101,20 @@ var knownHarnesses = []spec{
 	{id: "codex-acp", name: "Codex (ACP)", kind: KindACP, bins: []string{"codex-acp"}},
 	{id: "pi-acp", name: "Pi (ACP)", kind: KindACP, bins: []string{"pi-acp"}},
 	{id: "amp", name: "Amp", kind: KindACP, bins: []string{"amp-acp"}},
+}
+
+// KnownHarnessID is the provider id of the agent program Argus knows by this program name ("perch" → "cli-perch"),
+// or "" when it knows none by that name.
+func KnownHarnessID(bin string) string {
+	bin = strings.ToLower(strings.TrimSpace(bin))
+	for _, s := range knownHarnesses {
+		for _, b := range s.bins {
+			if b == bin || s.id == bin {
+				return config.HarnessPrefix + s.id
+			}
+		}
+	}
+	return ""
 }
 
 // memoModels keeps a harness's model list for a few minutes (listing starts the program).
