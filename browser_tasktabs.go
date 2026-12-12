@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 )
@@ -531,6 +532,11 @@ func closeTaskTab(sess string) string {
 		if base != "" {
 			if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(id)); err == nil {
 				resp.Body.Close()
+			}
+			if pages, err := webTargets(base); err == nil { // a throwaway profile whose last tab this was goes too
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				cdpSweepProfiles(ctx, base, pages)
+				cancel()
 			}
 		}
 		webForget(hostTaskWebID(sess))

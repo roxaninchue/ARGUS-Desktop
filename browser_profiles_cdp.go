@@ -24,6 +24,9 @@ var cdpProfs struct {
 	ctxByKey map[string]string // profile key -> browserContextId
 	keyByCtx map[string]string // browserContextId -> profile key
 	ofTarget map[string]string // target id -> browserContextId ("" = the default context), as last read
+	// unseen are tabs just made in a profile and not yet in the browser's list, with when: a sweep in that moment
+	// must not take their profile for unused.
+	unseen map[string]time.Time
 }
 
 // chromiumProfilesSupported: every Chrome-family browser has DevTools browser contexts.
@@ -41,6 +44,7 @@ func cdpProfsForLocked(base string) {
 	cdpProfs.ctxByKey = map[string]string{}
 	cdpProfs.keyByCtx = map[string]string{}
 	cdpProfs.ofTarget = map[string]string{}
+	cdpProfs.unseen = map[string]time.Time{}
 }
 
 // cdpBrowserCallHook replaces the browser-level DevTools call in tests.
@@ -123,7 +127,13 @@ func cdpNewTargetIn(ctx context.Context, base, key string) (webTarget, error) {
 	}
 	cdpProfs.mu.Lock()
 	cdpProfs.ofTarget[r.ID] = bc
+	cdpProfs.unseen[r.ID] = time.Now()
 	cdpProfs.mu.Unlock()
+	defer func() {
+		cdpProfs.mu.Lock()
+		delete(cdpProfs.unseen, r.ID)
+		cdpProfs.mu.Unlock()
+	}()
 	profileTouch(key)
 	// /json/list shows the new target a moment later; its WebSocket address comes from there.
 	for end := time.Now().Add(3 * time.Second); ; {
@@ -213,6 +223,10 @@ func cdpSweepProfiles(ctx context.Context, base string, pages []webTarget) {
 	used := map[string]bool{}
 	for t, bc := range cdpProfs.ofTarget {
 		if !live[t] {
+			if born, ok := cdpProfs.unseen[t]; ok && time.Since(born) < 5*time.Second {
+				used[bc] = true // being opened right now
+				continue
+			}
 			delete(cdpProfs.ofTarget, t)
 			continue
 		}

@@ -624,3 +624,78 @@ func TestSavedTabsKeepTheirProfile(t *testing.T) {
 		t.Fatalf("a profile tab was opened: %v", g.opens)
 	}
 }
+
+// The Chrome-family engine's profile bookkeeping, against a stand-in for the browser's DevTools calls.
+func TestCDPProfileContexts(t *testing.T) {
+	profHome(t)
+	var mu sync.Mutex
+	var calls []string
+	n := 0
+	cdpBrowserCallHook = func(_ context.Context, base, method string, params any) (json.RawMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, method)
+		switch method {
+		case "Target.createBrowserContext":
+			n++
+			return json.RawMessage(`{"browserContextId":"CTX` + string(rune('0'+n)) + `"}`), nil
+		case "Target.getTargets":
+			return json.RawMessage(`{"targetInfos":[{"targetId":"P1","browserContextId":"DEF"},{"targetId":"P2","browserContextId":"CTX1"},{"targetId":"P3","browserContextId":"CTX2"}]}`), nil
+		}
+		return json.RawMessage(`{}`), nil
+	}
+	defer func() { cdpBrowserCallHook = nil }()
+	cdpProfs.mu.Lock()
+	cdpProfs.base = ""
+	cdpProfs.mu.Unlock()
+	ctx := context.Background()
+	base := "http://127.0.0.1:1"
+	// No profile other than the default: the browser is never asked anything.
+	if got := cdpTabProfiles(ctx, base, []webTarget{{ID: "P1"}}); got["P1"] != "" || len(calls) != 0 {
+		t.Fatalf("default only: %v %v", got, calls)
+	}
+	w, _ := cdpProfileContext(ctx, base, "work-2")
+	w2, _ := cdpProfileContext(ctx, base, "work-2")
+	k := newEphemeralKey()
+	profileTouch(k)
+	e, _ := cdpProfileContext(ctx, base, k)
+	if w != "CTX1" || w2 != w || e != "CTX2" {
+		t.Fatalf("contexts %s %s %s", w, w2, e)
+	}
+	if d, _ := cdpProfileContext(ctx, base, profMain); d != "" {
+		t.Fatal("the default profile got a context")
+	}
+	pages := []webTarget{{ID: "P1"}, {ID: "P2"}, {ID: "P3"}}
+	got := cdpTabProfiles(ctx, base, pages)
+	if got["P1"] != "" || got["P2"] != "work-2" || got["P3"] != k {
+		t.Fatalf("tab profiles %v", got)
+	}
+	// P3 closed: its throwaway context is disposed and forgotten; work-2 (named) stays even with no tab.
+	calls = nil
+	cdpSweepProfiles(ctx, base, []webTarget{{ID: "P1"}})
+	if strings.Join(calls, ",") != "Target.disposeBrowserContext" || ephemeralLive(k) {
+		t.Fatalf("sweep: %v (live %v)", calls, ephemeralLive(k))
+	}
+	if again, _ := cdpProfileContext(ctx, base, "work-2"); again != "CTX1" {
+		t.Fatalf("the named profile's context was dropped: %s", again)
+	}
+	// A tab being opened right now (not yet in the browser's list) keeps its throwaway context alive.
+	k2 := newEphemeralKey()
+	profileTouch(k2)
+	c2, _ := cdpProfileContext(ctx, base, k2)
+	cdpProfs.mu.Lock()
+	cdpProfs.ofTarget["P9"] = c2
+	cdpProfs.unseen["P9"] = time.Now()
+	cdpProfs.mu.Unlock()
+	cdpSweepProfiles(ctx, base, []webTarget{{ID: "P1"}})
+	if !ephemeralLive(k2) {
+		t.Fatal("a throwaway profile was disposed while its first tab was opening")
+	}
+	// A restarted browser (another address) has none of the old contexts.
+	if d, _ := cdpProfileContext(ctx, "http://127.0.0.1:2", "work-2"); d == "CTX1" {
+		t.Fatal("a context outlived its browser")
+	}
+	if ephemeralLive(k2) {
+		t.Fatal("a throwaway profile outlived its browser")
+	}
+}
