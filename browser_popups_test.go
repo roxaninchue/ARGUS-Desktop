@@ -237,3 +237,16 @@ func TestSnapshotKeepsNumbers(t *testing.T) {
 		t.Fatal("joinNote")
 	}
 }
+
+// 12 Dec 2026: a sign-up dialog the agent opened itself was closed by its ×. A sign-in form is never closed.
+func TestDismissPopupsLeavesSigninForm(t *testing.T) {
+	noPause(t)
+	pops := []popFound{{I: 1, Kind: "dialog", Signin: true, Captcha: true, Text: "Create your account Sign up with Google or use email Verifying…",
+		Ctrls: []popCtrl{{J: 1, Tag: "button", Text: "×"}, {J: 2, Tag: "button", Text: "Send verification code"}}}}
+	f := &fakePage{pops: pops, gone: map[int]bool{}}
+	f.closes = func(string, int, int) bool { return true }
+	note := webDismissPopups(context.Background(), f.eval)
+	if len(f.did) != 0 || !strings.Contains(note, "left open") || !strings.Contains(note, "captcha") {
+		t.Fatalf("note %q did %v", note, f.did)
+	}
+}

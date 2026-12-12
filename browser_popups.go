@@ -120,8 +120,15 @@ const webPopupFindJS = `(() => {
        cls: clean((c.id || "") + " " + (typeof c.className === "string" ? c.className : "")).slice(0, 80),
        href: tag === "a" ? String(c.getAttribute("href") || "").slice(0, 120) : "", w: Math.round(cr.width), h: Math.round(cr.height) } });
    }
+   // 12 Dec 2026 (the owner's screenshots): a sign-up dialog the agent's own click opened was closed by its ×, so
+   // every click on "Sign up" ended where it began. A dialog with a password field, a captcha, or sign-in words over
+   // a field to fill is a form someone means to fill: it is never closed.
+   const fill = [...k.el.querySelectorAll("input,textarea")].filter(x => { const t = (x.getAttribute("type") || "text").toLowerCase(); return !["hidden","search","checkbox","radio","submit","button","image","reset","file"].includes(t) && shown(x); });
+   const captcha = !!k.el.querySelector('iframe[src*="challenges.cloudflare.com"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],.cf-turnstile,[data-sitekey],.g-recaptcha,.h-captcha') || /\b(verifying|i'?m not a robot|captcha)\b/i.test(k.text);
+   const signin = fill.some(x => (x.getAttribute("type") || "").toLowerCase() === "password") || captcha ||
+     (fill.length > 0 && /\b(sign ?(in|up)|log ?in|create (your |an )?account|register|verification code|one-time code|forgot (your )?password)\b/i.test(k.text) && !/\b(newsletter|subscribe)\b/i.test(k.text));
    pops.push({ i, kind: k.dlg ? (k.consent ? "cookie" : "dialog") : k.consent ? "cookie" : (k.text || ctrls.length ? "overlay" : "backdrop"),
-     ad, text: k.text.slice(0, 160), cover: k.cv, ctrls: ctrls.map(x => x.d) });
+     ad, signin, captcha, text: k.text.slice(0, 160), cover: k.cv, ctrls: ctrls.map(x => x.d) });
  }
  return { url: location.href, pops };
 })()`
@@ -177,12 +184,15 @@ type popCtrl struct {
 
 // popFound is one pop-up: kind is cookie, dialog, overlay or backdrop.
 type popFound struct {
-	I     int       `json:"i"`
-	Kind  string    `json:"kind"`
-	Ad    bool      `json:"ad"`
-	Text  string    `json:"text"`
-	Cover float64   `json:"cover"`
-	Ctrls []popCtrl `json:"ctrls"`
+	I    int    `json:"i"`
+	Kind string `json:"kind"`
+	Ad   bool   `json:"ad"`
+	// Signin: a sign-in or sign-up form (a password field, a captcha, or sign-in words over a field). Never closed.
+	Signin  bool      `json:"signin"`
+	Captcha bool      `json:"captcha"`
+	Text    string    `json:"text"`
+	Cover   float64   `json:"cover"`
+	Ctrls   []popCtrl `json:"ctrls"`
 }
 
 type popPage struct {
@@ -320,6 +330,13 @@ func webDismissPopups(ctx context.Context, ev pageEval) string {
 			if pg.Pops[k].Ad || done[key] {
 				continue
 			}
+			if pg.Pops[k].Signin { // left open, and said once so the model fills it rather than looking for the page behind
+				if !done[key] {
+					done[key] = true
+					notes = append(notes, popFormNote(pg.Pops[k]))
+				}
+				continue
+			}
 			p = &pg.Pops[k]
 			break
 		}
@@ -330,6 +347,16 @@ func webDismissPopups(ctx context.Context, ev pageEval) string {
 		notes = append(notes, popResolve(ctx, ev, *p))
 	}
 	return strings.Join(notes, " ")
+}
+
+// popFormNote is what the result says about a sign-in or sign-up form in a dialog: it stays open, its fields are on
+// the page, and a captcha in it checks by itself.
+func popFormNote(p popFound) string {
+	n := "A sign-in or sign-up form is open in a dialog and was left open: fill its numbered fields; reopening the page closes it."
+	if p.Captcha {
+		n += " It has a captcha check (\"Verifying…\"): wait a few seconds for it, don't click it again or reload."
+	}
+	return n
 }
 
 // popResolve closes one pop-up: its close control, else Escape, else hide (a cookie banner or an empty overlay).
