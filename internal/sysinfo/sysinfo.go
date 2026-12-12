@@ -508,3 +508,14 @@ func (b *Box) Update(f func(*Info)) {
 	f(&b.v)
 	b.mu.Unlock()
 }
+
+var ramOnce struct {
+	sync.Once
+	gb float64
+}
+
+// RAMGB is this computer's memory in GB (0 = unknown), read once.
+func RAMGB() float64 {
+	ramOnce.Do(func() { _, ramOnce.gb = cpuRAM() })
+	return ramOnce.gb
+}

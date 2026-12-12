@@ -286,6 +286,11 @@ func TestAgentStartFacts(t *testing.T) {
 // and the verifier's checks (the verifier stops); it expires after the next turn or 30 minutes.
 func TestContinueStopped(t *testing.T) {
 	a, s, release := agentApp(t, "auto", 3)
+	// Gates are keyed by handle in a package-wide map; a gate left by an earlier run (go test -count=2) under the
+	// same handle would stand in for this run's taken-over one.
+	clearGates := func() { agentGates.Range(func(k, _ any) bool { agentGates.Delete(k); return true }) }
+	clearGates()
+	t.Cleanup(clearGates)
 	if r := a.pureRun(context.Background(), s, acall(pureAgentStartName, `{"continue_stopped":true}`)); r != "Not started: there is no stopped work in this chat." {
 		t.Fatalf("none: %q", r)
 	}

@@ -10,8 +10,9 @@ package main
 //
 //   - session names the browser work ("gitlab"; default: the start address's site). Sign-ins stay in the browser's
 //     profile, and a later task with the same session in the same chat is told where the last one ended.
-//   - The built-in browser drives the tab in front, so one browser task runs at a time; a second one isn't started
-//     and the result names the one that is running (per-session tabs are phase 2).
+//   - Each session works in a tab of its own (browser_tasktabs.go): one task per session, and up to browserTaskCap
+//     at once (4; 2 under 8 GB of memory; 1 on two cores). An engine that only drives the tab in front (WKWebView on
+//     macOS) runs one at a time there. A task that can't start says why and names the ones running.
 //   - A browser task gets browserTaskSteps steps: clicks and reads are small steps.
 
 import (
@@ -40,7 +41,10 @@ var browserTaskScope = []string{pureBOpenName, pureBReadName, pureBClickName, pu
 func pureBrowserTaskTool() llm.Tool {
 	return pureTool(pureBrowserTaskName, "Start a browser task: a background agent that works toward a goal in the built-in browser while this chat goes on. "+
 		"It has the browser tools, the saved logins (list_secrets, request_secret) and web search; it signs in itself and asks the user on its own card for what it lacks, such as a one-time code. "+
-		"Returns its handle at once; its report, with the page the browser ended on, comes back to this chat as a message when it finishes. agent message steers it.",
+		"Returns its handle at once; its report, with the page the browser ended on, comes back to this chat as a message when it finishes. agent message steers it. "+
+		"Several browser tasks run at once, each in a browser tab of its own: when the work is the same steps for several sites, items or accounts, "+
+		"or parts that don't wait on each other, start one browser_task per part in the same reply, each with its own session, rather than one task doing them in turn. "+
+		"If there's no room for another, the result says so and names the ones running.",
 		map[string]any{
 			"goal":      str("What to get done, in plain words. The task doesn't see this chat, so the goal carries the names and details it needs."),
 			"start_url": str("The page to start on (http or https). Optional."),
@@ -82,14 +86,13 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 		start = u.String()
 	}
 	sess := browserSessionName(in.Session, start, goal)
-	// One browser task at a time: the browser drives the tab in front.
-	for _, v := range a.agents.List("") {
-		if v.Session != "" && agents.Active(v.Status) {
-			if v.Conv == s.id && v.Session == sess {
-				return fmt.Sprintf("Not started: browser task %q is already working in session %q. agent message sends it more to do.", v.Handle, sess)
-			}
-			return fmt.Sprintf("Not started: browser task %q (session %q) is using the browser. Its report comes back to its chat when it finishes.", v.Handle, v.Session)
-		}
+	if strings.TrimSpace(in.Session) == "" {
+		// The same workflow several times on one site (Finn, 2026-12-12: "multiple of the same workflow"): a
+		// session named by default after the site gets its own tab as gitlab-2, gitlab-3 … while gitlab works.
+		sess = a.freeBrowserSession(sess)
+	}
+	if why := a.browserTaskRoom(sess); why != "" {
+		return why
 	}
 	var b strings.Builder
 	b.WriteString("Goal: " + goal)
@@ -119,6 +122,56 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 		return fmt.Sprintf("Queued browser task %q (session %q): %d agents run at once and it is number %d in the queue. Its report comes back to this chat as a message.", h, sess, a.agents.Cap(), max(v.Queue, 1))
 	}
 	return fmt.Sprintf("Started browser task %q (session %q). Its steps, approvals and questions show on its card; its report comes back to this chat as a message when it finishes.", h, sess)
+}
+
+// browserTaskRoom says why another browser task can't start now ("" = it can): one task per session (a session
+// is one tab), and at most browserTaskCap at once; on an engine that only drives the tab in front, one at a time.
+func (a *App) browserTaskRoom(sess string) string {
+	var running []agents.View
+	for _, v := range a.agents.List("") {
+		if v.Session != "" && agents.Active(v.Status) {
+			if v.Session == sess {
+				return fmt.Sprintf("Not started: browser task %q is already working in session %q. agent message sends it more to do, or give this task another session.", v.Handle, sess)
+			}
+			running = append(running, v)
+		}
+	}
+	if len(running) == 0 {
+		return ""
+	}
+	if ok, engine := browserTasksParallel(); !ok {
+		return fmt.Sprintf("Not started: browser task %q (session %q) is using the browser, and %s runs one browser task at a time (in the tab in front). Its report comes back to its chat when it finishes; start this one then.", running[0].Handle, running[0].Session, firstNonEmpty(engine, "this browser"))
+	}
+	if n := browserTaskCap(); len(running) >= n {
+		var names []string
+		for _, v := range running {
+			names = append(names, fmt.Sprintf("%q", v.Handle))
+		}
+		return fmt.Sprintf("Not started: %d browser tasks run at once on this computer and %d are running (%s). Start this one when one reports back.", n, len(running), strings.Join(names, ", "))
+	}
+	return ""
+}
+
+// freeBrowserSession is sess, or sess-2, sess-3 … the first one no running browser task works in.
+func (a *App) freeBrowserSession(sess string) string {
+	busy := map[string]bool{}
+	for _, v := range a.agents.List("") {
+		if v.Session != "" && agents.Active(v.Status) {
+			busy[v.Session] = true
+		}
+	}
+	if !busy[sess] {
+		return sess
+	}
+	base := sess
+	if len(base) > 28 { // names are ASCII (agents.CleanHandle); room for "-NN" within the 32 a session keeps
+		base = strings.TrimRight(base[:28], "-")
+	}
+	for i := 2; ; i++ {
+		if n := fmt.Sprintf("%s-%d", base, i); !busy[n] {
+			return n
+		}
+	}
 }
 
 // browserSessionName is the session's name: the one given, else the start page's site, else the goal's first word.
@@ -174,12 +227,16 @@ func browserTaskEnd(v agents.View) string {
 	if v.Session == "" {
 		return ""
 	}
+	own, _ := browserTasksParallel()
 	u := hostBrowserURL()
+	if own {
+		u = taskTabURL(v.Session) // its own tab, not whatever the user has in front
+	}
 	if u == "" {
 		return ""
 	}
 	line := "\nBrowser session " + fmt.Sprintf("%q", v.Session) + " ended on " + u
-	if pureBrowserHook == nil && activeNativeBrowser() == nil {
+	if !own && pureBrowserHook == nil && activeNativeBrowser() == nil {
 		if t := strings.TrimSpace(hostBrowser.view().Title); t != "" {
 			line += " (" + clipShortCU(t, 80) + ")"
 		}

@@ -37,7 +37,7 @@ func TestBrowserTaskToolSent(t *testing.T) {
 }
 
 // Unreleased: a browser task is an agent with the browser's tools, a session, more steps, and a goal-shaped brief;
-// one runs at a time; a later task in the same session hears where the last one ended.
+// one per session; a later task in the same session hears where the last one ended.
 func TestBrowserTaskStart(t *testing.T) {
 	a, s, release := agentApp(t, "auto", 3)
 	pureToolsHook = func() []llm.Tool {
@@ -70,10 +70,7 @@ func TestBrowserTaskStart(t *testing.T) {
 			t.Errorf("an instruction (%q) in the browser facts", w)
 		}
 	}
-	// One at a time.
-	if r := a.browserTaskStart(s, `{"goal":"Check the weather","start_url":"https://example.com"}`); !strings.HasPrefix(r, `Not started: browser task "browser-gitlab" (session "gitlab") is using the browser.`) {
-		t.Fatalf("second: %q", r)
-	}
+	// One task per session (side by side and the cap: TestBrowserTaskParallel).
 	if r := a.browserTaskStart(s, `{"goal":"more","session":"gitlab"}`); !strings.Contains(r, "already working in session") {
 		t.Fatalf("same session: %q", r)
 	}
