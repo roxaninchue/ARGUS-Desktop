@@ -103,3 +103,5 @@
 .st-err { margin: 0; font-size: 12.5px; color: var(--danger, #d9534f); }
 .st-pend { display: flex; align-items: center; gap: 8px; margin: -2px 0 14px; padding: 8px 12px; border-radius: var(--r-sm, 8px); font-size: 12.5px; color: var(--sub);
   background: color-mix(in srgb, var(--warning, #d9a13b) 12%, transparent); }
+/* QA-polish: in light themes the success tint on its own pale chip fell just under 4.5:1; deepen the text only. */
+[data-theme=light] .st-price.own, [data-theme=light] .st-acts .st-state { color: color-mix(in srgb, var(--success, #2f9e6a) 72%, #000); }
