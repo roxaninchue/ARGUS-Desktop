@@ -397,6 +397,12 @@ func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL string) (*winTab, 
 		});
 	})();`, tabID)
 	ch.Init(initScript)
+	// Pages paint on white, as in Chrome, and are told the user prefers light (browser_scheme.go).
+	func() {
+		defer func() { _ = recover() }()
+		ch.SetBackgroundColour(255, 255, 255, 255)
+	}()
+	wv2SetColorScheme(ch, browserColorScheme())
 
 	if rawURL != "" && rawURL != "about:blank" {
 		ch.Navigate(rawURL)
@@ -961,3 +967,43 @@ func (b *windowsWV2Browser) Stop() {
 
 // WebView2 works in a tab behind the one in front: each browser task has its own (browser_tasktabs.go).
 var _ tabAddresser = (*windowsWV2Browser)(nil)
+
+// wv2SetColorScheme sets the tab profile's PreferredColorScheme (ICoreWebView2_13.get_Profile, then
+// ICoreWebView2Profile.put_PreferredColorScheme), which go-webview2 doesn't bind. The vtable slots follow WebView2.h:
+// get_Profile is slot 105 (IUnknown 3 + ICoreWebView2 58 + _2.._12 44), put_PreferredColorScheme slot 9. A runtime
+// older than 1.0.1245 has no _13; the query fails and the page keeps the default.
+func wv2SetColorScheme(ch *edge.Chromium, scheme string) {
+	defer func() { _ = recover() }()
+	val := uintptr(1) // COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+	switch scheme {
+	case "auto":
+		val = 0
+	case "dark":
+		val = 2
+	}
+	ctl := ch.GetController()
+	if ctl == nil {
+		return
+	}
+	wv, err := ctl.GetCoreWebView2()
+	if err != nil || wv == nil {
+		return
+	}
+	iid13 := windows.GUID{Data1: 0xF75F09A8, Data2: 0x667E, Data3: 0x4983, Data4: [8]byte{0x88, 0xD6, 0xC8, 0x77, 0x3F, 0x31, 0x5E, 0x84}}
+	call := func(obj unsafe.Pointer, slot int, args ...uintptr) uintptr {
+		fn := *(*uintptr)(unsafe.Add(*(*unsafe.Pointer)(obj), slot*int(unsafe.Sizeof(uintptr(0)))))
+		r, _, _ := syscall.SyscallN(fn, append([]uintptr{uintptr(obj)}, args...)...)
+		return r
+	}
+	var wv13 unsafe.Pointer
+	if call(unsafe.Pointer(wv), 0, uintptr(unsafe.Pointer(&iid13)), uintptr(unsafe.Pointer(&wv13))) != 0 || wv13 == nil {
+		return
+	}
+	defer call(wv13, 2)
+	var prof unsafe.Pointer
+	if call(wv13, 105, uintptr(unsafe.Pointer(&prof))) != 0 || prof == nil {
+		return
+	}
+	defer call(prof, 2)
+	call(prof, 9, val)
+}

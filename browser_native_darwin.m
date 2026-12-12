@@ -5,6 +5,8 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
+#include <stdlib.h>
+#include <string.h>
 
 extern void argusMacRunTask(uintptr_t id);
 extern void argusMacTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
@@ -170,6 +172,12 @@ int argus_mac_init_host(void) {
     g_macWin = win;
     g_macDelegate = [[ArgusMacWebDelegate alloc] init];
     g_macHost = [[ArgusMacHostView alloc] initWithFrame:NSMakeRect(0, 0, 1200, 760)];
+    // Pages load light, as in Safari or Chrome by default, not in the app's dark look (browser_scheme.go).
+    if (@available(macOS 10.14, *)) {
+        const char *sch = getenv("ARGUS_BROWSER_SCHEME");
+        if (!sch || (strcmp(sch, "auto") != 0 && strcmp(sch, "dark") != 0)) g_macHost.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+        else if (strcmp(sch, "dark") == 0) g_macHost.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    }
     g_macHost.interactive = YES;
     [g_macHost setHidden:YES];
     [win.contentView addSubview:g_macHost positioned:NSWindowAbove relativeTo:nil];
