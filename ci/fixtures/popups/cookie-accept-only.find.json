@@ -4,6 +4,8 @@
    "i": 1,
    "kind": "cookie",
    "ad": false,
+   "signin": false,
+   "captcha": false,
    "text": "This website uses cookies to ensure you get the best experience. Accept all",
    "cover": 0.13,
    "ctrls": [

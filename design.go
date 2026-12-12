@@ -686,13 +686,6 @@ func (a *App) RestoreVersion(n int) string {
 	return "That version is gone."
 }
 
-func (a *App) ClearVersions() {
-	a.pv.mu.Lock()
-	a.pv.state.Versions = nil
-	a.pv.saveLocked()
-	a.pv.mu.Unlock()
-}
-
 // OpenPreview pops the preview out to the system browser.
 func (a *App) OpenPreview(version int) {
 	u := a.pv.base() + "/"

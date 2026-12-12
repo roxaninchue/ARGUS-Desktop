@@ -95,9 +95,6 @@ func (a *App) bioMessage(err error, what string) string {
 	return what + ": " + err.Error()
 }
 
-// BioState answers Settings and the lock screen.
-func (a *App) BioState() *BioView { a.waitReady(); return a.bioView() }
-
 // BioEnable switches "Unlock with …" on for the signed-in session ("" when done, "cancelled" if the prompt was closed).
 func (a *App) BioEnable() string {
 	if a.cloud == nil || a.cloud.lock == nil {

@@ -46,12 +46,20 @@ let attachments = [];  // @ files for the next message
 let pane = null;       // the chat pane (log + composer), moved between Work and Design
 
 // ---------- theme ----------
+let sysDark = null;
+function readSystemDark() {
+  try { const f = window.go && window.go.main && window.go.main.App && window.go.main.App.SystemDark; if (f) f().then(r => { if (r && r.known) { sysDark = !!r.dark; applyTheme(); } }, () => {}); } catch (e) {}
+}
 function applyTheme() {
   const t = S?.prefs?.theme || "system";
-  const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  // On Linux Argus tells pages to load light, which also lightens this window's own media query; sysDark is what
+  // the desktop really asked for (App.SystemDark), when Go knows it.
+  const sys = sysDark !== null ? sysDark : matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = t === "dark" || (t === "system" && sys);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyTheme(); readSystemDark(); });
+setTimeout(readSystemDark, 1500); setTimeout(readSystemDark, 6000); // after hostTune (OnDomReady) has looked
 
 // ---------- boot ----------
 async function boot() {

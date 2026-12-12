@@ -13,7 +13,7 @@ package main
 // still producing something. So a call can carry a state, and two calls count as alike only when their states are
 // equal too. job_log's state is what it would read (each job's running/exited state, exit code and output; not the
 // clock), so a job_log whose result changed since the earlier ones doesn't count as a repeat of them. Polling a job
-// whose output hasn't moved counts like any other repeat: the 3rd gets the "Same as" line, the 6th doesn't run.
+// whose output hasn't moved counts like any other repeat: the 3rd gets the "Same as" line (the 6th was held until 9 Dec 2026).
 //
 // Unreleased, legitimate work (the owner, 7 Dec 2026: "make the smarter loop guard for legitimate work"). A live run
 // read animate_starship_launch.py a section at a time ({"path":…,"offset":580}, then 720, 860 …): the arguments read as
@@ -24,10 +24,9 @@ package main
 //     overlap. Paging through a file, or reading another file, scores 0; reading the same lines again scores 1. And
 //     like git status, a read, list or search after a write this turn isn't a repeat of the ones before it (pure.go
 //     passes the change count as the state).
-//   - A call is held only when the repeats are going nowhere. Every call's result is remembered (done); when every
-//     earlier similar call brought back a result none of the others did, the 6th still runs with its "Same as" line
-//     (loopVerdictFor). Work that keeps producing something new is let through up to loopHardBlockAt similar calls;
-//     a call whose similar calls returned the same thing twice is held as before.
+//   - A call was held only when the repeats were going nowhere: work that kept producing something new was let
+//     through. (Superseded: since 9 Dec 2026 no call is held, and since 11 Dec a repeat with a new result is
+//     progress and gets no line; see below.)
 
 // Unreleased, waiting (the owner, 9 Dec 2026, a Rust build piped through tail: "fix the strictness on the loop guard …
 // we don't want to eliminate it, just make it smarter"). The build printed nothing until it ended, so every job_log

@@ -89,7 +89,7 @@ file_read, file_list and file_search beside run_shell, under the Stage 1 rules. 
 
 file_write (create or replace) and file_edit (one exact match, or nothing is written and the result says why) join the Stage 2 set, under the Stage 1 rules (`pure_writes.go`, `pureWritesOn`). Writes ask in Ask and Auto, with a unified diff on the card and no "Always allow". Full access writes without asking, and Plan mode answers "Not written: Plan mode." A declined write or command holds for the rest of the turn. The system line names six tools, one clause each. Other agents' names (write_file, edit_file, str_replace, str_replace_editor …) and argument keys are mapped in code.
 
-The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". The 6th doesn't run ("Not run: this call matches 5 earlier calls this turn."). Since 9 Dec 2026 nothing is held: every similar call runs with that line (owner: "remove the cancelling of the commands"). The stall wrap-up (`pureStallSteps`) went from 5 to 15 steps with nothing new the same day. The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged. VERSION stays 0.33.0 until the owner says.
+The loop guard (`loopguard.go`) is a code guard with fact results. Within a turn, the 3rd call to the same tool with arguments at least 85% alike runs and gets "[Same as N earlier calls this turn (~NN% alike).]". Until 9 Dec 2026 the 6th didn't run ("Not run: this call matches 5 earlier calls this turn."); since then nothing is held: every similar call runs with that line (owner: "remove the cancelling of the commands"), and since 11 Dec a repeat whose result is new counts as progress and gets no line. The stall wrap-up (`pureStallSteps`) went from 5 to 15 steps with nothing new the same day. The screen shows a quiet "Loop guard" row. No instruction text was added anywhere, and the gateway is unchanged.
 
 Next stage: long jobs (job_log, job_input, job_stop).
 
@@ -103,12 +103,12 @@ job_log, job_input and job_stop join the Stage 3 set under the Stage 1 rules (`p
 - **job_stop(id)**: "Stopped job 2.", "Job 2 had already exited with code 0." It ends only a job this chat started, so it never asks, Plan included.
 - **Names**: get_output, read_output, check_job, bash_output, kill_shell, kill, stop_job, send_input, write_stdin, process_input and more, with the argument keys id, job_id, shell_id, bash_id and pid ("shell_2" reads as 2), are mapped in code.
 - **The system line names nine tools**, one clause each, as facts; run_shell's clause says it returns a job's id when it is a server or still runs after 60 seconds.
-- **Loop guard and polling** (a code fact in `loopguard.go`): two job_log calls count as alike only when what they would read is the same (each job's state, exit code and output; the clock isn't part of it). So polling a job whose output moved isn't a repeat; polling a silent job counts like any other repeat (noted at the 3rd, not run at the 6th).
+- **Loop guard and polling** (a code fact in `loopguard.go`): two job_log calls count as alike only when what they would read is the same (each job's state, exit code and output; the clock isn't part of it). So polling a job whose output moved isn't a repeat; polling a silent job counts like any other repeat (noted at the 3rd; since 9 Dec 2026 it is never held, it backs off and runs).
 - **Steps**: "Started the dev server · job 2", "Started job 3", "Read job 2's output", "Sent input to job 2", "Stopped job 2"; "Didn't read job 7's output · No such job". Background Tasks now counts each job once (it counted two lines per job).
 
 **Owner decision (the owner, 2 Dec 2026): one declined change holds both kinds for the rest of the turn.** After the user declines a write or a command, the next write or command that would ask in the same turn gets no card, whichever kind it is, because run_shell can write files too (`echo … > file`). Stage 4 counts job input as a command: a declined command holds input, and declined input holds commands and writes ("Not run: the user declined input to a job earlier in this turn (…)"). The next message asks again.
 
-VERSION stays 0.33.0 until the owner says.
+VERSION moves only when the owner says.
 
 ## Shipped in 0.36.0 candidate (Stage 5: git, run_code, install_tool)
 See `pure_stage5.go`'s header and the CHANGELOG.

@@ -65,5 +65,3 @@ func (a *App) FlashReview(id string, grade int) string {
 	_, err := flashcards.Review(id, grade)
 	return errStr(err)
 }
-
-func (a *App) FlashDelete(id string) string { return errStr(flashcards.Delete(id)) }

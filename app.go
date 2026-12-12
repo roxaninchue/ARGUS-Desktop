@@ -387,7 +387,6 @@ func (a *App) FinishSetup() {
 }
 
 func (a *App) SetPersona(p string)    { a.cfg.Persona = strings.TrimSpace(p); _ = a.cfg.Save() }
-func (a *App) SetYolo(v bool)         { a.cfg.AutoApprove = v; _ = a.cfg.Save() } // the CLI's --yolo default; the desktop uses Approval mode
 func (a *App) SetTheme(t string)      { a.setPrefs(func(pr *Prefs) { pr.Theme = t }) }
 func (a *App) SetDesignMode(m string) { a.setPrefs(func(pr *Prefs) { pr.Design = m }) }
 
@@ -396,18 +395,6 @@ func (a *App) SetMemory(text string) { tools.SetMemoryText(text) }
 
 // OpenURL opens a link in the user's browser.
 func (a *App) OpenURL(u string) { wr.BrowserOpenURL(a.ctx, u) }
-
-// InstallTool runs the package-manager install for a missing tool (the UI asked first).
-func (a *App) InstallTool(name string) string {
-	cmd := a.info.Get().InstallCommand(name)
-	if cmd == "" {
-		return "No package manager can install " + name + " here."
-	}
-	sh := tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, a.info.Get().Home)
-	r := sh.Run(cmd, 20*time.Minute)
-	a.info.Set(sysinfo.Detect())
-	return r
-}
 
 func (a *App) RefreshPC() sysinfo.Info { a.info.Set(sysinfo.Detect()); return a.info.Get() }
 

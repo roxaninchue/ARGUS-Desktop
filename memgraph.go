@@ -491,9 +491,6 @@ func (a *App) ForgetMemory(id string) string {
 	return ""
 }
 
-// SetMemoryCategory pins a memory to a category by hand.
-func (a *App) SetMemoryCategory(id, category string) { _ = tools.SetFactCategory(id, category) }
-
 // PinMemory pins a memory so it goes into every prompt (or unpins it). Returns "" or a plain error.
 func (a *App) PinMemory(id string, on bool) string {
 	if err := tools.PinFact(id, on); err != nil {
