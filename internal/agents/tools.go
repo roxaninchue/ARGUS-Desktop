@@ -130,5 +130,5 @@ You do the user's tasks yourself, in this chat. dispatch_agent hands work to a b
 - The brief must stand alone: the agent can't see this chat. Include paths, names, constraints and what to report.
 - After dispatch_agent, don't wait for it or poll it; the UI shows its live card automatically (no canned "On it, I'll report back." filler).
 - When the user changes or adds to a running task, steer it with message_agent; don't start a duplicate. cancel_agent stops one; list_agents shows status.
-- A "[Background agent result …]" message is from the platform, not the user: tell the user the outcome briefly in your own words.
+- A "[Background agent result …]" or "[Background job result …]" message is from the platform, not the user: tell the user the outcome briefly in your own words.
 `

@@ -667,7 +667,7 @@ function loadConvInner(conv) {
 }
 
 // Where a background agent's result came back into the chat (a platform message, not the user).
-const isAgentResult = c => /^\[(Background agent result|Team result)/.test(String(c || ""));
+const isAgentResult = c => /^\[(Background agent result|Background job result|Team result)/.test(String(c || ""));
 function agentNote(content) {
   const tm = /^\[Team result · ([^·\]]+) · (\w+)/.exec(content);
   if (tm) {
@@ -677,6 +677,8 @@ function agentNote(content) {
     n.onclick = () => { const b = window.Bots && (Bots.find ? Bots.find(tm[1].trim()) : null); if (b) show("bots", b.id); else show("bots"); };
     return n;
   }
+  const jm = /^\[Background job result · job (\d+) · (\w+) · exit (-?\d+)/.exec(content); // a finished job (job_result.go)
+  if (jm) return h("div", "agnote job", `<span class="label">Job <b>${esc(jm[1])}</b> ${jm[2] === "done" ? "finished" : "failed (exit " + esc(jm[3]) + ")"}</span>`);
   const m = /^\[Background agent result · ([^·\]]+) · (\w+)/.exec(content) || [];
   const word = { done: "finished", failed: "couldn't finish" }[(m[2] || "").trim()] || "reported back";
   const who = typeof Specs !== "undefined" && Specs.has((m[1] || "").trim()) ? "Specialist" : "Agent";
@@ -1093,10 +1095,11 @@ on("turn", t => {
   if (t && (t.conv === "main" || !t.conv) && convId === "main" && window.OneChat && OneChat.state.readOnly && window.Chats) { OneChat.openChatG(Chats.state.live); return; }
   if (t && t.conv) convId = t.conv;
   const col = $("#log .col", pane); if (!col) return;
-  if (t.kind === "agent") {
+  if (t.kind === "agent" || t.kind === "job") {
     if (current && current.pendingUser) { current.el.remove(); current = null; const q = $$(".msg.user", col).pop(); if (q) q.classList.add("queued"); }
     if (current) return;
-    col.append(String(t.handle || "").startsWith("bot:")
+    col.append(t.kind === "job" ? agentNote(`[Background job result · job ${String(t.handle || "").replace(/^job:/, "")} · done · exit 0`)
+      : String(t.handle || "").startsWith("bot:")
       ? agentNote(`[Team result · ${t.handle.slice(4)} · done`)
       : agentNote(`[Background agent result · ${t.handle} · ${(Agents.recs[t.handle] || { v: {} }).v.status || "done"}`));
   } else if (current && current.pendingUser) { current.pendingUser = false; return; }

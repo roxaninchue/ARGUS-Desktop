@@ -533,7 +533,7 @@ func (a *App) SetMaxAgents(n int) int {
 func (a *App) turn(s *session, in agents.Input) {
 	a.mu.Lock()
 	switch in.Kind {
-	case "agent":
+	case "agent", "job": // a background agent's report, a finished job (job_result.go)
 		s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text})
 	case "retry":
 		last := -1

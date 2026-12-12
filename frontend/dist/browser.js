@@ -756,6 +756,8 @@ const ArgusBrowser = (() => {
       if (frameBusy) { queuedFrame = d; return; }
       paintFrame(d);
     });
+    // A command Argus started printed a sign-in page and waits for it (signin_link.go): it opens here, beside the chat.
+    on("browser_open_link", d => { if (d && /^https?:\/\//i.test(d.url || "")) open(d.url); });
     on("browser_state", v => {
       if (v && (v.driving || v.taken)) lastAct = Date.now();
       paintOverview(v);

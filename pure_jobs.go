@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
@@ -518,7 +519,7 @@ func (a *App) pureShellJob(ctx context.Context, s *session, env *tools.Env, cmd 
 	}
 	v, _ := env.Jobs.View(id, pureJobOwner(s))
 	emit(a.ctx, "jobs_changed", map[string]any{"id": id})
-	return pureJobStarted(v, server)
+	return capOutput(pureJobStarted(v, server)+a.signInLine(s, v), pureOutCap)
 }
 
 // pureJobRun answers one job_log, job_input or job_stop call. Every answer is a fact.
@@ -580,7 +581,10 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 		if u := v.URL(); u != "" && v.Running {
 			head += " and serves on " + u
 		}
-		return capOutput(waited+head+". "+jobLines(v, n), pureOutCap)
+		if !v.Running && !v.Stopped {
+			a.jobSeen(s, v.ID) // this turn read how it ended: no report about it later (job_result.go)
+		}
+		return capOutput(waited+head+". "+jobLines(v, n)+a.signInLine(s, v), pureOutCap)
 	case pureStopName:
 		if !v.Running {
 			if v.Stopped {
@@ -657,4 +661,15 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 	}
 	t, _ := jobTail(newOut, pureJobLines)
 	return capOutput(res+" Output since:\n"+t, pureOutCap)
+}
+
+// signInLine opens a running job's sign-in page in Argus's browser (signin_link.go) and says so; "" otherwise.
+func (a *App) signInLine(s *session, v tools.JobView) string {
+	if !v.Running {
+		return ""
+	}
+	if u := a.openSignIn(pureJobOwner(s), v.ID, v.Output); u != "" {
+		return "\nIts sign-in page is open in " + brand.NAME + "'s browser beside the chat: " + u
+	}
+	return ""
 }

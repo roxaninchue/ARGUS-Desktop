@@ -487,6 +487,7 @@ var needsYouTap func(notify.Note)
 // jobDone: a background job (server, build, watcher) ended after a while. A bot's job opens its thread, a job
 // tagged with its chat ("chat:<id>") that chat; any other opens the chat that was open when it ended.
 func (a *App) jobDone(id int, cmd, owner string, code int, took float64) {
+	a.jobBackToChat(id, owner) // the chat that started it hears how it ended (job_result.go)
 	if took < 30 {
 		return
 	}
