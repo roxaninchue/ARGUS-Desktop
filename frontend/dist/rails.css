@@ -617,6 +617,38 @@ body.shell #top #usageChip.chip:hover { background: var(--faint); color: var(--i
 }
 .ov-all:hover { color: var(--ink); background: var(--faint); }
 
+/* Unreleased: removing Background Tasks. The × sits at a row's right edge and shows on hover or keyboard focus;
+   Clear sits beside the count when a finished task is listed. */
+.ov-jrow { position: relative; }
+.ov-jrow .ov-task { padding-right: 30px; }
+.ov-x {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--weak);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s, color .12s, background .12s;
+}
+.ov-jrow:hover .ov-x, .ov-jrow:focus-within .ov-x { opacity: 1; pointer-events: auto; }
+.ov-x:hover, .ov-x:focus-visible { color: var(--ink); background: var(--faint2); }
+.ov-x:focus-visible { outline: 1.5px solid var(--hair2, var(--weak)); outline-offset: 1px; }
+.ov-clear {
+  margin-left: -2px;
+  padding: 3px 6px;
+  border-radius: var(--r-xs);
+  font: 500 11.5px/1 var(--sans);
+  color: var(--weak);
+}
+.ov-clear:hover, .ov-clear:focus-visible { color: var(--ink); background: var(--faint); }
+.ov-jnote { color: var(--sub); }
+
 /* ---------------- Concept 04 Composer Refinement ---------------- */
 body.shell .inbox {
   border-radius: 26px;

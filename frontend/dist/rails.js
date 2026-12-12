@@ -30,6 +30,9 @@ const Rails = (() => {
   let teamName = "My team";
   let activeBotId = null;
   let jobsCache = [];
+  // Unreleased: rows taken off Background Tasks (× on a row, Clear in the header). jobs-logic.js; a stub without it.
+  const JL = window.ArgusJobsLogic;
+  const jobGone = JL ? JL.Removals() : { visible: l => l };
   let reqSeq = 0;
   let collapsedGroups = new Set();
 
@@ -434,13 +437,29 @@ const Rails = (() => {
     renderOverview();
   }
 
+  // Unreleased: × on a row removes that job (the app stops a running one first); Clear removes every finished one.
+  async function removeJob(id) {
+    if (!JL) return;
+    const r = await JL.removeJob(rApi(), jobGone, id, renderOverview);
+    if (r && !r.removed && r.error && !/^No job \d+/.test(r.error)) jobNote = r.error;
+    refreshOverview();
+  }
+  async function clearJobs() {
+    if (!JL) return;
+    await JL.clearFinished(rApi(), jobGone, jobsCache, renderOverview);
+    refreshOverview();
+  }
+  let jobNote = ""; // why a row is still there (a running job that didn't stop), shown once under the list
+
   function renderOverview() {
     const chg = (window.Changes && Changes.state) || { files: [], total_added: 0, total_removed: 0 };
     const diffCount = (chg.files && chg.files.length) || 0;
     const subList = (window.Agents && Agents.recs) ? Object.values(Agents.recs) : [];
     const runningSubs = subList.filter(r => r && r.v && (r.v.status === "running" || r.v.status === "queued"));
-    const jobCount = jobsCache.length;
-    const runningJobs = jobsCache.filter(jobRunning).length; // finished jobs stay listed but aren't "running"
+    const jobsShown = jobGone.visible(jobsCache); // without rows being removed or already removed
+    const jobCount = jobsShown.length;
+    const runningJobs = jobsShown.filter(jobRunning).length; // finished jobs stay listed but aren't "running"
+    const finishedJobs = jobsShown.filter(l => /^Job \d+ \[exited/.test(l)).length;
 
     const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
     ovActivity = [
@@ -471,12 +490,20 @@ const Rails = (() => {
       : `<div class="ov-empty">No active background agents</div>`;
 
     const jobsHtml = jobCount
-      ? jobsCache.slice(0, 3).map(j => `
-          <button type="button" class="ov-task" data-a="jobs">
-            <span class="ov-tic">${ic("square-terminal", "i xs")}</span>
-            <span class="ov-tname">${esc(jobLabel(j))}</span>
-          </button>`).join("")
+      ? jobsShown.slice(0, 3).map(j => {
+          const id = (/^Job (\d+) \[/.exec(j) || [])[1] || "";
+          return `
+          <div class="ov-jrow">
+            <button type="button" class="ov-task" data-a="jobs">
+              <span class="ov-tic">${ic("square-terminal", "i xs")}</span>
+              <span class="ov-tname">${esc(jobLabel(j))}</span>
+            </button>
+            ${id ? `<button type="button" class="ov-x" data-jx="${id}" title="${jobRunning(j) ? "Stop and remove" : "Remove"}" aria-label="Remove task">${ic("x", "i xs")}</button>` : ""}
+          </div>`;
+        }).join("")
       : `<div class="ov-empty">No running tasks</div>`;
+    const jobNoteHtml = jobNote ? `<div class="ov-empty ov-jnote" role="status">${esc(jobNote)}</div>` : "";
+    jobNote = "";
 
     el.innerHTML = `
       <div class="ov-card">
@@ -527,8 +554,9 @@ const Rails = (() => {
           <div class="ov-sechd">
             <span class="ov-seclbl">Background Tasks</span>
             <span class="ov-cnt">${jobCount}</span>
+            ${finishedJobs > 0 && JL ? `<button type="button" class="ov-clear" data-a="jclear" title="Remove finished tasks">Clear</button>` : ""}
           </div>
-          <div class="ov-tasks">${jobsHtml}</div>
+          <div class="ov-tasks">${jobsHtml}</div>${jobNoteHtml}
           <button type="button" class="ov-all" data-a="jobs">See all</button>
         </div>
       </div>
@@ -555,6 +583,9 @@ const Rails = (() => {
     $('[data-a="browser"]', el).onclick = () => dockOr("browser");
     $('[data-a="connectors"]', el).onclick = () => { if (typeof show === "function") show("accounts"); };
     $$('[data-a="jobs"]', el).forEach(b => b.onclick = () => { if (typeof show === "function") show("jobs"); });
+    $$("[data-jx]", el).forEach(b => b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); removeJob(+b.dataset.jx); });
+    const jc = $('[data-a="jclear"]', el);
+    if (jc) jc.onclick = ev => { ev.stopPropagation(); clearJobs(); };
     $$('[data-a="sub"]', el).forEach(b => b.onclick = () => {
       if (typeof show === "function") show("work");
     });
@@ -605,6 +636,6 @@ const Rails = (() => {
     $$('#teamRail .rt-tab[data-f="chats"], #teamRail .rt-cchats').forEach(b => b.classList.toggle("mcdot", chatsUnseen));
   }
 
-  return { parseJobs, refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync, chatsDot };
+  return { parseJobs, removeJob, clearJobs, refreshTeam, refreshOverview, toggleTeam, toggleOverview, setTeamState, setOverview, sync, chatsDot };
 })();
 window.Rails = Rails;
