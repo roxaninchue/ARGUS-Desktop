@@ -1,5 +1,6 @@
 //go:build darwin
 
+#include "browser_follow_bottom.h"
 #import "browser_native_darwin.h"
 
 #import <Cocoa/Cocoa.h>
@@ -224,6 +225,12 @@ void *argus_mac_new_tab(int tabId, const char *uri) {
      * inherit this configuration (createWebViewWithConfiguration). */
     if (@available(macOS 12.3, *)) {
         cfg.preferences.elementFullscreenEnabled = YES;
+    }
+    {
+        WKUserScript *us = [[WKUserScript alloc] initWithSource:@ARGUS_FOLLOW_BOTTOM_JS
+            injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
+        [cfg.userContentController addUserScript:us];
+        [us release];
     }
     WKWebView *wv = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:cfg];
     [cfg release];

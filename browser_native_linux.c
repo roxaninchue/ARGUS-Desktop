@@ -1,5 +1,6 @@
 //go:build linux && webkit2_41
 
+#include "browser_follow_bottom.h"
 #include "browser_native_linux.h"
 
 #include <gtk/gtk.h>
@@ -356,6 +357,16 @@ static void argus_wk_on_terminated(WebKitWebView *wv, WebKitWebProcessTerminatio
 static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_object_set_data(G_OBJECT(wv), "argus-tab-id", GINT_TO_POINTER(tabId));
     argus_wk_configure_view(wv);
+    {
+        WebKitUserContentManager *ucm = webkit_web_view_get_user_content_manager(wv);
+        if (ucm && !g_object_get_data(G_OBJECT(ucm), "argus-follow")) {
+            WebKitUserScript *us = webkit_user_script_new(ARGUS_FOLLOW_BOTTOM_JS, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+            webkit_user_content_manager_add_script(ucm, us);
+            webkit_user_script_unref(us);
+            g_object_set_data(G_OBJECT(ucm), "argus-follow", GINT_TO_POINTER(1));
+        }
+    }
     g_signal_connect(wv, "notify::uri", G_CALLBACK(argus_wk_on_notify), NULL);
     g_signal_connect(wv, "notify::title", G_CALLBACK(argus_wk_on_notify), NULL);
     g_signal_connect(wv, "notify::is-loading", G_CALLBACK(argus_wk_on_notify), NULL);
