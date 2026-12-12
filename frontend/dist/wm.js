@@ -83,7 +83,14 @@ const ArgusWM = (() => {
   // A window moved, resized, hid or came forward. The native browser view (browser.js) sits above the page and has to
   // follow its window or hide behind one in front; one event per frame at most, however many windows changed.
   let movedRaf = 0;
-  const moved = () => { if (!movedRaf) movedRaf = requestAnimationFrame(() => { movedRaf = 0; window.dispatchEvent(new Event("argus-wm-move")); }); };
+  const moved = () => { occlude(); if (!movedRaf) movedRaf = requestAnimationFrame(() => { movedRaf = 0; window.dispatchEvent(new Event("argus-wm-move")); }); };
+  // A maximised window is solid, as on any desktop: every window under it is hidden (wm-under) until it moves aside.
+  // Its glass used to let a window behind it show through, so a terminal's title bar and text sat inside the chat.
+  function occlude() {
+    let top = -1;
+    wins.forEach((w, id) => { const s = st(id); if (s && s.open && s.state === "max") top = Math.max(top, +w.el.style.zIndex || 0); });
+    wins.forEach((w, id) => w.el.classList.toggle("wm-under", isOpen(id) && (+w.el.style.zIndex || 0) < top));
+  }
   // ---------- window width, not screen width ----------
   // The views were written for a window that fills the screen, so their layout reads the viewport: CSS
   // max-width media queries and window.innerWidth. In desktop mode the Argus window can be half the screen,
@@ -311,7 +318,7 @@ const ArgusWM = (() => {
       if (vis.length < 2) return;
       e.preventDefault(); e.stopPropagation();
       if (e.shiftKey) focus(vis[vis.length - 1]); // the one at the back comes forward
-      else { const top = vis[0]; focus(vis[1]); wins.get(top).el.style.zIndex = String(Math.min(...vis.map(k => +wins.get(k).el.style.zIndex || 0)) - 1); }
+      else { const top = vis[0]; focus(vis[1]); wins.get(top).el.style.zIndex = String(Math.min(...vis.map(k => +wins.get(k).el.style.zIndex || 0)) - 1); moved(); }
       return;
     }
     const m = /^Digit(\d)$/.exec(e.code || "");

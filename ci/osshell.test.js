@@ -185,6 +185,20 @@ const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, c
   w.eval('ArgusWM.snap("files", "left"); ArgusWM.snap("files", "right"); ArgusWM.snap("settings", "left")'); await tick(60);
   w.removeEventListener("argus-wm-move", countMove);
   ok(moves === 1, "window moves tell the native browser view once per frame (" + moves + ")");
+  { // a maximised window is solid: what is under it is hidden, and comes back when it steps aside
+    w.eval('ArgusWM.snap("files", "left"); ArgusWM.focus("files"); ArgusWM.snap("settings", "max"); ArgusWM.focus("settings")'); await tick(40);
+    ok(files.classList.contains("wm-under") && !set.classList.contains("wm-under"), "a window under a maximised one is hidden (wm-under), so it can't show through");
+    ok(/\.wm-win\.wm-under \{ visibility: hidden; pointer-events: none; \}/.test(fs.readFileSync(path.join(dist, "wm.css"), "utf8")), "wm-under is not drawn and takes no clicks");
+    w.eval('ArgusWM.focus("files")'); await tick(40);
+    ok(!files.classList.contains("wm-under"), "brought in front of the maximised window, it shows again");
+    w.eval('ArgusWM.focus("settings")'); await tick(40);
+    ok(files.classList.contains("wm-under"), "the maximised window back in front covers it again");
+    w.eval('ArgusWM.toggleMax("settings")'); await tick(40);
+    ok(!files.classList.contains("wm-under"), "restored to a floating window, the one behind shows again");
+    w.eval('ArgusWM.snap("settings", "max"); ArgusWM.minimise("settings")'); await tick(40);
+    ok(!files.classList.contains("wm-under"), "a minimised maximised window covers nothing");
+    w.eval('ArgusWM.open("settings")'); await tick(40);
+  }
   w.eval('show("settings", "usage"); show("settings", "appearance")'); await tick(120);
   ok(set.querySelectorAll(".aw-body > .settings").length === 1, "two quick opens draw one view, not two");
   set.querySelector(".winctl [data-w=close]").click(); files.querySelector(".winctl [data-w=close]").click(); await tick();

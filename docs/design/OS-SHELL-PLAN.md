@@ -25,7 +25,7 @@ Design reference: `docs/design/mockups/desktop-*.png` (Zephium-style frosted bor
 - User badge (account menu) and power button.
 
 ## 5. Apps as windows
-- Each app opens as a glass window over the wallpaper: Chat, Terminal, Files, Browser, Music, Video, Studio, Settings and the rest. Windows have a title bar with close, minimise and maximise, and can be dragged, resized and snapped to halves or quarters.
+- Each app opens as a glass window over the wallpaper: Chat, Terminal, Files, Browser, Music, Video, Studio, Settings and the rest. Windows have a title bar with close, minimise and maximise, and can be dragged, resized and snapped to halves or quarters. A maximised window is solid: windows under it are hidden until they come in front (wm.js occlude).
 - Existing views are mounted inside window bodies, not rewritten. Dock panes (`dock.js`) become windows.
 - Chat is one app among the others. Chats are shared across workspaces, and a workspace only holds which windows are open on it and where they sit.
 

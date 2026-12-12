@@ -1,5 +1,7 @@
 /* The window manager (OS shell plan step 3, wm.js): glass windows over the desktop, snapping, the desktop centre. */
 html.os-desktop .wm-win { z-index: 10; transition: opacity .18s ease, transform .22s cubic-bezier(.22,1,.36,1); }
+/* Under a maximised window (wm.js occlude): not drawn, not clickable, out of the tab order. */
+html.os-desktop .wm-win.wm-under { visibility: hidden; pointer-events: none; }
 html.os-desktop .wm-win.wm-hidden { visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.97); }
 /* A floating window carries its own glass: the app is drawn on see-through layers over the wallpaper. */
 html.os-desktop .wm-win.wm-float { background: rgba(14,15,19,.84); -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
