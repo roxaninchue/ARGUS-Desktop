@@ -51,6 +51,10 @@
 .mc-dot.live { background: var(--waiting); animation: mcPulse 1.4s ease-in-out infinite; }
 @keyframes mcPulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .mc-dot.live { animation: none; } }
+/* A running chat's wheel: one ring turning on transform only, so the compositor draws it without layout or paint. */
+.mc-spin { flex: none; width: 12px; height: 12px; margin: 0 6px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--waiting) 25%, transparent); border-top-color: var(--waiting); animation: mcSpin .9s linear infinite; will-change: transform; contain: strict; }
+@keyframes mcSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mc-spin { animation-duration: 2.4s; } }
 .mc-more {
   flex: none; width: 28px; height: 28px; margin-right: 4px;
   display: inline-grid; place-items: center;

@@ -641,7 +641,7 @@ func (a *App) mcView(m *mainChats, q string) ChatsView {
 		if len(hay) == 0 {
 			continue
 		}
-		e := ChatEntry{Kind: "archived", G: -1, Conv: c.ID, Title: mcClean(c.Title), At: c.Updated.UnixMilli(), Current: curID == c.ID}
+		e := ChatEntry{Kind: "archived", G: -1, Conv: c.ID, Title: mcClean(c.Title), At: c.Updated.UnixMilli(), Current: curID == c.ID, Live: a.convBusy(c.ID)}
 		if c.Project != "" {
 			e.Kind, e.ProjID, e.Project = "project", c.Project, projName[c.Project]
 			if e.Project == "" {

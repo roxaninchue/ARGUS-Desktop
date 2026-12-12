@@ -72,10 +72,12 @@ const Chats = (() => {
   const projKey = e => String(e.project_id || e.project || "");
 
   function layout() {
-    const groups = [], byId = {}, dated = [];
+    // 12 Dec 2026: chats that are answering now sit at the top under Running, out of their day or project.
+    const groups = [], byId = {}, dated = [], running = [];
     (st.sections || []).forEach(s => {
       const rest = [];
       (s.entries || []).forEach(e => {
+        if (e.live) { running.push(e); return; }
         if (e.kind !== "project") { rest.push(e); return; }
         const id = projKey(e);
         if (!byId[id]) { byId[id] = { id, name: e.project || "Project", entries: [] }; groups.push(byId[id]); }
@@ -83,12 +85,13 @@ const Chats = (() => {
       });
       if (rest.length) dated.push({ name: s.name, entries: rest });
     });
+    if (running.length) dated.unshift({ name: "Running", entries: running, top: true });
     return { groups, dated };
   }
 
   function rowHTML(e, inGroup) {
     const k = keyOf(e), sub = inGroup ? (e.snippet || "") : rowSub(e);
-    const dot = e.live ? `<span class="mc-dot live" title="Replying"></span>` : e.unseen ? `<span class="mc-dot" title="New reply"></span>` : "";
+    const dot = e.live ? `<span class="mc-spin" title="Replying" aria-hidden="true"></span>` : e.unseen ? `<span class="mc-dot" title="New reply"></span>` : "";
     if (renaming === k) {
       return `<div class="mc-row on edit${inGroup ? " mc-in" : ""}" data-k="${esc(k)}"><input class="mc-ren" maxlength="80" value="${esc(e.title)}" aria-label="Chat name"></div>`;
     }
@@ -125,8 +128,10 @@ const Chats = (() => {
       return;
     }
     const { groups, dated } = layout();
-    list.innerHTML = (groups.length ? `<div class="mc-sec" role="heading" aria-level="3">Projects</div>` + groups.map(groupHTML).join("") : "")
-      + dated.map(s => `<div class="mc-sec" role="heading" aria-level="3">${esc(s.name)}</div>` + s.entries.map(e => rowHTML(e, false)).join("")).join("");
+    const sec = s => `<div class="mc-sec" role="heading" aria-level="3">${esc(s.name)}</div>` + s.entries.map(e => rowHTML(e, false)).join("");
+    const top = dated.filter(s => s.top), days = dated.filter(s => !s.top);
+    list.innerHTML = top.map(sec).join("") + (groups.length ? `<div class="mc-sec" role="heading" aria-level="3">Projects</div>` + groups.map(groupHTML).join("") : "")
+      + days.map(s => `<div class="mc-sec" role="heading" aria-level="3">${esc(s.name)}</div>` + s.entries.map(e => rowHTML(e, false)).join("")).join("");
     list.querySelectorAll(".mc-grp").forEach(g => {
       g.querySelector(".mc-gh").onclick = () => {
         const id = g.dataset.p, open = !g.classList.contains("open");
@@ -310,6 +315,13 @@ const Chats = (() => {
     if (!(window.runtime && runtime.EventsOn)) return;
     runtime.EventsOn("mainchats", () => { if (mounts.size || document.querySelector(".mc-ro")) refresh(); else A().MainChats && A().MainChats("").then(v => { if (v) { st = v; if (window.Rails && Rails.chatsDot) Rails.chatsDot(!!v.unseen); } }); });
     runtime.EventsOn("title", () => { if (mounts.size) refresh(); });
+    // A turn starting or ending moves its chat in or out of Running at once (sessions.go emits the busy chat ids).
+    runtime.EventsOn("live", ids => {
+      const on = new Set(ids || []);
+      let changed = false;
+      (st.sections || []).forEach(sc => (sc.entries || []).forEach(e => { const l = on.has(e.conv); if (!!e.live !== l) { e.live = l; changed = true; } }));
+      if (changed && mounts.size) paintAll();
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", listen); else listen();
 
