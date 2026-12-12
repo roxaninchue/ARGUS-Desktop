@@ -45,6 +45,9 @@ func liveWebKit(t *testing.T) *App {
 	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	t.Setenv("ARGUS_BROWSER_BIN", "/nope/no-chrome")
+	// The test site is on loopback: a proxy in the environment (CI runners, sandboxes) must not stand in front of it.
+	t.Setenv("no_proxy", "127.0.0.1,localhost")
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
 	a, _, _ := deskTest(t) // before GTK, so GTK stops before deskTest's folders are removed
 	if !startLiveGTK(t) {
 		t.Skip("gtk_init_check failed in this environment")
@@ -196,3 +199,4 @@ func TestBrowserProfilesIsolateLive(t *testing.T) {
 	r2, _ := linuxWK.NewTabIn(site.URL+"/get", profMain, true)
 	readTabUntil(t, r2, "server-cookie: main")
 }
+
