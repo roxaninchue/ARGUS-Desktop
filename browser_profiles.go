@@ -23,6 +23,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -517,10 +518,36 @@ func profileNote(tabID, key string, req profileReq) string {
 	switch {
 	case req.New:
 		note += `: a fresh isolated profile, deleted when its last tab closes (profile "` + key + `" opens another tab in it)`
+	case profileKindOf(key) == "named" && !namedProfilesKept():
+		note += ": isolated; tabs with the same profile share its sign-ins while Argus runs (this browser can't keep a second profile on disk)"
 	case profileKindOf(key) == "named":
 		note += ": isolated, kept across restarts; tabs with the same profile share its sign-ins"
 	case profileKindOf(key) == "default":
 		note += ": the shared main profile"
 	}
 	return note
+}
+
+// profileKeeper is a native browser that can say whether its named profiles outlive the app (WKWebView before
+// macOS 14 can't: its named profiles last while Argus runs).
+type profileKeeper interface {
+	ProfilesKept() bool
+}
+
+// namedProfilesKept says whether named profiles of the native browser in use are kept across restarts.
+func namedProfilesKept() bool {
+	if k, ok := activeNativeBrowser().(profileKeeper); ok {
+		return k.ProfilesKept()
+	}
+	return true
+}
+
+// profileStoreUUID is the persistent store identifier of named profile name where a store is named by a UUID
+// (WKWebsiteDataStore on macOS 14+): a name-based (version 5 style) UUID, so the same name finds the same store after
+// a restart, two names never share one, and none is the default profile's fixed identifier.
+func profileStoreUUID(name string) string {
+	h := sha1.Sum([]byte("argus-browser-profile:" + name))
+	h[6] = (h[6] & 0x0f) | 0x50
+	h[8] = (h[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%X-%X-%X-%X-%X", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }

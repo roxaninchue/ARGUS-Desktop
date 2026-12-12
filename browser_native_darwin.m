@@ -10,7 +10,7 @@
 
 extern void argusMacRunTask(uintptr_t id);
 extern void argusMacTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
-extern int  argusMacRegisterPopupTab(void *wv);
+extern int  argusMacRegisterPopupTab(void *wv, void *parent);
 extern void argusMacEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
 extern void argusMacPermission(int tabId, uintptr_t reqId, char *uri, int mic, int cam, int geo, int notify);
 extern void argusMacSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
@@ -37,6 +37,7 @@ static NSWindow            *g_macWin      = nil;
 static ArgusMacHostView    *g_macHost     = nil;
 static ArgusMacWebDelegate *g_macDelegate = nil;
 static WKWebsiteDataStore  *g_macStore    = nil;
+static NSMutableDictionary *g_macStores   = nil; /* profile key -> WKWebsiteDataStore of every other profile */
 static WKWebView           *g_macActive   = nil;
 static int                  g_macVisible  = 0;
 static NSString            *g_macUA       = nil;
@@ -152,8 +153,9 @@ static void argus_mac_show_active(WKWebView *wv) {
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
     (void)webView; (void)navigationAction; (void)windowFeatures;
     if (!g_macHost) return nil;
+    /* configuration is the opener's, data store included, so a popup stays in its opener's profile. */
     WKWebView *nw = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:configuration];
-    int tabId = argusMacRegisterPopupTab((void *)nw);
+    int tabId = argusMacRegisterPopupTab((void *)nw, (void *)webView);
     argus_mac_wire_webview(nw, tabId);
     argus_mac_show_active(nw);
     return nw;
@@ -213,11 +215,56 @@ int argus_mac_init_host(void) {
     return 1;
 }
 
+/* Browser profiles (browser_profiles.go). Each profile other than the default has a WKWebsiteDataStore of its own,
+ * so its cookies, local storage, IndexedDB, cache and service workers are kept apart from every other profile's:
+ *   - a named profile, on macOS 14+: the persistent store with the identifier Go derives from its name, kept across
+ *     restarts; before macOS 14 there is no second persistent store, so it is a non-persistent store kept while
+ *     Argus runs (isolated, and its tabs share it, but its sign-ins go when Argus quits);
+ *   - a throwaway profile: a non-persistent store, dropped with the profile's last tab.
+ * Returns 1 when named profiles are kept across restarts here. */
+int argus_mac_profiles_persist(void) {
+    if (@available(macOS 14.0, *)) return 1;
+    return 0;
+}
+
+static WKWebsiteDataStore *argus_mac_store_for(const char *key, const char *uuid, int ephemeral) {
+    if (!key || !key[0]) return g_macStore;
+    if (!g_macStores) g_macStores = [[NSMutableDictionary alloc] init];
+    NSString *k = [NSString stringWithUTF8String:key];
+    WKWebsiteDataStore *st = [g_macStores objectForKey:k];
+    if (st) return st;
+    if (!ephemeral && uuid && uuid[0]) {
+        if (@available(macOS 14.0, *)) {
+            NSUUID *uid = [[NSUUID alloc] initWithUUIDString:[NSString stringWithUTF8String:uuid]];
+            if (uid) {
+                st = [WKWebsiteDataStore dataStoreForIdentifier:uid];
+                [uid release];
+            }
+        }
+    }
+    if (!st) st = [WKWebsiteDataStore nonPersistentDataStore];
+    if (st) [g_macStores setObject:st forKey:k]; /* the dictionary keeps it */
+    return st;
+}
+
+/* argus_mac_drop_profile forgets a profile's store (a throwaway profile's last tab closed): a non-persistent store's
+ * data goes with it once no web view holds it. */
+void argus_mac_drop_profile(const char *key) {
+    if (!g_macStores || !key || !key[0]) return;
+    [g_macStores removeObjectForKey:[NSString stringWithUTF8String:key]];
+}
+
 void *argus_mac_new_tab(int tabId, const char *uri) {
+    return argus_mac_new_tab_in(tabId, uri, NULL, NULL, 0, 1);
+}
+
+/* argus_mac_new_tab_in opens a tab in profile key (NULL or "" = the default); front = 0 leaves the tab in front. */
+void *argus_mac_new_tab_in(int tabId, const char *uri, const char *key, const char *uuid, int ephemeral, int front) {
     if (!g_macHost) return NULL;
     WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
-    if (g_macStore) {
-        cfg.websiteDataStore = g_macStore;
+    WKWebsiteDataStore *store = argus_mac_store_for(key, uuid, ephemeral);
+    if (store) {
+        cfg.websiteDataStore = store;
     }
     /* Media (Dec 2026): nothing here turns media off; WKWebView plays MSE, H.264/HEVC/AAC and FairPlay itself.
      * Element fullscreen is off by default, so YouTube's and Vimeo's fullscreen buttons did nothing. Popups
@@ -227,8 +274,9 @@ void *argus_mac_new_tab(int tabId, const char *uri) {
     }
     WKWebView *wv = [[WKWebView alloc] initWithFrame:g_macHost.bounds configuration:cfg];
     [cfg release];
+    WKWebView *was = g_macActive;
     argus_mac_wire_webview(wv, tabId);
-    argus_mac_show_active(wv);
+    argus_mac_show_active((front || !was) ? wv : was);
     NSString *uStr = (uri && uri[0]) ? [NSString stringWithUTF8String:uri] : @"about:blank";
     NSURL *u = [NSURL URLWithString:uStr];
     if (u) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -545,5 +546,16 @@ func TestBrowserTaskProfileArg(t *testing.T) {
 		if got := a.browserTaskStart(nil, in); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: %s", in, got)
 		}
+	}
+}
+
+func TestProfileStoreUUID(t *testing.T) {
+	re := regexp.MustCompile(`^[0-9A-F]{8}-[0-9A-F]{4}-5[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$`)
+	a, b := profileStoreUUID("work-2"), profileStoreUUID("acct-b")
+	if !re.MatchString(a) || !re.MatchString(b) || a == b || a != profileStoreUUID("work-2") {
+		t.Fatalf("uuids %s %s", a, b)
+	}
+	if a == "A9605B20-47F2-4D4B-9C1E-73A6B2002801" { // the default profile's store (browser_native_darwin.m)
+		t.Fatal("a named profile has the default store's identifier")
 	}
 }
