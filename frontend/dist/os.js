@@ -66,9 +66,8 @@ const ArgusOS = (() => {
     { id: "terminal", name: "Terminal", icon: "square-terminal", views: ["terminal"], open: () => show("terminal") },
     { id: "files", name: "Files", icon: "folder", views: ["files"], open: () => show("files") },
     { id: "browser", name: "Browser", icon: "globe", views: ["browser"], open: () => show("browser") },
-    { id: "store", name: "Store", icon: "shopping-bag", views: ["store"], open: () => show("store") },
   ];
-  const RESTORE = new Set(["home", "work", "terminal", "files", "browser", "bots", "projects", "music", "video", "settings", "memory", "jobs", "schedule", "store"]);
+  const RESTORE = new Set(["home", "work", "terminal", "files", "browser", "bots", "projects", "music", "video", "settings", "memory", "jobs", "schedule"]);
   let user = "", ws = { cur: "1", views: {} }, railEl = null, switching = false;
   const wsKey = () => "argus.os.ws." + (user || "default");
   const svg = (n, c) => (window.Lucide && Lucide.svg ? Lucide.svg(n, c || "i") : "");

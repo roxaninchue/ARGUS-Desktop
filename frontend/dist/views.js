@@ -17,7 +17,6 @@ const ArgusViews = (() => {
     { id: "design", name: "Design", icon: "palette", desc: "Live preview, artboards, 3D", open: () => show("design") },
     { id: "archive", name: "Archive", icon: "book", desc: "Chats from before one mind (read-only)", open: () => show("archive") },
     { id: "learn", name: "Learn", icon: "book", desc: "Flashcards with spaced repetition (tutor skill)", open: () => show("learn") },
-    { id: "store", name: "Store", icon: "shopping-bag", desc: "Add-ons: skins, features and desktop widgets", open: () => show("store") },
     { id: "phone", name: "Phone", icon: "phone", desc: "Argus Link: pair Argus for Android with this PC", open: () => show("phone") },
     { id: "skills", name: "Skills", icon: "book", desc: "Bundled and learned skills", open: () => show("settings", "skills") },
     { id: "usage", name: "Usage", icon: "chart", desc: "Tokens and cost per model", open: () => show("settings", "usage") },
