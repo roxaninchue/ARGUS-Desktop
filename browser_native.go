@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/snapimg"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -409,8 +410,11 @@ func nativePNGToJPEG(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The snapshot has alpha where the page or a layer is see-through; JPEG has none, and image/jpeg reads the
+	// colours premultiplied, so those pixels came out composited on black: the page went dark (Finn,
+	// 2026-12-12). Composite on white first, as a browser paints under a page (internal/snapimg).
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: deskVisionQ}); err != nil {
+	if err := jpeg.Encode(&buf, snapimg.Opaque(img), &jpeg.Options{Quality: deskVisionQ}); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
