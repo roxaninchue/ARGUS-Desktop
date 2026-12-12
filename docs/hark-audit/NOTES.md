@@ -31,3 +31,19 @@ The "TTS" ask is the composer/studio mic (speech-to-text via local whisper.cpp).
    `RecStart` now waits 400 ms (`recStartGrace`) and reports the recorder's own stderr. The single `c.Wait()` now
    lives in RecStart's goroutine; `stopGently(c, done)` uses its channel (calling Wait twice was a latent race).
 
+### Verification
+- `go vet -tags webkit2_41 .` clean (Go 1.26, WebKitGTK 4.1 headers).
+- New `stt_rec_test.go`: a recorder that dies at once is reported with its own stderr and not left as
+  "recording"; a normal recorder stops on SIGINT well inside the kill timeout and a cancelled clip is deleted.
+- New `ci/voice.test.js` (8 checks, node + vm, no jsdom needed): suspended AudioContext is resumed, a context that
+  won't run releases the mic, a failed audio graph releases the mic, a refused mic reads as denied, 8 kHz input
+  keeps every sample, 48 kHz still lands at 16 kHz, studio release-during-start discards, composer double-click guard.
+- `go test ./internal/...`: 46 packages ok (run before the scope was narrowed to voice only).
+
+### Not verified (needs a real machine)
+- Actual capture on macOS WKWebView / Windows WebView2 / Linux pw-record. The fixes target the code paths that
+  produce silent or stuck recordings; please try: click mic → speak → click; Studio hold-to-talk with a quick tap;
+  a Bluetooth headset.
+
+### Scope
+Per Finn (12 Dec 2026): voice recording only. The general test sweep and look/feel consistency pass were dropped.
