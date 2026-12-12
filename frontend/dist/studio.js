@@ -347,36 +347,44 @@
   on("comment", c => { note("New comment from your phone: " + (c.text || "").slice(0, 80)); });
 
   // ---------- 6. talk while you point ----------
-  let vrec = null;
+  // Hold to talk. voiceStart is async (the mic opens after a permission check), so a
+  // release that lands before it finishes is remembered in vwant and the recording is
+  // stopped as soon as it starts; before, the late start left the mic recording with the
+  // button stuck on "Listening". The window's mic goes through composer.js webMicStart,
+  // which resumes a suspended AudioContext (silent recordings otherwise).
+  let vrec = null, vwant = false, vopening = false;
   async function voiceStart(btn) {
-    if (vrec) return;
+    if (vrec || vopening) return;
+    vwant = true; vopening = true;
     btn.classList.add("rec"); $("span", btn).textContent = "Listening… let go to send";
-    const md = navigator.mediaDevices;
-    if (md && md.getUserMedia) {
-      try {
-        const stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-        const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
-        const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
-        node.onaudioprocess = ev => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-        src.connect(node); node.connect(ctx.destination);
-        vrec = { kind: "web", stream, ctx, node, src, chunks, rate: ctx.sampleRate, t0: Date.now(), btn };
-        return;
-      } catch (e) {}
-    }
-    const err = await call("RecStart");
-    if (err) { btn.classList.remove("rec"); $("span", btn).textContent = "Hold to talk"; note(err, "error"); return; }
-    vrec = { kind: "native", t0: Date.now(), btn };
+    let r = null;
+    try {
+      const w = await webMicStart();
+      if (w.rec) r = Object.assign(w.rec, { btn });
+      else {
+        const err = await call("RecStart");
+        if (err) { btn.classList.remove("rec"); $("span", btn).textContent = "Hold to talk"; note(err, "error"); return; }
+        r = { kind: "native", t0: Date.now(), btn };
+      }
+    } finally { vopening = false; }
+    vrec = r;
+    if (!vwant) voiceStop(btn, true); // let go while the mic was opening: throw the clip away
   }
-  async function voiceStop(btn) {
+  async function voiceStop(btn, discard) {
+    vwant = false;
     const r = vrec; if (!r) return;
-    vrec = null; btn.classList.remove("rec"); $("span", btn).textContent = "Transcribing…";
+    vrec = null; btn.classList.remove("rec"); $("span", btn).textContent = discard ? "Hold to talk" : "Transcribing…";
     let t = null;
     try {
       if (r.kind === "web") {
-        r.node.disconnect(); r.src.disconnect(); r.stream.getTracks().forEach(x => x.stop()); r.ctx.close();
-        if (Date.now() - r.t0 < 500) { $("span", btn).textContent = "Hold to talk"; return; }
+        webMicStop(r);
+        if (discard || Date.now() - r.t0 < 500) { $("span", btn).textContent = "Hold to talk"; return; }
+        if (!r.chunks.length) { $("span", btn).textContent = "Hold to talk"; note("Nothing was recorded. Check that a microphone is connected and allowed.", "error"); return; }
         t = await API().Transcribe(wavB64(r.chunks, r.rate));
-      } else t = await API().RecStop(false);
+      } else {
+        t = await API().RecStop(!!discard);
+        if (discard) return;
+      }
     } catch (e) { t = { error: String(e) }; }
     $("span", btn).textContent = "Hold to talk";
     if (!t || t.error) { note((t && t.error) || "Voice didn't work", "error"); return; }
