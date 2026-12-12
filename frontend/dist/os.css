@@ -66,13 +66,16 @@ html.os-desktop[data-theme=light] #osRail .or-app.run::after { background: #161a
 #osRail .or-sep { width: 26px; height: 1px; background: var(--os-rim); margin: 8px 0; opacity: .7; }
 #osRail .or-apps { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #osRail .or-apps > * { flex: none; }
+/* Layout C (2026-12): one monochrome rail. App buttons are plain icons in the rail's ink, no coloured tiles;
+   hover and the front app get a quiet fill. The light theme gets the same in dark ink. */
 #osRail .or-app { position: relative; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
-  background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--os-rim); transition: transform .2s cubic-bezier(.22,1,.36,1); }
-#osRail .or-app:hover { transform: translateY(-1px); }
-#osRail .or-app svg { width: 17px; height: 17px; }
-#osRail .or-chat { background: linear-gradient(145deg, #4f7dff, #7b5cff); color: #fff; box-shadow: none; }
-#osRail .or-terminal { background: #11151f; color: #7cf5a8; box-shadow: none; }
-#osRail .or-files { background: #f2b33d; color: #3a2600; box-shadow: none; }
+  background: transparent; color: color-mix(in srgb, currentColor 62%, transparent); transition: background-color .16s ease, color .16s ease; }
+#osRail .or-app:hover, #osRail .or-app.on, #osRail .or-app.run { color: inherit; }
+#osRail .or-app:hover { background: rgba(255,255,255,.08); }
+#osRail .or-app.on { background: rgba(255,255,255,.10); }
+#osRail .or-app svg { width: 18px; height: 18px; stroke-width: 1.6; }
+html.os-desktop[data-theme=light] #osRail .or-app:hover { background: rgba(0,0,0,.06); }
+html.os-desktop[data-theme=light] #osRail .or-app.on { background: rgba(0,0,0,.08); }
 #osRail .or-app.run::after { content: ""; position: absolute; left: -9px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: var(--ink, #fff); }
 #osRail .or-app.on::after { height: 14px; margin-top: -7px; border-radius: 2px; }
 #osRail .or-badge { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; margin-bottom: 6px;
