@@ -926,3 +926,30 @@ func hostTune(ctx context.Context) {
 
 // WebKitGTK works in a tab behind the one in front: each browser task has its own (browser_tasktabs.go).
 var _ tabAddresser = (*linuxWebKitBrowser)(nil)
+
+// A page asked for the camera, microphone, location or notifications (browser_native_linux.c,
+// argus_wk_on_permission). browser_permissions.go decides or waits on the user; the answer goes back on
+// the GTK thread.
+//
+//export argusWKPermission
+func argusWKPermission(tabID C.int, reqID C.uintptr_t, uri *C.char, mic, cam, geo, notify C.int) {
+	id := uintptr(reqID)
+	kinds := permKinds(mic != 0, cam != 0, geo != 0, notify != 0)
+	browserPerms.request(strconv.Itoa(int(tabID)), C.GoString(uri), kinds, func(allow bool) {
+		a := C.int(0)
+		if allow {
+			a = 1
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = linuxWK.onMain(ctx, func() { C.argus_wk_permission_answer(C.uintptr_t(id), a) })
+	})
+}
+
+//export argusWKMediaAllowed
+func argusWKMediaAllowed(uri *C.char) C.int {
+	if browserPerms.mediaAllowed(C.GoString(uri)) {
+		return 1
+	}
+	return 0
+}

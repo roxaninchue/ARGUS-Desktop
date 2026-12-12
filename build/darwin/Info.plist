@@ -22,7 +22,9 @@
         <key>NSHighResolutionCapable</key>
         <string>true</string>
         <key>NSMicrophoneUsageDescription</key>
-        <string>Argus uses the microphone only while you record with the mic button in the composer, to turn your voice into text on this Mac.</string>
+        <string>Argus uses the microphone while you record with the mic button in the composer, and for websites in its built-in browser that you allow to use it.</string>
+        <key>NSCameraUsageDescription</key>
+        <string>Argus uses the camera only for websites in its built-in browser that you allow to use it.</string>
         <key>NSHumanReadableCopyright</key>
         <string>{{.Info.Copyright}}</string>
         {{if .Info.FileAssociations}}

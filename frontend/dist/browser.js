@@ -197,7 +197,7 @@ const ArgusBrowser = (() => {
               <button type="button" class="ab-ib ab-reload" data-nav="reload" title="Reload" aria-label="Reload">${ic("refresh-cw")}</button>
             </div>
             <form class="ab-url" autocomplete="off">
-              <span class="ab-lock" aria-hidden="true"></span>
+              <button type="button" class="ab-lock" title="Site settings" aria-label="Site settings" aria-expanded="false"></button>
               <input class="ab-addr" spellcheck="false" placeholder="Search or type a web address" aria-label="Address">
             </form>
             <div class="ab-who"></div>
@@ -207,6 +207,8 @@ const ArgusBrowser = (() => {
         <div class="ab-col">
           <div class="ab-media" role="status" hidden><span class="ab-media-msg"></span><code class="ab-media-cmd"></code><button type="button" class="btn sm ab-media-copy">Copy command</button><button type="button" class="ab-ib ab-media-x" title="Hide" aria-label="Hide">${ic("x")}</button></div>
           <div class="ab-sys" role="status" hidden><span class="ab-sys-msg"></span><button type="button" class="btn accent sm ab-sys-open">${ic("external-link", "i sm")}Open in system browser</button><button type="button" class="ab-ib ab-sys-x" title="Hide" aria-label="Hide">${ic("x")}</button></div>
+          <div class="ab-perm" role="alertdialog" aria-live="polite" hidden><span class="ab-perm-ic"></span><span class="ab-perm-msg"></span><button type="button" class="btn sm ab-perm-block">Block</button><button type="button" class="btn accent sm ab-perm-allow">Allow</button></div>
+          <div class="ab-site" role="region" aria-label="Site settings" hidden></div>
           <div class="ab-stage" aria-label="Web page">
             <canvas class="ab-img" aria-hidden="true" hidden></canvas>
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
@@ -441,6 +443,82 @@ const ArgusBrowser = (() => {
     paintPill();
     paintMedia();
     paintSystem();
+    paintPerm();
+    if (siteOpen) paintSite();
+  }
+
+  // ---------- Site permissions (browser_permissions.go) ----------
+  // A site asking for the mic, camera, location or notifications waits on a bar above the page; the answer is kept
+  // for the site and changed from the panel behind the padlock. Before Dec 2026 Linux denied all of these silently.
+  const PERM_KINDS = ["microphone", "camera", "location", "notifications"];
+  const PERM_NAME = { microphone: "Microphone", camera: "Camera", location: "Location", notifications: "Notifications" };
+  const PERM_WANTS = { microphone: "use your microphone", camera: "use your camera", location: "know your location", notifications: "show notifications" };
+  const PERM_ICON = { microphone: "mic", camera: "camera", location: "navigation", notifications: "bell" };
+  const originOf = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.origin : ""; } catch (e) { return ""; } };
+  function permPhrase(kinds) {
+    const p = (kinds || []).map(k => PERM_WANTS[k] || k);
+    return p.length < 2 ? (p[0] || "") : p.slice(0, -1).join(", ") + " and " + p[p.length - 1];
+  }
+  function relayout() { if (st.native) scheduleBounds(false); }
+
+  function paintPerm() {
+    if (!isLive()) return;
+    const bar = q(".ab-perm", hostEl);
+    if (!bar) return;
+    const ask = (st.perms || [])[0];
+    const hidden = !ask;
+    if (bar.hidden !== hidden) { bar.hidden = hidden; relayout(); }
+    if (hidden) { bar.dataset.id = ""; return; }
+    if (bar.dataset.id === String(ask.id)) return;
+    bar.dataset.id = String(ask.id);
+    q(".ab-perm-ic", bar).innerHTML = ic(PERM_ICON[ask.kinds[0]] || "shield", "i sm");
+    q(".ab-perm-msg", bar).innerHTML = `<b>${esc(hostOf(ask.origin))}</b> wants to ${esc(permPhrase(ask.kinds))}.`;
+    const answer = async allow => {
+      bar.hidden = true; bar.dataset.id = ""; relayout();
+      try { take(await api().BrowserPermAnswer(ask.id, allow, true)); } catch (e) {}
+    };
+    q(".ab-perm-allow", bar).onclick = () => answer(true);
+    q(".ab-perm-block", bar).onclick = () => answer(false);
+  }
+
+  let siteOpen = false, siteList = [], siteFor = "";
+  async function toggleSite(open) {
+    siteOpen = open == null ? !siteOpen : open;
+    const lock = hostEl && q(".ab-lock", hostEl);
+    if (lock) lock.setAttribute("aria-expanded", String(siteOpen));
+    if (siteOpen && typeof api().BrowserSitePerms === "function") {
+      try { siteList = (await api().BrowserSitePerms()) || []; } catch (e) { siteList = []; }
+    }
+    paintSite();
+  }
+  function paintSite() {
+    if (!isLive()) return;
+    const box = q(".ab-site", hostEl);
+    if (!box) return;
+    const origin = originOf(st.url);
+    if (siteOpen && siteFor && origin !== siteFor) siteOpen = false; // moved to another site: the panel was for the last one
+    const hidden = !siteOpen;
+    if (box.hidden !== hidden) { box.hidden = hidden; relayout(); }
+    if (hidden) { siteFor = ""; return; }
+    siteFor = origin;
+    const saved = (siteList.find(x => x.origin === origin) || {}).perms || {};
+    const others = siteList.filter(x => x.origin !== origin);
+    const opt = (v, cur, label) => `<option value="${v}"${cur === v ? " selected" : ""}>${label}</option>`;
+    box.innerHTML = `<div class="ab-site-head"><span class="ab-site-t">${origin ? `Permissions for <b>${esc(hostOf(origin))}</b>` : "This page can't ask for permissions"}</span>
+        ${origin && Object.keys(saved).length ? `<button type="button" class="btn sm ab-site-reset">Reset</button>` : ""}
+        <button type="button" class="ab-ib ab-site-x" title="Close" aria-label="Close">${ic("x")}</button></div>
+      ${origin ? `<div class="ab-site-rows">${PERM_KINDS.map(k => `<label class="ab-site-row">${ic(PERM_ICON[k], "i sm")}<span>${PERM_NAME[k]}</span>
+        <select data-kind="${k}" aria-label="${PERM_NAME[k]}">${opt("ask", saved[k] || "ask", "Ask")}${opt("allow", saved[k], "Allow")}${opt("block", saved[k], "Block")}</select></label>`).join("")}</div>
+        <p class="ab-site-note sub">Changes apply the next time the page asks. Reload if it already asked.</p>` : ""}
+      ${others.length ? `<div class="ab-site-others"><div class="label weak">Other sites</div>${others.map(x => `<div class="ab-site-o"><span class="ab-site-oh">${esc(hostOf(x.origin))}</span>
+        <span class="ab-site-os sub">${esc(Object.keys(x.perms).map(k => PERM_NAME[k] + ": " + (x.perms[k] === "allow" ? "Allowed" : "Blocked")).join(" · "))}</span>
+        <button type="button" class="btn sm ab-site-forget" data-origin="${esc(x.origin)}">Forget</button></div>`).join("")}</div>` : ""}`;
+    q(".ab-site-x", box).onclick = () => toggleSite(false);
+    const set = async (o, kind, state) => { try { siteList = (await api().BrowserSetSitePerm(o, kind, state)) || []; } catch (e) {} paintSite(); };
+    qq("select[data-kind]", box).forEach(sel => { sel.onchange = () => set(origin, sel.dataset.kind, sel.value); });
+    const reset = q(".ab-site-reset", box);
+    if (reset) reset.onclick = () => set(origin, "", "ask");
+    qq(".ab-site-forget", box).forEach(b => { b.onclick = () => set(b.dataset.origin, "", "ask"); });
   }
 
   // DRM video and Google sign-in can't work in the built-in browser yet: offer the user's own browser for this page.
@@ -513,6 +591,8 @@ const ArgusBrowser = (() => {
     const lock = q(".ab-lock", hostEl);
     lock.innerHTML = isBlank(st.url) ? ic("search", "i xs") : secure ? ic("lock", "i xs") : ic("globe", "i xs");
     lock.classList.toggle("secure", secure);
+    lock.disabled = isBlank(st.url);
+    if (!lock.onclick) lock.onclick = () => toggleSite();
     const rl = q(".ab-reload", hostEl);
     rl.innerHTML = st.loading ? ic("x") : ic("refresh-cw");
     rl.title = st.loading ? "Stop" : "Reload";

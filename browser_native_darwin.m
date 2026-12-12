@@ -12,6 +12,7 @@ extern void argusMacRunTask(uintptr_t id);
 extern void argusMacTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
 extern int  argusMacRegisterPopupTab(void *wv);
 extern void argusMacEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
+extern void argusMacPermission(int tabId, uintptr_t reqId, char *uri, int mic, int cam, int geo, int notify);
 extern void argusMacSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
 
 static const void *kArgusTabIDKey = &kArgusTabIDKey;
@@ -38,7 +39,9 @@ static ArgusMacWebDelegate *g_macDelegate = nil;
 static WKWebsiteDataStore  *g_macStore    = nil;
 static WKWebView           *g_macActive   = nil;
 static int                  g_macVisible  = 0;
-static NSString            *g_macUA       = nil; /* Safari's own UA (Go sets it): WKWebView's default names no browser */
+static NSString            *g_macUA       = nil;
+static NSMutableDictionary *g_macPermReqs = nil; /* id -> decision handler block, until Go answers */
+static uintptr_t            g_macPermNext = 0; /* Safari's own UA (Go sets it): WKWebView's default names no browser */
 
 void argus_mac_set_user_agent(const char *ua) {
     [g_macUA release];
@@ -126,6 +129,24 @@ static void argus_mac_show_active(WKWebView *wv) {
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     (void)navigation; (void)error;
     argus_mac_notify_tab(webView, 1);
+}
+
+/* A page asked for the camera or microphone (macOS 12+). Without this method WKWebView asked with its own sheet
+ * every time and remembered nothing; now browser_permissions.go decides from the site's saved answer or shows
+ * Argus's Allow / Block bar, and answers through argus_mac_permission_answer on the main queue. */
+- (void)webView:(WKWebView *)webView requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)origin initiatedByFrame:(WKFrameInfo *)frame type:(WKMediaCaptureType)type decisionHandler:(void (^)(WKPermissionDecision))decisionHandler API_AVAILABLE(macos(12.0)) {
+    (void)frame;
+    NSNumber *num = objc_getAssociatedObject(webView, kArgusTabIDKey);
+    (void)origin; /* kept per top-level page, as on Linux, so the bar names the site the user sees */
+    NSString *o = webView.URL.absoluteString ? webView.URL.absoluteString : @"";
+    if (!g_macPermReqs) g_macPermReqs = [[NSMutableDictionary alloc] init];
+    uintptr_t rid = ++g_macPermNext;
+    id h = [decisionHandler copy];
+    [g_macPermReqs setObject:h forKey:@(rid)];
+    [h release];
+    int mic = (type == WKMediaCaptureTypeMicrophone || type == WKMediaCaptureTypeCameraAndMicrophone) ? 1 : 0;
+    int cam = (type == WKMediaCaptureTypeCamera || type == WKMediaCaptureTypeCameraAndMicrophone) ? 1 : 0;
+    argusMacPermission(num ? [num intValue] : 0, rid, (char *)o.UTF8String, mic, cam, 0, 0);
 }
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
@@ -322,4 +343,16 @@ void argus_mac_stop(void) {
         }
     }
     g_macActive = nil;
+}
+
+void argus_mac_permission_answer(uintptr_t reqId, int allow) {
+    if (!g_macPermReqs) return;
+    id h = [[g_macPermReqs objectForKey:@(reqId)] retain];
+    if (!h) return;
+    [g_macPermReqs removeObjectForKey:@(reqId)];
+    if (@available(macOS 12.0, *)) {
+        void (^handler)(WKPermissionDecision) = h;
+        handler(allow ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
+    }
+    [h release];
 }

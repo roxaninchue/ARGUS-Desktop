@@ -655,3 +655,21 @@ func (b *darwinWKBrowser) Stop() {
 		C.argus_mac_stop()
 	})
 }
+
+// A page asked for the camera or microphone (browser_native_darwin.m, requestMediaCapturePermissionForOrigin).
+// browser_permissions.go decides or waits on the user; the answer goes back on the main queue.
+//
+//export argusMacPermission
+func argusMacPermission(tabID C.int, reqID C.uintptr_t, uri *C.char, mic, cam, geo, notify C.int) {
+	id := uintptr(reqID)
+	kinds := permKinds(mic != 0, cam != 0, geo != 0, notify != 0)
+	browserPerms.request(strconv.Itoa(int(tabID)), C.GoString(uri), kinds, func(allow bool) {
+		a := C.int(0)
+		if allow {
+			a = 1
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = darwinWK.onMain(ctx, func() { C.argus_mac_permission_answer(C.uintptr_t(id), a) })
+	})
+}
