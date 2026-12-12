@@ -559,3 +559,68 @@ func TestProfileStoreUUID(t *testing.T) {
 		t.Fatal("a named profile has the default store's identifier")
 	}
 }
+
+func resetBrowserSess(t *testing.T) {
+	t.Helper()
+	reset := func() {
+		browserSess.mu.Lock()
+		browserSess.restored, browserSess.sleeping, browserSess.next, browserSess.last = false, nil, 0, ""
+		browserSess.mu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
+// Tabs come back after a restart in their named profiles; a throwaway profile's tab isn't kept (its profile is gone).
+func TestSavedTabsKeepTheirProfile(t *testing.T) {
+	home := profHome(t)
+	resetBrowserSess(t)
+	browserSess.restored = true
+	k := newEphemeralKey()
+	saveBrowserTabs(BrowserView{Current: "2", Tabs: []BrowserTab{
+		{ID: "1", URL: "https://a.example/", Title: "A"},
+		{ID: "2", URL: "https://b.example/", Title: "B", Profile: "work-2"},
+		{ID: "3", URL: "https://c.example/", Title: "C", Profile: k},
+	}})
+	raw, err := os.ReadFile(filepath.Join(home, "browser-tabs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st savedTabs
+	if json.Unmarshal(raw, &st) != nil || len(st.Tabs) != 2 || st.Current != 1 || st.Tabs[1].Profile != "work-2" || st.Tabs[0].Profile != "" {
+		t.Fatalf("saved: %s", raw)
+	}
+
+	resetBrowserSess(t)
+	f := newProfTabs()
+	f.tabs = []BrowserTab{{ID: "1", URL: "about:blank"}}
+	restoreBrowserTabs(f)
+	tabs, cur, _ := f.Tabs()
+	if len(tabs) != 1 || tabs[0].URL != "https://b.example/" || tabs[0].Profile != "work-2" || cur != tabs[0].ID {
+		t.Fatalf("front tab after restore: %+v (cur %s)", tabs, cur)
+	}
+	if len(f.closed) != 1 || f.closed[0] != "1" {
+		t.Fatalf("the blank tab it replaced: closed %v", f.closed)
+	}
+	sl := withSleeping(nil)
+	if len(sl) != 1 || sl[0].URL != "https://a.example/" || sl[0].Profile != profMain {
+		t.Fatalf("sleeping: %+v", sl)
+	}
+	if u, p, ok := wakeTabIn(sl[0].ID); !ok || u != "https://a.example/" || p != profMain {
+		t.Fatalf("wake: %s %s %v", u, p, ok)
+	}
+
+	// A hand-edited file can't smuggle a path in as a profile.
+	resetBrowserSess(t)
+	bad, _ := json.Marshal(savedTabs{Tabs: []savedTab{{URL: "https://a.example/"}, {URL: "https://d.example/", Profile: "../../x"}}})
+	_ = os.WriteFile(filepath.Join(home, "browser-tabs.json"), bad, 0o600)
+	g := newProfTabs()
+	g.tabs = []BrowserTab{{ID: "1", URL: "about:blank"}}
+	restoreBrowserTabs(g)
+	if sl := withSleeping(nil); len(sl) != 1 || sl[0].Profile != profMain {
+		t.Fatalf("bad profile restored: %+v", sl)
+	}
+	if len(g.opens) != 0 {
+		t.Fatalf("a profile tab was opened: %v", g.opens)
+	}
+}

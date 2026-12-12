@@ -1198,7 +1198,15 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 // BrowserSwitchTab shows another tab; Argus's next step works in it too.
 func (a *App) BrowserSwitchTab(id string) BrowserView {
 	if nb := activeNativeBrowser(); nb != nil {
-		if u, ok := wakeTab(id); ok { // a tab restored asleep loads now, as a real tab
+		if u, prof, ok := wakeTabIn(id); ok { // a tab restored asleep loads now, as a real tab, in its profile
+			if pt, isPT := nb.(profileTabber); isPT && prof != profMain {
+				if err := nb.Ensure(hostBrowser.emitState); err == nil {
+					if _, err := pt.NewTabIn(browserNormalize(u), prof, true); err == nil {
+						profileTouch(prof)
+						return hostBrowser.view()
+					}
+				}
+			}
 			return a.BrowserNewTab(u)
 		}
 		_ = nb.SwitchTab(id)

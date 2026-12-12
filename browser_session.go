@@ -20,6 +20,9 @@ import (
 type savedTab struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
+	// Profile is the named browser profile the tab was in ("" = default; browser_profiles.go). A tab of a throwaway
+	// profile isn't saved: its profile is gone with it.
+	Profile string `json:"profile,omitempty"`
 }
 
 type savedTabs struct {
@@ -66,13 +69,13 @@ func saveBrowserTabs(v BrowserView) {
 	}
 	var st savedTabs
 	for _, t := range v.Tabs {
-		if !worthKeeping(t.URL) {
+		if !worthKeeping(t.URL) || isEphemeralKey(t.Profile) {
 			continue
 		}
 		if t.ID == v.Current {
 			st.Current = len(st.Tabs)
 		}
-		st.Tabs = append(st.Tabs, savedTab{URL: t.URL, Title: t.Title})
+		st.Tabs = append(st.Tabs, savedTab{URL: t.URL, Title: t.Title, Profile: t.Profile})
 	}
 	raw, err := json.Marshal(st)
 	if err != nil || string(raw) == browserSess.last {
@@ -108,7 +111,22 @@ func restoreBrowserTabs(nb nativeBrowser) {
 	if st.Current < 0 || st.Current >= len(st.Tabs) {
 		st.Current = 0
 	}
-	if err := nb.Navigate(st.Tabs[st.Current].URL); err != nil {
+	front := st.Tabs[st.Current]
+	front.Profile = restoredProfile(front.Profile)
+	if pt, ok := nb.(profileTabber); ok && front.Profile != profMain {
+		// The tab in front was in a named profile: it opens there, and the blank tab it replaces goes.
+		blank := ""
+		if len(tabs) == 1 {
+			blank = tabs[0].ID
+		}
+		if _, err := pt.NewTabIn(front.URL, front.Profile, true); err != nil {
+			return
+		}
+		profileTouch(front.Profile)
+		if blank != "" {
+			_ = nb.CloseTab(blank)
+		}
+	} else if err := nb.Navigate(front.URL); err != nil {
 		return
 	}
 	browserSess.mu.Lock()
@@ -121,7 +139,8 @@ func restoreBrowserTabs(nb nativeBrowser) {
 		if strings.TrimSpace(title) == "" {
 			title = t.URL
 		}
-		browserSess.sleeping = append(browserSess.sleeping, BrowserTab{ID: sleepPrefix + strconv.Itoa(browserSess.next), URL: t.URL, Title: title, Favicon: tabFavicon(faviconFor(t.URL))})
+		browserSess.sleeping = append(browserSess.sleeping, BrowserTab{ID: sleepPrefix + strconv.Itoa(browserSess.next), URL: t.URL, Title: title,
+			Favicon: tabFavicon(faviconFor(t.URL)), Profile: restoredProfile(t.Profile)})
 	}
 	browserSess.mu.Unlock()
 }
@@ -139,15 +158,30 @@ func faviconFor(u string) string {
 	return u[:i+3] + rest + "/favicon.ico"
 }
 
+// restoredProfile is the profile a saved tab comes back in: its named profile, or the default for anything else (an
+// edited file's bad name, or a throwaway id, whose profile is gone).
+func restoredProfile(p string) string {
+	if name, err := validProfileName(p); err == nil && name == p {
+		return p
+	}
+	return profMain
+}
+
 // wakeTab takes a sleeping tab out of the list and returns its address ("" when id isn't one).
 func wakeTab(id string) (string, bool) {
+	u, _, ok := wakeTabIn(id)
+	return u, ok
+}
+
+// wakeTabIn is wakeTab with the sleeping tab's profile.
+func wakeTabIn(id string) (string, string, bool) {
 	browserSess.mu.Lock()
 	defer browserSess.mu.Unlock()
 	for i, t := range browserSess.sleeping {
 		if t.ID == id {
 			browserSess.sleeping = append(browserSess.sleeping[:i], browserSess.sleeping[i+1:]...)
-			return t.URL, true
+			return t.URL, t.Profile, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
