@@ -354,6 +354,11 @@
       case "browser_close": return "Closing the browser tab";
       case "attach_file": { const ps = Array.isArray(a.paths) ? a.paths : []; const p = v("path") || ps[0] || ""; const n = (v("path") ? 1 : 0) + ps.length; return n > 1 ? `Attaching ${n} files` : "Attaching " + (place(p) || "a file"); } // reply_files.go
       case "browser_media": return Array.isArray(a.save) && a.save.length ? "Saving pictures from the browser's page" : "Listing the browser's pictures"; // browser_media.go
+      // Unreleased (pure_browser_gestures.go, pure_browser_tabs.go, pure_views.go close_view).
+      case "browser_swipe": { const d = String(v("direction") || "").toLowerCase(); const n = +(/\d+/.exec(String(a.ref ?? "")) || [0])[0]; return "Swiping" + (/^(up|down|left|right)$/.test(d) ? " " + d : "") + (n ? ` on [${n}]` : "") + " in the browser"; }
+      case "browser_watch": { const sec = Math.round(+a.seconds || 20); return `Watching the browser's page for ${Math.min(Math.max(sec, 2), 120)}s`; }
+      case "browser_tabs": return String(v("action")).toLowerCase() === "close" ? (Array.isArray(a.ids) && a.ids.length > 1 ? `Closing ${a.ids.length} browser tabs` : "Closing a browser tab") : "Checking the browser's tabs";
+      case "close_view": return "Closing " + (v("view") ? clip(String(v("view")).replace(/^./, c => c.toUpperCase()), 24) : "an app");
       case "http_request": return "Calling " + (host(v("url")) || "a web service");
       // 0.40.0: secure forms.
       case "request_secret": return v("title") ? clip(`Asking for your ${clip(v("title"), 36)}`) : "Asking for a secret";
@@ -447,7 +452,7 @@
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
     ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"], ["Attaching", "Attached"],
-    ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"]];
+    ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"], ["Swiping", "Swiped"], ["Watching", "Watched"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
   function past(phrase) {

@@ -18,17 +18,19 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // pureViewsOn sends open_view and media in the pure chat.
 var pureViewsOn = true
 
 const (
-	pureViewName  = "open_view"
-	pureMediaName = "media"
+	pureViewName      = "open_view"
+	pureMediaName     = "media"
+	pureCloseViewName = "close_view" // Unreleased (Finn, 2026-12-12: "give Argus the tool to close an app"): open_view close=true, not a schema of its own
 )
 
-var pureViewNames = []string{pureViewName, pureMediaName}
+var pureViewNames = []string{pureViewName, pureMediaName, pureCloseViewName}
 
 func isPureView(n string) bool { return toolNamed(pureViewNames, n) }
 
@@ -50,6 +52,7 @@ func pureViewTools() []llm.Tool {
 				"view":   map[string]any{"type": "string", "enum": viewIDs()},
 				"path":   str("design: the page or image file"),
 				"ask":    boolSchema("Ask the user first"),
+				"close":  boolSchema("Close it instead"),
 				"reason": str("Card line"),
 			}, "view"),
 		pureTool(pureMediaName, "Music and Video players. music: "+strings.Join(pureMusicPlayActs[:4], " ")+" "+strings.Join(pureMusicPlayActs[5:], " ")+" "+strings.Join(pureMusicOpsActs, " ")+
@@ -99,6 +102,9 @@ func (a *App) pureViewRun(ctx context.Context, s *session, c llm.ToolCall) strin
 		if err := json.Unmarshal([]byte(c.Function.Arguments), &m); err != nil {
 			return "Not run: the arguments weren't valid JSON."
 		}
+	}
+	if c.Function.Name == pureCloseViewName || (c.Function.Name == pureViewName && tools.ArgB(m, "close")) {
+		return a.closeViewRun(m) // close_view is open_view's close=true, by name too
 	}
 	target := pureViewName
 	if c.Function.Name == pureViewName {
@@ -183,4 +189,35 @@ func pureDownloadArgs(m map[string]any) string {
 		m["quality"] = q
 	}
 	return ""
+}
+
+// viewCloseHook replaces the window event close_view sends, in tests (nil = the real window).
+var viewCloseHook func(view string)
+
+// closeViewRun closes a view: the frontend closes its window (Desktop mode) or goes back to the chat when that view
+// is the one on screen (views.js, view:close). Closing an app loses nothing, so it never asks.
+func (a *App) closeViewRun(m map[string]any) string {
+	view := strings.ToLower(strings.TrimSpace(tools.ArgS(m, "view")))
+	if view == "" {
+		return "Not closed: the call had no view. " + pureViewName + " takes {\"view\": \"browser\", \"close\": true}."
+	}
+	if view == "chat" || view == "work" {
+		return "Not closed: the chat isn't closed from the chat."
+	}
+	name, ok := openableViews[view]
+	if !ok {
+		return "Not closed: there is no view " + view + ". The views: " + viewList() + "."
+	}
+	emit := viewCloseHook
+	if emit == nil {
+		if a.ctx == nil {
+			return "Not closed: there is no window here."
+		}
+		emit = func(v string) { wr.EventsEmit(a.ctx, "view:close", v) }
+	}
+	emit(view)
+	if view == "browser" {
+		return "Closed Browser. Its tabs stay open for next time (" + pureBTabsName + " lists and closes them)."
+	}
+	return "Closed " + name + "."
 }

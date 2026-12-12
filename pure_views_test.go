@@ -51,8 +51,8 @@ func TestPureViewsSent(t *testing.T) {
 		t.Fatal("on must be the off set plus the two, appended at the end")
 	}
 	w, _ := json.Marshal(pureViewTools())
-	if len(w) > 1400 {
-		t.Fatalf("view and media schemas are %d bytes; keep them under 1400 (every call sends them)", len(w))
+	if len(w) > 1460 { // 1400 until close=true (Unreleased, about 60 bytes)
+		t.Fatalf("view and media schemas are %d bytes; keep them under 1460 (every call sends them)", len(w))
 	}
 	// The same bytes every turn (the provider's prompt cache).
 	w2, _ := json.Marshal(pureViewTools())
