@@ -281,6 +281,16 @@ func (n *turnNotes) notesToSkill(t *notepad.Turn, outcome string) {
 	if t.Depth != notepad.DepthDeep && steps < 4 {
 		return
 	}
+	// A turn whose last review still had problems taught what not to do, not a playbook: its lesson is kept
+	// (notepad.Learn), its steps aren't.
+	for i := len(t.Entries) - 1; i >= 0; i-- {
+		if e := t.Entries[i]; e.Kind == "check" {
+			if strings.Contains(e.Text, "wasn't shown") {
+				return
+			}
+			break
+		}
+	}
 	if n.a.cfg != nil && n.a.cfg.DailyCap > 0 && llm.TodayCost() >= n.a.cfg.DailyCap {
 		return
 	}

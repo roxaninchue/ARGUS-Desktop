@@ -301,7 +301,7 @@ func TestNotesLiveRefreshAndLessons(t *testing.T) {
 			if notes == 1 {
 				return "Goal: derive the pendulum period\nKind: science\nPlan: 1. linearise 2. solve\nDone when: T = 2π√(L/g) with units; small-angle limit stated\nChecks: units\nStatus:\n- T with units — open\n- small-angle limit stated — open", nil
 			}
-			if !strings.Contains(user, "echo step") {
+			if notes == 2 && !strings.Contains(user, "echo step") { // later refreshes see only what came after
 				t.Errorf("refresh didn't see the dump:\n%s", user)
 			}
 			return "Goal: derive the pendulum period\nKind: science\nPlan: 1. state the limit\nDone when: T = 2π√(L/g) with units; small-angle limit stated\nChecks: units\nStatus:\n- T with units — met (step 3 printed 2.006 s)\n- small-angle limit stated — open", nil
