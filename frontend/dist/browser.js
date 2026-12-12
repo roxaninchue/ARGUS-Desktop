@@ -478,7 +478,14 @@ const ArgusBrowser = (() => {
     fallbackIcons(tabsEl);
     qq(".ab-tab", tabsEl).forEach(el => {
       el.onclick = async ev => {
-        if (ev.target.closest(".ab-tx")) { queuedFrame = null; take(await api().BrowserCloseTab(el.dataset.id)); afterNav(); return; }
+        if (ev.target.closest(".ab-tx")) {
+          queuedFrame = null;
+          // The only tab closed closes the browser, as in other browsers (Finn, 2026-12-12); it comes back with a blank tab.
+          const last = (st.tabs || []).length <= 1;
+          take(await api().BrowserCloseTab(el.dataset.id));
+          if (last && window.ArgusViews && ArgusViews.close && ArgusViews.close("browser")) return;
+          afterNav(); return;
+        }
         if (el.dataset.id === st.current) return;
         queuedFrame = null;
         take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();

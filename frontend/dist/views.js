@@ -42,6 +42,19 @@ const ArgusViews = (() => {
     if (ALIAS[id]) ALIAS[id]();
   });
 
+  // Close a view (close_view, pure_views.go; and the browser's last tab, browser.js): its window in Desktop mode,
+  // else back to the chat when it is the view on screen. Nothing it holds is lost (the browser keeps its tabs).
+  function close(id) {
+    if (!id || id === "chat" || id === "work") return false;
+    const AW = window.AppWin;
+    if (AW && AW.handles && AW.handles(id)) { AW.close(AW.appOf ? AW.appOf(id) : id); return true; }
+    // Not a window: the page it lives on is the one on screen (Skills and Usage live in Settings).
+    const page = id === "skills" || id === "usage" ? "settings" : id;
+    if (typeof view !== "undefined" && view === page && typeof show === "function") { show("work"); return true; }
+    return false;
+  }
+  if (window.runtime) on("view:close", id => { close(id); });
+
   COMMANDS.splice(1, 0,
     { name: "bots", desc: "Open your bot team and dedicated bot chats", run: () => show("bots") },
     { name: "team", desc: "Open your bot team (same as /bots)", run: () => show("bots") },
@@ -49,6 +62,6 @@ const ArgusViews = (() => {
     { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Linux distros", run: () => show("terminal") },
     { name: "term", desc: "Open the terminal (same as /terminal)", run: () => show("terminal") },
     { name: "browser", desc: "Open the built-in browser Argus can use", run: () => show("browser") });
-  return { LIST, ALIAS, items, label, find };
+  return { LIST, ALIAS, items, label, find, close };
 })();
 window.ArgusViews = ArgusViews;

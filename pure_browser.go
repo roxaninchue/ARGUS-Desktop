@@ -75,7 +75,7 @@ const (
 
 func isPureBrowser(name string) bool {
 	switch name {
-	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName, pureBMediaName:
+	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName, pureBMediaName, pureBSwipeName, pureBWatchName, pureBTabsName:
 		return true
 	}
 	return false
@@ -125,6 +125,11 @@ var pureBrowserAliases = map[string]string{
 	"browserfetch": pureBAPIName, "pagefetch": pureBAPIName, "browserapicall": pureBAPIName, "callapi": pureBAPIName, "pageapi": pureBAPIName,
 	"browsermedia": pureBMediaName, "browserimages": pureBMediaName, "pageimages": pureBMediaName, "getimages": pureBMediaName,
 	"extractimages": pureBMediaName, "pagemedia": pureBMediaName, "browsergetimages": pureBMediaName, "listimages": pureBMediaName,
+	"browserswipe": pureBSwipeName, "swipe": pureBSwipeName, "pageswipe": pureBSwipeName, "browserfling": pureBSwipeName,
+	"browserwatch": pureBWatchName, "watchpage": pureBWatchName, "pagewatch": pureBWatchName, "browsermonitor": pureBWatchName,
+	"monitorpage": pureBWatchName, "browserobserve": pureBWatchName,
+	"browsertabs": pureBTabsName, "listtabs": pureBTabsName, "tabs": pureBTabsName, "browserlisttabs": pureBTabsName,
+	"closetabs": pureBTabsName, "cleanuptabs": pureBTabsName, "browsercleanup": pureBTabsName,
 	"browserclose": pureBCloseName, "closetab": pureBCloseName, "browserclosetab": pureBCloseName, "closebrowser": pureBCloseName, "pageclose": pureBCloseName,
 }
 
@@ -151,6 +156,10 @@ func pureBrowserAction(raw string) string {
 		return pureBAPIName
 	case "media", "images", "get_images", "extract_images":
 		return pureBMediaName
+	case "swipe", "swipe_up", "swipe_down", "swipe_left", "swipe_right", "drag_scroll", "fling":
+		return pureBSwipeName
+	case "watch", "monitor", "observe", "wait_and_watch":
+		return pureBWatchName
 	}
 	return ""
 }
@@ -420,6 +429,12 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 		return a.pureCloseRun(ctx)
 	case pureBMediaName:
 		return a.pureMediaRun(ctx, s, m)
+	case pureBTabsName: // Unreleased (pure_browser_tabs.go)
+		return a.pureTabsRun(ctx, m)
+	case pureBSwipeName: // Unreleased (pure_browser_gestures.go)
+		return a.pureSwipeRun(ctx, m)
+	case pureBWatchName:
+		return a.pureWatchRun(ctx, m)
 	}
 	defer armRecorder(ctx) // browser_api: the tab the browser is on now (a click may have opened a new one)
 	armRecorder(ctx)

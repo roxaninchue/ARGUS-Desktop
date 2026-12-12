@@ -1,0 +1,223 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+)
+
+// tabsWorld is a browser with these tabs, looks for the ones that can be read from behind, and closes recorded.
+func tabsWorld(t *testing.T, current string, tabs []BrowserTab, looks map[string]tabLook) *[]string {
+	t.Helper()
+	closed := []string{}
+	oldV, oldL, oldC := tabsViewHook, tabLookHook, tabsCloseHook
+	t.Cleanup(func() { tabsViewHook, tabLookHook, tabsCloseHook = oldV, oldL, oldC })
+	tabsViewHook = func() BrowserView {
+		var left []BrowserTab
+		for _, tb := range tabs {
+			gone := false
+			for _, c := range closed {
+				gone = gone || c == tb.ID
+			}
+			if !gone {
+				left = append(left, tb)
+			}
+		}
+		return BrowserView{OK: true, Tabs: left, Current: current}
+	}
+	tabLookHook = func(ctx context.Context, id string) (tabLook, bool) {
+		l, ok := looks[id]
+		return l, ok
+	}
+	tabsCloseHook = func(id string) { closed = append(closed, id) }
+	return &closed
+}
+
+func TestTabsToolSent(t *testing.T) {
+	if !toolSent(pureSet(), pureBTabsName) || !isPureBrowser(pureBTabsName) {
+		t.Fatal("browser_tabs isn't sent and routed with the browser tools")
+	}
+	b, _ := json.Marshal(pureBTabsTools())
+	d := strings.ToLower(string(b))
+	for _, x := range []string{"never", "must", "always", "should", "use this", "when to", "don't", "prefer"} {
+		if strings.Contains(d, x) {
+			t.Errorf("schema gives an instruction (%q)", x)
+		}
+	}
+	if pureBrowserResolve("browsertabs") != pureBTabsName || pureBrowserResolve("cleanuptabs") != pureBTabsName {
+		t.Fatal("aliases")
+	}
+	if pureBrowserResolve("closetab") != pureBCloseName {
+		t.Fatal("closetab is still browser_close (the tab in front)")
+	}
+	pureBTabsOn = false
+	defer func() { pureBTabsOn = true }()
+	if toolSent(pureSet(), pureBTabsName) {
+		t.Fatal("sent while off")
+	}
+}
+
+func TestTabsListShowsWhatDecides(t *testing.T) {
+	a, _, release := agentApp(t, "auto", 3)
+	defer close(release)
+	resetTaskTabs(t)
+	markAgentTab("t2")
+	t.Cleanup(func() { forgetAgentTab("t2") })
+	setTaskTab("gitlab", "t3")
+	setTaskTab("news", "t4")
+	pureToolsHook = func() []llm.Tool { return append(pureWriteSet(), pureBrowserTools()...) }
+	browserParallelHook = func() (bool, string) { return true, "" }
+	browserTaskCapHook = func() int { return 4 }
+	t.Cleanup(func() { browserParallelHook, browserTaskCapHook = nil, nil })
+	tabsWorld(t, "t1", []BrowserTab{
+		{ID: "t1", URL: "https://mail.example/compose", Title: "New message"},
+		{ID: "t2", URL: "https://docs.example/api", Title: "API docs"},
+		{ID: "t3", URL: "https://gitlab.com/x", Title: "Merge requests"},
+		{ID: "t4", URL: "https://news.example/", Title: "News"},
+		{ID: "zz-1", URL: "https://old.example/", Title: "Old page"},
+		{ID: "t6", URL: "about:blank", Title: ""},
+	}, map[string]tabLook{
+		"t1": {Text: "To: dana@example.com Subject: Q3 numbers", Typed: 2, Forms: 1},
+		"t2": {Text: "Authentication. Every request carries a token…"},
+		"t3": {Text: "Merge requests 3 open"},
+		"t4": {Text: "Live: match at 20:00", Playing: true},
+		"t6": {},
+	})
+	// a browser task still working in session gitlab; news's task is not running
+	h, _, err := a.agents.DispatchAgent(&agents.Agent{Handle: "browser-gitlab", Task: "x", Session: "gitlab", Conv: "c", Folder: a.prefs.Folder, Scope: browserTaskScope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := a.agents.Get(h); !agents.Active(v.Status) {
+		t.Fatalf("task not running: %s", v.Status)
+	}
+	r := a.pureTabsRun(context.Background(), map[string]any{})
+	for _, w := range []string{
+		"6 tab(s):",
+		`1. id t1 · "New message" · https://mail.example/compose · in front, the user's, 2 field(s) with typed text not sent`,
+		"text: To: dana@example.com Subject: Q3 numbers",
+		`2. id t2 · "API docs" · https://docs.example/api · opened by `,
+		`3. id t3 · "Merge requests" · https://gitlab.com/x · browser task "` + h + `" is still working in it`,
+		`4. id t4 · "News" · https://news.example/ · opened by browser task session "news" (finished), playing sound or video`,
+		`5. id zz-1 · "Old page" · https://old.example/ · the user's, asleep`,
+		`6. id t6 · "untitled" · blank · the user's`,
+		"Tabs without a text line couldn't be read from behind",
+	} {
+		if !strings.Contains(r, w) {
+			t.Errorf("list lacks %q:\n%s", w, r)
+		}
+	}
+}
+
+func TestTabsCloseSafely(t *testing.T) {
+	a, _, release := agentApp(t, "auto", 3)
+	defer close(release)
+	resetTaskTabs(t)
+	setTaskTab("gitlab", "t3")
+	pureToolsHook = func() []llm.Tool { return append(pureWriteSet(), pureBrowserTools()...) }
+	closed := tabsWorld(t, "t1", []BrowserTab{
+		{ID: "t1", URL: "https://a.example/", Title: "A"},
+		{ID: "t2", URL: "https://b.example/", Title: "B"},
+		{ID: "t3", URL: "https://gitlab.com/x", Title: "GL"},
+	}, nil)
+	h, _, err := a.agents.DispatchAgent(&agents.Agent{Handle: "browser-gitlab", Task: "x", Session: "gitlab", Conv: "c", Folder: a.prefs.Folder, Scope: browserTaskScope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := a.pureTabsRun(context.Background(), map[string]any{"action": "close", "ids": []any{"t2", "t3", "t2", "nope"}})
+	if strings.Join(*closed, ",") != "t2" {
+		t.Fatalf("closed %v (a working task's tab, a repeat or an unknown id was closed)", *closed)
+	}
+	for _, w := range []string{`Closed 1 tab(s): "B".`, `Not closed: "GL" (browser task "` + h + `" is working in it).`, "No tab with id nope", "2 tab(s) open now."} {
+		if !strings.Contains(r, w) {
+			t.Errorf("lacks %q: %s", w, r)
+		}
+	}
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "close"}); !strings.HasPrefix(r, "Not closed: the call had no ids.") {
+		t.Fatalf("no ids: %q", r)
+	}
+	if r := a.pureTabsRun(context.Background(), map[string]any{"ids": []any{"t1"}}); !strings.HasPrefix(r, "Not done: ids were given without an action.") || len(*closed) != 1 {
+		t.Fatalf("ids without action must not close: %q", r)
+	}
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "close", "ids": "t1, t9"}); !strings.Contains(r, `Closed 1 tab(s): "A".`) || !strings.Contains(r, "No tab with id t9") {
+		t.Fatalf("comma ids: %q", r)
+	}
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "wipe"}); !strings.HasPrefix(r, "Not done: browser_tabs does list or close") {
+		t.Fatalf("unknown action: %q", r)
+	}
+}
+
+func TestTabsNoBrowser(t *testing.T) {
+	a, _, _ := pureBrowserApp(t, "auto")
+	old := tabsViewHook
+	defer func() { tabsViewHook = old }()
+	tabsViewHook = func() BrowserView { return BrowserView{} }
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "list"}); r != "The browser isn't open: no tabs." {
+		t.Fatalf("%q", r)
+	}
+	tabsViewHook = func() BrowserView { return BrowserView{OK: true} }
+	if r := a.pureTabsRun(context.Background(), map[string]any{}); r != "The browser has no tabs open." {
+		t.Fatalf("%q", r)
+	}
+}
+
+// ---------------- close_view ----------------
+
+func TestCloseView(t *testing.T) {
+	a, s := pureWebApp(t, "auto")
+	var got []string
+	old := viewCloseHook
+	viewCloseHook = func(v string) { got = append(got, v) }
+	t.Cleanup(func() { viewCloseHook = old })
+	run := func(args string) string {
+		return a.pureViewRun(context.Background(), s, acall(pureCloseViewName, args))
+	}
+	if r := run(`{"view":"browser"}`); !strings.HasPrefix(r, "Closed Browser. Its tabs stay open") {
+		t.Fatalf("%q", r)
+	}
+	if r := run(`{"view":"Music"}`); r != "Closed Music." {
+		t.Fatalf("%q", r)
+	}
+	for _, c := range []struct{ args, want string }{
+		{`{"view":"chat"}`, "Not closed: the chat isn't closed from the chat."},
+		{`{"view":"spreadsheet"}`, "Not closed: there is no view spreadsheet."},
+		{`{}`, "Not closed: the call had no view."},
+		{`not json`, "Not run: the arguments weren't valid JSON."},
+	} {
+		if r := run(c.args); !strings.HasPrefix(r, c.want) {
+			t.Errorf("%s: %q", c.args, r)
+		}
+	}
+	// open_view close=true is the same; close_view is not a schema of its own
+	if r := a.pureViewRun(context.Background(), s, acall(pureViewName, `{"view":"terminal","close":true}`)); r != "Closed Terminal." {
+		t.Fatalf("open_view close: %q", r)
+	}
+	if strings.Join(got, ",") != "browser,music,terminal" {
+		t.Fatalf("emitted %v", got)
+	}
+	for _, tl := range pureViewTools() {
+		if tl.Function.Name == pureCloseViewName {
+			t.Fatal("close_view sent as its own schema")
+		}
+	}
+	if !isPureView(pureCloseViewName) {
+		t.Fatal("close_view by name isn't routed")
+	}
+	var names []string
+	for _, tl := range pureSet() {
+		names = append(names, tl.Function.Name)
+	}
+	fixed, _ := pureFixCalls([]llm.ToolCall{acall(pureCloseViewName, `{"view":"files"}`)}, names...)
+	if r := a.pureRun(context.Background(), s, fixed[0]); r != "Closed Files." {
+		t.Fatalf("close_view through the chat (as %s): %q", fixed[0].Function.Name, r)
+	}
+	viewCloseHook = nil
+	a.ctx = nil
+	if r := run(`{"view":"browser"}`); r != "Not closed: there is no window here." {
+		t.Fatalf("no window: %q", r)
+	}
+}

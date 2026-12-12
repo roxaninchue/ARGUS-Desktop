@@ -113,8 +113,10 @@ var pureAppsOn = true
 func pureSet() []llm.Tool {
 	out := pureBrowserSet()
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
-		out = append(out, pureBMediaTools()...) // the page's pictures and media (browser_media.go)
-		out = append(out, pureAttachTools()...) // files in the reply (reply_files.go)
+		out = append(out, pureBMediaTools()...)   // the page's pictures and media (browser_media.go)
+		out = append(out, pureBGestureTools()...) // swipe and watch (pure_browser_gestures.go)
+		out = append(out, pureBTabsTools()...)    // every tab: look and close (pure_browser_tabs.go)
+		out = append(out, pureAttachTools()...)   // files in the reply (reply_files.go)
 	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
@@ -1077,7 +1079,7 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureSecret(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureSecretRun(ctx, s, c)
 	}
-	if isPureView(c.Function.Name) && toolSent(sent, c.Function.Name) {
+	if isPureView(c.Function.Name) && (toolSent(sent, c.Function.Name) || c.Function.Name == pureCloseViewName && toolSent(sent, pureViewName)) {
 		return a.pureViewRun(ctx, s, c)
 	}
 	if isPureWeb(c.Function.Name) && toolSent(sent, c.Function.Name) {
@@ -1357,6 +1359,12 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureAttachName+", which puts files from the computer this chat works on (the user's or the selected Linux instance) in the reply as cards the user can open")
 		case pureBMediaName:
 			parts = append(parts, pureBMediaName+", which lists the pictures, video and audio on the browser's page and can download them into this chat's files")
+		case pureBTabsName:
+			parts = append(parts, pureBTabsName+", which lists every browser tab with who opened it, whether a task still works in it, typed text not yet sent and the start of its text, and closes tabs by id")
+		case pureBSwipeName:
+			parts = append(parts, pureBSwipeName+", which swipes on the browser's page or one of its elements like a finger (carousels, galleries, maps, sideways lists)")
+		case pureBWatchName:
+			parts = append(parts, pureBWatchName+", which reads the browser's page for up to two minutes and returns only what changed, or the new page when it was replaced")
 		case pureSLookName:
 			parts = append(parts, pureSLookName+", which takes a picture of the selected Linux instance's desktop (its own virtual 1280x720 screen, not the user's) that you see with its result")
 		case pureSActName:
@@ -1372,7 +1380,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureRmSecretName:
 			parts = append(parts, pureRmSecretName+", which deletes a saved credential")
 		case pureViewName:
-			parts = append(parts, pureViewName+", which switches the app's window to one of its views")
+			parts = append(parts, pureViewName+", which switches the app's window to one of its views or closes one (close=true)")
 		case pureMediaName:
 			parts = append(parts, pureMediaName+", which plays and controls music and video in the app's players")
 		case connect.AppConnectName:
