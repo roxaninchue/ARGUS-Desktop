@@ -29,6 +29,24 @@ papers, so Argus with a strong model can do serious work. And simple tasks (hi, 
 
 Manual prompts for every depth: docs/DEPTH-TEST-PROMPTS.md.
 
+## Living notes, skills and memory (12 Dec 2026)
+
+The owner: the notes were static (written once, never used again), they should be what Argus turns into skills,
+Argus rarely used skills, memory should load and save again, and speed must hold. Nothing below adds a blocking model
+call to a turn.
+
+| Piece | Where | What it does |
+|---|---|---|
+| Turn so far | `notepad.Live` | The newest steps and checks, rendered into the system message at every step (light and deep). |
+| Refresh | `Turn.Due`, `turnNotes.tick` | A deep turn's task note is rewritten in the background after 4 steps, a file that landed or a failed step (4 a turn). The next step sees the new note. |
+| Status / open items | `notepad.Status`, `Open` | The task note keeps a Status line per Done when item; open and unverified items are listed to the model. |
+| Rubric decides | `review.Criterion` | The reviewer settles each Done when item; a pass with an unmet item is a fix. |
+| Lessons | `notepad.Learn`, `~/.argus/notepads/lessons.json` | Serious review findings, per kind of work, across chats; the next task of that kind starts from the top 5. |
+| Skills in the chat | `pure_skills.go` | `load_skill` and `write_skill` are sent; the library is matched to the request locally and the best skills named in the system message (a strong match: "load it first"). |
+| Notes into skills | `notesToSkill` | After a deep turn, or one with 4+ steps, that ended with an answer: one background call turns the task note, steps and lessons into a skill or improves the closest one (once per 10 min, spend cap, never private). |
+| Memory load | `memoryLine` | Relevant memory lines (mind.DB.Recall, score >= 0.45, up to 6) in the system message. |
+| Memory save | `notesToMemory` | Standing lines of the session summary go to memory as agent_inferred through mind's write policy (confirm, merge, never outrank what the user stated; secrets and task state refused). |
+
 ## Running the tests
 
 ```sh

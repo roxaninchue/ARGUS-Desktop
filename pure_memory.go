@@ -786,7 +786,7 @@ func (a *App) pureForget(ctx context.Context, s *session, d *mind.DB, m map[stri
 func pureDropMemoryWrites(sent []llm.Tool) []llm.Tool {
 	out := make([]llm.Tool, 0, len(sent))
 	for _, t := range sent {
-		if !pureMemoryWrites(t.Function.Name) {
+		if !pureMemoryWrites(t.Function.Name) && t.Function.Name != pureWriteSkillName {
 			out = append(out, t)
 		}
 	}

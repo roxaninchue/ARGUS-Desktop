@@ -125,6 +125,9 @@ func pureSet() []llm.Tool {
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureDocsOn {
 		out = append(out, pureDocTools()...) // PDF, Word, Excel and PowerPoint (pure_docs.go)
 	}
+	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn {
+		out = pureSkillSet(out) // load_skill and write_skill (pure_skills.go), before the views, which stay last
+	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureViewsOn {
 		out = append(out, pureViewTools()...) // views and the players (pure_views.go)
 	}
@@ -1065,6 +1068,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if h := a.screenJobHeld(s, sent, c); h != "" {
 		return h // held-out desktop jobs: a job asked for on the desktop is done there
 	}
+	if isPureSkill(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureSkillRun(ctx, s, c) // pure_skills.go
+	}
 	if isPureMemory(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureMemoryRun(ctx, s, c)
 	}
@@ -1329,6 +1335,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
 		case pureForgetName:
 			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
+		case pureLoadSkillName:
+			parts = append(parts, pureLoadSkillName+", which reads a skill (a playbook for a kind of task) from the user's skill library")
+		case pureWriteSkillName:
+			parts = append(parts, pureWriteSkillName+", which saves a skill to that library")
 		case pureBOpenName:
 			parts = append(parts, pureBOpenName+", which opens a web page in the app's built-in browser (a real browser with its own profile, which the user can watch and take over) and returns the page as text with numbered elements")
 		case pureBReadName:

@@ -89,6 +89,11 @@ type turnNotes struct {
 	mu   sync.Mutex
 	sess *notepad.Session
 	t    *notepad.Turn
+	// loaded is the skills and memory lines matched to the request at the start (pure_skills.go), no model call.
+	loaded string
+	// refreshing is a task note pass running in the background (tick), so the turn never waits on one.
+	refreshing bool
+	wg         sync.WaitGroup // background refreshes; end waits for them so the session entry has the last note
 }
 
 // notesStart opens the turn's notepads. nil when they're off or the request needs none.
@@ -109,6 +114,7 @@ func (a *App) notesStart(ctx context.Context, s *session, request string, canToo
 	l.Unlock()
 	n.t = notepad.NewTurn(request, n.sess)
 	n.t.Lessons = notepad.LoadLessons(notesDir()).For(n.t.Kind, notesLessons) // what earlier tasks of this kind got wrong
+	n.loaded = skillsLine(request) + memoryLine(request)
 	a.temit(s, "notes", map[string]any{"depth": n.t.Depth, "kind": n.t.Kind, "session_weight": n.t.Weights.Session, "tier": n.t.Weights.Tier, "why": n.t.Weights.Why})
 	if n.t.Depth == notepad.DepthDeep && canTool {
 		a.temit(s, "status", "Writing the task note")
@@ -124,7 +130,7 @@ func (n *turnNotes) system() string {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return notepad.Render(n.sess, n.t)
+	return notepad.Render(n.sess, n.t) + n.loaded
 }
 
 // taskNote is the current task note ("" when there is none).
@@ -168,16 +174,38 @@ func (n *turnNotes) tick(ctx context.Context) {
 		return
 	}
 	n.mu.Lock()
-	due := n.t.Due()
+	due := !n.refreshing && n.t.Due()
 	if due {
 		n.t.Refreshes++
+		n.refreshing = true
 	}
 	n.mu.Unlock()
-	if due {
-		n.a.temit(n.s, "status", "Updating the task note")
+	if !due {
+		return
+	}
+	// In the background (the owner, 12 Dec 2026: "we are still trying to keep some speed"): the step goes on with
+	// the note it has, and the next step sees the new one.
+	n.wg.Add(1)
+	done := make(chan struct{})
+	go func() {
+		defer n.wg.Done()
+		defer close(done)
 		n.plan(ctx)
+		n.mu.Lock()
+		n.refreshing = false
+		n.mu.Unlock()
+	}()
+	if notesRefreshWait > 0 {
+		select {
+		case <-done:
+		case <-time.After(notesRefreshWait):
+		}
 	}
 }
+
+// notesRefreshWait is how long a step waits for a background refresh before going on with the note it has (0: not
+// at all; tests set it so the next step sees the new note).
+var notesRefreshWait time.Duration
 
 // open is the Done when items the current task note doesn't show as met.
 func (n *turnNotes) open() []notepad.Item {
@@ -288,11 +316,33 @@ func (n *turnNotes) end(outcome string) {
 		return
 	}
 	n.mu.Lock()
+	busy := n.refreshing
+	n.mu.Unlock()
+	fold := func() {
+		n.wg.Wait() // a refresh still running: the session entry gets the last note
+		n.mu.Lock()
+		t := n.t
+		n.mu.Unlock()
+		n.notesToSkill(t, outcome) // background: the turn's notes become or improve a skill (pure_skills.go)
+		l := notesLock(n.id)
+		l.Lock()
+		sess := n.loadSession() // another turn may have saved since this one started
+		sess.Done(t, outcome)
+		n.saveSession(sess)
+		l.Unlock()
+		n.summarize()
+	}
+	if busy {
+		go fold() // never hold the end of the turn for a note
+		return
+	}
+	n.mu.Lock()
 	t := n.t
 	n.mu.Unlock()
+	n.notesToSkill(t, outcome)
 	l := notesLock(n.id)
 	l.Lock()
-	sess := n.loadSession() // another turn may have saved since this one started
+	sess := n.loadSession()
 	sess.Done(t, outcome)
 	n.saveSession(sess)
 	l.Unlock()
@@ -330,6 +380,7 @@ func (n *turnNotes) summarize() {
 		sess.SumAt = max(0, len(sess.Entries)-len(newer))
 	}
 	n.saveSession(sess)
+	n.notesToMemory(note) // what the user stated for every task goes to memory (pure_skills.go)
 	notesSummarized(n.id)
 }
 

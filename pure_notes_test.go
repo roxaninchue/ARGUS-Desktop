@@ -21,8 +21,12 @@ func notesApp(t *testing.T, id string, fn func(system, user string) (string, err
 	t.Helper()
 	a, s, tp := gateApp(t)
 	s.id = id
-	on, oh, os := pureNotesOn, notesHook, notesSummarized
+	on, oh, os, rw := pureNotesOn, notesHook, notesSummarized, notesRefreshWait
 	pureNotesOn = true
+	notesRefreshWait = 5 * time.Second
+	sk, mm := notesSkillOn, notesMemoryOn
+	notesSkillOn, notesMemoryOn = false, false // their own tests turn them on (pure_skills_test.go)
+	t.Cleanup(func() { notesSkillOn, notesMemoryOn = sk, mm })
 	var mu sync.Mutex
 	notesHook = func(sys, user string) (string, error) {
 		mu.Lock()
@@ -31,7 +35,7 @@ func notesApp(t *testing.T, id string, fn func(system, user string) (string, err
 	}
 	done := make(chan string, 8)
 	notesSummarized = func(id string) { done <- id }
-	t.Cleanup(func() { pureNotesOn, notesHook, notesSummarized = on, oh, os })
+	t.Cleanup(func() { pureNotesOn, notesHook, notesSummarized, notesRefreshWait = on, oh, os, rw })
 	wait := func() {
 		select {
 		case <-done:
