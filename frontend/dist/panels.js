@@ -72,6 +72,7 @@ const Panels = (() => {
       wireSuper(c.querySelector(".pg-super"), g.id);
       wireEdge(c.querySelector(".pg-edge"), g.id);
       cols[g.id] = c;
+      watchStack(c);
     }
     c.dataset.place = g.place;
     return c;
@@ -358,6 +359,11 @@ const Panels = (() => {
 
   // ---------- watching ----------
   let mo = null, queued = false;
+  // 12 Dec 2026 (the owner's screenshot: an empty, see-through column on the right). Review's drawer is removed from
+  // inside its column when it closes; that change is inside .pg-stack, which the observer below didn't watch, so the
+  // column kept its width with nothing in it. Each stack's own children are watched now (not the subtree: a streaming
+  // reply must not wake this).
+  const watchStack = c => { if (mo && c && !c.__watched) { mo.observe(c.querySelector(".pg-stack"), { childList: true }); c.__watched = true; } };
   const schedule = () => { if (rendering || queued) return; queued = true; Promise.resolve().then(() => { queued = false; render(); }); };
   function boot() {
     ws = $id("workspace"); if (!ws) return;
@@ -366,6 +372,7 @@ const Panels = (() => {
     mo.observe(ws, { childList: true });
     const v = $id("view"); if (v) mo.observe(v, { childList: true });
     mo.observe(ws, { subtree: true, attributes: true, attributeFilter: ["hidden", "data-state", "data-kind"] });
+    Object.values(cols).forEach(watchStack);
     addEventListener("resize", () => { st.groups.forEach(g => { if (g.place === "float" && g.rect) g.rect = clampRect(g.rect); }); render(); });
     wireHandles();
   }
