@@ -3,7 +3,6 @@ package screen
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
-	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
 // 0.24.3: seeing never depends on the chat model. Live 29 Nov 2026: desktop control with a model
@@ -66,21 +64,6 @@ func fakeVisionAPI(t *testing.T, provider, answer string, status int) *[]string 
 	return &models
 }
 
-type fullStub struct {
-	stubVisionBackend
-	cloudHandled bool
-	cloudRes     *llm.Result
-	cloudErr     error
-	cloudTried   *bool
-}
-
-func (s *fullStub) CloudVision(_ context.Context, _ []llm.Message, tried bool) (*llm.Result, error, bool) {
-	if s.cloudTried != nil {
-		*s.cloudTried = tried
-	}
-	return s.cloudRes, s.cloudErr, s.cloudHandled
-}
-
 var jpg = []byte{0xff, 0xd8, 0xff}
 
 func TestVisionTargetsWhenChosenModelCantSee(t *testing.T) {
@@ -101,11 +84,9 @@ func TestVisionTargetsWhenChosenModelCantSee(t *testing.T) {
 	}
 }
 
-func TestDescribeCloudFailsThenLocalModelSees(t *testing.T) {
+func TestDescribeLocalModelSees(t *testing.T) {
 	cleanKeys(t, map[string]string{"gemini": "k"})
 	models := fakeVisionAPI(t, "gemini", "A Firefox window with github.com", 200)
-	llm.SetBackend(&fullStub{stubVisionBackend: stubVisionBackend{handled: true, err: errors.New("gateway 503")}})
-	defer llm.SetBackend(nil)
 
 	ans, model, err := Describe(context.Background(), &config.Config{}, jpg, "what is open?")
 	if err != nil || ans != "A Firefox window with github.com" || !strings.Contains(model, "Gemini") {
@@ -116,55 +97,20 @@ func TestDescribeCloudFailsThenLocalModelSees(t *testing.T) {
 	}
 }
 
-func TestDescribeCustomTextModelUsesCloudBackup(t *testing.T) {
-	cleanKeys(t, map[string]string{"cerebras": "k"}) // a text-only model and no vision key
-	var tried bool
-	st := &fullStub{cloudHandled: true, cloudRes: &llm.Result{Text: "Desktop with a terminal", Route: "Argus Cloud"}, cloudTried: &tried}
-	llm.SetBackend(st)
-	defer llm.SetBackend(nil)
-	cfg := &config.Config{Default: &config.Entry{Provider: "cerebras", Model: "gpt-oss-120b"}, NoFallback: true}
-
-	ans, model, err := Describe(context.Background(), cfg, jpg, "what is open?")
-	if err != nil || ans != "Desktop with a terminal" || model != "Argus Cloud" {
-		t.Fatalf("got (%q, %q, %v)", ans, model, err)
-	}
-	if tried {
-		t.Fatal("Cloud was marked tried though CompleteVision didn't handle it")
-	}
-}
-
-func TestDescribeCloudNotAskedTwice(t *testing.T) {
-	cleanKeys(t, nil)
-	var tried bool
-	st := &fullStub{stubVisionBackend: stubVisionBackend{handled: true, err: errors.New("gateway 503")}, cloudTried: &tried}
-	llm.SetBackend(st)
-	defer llm.SetBackend(nil)
-	_, _, err := Describe(context.Background(), &config.Config{}, jpg, "q")
-	if err == nil || !tried {
-		t.Fatalf("err=%v tried=%v", err, tried)
-	}
-	if !strings.Contains(err.Error(), "gateway 503") {
-		t.Fatalf("the error should say what failed: %v", err)
-	}
-}
-
 func TestDescribeAllFailSaysEachOne(t *testing.T) {
 	cleanKeys(t, map[string]string{"gemini": "k"})
 	fakeVisionAPI(t, "gemini", "", 500)
-	llm.SetBackend(&fullStub{cloudHandled: true, cloudErr: errors.New("signed out")})
-	defer llm.SetBackend(nil)
 	_, _, err := Describe(context.Background(), &config.Config{}, jpg, "q")
-	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "Argus Cloud: signed out") {
+	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
+// Signing in to an Argus account gives no vision (Cloud mode is gone), so the error names Providers.
 func TestDescribeNothingSetUp(t *testing.T) {
 	cleanKeys(t, nil)
-	llm.SetBackend(&fullStub{})
-	defer llm.SetBackend(nil)
 	_, _, err := Describe(context.Background(), &config.Config{}, jpg, "q")
-	if err == nil || !strings.Contains(err.Error(), "Sign in") {
+	if err == nil || !strings.Contains(err.Error(), "Settings › Providers") || strings.Contains(err.Error(), "Sign in") {
 		t.Fatalf("err = %v", err)
 	}
 }

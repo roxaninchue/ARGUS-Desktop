@@ -18,13 +18,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 )
@@ -322,11 +323,6 @@ func fmtWait(d time.Duration) string {
 
 // CompleteWith routes one turn across the user's models.
 func CompleteWith(ctx context.Context, cfg *config.Config, msgs []Message, tools []Tool, o Opts) (*Result, error) {
-	if b := currentBackend(); b != nil { // v0.19 desktop: Argus Cloud / Custom (backend.go)
-		if r, err, ok := b.Complete(ctx, cfg, msgs, tools, o); ok {
-			return r, err
-		}
-	}
 	return complete(ctx, cfg, Sanitize(msgs), tools, o, false, false)
 }
 

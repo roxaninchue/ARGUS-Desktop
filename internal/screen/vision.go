@@ -92,83 +92,20 @@ func Describe(ctx context.Context, cfg *config.Config, jpeg []byte, question str
 	}
 	prompt := "You are looking at a screenshot of the user's screen (downscaled). " + question +
 		"\nDescribe only what is relevant: exact visible text that matters (errors, values, labels), where things are, and what state the UI is in. Be concise. Never repeat anything that looks like a password, key or card number."
-	// 0.24.3: seeing never depends on the chat model. A model that can't see (or a pick that isn't
-	// live) never blocks it: Argus Cloud (or the Custom vision pin) answers first, then any model
-	// with a key that can see, then Argus Cloud as the backup for Custom. Only when all of them
-	// fail does Describe fail, and then it says what each one said.
+	// 0.24.3: seeing never depends on the chat model. A model that can't see never blocks it:
+	// any model with a key that can see answers. Only when all of them fail does Describe fail,
+	// and then it says what each one said.
 	var errs []string
-	msgs, cleanup := visionMsgs(jpeg, prompt)
-	defer cleanup()
-	cloudTried := false
-	if msgs != nil {
-		res, err, handled := llm.CompleteVision(ctx, cfg, msgs)
-		if handled {
-			cloudTried = true
-			if ans, model, ok := visionAnswer(res, err); ok {
-				return ans, model, nil
-			}
-			errs = append(errs, visionErr("your vision model", res, err))
-		}
-	}
-	if ctx.Err() != nil {
-		return "", "", ctx.Err()
-	}
 	targets := VisionTargets(cfg)
 	if ans, model, lerrs := describeLocal(ctx, cfg, targets, jpeg, prompt); model != "" {
 		return ans, model, nil
 	} else {
 		errs = append(errs, lerrs...)
 	}
-	if msgs != nil && ctx.Err() == nil {
-		if res, err, handled := llm.CloudVision(ctx, msgs, cloudTried); handled {
-			if ans, model, ok := visionAnswer(res, err); ok {
-				return ans, model, nil
-			}
-			errs = append(errs, visionErr("Argus Cloud", res, err))
-		}
-	}
 	if len(errs) == 0 {
-		return "", "", errors.New("no model that can look at images is set up. Sign in to your Argus account (Argus Cloud can see) or add a free Google Gemini key in Settings › Providers")
+		return "", "", errors.New("no model that can look at images is set up. Add a model that can see in Settings › Providers (a free Google Gemini key works)")
 	}
 	return "", "", errors.New("no vision model could look at the screenshot: " + strings.Join(errs, "; "))
-}
-
-// visionMsgs is the one-message vision request (the screenshot as an image attachment).
-func visionMsgs(jpeg []byte, prompt string) ([]llm.Message, func()) {
-	f, err := os.CreateTemp("", "argus-look-*.jpg")
-	if err != nil {
-		return nil, func() {}
-	}
-	name := f.Name()
-	_, werr := f.Write(jpeg)
-	f.Close()
-	if werr != nil {
-		os.Remove(name)
-		return nil, func() {}
-	}
-	return []llm.Message{{
-		Role:    "user",
-		Content: prompt,
-		Attach:  []llm.Attach{{Kind: "image", Send: name, Mime: "image/jpeg"}},
-	}}, func() { os.Remove(name) }
-}
-
-func visionAnswer(res *llm.Result, err error) (string, string, bool) {
-	if err != nil || res == nil || strings.TrimSpace(res.Text) == "" {
-		return "", "", false
-	}
-	model := res.Route
-	if model == "" {
-		model = config.Name(res.Provider) + " · " + res.Model
-	}
-	return strings.TrimSpace(res.Text), model, true
-}
-
-func visionErr(who string, res *llm.Result, err error) string {
-	if err != nil {
-		return who + ": " + err.Error()
-	}
-	return who + ": empty answer"
 }
 
 // describeLocal asks each local vision target in turn (OpenAI-compatible chat/completions).

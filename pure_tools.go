@@ -75,9 +75,6 @@ func (a *App) pureToolsFor(cfg *config.Config) []llm.Tool {
 	if pureToolsHook != nil {
 		return pureToolsHook()
 	}
-	if llm.HasBackend() {
-		return a.withAppTools(a.withScreen(a.pureSees(pureSet()))) // Argus Cloud: the gateway passes tools through to the model it picks
-	}
 	if cfg == nil {
 		return nil
 	}

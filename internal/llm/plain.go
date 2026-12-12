@@ -56,7 +56,7 @@ func Plain(err error) string {
 	if err == nil {
 		return ""
 	}
-	var pl Plainer // v0.19: Argus Cloud / Custom errors already carry their line (backend.go)
+	var pl Plainer // an error that already carries its line (Plainer, exports.go)
 	if errors.As(err, &pl) {
 		return pl.PlainLine()
 	}
