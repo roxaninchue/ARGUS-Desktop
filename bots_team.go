@@ -66,7 +66,7 @@ func teamTools() []llm.Tool {
 	st := loadBotsStore()
 	if len(st.Bots) > 1 {
 		out = append(out,
-			teamTool("team_list", "The user's team: their bots (also called agents or teammates), with each one's name, role, what it owns, its kits and whether it's busy. Use it when the user asks who is on their team, about their bots or agents, or who is busy.", map[string]any{}),
+			teamTool("team_list", "The user's team of bots: each bot's name, role, what it owns, its kits and whether it's busy.", map[string]any{}),
 			teamTool("ask_bot", "Hand a task to one of the user's bots and return at once. It works in its own thread with its own tools (the user can watch it there), and its report comes back to you as a platform message. Use it when the user asks a bot by name, asks the team, or says to hand something to a bot. The brief must stand alone: the bot can't see this chat.",
 				map[string]any{
 					"bot":  tstr("The bot's name (or id)."),
@@ -97,7 +97,7 @@ func teamLine() string {
 	for _, x := range st.Bots[1:] {
 		fmt.Fprintf(&b, "- %s (%s): %s [kits: %s]\n", x.Name, x.Label, clip1(x.Portfolio, 80), strings.Join(x.Kits, ", "))
 	}
-	b.WriteString("This is the user's team: when they ask about their team, their bots or their agents, answer from this list (team_list for who is busy), not from memory, and don't only open a view. list_agents is just this chat's background tasks.\n")
+	b.WriteString("These bots are the user's team. Questions about the team are answered from this list (team_list for live status), not from memory. list_agents covers only this chat's background tasks.\n")
 	b.WriteString("Do the user's tasks yourself unless they name a bot, ask the team, or ask you to hand it off: then use ask_bot (one bot per task, a brief that stands alone). Don't wait or poll after ask_bot; end your turn with one short line. A \"[Team result …]\" message is from the platform: tell the user the outcome briefly in your own words. To add a bot use create_bot.\n")
 	return b.String()
 }
