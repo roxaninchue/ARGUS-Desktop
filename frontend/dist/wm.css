@@ -35,15 +35,21 @@ html.os-desktop .wm-win.wm-float > .wm-rz { display: block; }
 #wmSnap { position: fixed; z-index: 9; pointer-events: none; border-radius: 12px; background: rgba(140,170,255,.16);
   box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); backdrop-filter: blur(6px); transition: all .14s ease; }
 
-/* The desktop centre: wordmark, time and date, status chips (mockup desktop.html .hero). */
+/* The desktop centre, layout C (2026-12): the widgets in a row at the top right; time and date, a large outline
+   ARGUS wordmark and the status chips at the bottom left. It is one flex column, so the widgets (pushed up by
+   margin-bottom: auto) and the wordmark block can never overlap: when there is no height for both, the widgets
+   go (container query below). Sizes follow the centre's own box, which shrinks to the free half when a window
+   is snapped to one side (wm.js paintCentre). */
 #osCentre { position: fixed; z-index: 1; pointer-events: none; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff;
+  container: oscentre / size; box-sizing: border-box; padding: 5vh 4vw 8vh 6vw;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; color: #fff;
   text-shadow: 0 2px 18px rgba(0,0,0,.45); font-family: var(--sans, Inter, system-ui, sans-serif); transition: opacity .2s ease; }
 html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
-#osCentre .oc-word { font-size: 64px; font-weight: 800; letter-spacing: .32em; margin-right: -.32em; line-height: 1; }
-#osCentre .oc-time { font-size: 17px; opacity: .92; display: flex; gap: 10px; align-items: baseline; }
+#osCentre .oc-time { order: 1; font-size: 15px; opacity: .75; padding-left: 4px; display: flex; gap: 10px; align-items: baseline; }
 #osCentre .oc-time b { font-weight: 700; font-variant-numeric: tabular-nums; } #osCentre .oc-time i { font-style: normal; opacity: .6; }
-#osCentre .oc-chips { display: flex; gap: 8px; margin-top: 6px; pointer-events: auto; }
+#osCentre .oc-word { order: 2; font-size: clamp(64px, 9cqw, 150px); font-weight: 800; letter-spacing: .02em; line-height: .85; margin: 0;
+  color: transparent; -webkit-text-stroke: 1.5px rgba(255,255,255,.85); text-shadow: none; white-space: nowrap; }
+#osCentre .oc-chips { order: 3; display: flex; gap: 8px; margin-top: 18px; padding-left: 4px; pointer-events: auto; }
 #osCentre .oc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; text-shadow: none;
   background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.32); backdrop-filter: blur(14px) saturate(150%); }
 #osCentre .oc-jobs i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.6); }
@@ -51,6 +57,7 @@ html:not(.os-desktop) #osCentre, #osCentre.covered { opacity: 0; }
 /* Light theme: the wallpaper is pale behind the centre, so white text and chips washed out. They take the theme's ink,
    with a soft light halo instead of the dark shadow, and the chips a whiter glass with a dark hairline. */
 html[data-theme=light] #osCentre { color: var(--ink, #161a22); text-shadow: 0 1px 14px rgba(255,255,255,.55); }
+html[data-theme=light] #osCentre .oc-word { -webkit-text-stroke-color: color-mix(in srgb, var(--ink, #161a22) 80%, transparent); }
 html[data-theme=light] #osCentre .oc-chip { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
 html[data-theme=light] #osCentre .oc-jobs i { background: rgba(0,0,0,.35); }
 html[data-theme=light] #osCentre .oc-jobs.live i { background: #1f9d5a; box-shadow: 0 0 6px rgba(31,157,90,.6); }
@@ -159,7 +166,11 @@ html[data-theme=light] .ostoast, html[data-theme=light] #osNotes { background: r
 .on-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 60px 20px; text-align: center; opacity: .7; font-size: 13px; }
 
 /* ---------- Desktop widgets (OS shell step 6, oswidgets.js) ---------- */
-#osCentre .oc-widgets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(768px, calc(100% - 48px)); gap: 12px; margin-top: 26px; pointer-events: auto; text-shadow: none; text-align: left; }
+#osCentre .oc-widgets { order: 0; align-self: flex-end; margin-bottom: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(760px, 100%); gap: 12px; pointer-events: auto; text-shadow: none; text-align: left; }
+/* No room for the widgets above the wordmark (a short window, or a narrow free half): drop them rather than collide. */
+@container oscentre (max-height: 520px) { #osCentre .oc-widgets { display: none; } }
+@container oscentre (max-width: 480px) { #osCentre .oc-widgets { display: none; } }
 .ow { display: flex; flex-direction: column; min-height: 150px; padding: 12px 12px 10px; border-radius: 16px; color: #f4f5f8;
   background: rgba(14,15,20,.48); -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
   box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 14px 36px rgba(0,0,0,.28); }
