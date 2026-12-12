@@ -207,6 +207,7 @@ var planTools = map[string]bool{
 	"notify":       true, // a notification changes nothing on disk
 	"argus_status": true, // agents plan: Argus's own state, read-only
 	"list_agents":  true, // background agents: Plan may look, not start or steer them
+	"team_list":    true, // the bot roster: read-only
 	// Specialists: a Plan lead may brief Plan specialists (they only scout) and steer
 	// them; apply_specialist changes files, so it waits for Build.
 	"dispatch_specialist": true, "check_specialist": true, "message_specialist": true, "cancel_specialist": true,
