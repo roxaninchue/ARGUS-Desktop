@@ -225,7 +225,7 @@
    Classic's cobalt glow (which put a blue halo round an amber avatar in Night Lights). */
 :root[data-look] .userpick { background: var(--earth-tint), var(--earth) center/cover no-repeat, var(--ground) !important; }
 :root[data-look] .userpick .upav { box-shadow: 0 18px 50px rgba(0,0,0,.28); }
-:root[data-look] .userpick .upnav { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+:root[data-look] .userpick .upnav, :root[data-look] .userpick .upoffi { background: var(--chrome); border-color: var(--glb); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
 /* Dec 2026 "Reading sheet": the conversation and the chat box sit on one tall frosted sheet down the middle, so long
    replies never lie straight on the photo. The Earth stays visible either side. */

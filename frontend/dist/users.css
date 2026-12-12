@@ -1,5 +1,5 @@
 /* The user picker (users.js, users_app.go): over the sign-in screen and the lock (both z 9000). */
-.userpick { position: fixed; inset: 0; z-index: 9500; display: grid; grid-template-rows: auto auto 1fr; justify-items: center; overflow: auto;
+.userpick { position: fixed; inset: 0; z-index: 9500; display: grid; grid-template-rows: auto auto 1fr auto; justify-items: center; overflow: auto;
   background: var(--ground); background-image: radial-gradient(1100px 640px at 50% 42%, var(--brand-soft), transparent 70%), linear-gradient(180deg, var(--ground-top), var(--ground));
   color: var(--ink); animation: upin .22s ease-out; --wails-draggable: drag; }
 @keyframes upin { from { opacity: 0; } }
@@ -36,7 +36,16 @@ body.userpicking > :not(.userpick):not(script):not(#toasts) { visibility: hidden
 .upout { margin-top: 10px; min-height: 18px; text-align: center; }
 .uplinks { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .uphint { font: 500 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); }
-@media (max-height: 640px) { .upclock { margin-top: 2vh; } .upav { width: 128px; height: 128px; } .upin { font-size: 48px; } }
+/* Shut Down, bottom centre like a Mac's login window: a round glass button, its word under it. */
+.uppower { display: flex; justify-content: center; padding: 8px 0 34px; }
+.upoff { display: flex; flex-direction: column; align-items: center; gap: 8px; background: none; border: 0; color: var(--sub); cursor: pointer; }
+.upoffi { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--hair2); background: var(--raised);
+  color: var(--ink); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: background .12s, transform .12s; }
+.upoffi svg { width: 20px; height: 20px; }
+.upoffl { font: 500 12px var(--sans); letter-spacing: .01em; }
+.upoff:hover .upoffi, .upoff:focus-visible .upoffi { background: var(--faint2); transform: scale(1.05); }
+.upoff:hover .upoffl, .upoff:focus-visible .upoffl { color: var(--ink); }
+@media (max-height: 640px) { .upclock { margin-top: 2vh; } .uppower { padding-bottom: 16px; } .upav { width: 128px; height: 128px; } .upin { font-size: 48px; } }
 body.userwait > :not(script):not(.userpick) { visibility: hidden; }
 body.signwait > .userpick { visibility: visible; }
 .upchoose { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }

@@ -8,6 +8,7 @@
   const ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  const POWER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
   const GO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
   const many = () => st && st.users && st.users.length > 1;
@@ -63,7 +64,8 @@
         <div class="upgo"></div>
         <div class="out small upout" role="alert">${msg ? esc(msg) : ""}</div>
         <div class="uplinks"></div>
-      </div>`;
+      </div>
+      <div class="uppower"><button class="upoff" aria-label="Shut down ${BrandName.NAME}" title="Quit ${BrandName.NAME} completely"><span class="upoffi">${POWER}</span><span class="upoffl">Shut Down</span></button></div>`;
     const slot = $(".upslot", el);
     slot.append(badge(adding ? null : u));
     if (slide) { slot.classList.add(slide); $(".upname", el).classList.add(slide); slide = ""; }
@@ -115,6 +117,8 @@
       const au = $(".addu", links); if (au) au.onclick = choose;
       const rm = $(".rmu", links); if (rm) rm.onclick = () => remove(u, rm);
     }
+    // Shut Down, as under a Mac's login window: quits completely, tray included (QuitApp), like the launcher's.
+    $(".upoff", el).onclick = () => { if (window.ArgusOSWin) ArgusOSWin.shutdown(); else if (API().QuitApp) API().QuitApp(); };
     $$(".upnav.prev", el).forEach(b => b.onclick = () => move(-1));
     $$(".upnav.next", el).forEach(b => b.onclick = () => move(1));
     $$(".upnav.add", el).forEach(b => b.onclick = choose);
