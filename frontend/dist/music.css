@@ -126,8 +126,9 @@
 .mzkara .nx { font-size: 14px; color: var(--sub); }
 
 /* mini player (every tab) */
-.mzmini { position: fixed; z-index: 40; left: 12px; bottom: 14px; width: 202px; display: flex; align-items: center; gap: 6px;
-  padding: 6px 8px 8px 6px; border-radius: var(--r-card); opacity: 0; transform: translateY(12px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s; overflow: hidden; }
+/* Clears the desktop rail (--os-left) so it never covers the rail's power button. */
+.mzmini { position: fixed; z-index: 40; left: calc(var(--os-left, 0px) + 12px); bottom: 14px; width: 232px; display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px 12px 6px; border-radius: var(--r-card); opacity: 0; transform: translateY(12px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s; overflow: hidden; }
 .mzmini.in { opacity: 1; transform: none; pointer-events: auto; }
 .mzmini > * { position: relative; z-index: 1; }
 .mzmini .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; text-align: left; padding: 2px; border-radius: var(--r-md); }
@@ -135,8 +136,14 @@
 .mzmini .t { font-size: 12.5px; color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mzmini .s { font-size: 11px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mzmini .pp { background: var(--ink); color: var(--on-ink); border-color: transparent; }
-.mzmini .bar { position: absolute; left: 14px; right: 14px; bottom: 3px; height: 2px; border-radius: var(--r-pill); background: var(--hair); overflow: hidden; }
-.mzmini .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; }
+.mzmini .x { opacity: .7; }
+.mzmini .x:hover { opacity: 1; }
+/* Seek bar: a 10px hit area around a 3px line that thickens on hover or drag. */
+.mzmini .bar { position: absolute; left: 10px; right: 10px; bottom: 1px; height: 10px; cursor: pointer; touch-action: none; outline: none; }
+.mzmini .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%); border-radius: var(--r-pill); background: var(--hair); transition: height .12s; }
+.mzmini .bar i { position: absolute; left: 0; top: 50%; display: block; height: 3px; width: 0; transform: translateY(-50%); background: var(--accent); border-radius: var(--r-pill); transition: height .12s; }
+.mzmini .bar:hover::before, .mzmini .bar:hover i, .mzmini .bar[data-drag]::before, .mzmini .bar[data-drag] i, .mzmini .bar:focus-visible::before, .mzmini .bar:focus-visible i { height: 5px; }
+.mzmini .bar:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: var(--r-pill); }
 
 /* menus, sheets, forms, toast */
 .pop.mzmenu { padding: 6px; min-width: 200px; }

@@ -127,6 +127,27 @@ const scroll = w => w.document.querySelector(".mzmain").dispatchEvent(new w.Even
   ok(M.cur().stream === "/media/s/v2" && M.cur().d === 200000, "the track got its stream and its length");
   ok($(".mzdk-l .t").textContent === "Last Last" && $(".mzdk-l .s").textContent === "Burna Boy" && $(".mzprog .b").textContent === "3:20", "the bar shows title, artist and length");
   ok(!$(".mzmini.in"), "the corner mini player stays hidden while Music is open");
+
+  // ---------------------------------------------------------------- the corner mini player: clear of the rail, seek, close
+  w.show("work"); await tick(60);
+  const mm = $("#mzMini");
+  ok(mm && mm.classList.contains("in"), "on another view the mini player shows");
+  ok(/var\(--os-left/.test(w.getComputedStyle(mm).left) || /--os-left/.test([...d.styleSheets].map(x => [...x.cssRules].map(r => r.cssText).join("")).join("")), "the mini player sits right of the desktop rail (--os-left), clear of the power button");
+  const bar = mm.querySelector(".bar");
+  ok(bar && bar.getAttribute("role") === "slider" && bar.tabIndex === 0, "its progress bar is a focusable seek slider");
+  w.eval("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get() { return this.__ct || 0; }, set(v) { this.__ct = v; window.__seek = v; } }); })()");
+  bar.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); await tick(5);
+  ok(w.__seek === 5, "Right arrow on the bar seeks 5 s ahead (" + w.__seek + ")");
+  bar.getBoundingClientRect = () => ({ left: 100, width: 200, top: 0, height: 10, right: 300, bottom: 10 });
+  bar.dispatchEvent(new w.MouseEvent("pointerdown", { clientX: 200, bubbles: true }));
+  bar.dispatchEvent(new w.MouseEvent("pointerup", { clientX: 200, bubbles: true })); await tick(5);
+  ok(Math.abs(w.__seek - M.cur().d / 2000) < 0.01, "clicking the middle of the bar seeks to half the song (" + w.__seek + ")");
+  ok(mm.querySelector(".x[aria-label='Close player']"), "the mini player has a close button");
+  mm.querySelector(".x").click(); await tick(20);
+  ok(!mm.classList.contains("in") && !M.playing(), "closing it hides it completely and stops the music");
+  w.show("files"); await tick(40);
+  ok(!$("#mzMini").classList.contains("in"), "it stays closed on other views");
+  w.show("music"); await tick(120);
   M.next(); await tick(60);
   ok(M.state().key === "stream:youtube:v3" && calls(w, "open").filter(c => c[2] === "v3").length === 1, "Next plays the prefetched song without asking for it twice");
 

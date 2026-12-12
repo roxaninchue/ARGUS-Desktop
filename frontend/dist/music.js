@@ -86,7 +86,7 @@ const ArgusMusic = (() => {
     a.preload = "auto";
     if (info.base) a.crossOrigin = "anonymous";
     a.addEventListener("timeupdate", tick);
-    a.addEventListener("play", () => { startPlay(); sync(); });
+    a.addEventListener("play", () => { miniClosed = false; startPlay(); sync(); });
     a.addEventListener("pause", () => { flushPlay(); sync(); report(true); });
     a.addEventListener("ended", () => { flushPlay(); next(true); });
     a.addEventListener("loadedmetadata", () => { const t = cur(); if (t && a.duration && isFinite(a.duration)) { if (!t.d) API().MediaDuration(t.k, Math.round(a.duration * 1000)); t.d = Math.round(a.duration * 1000); } sync(); });
@@ -201,7 +201,8 @@ const ArgusMusic = (() => {
   }
   const cycleRepeat = () => { P.repeat = L.nextRepeat(P.repeat); sync(); report(true); };
   function setVolume(v) { P.volume = Math.max(0, Math.min(1, v)); tick(); sync(); }
-  function seekTo(ms) { const a = audio(); if (isFinite(a.duration)) a.currentTime = Math.max(0, Math.min(a.duration, ms / 1000)); }
+  // A stream can report an endless duration before its length is known: fall back to the track's known length.
+  function seekTo(ms) { const a = audio(), t = cur(), d = isFinite(a.duration) ? a.duration : (t && t.d ? t.d / 1000 : 0); if (d) try { a.currentTime = Math.max(0, Math.min(d, ms / 1000)); } catch (e) {} }
   function setSleep(min) { P.sleepAt = min === -1 ? -1 : min > 0 ? Date.now() + min * 60000 : 0; sync(); }
   function removeAt(i) {
     if (i === P.idx || i < 0 || i >= P.queue.length) return;
@@ -842,12 +843,17 @@ const ArgusMusic = (() => {
         }
       }
     }
-    if (mini) { const b = $(".bar i", mini); if (b) b.style.width = (dur ? pos / dur * 100 : 0) + "%"; }
+    if (mini) {
+      const b = $(".bar", mini);
+      if (b && !b.dataset.drag) { const pc = dur ? pos / dur * 100 : 0; $("i", b).style.width = pc + "%"; b.setAttribute("aria-valuenow", Math.round(pc)); b.setAttribute("aria-valuetext", L.clock(pos) + " of " + L.clock(dur)); }
+    }
   }
   const ArgusMotionOK = () => !window.ArgusMotion || ArgusMotion.enabled !== false;
 
   // ---------------------------------------------------------------- mini player (stays on every tab)
-  let mini = null;
+  // miniClosed: the user closed the mini player with its X. Closing pauses the music and keeps the player
+  // hidden until something plays again (the audio "play" event clears it).
+  let mini = null, miniClosed = false;
   function sync() {
     if (npEl && npEl.isConnected) nowPlaying(npEl);
     else if (root && root.isConnected) { const n = $(".mzdock", root); if (n) nowPlaying(n); }
@@ -856,7 +862,7 @@ const ArgusMusic = (() => {
     window.dispatchEvent(new CustomEvent("argusmedia:player", { detail: state() }));
   }
   function miniSync() {
-    const t = cur(), hide = !t || viewShown("music");
+    const t = cur(), hide = !t || miniClosed || viewShown("music");
     if (!mini) {
       mini = h("div", "mzmini glass-high"); mini.id = "mzMini";
       document.body.append(mini);
@@ -865,10 +871,39 @@ const ArgusMusic = (() => {
     if (!t) return;
     const playing = P.audio && !P.audio.paused;
     mini.innerHTML = `<button class="open" title="Open ${BrandName.NAME} Music">${cover(t, "sm")}<span class="m"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.a || (BrandName.NAME + " Music"))}</span></span></button>
-      <button class="mzround sm pp" aria-label="${playing ? "Pause" : "Play"}">${mi(playing ? "pause" : "play", "i sm")}</button><button class="mzround ghost sm nx" aria-label="Next">${mi("next", "i sm")}</button><span class="bar"><i></i></span>`;
+      <button class="mzround sm pp" aria-label="${playing ? "Pause" : "Play"}">${mi(playing ? "pause" : "play", "i sm")}</button><button class="mzround ghost sm nx" aria-label="Next">${mi("next", "i sm")}</button><button class="mzround ghost sm x" aria-label="Close player" title="Close player">${mi("x", "i sm")}</button><span class="bar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100"><i></i></span>`;
     $(".open", mini).onclick = () => show("music");
     $(".pp", mini).onclick = toggle; $(".nx", mini).onclick = () => next(false);
+    $(".x", mini).onclick = e => { e.stopPropagation(); miniClose(); };
+    miniSeek($(".bar", mini));
     progress();
+  }
+  function miniClose() {
+    if (P.audio && !P.audio.paused) P.audio.pause(); // the pause event re-syncs; set the flag first so it hides
+    miniClosed = true; miniSync();
+  }
+  // The thin bar under the mini player seeks: click or drag along it, or arrow keys (5 s, Home/End).
+  function miniDur() { const a = P.audio, t = cur(); return a && isFinite(a.duration) ? a.duration * 1000 : (t && t.d) || 0; }
+  function miniSeek(bar) {
+    if (!bar) return;
+    const at = e => { const r = bar.getBoundingClientRect(); return r.width ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0; };
+    const paint = f => { $("i", bar).style.width = f * 100 + "%"; };
+    bar.onpointerdown = e => {
+      e.preventDefault(); e.stopPropagation();
+      const d = miniDur(); if (!d) return;
+      bar.dataset.drag = "1"; if (bar.setPointerCapture && e.pointerId != null) try { bar.setPointerCapture(e.pointerId); } catch (x) {}
+      paint(at(e));
+      const move = ev => paint(at(ev));
+      const up = ev => { bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); delete bar.dataset.drag; seekTo(at(ev) * miniDur()); progress(); };
+      bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+    };
+    bar.onclick = e => e.stopPropagation();
+    bar.onkeydown = e => {
+      const a = P.audio, d = miniDur(); if (!a || !d) return;
+      const pos = a.currentTime * 1000, k = e.key;
+      const to = k === "ArrowRight" || k === "ArrowUp" ? pos + 5000 : k === "ArrowLeft" || k === "ArrowDown" ? pos - 5000 : k === "Home" ? 0 : k === "End" ? d - 1000 : null;
+      if (to == null) return; e.preventDefault(); seekTo(to); progress();
+    };
   }
   // Show / hide the mini player when the view changes (no hook into show(): watch #view).
   const vw = document.getElementById("view");
