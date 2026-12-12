@@ -38,6 +38,7 @@ type wkTab struct {
 	title   string
 	favicon string
 	loading bool
+	profile string // browser profile key ("" = default; browser_profiles.go)
 }
 
 type wkEvalRes struct {
@@ -72,6 +73,8 @@ type linuxWebKitBrowser struct {
 	snapCh  map[uintptr]chan wkSnapRes
 
 	revived map[string]bool // pages already reloaded once for staying blank (reviveBlank), by URL
+
+	ctxs map[string]unsafe.Pointer // WebKitWebContext of each profile other than the default, by key (GTK thread)
 }
 
 var linuxWK = &linuxWebKitBrowser{
@@ -226,6 +229,11 @@ func argusWKRegisterPopupTab(wv, parent unsafe.Pointer) C.int {
 	b.nextTab++
 	id := b.nextTab
 	t := &wkTab{id: id, idStr: strconv.Itoa(id), wv: wv, url: "about:blank"}
+	for _, p := range b.tabs {
+		if p.wv == parent {
+			t.profile = p.profile // a popup shares its opener's context, so its profile
+		}
+	}
 	b.tabs = append(b.tabs, t)
 	if cur := b.activeTabLocked(); cur == nil || cur.wv == parent {
 		b.current = id // a popup from the tab in front comes to the front; one from a browser task's tab stays behind
@@ -389,6 +397,7 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 		return nil
 	}
 
+	sweepEphemeralProfiles() // what a crash left of throwaway profiles, before the first tab (browser_profiles.go)
 	root := filepath.Join(config.Dir(), "browser-webkit")
 	dataDir := filepath.Join(root, "data")
 	cacheDir := filepath.Join(root, "cache")
@@ -495,7 +504,7 @@ func (b *linuxWebKitBrowser) Tabs() ([]BrowserTab, string, bool) {
 	curStr := ""
 	loading := false
 	for _, t := range b.tabs {
-		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon})
+		out = append(out, BrowserTab{ID: t.idStr, URL: t.url, Title: t.title, Favicon: t.favicon, Profile: t.profile})
 		if t.id == b.current {
 			curStr = t.idStr
 			loading = t.loading
@@ -525,6 +534,77 @@ func (b *linuxWebKitBrowser) NewTabBehind(rawURL string) (string, error) {
 }
 
 func (b *linuxWebKitBrowser) newTabAt(rawURL string, front bool) (string, error) {
+	return b.NewTabIn(rawURL, profMain, front)
+}
+
+// wkProfilePaths are the data folder, cache folder and cookie database of a named profile.
+func wkProfilePaths(key string) (data, cache, cookies string, err error) {
+	dir, err := profileDir("webkit", key)
+	if err != nil {
+		return "", "", "", err
+	}
+	return filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite"), nil
+}
+
+// profileCtxOnMain is profile key's WebKitWebContext, made the first time (GTK thread). nil for the default profile.
+func (b *linuxWebKitBrowser) profileCtxOnMain(key string) (unsafe.Pointer, error) {
+	if key == profMain {
+		return nil, nil
+	}
+	b.mu.Lock()
+	c := b.ctxs[key]
+	b.mu.Unlock()
+	if c != nil {
+		return c, nil
+	}
+	if isEphemeralKey(key) {
+		c = C.argus_wk_profile_ctx(nil, nil, nil, 1)
+	} else {
+		data, cache, cookies, err := wkProfilePaths(key)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(data, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(cache, 0o700); err != nil {
+			return nil, err
+		}
+		cd, cc, ck := C.CString(data), C.CString(cache), C.CString(cookies)
+		c = C.argus_wk_profile_ctx(cd, cc, ck, 0)
+		C.free(unsafe.Pointer(cd))
+		C.free(unsafe.Pointer(cc))
+		C.free(unsafe.Pointer(ck))
+	}
+	if c == nil {
+		return nil, errors.New("could not make a browser profile")
+	}
+	b.mu.Lock()
+	if b.ctxs == nil {
+		b.ctxs = map[string]unsafe.Pointer{}
+	}
+	b.ctxs[key] = c
+	b.mu.Unlock()
+	return c, nil
+}
+
+// TabProfile is the profile of tab idStr, and whether it is open.
+func (b *linuxWebKitBrowser) TabProfile(idStr string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t := b.tabLocked(idStr); t != nil && idStr != "" {
+		return t.profile, true
+	}
+	return "", false
+}
+
+// NewTabIn opens a tab in profile key (browser_profiles.go); front=false leaves the tab in front where it is.
+func (b *linuxWebKitBrowser) NewTabIn(rawURL, key string, front bool) (string, error) {
+	if key != profMain && !isEphemeralKey(key) {
+		if _, err := validProfileName(key); err != nil {
+			return "", err
+		}
+	}
 	if err := b.Ensure(nil); err != nil {
 		return "", err
 	}
@@ -540,23 +620,32 @@ func (b *linuxWebKitBrowser) newTabAt(rawURL string, front bool) (string, error)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var wv unsafe.Pointer
+	var profErr error
 	if err := b.onMain(ctx, func() {
+		pc, err := b.profileCtxOnMain(key)
+		if err != nil {
+			profErr = err
+			return
+		}
 		cu := C.CString(u)
 		defer C.free(unsafe.Pointer(cu))
 		f := C.int(0)
 		if front {
 			f = 1
 		}
-		wv = C.argus_wk_new_tab_at(C.int(id), cu, f)
+		wv = C.argus_wk_new_tab_in(pc, C.int(id), cu, f)
 	}); err != nil {
 		return "", err
+	}
+	if profErr != nil {
+		return "", profErr
 	}
 	if wv == nil {
 		return "", errors.New("could not open new tab")
 	}
 	idStr := strconv.Itoa(id)
 	b.mu.Lock()
-	b.tabs = append(b.tabs, &wkTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank"})
+	b.tabs = append(b.tabs, &wkTab{id: id, idStr: idStr, wv: wv, url: u, loading: u != "about:blank", profile: key})
 	if front || len(b.tabs) == 1 {
 		b.current = id
 	}
@@ -622,6 +711,11 @@ func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
 			next = b.activeTabLocked()
 		}
 	}
+	var freeCtx unsafe.Pointer // a throwaway profile whose last tab this was: its in-memory store goes with it
+	if isEphemeralKey(victim.profile) && !b.profileUsedLocked(victim.profile) {
+		freeCtx = b.ctxs[victim.profile]
+		delete(b.ctxs, victim.profile)
+	}
 	b.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -631,7 +725,13 @@ func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
 		if next != nil {
 			C.argus_wk_switch_tab(next.wv)
 		}
+		if freeCtx != nil {
+			C.argus_wk_free_ctx(freeCtx)
+		}
 	})
+	if isEphemeralKey(victim.profile) && freeCtx != nil {
+		profileGone(victim.profile)
+	}
 	if next == nil {
 		_, _ = b.NewTab("about:blank")
 	} else {
@@ -643,6 +743,16 @@ func (b *linuxWebKitBrowser) CloseTab(idStr string) error {
 		}
 	}
 	return nil
+}
+
+// profileUsedLocked says whether an open tab is in profile key.
+func (b *linuxWebKitBrowser) profileUsedLocked(key string) bool {
+	for _, t := range b.tabs {
+		if t.profile == key {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *linuxWebKitBrowser) Navigate(rawURL string) error { return b.NavigateTab("", rawURL) }
@@ -876,7 +986,12 @@ func (b *linuxWebKitBrowser) Stop() {
 	b.tabs = nil
 	b.current = 0
 	b.inited = false
+	ctxs := b.ctxs
+	b.ctxs = nil
 	b.mu.Unlock()
+	for k := range ctxs {
+		profileGone(k) // throwaway profiles end with the browser; named ones keep their folders
+	}
 	if !inited || C.argus_wk_gtk_running() == 0 {
 		return
 	}
@@ -884,6 +999,9 @@ func (b *linuxWebKitBrowser) Stop() {
 	defer cancel()
 	_ = b.onMain(ctx, func() {
 		C.argus_wk_stop()
+		for _, c := range ctxs {
+			C.argus_wk_free_ctx(c)
+		}
 	})
 }
 

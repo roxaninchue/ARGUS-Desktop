@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,41 +27,15 @@ func TestNativeWebKitLinux(t *testing.T) {
 	t.Setenv("ARGUS_BROWSER_BIN", "/nope/no-chrome")
 	t.Setenv("PATH", "")
 
-	ready := make(chan bool, 1)
-	exited := make(chan struct{})
-	go func() {
-		runtime.LockOSThread()
-		defer close(exited)
-		if !linuxWKTestStart() {
-			ready <- false
-			return
-		}
-		ready <- true
-		linuxWKTestMain()
-	}()
-	if ok := <-ready; !ok {
+	a, _, _ := deskTest(t) // before GTK, so GTK stops before deskTest's folders are removed
+	if !startLiveGTK(t) {
 		t.Skip("gtk_init_check failed in this environment")
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && !linuxWK.Available() {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !linuxWK.Available() {
-		linuxWKTestStop()
-		<-exited
-		t.Fatal("linuxWK.Available() stayed false while gtk_main was running")
-	}
-
-	a, _, _ := deskTest(t)
 	shop := webShop(t)
 	oldWait := blankWait
 	blankWait = 300 * time.Millisecond
 	t.Cleanup(func() { blankWait = oldWait })
-	t.Cleanup(func() {
-		hostBrowser.Stop()
-		linuxWKTestStop()
-		<-exited
-	})
+	t.Cleanup(hostBrowser.Stop)
 
 	v := a.BrowserOpen(1000, 700, 1.25)
 	if !v.OK || !v.Native || v.Name != "WebKit" {
