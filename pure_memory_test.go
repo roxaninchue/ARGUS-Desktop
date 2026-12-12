@@ -67,7 +67,7 @@ func TestPureMemoryOffIs037Set(t *testing.T) {
 		t.Fatal("off isn't the 0.37.0 set")
 	}
 	w, _ := json.Marshal(pureMemoryTools())
-	if len(w) > 1800 {
+	if len(w) > 2000 { // 12 Dec 2026: past chats ride on recall (chats, chat, from) instead of a tool of their own
 		t.Fatalf("memory schemas are %d bytes", len(w))
 	}
 	for _, tl := range pureMemoryTools() {

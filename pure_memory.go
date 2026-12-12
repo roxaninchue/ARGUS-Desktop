@@ -106,9 +106,11 @@ func boolSchema(desc string) map[string]any {
 func pureMemoryTools() []llm.Tool {
 	src := "user_stated (default), user_confirmed, tool_observed or agent_inferred"
 	return []llm.Tool{
-		pureTool(pureRecallName, "Search the user's memory, kept across chats. Returns the most relevant current lines with ids, sources and dates; with no query, the newest.",
-			map[string]any{"query": str("Words"), "limit": num(fmt.Sprintf("Default %d", pureRecallLines)), "source": str("Only lines from this source"), "history": boolSchema("Include superseded and expired lines")}),
-		pureTool(pureRememberName, "Save a line to the user's memory, kept across chats. What the user asks to keep is saved only by this. Returns whether it was added, confirmed, merged into a line, or superseded one (kept as history).",
+		pureTool(pureRecallName, "Search the user's memory, kept across chats: the most relevant current lines with ids, sources and dates; no query, the newest. "+
+			"chats=true: past chats instead (no query lists them); chat=<id> reads one.",
+			map[string]any{"query": str("Words"), "limit": num(fmt.Sprintf("Default %d", pureRecallLines)), "source": str("Only lines from this source"), "history": boolSchema("Include superseded and expired lines"),
+				"chats": boolSchema("Past chats"), "chat": str("Chat id"), "from": num("Page start")}),
+		pureTool(pureRememberName, "Save a line to the user's memory, kept across chats. What the user asks to keep is saved only by this. Returns whether it was added, confirmed, merged, or superseded a line (kept as history).",
 			map[string]any{"text": str("The line"), "subject": str("About whom or what (default: user)"), "kind": str("profile, preference, person, project, decision or fact"),
 				"source": str(src), "replaces": num("Id of a line this one corrects"), "expires": str("Date it stops being true, YYYY-MM-DD")}, "text"),
 		pureTool(pureForgetName, "Delete lines from the user's memory with their history: by id, by words, or every line from one source. Returns what was deleted.",
@@ -199,6 +201,11 @@ func pureMemoryArgsFor(tool, raw string) string {
 		if v, ok := firstVal(m, memHistoryKeys); ok {
 			if b, isB := v.(bool); isB && b {
 				out["history"] = true
+			}
+		}
+		for _, k := range []string{"chats", "chat", "from"} { // past chats (pure_pastchats.go)
+			if v, ok := m[k]; ok {
+				out[k] = v
 			}
 		}
 	case pureRememberName:
@@ -336,6 +343,12 @@ func pureMind() *mind.DB {
 
 func (a *App) pureMemoryRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	m := parseArgsMap(c.Function.Arguments)
+	if c.Function.Name == pureRecallName { // past chats need no mind.db (pure_pastchats.go)
+		chat, _ := m["chat"].(string)
+		if b, _ := m["chats"].(bool); b || m["chats"] == "true" || strings.TrimSpace(chat) != "" {
+			return a.pastChatsRun(s.id, m)
+		}
+	}
 	d := pureMind()
 	verb := map[string]string{pureRecallName: "Not run:", pureRememberName: "Not saved:", pureForgetName: "Not removed:"}[c.Function.Name]
 	if d == nil {
