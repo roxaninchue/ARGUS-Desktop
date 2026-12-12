@@ -1541,6 +1541,23 @@ func lastUserText(h []llm.Message) string {
 	return ""
 }
 
+// taskText is the request a turn works on: the newest user message, or, for a [Continue], the request it picks
+// back up. The task note, the review and the verify gate read it, so a Continue is judged against what the user
+// asked, not against "Pick up exactly where you stopped" (Dec 2026: a Continue after "/nwe" got a task note from an
+// older bot request, and the review sent a right answer back seven times).
+func taskText(h []llm.Message) string {
+	for i := len(h) - 1; i >= 0; i-- {
+		if h[i].Role != "user" {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(h[i].Content), continueTag) {
+			continue
+		}
+		return h[i].Content
+	}
+	return lastUserText(h)
+}
+
 func recentQuery(h []llm.Message) string {
 	var parts []string
 	users, replies := 0, 0

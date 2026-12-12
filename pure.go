@@ -182,10 +182,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	shrink := 0
 	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
 	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
-	vg := newVerifyGate(a, s, lastUserText(s.hist))
+	vg := newVerifyGate(a, s, taskText(s.hist))
 	// Unreleased (the owner, 11 Dec 2026): the turn and session notepads, the task note and the answer review
 	// (pure_notes.go). nil for a greeting or chit-chat.
-	notes := a.notesStart(ctx, s, lastUserText(s.hist), len(sent) > 0)
+	notes := a.notesStart(ctx, s, taskText(s.hist), len(sent) > 0)
 	vg.rubric = notes.taskNote
 	final := ""
 	defer func() { notes.end(final) }()

@@ -81,3 +81,15 @@ func TestParseCriteriaDecide(t *testing.T) {
 		t.Fatal("the brief asks for criteria")
 	}
 }
+
+// An item the request doesn't call for (the task note misread it) never sends a right reply back.
+func TestParseUnaskedItemIgnored(t *testing.T) {
+	v, ok := Parse(`{"verdict":"pass","criteria":[{"item":"asks for the bot's name","met":false,"asked":false}],"issues":[]}`)
+	if !ok || !v.Pass || len(v.Issues) != 0 {
+		t.Fatalf("unasked item should not count: %+v", v)
+	}
+	v, ok = Parse(`{"verdict":"pass","criteria":[{"item":"lists /new","met":false,"asked":true}],"issues":[]}`)
+	if !ok || v.Pass {
+		t.Fatalf("asked unmet item should count: %+v", v)
+	}
+}

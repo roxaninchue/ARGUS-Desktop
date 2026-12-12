@@ -998,6 +998,14 @@ function submit(now) {
   if (!text && !ATT.length) return;
   if (!text) text = ATT.some(a => a.kind === "image") ? "Look at this." : "Take a look at this.";
   if (/^\/\S+$/.test(text)) { const c = matchCommands(text.slice(1))[0]; if (c) { input.value = ""; runCommand(c); return; } }
+  // A one-word slash that is no command (a typo: /nwe) stays in the box with the nearest commands offered, rather
+  // than going to the model as a message (Dec 2026). A path (/home/x) has a second slash and still sends.
+  if (/^\/[a-z][a-z-]{0,23}$/i.test(text)) {
+    const near = nearCommands(text.slice(1).toLowerCase());
+    if (typeof toastLine === "function") toastLine(`No /${text.slice(1)} command` + (near.length ? `. Did you mean /${near[0].name}?` : "."));
+    if (near.length) openMenu("cmd", near.map(c => ({ ...c, slash: true })));
+    return;
+  }
   const q = window.Bubbles && Bubbles.takeQuote ? Bubbles.takeQuote() : null;
   const payload = q && q.text ? `> ${q.text}\n\n${text}` : text;
   input.value = ""; grow();
@@ -1933,6 +1941,19 @@ async function skillMenuItems() {
 let menu = { items: [], idx: 0, kind: "" };
 const menuOpen = () => $("#menu") && $("#menu").style.display !== "none";
 const matchCommands = q => PickFilter.rank(COMMANDS, q);
+// Commands within two edits of a typed word, closest first (/nwe → /new).
+function editDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function nearCommands(w) {
+  return COMMANDS.map(c => ({ c, d: editDist(w, c.name) })).filter(x => x.d <= 2).sort((a, b) => a.d - b.d).slice(0, 5).map(x => x.c);
+}
 const NOUN = { skills: "skill", model: "model", project: "project", theme: "theme", commands: "command", attach: "item" };
 function closeMenu() { const m = $("#menu"); if (m) { m.style.display = "none"; const ib = m.closest(".inbox"); if (ib) ib.classList.remove("has-menu"); } menu.kind = ""; menu.all = null; menu.cmd = ""; const pl = $("#plus"); if (pl) pl.classList.remove("open"); }
 

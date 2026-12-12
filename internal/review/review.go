@@ -40,6 +40,14 @@ type Criterion struct {
 	Item     string `json:"item"`
 	Met      bool   `json:"met"`
 	Evidence string `json:"evidence,omitempty"` // where the reply or the evidence shows it, or what's missing
+	// Asked is false when the user's request doesn't call for the item: the task note misread it. Such an item never
+	// counts against the reply (Dec 2026: a note built from an older request sent a right answer back seven times).
+	Asked *bool `json:"asked,omitempty"`
+}
+
+// counts is whether an unmet item holds the reply back.
+func (c Criterion) counts() bool {
+	return !c.Met && strings.TrimSpace(c.Item) != "" && (c.Asked == nil || *c.Asked)
 }
 
 // Input is what a review reads.
@@ -76,11 +84,11 @@ func Lens(kind string) string {
 func System(kind string) string {
 	return `You are a strict reviewer. You judge an assistant's finished reply before the user sees it. You never rewrite it; you list what is wrong so the assistant can fix it.
 ` + Lens(kind) + `
-Judge against the task note's Done when (the rubric) and the request. Use the evidence: commands and checks that really ran, and what the output files really contain. A claim the evidence contradicts is wrong. A claim that could have been computed or looked at but wasn't is unverified: say so and give the check.
+The request is the user's own words and outranks the task note. The task note is the assistant's own reading of it and can be wrong (built from an older request, or reading more into it than is there). Judge against the task note's Done when (the rubric) only where the request supports it. When the reply answers what the request actually asks, correctly, it passes, even where it departs from the note. Use the evidence: commands and checks that really ran, and what the output files really contain. A claim the evidence contradicts is wrong. A claim that could have been computed or looked at but wasn't is unverified: say so and give the check.
 Be silent about style, tone and length unless the request set them. Report only real defects, most serious first, at most 8. Don't invent problems; a correct reply passes.
-Settle every Done when item one by one in criteria: met only when the reply states it and the evidence (or the reply's own shown work) supports it; otherwise not met, with what is missing.
+Settle every Done when item one by one in criteria: met only when the reply states it and the evidence (or the reply's own shown work) supports it; otherwise not met, with what is missing. Set asked to false on an item the request doesn't call for; it then never counts against the reply.
 Reply with JSON only:
-{"verdict":"pass"|"fix","criteria":[{"item":"...","met":true,"evidence":"..."}],"issues":[{"where":"...","problem":"...","fix":"...","check":"...","serious":true}]}`
+{"verdict":"pass"|"fix","criteria":[{"item":"...","met":true,"asked":true,"evidence":"..."}],"issues":[{"where":"...","problem":"...","fix":"...","check":"...","serious":true}]}`
 }
 
 // User is the reviewer's input.
@@ -132,7 +140,7 @@ func Parse(out string) (v Verdict, ok bool) {
 	}
 	for _, c := range v.Criteria {
 		item := strings.TrimSpace(c.Item)
-		if c.Met || item == "" {
+		if !c.counts() {
 			continue
 		}
 		dup := false
@@ -164,7 +172,7 @@ func Parse(out string) (v Verdict, ok bool) {
 
 func anyUnmet(cs []Criterion) bool {
 	for _, c := range cs {
-		if !c.Met && strings.TrimSpace(c.Item) != "" {
+		if c.counts() {
 			return true
 		}
 	}
