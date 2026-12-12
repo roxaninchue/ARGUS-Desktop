@@ -60,13 +60,17 @@ func signinPageFields(ctx context.Context) (signinPage, error) {
 		return signinPageHook(), nil
 	}
 	var p signinPage
-	if nb := activeNativeBrowser(); nb != nil {
+	nb, err := nativeFor(ctx)
+	if err != nil {
+		return p, err
+	}
+	if nb != nil {
 		if err := nb.Ensure(hostBrowser.emitState); err != nil {
 			return p, err
 		}
 		return p, nativeEvalJSON(ctx, nb, signinFieldsJS, &p)
 	}
-	s, err := webSession(ctx, hostWebID)
+	s, err := webSessionFor(ctx)
 	if err != nil {
 		return p, err
 	}

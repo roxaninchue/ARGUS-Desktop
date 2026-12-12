@@ -352,6 +352,7 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 		a.agents.SetWaiting(h, true, "Waiting for you to fill in a sign-in form")
 		defer a.agents.SetWaiting(h, false, "Working on it")
 	}
+	ctx = withBrowserTask(ctx, ag.Session) // a browser task's browser calls work in its own tab (browser_tasktabs.go)
 	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, h, title, detail) })
 	ctx = context.WithValue(ctx, declinesKey{}, a.agentDeclines(h))
 	c := llm.ToolCall{ID: "agent", Type: "function"}

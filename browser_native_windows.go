@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"image/jpeg"
 	"math"
 	"os"
@@ -25,6 +24,7 @@ import (
 	"unsafe"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
+	"github.com/lacksonkapapahue/argus-desktop/internal/snapimg"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"golang.org/x/sys/windows"
 )
@@ -909,13 +909,10 @@ func (b *windowsWV2Browser) snapshot(ctx context.Context, t *winTab) ([]byte, er
 		}
 		n := w * h * 4
 		raw := unsafe.Slice((*byte)(bits), n)
-		img := image.NewRGBA(image.Rect(0, 0, w, h))
-		for i := 0; i < n; i += 4 {
-			img.Pix[i+0] = raw[i+2] // R
-			img.Pix[i+1] = raw[i+1] // G
-			img.Pix[i+2] = raw[i+0] // B
-			img.Pix[i+3] = 255      // A
-		}
+		// WebView2 drawn by DWM comes back premultiplied: setting A=255 on it left every see-through pixel
+		// composited on black, so the page went dark (Finn, 2026-12-12). snapimg composites it on white, and
+		// keeps plain GDI output (alpha 0 everywhere) as drawn.
+		img := snapimg.FromBGRA(raw, w, h)
 		var buf bytes.Buffer
 		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: deskVisionQ}); err != nil {
 			capErr = err
