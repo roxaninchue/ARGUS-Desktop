@@ -117,6 +117,7 @@ func pureSet() []llm.Tool {
 		out = append(out, pureBGestureTools()...) // swipe and watch (pure_browser_gestures.go)
 		out = append(out, pureBTabsTools()...)    // every tab: look and close (pure_browser_tabs.go)
 		out = append(out, pureAttachTools()...)   // files in the reply (reply_files.go)
+		out = append(out, pureExtrasTools()...)   // look, hear, clipboard, notify, checkpoints: one tool (pure_extras.go)
 	}
 	if pureFilesOn && pureWritesOn && pureJobsOn && pureStage5On && pureWebOn && pureMemoryOn && pureBrowserOn && pureStatusOn {
 		out = append(out, pureStatusTools()...) // Unreleased (plan step 3): Argus's own state in one call
@@ -1097,6 +1098,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureDoc(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureDocRun(ctx, s, c)
 	}
+	if isPureExtras(c.Function.Name) && toolSent(sent, c.Function.Name) {
+		return a.pureExtrasRun(ctx, s, c)
+	}
 	if isPureAttach(c.Function.Name) && toolSent(sent, c.Function.Name) {
 		return a.pureAttachRun(ctx, s, c) // files in the reply (reply_files.go)
 	}
@@ -1152,7 +1156,8 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 		}
 	}
 	env := *a.tenv(s)
-	env.Yolo = true // asked above (or Full access); tools.Blocked still refuses inside run_shell
+	pureCheckpoint(&env, cmd) // a repo's files can be put back (pure_extras.go)
+	env.Yolo = true           // asked above (or Full access); tools.Blocked still refuses inside run_shell
 	if ws := a.activeWorkspace(); jobs && env.Jobs != nil && env.Shell != nil && (ws == "" || ws == "host") {
 		// On this computer. A selected Linux instance (ExecOverride) keeps 0.34.0's path, where the old handler
 		// starts a server as that instance's job.
@@ -1397,6 +1402,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, connect.AppToolsName+", which lists the tools of the user's connected accounts and apps"+pureAppNames())
 		case connect.AppRunName:
 			parts = append(parts, connect.AppRunName+", which runs one of those tools")
+		case pureExtrasName:
+			parts = append(parts, pureExtrasName+", which looks at the user's screen, transcribes audio, reads or writes the clipboard, sends a notification, and lists or restores the checkpoints taken before commands that change files")
 		case "ask_user":
 			parts = append(parts, "ask_user, which shows the user a question on this task's card and returns their answer")
 		case pureAgentStartName:
@@ -1415,6 +1422,9 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	sep := ", "
 	if len(parts) > 2 {
 		sep = "; "
+	}
+	if toolNamed(names, pureExtrasName) {
+		return head + strings.Join(parts, sep) + "." // extras can look at the screen
 	}
 	if toolNamed(names, pureBOpenName) {
 		return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen." // 0.39.0

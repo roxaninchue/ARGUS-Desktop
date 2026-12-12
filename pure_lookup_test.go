@@ -106,7 +106,7 @@ func TestPureFindRun(t *testing.T) {
 		{`{"group":"play some music"}`, "Loaded for this turn: media."},
 		{`{"query":"stop the long job"}`, "Loaded for this turn: job_input, job_stop."},
 		{`{"group":"click the button on the page"}`, "Loaded for this turn: browser_click"},
-		{`{"group":"zzz qqq"}`, "No group matches zzz qqq. Groups: browser, secrets, jobs, media, status, install, forget."},
+		{`{"group":"zzz qqq"}`, "No group matches zzz qqq. Groups: browser, secrets, jobs, media, status, install, forget, extras."},
 		{`{}`, "Not run: the call had no group."},
 		{`nope`, "Not run: the arguments weren't valid JSON."},
 	} {

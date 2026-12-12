@@ -39,6 +39,7 @@ var pureLookupGroups = []struct {
 	{"status", "Argus's own state: version, model, usage, settings", []string{"argus_status"}},
 	{"install", "install a program or package", []string{"install_tool"}},
 	{"forget", "delete something from memory", []string{"forget"}},
+	{"extras", "look at the user's screen, transcribe audio, clipboard, notifications, checkpoints and restoring files", []string{pureExtrasName}},
 }
 
 func pureLookupGroupOf(name string) int {
