@@ -31,7 +31,7 @@ osv-scanner:
 
 govulncheck:
   stage: test
-  image: golang:1.26
+  image: golang:1.27
   extends: .free-scan-rules
   allow_failure: true
   script:

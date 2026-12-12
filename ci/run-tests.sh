@@ -2,7 +2,7 @@
 # Runs every automated test the way the 0.26.x fixes were checked (docs/testing/README.md).
 #   ci/run-tests.sh          Go (all packages) + every node check under ci/
 #   ci/run-tests.sh scenario only the two test-job scenarios (tidy Downloads, bake sale site)
-# Needs Go 1.26, and on Linux the WebKitGTK headers for the main package:
+# Needs Go 1.27, and on Linux the WebKitGTK headers for the main package:
 #   sudo apt-get install -y gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev
 # The node checks need jsdom on NODE_PATH:  npm i jsdom  (in any folder; export NODE_PATH=<that>/node_modules)
 set -u

@@ -14,7 +14,7 @@ ci/run-tests.sh scenario   # only the two test-job scenarios
 
 Setup, once:
 
-- Go 1.26. On Linux the main package needs the WebKitGTK headers:
+- Go 1.27. On Linux the main package needs the WebKitGTK headers:
   `sudo apt-get install -y gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev`
 - The node checks need jsdom: run `npm i jsdom` in any folder, then `export NODE_PATH=<that folder>/node_modules`.
 

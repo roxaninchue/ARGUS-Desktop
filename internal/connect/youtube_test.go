@@ -29,7 +29,7 @@ func TestVideoID(t *testing.T) {
 		"https://evil.example/watch?v=dQw4w9WgXcQ":             "", // not YouTube
 		"https://www.youtube.com/channel/UCabc":                "", // a channel, not a video
 		"https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ": "",
-		"dQw4w9WgXcQ/../x":                                     "",
+		"dQw4w9WgXcQ/../x": "",
 	} {
 		if got := videoID(in); got != want {
 			t.Errorf("videoID(%q) = %q, want %q", in, got, want)

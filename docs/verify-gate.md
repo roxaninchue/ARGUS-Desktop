@@ -62,7 +62,7 @@ of being scored as a model failure. Earlier c-matmul and sql-orders scores used 
 ## How to continue
 
 Setup (Linux, arm64 or amd64):
-1. Go 1.26+, plus GTK3 and WebKit2GTK 4.1 dev packages (`libgtk-3-dev libwebkit2gtk-4.1-dev`).
+1. Go 1.27+, plus GTK3 and WebKit2GTK 4.1 dev packages (`libgtk-3-dev libwebkit2gtk-4.1-dev`).
 2. Build: `go build -tags webkit2_41 .`
 3. Unit tests: `go test -tags webkit2_41 -count=1 .` (whole suite ~40 s; gate tests: `-run 'TestGate|TestPureWriteStreams|TestPartialJSON|TestFileStreamer'`).
 4. Live eval: needs `ARGUS_API_KEY` (gateway, an `sk-argus-` key; the admin token is refused on /v1) or `ARGUS_LIVE_PROVIDER=nvidia` + `NVIDIA_API_KEY`. Note that

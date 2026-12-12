@@ -14,16 +14,16 @@ permissions:
   contents: write
   issues: write
 env:
-  WAILS: github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+  WAILS: github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 
 jobs:
   # v0.24.1: chat cards, desktop start, narrow windows and double clicks, on every push (branches too).
   ux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.14' }
       - name: Install Playwright
         run: pip install -q playwright && python -m playwright install --with-deps chromium
       - name: UX checks
@@ -40,15 +40,15 @@ jobs:
         run: python -u ci/signgate_shots.py shots/signgate
       - name: Keep the UX shots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: ux-shots, path: shots, if-no-files-found: ignore }
   shots:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.14' }
       - name: Install Playwright
         run: pip install -q playwright && python -m playwright install --with-deps chromium
       - name: Screenshot the UI
@@ -62,7 +62,7 @@ jobs:
           exit $code
       - name: Keep the shots of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: shots-failed, path: shots, if-no-files-found: ignore }
       - name: Push screenshots to the shots branch
         run: |
@@ -75,9 +75,9 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.26.x' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x' }
       - name: Build
         shell: bash
         run: |
@@ -107,15 +107,15 @@ jobs:
         run: |
           echo "::error::$(grep -E -B1 -A4 -- '--- FAIL|panic:' build.log | head -n 60 | tr '\n' '|')"
           echo "::error::$(tail -n 15 build.log | tr '\n' '|')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/ }
 
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.26.x' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x' }
       - name: Build
         shell: bash
         run: |
@@ -142,15 +142,15 @@ jobs:
         run: |
           { echo "### ${{ github.job }} failed on ${GITHUB_SHA::7}"; echo '```'; tail -n 70 build.log; echo '```'; } > tail.md
           gh issue create -R ${{ github.repository }} --title "CI ${{ github.job }} failed ${GITHUB_SHA::7}" --body-file tail.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/ }
 
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.26.x' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x' }
       - name: Build
         shell: bash
         run: |
@@ -184,9 +184,9 @@ jobs:
         run: |
           { echo "### ${{ github.job }} failed on ${GITHUB_SHA::7}"; echo '```'; tail -n 70 build.log; echo '```'; } > tail.md
           gh issue create -R ${{ github.repository }} --title "CI ${{ github.job }} failed ${GITHUB_SHA::7}" --body-file tail.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: linux, path: dist/ }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: linux-bin, path: argus-desktop-bin }
 
   arch:
@@ -194,8 +194,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: linux-bin }
       - name: Package for Arch
         run: |
@@ -208,7 +208,7 @@ jobs:
           su b -c "cd /tmp/pkg && ARGUS_VERSION=$V makepkg -f --nodeps"
           mkdir dist && cp /tmp/pkg/*.pkg.tar.zst dist/
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: arch, path: dist/ }
 
   # Publishes as soon as Windows, Linux and Arch are built. macOS runners can sit queued for a long
@@ -218,11 +218,11 @@ jobs:
     needs: [windows, linux, arch]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: art }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.26.x' }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x' }
       - name: Checksums and signature
         # SHA256SUMS covers every release asset; SHA256SUMS.sig is its ed25519 signature
         # (ci/sign, key from the BLAZE_UPDATE_SIGNING_KEY secret, never printed).
@@ -258,11 +258,11 @@ jobs:
     needs: [macos, release]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: macos, path: mac }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.26.x' }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x' }
       - name: Add the dmg and re-sign
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
