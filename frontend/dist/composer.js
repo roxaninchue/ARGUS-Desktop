@@ -165,8 +165,6 @@ function initComposer(p) {
   $(".rcancel", p).onclick = () => stopRec(true);
   const input = $("#input", p);
   input.addEventListener("paste", onPaste);
-  // v0.19.1: warm the connection to Argus Cloud on the first key press (the app limits it to once a minute).
-  input.addEventListener("keydown", prewarmCloud);
   // Files dropped anywhere on the window attach to the message (Wails resolves real paths).
   if (window.runtime && typeof window.runtime.OnFileDrop === "function") {
     // 0.25.1: with a bot's thread open, a drop hands the files to that bot instead of the chat.
@@ -182,19 +180,6 @@ function initComposer(p) {
   setTimeout(() => Hints.start(), 0);
 }
 
-// v0.19.1: open the connection to Argus Cloud before Send. Throttled here too, so typing never floods the bridge.
-// v0.19.7: every 25 s at most (was a minute), also when the window becomes visible, and a
-// keep-warm ping every 45 s while the window has focus and was used in the last 5 minutes.
-let lastPrewarm = 0, lastUse = Date.now();
-function prewarmCloud() {
-  lastUse = Date.now();
-  const now = Date.now(); if (now - lastPrewarm < 25000) return; lastPrewarm = now;
-  try { const f = window.go && window.go.main && window.go.main.App && window.go.main.App.CloudPrewarm; if (typeof f === "function") f().catch(() => {}); } catch (e) {}
-}
-addEventListener("focus", prewarmCloud);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) prewarmCloud(); });
-["keydown", "pointerdown"].forEach(ev => addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true }));
-setInterval(() => { if (!document.hidden && document.hasFocus() && Date.now() - lastUse < 300000) { const u = lastUse; prewarmCloud(); lastUse = u; } }, 45000);
 
 // ---------- modes ----------
 function drawModes(p = pane) {

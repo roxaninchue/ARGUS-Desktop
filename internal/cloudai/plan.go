@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 )
 
 // Plan asks the gateway which plan the signed-in account is on (basic, standard or pro), from

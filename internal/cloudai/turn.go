@@ -157,16 +157,6 @@ func (t *Turn) Pin() string {
 	return t.pin
 }
 
-// Switches counts steps answered by another route than the step before.
-func (t *Turn) Switches() int {
-	if t == nil {
-		return 0
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.switches
-}
-
 // Apply sets the turn headers on a gateway request.
 func (t *Turn) Apply(h http.Header) {
 	if t == nil {

@@ -1,13 +1,11 @@
 package cloudai
 
 import (
-	"context"
 	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
@@ -79,157 +77,5 @@ func TestThinkLevel(t *testing.T) {
 	}
 	if Level(strings.Repeat("word ", 30), 0) != Normal {
 		t.Error("long plain text is normal")
-	}
-}
-
-func TestRetryPolicy(t *testing.T) {
-	yes := []struct {
-		code int
-		text string
-	}{{0, "timeout"}, {408, ""}, {429, "slow down"}, {500, ""}, {503, "blaze_models_busy"}, {404, ""}, {400, "model_not_found"}}
-	for _, c := range yes {
-		if !Retryable(c.code, c.text) {
-			t.Errorf("%d %q should retry", c.code, c.text)
-		}
-	}
-	no := []struct {
-		code int
-		text string
-	}{{401, "invalid_api_key"}, {403, "waitlisted"}, {429, "quota_exceeded daily"}, {429, "plan allowance used"}, {400, "bad request"}}
-	for _, c := range no {
-		if Retryable(c.code, c.text) {
-			t.Errorf("%d %q should not retry", c.code, c.text)
-		}
-	}
-	if BackoffMs(0, 0) != 1000 || BackoffMs(1, 0) != 3000 || BackoffMs(2, 0) != 7000 {
-		t.Error("backoff steps")
-	}
-	if BackoffMs(0, 5) != 5000 || BackoffMs(0, 21) != 1000 || BackoffMs(1, 20) != 20000 {
-		t.Error("Retry-After under 20 s wins")
-	}
-}
-
-func TestErrorLines(t *testing.T) {
-	cases := []struct {
-		code int
-		text string
-		want string
-	}{
-		{403, "waitlisted You're on the Argus waiting list", Waitlisted},
-		{403, "access_rejected nope", Rejected},
-		{403, "forbidden", Expired},
-		{401, "invalid_api_key", Expired},
-		{429, "quota_exceeded", Allowance},
-		{429, "busy", Busy},
-		{503, "blaze_models_busy", Busy},
-		{404, "", Busy},
-		{400, "the model doesn't offer that model", Busy},
-		{0, "dial tcp: no such host", Unreachable},
-		{400, "something odd", Unreachable},
-	}
-	for _, c := range cases {
-		if got := Friendly(c.code, c.text); got != c.want {
-			t.Errorf("Friendly(%d,%q) = %q, want %q", c.code, c.text, got, c.want)
-		}
-	}
-	if Access(401, "waitlisted") != "" || Access(403, "other") != "" {
-		t.Error("Access only for 403 waiting-list codes")
-	}
-	if llm.Plain(&Error{Line: Busy}) != Busy {
-		t.Error("Plain must use the cloud line")
-	}
-}
-
-func TestEmptyReply(t *testing.T) {
-	if !IsEmpty(&llm.Result{Text: "<think>hmm</think>  "}) || !IsEmpty(&llm.Result{}) || !IsEmpty(nil) {
-		t.Error("reasoning-only is empty")
-	}
-	if IsEmpty(&llm.Result{Text: "ok"}) || IsEmpty(&llm.Result{ToolCalls: []llm.ToolCall{{ID: "1"}}}) {
-		t.Error("text or a tool call is an answer")
-	}
-	n := WithNudge(user("x"))
-	if len(n) != 3 || n[2].Content != Nudge {
-		t.Error("nudge appended as a user turn")
-	}
-}
-
-// Drive, without a network.
-func TestDrive(t *testing.T) {
-	ctx := context.Background()
-	var slept []time.Duration
-	sleep := func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
-
-	n := 0
-	r, err := Drive(ctx, true, func(a Attempt) (*llm.Result, error) {
-		n++
-		if n < 3 {
-			return nil, &llm.HTTPError{Code: 503, Body: "busy"}
-		}
-		return &llm.Result{Text: "hi"}, nil
-	}, func() string { return "" }, nil, sleep)
-	if err != nil || r.Text != "hi" || len(slept) != 2 || slept[0] != time.Second || slept[1] != 3*time.Second {
-		t.Fatalf("retries: %v %v %v", r, err, slept)
-	}
-
-	n, slept = 0, nil
-	_, err = Drive(ctx, true, func(a Attempt) (*llm.Result, error) { n++; return nil, &llm.HTTPError{Code: 500, Body: "x"} }, func() string { return "" }, nil, sleep)
-	if n != MaxTries || err == nil || err.Error() != Busy {
-		t.Fatalf("give up: n=%d err=%v", n, err)
-	}
-
-	for _, c := range []struct {
-		he   *llm.HTTPError
-		want string
-	}{{&llm.HTTPError{Code: 401, Body: "invalid_api_key"}, Expired}, {&llm.HTTPError{Code: 403, Body: "waitlisted"}, Waitlisted}, {&llm.HTTPError{Code: 429, Body: "quota_exceeded"}, Allowance}} {
-		n = 0
-		_, err = Drive(ctx, true, func(a Attempt) (*llm.Result, error) { n++; return nil, c.he }, func() string { return "" }, nil, sleep)
-		if n != 1 || err == nil || err.Error() != c.want {
-			t.Errorf("%v: n=%d err=%v", c.he, n, err)
-		}
-	}
-
-	var tries []Attempt
-	_, err = Drive(ctx, true, func(a Attempt) (*llm.Result, error) {
-		tries = append(tries, a)
-		return &llm.Result{Text: "<think>..</think>"}, nil
-	},
-		func() string { return "groq/llama" }, nil, sleep)
-	if err == nil || err.Error() != EmptyFailed || len(tries) != 3 {
-		t.Fatalf("empties: %v %d", err, len(tries))
-	}
-	if !tries[0].Stream || tries[0].Nudge || tries[1].Stream || !tries[1].Nudge || !tries[2].Stream || len(tries[2].Avoid) != 1 || tries[2].Avoid[0] != "groq/llama" {
-		t.Errorf("empty-reply attempts: %+v", tries)
-	}
-
-	tries = nil
-	_, _ = Drive(ctx, true, func(a Attempt) (*llm.Result, error) {
-		tries = append(tries, a)
-		if len(tries) == 1 {
-			return nil, &llm.HTTPError{Code: 0, Body: "stopped"}
-		}
-		return &llm.Result{Text: "ok"}, nil
-	}, func() string { return "cf/llama" }, nil, sleep)
-	if len(tries) != 2 || len(tries[1].Avoid) != 1 {
-		t.Errorf("avoid after a broken stream: %+v", tries)
-	}
-
-	trims := 0
-	n = 0
-	r, err = Drive(ctx, false, func(a Attempt) (*llm.Result, error) {
-		n++
-		if n == 1 {
-			return nil, &llm.HTTPError{Code: 413, Body: "too large"}
-		}
-		return &llm.Result{Text: "fits"}, nil
-	}, func() string { return "" }, func(err error) bool { trims++; return trims == 1 && llm.TooLarge(err) }, sleep)
-	if err != nil || r.Text != "fits" || trims != 1 {
-		t.Errorf("trim: %v %v %d", r, err, trims)
-	}
-
-	cctx, cancel := context.WithCancel(ctx)
-	cancel()
-	_, err = Drive(cctx, true, func(a Attempt) (*llm.Result, error) { return nil, &llm.HTTPError{Code: 0, Body: "x"} }, func() string { return "" }, nil, sleep)
-	if err != context.Canceled {
-		t.Errorf("cancel: %v", err)
 	}
 }

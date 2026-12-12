@@ -173,3 +173,11 @@ func (c *Choice) OverrideFor(task string) (Pick, bool) {
 	p, ok := c.Overrides[task]
 	return p, ok
 }
+
+func validEffort(e string) string {
+	switch strings.ToLower(strings.TrimSpace(e)) {
+	case "low", "medium", "high":
+		return strings.ToLower(strings.TrimSpace(e))
+	}
+	return ""
+}

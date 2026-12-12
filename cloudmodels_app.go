@@ -8,10 +8,11 @@ package main
 
 import (
 	"context"
-	"github.com/lacksonkapapahue/argus-desktop/internal/persona"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/persona"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
@@ -23,7 +24,6 @@ var cloudGateway *cloudai.Gateway
 func (a *App) startCloudModels() {
 	choice := cloudai.LoadChoice(config.Dir(), true)
 	gw := cloudai.NewGateway(cloudai.BaseFrom(choice.GatewayURL), a.argusToken)
-	gw.Device = cloudai.DeviceID(config.Dir())
 	cloudGateway = gw
 	// the shared persona, cached on disk and refreshed at most daily
 	persona.Load(config.Dir())
@@ -36,9 +36,6 @@ func (a *App) startCloudModels() {
 		}
 	}()
 }
-
-// CloudPrewarm is kept for the frontend; with no cloud models there is nothing to warm.
-func (a *App) CloudPrewarm() bool { return false }
 
 // argusToken is the signed-in Argus account's session token ("" when signed out).
 func (a *App) argusToken() string {

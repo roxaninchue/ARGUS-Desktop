@@ -8,12 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 )
 
 // Quota is today's allowance. A limit or left of -1 means no cap ("none").
@@ -28,56 +28,6 @@ type Quota struct {
 	ResetsAt      string    `json:"resets_at,omitempty"`
 	LastTokens    int       `json:"last_reply_tokens,omitempty"` // tokens the last reply used, when reported
 	At            time.Time `json:"at"`
-}
-
-func atoiOr(s string, def int) int {
-	s = strings.TrimSpace(s)
-	switch {
-	case s == "":
-		return def
-	case strings.EqualFold(s, "none"):
-		return -1
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return def
-	}
-	return n
-}
-
-// QuotaFrom reads the per-reply allowance headers; nil when the gateway sent none.
-func QuotaFrom(h http.Header) *Quota {
-	if h.Get("X-Blaze-Requests-Limit") == "" && h.Get("X-RateLimit-Remaining-Requests") == "" {
-		return nil
-	}
-	return &Quota{
-		Plan:          h.Get("X-Blaze-Plan"),
-		RequestsUsed:  atoiOr(h.Get("X-Blaze-Requests-Used"), 0),
-		RequestsLimit: atoiOr(h.Get("X-Blaze-Requests-Limit"), 0),
-		RequestsLeft:  atoiOr(h.Get("X-RateLimit-Remaining-Requests"), 0),
-		TokensUsed:    atoiOr(h.Get("X-"+brand.NAME+"-Tokens-Used"), 0),
-		TokensLimit:   atoiOr(h.Get("X-"+brand.NAME+"-Tokens-Limit"), -1),
-		TokensLeft:    atoiOr(h.Get("X-"+brand.NAME+"-Tokens-Remaining"), -1),
-		ResetsAt:      h.Get("X-Blaze-Quota-Reset"),
-		At:            time.Now(),
-	}
-}
-
-// noteQuota keeps the newest allowance, adding this reply's tokens (the headers are as of its start).
-func (g *Gateway) noteQuota(q *Quota, replyTokens int) {
-	if q == nil {
-		return
-	}
-	if replyTokens > 0 {
-		q.LastTokens = replyTokens
-		q.TokensUsed += replyTokens
-		if q.TokensLeft >= 0 {
-			q.TokensLeft = max(0, q.TokensLeft-replyTokens)
-		}
-	}
-	g.mu.Lock()
-	g.quota = q
-	g.mu.Unlock()
 }
 
 // LastQuota is the newest allowance seen (nil before any reply or Usage call).
