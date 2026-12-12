@@ -117,3 +117,23 @@ func TestBotHasStatus(t *testing.T) {
 		t.Fatalf("%q %+v", last.Content, last.Receipt)
 	}
 }
+
+// Bots are Argus: every bot has argus_docs and it answers from the guide.
+func TestBotHasDocs(t *testing.T) {
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	a := &App{cfg: &config.Config{}}
+	a.BotSave(BotSaveReq{Name: "Quill", Label: "Writer", Kits: []string{}, Color: "#EC4899"})
+	b := a.BotGet("quill").Bot
+	n := 0
+	for _, tl := range botTools(b) {
+		if tl.Function.Name == pureManualName {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("argus_docs %d times", n)
+	}
+	if r := a.botExec(context.Background(), &botBox{bot: b}, map[string]bool{}, pureManualName, `{"query":"pair phone"}`); !strings.Contains(r, "Pairing") {
+		t.Fatalf("%q", r)
+	}
+}

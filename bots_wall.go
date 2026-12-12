@@ -68,6 +68,7 @@ func botPureSchemas() map[string]llm.Tool {
 	add(pureWebTools())
 	add(pureMemoryTools())
 	add(pureStatusTools())
+	add(pureManualTools())
 	return m
 }
 

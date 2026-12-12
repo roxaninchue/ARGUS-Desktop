@@ -338,7 +338,7 @@ func botTools(b Bot) []llm.Tool {
 	pure := botPureSchemas() // agent chat is Argus chat (bots_wall.go): Argus's own schema wherever the name is Argus's
 	seen := map[string]bool{}
 	for _, n := range botToolNames(b) {
-		if t, ok := pure[n]; ok && n != pureStatusName {
+		if t, ok := pure[n]; ok && n != pureStatusName && n != pureManualName {
 			out = append(out, t)
 			seen[n] = true
 		}
@@ -349,7 +349,7 @@ func botTools(b Bot) []llm.Tool {
 		}
 	}
 	out = append(out, botSecretTool()) // 0.40.0: the secrets shared with this bot, metadata only
-	out = append(out, agents.AskTool(), botStatusTool())
+	out = append(out, agents.AskTool(), botStatusTool(), botManualTool())
 	if reps := botReports(b.ID); len(reps) > 0 {
 		var names []string
 		for _, r := range reps {
@@ -673,6 +673,9 @@ func (a *App) botExec(ctx context.Context, x *botBox, allowed map[string]bool, n
 	}
 	if name == pureStatusName { // bots_pure.go: Argus's own state, read-only, on every bot
 		return a.pureStatusRun(ctx, nil)
+	}
+	if name == pureManualName { // bots_pure.go: Argus's built-in guide, read-only, on every bot (bots are Argus)
+		return manualAnswer(parseArgsMap(args))
 	}
 	if !allowed[name] {
 		return fmt.Sprintf("Refused: %s isn't one of your tools (your kits give you: %s). Do what you can with those, and tell the user which skill this needs.", name, strings.Join(botToolNames(x.bot), ", "))

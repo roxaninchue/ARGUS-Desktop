@@ -111,6 +111,10 @@ func botToolsLine(b Bot) string {
 // botStatusTool is argus_status for a bot (pure_status.go): read-only, on every bot.
 func botStatusTool() llm.Tool { return pureStatusTools()[0] }
 
+// botManualTool is argus_docs for a bot (pure_manual.go): the built-in guide, read-only, on every bot. Bots are
+// extensions of Argus (the owner, 2026-12-12), so they look Argus up the same way.
+func botManualTool() llm.Tool { return pureManualTools()[0] }
+
 // botAlias maps a bot tool to the Argus tool it does the same job as, for the claim check (pure_receipt.go).
 var botAlias = map[string]string{
 	"memory_save": pureRememberName, "memory_update": pureRememberName, "memory_search": pureRecallName,
