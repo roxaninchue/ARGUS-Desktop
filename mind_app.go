@@ -245,10 +245,6 @@ func (a *App) setMindNames() {
 	}
 }
 
-// mindModel is the ArgusRouter preset the memory passes use: free tiers only, cheapest
-// and healthiest first, so save-as-you-go and idle review never spend paid quota.
-const mindModel = "auto/best-free"
-
 // llmQuick is the cheap model call (swappable in tests): llm.Quick over the user's own
 // providers, free models first.
 var llmQuick = func(ctx context.Context, a *App, msgs []llm.Message) (string, error) {

@@ -62,9 +62,6 @@ func (r *Reader) Last() *Snapshot {
 	return r.last
 }
 
-// Front is the frontmost window that isn't Argus (cheap, in-process).
-func (r *Reader) Front() (Win, error) { return probe(r.Skip, 0) }
-
 // Read returns the frontmost window as compact text. A cached snapshot of the same
 // window (same id and title, same thumbnail where one is cheap) younger than ttl is
 // returned as is.

@@ -1550,25 +1550,3 @@ func browserActWords(act string, args map[string]any) string {
 	}
 	return "Reading the page"
 }
-
-// browserFrameB64 is the current picture of the page, for tests.
-func browserFrameB64(ctx context.Context) (string, error) {
-	c := hostBrowser.castConn()
-	if c == nil {
-		return "", errors.New("no live view")
-	}
-	raw, err := c.Call(ctx, "Page.captureScreenshot", map[string]any{"format": "png"})
-	if err != nil {
-		return "", err
-	}
-	var r struct {
-		Data string `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return "", err
-	}
-	if _, err := base64.StdEncoding.DecodeString(r.Data); err != nil {
-		return "", err
-	}
-	return r.Data, nil
-}

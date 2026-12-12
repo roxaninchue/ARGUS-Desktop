@@ -312,33 +312,6 @@ func CachedLiveModels() ([]LiveMember, time.Time) {
 	return append([]LiveMember(nil), liveCache.members...), liveCache.goodAt
 }
 
-// RefreshLiveModels fetches GET /v1/models/live when stale (or when force && >= LiveForceGap since last try).
-func RefreshLiveModels(ctx context.Context, gw *Gateway, force bool) ([]LiveMember, time.Time, error) {
-	now := time.Now()
-	liveCache.mu.Lock()
-	due := liveCache.triedAt.IsZero() || now.Sub(liveCache.triedAt) >= LiveModelsTTL
-	if force && (liveCache.triedAt.IsZero() || now.Sub(liveCache.triedAt) >= LiveForceGap) {
-		due = true
-	}
-	if !due {
-		out := append([]LiveMember(nil), liveCache.members...)
-		at := liveCache.goodAt
-		liveCache.mu.Unlock()
-		return out, at, nil
-	}
-	liveCache.triedAt = now
-	liveCache.mu.Unlock()
-
-	list, err := gw.FetchLive(ctx)
-	liveCache.mu.Lock()
-	defer liveCache.mu.Unlock()
-	if err == nil && len(list) > 0 {
-		liveCache.members = list
-		liveCache.goodAt = time.Now()
-	}
-	return append([]LiveMember(nil), liveCache.members...), liveCache.goodAt, err
-}
-
 // NoteGatewayModelsAt invalidates the TTL when the gateway's X-Blaze-Models-At header advances.
 func NoteGatewayModelsAt(headerVal string) {
 	ms, err := strconv.ParseInt(strings.TrimSpace(headerVal), 10, 64)
@@ -385,32 +358,6 @@ func IsModelDown(key string) bool {
 		return false
 	}
 	return true
-}
-
-// DownModelKeys returns all keys currently marked failing.
-func DownModelKeys() []string {
-	liveCache.mu.Lock()
-	defer liveCache.mu.Unlock()
-	var out []string
-	for k, at := range liveCache.down {
-		if time.Since(at) < PickHoldMin || ((liveCache.goodAt.IsZero() || !liveCache.goodAt.After(at)) && time.Since(at) < PickHoldMax) {
-			out = append(out, k)
-		} else {
-			delete(liveCache.down, k)
-		}
-	}
-	return out
-}
-
-// ResetLiveCache clears cached live models and down markers (used in tests and sign-out).
-func ResetLiveCache() {
-	liveCache.mu.Lock()
-	liveCache.members = nil
-	liveCache.goodAt = time.Time{}
-	liveCache.triedAt = time.Time{}
-	liveCache.modelsAt = 0
-	liveCache.down = map[string]time.Time{}
-	liveCache.mu.Unlock()
 }
 
 // ---------------- Manual Pick context propagation ----------------

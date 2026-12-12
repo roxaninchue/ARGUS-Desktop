@@ -60,8 +60,6 @@ func htmlText(s string) string {
 	return t + strings.TrimSpace(s)
 }
 
-func get(u string) (int, string, error) { return getCtx(context.Background(), u) }
-
 // getCtx is get that gives up when ctx ends (Stop, or a read's per-call deadline).
 func getCtx(ctx context.Context, u string) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)

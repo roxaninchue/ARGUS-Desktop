@@ -3,7 +3,6 @@ package cloudsync
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -357,14 +356,4 @@ func ChatAdapters(s ChatStore, st *State) []Adapter {
 		return e.Deleted || !here
 	}}
 	return []Adapter{head, msg}
-}
-
-// sortedKeys is a helper for deterministic output.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

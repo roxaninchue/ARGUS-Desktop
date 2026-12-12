@@ -86,7 +86,7 @@ func today() string { return time.Now().Format("2006-01-02") }
 // RecordUsage adds one model call. Uses the provider's counts when sent, else estimates.
 func RecordUsage(provider, model string, promptChars int, reply *Result) {
 	if provider == config.RouterID {
-		return // ArgusRouter records the real provider and model itself
+		return // an old config's ArgusRouter id (removed in 0.30.0): nothing real was called
 	}
 	in, out := int64(Estimate(promptChars)), int64(0)
 	if reply != nil {

@@ -105,14 +105,6 @@ func (s *Store) Get(id string) (Widget, bool) {
 	return Widget{}, false
 }
 
-// DataOf is a widget's last content.
-func (s *Store) DataOf(id string) (Data, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.b.Data[id]
-	return d, ok
-}
-
 // idSeq keeps ids made in the same millisecond apart (a random suffix alone collided now and
 // then when several widgets were added at once, e.g. seeding the starters).
 var idSeq atomic.Uint32

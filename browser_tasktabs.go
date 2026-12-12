@@ -97,17 +97,6 @@ func taskOfTab(id string) string {
 	return ""
 }
 
-// forgetTaskTab drops the session of a closed tab.
-func forgetTaskTab(id string) {
-	taskTabs.mu.Lock()
-	for s, t := range taskTabs.bySess {
-		if t == id {
-			delete(taskTabs.bySess, s)
-		}
-	}
-	taskTabs.mu.Unlock()
-}
-
 // browserParallelHook replaces the engine check in tests (nil = the engine in use decides).
 var browserParallelHook func() (bool, string)
 

@@ -156,15 +156,6 @@ func Label(t string) string {
 	return "Custom"
 }
 
-// Online says whether a type needs the network (others are read on this computer).
-func Online(t string) bool {
-	switch t {
-	case Weather, News, Sports, Prices, GitHub:
-		return true
-	}
-	return false
-}
-
 // NormSize is S, M or L.
 func NormSize(s string) string {
 	switch strings.ToUpper(strings.TrimSpace(s)) {
@@ -174,17 +165,6 @@ func NormSize(s string) string {
 		return "L"
 	}
 	return "M"
-}
-
-// LinesFor is how many lines a card of this size shows.
-func LinesFor(size string) int {
-	switch NormSize(size) {
-	case "S":
-		return 0
-	case "L":
-		return 6
-	}
-	return 3
 }
 
 // Ago is "Updated 12 min ago", "Updated just now", "Updated 3 h ago", "Updated yesterday".
@@ -214,14 +194,6 @@ const FreshMs = 50 * 60 * 1000
 
 // StaleMs: older content that couldn't be refreshed shows a quiet "Stale" tag.
 const StaleMs = 3 * 60 * 60 * 1000
-
-// Due says whether a widget needs fetching.
-func Due(fetched, now, maxAge int64) bool { return fetched <= 0 || now-fetched >= maxAge }
-
-// Stale says whether a card shows the stale tag.
-func Stale(fetched, now int64, err string) bool {
-	return fetched > 0 && (err != "" || now-fetched > StaleMs)
-}
 
 // Stack is the widgets of one category: Main on top, the rest peeking underneath.
 type Stack struct {

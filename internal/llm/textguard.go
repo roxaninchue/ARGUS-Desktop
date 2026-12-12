@@ -213,6 +213,3 @@ func (g *TextGuard) Peek() string {
 
 // Pending reports whether text is being held: a suspected call, or a ``` block not closed yet.
 func (g *TextGuard) Pending() bool { return g.rest || g.fence }
-
-// Holding reports whether a suspected call is being held.
-func (g *TextGuard) Holding() bool { return g.rest }

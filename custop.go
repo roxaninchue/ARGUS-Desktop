@@ -76,12 +76,6 @@ func cuHaltedFor(instID string) bool {
 	return cuHalted()
 }
 
-// cuHaltBlocks says whether a terminal_env action is refused while halted: everything that acts,
-// not "list".
-func cuHaltBlocks(act string) bool {
-	return cuHalted() && act != "" && act != "list"
-}
-
 func cuHaltBlocksFor(act, instID string) bool {
 	return cuHaltedFor(instID) && act != "" && act != "list"
 }

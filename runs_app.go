@@ -635,15 +635,6 @@ var chatRuns = false
 // the no-ack foreground follow (kept for a run with no ack at all) switch it off.
 var cloudLocalAck = true
 
-// showAck shows the ack as Argus's bubble and keeps it in the chat.
-func (a *App) showAck(s *session, line string) {
-	a.temit(s, "delta", line)
-	a.mu.Lock()
-	s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
-	a.mu.Unlock()
-	a.temit(s, "done", map[string]any{"ack": true, "route": cloudai.Name})
-}
-
 // showFinal shows a final in the turn's own bubble (foreground).
 func (a *App) showFinal(s *session, f bgrun.Final) {
 	a.mu.Lock()
@@ -838,81 +829,4 @@ func (b *bgSink) event(ev string, d any) {
 			b.lastBad = toolFailed(m["result"])
 		}
 	}
-}
-
-// final is the shadow turn's final; base is how long its history was when it started.
-func (b *bgSink) final(s *session, base int, id, intent string) bgrun.Final {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	f := bgrun.Final{RunID: id, Action: true, DeviceOK: true, Intent: intent}
-	reply := ""
-	for i := len(s.hist) - 1; i >= base && i >= 0; i-- {
-		if s.hist[i].Role == "assistant" && strings.TrimSpace(s.hist[i].Content) != "" {
-			reply = s.hist[i].Content
-			break
-		}
-	}
-	switch b.kind {
-	case "done":
-		f.Kind, f.Reply = bgrun.KindDone, reply
-		f.DeviceRan = b.anyTools
-		f.DeviceOK = !b.lastBad
-		f.NoProof = b.noProof
-		if b.untested {
-			// the reply already ends with the line (app.go); only the "Done ✓" goes
-			f.Untested = true
-			f.Reply = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(f.Reply), strings.TrimSpace(tools.UntestedLine)))
-		}
-	case "stopped":
-		f.Kind, f.Reason, f.Try = bgrun.KindFailed, "It was stopped before it finished.", "Ask again when you're ready."
-	default:
-		line := strings.TrimSpace(b.errLine)
-		if line == "" {
-			line = "Something went wrong before it finished."
-		}
-		f.Kind, f.Reason, f.Try = bgrun.KindFailed, line, "Retry and I'll have another go."
-	}
-	return f
-}
-
-// localBg: an action request on a local / own-key model. The ack shows at once, the composer is
-// free, and the work runs on a shadow copy of the chat in the background.
-func (a *App) localBg(s *session, last string) bool {
-	intent, line := bgrun.LocalAck(stripAttached(last), true)
-	if line == "" {
-		return false
-	}
-	m := a.ensureBgRuns()
-	a.mu.Lock()
-	base := append([]llm.Message(nil), s.hist...)
-	id := "local-" + newID()
-	tr := &runevents.Tracker{RunID: id, Request: stripAttached(last)}
-	var trMu sync.Mutex
-	sink := &bgSink{step: func(name, args string) {
-		trMu.Lock()
-		out := tr.FromToolCall(name, friendlyTool(name, args))
-		trMu.Unlock()
-		a.emitRun(s.id, out...)
-	}}
-	sh := &session{id: s.id, hist: base, folder: s.folder, project: s.project, started: true, tab: s.tab,
-		app: a, ctxFrom: s.ctxFrom, bg: sink}
-	if s.env != nil {
-		e := *s.env
-		e.Status = func(string) {} // no "working" lines
-		sh.env = &e
-	}
-	a.mu.Unlock()
-	// A local run: this computer has the message at once, and the ack is Argus reading it.
-	a.emitRun(s.id, runevents.Accepted(&bgrun.Created{RunID: id}, ""))
-	trMu.Lock()
-	a.emitRun(s.id, tr.Ack()...)
-	trMu.Unlock()
-	a.showAck(s, line)
-	a.finishTurn(s)
-	e := bgrun.Entry{RunID: id, Conv: s.id, Action: true, Intent: intent, Created: time.Now(), Ask: clipAsk(stripAttached(last))}
-	go func() {
-		a.run(a.bgCtx(), sh)
-		m.Land(e, sh.bg.final(sh, len(base), id, intent))
-	}()
-	return true
 }

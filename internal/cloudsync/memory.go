@@ -182,35 +182,3 @@ func (s *MindStore) Remove(l MemLine) error {
 // argus.db has no subject column: kind comes from category ("" = fact), subject is "".
 // Never run it next to MindStore on the same PC: Desktop's MindStore already covers argus.db.
 type ArgusDBStore struct{ DB *store.DB }
-
-func (s *ArgusDBStore) All() []MemLine {
-	var out []MemLine
-	for _, m := range s.DB.Memories() {
-		out = append(out, MemLine{Kind: mind.NormKind(m.Category), Text: m.Text, Updated: m.Updated.UnixMilli()})
-	}
-	return out
-}
-
-func (s *ArgusDBStore) Add(l MemLine) error {
-	at := time.UnixMilli(l.Updated)
-	if l.Updated <= 0 {
-		at = time.Now()
-	}
-	id, _, err := s.DB.Add(l.Text, "", "", at)
-	if err == nil && id > 0 && l.Kind != "" {
-		_ = s.DB.SetCategory(id, mind.NormKind(l.Kind))
-	}
-	return err
-}
-
-func (s *ArgusDBStore) Remove(l MemLine) error {
-	want := MemoryID(l.Text)
-	for _, m := range s.DB.Memories() {
-		if MemoryID(m.Text) == want {
-			if err := s.DB.Delete(m.ID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}

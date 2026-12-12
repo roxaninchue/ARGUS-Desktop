@@ -236,7 +236,7 @@ type ModelItem struct {
 // shows only blaze-auto: in Cloud mode it is the one default and nothing else from Argus is
 // offered (no provider or model names). Other models come only from the user's own providers
 // (a saved key, or a local server they set up); picking one switches to Custom. In Custom mode
-// Auto and ArgusRouter, which route over those same providers, are offered as before.
+// Auto, which routes over those same providers, is offered as before.
 // Keyless is never offered.
 func (a *App) Models() []ModelItem {
 	a.waitReady()

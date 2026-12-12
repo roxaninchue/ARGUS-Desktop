@@ -66,28 +66,8 @@ func unfinishedReply(text string) bool {
 	return m != nil && danglingWords[strings.ToLower(m[1])]
 }
 
-func hasTool(names []string, want string) bool {
-	for _, n := range names {
-		if n == want {
-			return true
-		}
-	}
-	return false
-}
-
 // searchFirstNote sends the model to search instead of giving up.
 const searchFirstNote = "Don't give up on it and don't ask the user: what you don't recognize is most likely newer than your training. Search the web now (web_search; several queries in one reply if there are several names), fetch_page the best sources, then answer the user's question from what you found. Only if the search finds nothing, say so and say what you searched."
-
-// retractLast takes back the reply the model just gave (the user saw it stream): it leaves the chat's history and
-// the chat view drops it ("retract"), so only the answer after the search stays.
-func (a *App) retractLast(s *session, text string) {
-	a.mu.Lock()
-	if k := len(s.hist) - 1; k >= 0 && s.hist[k].Role == "assistant" && len(s.hist[k].ToolCalls) == 0 && s.hist[k].Content == text {
-		s.hist = s.hist[:k]
-	}
-	a.mu.Unlock()
-	a.temit(s, "retract", map[string]any{"text": text})
-}
 
 // contTrim drops what a continuation repeats of the reply it continues (0.27.2, live test 1 Dec
 // 2026: "Kitwe now, not Ndola — gotKitwe now, not Ndola — got it…"). Models asked to "continue

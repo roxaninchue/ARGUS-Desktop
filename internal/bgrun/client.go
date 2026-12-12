@@ -176,11 +176,6 @@ const (
 	StExpired     = "expired"
 )
 
-// Terminal is true for a run that will not change any more.
-func Terminal(st string) bool {
-	return st == StDone || st == StFailed || st == StCancelled || st == StExpired
-}
-
 // API is the gateway's runs surface. HTTP implements it; tests use a fake.
 type API interface {
 	Create(ctx context.Context, req CreateReq) (*Created, error)

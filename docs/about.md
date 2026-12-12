@@ -30,7 +30,6 @@ Argus Desktop is a free AI assistant for Windows, macOS, and Linux (Go + Wails) 
 ### Memory, Skills, Connectors & MCP
 - **Shared Memory & Skills**: SQLite (`~/.argus/argus.db`) and `SKILL.md` skills (`~/.argus/skills`) shared automatically between Argus Desktop and Argus CLI.
 - **Connectors & MCP**: one-click account connectors (Google, GitHub, etc.) and local/remote MCP servers (`~/.argus/mcp.json`).
-- **ArgusRouter**: local OpenAI-compatible AI gateway (`http://127.0.0.1:20128/v1`) with web dashboard (`/dashboard`).
 - **Argus Link**: direct encrypted phone ↔ PC pairing via QR code (`Phone` view) so Argus Android and Argus Desktop can work together.
 
 ## Privacy & Live State

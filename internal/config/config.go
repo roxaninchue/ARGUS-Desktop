@@ -67,15 +67,15 @@ var FreeOrder = []string{"gemini", "groq", "cerebras", "nvidia", "openrouter", "
 var (
 	cmu        sync.RWMutex
 	customBase string
-	bases      = map[string]string{} // per-provider address overrides (ArgusRouter's own, a Cloudflare account)
-	extra      []Provider            // providers added at run time (ArgusRouter's catalog)
+	bases      = map[string]string{} // per-provider address overrides (e2e base, a Cloudflare account)
+	extra      []Provider            // providers added at run time (installed CLI harnesses)
 )
 
 // RouterID was ArgusRouter, the local gateway removed in 0.30. Kept so an old config that
 // names it is recognised (and skipped) instead of failing.
 const RouterID = "argusrouter"
 
-// Register adds providers at run time (ArgusRouter's free-tier catalog). Known ids are skipped.
+// Register adds providers at run time (installed CLI harnesses, internal/llm/harness.go). Known ids are skipped.
 func Register(ps ...Provider) {
 	cmu.Lock()
 	defer cmu.Unlock()
@@ -351,10 +351,10 @@ func keysChanged(provider string) {
 	}
 }
 
-// KeyHook, when set, supplies keys that don't live in the key store (ArgusRouter's local key).
+// KeyHook, when set, supplies keys that don't live in the key store (a test seam).
 var KeyHook func(provider string) string
 
-// Key returns the provider's main key: env var first, then the shared key store.
+// Key returns the provider's main key: a KeyHook key, then the env var, then the shared key store.
 func (c *Config) Key(provider string) string {
 	if KeyHook != nil {
 		if k := KeyHook(provider); k != "" {

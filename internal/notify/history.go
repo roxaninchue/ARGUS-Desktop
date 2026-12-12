@@ -85,23 +85,6 @@ func ClearHistory() {
 	_ = os.Remove(historyPath())
 }
 
-// SentSince counts notifications of kind sent after t ("" = any kind).
-func SentSince(h []Entry, kind string, t time.Time) int {
-	n := 0
-	for _, e := range h {
-		if e.At.Before(t) {
-			break
-		}
-		if (kind == "" || e.Kind == kind) && e.Err == "" {
-			n++
-		}
-	}
-	return n
-}
-
-// Ignored counts the latest suggestions in a row that were dismissed or never clicked.
-func Ignored(h []Entry) int { return IgnoredAt(h, time.Now()) }
-
 // IgnoredAt is Ignored at a given time (a suggestion counts as ignored after 15 minutes).
 func IgnoredAt(h []Entry, now time.Time) int {
 	n := 0

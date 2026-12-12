@@ -541,9 +541,6 @@ func similar(a, b string) float64 {
 	return j
 }
 
-// Similar is similar for callers outside the package (the topic carry list).
-func Similar(a, b string) float64 { return similar(a, b) }
-
 // SameScore is how similar two lines must be to count as one (the newer wins).
 const SameScore = 0.5
 

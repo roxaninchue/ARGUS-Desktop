@@ -113,15 +113,6 @@ type Source interface {
 	Refresh(itemID, kind string) (*Detail, error) // nil = urls don't expire
 }
 
-// StreamPick is the streams to play right away.
-func StreamPick(s Source, kind string, d Detail) []Format {
-	c := s.DefaultChoice(kind, s.Choices(kind, d))
-	if c == nil {
-		return nil
-	}
-	return formatsFor(d, c.Keys)
-}
-
 func formatsFor(d Detail, keys []string) []Format {
 	var out []Format
 	for _, k := range keys {

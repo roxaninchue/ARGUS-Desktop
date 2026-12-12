@@ -896,13 +896,3 @@ func clipTail(s string, n int) string {
 	}
 	return s[:n] + fmt.Sprintf("\n[%d more characters cut]", len(s)-n)
 }
-
-func (m *Manager) hubReadyIDs() []string {
-	var out []string
-	for _, a := range m.hubApps() {
-		if a.ready() {
-			out = append(out, a.ID)
-		}
-	}
-	return out
-}

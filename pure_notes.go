@@ -213,16 +213,6 @@ func (n *turnNotes) tick(ctx context.Context) {
 // at all; tests set it so the next step sees the new note).
 var notesRefreshWait time.Duration
 
-// open is the Done when items the current task note doesn't show as met.
-func (n *turnNotes) open() []notepad.Item {
-	if n == nil {
-		return nil
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return notepad.Open(n.t.Summary)
-}
-
 // learn keeps what a review or a check caught as lessons for the next task of the same kind (any chat).
 func (n *turnNotes) learn(lines []string) {
 	if n == nil || len(lines) == 0 {

@@ -260,9 +260,6 @@ func (p *Proof) Note(name, args, result string) {
 	}
 }
 
-// Changed reports whether the run changed anything.
-func (p *Proof) Changed() bool { return p != nil && p.changes > 0 }
-
 // Untested: the run changed something that nothing afterwards checked, or the last check failed.
 func (p *Proof) Untested() bool { return p != nil && (p.pending || p.failed) }
 

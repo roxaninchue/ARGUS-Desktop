@@ -553,8 +553,6 @@ func mcMatch(e ChatEntry, hay []string, q string) (ChatEntry, bool) {
 	return e, false
 }
 
-func (a *App) mainBusy() bool { return a.convBusy(a.mainConvID()) }
-
 // mcView builds the list (call with mcState held).
 func (a *App) mcView(m *mainChats, q string) ChatsView {
 	now := mcNow()
