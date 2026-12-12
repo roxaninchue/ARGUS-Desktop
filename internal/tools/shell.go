@@ -209,18 +209,19 @@ var danger = regexp.MustCompile(`(?i)(\brm\s+-[a-z]*r[a-z]*f?\s+(/|~|\*|\$HOME|\
 // ---------- background jobs ----------
 
 type job struct {
-	ID      int
-	Cmd     string
-	Owner   string
-	Started time.Time
-	proc    *exec.Cmd
-	stdin   io.WriteCloser
-	mu      sync.Mutex
-	log     bytes.Buffer
-	done    bool
-	code    int
-	stopped bool      // 0.35.0: ended by job_stop / StopAll, not by itself
-	ended   time.Time // 0.35.0: when it ended (zero while it runs)
+	ID        int
+	Cmd       string
+	Owner     string
+	Started   time.Time
+	proc      *exec.Cmd
+	stdin     io.WriteCloser
+	mu        sync.Mutex
+	log       bytes.Buffer
+	done      bool
+	code      int
+	stopped   bool      // 0.35.0: ended by job_stop / StopAll, not by itself
+	ended     time.Time // 0.35.0: when it ended (zero while it runs)
+	dismissed bool      // taken off the list (jobs_dismiss.go): its end posts no note
 }
 
 func (j *job) Write(b []byte) (int, error) {
@@ -298,7 +299,7 @@ func (js *Jobs) StartAsEnv(sh *Shell, run, cmd, owner string, env []string) (*jo
 		}
 		code := j.code
 		j.mu.Unlock()
-		if OnJobDone != nil {
+		if OnJobDone != nil && j.noteDone() {
 			OnJobDone(j.ID, j.Cmd, j.Owner, code, time.Since(j.Started).Seconds())
 		}
 	}()

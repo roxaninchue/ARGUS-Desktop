@@ -190,7 +190,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 	js.mu.Unlock()
 	go func() {
 		<-ended
-		if OnJobDone != nil {
+		if OnJobDone != nil && j.noteDone() {
 			j.mu.Lock()
 			code := j.code
 			j.mu.Unlock()
