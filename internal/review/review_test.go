@@ -62,3 +62,22 @@ func TestLine(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+// 12 Dec 2026: the rubric decides. A "pass" with a Done when item not met is a fix, and the item becomes an issue.
+func TestParseCriteriaDecide(t *testing.T) {
+	v, ok := Parse(`{"verdict":"pass","criteria":[{"item":"holds for every integer","met":true},{"item":"checked for n in -5..5","met":false,"evidence":"no run in the evidence"}],"issues":[]}`)
+	if !ok || v.Pass || len(v.Issues) != 1 || !strings.Contains(v.Issues[0].Problem, "Done when not shown: checked for n in -5..5") || !strings.Contains(v.Issues[0].Problem, "no run") {
+		t.Fatalf("unmet item passed: %+v", v)
+	}
+	v, ok = Parse(`{"verdict":"pass","criteria":[{"item":"a","met":true}],"issues":[{"problem":"style nit"}]}`)
+	if !ok || !v.Pass {
+		t.Fatalf("all met, pass: %+v", v)
+	}
+	v, _ = Parse(`{"verdict":"fix","criteria":[{"item":"units stated","met":false}],"issues":[{"problem":"Units stated nowhere in the result","serious":true}]}`)
+	if v.Pass || len(v.Issues) != 1 {
+		t.Fatalf("an unmet item already named by an issue isn't added twice: %+v", v.Issues)
+	}
+	if !strings.Contains(System("math"), `"criteria"`) {
+		t.Fatal("the brief asks for criteria")
+	}
+}

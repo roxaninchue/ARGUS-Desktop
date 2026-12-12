@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
@@ -282,4 +283,61 @@ func TestEvidenceAndRubricReachTheCritic(t *testing.T) {
 		t.Fatalf("evidence: %v", ev)
 	}
 	_ = review.Lens
+}
+
+// 12 Dec 2026 (the owner: "static, only coming once and then never being used again"): a deep turn's task note is
+// written again after a dump of steps, the model sees the turn so far and the refreshed note at the next step, and
+// what a review caught is kept as a lesson the next task of the same kind starts from.
+func TestNotesLiveRefreshAndLessons(t *testing.T) {
+	notes := 0
+	a, s, _, wait := notesApp(t, "notes-live", func(sys, user string) (string, error) {
+		switch {
+		case sys == notepad.TaskNoteSystem:
+			notes++
+			if notes == 1 {
+				return "Goal: derive the pendulum period\nKind: science\nPlan: 1. linearise 2. solve\nDone when: T = 2π√(L/g) with units; small-angle limit stated\nChecks: units\nStatus:\n- T with units — open\n- small-angle limit stated — open", nil
+			}
+			if !strings.Contains(user, "echo step") {
+				t.Errorf("refresh didn't see the dump:\n%s", user)
+			}
+			return "Goal: derive the pendulum period\nKind: science\nPlan: 1. state the limit\nDone when: T = 2π√(L/g) with units; small-angle limit stated\nChecks: units\nStatus:\n- T with units — met (step 3 printed 2.006 s)\n- small-angle limit stated — open", nil
+		case strings.HasPrefix(sys, "You are a strict reviewer"):
+			return `{"verdict":"fix","criteria":[{"item":"small-angle limit stated","met":false}],"issues":[{"problem":"never states the small-angle approximation","fix":"state sin θ ≈ θ and when it holds","serious":true}]}`, nil
+		case sys == notepad.SessionSystem:
+			return "Topics: pendulum", nil
+		}
+		return "", nil
+	})
+	n := 0
+	var second string
+	long := strings.Repeat("The period is T = 2π√(L/g), about 2.006 s for L = 1 m. ", 5)
+	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
+		n++
+		switch n {
+		case 1:
+			var cs []llm.ToolCall
+			for i := 0; i < notepad.RefreshEvery; i++ {
+				cs = append(cs, shellCall(fmt.Sprintf("e%d", i), fmt.Sprintf(`{"command":"echo step %d"}`, i)))
+			}
+			return &llm.Result{ToolCalls: cs, Finish: "tool_calls"}, nil
+		case 2:
+			second = sysOf(msgs)
+		}
+		o.OnText(long)
+		return &llm.Result{Text: long, Finish: "stop"}, nil
+	}
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "Derive the period of a simple pendulum"})
+	a.run(context.Background(), s)
+	wait()
+	if notes < 2 {
+		t.Fatalf("task note passes: %d, want a refresh after the dump", notes)
+	}
+	for _, want := range []string{"Turn so far", "echo step", "met (step 3", "Not yet shown done", "small-angle limit stated (open)"} {
+		if !strings.Contains(second, want) {
+			t.Errorf("step 2 system lacks %q:\n%s", want, second)
+		}
+	}
+	if l := notepad.LoadLessons(notesDir()).For("science", 5); len(l) == 0 || !strings.Contains(l[0], "small-angle") {
+		t.Fatalf("lesson not kept: %v", l)
+	}
 }

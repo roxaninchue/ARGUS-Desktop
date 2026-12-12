@@ -34,8 +34,8 @@ const (
 	EntryMax      = 600 // characters an entry keeps
 	TurnEntries   = 80  // entries a turn pad keeps (the oldest summarized ones go first)
 	SessionKeep   = 40  // entries a session pad keeps once summarized
-	SummaryMax    = 1600
-	TaskNoteWords = 160
+	SummaryMax    = 2400
+	TaskNoteWords = 220
 )
 
 // Entry is one note.
@@ -110,6 +110,10 @@ type Turn struct {
 	Weights Weights
 	Replans int
 	Reviews int
+	// Refreshes is how many times the task note was written again after a dump (live.go, Due).
+	Refreshes int
+	// Lessons are what earlier tasks of this kind got wrong (live.go), shown to the model and the task note pass.
+	Lessons []string
 }
 
 // NewTurn starts a turn pad for a request, weighed against the session.
@@ -381,8 +385,23 @@ func Render(s *Session, t *Turn) string {
 			}
 		}
 	}
+	if len(t.Lessons) > 0 {
+		w.WriteString("\nLessons from earlier " + t.Kind + " tasks (what reviews and checks caught before; don't repeat them):")
+		for _, l := range t.Lessons {
+			w.WriteString("\n  - " + l)
+		}
+	}
 	if strings.TrimSpace(t.Summary) != "" {
-		w.WriteString("\nTask note (this turn's plan; keep to it, and check the result against Done when before answering):\n" + indent(t.Summary))
+		w.WriteString("\nTask note (this turn's plan, kept current as the work lands; keep to it, and check the result against Done when before answering):\n" + indent(t.Summary))
+		if open := Open(t.Summary); len(open) > 0 {
+			w.WriteString("\nNot yet shown done (settle each with a step or a check before the final answer, or say plainly why it can't be):")
+			for _, it := range open {
+				w.WriteString("\n  - " + it.What + " (" + it.State + ")")
+			}
+		}
+	}
+	if live := Live(t); live != "" {
+		w.WriteString("\nTurn so far (your steps and their results, newest last; x = failed, ! = a check held the reply):\n" + indent(live))
 	}
 	return w.String()
 }
@@ -418,7 +437,8 @@ Kind: one of math, science, research, 3d, video, audio, image, web, doc, data, c
 Plan: up to 5 short numbered steps.
 Done when: concrete, checkable facts about the finished result: what it must contain, show, say or sound like, with exact names, text and numbers from the request.
 Checks: how to establish each Done when beyond a syntax check, fitting the kind of work: for a proof, every step justified and each computable step checked symbolically or numerically, edge and degenerate cases tried; for science, units and dimensions, limiting cases, conservation laws, orders of magnitude, values computed rather than recalled; for a paper or theory, every claim traced to the source, nothing invented, the key assumptions and caveats stated; for code, logic tests with known expected values; for pictures, sound and video, the output itself looked at (frames, on-screen text read back, length and loudness); for 3D and data, round trips (scene to code to scene, data to chart to data).
-At most 160 words. Never invent requirements the request and notes don't support. If the session notes are marked background, don't let their topics shape this task.`
+Status: one line per Done when item, in the form "<item> — met (the step or check that shows it)", "<item> — open" or "<item> — unverified (what would show it)". Mark an item met only when a note from this turn shows it; before any work, every item is open.
+At most 220 words. Never invent requirements the request and notes don't support. If the session notes are marked background, don't let their topics shape this task.`
 
 // SessionSystem is the brief for the session pad's summary pass.
 const SessionSystem = `You keep the session notes of a chat between a user and an assistant: a summary, not a log. Update the notes with the new entries. Use exactly these sections:
@@ -439,8 +459,14 @@ func TaskNoteAsk(s *Session, t *Turn) string {
 			w.WriteString(s.Summary + "\n")
 		}
 	}
+	if len(t.Lessons) > 0 {
+		w.WriteString("\nLessons from earlier " + t.Kind + " tasks (fold the ones that apply into Done when and Checks):\n")
+		for _, l := range t.Lessons {
+			w.WriteString("- " + l + "\n")
+		}
+	}
 	if t.Summary != "" {
-		w.WriteString("\nThe task note so far (revise it with the new notes):\n" + t.Summary + "\n")
+		w.WriteString("\nThe task note so far (revise it with the new notes: move the Plan on to what is left, and update Status from what this turn's notes show):\n" + t.Summary + "\n")
 	}
 	if fr := t.Fresh(); len(fr) > 0 {
 		w.WriteString("\nNotes from this turn so far:\n" + Dump(fr, 30))

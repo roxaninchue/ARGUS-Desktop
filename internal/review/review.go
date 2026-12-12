@@ -28,9 +28,18 @@ type Issue struct {
 
 // Verdict is a review's outcome.
 type Verdict struct {
-	Pass   bool    `json:"-"`
-	Raw    string  `json:"verdict"`
-	Issues []Issue `json:"issues"`
+	Pass     bool        `json:"-"`
+	Raw      string      `json:"verdict"`
+	Issues   []Issue     `json:"issues"`
+	Criteria []Criterion `json:"criteria,omitempty"`
+}
+
+// Criterion is one Done when item and whether the reply and the evidence show it (12 Dec 2026: the rubric is
+// settled item by item, so a reply can't pass with a Done when item left unshown, whatever the verdict says).
+type Criterion struct {
+	Item     string `json:"item"`
+	Met      bool   `json:"met"`
+	Evidence string `json:"evidence,omitempty"` // where the reply or the evidence shows it, or what's missing
 }
 
 // Input is what a review reads.
@@ -69,8 +78,9 @@ func System(kind string) string {
 ` + Lens(kind) + `
 Judge against the task note's Done when (the rubric) and the request. Use the evidence: commands and checks that really ran, and what the output files really contain. A claim the evidence contradicts is wrong. A claim that could have been computed or looked at but wasn't is unverified: say so and give the check.
 Be silent about style, tone and length unless the request set them. Report only real defects, most serious first, at most 8. Don't invent problems; a correct reply passes.
+Settle every Done when item one by one in criteria: met only when the reply states it and the evidence (or the reply's own shown work) supports it; otherwise not met, with what is missing.
 Reply with JSON only:
-{"verdict":"pass"|"fix","issues":[{"where":"...","problem":"...","fix":"...","check":"...","serious":true}]}`
+{"verdict":"pass"|"fix","criteria":[{"item":"...","met":true,"evidence":"..."}],"issues":[{"where":"...","problem":"...","fix":"...","check":"...","serious":true}]}`
 }
 
 // User is the reviewer's input.
@@ -120,15 +130,45 @@ func Parse(out string) (v Verdict, ok bool) {
 			keep = append(keep, is)
 		}
 	}
+	for _, c := range v.Criteria {
+		item := strings.TrimSpace(c.Item)
+		if c.Met || item == "" {
+			continue
+		}
+		dup := false
+		for _, is := range keep {
+			if strings.Contains(strings.ToLower(is.Problem), strings.ToLower(clip(item, 40))) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			p := "Done when not shown: " + item
+			if e := strings.TrimSpace(c.Evidence); e != "" {
+				p += " (" + e + ")"
+			}
+			keep = append(keep, Issue{Where: "Done when", Problem: p, Fix: "establish it with a step or a check, or say plainly why it can't be", Serious: true})
+		}
+	}
 	if len(keep) > 8 {
 		keep = keep[:8]
 	}
 	v.Issues = keep
-	v.Pass = v.Raw == "pass" || len(keep) == 0
+	// A verdict of pass with a Done when item not met is a fix: the rubric decides, not the reviewer's mood.
+	v.Pass = len(keep) == 0 || (v.Raw == "pass" && !anyUnmet(v.Criteria))
 	if v.Pass {
 		v.Issues = nil
 	}
 	return v, true
+}
+
+func anyUnmet(cs []Criterion) bool {
+	for _, c := range cs {
+		if !c.Met && strings.TrimSpace(c.Item) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Line is what the assistant is told when a review sends its reply back: each defect, and what is needed before the

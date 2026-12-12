@@ -41,6 +41,7 @@ const (
 	notesReviews   = 2
 	notesPassTime  = 45 * time.Second
 	notesReviewMin = 160 // a deep reply shorter than this (a question back, a one-liner) isn't reviewed
+	notesLessons   = 5   // lessons a turn starts from
 )
 
 // notesHook stands in for the model in tests: the summary passes and the review.
@@ -107,6 +108,7 @@ func (a *App) notesStart(ctx context.Context, s *session, request string, canToo
 	n.sess = n.loadSession()
 	l.Unlock()
 	n.t = notepad.NewTurn(request, n.sess)
+	n.t.Lessons = notepad.LoadLessons(notesDir()).For(n.t.Kind, notesLessons) // what earlier tasks of this kind got wrong
 	a.temit(s, "notes", map[string]any{"depth": n.t.Depth, "kind": n.t.Kind, "session_weight": n.t.Weights.Session, "tier": n.t.Weights.Tier, "why": n.t.Weights.Why})
 	if n.t.Depth == notepad.DepthDeep && canTool {
 		a.temit(s, "status", "Writing the task note")
@@ -155,6 +157,47 @@ func (n *turnNotes) step(c llm.ToolCall, res string) {
 		n.t.SumAt = max(0, n.t.SumAt-1)
 	}
 	n.mu.Unlock()
+}
+
+// tick is called before each model step: on a deep turn whose dump has grown since the last task note (a few
+// steps, a file that landed, a step that failed), the task note is written again so the plan, the Status of each
+// Done when item and what is left follow the work (the owner, 12 Dec 2026: the note was written once and never
+// again). At most notepad.MaxRefreshes a turn.
+func (n *turnNotes) tick(ctx context.Context) {
+	if n == nil || ctx.Err() != nil {
+		return
+	}
+	n.mu.Lock()
+	due := n.t.Due()
+	if due {
+		n.t.Refreshes++
+	}
+	n.mu.Unlock()
+	if due {
+		n.a.temit(n.s, "status", "Updating the task note")
+		n.plan(ctx)
+	}
+}
+
+// open is the Done when items the current task note doesn't show as met.
+func (n *turnNotes) open() []notepad.Item {
+	if n == nil {
+		return nil
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return notepad.Open(n.t.Summary)
+}
+
+// learn keeps what a review or a check caught as lessons for the next task of the same kind (any chat).
+func (n *turnNotes) learn(lines []string) {
+	if n == nil || len(lines) == 0 {
+		return
+	}
+	n.mu.Lock()
+	kind := n.t.Kind
+	n.mu.Unlock()
+	_ = notepad.Learn(notesDir(), kind, lines)
 }
 
 // held records that a check held the reply back, and on a deep turn writes the task note again from what it found.
@@ -224,6 +267,18 @@ func (n *turnNotes) review(ctx context.Context, reply string, evidence []string,
 	if v.Pass {
 		return ""
 	}
+	var lessons []string
+	for _, is := range v.Issues {
+		if !is.Serious {
+			continue
+		}
+		l := is.Problem
+		if is.Fix != "" {
+			l += " → " + is.Fix
+		}
+		lessons = append(lessons, l)
+	}
+	n.learn(lessons)
 	return review.Line(gateMarker, v, canRun) // held() puts it in the turn pad
 }
 
