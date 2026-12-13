@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 
 extern void argusWKRunTask(uintptr_t id);
 extern void argusWKTabChanged(int tabId, const char *uri, const char *title, int loading, int finished);
@@ -749,8 +750,37 @@ void argus_wk_stop(void) {
 
 static GtkWidget *g_wk_test_win = NULL;
 
+/* argus_wk_fix_signals adds SA_ONSTACK to the handlers WebKit's JavaScriptCore installs, as Wails does for the app's
+   own webview (wails internal/frontend/desktop/linux/frontend.go). JSC installs them lazily, without SA_ONSTACK, when
+   JavaScript first runs; a signal Go then handles on that thread (a SIGSEGV Go turns into a panic) dies with
+   "non-Go code set up signal handler without SA_ONSTACK flag". The app gets this from Wails; the live test window has
+   no Wails, so its harness calls this. SIGUSR1 is left alone: JSC owns it for GC, and Wails skips it too. */
+static void argus_wk_fix_one(int signum) {
+    struct sigaction st;
+    if (sigaction(signum, NULL, &st) < 0) return;
+    if (st.sa_handler == SIG_DFL || st.sa_handler == SIG_IGN) return;
+    st.sa_flags |= SA_ONSTACK;
+    sigaction(signum, &st, NULL);
+}
+
+void argus_wk_fix_signals(void) {
+    int sigs[] = {SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGFPE, SIGTERM, SIGBUS, SIGSEGV, SIGXCPU, SIGXFSZ};
+    for (size_t i = 0; i < sizeof sigs / sizeof sigs[0]; i++) argus_wk_fix_one(sigs[i]);
+}
+
+static gboolean argus_wk_fix_signals_tick(gpointer data) {
+    (void)data;
+    argus_wk_fix_signals();
+    return G_SOURCE_CONTINUE;
+}
+
 int argus_wk_test_gtk_start(void) {
     if (!gtk_init_check(NULL, NULL)) return 0;
+    static int ticking = 0;
+    if (!ticking) { /* JSC can install its handlers at any point a test page runs JavaScript */
+        ticking = 1;
+        g_timeout_add(50, argus_wk_fix_signals_tick, NULL);
+    }
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_default_size(GTK_WINDOW(win), 1020, 720);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);

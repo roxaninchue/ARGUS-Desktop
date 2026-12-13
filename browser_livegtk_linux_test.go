@@ -47,6 +47,7 @@ func startLiveGTK(t *testing.T) bool {
 		hostBrowser.Stop()
 		linuxWKTestStop()
 		<-liveGTK.done
+		linuxWKFixSignals()                // the main loop's 50 ms fix has stopped; catch handlers WebKit set while tearing down
 		time.Sleep(300 * time.Millisecond) // WebKit's network process lets go of the test's folders
 	})
 	for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && !linuxWK.Available(); {
