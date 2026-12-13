@@ -493,7 +493,7 @@ func (a *App) autoReply(s *session, r *autopilotRun, text string) bool {
 	}
 	r.replies++
 	a.mu.Lock()
-	s.hist = append(s.hist, llm.Message{Role: "user", Content: autoPrefix + AutoReply})
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: autoPrefix + AutoReply, From: "autopilot"})
 	a.mu.Unlock()
 	a.temit(s, "autoreply", AutoReply)
 	return true

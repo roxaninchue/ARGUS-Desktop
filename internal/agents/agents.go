@@ -396,7 +396,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 		m.mu.Lock()
 		// Steering: instructions from the main agent arrive at the next step.
 		for _, in := range a.inbox {
-			a.History = append(a.History, llm.Message{Role: "user", Content: "[Update from the main agent] " + in})
+			a.History = append(a.History, llm.Message{Role: "user", Content: "[Update from the main agent] " + in, From: "main_agent"})
 		}
 		a.inbox = nil
 		hist := trim(a.History)

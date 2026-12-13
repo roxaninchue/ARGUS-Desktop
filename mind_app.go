@@ -145,7 +145,11 @@ func journalConv(id string, hist []llm.Message) []int64 {
 	}
 	var ms []mind.Msg
 	for i := from; i < len(hist); i++ {
-		ms = append(ms, mind.Msg{Turn: i, Role: hist[i].Role, Content: hist[i].Content})
+		role := hist[i].Role
+		if role == "user" && !hist[i].ByPerson() {
+			role = "report" // an agent's report or a job result: idle review never reads it as the person
+		}
+		ms = append(ms, mind.Msg{Turn: i, Role: role, Content: hist[i].Content})
 	}
 	_, _ = d.Journal(id, ms)
 	return nil
@@ -178,6 +182,7 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 				break
 			}
 		}
+		said := personSaid(hist, saidTurns)
 		var b strings.Builder
 		for _, m := range hist[start:] {
 			if (m.Role == "user" || m.Role == "assistant") && strings.TrimSpace(m.Content) != "" {
@@ -191,13 +196,7 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 		if len(strings.TrimSpace(text)) < 20 {
 			return
 		}
-		var u strings.Builder
-		for _, m := range hist[start:] {
-			if m.Role == "user" {
-				u.WriteString(m.Content + "\n")
-			}
-		}
-		ms := a.extract(d, text, u.String())
+		ms := a.extract(d, text, said)
 		ids := []int64{}
 		for _, t := range d.Unreviewed(1 << 30) {
 			if t.Conv == id {
@@ -219,7 +218,7 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 //
 // Every line comes back with its source: user_stated only when the user's own words carry it
 // (saidByUser), else agent_inferred, so mindSave's write policy screens what came from a reply.
-func (a *App) extract(d *mind.DB, text, userText string) []mind.Memory {
+func (a *App) extract(d *mind.DB, text string, said []string) []mind.Memory {
 	a.setMindNames()
 	seen := map[int64]bool{}
 	var existing strings.Builder
@@ -245,44 +244,62 @@ func (a *App) extract(d *mind.DB, text, userText string) []mind.Memory {
 		ms = []mind.Memory{}
 	}
 	for i := range ms {
-		ms[i].Source = sourceOf(ms[i].Text, userText)
+		ms[i].Source = sourceOf(ms[i].Text, said)
 	}
 	return ms
 }
 
-// saveSource is a memory_save line's source: the user's messages in this chat decide it.
+// saidTurns is how many of the person's latest messages can make a line user_stated.
+const saidTurns = 4
+
+// personSaid is the last n messages the person typed in hist (never an agent's report, a job result or
+// an autopilot reply, which are user-role but not theirs).
+func personSaid(hist []llm.Message, n int) []string {
+	var out []string
+	for i := len(hist) - 1; i >= 0 && len(out) < n; i-- {
+		if hist[i].ByPerson() && !strings.HasPrefix(hist[i].Content, autoPrefix) {
+			out = append(out, hist[i].Content)
+		}
+	}
+	return out
+}
+
+// saveSource is a memory_save line's source: the person's latest messages in this chat decide it.
 func (a *App) saveSource(e *tools.Env, text string) string {
 	if e == nil || e.Conv == nil {
 		return "agent_inferred"
 	}
-	var u strings.Builder
-	for _, m := range a.convHist(e.Conv()) {
-		if m.Role == "user" {
-			u.WriteString(m.Content + "\n")
-		}
-	}
-	return sourceOf(text, u.String())
+	return sourceOf(text, personSaid(a.convHist(e.Conv()), saidTurns))
+}
+
+// sayWords is text as lowercase words in order, short ones kept ("is", "my"), so word pairs follow the wording.
+func sayWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127) })
 }
 
 // sourceOf is where a memory line came from, judged in code and never taken from the model's word:
-// user_stated when most of its words are in what the user wrote, else agent_inferred.
-func sourceOf(line, userText string) string {
-	ws := mind.Words(line)
-	if len(ws) == 0 || strings.TrimSpace(userText) == "" {
+// user_stated when at least 60% of its consecutive word pairs are in one message the person wrote,
+// else agent_inferred. Pairs, not a bag of words: a line stitched from words they used elsewhere fails.
+func sourceOf(line string, said []string) string {
+	lw := sayWords(line)
+	if len(lw) < 2 {
 		return "agent_inferred"
 	}
-	have := map[string]bool{}
-	for _, w := range mind.Words(userText) {
-		have[w] = true
-	}
-	n := 0
-	for _, w := range ws {
-		if have[w] {
-			n++
+	for _, msg := range said {
+		mw := sayWords(msg)
+		have := map[[2]string]bool{}
+		for i := 1; i < len(mw); i++ {
+			have[[2]string{mw[i-1], mw[i]}] = true
 		}
-	}
-	if n*10 >= len(ws)*6 {
-		return "user_stated"
+		n := 0
+		for i := 1; i < len(lw); i++ {
+			if have[[2]string{lw[i-1], lw[i]}] {
+				n++
+			}
+		}
+		if n*10 >= (len(lw)-1)*6 {
+			return "user_stated"
+		}
 	}
 	return "agent_inferred"
 }
@@ -398,13 +415,13 @@ func (a *App) maybeIdleReview(ctx context.Context, force bool) int {
 	mindState.reviewing, mindState.lastReview = true, time.Now()
 	mindState.Unlock()
 	defer func() { mindState.Lock(); mindState.reviewing = false; mindState.Unlock() }()
-	var u strings.Builder
+	var said []string
 	for _, t := range ts {
-		if t.Role == "user" {
-			u.WriteString(t.Content + "\n")
+		if t.Role == "user" && !strings.HasPrefix(t.Content, autoPrefix) { // reports are journaled as "report"
+			said = append(said, t.Content)
 		}
 	}
-	ms := a.extract(d, mind.Transcript(ts), u.String())
+	ms := a.extract(d, mind.Transcript(ts), said)
 	if ms == nil {
 		return 0 // the model call failed: keep them queued
 	}

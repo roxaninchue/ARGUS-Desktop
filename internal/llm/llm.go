@@ -38,7 +38,13 @@ type Message struct {
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
 	Attach     []Attach   `json:"attach,omitempty"` // what the user attached (attach.go); images are sent as image parts
+	// From names who wrote a user-role message the person didn't type: "agent" (a background agent's report),
+	// "job" (a finished job), "autopilot", "main_agent". Empty is the person. Never sent to a provider (wire).
+	From string `json:"from,omitempty"`
 }
+
+// ByPerson says whether m is a message the person typed (Argus_Loop.md Invariant 1: only they instruct).
+func (m Message) ByPerson() bool { return m.Role == "user" && m.From == "" }
 
 type Tool struct {
 	Type     string `json:"type"`

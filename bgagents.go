@@ -545,7 +545,7 @@ func (a *App) turn(s *session, in agents.Input) {
 	a.mu.Lock()
 	switch in.Kind {
 	case "agent", "job": // a background agent's report, a finished job (job_result.go)
-		s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text})
+		s.hist = append(s.hist, llm.Message{Role: "user", Content: in.Text, From: in.Kind})
 	case "retry":
 		last := -1
 		for i, m := range s.hist {
