@@ -79,6 +79,7 @@ func (a *App) botSystemLine(b Bot, soul string, team []Bot, now time.Time) strin
 	if botCanUseFiles(b) {
 		sb.WriteString(" Files the user hands over land in inbox/ in that workspace, and their message names each path.")
 	}
+	sb.WriteString(" " + pureDataFact) // Argus_Loop.md Invariant 1; a bot also reads messages from other people
 	sb.WriteString(" " + botToolsLine(b))
 	for _, k := range b.Kits {
 		if k == "memory" {

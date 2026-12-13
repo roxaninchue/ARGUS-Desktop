@@ -34,7 +34,7 @@ func TestBotSystemLineIsPure(t *testing.T) {
 			t.Errorf("names %q: %q", w, line)
 		}
 	}
-	for _, w := range []string{"You are Wren", "Wren talks like", pureStatusName, "file_write", "Current date and time"} {
+	for _, w := range []string{"You are Wren", "Wren talks like", pureStatusName, "file_write", "Current date and time", pureDataFact} {
 		if !strings.Contains(line, w) {
 			t.Errorf("missing %q: %q", w, line)
 		}

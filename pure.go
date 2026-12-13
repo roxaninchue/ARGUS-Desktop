@@ -759,7 +759,7 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 	if v := strings.TrimSpace(voice); v != "" {
 		line += " " + v
 	}
-	if !strings.HasPrefix(connected, "No tools are connected") { // a chat with no tools brings nothing back
+	if !strings.HasPrefix(connected, pureNoTools) { // a chat with no tools brings nothing back
 		line += " " + pureDataFact
 	}
 	line += " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
