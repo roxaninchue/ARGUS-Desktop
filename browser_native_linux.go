@@ -1032,6 +1032,7 @@ func (b *linuxWebKitBrowser) Stop() {
 func linuxWKTestStart() bool { return C.argus_wk_test_gtk_start() != 0 }
 func linuxWKTestMain()       { C.argus_wk_test_gtk_main() }
 func linuxWKTestStop()       { C.argus_wk_test_gtk_stop() }
+func linuxWKFixSignals()     { C.argus_wk_fix_signals() }
 
 // linuxWKTestBounds reads where the native view was placed (GTK pixels) and the host page's size, on the GTK thread.
 func linuxWKTestBounds() (x, y, w, h, hw, hh int) {

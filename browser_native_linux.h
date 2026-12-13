@@ -30,6 +30,7 @@ void  argus_wk_permission_answer(uintptr_t id, int allow);
 int   argus_host_tune(int *smooth_was, int *major, int *minor);
 int   argus_scheme_light(int light);
 int   argus_wk_test_gtk_start(void);
+void  argus_wk_fix_signals(void);
 void  argus_wk_test_gtk_main(void);
 void  argus_wk_test_gtk_stop(void);
 void  argus_wk_test_bounds(int *x, int *y, int *w, int *h, int *hw, int *hh);
