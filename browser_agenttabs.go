@@ -86,6 +86,18 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 		profileTouch(req.Key)
 		return cur, nb.Navigate(u)
 	}
+	// The tab in front is in another profile, say another agent's: reuse a tab Argus already has open in this one
+	// rather than open another. Agents working in several profiles at once each opened their tab to the front, so the
+	// next agent's open found a stranger in front and opened yet another tab (40 tabs for 3 agents, 2026-12-13).
+	if !req.New {
+		if id := agentTabInProfile(tabs, pt, req.Key, cur); id != "" {
+			if err := nb.SwitchTab(id); err == nil {
+				markAgentTab(id)
+				profileTouch(req.Key)
+				return id, nb.Navigate(u)
+			}
+		}
+	}
 	id, err := pt.NewTabIn(u, req.Key, true)
 	if err != nil {
 		return "", err
@@ -93,6 +105,21 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 	markAgentTab(id)
 	profileTouch(req.Key)
 	return id, nil
+}
+
+// agentTabInProfile is the newest open tab Argus opened in profile key, other than skip; never a tab a browser task
+// works in (browser_tasktabs.go), which belongs to that task.
+func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip string) string {
+	for i := len(tabs) - 1; i >= 0; i-- {
+		id := tabs[i].ID
+		if id == "" || id == skip || !isAgentTab(id) || taskOfTab(id) != "" {
+			continue
+		}
+		if p, open := pt.TabProfile(id); open && p == key {
+			return id
+		}
+	}
+	return ""
 }
 
 // BrowserAgentTabs lists the tabs Argus opened that are still open, once after it used them: the chat asks

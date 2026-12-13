@@ -43,7 +43,7 @@ const ArgusBrowser = (() => {
   const profLabel = p => (isTmpProf(p) ? "temp" : String(p || "").slice(0, 14));
   const profTitle = p => (isTmpProf(p) ? `Profile: throwaway (${p}), deleted when its last tab closes` : `Profile: ${p}, isolated: its own cookies and sign-ins`);
   const profChip = t => (!t || !t.profile ? "" :
-    `<span class="ab-prof${isTmpProf(t.profile) ? " tmp" : ""}" style="--pc:${profColor(t.profile)}" title="${esc(profTitle(t.profile))}">${esc(profLabel(t.profile))}</span>`);
+    `<span class="ab-prof${isTmpProf(t.profile) ? " tmp" : ""}" style="--pc:${profColor(t.profile)}" title="${esc(profTitle(t.profile))}"><span class="ab-pn">${esc(profLabel(t.profile))}</span></span>`);
   const safeIcon = u => (/^(https?:\/\/|data:image\/)/i.test(u || "") && String(u).length < 4096 ? u : "");
   const globe = () => `<span class="ab-fav ab-fav-ic">${ic("globe", "i xs")}</span>`;
   function favHTML(t, loading) {
@@ -596,6 +596,11 @@ const ArgusBrowser = (() => {
         take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();
       };
     });
+    // Many tabs (agents each opening their own) scroll rather than squeeze: the profile chips shrink to their dot
+    // (the coloured line and the tooltip still say which profile) and the open tab stays in view.
+    tabsEl.classList.toggle("ab-crowd", tabs.length * 200 > tabsEl.clientWidth);
+    const cur = q(".ab-tab.on", tabsEl);
+    if (cur) { const l = cur.offsetLeft - tabsEl.offsetLeft, r = l + cur.offsetWidth; if (l < tabsEl.scrollLeft) tabsEl.scrollLeft = l; else if (r > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = r - tabsEl.clientWidth; }
     q(".ab-tadd", tabsEl).onclick = async () => { queuedFrame = null; take(await api().BrowserNewTab("")); paintOverlay("blank"); };
     const addr = q(".ab-addr", hostEl);
     if (!editingUrl) addr.value = isBlank(st.url) ? "" : st.url;
