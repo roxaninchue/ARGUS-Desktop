@@ -572,36 +572,70 @@ const ArgusBrowser = (() => {
     };
   }
 
+  // watchTabScroll notes when the user scrolls the tab strip (wheel, trackpad, drag, keys), so a repaint never pulls
+  // it away from where they are looking. A vertical wheel over the strip scrolls it sideways, as in other browsers.
+  function watchTabScroll(el) {
+    if (el._watched) return;
+    el._watched = true;
+    const mark = () => { el._userAt = Date.now(); };
+    el.addEventListener("wheel", ev => {
+      mark();
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += ev.deltaY; ev.preventDefault(); }
+    }, { passive: false });
+    el.addEventListener("pointerdown", mark, { passive: true });
+    el.addEventListener("touchstart", mark, { passive: true });
+    el.addEventListener("keydown", mark);
+    el.addEventListener("scroll", () => { if (Date.now() > (el._oursUntil || 0)) mark(); }, { passive: true }); // the app's own scrolls aren't the user's
+  }
+
   function paintChrome() {
     if (!isLive()) return;
     const tabsEl = q(".ab-tabs", hostEl);
     const tabs = st.tabs || [];
-    tabsEl.innerHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
+    // The strip is painted on every browser state change, and agents change state many times a second. Repainting it
+    // each time (and snapping the open tab back into view) threw away where the user had scrolled: scroll right
+    // through many tabs, let go, and the next paint jumped back to the first few (Finn, 2026-12-13). Now the strip is
+    // only rebuilt when its tabs changed, keeps its scroll position when it is, and brings the open tab into view only
+    // when the open tab changes and the user hasn't scrolled the strip in the last few seconds.
+    watchTabScroll(tabsEl);
+    const tabsHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
         ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>${profChip(t)}
         <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
       + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
-    fallbackIcons(tabsEl);
-    qq(".ab-tab", tabsEl).forEach(el => {
-      el.onclick = async ev => {
-        if (ev.target.closest(".ab-tx")) {
+    const curChanged = tabsEl._cur !== st.current;
+    tabsEl._cur = st.current;
+    if (tabsEl._html !== tabsHTML) {
+      const keep = tabsEl.scrollLeft;
+      tabsEl.innerHTML = tabsHTML;
+      tabsEl._html = tabsHTML;
+      tabsEl._oursUntil = Date.now() + 150; tabsEl.scrollLeft = keep;
+      fallbackIcons(tabsEl);
+      qq(".ab-tab", tabsEl).forEach(el => {
+        el.onclick = async ev => {
+          if (ev.target.closest(".ab-tx")) {
+            queuedFrame = null;
+            // The only tab closed closes the browser, as in other browsers (Finn, 2026-12-12); it comes back with a blank tab.
+            const last = (st.tabs || []).length <= 1;
+            take(await api().BrowserCloseTab(el.dataset.id));
+            if (last && window.ArgusViews && ArgusViews.close && ArgusViews.close("browser")) return;
+            afterNav(); return;
+          }
+          if (el.dataset.id === st.current) return;
           queuedFrame = null;
-          // The only tab closed closes the browser, as in other browsers (Finn, 2026-12-12); it comes back with a blank tab.
-          const last = (st.tabs || []).length <= 1;
-          take(await api().BrowserCloseTab(el.dataset.id));
-          if (last && window.ArgusViews && ArgusViews.close && ArgusViews.close("browser")) return;
-          afterNav(); return;
-        }
-        if (el.dataset.id === st.current) return;
-        queuedFrame = null;
-        take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();
-      };
-    });
-    // Many tabs (agents each opening their own) scroll rather than squeeze: the profile chips shrink to their dot
-    // (the coloured line and the tooltip still say which profile) and the open tab stays in view.
+          take(await api().BrowserSwitchTab(el.dataset.id)); afterNav();
+        };
+      });
+      // Many tabs (agents each opening their own) scroll rather than squeeze: the profile chips shrink to their dot
+      // (the coloured line and the tooltip still say which profile) and the open tab stays in view.
+      q(".ab-tadd", tabsEl).onclick = async () => { queuedFrame = null; take(await api().BrowserNewTab("")); paintOverlay("blank"); };
+    }
     tabsEl.classList.toggle("ab-crowd", tabs.length * 200 > tabsEl.clientWidth);
     const cur = q(".ab-tab.on", tabsEl);
-    if (cur) { const l = cur.offsetLeft - tabsEl.offsetLeft, r = l + cur.offsetWidth; if (l < tabsEl.scrollLeft) tabsEl.scrollLeft = l; else if (r > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = r - tabsEl.clientWidth; }
-    q(".ab-tadd", tabsEl).onclick = async () => { queuedFrame = null; take(await api().BrowserNewTab("")); paintOverlay("blank"); };
+    if (cur && curChanged && Date.now() - (tabsEl._userAt || 0) > 4000) {
+      const l = cur.offsetLeft - tabsEl.offsetLeft, r = l + cur.offsetWidth;
+      tabsEl._oursUntil = Date.now() + 150;
+      if (l < tabsEl.scrollLeft) tabsEl.scrollLeft = l; else if (r > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = r - tabsEl.clientWidth;
+    }
     const addr = q(".ab-addr", hostEl);
     if (!editingUrl) addr.value = isBlank(st.url) ? "" : st.url;
     const secure = /^https:/.test(st.url || "");

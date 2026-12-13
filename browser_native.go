@@ -246,7 +246,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		}
 		tok := nativeMarkDoc(ctx, nb)
 		// never over the user's own page (browser_agenttabs.go), and in the profile asked for (browser_profiles.go)
-		tabID, err := nativeOpenInProfile(nb, u, req)
+		tabID, err := nativeOpenFor(nb, u, req, browserTaskOf(ctx)) // the tab this agent already works in, when it has one
 		if err != nil {
 			return "", "", err
 		}

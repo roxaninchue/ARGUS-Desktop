@@ -235,8 +235,17 @@ func endAgentBrowser(session, handle string) {
 	if strings.TrimSpace(session) != "" || handle == "" {
 		return // a browser task's tab outlives it: a later task with the session carries on there
 	}
-	if sess := agentSessPrefix + handle; taskTabOf(sess) != "" || homeTabOf(sess) != "" {
+	sess := agentSessPrefix + handle
+	if taskTabOf(sess) != "" || homeTabOf(sess) != "" {
 		closeTaskTab(sess)
+	}
+	// On an engine that drives the tab in front, the agent's tab is kept as its owner tab (browser_agenttabs.go):
+	// it closes with the agent too, so a finished agent leaves nothing behind.
+	if id := dropOwnerTab(sess); id != "" {
+		if nb := activeNativeBrowser(); nb != nil {
+			_ = nb.CloseTab(id)
+		}
+		forgetAgentTab(id)
 	}
 }
 

@@ -8,6 +8,8 @@ package main
 
 import (
 	"errors"
+	"net/url"
+	"strings"
 	"sync"
 )
 
@@ -53,6 +55,25 @@ func nativeOpenInOwnTab(nb nativeBrowser, u string) error {
 // front is reused only when it is Argus's own or blank and already in that profile; otherwise a new tab opens in it
 // (browser_profiles.go). A fresh throwaway profile ("new") always gets a new tab.
 func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, error) {
+	return nativeOpenFor(nb, u, req, "")
+}
+
+// nativeOpenFor is nativeOpenInProfile for one owner: a browser task's session, or "" for the chat. An agent keeps
+// working in the tab it already has (Finn, 2026-12-13: "every open website tool call seems to open new tabs ... they
+// abandon one tab which was already open"). Before, the tab in front decided alone: when it wasn't Argus's (the user
+// had clicked back to their own tab, or another agent's call had brought its tab forward), every open made a new tab
+// and the agent's own tab was left behind with the same page in it. Now, in order:
+//
+//  1. a browser task's own tab is always its to reuse (after a restart it isn't marked Argus's any more, and each
+//     open used to open a new tab and close the old one);
+//  2. the tab in front, when it is Argus's or blank and not another agent's working tab;
+//  3. the tab this owner last opened in, while it is still open;
+//  4. a tab of Argus's that already shows this very page and no one else is working in;
+//  5. only then a new tab.
+//
+// A page that is already open in the tab chosen isn't loaded again: what the agent had there (a scrolled list, a
+// filled form) stays.
+func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (string, error) {
 	tabs, cur, _ := nb.Tabs()
 	curURL, curProf := "", profMain
 	for _, t := range tabs {
@@ -60,16 +81,31 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 			curURL, curProf = t.URL, t.Profile
 		}
 	}
-	reusable := cur != "" && (isAgentTab(cur) || !worthKeeping(curURL))
+	_, isTask := nb.(*taskTab)
+	reusable := cur != "" && (isTask || isAgentTab(cur) || !worthKeeping(curURL))
 	if req.Kind == profUnset {
+		if reusable && !isTask && claimedByOther(cur, owner) {
+			reusable = false // another agent's tab is in front: never take it over
+		}
 		if reusable {
 			markAgentTab(cur)
-			return cur, nb.Navigate(u)
+			noteOwnerTab(owner, cur, isTask)
+			return cur, navigateUnlessThere(nb, curURL, u)
+		}
+		if !isTask {
+			if id, at := ownerTabFor(tabs, owner, u, cur); id != "" {
+				if err := nb.SwitchTab(id); err == nil {
+					markAgentTab(id)
+					noteOwnerTab(owner, id, false)
+					return id, navigateUnlessThere(nb, at, u)
+				}
+			}
 		}
 		id, err := newOwnTab(nb, func() (string, error) { return nb.NewTab(u) })
 		if err != nil {
 			return "", err
 		}
+		noteOwnerTab(owner, id, isTask)
 		return id, nil
 	}
 	pt, ok := nb.(profileTabber)
@@ -160,4 +196,96 @@ func (a *App) BrowserAgentTabs() []BrowserTab {
 	}
 	agentTabs.mu.Unlock()
 	return out
+}
+
+// ---------------- the tab each owner works in ----------------
+
+// ownerTabs is the tab each owner (a browser task's session, or "" for the chat) last opened a page in, for engines
+// and callers that drive the tab in front rather than a task's own tab.
+var ownerTabs struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func noteOwnerTab(owner, id string, isTask bool) {
+	if isTask || id == "" {
+		return // a task's tab is kept by the task itself (browser_tasktabs.go)
+	}
+	ownerTabs.mu.Lock()
+	defer ownerTabs.mu.Unlock()
+	if ownerTabs.m == nil {
+		ownerTabs.m = map[string]string{}
+	}
+	ownerTabs.m[owner] = id
+}
+
+// dropOwnerTab forgets owner's working tab and returns it ("" = none).
+func dropOwnerTab(owner string) string {
+	ownerTabs.mu.Lock()
+	defer ownerTabs.mu.Unlock()
+	id := ownerTabs.m[owner]
+	delete(ownerTabs.m, owner)
+	return id
+}
+
+// claimedByOther is true when tab id is another owner's working tab, or a browser task's.
+func claimedByOther(id, owner string) bool {
+	if s := taskOfTab(id); s != "" && s != owner {
+		return true
+	}
+	ownerTabs.mu.Lock()
+	defer ownerTabs.mu.Unlock()
+	for o, t := range ownerTabs.m {
+		if t == id && o != owner {
+			return true
+		}
+	}
+	return false
+}
+
+// ownerTabFor is the open tab owner should go on with for u, and the address it is on: the owner's own tab, else an
+// unclaimed tab of Argus's already on u ("" = none; then a new tab is right). skip is the tab in front, already ruled
+// out.
+func ownerTabFor(tabs []BrowserTab, owner, u, skip string) (string, string) {
+	open := map[string]string{}
+	for _, t := range tabs {
+		open[t.ID] = t.URL
+	}
+	ownerTabs.mu.Lock()
+	mine := ownerTabs.m[owner]
+	ownerTabs.mu.Unlock()
+	if at, ok := open[mine]; ok && mine != "" && mine != skip && isAgentTab(mine) {
+		return mine, at
+	}
+	for i := len(tabs) - 1; i >= 0; i-- {
+		t := tabs[i]
+		if t.ID == "" || t.ID == skip || !isAgentTab(t.ID) || !sameAddress(t.URL, u) || claimedByOther(t.ID, owner) {
+			continue
+		}
+		return t.ID, t.URL
+	}
+	return "", ""
+}
+
+// navigateUnlessThere loads u unless the tab is on that page already.
+func navigateUnlessThere(nb nativeBrowser, at, u string) error {
+	if sameAddress(at, u) {
+		return nil
+	}
+	return nb.Navigate(u)
+}
+
+// sameAddress is true for two addresses of the same page: scheme, host (without www.), path (without a trailing /)
+// and query alike; the #fragment doesn't count.
+func sameAddress(a, b string) bool {
+	norm := func(s string) string {
+		p, err := url.Parse(strings.TrimSpace(s))
+		if err != nil || p.Host == "" {
+			return ""
+		}
+		h := strings.TrimPrefix(strings.ToLower(p.Host), "www.")
+		return strings.ToLower(p.Scheme) + "://" + h + strings.TrimSuffix(p.EscapedPath(), "/") + "?" + p.RawQuery
+	}
+	x := norm(a)
+	return x != "" && x == norm(b)
 }
