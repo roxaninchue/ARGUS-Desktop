@@ -136,9 +136,11 @@ func (a *App) startAgents() {
 	}
 	a.agents.OnRemove = func(h string) { a.emit("agent_removed", h) }
 	a.agents.OnResult = func(v agents.View) {
+		end := browserTaskEnd(v)             // read the page before an agent's own tab closes
+		endAgentBrowser(v.Session, v.Handle) // an agent that isn't a browser task: its tab closes with it
 		a.dropAgentRun(v.Handle)
 		dropAgentGate(v.Handle)
-		in := agents.Input{Kind: "agent", Text: agents.ResultMessage(v) + browserTaskEnd(v), Handle: v.Handle, Conv: v.Conv}
+		in := agents.Input{Kind: "agent", Text: agents.ResultMessage(v) + end, Handle: v.Handle, Conv: v.Conv}
 		if v.ByUser {
 			a.keepResult(in) // the user's own agent: its card shows the report; no model turn answers it
 			return
@@ -352,7 +354,19 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 		a.agents.SetWaiting(h, true, "Waiting for you to fill in a sign-in form")
 		defer a.agents.SetWaiting(h, false, "Working on it")
 	}
-	ctx = withBrowserTask(ctx, ag.Session) // a browser task's browser calls work in its own tab (browser_tasktabs.go)
+	// A browser task's browser calls work in its own tab (browser_tasktabs.go); so do any other agent's, in a tab named
+	// after it, where the engine can address a tab that isn't in front. Where it can't, one agent at a time drives the
+	// tab in front (browser_tabguard.go).
+	bsess := agentBrowserSession(ag.Session, h)
+	if pureBrowserNames[name] && ag.Session == "" {
+		if ok, _ := browserTasksParallel(); !ok {
+			if why := takeFrontLease(h, time.Now()); why != "" {
+				return why
+			}
+			bsess = ""
+		}
+	}
+	ctx = withBrowserTask(ctx, bsess)
 	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, h, title, detail) })
 	ctx = context.WithValue(ctx, declinesKey{}, a.agentDeclines(h))
 	c := llm.ToolCall{ID: "agent", Type: "function"}

@@ -325,6 +325,17 @@ func (a *App) agentStart(s *session, m agentArgs) string {
 	if brief == "" && !cont {
 		return "Not started: the brief is empty."
 	}
+	// The same brief twice while the first still works (a repeated call, or two identical calls in one reply) starts
+	// one agent (browser_tabguard.go).
+	dispatchMu.Lock()
+	defer dispatchMu.Unlock()
+	if !cont {
+		for _, v := range a.agents.List(s.id) {
+			if agents.Active(v.Status) && v.Session == "" && sameWork(v.Task, brief) {
+				return fmt.Sprintf("Not started again: agent %q is already working on this brief. Its report comes back to this chat; agent message sends it more to do.", v.Handle)
+			}
+		}
+	}
 	base := a.chatFolder(s)
 	if st != nil && st.folder != "" {
 		base = st.folder

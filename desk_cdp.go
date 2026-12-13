@@ -477,12 +477,35 @@ func (s *webSess) attach(ctx context.Context, t webTarget) error {
 // followNewTab: a click that opened a new tab moves Argus to it. A new tab on an ad network (a pop-under) is
 // closed again and Argus stays where it was: adHost is its host then, and followed is false.
 func (s *webSess) followNewTab(ctx context.Context, before map[string]bool) (followed bool, adHost string) {
+	// Under tabBirth, and never a tab Argus opened itself (another task's or the chat's new tab), and only one this
+	// tab opened when DevTools says (browser_tabguard.go).
+	tabBirth.Lock()
 	pages, err := webTargets(s.base)
 	if err != nil {
+		tabBirth.Unlock()
 		return false, ""
 	}
-	for _, p := range pages {
-		if !before[p.ID] {
+	s.mu.Lock()
+	from := s.target
+	s.mu.Unlock()
+	var found *webTarget
+	for i, p := range pages {
+		if before[p.ID] || isAgentTab(p.ID) || taskOfTab(p.ID) != "" {
+			continue
+		}
+		if o := s.openerOf(ctx, p.ID); o != "" && from != "" && o != from {
+			continue // another tab's pop-up
+		}
+		found = &pages[i]
+		if !webIsAdURL(p.URL) {
+			markAgentTab(p.ID)
+		}
+		break
+	}
+	tabBirth.Unlock()
+	if found != nil {
+		p := *found
+		{
 			if webIsAdURL(p.URL) {
 				if resp, err := webHTTP.Get(s.base + "/json/close/" + url.PathEscape(p.ID)); err == nil {
 					resp.Body.Close()
@@ -497,6 +520,31 @@ func (s *webSess) followNewTab(ctx context.Context, before map[string]bool) (fol
 		}
 	}
 	return false, ""
+}
+
+// openerOf is the target that opened target id, as DevTools reports it ("" = unknown or none).
+func (s *webSess) openerOf(ctx context.Context, id string) string {
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c == nil {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	raw, err := c.Call(cctx, "Target.getTargetInfo", map[string]any{"targetId": id})
+	if err != nil {
+		return ""
+	}
+	var r struct {
+		TargetInfo struct {
+			OpenerID string `json:"openerId"`
+		} `json:"targetInfo"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return ""
+	}
+	return r.TargetInfo.OpenerID
 }
 
 func (s *webSess) pageIDs() map[string]bool {

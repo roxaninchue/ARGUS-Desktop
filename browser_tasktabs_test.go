@@ -191,10 +191,25 @@ func resetTaskTabs(t *testing.T) {
 	old := taskTabs.bySess
 	taskTabs.bySess = nil
 	taskTabs.mu.Unlock()
+	// Tab ids repeat from one fake browser to the next, so whose tab is whose starts empty too (browser_tabguard.go).
+	taskHome.mu.Lock()
+	oldHome := taskHome.m
+	taskHome.m = nil
+	taskHome.mu.Unlock()
+	agentTabs.mu.Lock()
+	oldOwned := agentTabs.owned
+	agentTabs.owned = nil
+	agentTabs.mu.Unlock()
 	t.Cleanup(func() {
 		taskTabs.mu.Lock()
 		taskTabs.bySess = old
 		taskTabs.mu.Unlock()
+		taskHome.mu.Lock()
+		taskHome.m = oldHome
+		taskHome.mu.Unlock()
+		agentTabs.mu.Lock()
+		agentTabs.owned = oldOwned
+		agentTabs.mu.Unlock()
 	})
 }
 

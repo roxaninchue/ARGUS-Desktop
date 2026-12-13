@@ -286,9 +286,12 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 			did += " (note: it was " + p.Why + ")"
 		}
 		deskPause(250 * time.Millisecond)
+		tabBirth.Lock() // a tab another task or the chat is opening is never the one this click opened (browser_tabguard.go)
 		afterTabs, curID, _ := nb.Tabs()
-		for _, t := range afterTabs {
-			if !beforeIDs[t.ID] {
+		opened, isNew := clickOpened(nb, beforeCur, beforeIDs, afterTabs)
+		tabBirth.Unlock()
+		for _, t := range []BrowserTab{opened} {
+			if isNew {
 				if webIsAdURL(t.URL) { // a pop-under ad: closed, and Argus stays on its page (browser_popups.go)
 					_ = nb.CloseTab(t.ID)
 					if t.ID == curID && beforeCur != "" {
@@ -299,7 +302,9 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 					}
 					break
 				}
-				if t.ID != curID {
+				if tt, ok := nb.(*taskTab); ok {
+					tt.follow(t.ID) // the session keeps its home tab and this pop-up, no more
+				} else if t.ID != curID {
 					_ = nb.SwitchTab(t.ID)
 				}
 				markAgentTab(t.ID) // a tab Argus's click opened is Argus's to offer to close

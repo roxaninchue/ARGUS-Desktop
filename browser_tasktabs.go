@@ -178,47 +178,89 @@ func sessionProfile(sess string) (string, bool) {
 }
 
 // bind finds the session's tab, or opens a blank one behind the user's tab (in the session's profile when it has one).
+// One bind per session at a time (sessLock), so two calls never both open the session's first tab. A tab the
+// session followed (a pop-up) that has closed sends it back to its home tab rather than to a new one.
 func (t *taskTab) bind() error {
+	l := sessLock(t.sess)
+	l.Lock()
+	defer l.Unlock()
 	key, hasProf := sessionProfile(t.sess)
 	pt, canProf := t.nb.(profileTabber)
-	id := taskTabOf(t.sess)
-	if id != "" {
-		if _, ok := t.ta.TabLoading(id); ok {
-			same := true
-			if hasProf && canProf {
-				p, _ := pt.TabProfile(id)
-				same = p == key // a tab left in another profile by an earlier task stays; this task gets its own
-			}
-			if same {
-				t.setID(id)
-				return nil
-			}
+	fits := func(id string) bool {
+		if id == "" {
+			return false
 		}
-		setTaskTab(t.sess, "") // closed meanwhile (by the user, or the task)
+		if _, ok := t.ta.TabLoading(id); !ok {
+			return false
+		}
+		if hasProf && canProf {
+			p, _ := pt.TabProfile(id)
+			return p == key // a tab left in another profile by an earlier task stays; this task gets its own
+		}
+		return true
 	}
-	var nid string
-	var err error
-	switch {
-	case hasProf && key != profMain && !canProf:
+	if id := taskTabOf(t.sess); fits(id) {
+		t.setID(id)
+		return nil
+	}
+	if h := homeTabOf(t.sess); fits(h) {
+		t.setID(h) // the pop-up it followed closed, or the tab it moved to is gone: back home
+		return nil
+	}
+	setTaskTab(t.sess, "") // closed meanwhile (by the user, or the task)
+	if hasProf && key != profMain && !canProf {
 		_, why := profilesSupported(t.nb)
 		return errors.New("this task's profile " + profileLabel(key) + " can't be used: " + why)
-	case hasProf && canProf:
-		nid, err = pt.NewTabIn("about:blank", key, false)
-		if err == nil {
-			profileTouch(key)
-		}
-	default:
-		nid, err = t.ta.NewTabBehind("about:blank")
 	}
+	nid, err := openOwnTab(t.sess, t.listed, func() (string, error) {
+		if hasProf && canProf {
+			id, err := pt.NewTabIn("about:blank", key, false)
+			if err == nil {
+				profileTouch(key)
+			}
+			return id, err
+		}
+		return t.ta.NewTabBehind("about:blank")
+	})
 	if err != nil {
+		if strings.HasPrefix(err.Error(), "the browser didn't open") {
+			return errors.New("the browser didn't open a tab for this task")
+		}
 		return err
 	}
-	if nid == "" {
-		return errors.New("the browser didn't open a tab for this task")
-	}
-	markAgentTab(nid)
+	setHomeTab(t.sess, nid)
 	t.setID(nid)
 	return nil
+}
+
+// listed is the browser's open tabs.
+func (t *taskTab) listed() []BrowserTab {
+	tabs, _, _ := t.nb.Tabs()
+	return tabs
+}
+
+// follow moves the task to tab id, a pop-up its click opened. The session keeps its home tab and one pop-up: a
+// pop-up it was on before (not home) closes, so following link after link doesn't pile tabs up.
+func (t *taskTab) follow(id string) {
+	prev := t.tab()
+	t.setID(id)
+	if prev != "" && prev != id && prev != homeTabOf(t.sess) {
+		_ = t.nb.CloseTab(prev)
+		forgetAgentTab(prev)
+	}
+}
+
+// replace makes tab id the session's only tab: its home and the one it works in. The tabs it had close.
+func (t *taskTab) replace(id string) {
+	prev, home := t.tab(), homeTabOf(t.sess)
+	setHomeTab(t.sess, id)
+	t.setID(id)
+	for _, old := range []string{prev, home} {
+		if old != "" && old != id {
+			_ = t.nb.CloseTab(old)
+			forgetAgentTab(old)
+		}
+	}
 }
 
 func (t *taskTab) setID(id string) {
@@ -259,29 +301,29 @@ func (t *taskTab) Tabs() ([]BrowserTab, string, bool) {
 	return tabs, id, loading
 }
 
-// NewTab opens a tab behind the user's tab and makes it this task's.
+// NewTab opens a tab behind the user's tab and makes it this task's only tab (within the cap).
 func (t *taskTab) NewTab(rawURL string) (string, error) {
-	id, err := t.ta.NewTabBehind(rawURL)
+	id, err := openOwnTab(t.sess, t.listed, func() (string, error) { return t.ta.NewTabBehind(rawURL) })
 	if err != nil {
 		return "", err
 	}
-	t.setID(id)
+	t.replace(id)
 	return id, nil
 }
 
-// NewTabIn opens a tab in profile key behind the user's tab and makes it this task's (front is ignored: a task's
-// tabs never come to the front).
+// NewTabIn opens a tab in profile key behind the user's tab and makes it this task's only tab (front is ignored: a
+// task's tabs never come to the front).
 func (t *taskTab) NewTabIn(rawURL, key string, front bool) (string, error) {
 	pt, ok := t.nb.(profileTabber)
 	if !ok {
 		_, why := profilesSupported(t.nb)
 		return "", errors.New(why)
 	}
-	id, err := pt.NewTabIn(rawURL, key, false)
+	id, err := openOwnTab(t.sess, t.listed, func() (string, error) { return pt.NewTabIn(rawURL, key, false) })
 	if err != nil {
 		return "", err
 	}
-	t.setID(id)
+	t.replace(id)
 	return id, nil
 }
 
@@ -309,6 +351,7 @@ func (t *taskTab) SwitchTab(id string) error {
 func (t *taskTab) CloseTab(id string) error {
 	err := t.nb.CloseTab(id)
 	forgetAgentTab(id)
+	forgetHomeTab(id)
 	if id == t.tab() {
 		t.mu.Lock()
 		t.id = ""
@@ -402,21 +445,41 @@ func taskWebSession(ctx context.Context, sess string) (*webSess, error) {
 		return nil, err
 	}
 	s.base = base
-	want := firstNonEmpty(s.target, taskTabOf(sess))
 	pages, err := webTargets(base)
 	if err != nil {
 		return nil, err
 	}
+	// The tab it was on, the session's recorded tab, then its home tab (a pop-up it followed may have closed).
 	var t webTarget
-	for _, p := range pages {
-		if p.ID == want && cdpProfileFits(ctx, base, sess, p.ID, pages) {
-			t = p
+	for _, want := range []string{s.target, taskTabOf(sess), homeTabOf(sess)} {
+		for _, p := range pages {
+			if want != "" && p.ID == want && cdpProfileFits(ctx, base, sess, p.ID, pages) {
+				t = p
+			}
+		}
+		if t.ID != "" {
+			break
 		}
 	}
 	if t.ID == "" {
-		if t, err = cdpTaskTarget(ctx, base, sess); err != nil { // in the session's profile (browser_profiles_cdp.go)
+		listed := func() []BrowserTab {
+			var out []BrowserTab
+			for _, p := range pages {
+				out = append(out, BrowserTab{ID: p.ID, URL: p.URL})
+			}
+			return out
+		}
+		var nt webTarget
+		_, err := openOwnTab(sess, listed, func() (string, error) {
+			var e error
+			nt, e = cdpTaskTarget(ctx, base, sess) // in the session's profile (browser_profiles_cdp.go)
+			return nt.ID, e
+		})
+		if err != nil {
 			return nil, err
 		}
+		t = nt
+		setHomeTab(sess, t.ID)
 	}
 	c, err := cdpDial(ctx, t.WS)
 	if err != nil {
@@ -439,8 +502,17 @@ func syncTaskTarget(ctx context.Context, s *webSess) {
 	}
 	s.mu.Lock()
 	id := s.target
+	base := s.base
 	s.mu.Unlock()
+	prev := taskTabOf(sess)
 	setTaskTab(sess, id)
+	// A pop-up it was on before (not its home tab) closes: the session keeps its home and one pop-up.
+	if prev != "" && prev != id && prev != homeTabOf(sess) && base != "" {
+		if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(prev)); err == nil {
+			resp.Body.Close()
+		}
+		forgetAgentTab(prev)
+	}
 }
 
 // taskTabURL is the address session sess's tab is on now ("" = none open).
@@ -507,20 +579,31 @@ func pageURLFor(ctx context.Context) string {
 // closeTaskTab closes session sess's tab without touching the tab in front, and forgets it. It returns the
 // address the tab was on ("" = the session had no tab open).
 func closeTaskTab(sess string) string {
-	id := taskTabOf(sess)
+	id, home := taskTabOf(sess), homeTabOf(sess)
+	if id == "" {
+		id, home = home, ""
+	}
 	if id == "" {
 		return ""
 	}
 	u := taskTabURL(sess)
+	ids := []string{id}
+	if home != "" && home != id {
+		ids = append(ids, home) // the session's home tab, behind a pop-up it was on
+	}
 	if nb := activeNativeBrowser(); nb != nil {
-		_ = nb.CloseTab(id)
+		for _, x := range ids {
+			_ = nb.CloseTab(x)
+		}
 	} else {
 		hostBrowser.mu.Lock()
 		base := hostBrowser.base
 		hostBrowser.mu.Unlock()
 		if base != "" {
-			if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(id)); err == nil {
-				resp.Body.Close()
+			for _, x := range ids {
+				if resp, err := webHTTP.Get(base + "/json/close/" + url.PathEscape(x)); err == nil {
+					resp.Body.Close()
+				}
 			}
 			if pages, err := webTargets(base); err == nil { // a throwaway profile whose last tab this was goes too
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -530,8 +613,11 @@ func closeTaskTab(sess string) string {
 		}
 		webForget(hostTaskWebID(sess))
 	}
-	forgetAgentTab(id)
+	for _, x := range ids {
+		forgetAgentTab(x)
+	}
 	setTaskTab(sess, "")
+	setHomeTab(sess, "")
 	hostBrowser.emitState()
 	return firstNonEmpty(u, "about:blank")
 }

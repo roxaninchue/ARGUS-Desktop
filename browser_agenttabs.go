@@ -66,11 +66,10 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 			markAgentTab(cur)
 			return cur, nb.Navigate(u)
 		}
-		id, err := nb.NewTab(u)
+		id, err := newOwnTab(nb, func() (string, error) { return nb.NewTab(u) })
 		if err != nil {
 			return "", err
 		}
-		markAgentTab(id)
 		return id, nil
 	}
 	pt, ok := nb.(profileTabber)
@@ -98,13 +97,21 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 			}
 		}
 	}
-	id, err := pt.NewTabIn(u, req.Key, true)
+	id, err := newOwnTab(nb, func() (string, error) { return pt.NewTabIn(u, req.Key, true) })
 	if err != nil {
 		return "", err
 	}
-	markAgentTab(id)
 	profileTouch(req.Key)
 	return id, nil
+}
+
+// newOwnTab opens a tab for Argus with mk: within the cap, and marked Argus's as it is made (browser_tabguard.go). A
+// browser task's tab (taskTab) does that itself.
+func newOwnTab(nb nativeBrowser, mk func() (string, error)) (string, error) {
+	if _, ok := nb.(*taskTab); ok {
+		return mk()
+	}
+	return openOwnTab("", func() []BrowserTab { tabs, _, _ := nb.Tabs(); return tabs }, mk)
 }
 
 // agentTabInProfile is the newest open tab Argus opened in profile key, other than skip; never a tab a browser task

@@ -190,7 +190,9 @@ func TestAgentExecMarksBrowserTask(t *testing.T) {
 	_ = a.agentExec(context.Background(), ag, pureBReadName, `{}`)
 	plain := &agents.Agent{Handle: "w", Scope: browserTaskScope, Folder: a.prefs.Folder}
 	_ = a.agentExec(context.Background(), plain, pureBReadName, `{}`)
-	if len(got) != 2 || got[0] != "gitlab" || got[1] != "" {
+	// Any other agent works in a tab of its own too, named after it (browser_tabguard.go), on an engine that can
+	// address a tab that isn't in front.
+	if len(got) != 2 || got[0] != "gitlab" || got[1] != "agent-w" {
 		t.Fatalf("sessions seen: %q", got)
 	}
 }

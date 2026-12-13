@@ -98,6 +98,17 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 			return "Not started: profile " + profileLabel(preq.Key) + " can't be used: " + why + "."
 		}
 	}
+	// The same task twice (a repeated call, or two identical calls in one reply) starts it once (browser_tabguard.go).
+	dispatchMu.Lock()
+	defer dispatchMu.Unlock()
+	for _, v := range a.agents.List(s.id) {
+		if v.Session == "" || !agents.Active(v.Status) {
+			continue
+		}
+		if first, _, _ := strings.Cut(v.Task, "\n"); sameWork(first, "Goal: "+goal) && browserTaskStartOf(v.Task) == start {
+			return fmt.Sprintf("Not started again: browser task %q (session %q) is already working on this goal. Its report comes back to this chat as a message; agent message sends it more to do.", v.Handle, v.Session)
+		}
+	}
 	sess := browserSessionName(in.Session, start, goal)
 	if strings.TrimSpace(in.Session) == "" {
 		// The same workflow several times on one site (Finn, 2026-12-12: "multiple of the same workflow"): a
@@ -148,6 +159,16 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 		return fmt.Sprintf("Queued browser task %q (session %q): %d agents run at once and it is number %d in the queue. Its report comes back to this chat as a message.", h, sess, a.agents.Cap(), max(v.Queue, 1)) + profNote
 	}
 	return fmt.Sprintf("Started browser task %q (session %q). Its steps, approvals and questions show on its card; its report comes back to this chat as a message when it finishes.", h, sess) + profNote
+}
+
+// browserTaskStartOf is the start page a browser task's brief names ("" = none).
+func browserTaskStartOf(task string) string {
+	for _, l := range strings.Split(task, "\n") {
+		if u, ok := strings.CutPrefix(l, "Start page: "); ok {
+			return strings.TrimSpace(u)
+		}
+	}
+	return ""
 }
 
 // browserTaskRoom says why another browser task can't start now ("" = it can): one task per session (a session

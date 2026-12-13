@@ -39,6 +39,7 @@ type wkTab struct {
 	favicon string
 	loading bool
 	profile string // browser profile key ("" = default; browser_profiles.go)
+	opener  string // the tab whose page opened this one (a pop-up), "" for a tab Argus or the user opened
 }
 
 type wkEvalRes struct {
@@ -232,6 +233,7 @@ func argusWKRegisterPopupTab(wv, parent unsafe.Pointer) C.int {
 	for _, p := range b.tabs {
 		if p.wv == parent {
 			t.profile = p.profile // a popup shares its opener's context, so its profile
+			t.opener = p.idStr
 		}
 	}
 	b.tabs = append(b.tabs, t)
@@ -792,6 +794,16 @@ func (b *linuxWebKitBrowser) tabLocked(idStr string) *wkTab {
 		}
 	}
 	return nil
+}
+
+// TabOpener is the tab whose page opened tab idStr ("" = none), and whether idStr is open (browser_tabguard.go).
+func (b *linuxWebKitBrowser) TabOpener(idStr string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t := b.tabLocked(idStr); t != nil && idStr != "" {
+		return t.opener, true
+	}
+	return "", false
 }
 
 // TabLoading says whether tab idStr is loading, and whether it is open at all.
