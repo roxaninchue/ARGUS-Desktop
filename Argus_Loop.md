@@ -1,5 +1,7 @@
 # Argus Loop
 
+> **STRICT FORMAT RULE.** Any edit to this file must keep its existing format exactly. Keep the same section order and headings, numbered loop steps with bullets under each, bold names for the swappable parts, numbered invariants, and the same plain, short sentences. Change content inside the structure; never restructure, rename sections, or switch styles. Edits that change the format are rejected.
+
 A base for what an agent is: one fixed loop for most tasks people need an agent for. A task changes only five swappable parts. The loop, the invariants and the stop rules stay the same everywhere.
 
 ## The fixed loop
