@@ -49,8 +49,10 @@ them, then one at a time.
 - Why: with no system text a new chat asked "what's your name" answered with the provider's identity ("I'm GLM,
   trained by Z.ai"); older chats said Argus only because earlier replies in their history did. The name is a fact the
   model can't know and the user sees on every screen, so it is critical in the same way the date is.
-- It names no person, owner, developer, provider or model, and gives no instruction on tone, length or
-  refusals; `TestPureSystemNamesNoOneElse` keeps it that way. The gateway still adds nothing.
+- It names no person, owner, developer, provider or model; `TestPureSystemNamesNoOneElse` keeps it that way. The
+  identity sentence itself gives no instruction on tone, length or refusals; the voice that follows it since 0.39.1
+  (`pureVoice`, and `pureToolVoice` beside the tools since 13 Dec 2026) does describe tone and reply length. The gateway
+  still adds nothing.
 
 ## Shipped in 0.30.1 (claims with no tool behind them)
 - Live, 2 Dec 2026: in a chat with no tools a reply read "Let me write it… Reading it back… All four checks pass. The
@@ -142,7 +144,7 @@ there, and end with a receipt of what was searched; every tool call ends within 
 the system line. Plan and status: `docs/plans/smarter-tools.md`.
 
 ## Shipped in 0.39.1 candidate (the voice, Phase 2's first add-back)
-Evidence (the owner, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one short descriptive paragraph after the identity; Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
+Evidence (the owner, live, 4 Dec 2026, argus-packet): "I'd be happy to help plan and execute a real-world task", "Please provide the details of the task you'd like me to plan and perform" right after "You make the plan for the task and perform it", "feel free to describe it, and I'll be happy to help further!". With only the identity sentence the models used their stock voice, and Settings › Personality did nothing on the pure path. `pureVoice` (pure.go) is one descriptive paragraph after the identity (about 1,800 characters since the 13 Dec 2026 review, under TestPureVoiceIsShort's 2,000 cap; its tool-work sentences are in `pureToolVoice`, sent only with tools); Personality Custom replaces it with the user's text and Plain drops it. It is the one exception to "never re-added without new evidence: persona/voice blocks": this is that evidence. Still no rules in capitals, no never/must lists, nothing from the gateway. The eval line owed: the three replies above, before and after, on argus-packet.
 
 ## Phase 1: first run (4 Dec 2026)
 Eval set in `pure_eval_live_test.go` (39 prompts), results in docs/testing/pure-baseline.md: argus-auto 36/39,
@@ -577,6 +579,38 @@ Startup work is ordered by what the first screen needs (startup_defer.go): backg
 tool index, model tool check, bots, mind, skill seeding, Music) start after the page calls PageReady. The agent loop
 and tools are unchanged; find_tools' index and bundled skills may be up to a few seconds later on a first start.
 Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` (CHANGELOG has the numbers).
+
+## Voice review and audit fix (13 Dec 2026)
+
+Finn reviewed 20 prompt/answer pairs and approved "Voice Draft v2": a hello and a ready line, two or three numbered
+options with a recommendation when the choice is the user's, a clear apology for a mistake, finished work stated with
+how it was checked, a vague ask taken on its most likely reading, and the useful part done when no tool fits. The first
+cut (MR !111, merged) put all of it in `pureVoice`. An audit the same day found it sent a signed-out hello looking for
+a name ("by name", example name "Ada"), sent tool-step and "checked its tools" lines to chats with no tools, background
+agents and bots, disagreed with the shared persona on vague asks, and broke `TestParsesPersona102Shapes`.
+
+The fix (branch voice-v2-fixes):
+- `pureVoice` names nobody. A hello is "Hey there! Ready for your command." with no offer and no question;
+  `pureUserLine` carries the name and the hello with it ("Hey there Luckson!") only when someone is signed in.
+- The tool-work sentences (a line before a tool step, facts about this computer from a tool, proof for claims, how
+  finished work was checked, none of the connected tools fits) moved to `pureToolVoice`, added after `pureToolsLine` in
+  the main chat only, with the default voice. `pureNoTools`, `agentSystemLine` and `botSystemLine` don't get it
+  (TestPureToolVoiceOnlyWithTools).
+- One vague-ask rule in both `pureVoice` and persona 1.1.1: take the most likely reading from context, say which and
+  why, and go ahead; with nothing in context to go on, one clear question (so live case voice-clarify still holds).
+- A mistake of its own, including one a frustrated user points out, gets one clear apology; frustration about anything
+  else gets a few words of acknowledgement and no apology.
+- persona.Load and persona.Refresh ignore a site or cached persona older than the bundled one.
+
+Eval run (docs/testing/eval-runs/2026-12-13-voice-v2-fixes.json): the system line as Desktop builds it, through the
+gateway playground with the model pinned, on the 20 review scenarios plus 12 more (signed-out and signed-in hello, thanks,
+a vague ask with no context, two no-tools chats, a quick fact, a night-time mistake, a frustrated "third time"). One
+scenario (sunny at 18:05) turned out invalid: it is still daylight in Ndola then. Of the other 31:
+DeepSeek V4.1 Flash 24 pass, 7 partial, 0 fail; gpt-oss-120b 15 pass, 5 partial, 11 fail. Signed-out hellos: 6 of 6
+"Hey there! Ready for your command." with no recall call and no name, against 1 recall call in 8 with the merged voice.
+gpt-oss still lists options where one answer fits (opinion, force push, a mistake), skips the apology, pastes code it
+already wrote, asks for details at the spend cap, and leaves the name out of a signed-in hello: the same weak spots as
+before the review, now with more scenarios. Small samples, one run each.
 
 ## The voice from the owner's brief (5 Dec 2026)
 

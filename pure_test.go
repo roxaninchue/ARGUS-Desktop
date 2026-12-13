@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/agents"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 
@@ -225,7 +226,8 @@ func TestPureSystemSaysNoTools(t *testing.T) {
 	}
 }
 
-// 0.39.1: the voice is short, a description and not rules, names nobody, and follows Settings › Personality.
+// 0.39.1: the voice stays under its length cap, is a description and not rules, names nobody, and follows Settings ›
+// Personality. The cap is 2000 since the voice review (2026-12-13); the tool-work part is in pureToolVoice.
 func TestPureVoiceIsShort(t *testing.T) {
 	if n := len(pureVoice); n > 2000 { // 800 until the mid-task line (Finn, 2026-12-09); 900 until the voice review (Finn, 2026-12-13)
 		t.Fatalf("pureVoice is %d chars, keep it under 2000", n)
@@ -292,11 +294,45 @@ func TestPureUserLine(t *testing.T) {
 		t.Fatalf("signed out: %q", l)
 	}
 	a.cloud = &cloudState{user: &cloud.User{Name: "  Ada Mwale "}}
-	if l := a.pureUserLine(); l != " The user's first name is Ada. Argus greets them by it, then uses it now and then." {
+	if l := a.pureUserLine(); l != " The user's first name is Ada. Argus greets them by it when they say hello (\"Hey there Ada!\"), then uses it now and then." {
 		t.Fatalf("signed in: %q", l)
 	}
 	a.prefs.Personality = "plain"
 	if l := a.pureUserLine(); l != " The user's first name is Ada." {
 		t.Fatalf("plain: %q", l)
+	}
+}
+
+// 2026-12-13 audit: the voice names nobody and sends no one looking for a name (the name and how it greets with it
+// ride in pureUserLine), and the tool-work part (pureToolVoice) reaches the main chat only when tools are sent, with
+// the default voice: never a chat with no tools, a background agent or a bot.
+func TestPureToolVoiceOnlyWithTools(t *testing.T) {
+	for _, w := range []string{"Ada", "by name", "Hold tight", "412", "Before a tool step", "none fits"} {
+		if strings.Contains(pureVoice, w) {
+			t.Errorf("pureVoice has %q", w)
+		}
+	}
+	low := strings.ToLower(pureToolVoice)
+	for _, w := range []string{"never", "don't", "must", "always", "should", "please", "only when", "use ", "try", "verify"} {
+		if strings.Contains(low, w) {
+			t.Errorf("an instruction (%q), not a fact: %q", w, pureToolVoice)
+		}
+	}
+	if l := pureSystem(nil, time.Now())[0].Content; strings.Contains(l, pureToolVoice) || strings.Contains(l, "Before a tool step") {
+		t.Fatalf("no-tools chat got the tool voice: %q", l)
+	}
+	a := testApp(t)
+	if a.pureToolVoiceLine() != pureToolVoice {
+		t.Fatal("default voice has no tool voice")
+	}
+	for _, p := range []string{"plain", "custom"} {
+		a.prefs.Personality, a.prefs.PersonalityCustom = p, "Dry."
+		if l := a.pureToolVoiceLine(); l != "" {
+			t.Fatalf("%s: %q", p, l)
+		}
+	}
+	ag, _, _ := agentApp(t, "auto", 2)
+	if l := ag.agentSystemLine(&agents.Agent{Handle: "fix", Task: "fix it", Folder: ag.prefs.Folder}, time.Now()); strings.Contains(l, "Before a tool step") || strings.Contains(l, "none fits") {
+		t.Fatalf("agent got the tool voice: %q", l)
 	}
 }
