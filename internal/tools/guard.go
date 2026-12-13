@@ -455,20 +455,22 @@ func movesOrEmpties(cmd string) bool {
 // copy to another machine or a bucket. A verb may sit a few words after its tool (pnpm -r publish, yarn npm
 // publish, mvn -B deploy, gcloud run deploy). It leans toward asking: a few lookalikes ask too (Invariant 7).
 var publishes = regexp.MustCompile(`(?i)` + strings.Join([]string{
-	`\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*push\b`,
+	`\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*(subtree\s+)?push\b`, cmdStart + `gh-pages\b`,
 	`\b(npm|pnpm|yarn|bun|cargo|poetry|uv|hatch|flit|lerna|changeset)\b` + pkgArgs + `\s+publish` + pubEnd,
 	`\btwine\s+upload\b`,
 	`\b(gem|nuget)\s+push\b`, `\bdotnet\s+nuget\s+push\b`,
-	`\bmvnw?\b` + pubArgs + `\s+deploy(:[\w-]+)?` + pubEnd, `\bgradlew?\b` + pubArgs + `\s+publish\w*` + pubEnd,
+	`\bmvnw?\b` + pubArgs + `\s+deploy(:[\w-]+)?` + pubEnd, `\bgradlew?\b` + pubArgs + `\s+(:[\w-]+)*:?publish\w*` + pubEnd,
 	`\b(gh|glab)\s+(release|pr|mr|issue|gist)\s+create\b`, `\bgh\s+release\s+upload\b`,
 	`\bgh\s+repo\s+create\b[^;&|\n]*--public\b`, `\bgh\s+repo\s+edit\b[^;&|\n]*--visibility[\s=]+public\b`,
 	`\b(docker|podman)\s+((image|compose)\s+)?(-[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?\s+)*push\b`, `\bdocker-compose\b[^;&|\n]*\spush\b`, `\bdocker\s+(buildx\s+)?build\b[^;&|\n]*\s--push\b`,
 	`\bwrangler\s+(pages\s+)?(deploy|publish)\b`,
-	cmdStart + `vercel(` + pubArgs + `\s+(deploy|--prod|-p|--yes|-y)\b|(\s+[./~][^\s;&|]*)?\s*($|[;&|)]))`, cmdStart + `surge\b`,
+	cmdStart + `((pnpm|yarn|bun)(\s+exec)?\s+)?vercel(` + pubArgs + `\s+(deploy|--prod|-p|--yes|-y|--prebuilt)\b|(\s+([./~]|--token|--cwd|-t\b)[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?)*\s*($|[;&|)]))`, cmdStart + `surge\b`,
 	`\b(netlify|firebase|flyctl|fly)\b` + pubArgs + `\s+(hosting:channel:)?deploy` + pubEnd,
 	`\bgcloud\b` + pubArgs + `\s+deploy` + pubEnd,
 	`\bshopify\s+theme\s+(push|publish)\b`,
-	`\baws\b` + pubArgs + `\s+s3\s+(cp|sync|mv)\b[^;&|\n]*\s[^\s;&|]+\s+s3://`,
+	`\b(gsutil|gcloud\s+storage)\s+(-\S+\s+)*(cp|mv|rsync)\b[^;&|\n]*\s[^\s;&|-][^\s;&|]*(\s+-[^\s;&|]*)*\s+gs://`,
+	`\b(serverless|sls|cdk|sam)\b` + pubArgs + `\s+deploy` + pubEnd,
+	`\baws\b` + pubArgs + `\s+s3\s+(cp|sync|mv)\b[^;&|\n]*\s[^\s;&|-][^\s;&|]*(\s+-[^\s;&|]*)*\s+s3://`,
 	`\b(scp|rsync)\b[^;&|\n]*\s[\w.@-]{2,}:[^\s;&|]*(\s+-[^\s;&|]*(\s+[^\s;&|:-][^\s;&|:]*)?)*\s*($|[;&|)])`,
 }, "|"))
 
