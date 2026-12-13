@@ -93,10 +93,7 @@ func (a *App) agentCap() int {
 func (a *App) startAgents() {
 	a.envs = map[string]*tools.Env{}
 	a.questions = map[string]chan string{}
-	steps := a.cfg.MaxSteps
-	if steps <= 0 {
-		steps = 40
-	}
+	steps := noStepLimit // no step count ends a background agent (Finn, 2026-12-13)
 	a.agentSess = map[string]*session{}
 	a.agentDec = map[string]*declines{}
 	a.agents = agents.New(agents.Runtime{

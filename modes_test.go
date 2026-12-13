@@ -108,8 +108,8 @@ func TestModeLineTellsTheModel(t *testing.T) {
 // Autopilot answers the agent's question for the away user and the run continues.
 func TestAutopilotAutoReply(t *testing.T) {
 	a := modeApp(t, "build", "autopilot")
-	ap, steps := a.startAutopilot(40)
-	if !ap.on || steps != 150 {
+	ap, steps := a.startAutopilot(noStepLimit)
+	if !ap.on || steps != noStepLimit { // Full access no longer caps steps (2026-12-13)
 		t.Fatalf("autopilot run: on=%v steps=%d", ap.on, steps)
 	}
 	q := "I found two config files.\n\nShould I update both, or only `vite.config.ts`?"

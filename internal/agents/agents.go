@@ -62,8 +62,7 @@ type Runtime struct {
 	System func(a *Agent) string
 	// Describe is the plain step wording ("Reading package.json").
 	Describe func(name, args string) string
-	// MaxSteps per run (default 40). An agent's own MaxSteps (a specialist inherits the
-	// lead's budget) wins when set.
+	// MaxSteps per run: none by default (a count no agent reaches). Tests set a small one.
 	MaxSteps int
 	// Guard is checked before every model call: a non-empty reason stops the agent
 	// (the daily spend cap, Autopilot's time budget). Optional.
@@ -213,7 +212,7 @@ type Manager struct {
 // New makes a manager. dir may be "" for tests that don't persist.
 func New(rt Runtime, dir string, cap int) *Manager {
 	if rt.MaxSteps <= 0 {
-		rt.MaxSteps = 40
+		rt.MaxSteps = 1 << 30 // no step count ends an agent; it stops when done, on a guard, or when cancelled
 	}
 	m := &Manager{rt: rt, dir: dir, agents: map[string]*Agent{}}
 	m.SetCap(cap)
@@ -362,6 +361,9 @@ func (m *Manager) emit(v View) {
 	}
 }
 
+// StallSteps is how many steps in a row may run nothing new before an agent is stopped as stuck.
+var StallSteps = 15
+
 // run is one agent's loop: the same shape as the main chat loop, without the UI.
 func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 	status, result, errText := Failed, "", ""
@@ -375,10 +377,11 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 		errText = err.Error()
 		return
 	}
+	// No step count ends an agent (Finn, 2026-12-13): a.MaxSteps, saved with agents dispatched before, is no longer
+	// read. What stops a runaway one instead: Guard (spend cap, time budget), cancelling it, and StallSteps steps in a
+	// row that ran nothing new (the same calls getting the same results).
 	max := m.rt.MaxSteps
-	if a.MaxSteps > 0 {
-		max = a.MaxSteps
-	}
+	seen, stall := map[string]bool{}, 0
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
 			status = Cancelled
@@ -495,6 +498,23 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 			})
 		if !completed {
 			status = Cancelled
+			return
+		}
+		fresh := false
+		m.mu.Lock()
+		for _, i := range idxs {
+			if i < len(a.Steps) {
+				k := a.Steps[i].Name + "\x00" + a.Steps[i].Args + "\x00" + a.Steps[i].Result
+				if !seen[k] {
+					seen[k], fresh = true, true
+				}
+			}
+		}
+		m.mu.Unlock()
+		if fresh {
+			stall = 0
+		} else if stall++; stall >= StallSteps {
+			errText = fmt.Sprintf("stopped: its last %d steps ran nothing new (the same calls, the same results)", stall)
 			return
 		}
 	}

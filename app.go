@@ -953,10 +953,8 @@ func (a *App) run(ctx context.Context, s *session) {
 		a.runPure(ctx, s, tr) // 0.29.0: plain model replies, no tools (pure.go, docs/PURE-MODELS.md)
 		return
 	}
-	steps := a.cfg.MaxSteps
-	if steps <= 0 {
-		steps = 40
-	}
+	steps := noStepLimit // no step count ends a turn (Finn, 2026-12-13); config max_steps is no longer read
+	var stuck stallCheck // a stuck turn still stops
 	a.mu.Lock()
 	design := s.tab == "design" || isDesignConv(s.id) // 0.26.3 retest: a design's own chat is a design turn too
 	a.mu.Unlock()
@@ -1378,6 +1376,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				}
 				a.mu.Lock()
 				s.hist = append(s.hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: asideResult(tc.Function.Name, res)})
+				stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
 				a.mu.Unlock()
 			},
 			func(i int, p *llm.Pending) { // still running: a placeholder now, the result later
@@ -1395,6 +1394,13 @@ func (a *App) run(ctx context.Context, s *session) {
 		}
 		if !completed {
 			a.temit(s, "stopped", map[string]any{"resumable": true})
+			return
+		}
+		a.mu.Lock()
+		isStuck := stuck.endStep()
+		a.mu.Unlock()
+		if isStuck {
+			a.temit(s, "error", map[string]any{"message": stuckLine(), "kind": "steps"})
 			return
 		}
 		// Handing work off ends the turn at once: the agent card shows live progress and the

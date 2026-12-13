@@ -1556,12 +1556,55 @@ var (
 // when one of these is true:
 //   - pureStallSteps steps in a row ran nothing new (every result one the turn had already seen, or not run);
 //   - the turn has run for its time budget (Composer.TurnMinutes, default pureTurnMinutes);
-//   - pureMaxSteps steps, a backstop for a runaway turn, far past any real job's need.
+//
+// No step count ends a turn (Finn, 2026-12-13: "remove steps limit completely"). pureMaxSteps is noStepLimit; a
+// runaway turn still ends on a stall, the time budget, today's spend cap, or Stop. Tests set it to a small number.
 var (
-	pureMaxSteps    = 300
+	pureMaxSteps    = noStepLimit
 	pureTurnMinutes = 30
 	pureStallSteps  = 15 // 9 Dec 2026: was 5; with the loop guard no longer holding calls, only a turn truly stuck on one result wraps up
 )
+
+// noStepLimit is the step count every loop runs to: in effect none. A turn, a background agent, a bot or a phone
+// request ends when its work is done, when it stalls, at a time budget, at today's spend cap, or on Stop; never at a
+// count of steps (Finn, 2026-12-13). It is a count no loop reaches, not a sentinel, so arithmetic on it stays safe.
+const noStepLimit = 1 << 30
+
+// stallCheck spots a loop that has stopped getting anywhere, now that no step count ends one: a step "ran something
+// new" when one of its calls got a result (for those arguments) the loop hadn't seen. pureStallSteps steps in a row
+// without anything new and the loop is stuck.
+type stallCheck struct {
+	seen  map[string]bool
+	fresh bool
+	n     int
+}
+
+// saw records one call and its result.
+func (c *stallCheck) saw(name, args, res string) {
+	if c.seen == nil {
+		c.seen = map[string]bool{}
+	}
+	k := name + "\x00" + args + "\x00" + res
+	if !c.seen[k] {
+		c.seen[k], c.fresh = true, true
+	}
+}
+
+// endStep closes a step and says whether the loop is stuck.
+func (c *stallCheck) endStep() bool {
+	if c.fresh {
+		c.n = 0
+	} else {
+		c.n++
+	}
+	c.fresh = false
+	return c.n >= pureStallSteps
+}
+
+// stuckLine is what a loop says when stallCheck stops it.
+func stuckLine() string {
+	return fmt.Sprintf("Stopped: the last %d steps ran nothing new. Say \"continue\" to keep going, or tell me what to try instead.", pureStallSteps)
+}
 
 // pureTurnBudget is how long a turn may call tools.
 func (a *App) pureTurnBudget() time.Duration {

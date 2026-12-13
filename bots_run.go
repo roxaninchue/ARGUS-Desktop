@@ -70,18 +70,6 @@ func botResolve(b *Bot) {
 	botMu.Unlock()
 }
 
-func botMaxSteps(effort string) int {
-	switch effort {
-	case "low":
-		return 12
-	case "high":
-		return 40
-	case "xhigh":
-		return 60
-	}
-	return 24
-}
-
 func botFind(id string) (Bot, []Bot, bool) {
 	st := loadBotsStore()
 	for _, b := range st.Bots {
@@ -498,7 +486,8 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 	proof := &tools.Proof{} // 0.25.3: an untested change is named on the reply (now as a fact for the user, bots_pure.go)
 	var steps []BotStep
 	route := ""
-	max := botMaxSteps(b.Effort)
+	max := noStepLimit // no step count ends a bot's turn (Finn, 2026-12-13); effort no longer caps steps
+	var stuck stallCheck
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
 			pf.Unproven = botProof("", pf.Receipt, nil)
@@ -559,8 +548,13 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
 			steps = append(steps, s)
 			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: res})
+			stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
 		}
 		msgs = foldDeskResults(msgs)
+		if stuck.endStep() {
+			pf.Unproven = botProof("", pf.Receipt, proof)
+			return botJoinWords(steps, stuckLine()), steps, route, nil
+		}
 	}
 	pf.Unproven = botProof("", pf.Receipt, proof)
 	return botJoinWords(steps, fmt.Sprintf("I stopped after %d steps without finishing. Say \"continue\" and I'll pick it up.", max)), steps, route, nil
