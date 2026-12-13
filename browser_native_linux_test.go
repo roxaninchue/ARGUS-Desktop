@@ -41,23 +41,25 @@ func TestNativeWebKitLinux(t *testing.T) {
 	if !v.OK || !v.Native || v.Name != "WebKit" {
 		t.Fatalf("BrowserOpen native: %+v", v)
 	}
-	// 0.29.2: the app page is zoomed 1.1x (as on a desktop with text scaling), so a stage at CSS (10,40) 800x560
-	// sits at GTK (11,44) 880x616. Before, the native view landed at the CSS numbers taken as GTK pixels: up and
+	// 0.29.2: the app page is zoomed 1.1x (as on a desktop with text scaling), so a stage at CSS (10,40) 400x300
+	// sits at GTK (11,44) 440x330. Before, the native view landed at the CSS numbers taken as GTK pixels: up and
 	// left of the stage on this window, and on the owner's 2 Dec 2026 screenshot 10% too far right/down and too big,
-	// over the side panel.
-	if !a.BrowserSetBounds(10, 40, 800, 560, true, 0, 0, 0) {
+	// over the side panel. The stage is small enough to fit any test window: the window manager may give the
+	// 1020x720 window less than that (a small screen, display scaling), and an 800-wide stage was then clipped to
+	// the window's edge (716 or 718 instead of 880), failing on the clip rather than the mapping.
+	if !a.BrowserSetBounds(10, 40, 400, 300, true, 0, 0, 0) {
 		t.Fatal("BrowserSetBounds returned false")
 	}
 	near := func(got, want int) bool { return got >= want-2 && got <= want+2 }
-	if x, y, w, h, _, _ := linuxWKTestBounds(); !near(x, 11) || !near(y, 44) || !near(w, 880) || !near(h, 616) {
-		t.Fatalf("zoom-mapped bounds = %d,%d %dx%d, want ~11,44 880x616", x, y, w, h)
+	if x, y, w, h, _, _ := linuxWKTestBounds(); !near(x, 11) || !near(y, 44) || !near(w, 440) || !near(h, 330) {
+		t.Fatalf("zoom-mapped bounds = %d,%d %dx%d, want ~11,44 440x330", x, y, w, h)
 	}
 	if _, _, _, _, hw, hh := linuxWKTestBounds(); hw > 0 && hh > 0 {
 		// With the page's own viewport size, the scale is the host's GTK size over its CSS size.
 		vw, vh := int(float64(hw)/1.1+0.5), int(float64(hh)/1.1+0.5)
-		a.BrowserSetBounds(10, 40, 800, 560, true, vw, vh, 0)
-		if x, y, w, h, _, _ := linuxWKTestBounds(); !near(x, 11) || !near(y, 44) || !near(w, 880) || !near(h, 616) {
-			t.Fatalf("viewport-mapped bounds = %d,%d %dx%d, want ~11,44 880x616", x, y, w, h)
+		a.BrowserSetBounds(10, 40, 400, 300, true, vw, vh, 0)
+		if x, y, w, h, _, _ := linuxWKTestBounds(); !near(x, 11) || !near(y, 44) || !near(w, 440) || !near(h, 330) {
+			t.Fatalf("viewport-mapped bounds = %d,%d %dx%d, want ~11,44 440x330", x, y, w, h)
 		}
 		// Never past the window: a stage reaching the right edge is clipped to it.
 		a.BrowserSetBounds(10, 40, vw, 560, true, vw, vh, 0)
