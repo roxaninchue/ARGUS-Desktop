@@ -133,12 +133,34 @@ func init() {
 			if a.s("body") != "" && req.Header.Get("Content-Type") == "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
+			// Argus_Loop.md, Check: an unknown outcome on a send is never retried without the user (sendoutcome.go).
+			unsafe := repeatUnsafe(m, req.Header)
+			repeat := false
+			if unsafe {
+				if ago, ok := recentUnknown(m, a.s("url"), a.s("body")); ok {
+					if !repeatAllowed(e, m, a.s("url"), ago) {
+						return notResent(m, a.s("url"))
+					}
+					repeat = true
+				}
+			}
 			e.status(m + " " + a.s("url"))
 			resp, err := httpc.Do(req)
 			if err != nil {
+				if unsafe && unknownOutcome(err, 0) {
+					markUnknown(m, a.s("url"), a.s("body"))
+					return "Error: " + err.Error() + unknownNote(m, a.s("url"))
+				}
 				return "Error: " + err.Error()
 			}
 			defer resp.Body.Close()
+			unknown := unsafe && unknownOutcome(nil, resp.StatusCode)
+			switch {
+			case unknown:
+				markUnknown(m, a.s("url"), a.s("body"))
+			case repeat:
+				settleUnknown(m, a.s("url"), a.s("body"))
+			}
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 			var hb strings.Builder
 			for _, k := range []string{"Content-Type", "Location", "Retry-After", "X-RateLimit-Remaining"} {
@@ -150,7 +172,11 @@ func init() {
 			if len(s) > 15000 {
 				s = s[:15000] + "\n…[cut]"
 			}
-			return fmt.Sprintf("HTTP %d\n%s\n%s", resp.StatusCode, hb.String(), s)
+			out := fmt.Sprintf("HTTP %d\n%s\n%s", resp.StatusCode, hb.String(), s)
+			if unknown {
+				out += unknownNote(m, a.s("url"))
+			}
+			return out
 		})
 
 	register("download_file", "Download a file to disk (default ~/Downloads).",
