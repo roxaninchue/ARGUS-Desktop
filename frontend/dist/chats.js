@@ -226,7 +226,7 @@ const Chats = (() => {
       if (wasOpen || v.cur !== st.cur || (window.OneChat && OneChat.state && OneChat.state.chat === e.g)) if (window.OneChat && view === "work" && !(S && S.project)) await OneChat.openMain();
       undo(e);
     } else {
-      if (!confirm(`Delete “${e.title}”? Its messages go; ${BrandName.NAME} still remembers what it learned.`)) return;
+      if (!(await askConfirm(`Delete “${e.title}”?`, `Its messages go; ${BrandName.NAME} still remembers what it learned.`))) return;
       await A().DeleteConversation(e.conv);
       if (typeof convId !== "undefined" && convId === e.conv) { convId = ""; if (window.OneChat) await OneChat.toMain(); }
       note("Chat deleted");

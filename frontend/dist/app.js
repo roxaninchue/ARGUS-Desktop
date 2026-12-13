@@ -3307,3 +3307,29 @@ function startBoot() {
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startBoot, { once: true }); else startBoot();
 window.addEventListener("load", () => startupMark("load_event"));
+// Launch (Dec 2026): one in-app confirm for destructive actions. window.confirm() is a native OS box that looks
+// nothing like the app (and WebViews differ in whether they show it at all), so chats, skills and terminal
+// instances ask here instead. Resolves true for the action, false for Cancel, Escape or a click outside.
+function askConfirm(title, body, okLabel = "Delete", danger = true) {
+  return new Promise(resolve => {
+    const scrim = h("div", "fm-scrim ask-scrim");
+    const box = h("div", "modal fm-modal ask-modal", `<div class="fm-mhd"><div class="fm-mtitle"><span></span></div></div><div class="ask-body sub"></div><div class="fm-mft"><span class="grow"></span><button type="button" class="btn line sm ask-no">Cancel</button><button type="button" class="btn ${danger ? "danger line" : "accent"} sm ask-ok"></button></div>`);
+    box.setAttribute("role", "alertdialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", title);
+    box.querySelector(".fm-mtitle span").textContent = title;
+    box.querySelector(".ask-body").textContent = body || "";
+    if (!body) box.querySelector(".ask-body").remove();
+    const ok = box.querySelector(".ask-ok"); ok.textContent = okLabel;
+    const finish = v => { document.removeEventListener("keydown", onKey, true); scrim.remove(); resolve(v); };
+    const onKey = e => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      else if (e.key === "Enter" && document.activeElement !== box.querySelector(".ask-no")) { e.preventDefault(); e.stopPropagation(); finish(true); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    ok.onclick = () => finish(true);
+    box.querySelector(".ask-no").onclick = () => finish(false);
+    scrim.onclick = e => { if (e.target === scrim) finish(false); };
+    scrim.append(box); document.body.append(scrim);
+    setTimeout(() => box.querySelector(".ask-no").focus(), 0);   // focus starts on the safe choice
+  });
+}
+window.askConfirm = askConfirm;

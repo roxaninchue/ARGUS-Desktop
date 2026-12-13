@@ -149,13 +149,13 @@
     if (s.state === "edited") {
       const rs = h("button", "btn ghost xs", "Reset");
       rs.title = "Replace your edits with the bundled version";
-      rs.onclick = async () => { if (!confirm(`Reset “${s.name}” to the bundled version? Your edits are replaced.`)) return; await API().RestoreSkill(s.name); redraw(); };
+      rs.onclick = async () => { if (!(await askConfirm(`Reset “${s.name}” to the bundled version?`, "Your edits are replaced.", "Reset"))) return; await API().RestoreSkill(s.name); redraw(); };
       acts.append(rs);
     }
     const del = h("button", "btn ghost xs danger", "Delete");
     del.onclick = async () => {
       const msg = s.state === "own" ? `Delete “${s.name}”? This removes its folder.` : `Delete “${s.name}”? You can restore bundled skills later.`;
-      if (!confirm(msg)) return;
+      if (!(await askConfirm(msg, "", "Delete"))) return;
       await API().DeleteSkill(s.name); redraw();
     };
     const tg = h("label", "toggle", `<input type="checkbox" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}">`);

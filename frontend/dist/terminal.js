@@ -1051,7 +1051,7 @@ const ArgusTerminal = (() => {
     });
     $$("[data-inst-del]", envModal).forEach(b => b.onclick = async () => {
       const it = instances.find(x => x.id === b.dataset.instDel);
-      if (!confirm(`Delete ${it ? it.name : "this instance"} and all its files?`)) return;   // v0.23.1: was one click, no undo
+      if (!(await (window.askConfirm ? askConfirm(`Delete ${it ? it.name : "this instance"}?`, "Its files are deleted with it.") : Promise.resolve(confirm(`Delete ${it ? it.name : "this instance"} and all its files?`))))) return;   // v0.23.1: was one click, no undo
       if (typeof tapi().TermInstanceDelete === "function") {
         await tapi().TermInstanceDelete(b.dataset.instDel);
         await refreshInfo();

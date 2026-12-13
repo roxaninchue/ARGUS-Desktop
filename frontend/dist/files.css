@@ -223,3 +223,8 @@
 .fm-narrowacts .fm-renform, .fm-narrowacts .fm-delconf { flex-direction: row; align-items: center; flex: 1; flex-wrap: wrap; }
 .fm-narrowacts .fm-renin { flex: 1; min-width: 160px; }
 .fm-crumbs.fm-cut { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px); mask-image: linear-gradient(to right, transparent 0, #000 28px); }
+/* Launch (Dec 2026): askConfirm (app.js), the in-app replacement for window.confirm(). Above every window and the launcher. */
+.fm-scrim.ask-scrim { z-index: 2147483100; }
+.fm-modal.ask-modal { width: min(420px, calc(100vw - 48px)); height: auto; }
+.ask-modal .ask-body { padding: 14px 18px 4px; line-height: 1.45; }
+.ask-modal .fm-mft { display: flex; align-items: center; gap: 8px; padding: 12px 14px; }
