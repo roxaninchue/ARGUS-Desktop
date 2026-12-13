@@ -196,8 +196,40 @@ func TestGate(t *testing.T) {
 		t.Fatalf("Auto asked %d times", asked)
 	}
 	a.prefs.Composer.Approval = "autopilot"
-	if !a.gate("Run a risky command?", "git push --force") {
+	if !a.gate("Run a risky command?", "chmod -R 755 ./dist") {
 		t.Fatal("Autopilot didn't approve a risky command")
+	}
+	if !a.gate("Run a risky command?", "rm -rf build node_modules") {
+		t.Fatal("Autopilot asked about throwaway build output")
+	}
+	// Invariant 7: the floor still asks in Full access.
+	for _, cmd := range []string{"git push --force", "rm -rf ~/thesis", "npm publish"} {
+		asked = 0
+		answer := make(chan struct{})
+		go func() {
+			defer close(answer)
+			for i := 0; i < 100; i++ {
+				a.mu.Lock()
+				for id, ch := range a.pending {
+					delete(a.pending, id)
+					asked++
+					ch <- 0
+				}
+				n := asked
+				a.mu.Unlock()
+				if n > 0 {
+					return
+				}
+				sleepMs(10)
+			}
+		}()
+		if a.gate("Run a risky command?", cmd) {
+			t.Fatalf("Full access ran %q without a yes", cmd)
+		}
+		<-answer
+		if asked != 1 {
+			t.Fatalf("Full access asked %d times for %q", asked, cmd)
+		}
 	}
 	if a.gate("Run a risky command?", "rm -rf ~/") {
 		t.Fatal("Autopilot approved wiping the home folder")

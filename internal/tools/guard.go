@@ -446,3 +446,19 @@ func movesOrEmpties(cmd string) bool {
 	}
 	return false
 }
+
+// publishes matches commands that put something outside this computer where others can see it.
+var publishes = regexp.MustCompile(`(?i)\bgit\s+(-\S+\s+)*push\b|\b(npm|pnpm|yarn|cargo)\s+publish\b|\btwine\s+upload\b|\bgh\s+(release|pr|issue)\s+create\b|\bdocker\s+push\b|\bwrangler\s+(pages\s+)?deploy\b`)
+
+// FloorReason is why a command needs a real yes in every mode, Full access included
+// (Argus_Loop.md Invariant 7: deleting the user's data and anything public). "" = not on the floor.
+// Throwaway build output (build/, node_modules/, …) isn't the user's data.
+func FloorReason(cmd string) string {
+	if removesUserFiles(cmd) || codeDelete.MatchString(cmd) {
+		return "it permanently deletes files that may be yours"
+	}
+	if publishes.MatchString(cmd) {
+		return "it publishes outside this computer"
+	}
+	return ""
+}

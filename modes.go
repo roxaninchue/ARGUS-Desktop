@@ -6,7 +6,8 @@ package main
 //   Build      every tool (the old behaviour).
 //   Ask        every command asks first (the default since 0.31.0).
 //   Auto       read-only commands run; dangerous actions still show a confirm card.
-//   Full access ("autopilot") no confirm cards; a hard blocklist of catastrophic actions stays blocked;
+//   Full access ("autopilot") no confirm cards except the floor (permanent deletes of the user's files,
+//              publishing: Argus_Loop.md Invariant 7); a hard blocklist of catastrophic actions stays blocked;
 //              questions to the user get an automatic "decide yourself" reply; the run is
 //              bounded by a step and time budget and the daily spend cap.
 
@@ -25,6 +26,7 @@ import (
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // ComposerPrefs live in desktop.json under "composer".
@@ -416,6 +418,14 @@ func (a *App) gate(title, detail string) bool {
 		return false
 	}
 	if a.approval() == "autopilot" {
+		// Argus_Loop.md Invariant 7: permanent deletes of the user's files and publishing always
+		// need a real yes, so Full access shows the card for them and the run waits on it.
+		if strings.Contains(title, "risky") {
+			if why := tools.FloorReason(detail); why != "" {
+				emit(a.ctx, "ap_floor", map[string]string{"title": title, "detail": detail, "why": why})
+				return a.confirm(title, detail)
+			}
+		}
 		emit(a.ctx, "ap_approved", map[string]string{"title": title, "detail": detail})
 		return true
 	}
