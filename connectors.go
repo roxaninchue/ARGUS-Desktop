@@ -151,6 +151,16 @@ func (a *App) confirmAlways(title, detail string, allowAlways bool) (bool, bool)
 
 // ask shows a confirm card and waits: 0 no, 1 yes, 2 always.
 func (a *App) ask(title, detail string, allowAlways bool) int {
+	return a.askWithin(title, detail, allowAlways, 0)
+}
+
+// confirmShown is a test hook: called with each card's id once it is pending (nil in the app).
+var confirmShown func(id string)
+
+// askWithin is ask with a limit (0 = wait as long as it takes). A card nobody answers by the limit
+// counts as a no and emits confirm_expired {id} so the card leaves the screen (Argus_Loop.md
+// Invariant 7: Full access's floor waits for a yes, but never forever).
+func (a *App) askWithin(title, detail string, allowAlways bool, limit time.Duration) int {
 	id := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
@@ -167,9 +177,21 @@ func (a *App) ask(title, detail string, allowAlways bool) int {
 	emit(a.ctx, "confirm", payload)
 	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
+	if confirmShown != nil {
+		confirmShown(id)
+	}
+	var expire <-chan time.Time
+	if limit > 0 {
+		t := time.NewTimer(limit)
+		defer t.Stop()
+		expire = t.C
+	}
 	select {
 	case v := <-ch:
 		return v
+	case <-expire:
+		emit(a.ctx, "confirm_expired", map[string]any{"id": id})
+		return 0
 	case <-a.ctx.Done():
 		return 0
 	}

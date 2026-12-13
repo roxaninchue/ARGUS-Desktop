@@ -1543,7 +1543,7 @@ on("confirm", c => {
   card.querySelector(".yes").onclick = () => done("once");
   card.querySelector(".no").onclick = () => done("no");
   if (c.always) card.querySelector(".al").onclick = () => done("always");
-  openConfirms[c.id] = { card, c };
+  openConfirms[c.id] = { card, c, step };
   // v0.24.1: the card sits in the turn above its reply (never under it), so the answer is always the last thing.
   // 0.24.5: and it stays where it appeared, right after the step that asked. The words so far are frozen above
   // it and the step group is closed, so later steps and words start below the card instead of piling up above
@@ -1594,6 +1594,20 @@ on("confirm_gone", d => {
   const acts = o.card.querySelector(".actions");
   if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
   foldConfirm(o.card, o.c, "no");
+});
+// Argus_Loop.md Invariant 7: a Full access floor card nobody answered in time counted as a no (askWithin in
+// connectors.go). It folds to "✕ No answer · counted as No" and its buttons go, so a late tap can't approve it.
+on("confirm_expired", d => {
+  const o = d && openConfirms[d.id];
+  if (!o) return;
+  delete openConfirms[d.id];
+  if (o.card.classList.contains("done")) return;
+  o.card.classList.add("done", "gone");
+  const acts = o.card.querySelector(".actions");
+  if (acts) acts.innerHTML = `<span class="label">No answer · counted as No</span>`;
+  foldConfirm(o.card, o.c, "no");
+  if (o.step) { o.step.classList.remove("wait"); o.step.querySelector(".sum").textContent = ""; }
+  thinking(true);
 });
 // 0.40.0 Secure forms (secretform.js): the card sits in the turn like an approval card, right after the step that
 // asked; the values go straight to Go and never through an event. Saved, it folds to a pill.

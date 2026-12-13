@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
@@ -171,30 +172,23 @@ func TestAsksUser(t *testing.T) {
 // Auto shows a confirm card for risky actions; Autopilot approves them itself,
 // except the hard blocklist, which it refuses without asking.
 func TestGate(t *testing.T) {
-	asked := 0
 	a := modeApp(t, "build", "auto")
 	a.ctx = context.Background()
-	go func() {
-		for i := 0; i < 50; i++ {
-			a.mu.Lock()
-			for id, ch := range a.pending {
-				delete(a.pending, id)
-				asked++
-				ch <- 0
+	answerWith := func(choice string) *int {
+		n := new(int)
+		confirmShown = func(id string) {
+			*n++
+			if choice != "" {
+				go a.AnswerChoice(id, choice)
 			}
-			a.mu.Unlock()
-			if asked > 0 {
-				return
-			}
-			sleepMs(10)
 		}
-	}()
-	if a.gate("Run a risky command?", "git push --force") {
-		t.Fatal("Auto approved without asking")
+		return n
 	}
-	if asked != 1 {
-		t.Fatalf("Auto asked %d times", asked)
+	defer func() { confirmShown = nil }()
+	if n := answerWith("no"); a.gate("Run a risky command?", "git push --force") || *n != 1 {
+		t.Fatalf("Auto approved without asking (asked %d)", *n)
 	}
+	confirmShown = func(string) { t.Error("Full access asked about an ordinary risky command") }
 	a.prefs.Composer.Approval = "autopilot"
 	if !a.gate("Run a risky command?", "chmod -R 755 ./dist") {
 		t.Fatal("Autopilot didn't approve a risky command")
@@ -202,34 +196,24 @@ func TestGate(t *testing.T) {
 	if !a.gate("Run a risky command?", "rm -rf build node_modules") {
 		t.Fatal("Autopilot asked about throwaway build output")
 	}
-	// Invariant 7: the floor still asks in Full access.
+	// Invariant 7: the floor still asks in Full access: a no, a yes, and a card nobody answers.
 	for _, cmd := range []string{"git push --force", "rm -rf ~/thesis", "npm publish"} {
-		asked = 0
-		answer := make(chan struct{})
-		go func() {
-			defer close(answer)
-			for i := 0; i < 100; i++ {
-				a.mu.Lock()
-				for id, ch := range a.pending {
-					delete(a.pending, id)
-					asked++
-					ch <- 0
-				}
-				n := asked
-				a.mu.Unlock()
-				if n > 0 {
-					return
-				}
-				sleepMs(10)
-			}
-		}()
+		n := answerWith("no")
 		if a.gate("Run a risky command?", cmd) {
 			t.Fatalf("Full access ran %q without a yes", cmd)
 		}
-		<-answer
-		if asked != 1 {
-			t.Fatalf("Full access asked %d times for %q", asked, cmd)
+		if *n != 1 {
+			t.Fatalf("Full access asked %d times for %q", *n, cmd)
 		}
+	}
+	if n := answerWith("once"); !a.gate("Run a risky command?", "git push origin main") || *n != 1 {
+		t.Fatalf("Full access didn't run a floor command after a yes (asked %d)", *n)
+	}
+	old := floorWait
+	floorWait = 30 * time.Millisecond
+	defer func() { floorWait = old }()
+	if n := answerWith(""); a.gate("Run a risky command?", "npm publish") || *n != 1 {
+		t.Fatalf("an unanswered floor card didn't count as a no (asked %d)", *n)
 	}
 	if a.gate("Run a risky command?", "rm -rf ~/") {
 		t.Fatal("Autopilot approved wiping the home folder")

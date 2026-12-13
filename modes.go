@@ -410,6 +410,9 @@ func Catastrophic(title, detail string) string {
 	return ""
 }
 
+// floorWait is how long a Full access floor card waits for the user; unanswered, it is a no.
+var floorWait = 10 * time.Minute
+
 // gate is the tools' confirm hook. Auto shows the confirm card; Autopilot approves
 // everything except the hard blocklist, which is refused without asking.
 func (a *App) gate(title, detail string) bool {
@@ -423,7 +426,7 @@ func (a *App) gate(title, detail string) bool {
 		if strings.Contains(title, "risky") {
 			if why := tools.FloorReason(detail); why != "" {
 				emit(a.ctx, "ap_floor", map[string]string{"title": title, "detail": detail, "why": why})
-				return a.confirm(title, detail)
+				return a.askWithin(title, detail, false, floorWait) > 0
 			}
 		}
 		emit(a.ctx, "ap_approved", map[string]string{"title": title, "detail": detail})
@@ -509,7 +512,7 @@ func (a *App) modeLine() string {
 		b.WriteString("- BUILD: full access (read, write code, shell, installs).\n")
 	}
 	if a.approval() == "autopilot" {
-		b.WriteString("- AUTOPILOT: the user is away. Don't stop to ask questions or wait for approval; make reasonable decisions using best practice, note each assumption, and keep going until the task is fully done and verified. Actions that could wipe a disk, the system or the home folder are blocked: never attempt them. Permanently deleting the user's files and publishing (git push, package publish, releases, deploys) still wait for the user's yes on a card: do the rest of the work first, and report any of them still waiting as not done. Finish with a short summary and the assumptions you made.\n")
+		b.WriteString(fmt.Sprintf("- AUTOPILOT: the user is away. Don't stop to ask questions or wait for approval; make reasonable decisions using best practice, note each assumption, and keep going until the task is fully done and verified. Actions that could wipe a disk, the system or the home folder are blocked: never attempt them. Permanently deleting the user's files and publishing (git push, package publish, releases, deploys) still wait for the user's yes on a card, and a card left unanswered for %d minutes is a no: do the rest of the work first, and report any of them not approved as not done. Finish with a short summary and the assumptions you made.\n", int(floorWait.Minutes())))
 	} else {
 		b.WriteString("- AUTO approval: risky actions show the user a confirm card first.\n")
 	}
