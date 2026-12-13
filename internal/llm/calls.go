@@ -557,24 +557,6 @@ func IsShapeError(err error) bool {
 	return false
 }
 
-// TooLarge is true when the request was too big for the model or the plan.
-func TooLarge(err error) bool {
-	he, ok := err.(*HTTPError)
-	if !ok {
-		return false
-	}
-	low := strings.ToLower(he.Body)
-	if he.Code == 413 {
-		return true
-	}
-	for _, s := range []string{"too large", "context length", "context_length", "maximum context", "too many tokens", "reduce the length", "request too large"} {
-		if strings.Contains(low, s) {
-			return true
-		}
-	}
-	return false
-}
-
 // NoToolSupport is true when the provider said this model can't use tools.
 func NoToolSupport(err error) bool {
 	he, ok := err.(*HTTPError)

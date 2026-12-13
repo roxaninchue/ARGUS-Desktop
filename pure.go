@@ -254,12 +254,6 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		msgs := pureHistory(s.hist[from:], names...)
 		pin := s.pin
 		a.mu.Unlock()
-		if shrink > 0 {
-			msgs = pairCalls(llm.Shrink(msgs, shrinkKeep[min(shrink, len(shrinkKeep))-1]))
-			for len(msgs) > 0 && msgs[0].Role != "user" {
-				msgs = msgs[1:]
-			}
-		}
 		if len(msgs) == 0 {
 			return
 		}
@@ -322,7 +316,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
 			offer = nil
 		}
-		r, err := completeTurn(cctx, a.turnCfg(s), msgs, offer, llm.Opts{
+		// The request fits the window of the model it goes to, before every call, the tool loop's included; after an
+		// overflow, tighter each time (pure_fit.go).
+		tcfg := a.turnCfg(s)
+		msgs = fitRequest(tcfg, msgs, offer, shrink)
+		r, err := completeTurn(cctx, tcfg, msgs, offer, llm.Opts{
 			OnText: func(t string) {
 				if loop != "" {
 					return
@@ -373,8 +371,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				out(held)                  // it was prose after all
 			}
 		}
-		if err != nil && llm.TooLarge(err) && shrink < len(shrinkKeep) && partial.Len() == 0 && ctx.Err() == nil {
-			shrink++ // the chat outgrew the model's context: keep fewer older turns and ask again
+		if err != nil && llm.TooLarge(err) && shrink < len(pureFitScale)-1 && partial.Len() == 0 && ctx.Err() == nil {
+			llm.Learn(tcfg, llm.LimitFrom(err)) // the limit the provider named holds for later turns too
+			shrink++                            // the chat outgrew the model's context: fit it tighter and ask again
 			step--
 			continue
 		}

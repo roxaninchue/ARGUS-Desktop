@@ -101,7 +101,7 @@ func (a *App) startAgents() {
 	a.agentDec = map[string]*declines{}
 	a.agents = agents.New(agents.Runtime{
 		Complete: func(ctx context.Context, msgs []llm.Message, ts []llm.Tool) (*llm.Result, error) {
-			return llm.CompleteWith(ctx, a.cfg, msgs, ts, llm.Opts{})
+			return completeFitted(ctx, a.cfg, msgs, ts) // a long task's history fits the model's window (pure_fit.go)
 		},
 		Tools: a.agentTools,
 		Fix: func(ag *agents.Agent, calls []llm.ToolCall) []llm.ToolCall {
