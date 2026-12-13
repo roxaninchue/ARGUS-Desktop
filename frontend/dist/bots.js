@@ -1169,7 +1169,7 @@ const Bots = (() => {
 
   // ---------------- Modals: New Bot Chooser, Templates, Describe, Editor, Manager Card ----------------
   let modalBg = null;
-  function closeModal() { if (modalBg) { modalBg.remove(); modalBg = null; } }
+  function closeModal() { if (modalBg) { if (modalBg._onEsc) removeEventListener("keydown", modalBg._onEsc); modalBg.remove(); modalBg = null; } }
 
   function openModal(title, bodyEl, footerEl, cls = "") {
     closeModal();
@@ -1189,7 +1189,8 @@ const Bots = (() => {
     bg.onclick = e => { if (e.target === bg) closeModal(); };
     document.body.append(bg);
     modalBg = bg;
-    const onEsc = e => { if (e.key === "Escape" && modalBg === bg) { closeModal(); removeEventListener("keydown", onEsc); } };
+    const onEsc = e => { if (e.key === "Escape" && modalBg === bg) closeModal(); };
+    bg._onEsc = onEsc; // closeModal drops it however the modal closes (it used to stay attached after a button close)
     addEventListener("keydown", onEsc);
     return box;
   }

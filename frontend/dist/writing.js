@@ -207,7 +207,7 @@
   }
 
   document.addEventListener("mouseup", () => setTimeout(showBar, 0));
-  document.addEventListener("keyup", e => { if (e.shiftKey || e.key === "Shift" || (e.ctrlKey && e.key === "a")) setTimeout(showBar, 0); });
+  document.addEventListener("keyup", e => { if (e.shiftKey || e.key === "Shift" || ((e.ctrlKey || e.metaKey) && e.key === "a")) setTimeout(showBar, 0); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { if (card) closeCard(); hideBar(); } });
   document.addEventListener("selectionchange", () => { if (bar && !current()) hideBar(); });
   loadMenu();

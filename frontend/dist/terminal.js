@@ -500,6 +500,17 @@ const ArgusTerminal = (() => {
     paintThemeBg();
 
     xterm.attachCustomKeyEventHandler(ev => {
+      // Launch (Dec 2026): macOS uses Cmd+C / Cmd+V (Cmd+C only when text is selected, so nothing else changes).
+      const mac = /Mac/i.test(navigator.platform || navigator.userAgent || "");
+      if (mac && ev.type === "keydown" && ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === "c" || ev.key === "C") && xterm.hasSelection()) {
+        navigator.clipboard && navigator.clipboard.writeText(xterm.getSelection()).catch(() => {});
+        return false;
+      }
+      if (mac && ev.type === "keydown" && ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === "v" || ev.key === "V")) {
+        ev.preventDefault();
+        pasteFromClipboard();
+        return false;
+      }
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
         const sel = xterm.getSelection();
         if (sel && navigator.clipboard) navigator.clipboard.writeText(sel).catch(() => {});
