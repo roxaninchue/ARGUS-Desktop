@@ -450,8 +450,39 @@ func movesOrEmpties(cmd string) bool {
 	return false
 }
 
-// publishes matches commands that put something outside this computer where others can see it.
-var publishes = regexp.MustCompile(`(?i)\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*push\b|\b(npm|pnpm|yarn|cargo)\s+publish\b|\btwine\s+upload\b|\bgh\s+(release|pr|issue)\s+create\b|\bdocker\s+push\b|\bwrangler\s+(pages\s+)?deploy\b`)
+// publishes matches commands that put something outside this computer where others can see it: a git push, a
+// package registry upload, a release, a pull/merge request, an image push, a deploy, a public repo or gist, and a
+// copy to another machine or a bucket. A verb may sit a few words after its tool (pnpm -r publish, yarn npm
+// publish, mvn -B deploy, gcloud run deploy). It leans toward asking: a few lookalikes ask too (Invariant 7).
+var publishes = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*push\b`,
+	`\b(npm|pnpm|yarn|bun|cargo|poetry|uv|hatch|flit|lerna|changeset)\b` + pkgArgs + `\s+publish` + pubEnd,
+	`\btwine\s+upload\b`,
+	`\b(gem|nuget)\s+push\b`, `\bdotnet\s+nuget\s+push\b`,
+	`\bmvnw?\b` + pubArgs + `\s+deploy(:[\w-]+)?` + pubEnd, `\bgradlew?\b` + pubArgs + `\s+publish\w*` + pubEnd,
+	`\b(gh|glab)\s+(release|pr|mr|issue|gist)\s+create\b`, `\bgh\s+release\s+upload\b`,
+	`\bgh\s+repo\s+create\b[^;&|\n]*--public\b`, `\bgh\s+repo\s+edit\b[^;&|\n]*--visibility[\s=]+public\b`,
+	`\b(docker|podman)\s+((image|compose)\s+)?(-[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?\s+)*push\b`, `\bdocker-compose\b[^;&|\n]*\spush\b`, `\bdocker\s+(buildx\s+)?build\b[^;&|\n]*\s--push\b`,
+	`\bwrangler\s+(pages\s+)?(deploy|publish)\b`,
+	cmdStart + `vercel(` + pubArgs + `\s+(deploy|--prod|-p|--yes|-y)\b|(\s+[./~][^\s;&|]*)?\s*($|[;&|)]))`, cmdStart + `surge\b`,
+	`\b(netlify|firebase|flyctl|fly)\b` + pubArgs + `\s+(hosting:channel:)?deploy` + pubEnd,
+	`\bgcloud\b` + pubArgs + `\s+deploy` + pubEnd,
+	`\bshopify\s+theme\s+(push|publish)\b`,
+	`\baws\b` + pubArgs + `\s+s3\s+(cp|sync|mv)\b[^;&|\n]*\s[^\s;&|]+\s+s3://`,
+	`\b(scp|rsync)\b[^;&|\n]*\s[\w.@-]{2,}:[^\s;&|]*(\s+-[^\s;&|]*(\s+[^\s;&|:-][^\s;&|:]*)?)*\s*($|[;&|)])`,
+}, "|"))
+
+// pubArgs is up to five words between a tool and its publishing verb, staying inside one command.
+// pubEnd ends the verb at a space, the end, or the next command, so "publish-docs" isn't "publish".
+// pkgArgs is the same for a package manager, where only flags (and their values) or yarn's "npm" may come between,
+// so "npm install --save publish" isn't a publish. cmdStart is a tool that is the command itself, so "echo vercel"
+// and "npm i -g vercel" aren't deploys; it may follow sudo, env, time, nohup, VAR=value and npx with its flags.
+const (
+	pubArgs  = `(\s+[^\s;&|]+){0,5}?`
+	pkgArgs  = `(\s+(-[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?|npm))*?`
+	pubEnd   = `(\s|$|[;&|)])`
+	cmdStart = `(^|[;&|(\n])\s*((sudo|env|time|nohup|exec|command)(\s+-[^\s;&|]*)*\s+|\w+=[^\s;&|]*\s+)*((npx|bunx|pnpm\s+dlx|yarn\s+dlx)(\s+-[^\s;&|]*)*\s+)?`
+)
 
 // FloorReason is why a command needs a real yes in every mode, Full access included
 // (Argus_Loop.md Invariant 7: deleting the user's data and anything public). "" = not on the floor.
