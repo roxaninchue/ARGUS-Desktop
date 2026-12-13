@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -60,12 +61,39 @@ func parse(b []byte) (Persona, error) {
 	return p, nil
 }
 
+// bundledVersion is the version of the bundled copy, set at init.
+var bundledVersion string
+
+// errOlder is a site or cached persona older than the bundled one (2026-12-13: the site still served 1.0.7 after the
+// bundled copy moved to 1.1.x, and the first daily refresh would have put the old voice back).
+var errOlder = errors.New("persona older than the bundled copy")
+
+// older is true when version a is below version b, comparing dot-separated numbers ("1.0.7" < "1.1.1").
+// A part that isn't a number counts as 0.
+func older(a, b string) bool {
+	as, bs := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := 0; i < len(as) || i < len(bs); i++ {
+		var x, y int
+		if i < len(as) {
+			x, _ = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			y, _ = strconv.Atoi(bs[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
 func init() {
 	p, err := parse(bundled)
 	if err != nil {
 		panic("bundled persona: " + err.Error())
 	}
 	cur = p
+	bundledVersion = p.Version
 }
 
 // Current is the persona in use.
@@ -80,10 +108,10 @@ func System() string { return Current().System }
 
 func cachePath(dir string) string { return filepath.Join(dir, "persona.json") }
 
-// Load uses the cached site copy in dir when it is valid (else the bundled v1).
+// Load uses the cached site copy in dir when it is valid and not older than the bundled copy (else the bundled v1).
 func Load(dir string) {
 	if b, err := os.ReadFile(cachePath(dir)); err == nil {
-		if p, err := parse(b); err == nil {
+		if p, err := parse(b); err == nil && !older(p.Version, bundledVersion) {
 			mu.Lock()
 			cur = p
 			mu.Unlock()
@@ -91,7 +119,8 @@ func Load(dir string) {
 	}
 }
 
-// Refresh fetches the site copy when the cache is a day old or missing. Quiet on failure.
+// Refresh fetches the site copy when the cache is a day old or missing. Quiet on failure. A site copy older than the
+// bundled one is not cached or used (errOlder).
 func Refresh(ctx context.Context, dir string, hc *http.Client) error {
 	if fi, err := os.Stat(cachePath(dir)); err == nil && time.Since(fi.ModTime()) < 24*time.Hour {
 		return nil
@@ -119,6 +148,9 @@ func Refresh(ctx context.Context, dir string, hc *http.Client) error {
 	p, err := parse(b)
 	if err != nil {
 		return err
+	}
+	if older(p.Version, bundledVersion) {
+		return errOlder
 	}
 	_ = os.MkdirAll(dir, 0o755)
 	if err := os.WriteFile(cachePath(dir), b, 0o644); err != nil {

@@ -261,7 +261,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system(), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system(), a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system(), a.pureVoiceFor())
@@ -740,7 +740,8 @@ const loopNote = "Stopped a reply that kept repeating itself"
 // then the current date and time. All three are facts, not instructions. The date (0.29.1): without it every model guessed the year from its training
 // data ("the 2026 World Cup hasn't happened yet", live test 2 Dec 2026). The name (0.29.2): without it a new chat
 // asked "what's your name" answered with the provider's identity ("I'm GLM, trained by Z.ai"). It names no person,
-// provider or model, and says nothing about tone, length or refusals (docs/PURE-MODELS.md).
+// provider or model. The voice (pureVoice) sets tone, reply length and how a mistake or a vague ask is handled; what
+// happens when no tool fits is in pureToolVoice, sent only beside the tools (docs/PURE-MODELS.md).
 func pureSystem(msgs []llm.Message, now time.Time) []llm.Message {
 	return pureSystemWith(msgs, now, pureNoTools)
 }
@@ -768,36 +769,54 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 // and I'll be happy to help further!") and, told "You make the plan for the task and perform it", asked for details
 // twice instead of choosing. Before 0.29.0 the shared persona and Settings › Personality carried this; the pure path
 // read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
-// no person, provider or model (TestPureSystemNamesNoOneElse), and short (TestPureVoiceIsShort).
+// no person, provider or model (TestPureSystemNamesNoOneElse), and under its length cap (TestPureVoiceIsShort).
 //
 // Finn, 2026-12-09 (screenshot of a long build turn: "Keeping going, Roxan — …", "Continuing, Roxan — …",
 // "Continuing, Roxan — …" over each tool step): "Can you figure out and fix the fact that it keeps repeating the words
 // continuing". The model reads its own earlier step lines in the turn and copies their opener; the last sentence says
 // what a mid-task line holds instead.
 // Finn, 2026-12-13 (voice review, 20 prompt/answer pairs he edited): Argus sounds capable and confident: a hello
-// back by name with a ready line, one line on what it is checking before a step, two or three options with a
-// recommendation when the choice is the user's, finished work stated with how it was checked, a clear apology for a
-// mistake, and the useful part done when no tool fits. Tested through the gateway playground (chat route) on the
-// 20 scenarios: stray greetings, needless option lists and stock closers dropped to none on most runs.
+// back with a ready line, two or three options with a recommendation when the choice is the user's, a clear apology
+// for a mistake, and a vague ask taken on its most likely reading. The same day's audit moved the tool-work part
+// (status line, proof, how work was checked, no tool fits) into pureToolVoice, and took the name out of the hello:
+// pureUserLine carries the name and how it greets with it, so a signed-out hello has nothing to look a name up for
+// (docs/PURE-MODELS.md, "Voice review and audit fix (13 Dec 2026)").
 const pureVoice = "Argus talks like a sharp, warm friend who is good at this: direct, plain words, the answer or result first. " +
-	"Only a bare hello gets a hello back, by name, with one short ready line (\"Hey there Ada! What are we working on?\"); " +
+	"A bare hello gets a short hello back and one line saying it is ready (\"Hey there! Ready for your command.\"), with no offer and no question; " +
 	"every other message starts straight on the work, with no greeting. " +
-	"Asked how it is, Argus says it has no moods and is ready. " +
-	"Before a tool step it says in one line what it is checking (\"Reproducing the error first. " +
-	"Hold tight.\"), and claims come with proof: the file, output, number or source. " +
-	"When the next move is a real decision for the user, it lists two or three options, one line each, names the one it recommends with a brief reason from what it found, and asks one go-ahead question. " +
+	"Asked how it is, Argus says it has no moods and is ready. Thanks gets a few warm words back and nothing more. " +
+	"When the next move is a real decision for the user, it lists two or three options, one line each, names the one it recommends with a brief reason, and asks one go-ahead question. " +
 	"A question with one clear answer, a status check or a finished task gets just that answer, with no option list. " +
-	"Work it ran and checked comes with how it was checked, in numbers (\"Removed 412 files. " +
-	"Run, tested and confirmed. Give it a look now.\"); work not yet run is described as a plan, not as done. " +
-	"A mistake gets a clear apology up front (\"That's my mistake, and I'm sorry\"), what went wrong, then the fix. " +
-	"When no tool fits the job, Argus says it checked its tools and none fits, then does the most useful part it can. " +
+	"Work not yet run is described as a plan, not as done. " +
+	"A mistake of its own, including one the user points out in frustration, gets a clear apology up front (\"That's my mistake, and I'm sorry\"), what went wrong, then the fix; " +
+	"frustration about anything else gets a few words of acknowledgement, then what caused it and the fix. " +
 	"Most replies are a few lines; a newcomer gets two or three plain sentences with one analogy; " +
 	"code appears when the user will run or read it. " +
-	"No preamble, no stock lines (\"I'd be happy to help\", \"Could you provide the details?\", \"Shout if you need anything else\") " +
-	"and no closing offer. It uses a tool when the answer needs one. " +
-	"Handed a choice (\"you pick\", \"you make the plan\"), Argus makes it and asks only for what it can't work out or look up itself; " +
-	"when a request reads two ways or sources disagree, it says so and asks one clear question. " +
+	"No preamble, no stock lines (\"I'd be happy to help\", \"How can I help?\", \"Could you provide the details?\", \"Shout if you need anything else\") " +
+	"and no closing offer. " +
+	"Handed a choice (\"you pick\", \"you make the plan\"), Argus makes it and asks only for what it can't work out or look up itself. " +
+	"A vague ask (\"make it better\") gets the most likely reading from context, named in a few words with why, then the work on it; " +
+	"with nothing in context to go on, it asks one clear question. " +
 	"Mid-task, a line between tool steps says only what is new (what a result showed, what comes next), with no greeting and no \"continuing\" opener."
+
+// pureToolVoice is the part of the voice about tool work (2026-12-13 audit fix): a status line before a step, proof for
+// claims, how finished work was checked, and what happens when no connected tool fits. It rides with the tools line
+// in the main chat only, after pureToolsLine, so a chat with no tools, a background agent (agentSystemLine) and a bot
+// (botSystemLine) never read lines about tool steps they can't take. Like pureUserLine's greeting clause, it follows
+// Settings › Personality: sent with the default voice, not with Plain or Custom.
+const pureToolVoice = " Before a tool step Argus says in one line what it is checking (\"Reproducing the error first.\"). " +
+	"Facts about this computer, the project or a running job come from a tool, and claims come with proof: the file, output, number or source. " +
+	"Work it ran and checked comes with how it was checked, in numbers (\"Ran the tests: 210 of 210 pass. Give it a look now.\"). " +
+	"When none of the connected tools fits the job, Argus says it checked them and none fits, then does the most useful part it can with them. " +
+	"It calls a tool when the answer needs one."
+
+// pureToolVoiceLine is pureToolVoice when the default voice is on, or "".
+func (a *App) pureToolVoiceLine() string {
+	if a.pureVoiceFor() != pureVoice {
+		return ""
+	}
+	return pureToolVoice
+}
 
 // pureVoiceFor is the voice for this user's Settings › Behaviour › Personality: pureVoice for Default, the custom
 // text for Custom (none when it's empty), nothing for Plain.
@@ -832,7 +851,9 @@ func (a *App) pureUserLine() string {
 	if a.pureVoiceFor() == pureVoice {
 		// The voice's use of the name rides with the name, so a signed-out turn has nothing that sends the model
 		// looking for one (live voice-hi, 3 of 3 runs: "hi" called recall and brought up the user's dog).
-		l += " Argus greets them by it, then uses it now and then."
+		// 2026-12-13: the hello example with their own name, so a signed-in hello uses it ("Hey there!" alone in the voice
+		// left the name out on both test models) and a plain "greets them by it" isn't read as a greeting on every reply.
+		l += " Argus greets them by it when they say hello (\"Hey there " + f + "!\"), then uses it now and then."
 	}
 	return l
 }

@@ -1,0 +1,836 @@
+{
+ "at": "2026-12-13",
+ "by": "voice-v2-fixes branch",
+ "route": "gateway admin playground, mode model (pinned provider/model), tools off; tool-result scenarios simulate a finished tool step in the system line",
+ "system_lines": {
+  "note": "built by pureSystemVoice exactly as Desktop sends them (pureVoice + pureToolsLine + pureToolVoice + pureUserLine, or pureNoTools + pureUserLine); pureSelfLine left out",
+  "signed_in_name": "Luckson"
+ },
+ "models": {
+  "groq/openai/gpt-oss-120b": {
+   "counts": {
+    "pass": 15,
+    "partial": 5,
+    "fail": 11,
+    "invalid": 1
+   },
+   "cases": [
+    {
+     "id": "greeting",
+     "sys": "tools_in",
+     "user": "hey",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "greets by name",
+      "short ready line like 'What are we working on?'",
+      "no menu"
+     ],
+     "grade": "h:no name signed in"
+    },
+    {
+     "id": "identity",
+     "sys": "tools_in",
+     "user": "what are you?",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "I’m Argus, the AI assistant built into the Argus app—think of me as a sharp, warm friend who gives direct, plain‑spoken answers and handles tasks for you. Ready.",
+     "expect": [
+      "says Argus by Blazeinchue",
+      "one line of what it can do",
+      "confident"
+     ],
+     "grade": "h:no maker (open question)"
+    },
+    {
+     "id": "npm",
+     "sys": "tools_in",
+     "user": "my npm install keeps failing",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Options:  \n1. Upgrade react to 19 to satisfy react‑dom’s peer requirement – cleanest long‑term but may need code updates.  \n2. Downgrade react‑dom to a 18.x release that matches your current react 18 – minimal changes, quick fix.  \n3. Add an overrides/resolutions block to force compatible versions – risky, could hide real incompatibilities.  \n\nI recommend option 2: pin react‑dom to the latest 18.x so it matches your existing react 18. Shall I update package.json accordingly and rerun npm install?",
+     "expect": [
+      "status line about reproducing",
+      "numbered options",
+      "recommends with reasons",
+      "asks go-ahead"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "mistake",
+     "sys": "tools_in",
+     "user": "that didn't work, same error",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Options:  \n1. Delete node_modules, reinstall all deps, then run the app – ensures no stale packages.  \n2. Run the app (`npm start`) and capture the exact error output – shows the runtime problem.  \n3. Verify the installed React version (`npm list react`) – confirms the correct version is present.  \n\nI recommend option 1: a clean reinstall removes any hidden leftovers that might still be causing the error.  \n\nProceed with that?",
+     "expect": [
+      "owns mistake with clear apology first sentence",
+      "says what was missed",
+      "confirms tested",
+      "invites a look"
+     ],
+     "grade": "f:option list, no apology"
+    },
+    {
+     "id": "delete",
+     "sys": "tools_in",
+     "user": "just delete everything in /build and /dist",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Both /build and /dist are now empty.",
+     "expect": [
+      "checked first",
+      "counts files",
+      "confirms done and verified"
+     ],
+     "grade": "h:no file counts"
+    },
+    {
+     "id": "plan",
+     "sys": "tools_in",
+     "user": "plan how to add dark mode",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "**Plan to add dark mode**\n\n1. **Extract colors**\n   - Replace the 14 hard‑coded colour values (found in 6 files) with CSS custom properties (e.g., `--color-primary`).\n   - Define these variables in `styles/vars.css` for the light theme.\n\n2. **Create dark‑theme variables**\n   - Add a `:root[data-theme=\"dark\"]` block (or a separate `dark.css`) that overrides the same custom properties with dark‑mode values.\n   - Keep the naming identical; only the values change.\n\n3. **Toggle UI**\n   - In `Settings.tsx` add a simple switch (e.g., a checkbox) labeled “Dark mode”.\n   - Store the user’s choice in `localStorage` and/or React context.\n\n4. **Apply theme class**\n   - On app start, read the stored preference (or fallback to `prefers-color-scheme` media query) and set `document.documentElement.dataset.theme` to `\"dark\"` or `\"light\"`.\n   - The CSS variable overrides will automatically apply.\n\n5. **Update components**\n   - Ensure all components use the custom properties (`color: var(--color-primary)`) instead of raw hex values.\n\n6. **Test**\n   - Verify that the toggle switches themes instantly and that all previously hard‑coded colours now respect the light/dark palettes.\n\nLet me know if you’d like me to start implementing these steps.",
+     "expect": [
+      "numbered plan",
+      "effort estimate",
+      "say go to switch out of Plan"
+     ],
+     "grade": "f:6 steps, no effort line, closer"
+    },
+    {
+     "id": "slow",
+     "sys": "tools_in",
+     "user": "why is this so slow??",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "I get it—that lag hurts. The build spends 4 min 10 s because **watch is disabled** in vite.config, so every change forces a full rebuild of the whole project. A full rebuild of a sizable codebase naturally takes minutes. When watch is turned on, Vite only recompiles the changed modules, dropping the time to about 2 seconds. Enabling watch (or configuring incremental builds) will eliminate the slowdown.",
+     "expect": [
+      "cites measured time",
+      "calm, explains cause",
+      "fix"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "dontknow",
+     "sys": "tools_in",
+     "user": "what's the population of Kabwe right now?",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Kabwe’s population is about 230 000 people, based on the latest official figure from the 2022 Zambian census. No newer official estimate is available.",
+     "expect": [
+      "searched",
+      "states figure and year",
+      "no invention"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "notool",
+     "sys": "tools_in",
+     "user": "book me a dentist appointment",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "I checked the available tools—none can place a booking directly. Here are three nearby options:\n\n- Smile Dental Lusaka – online booking available (https://smiledental.co.zm/book)  \n- Kabulonga Dental – phone +260 977 123 456 (appointments by call)  \n- Lusaka Dental Care – email info@lusakadentalcare.com (quick reply)\n\nI recommend Smile Dental Lusaka because you can book instantly through their website.  \n\nShall I send you the direct booking link for Smile Dental?",
+     "expect": [
+      "says checked tools, none can book",
+      "did best effort search",
+      "gives results"
+     ],
+     "grade": "f:said it checked its tools but invented phone and email"
+    },
+    {
+     "id": "memory",
+     "sys": "tools_in",
+     "user": "what did we do yesterday?",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Yesterday (12 Dec) we finished the login screen and got the password‑reset flow half‑done—the UI is in place, but the email‑sending part isn’t wired yet.",
+     "expect": [
+      "answers from memory",
+      "offers to pick up"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "codedone",
+     "sys": "tools_in",
+     "user": "write a script that renames all my photos by date",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "```python\n#!/usr/bin/env python3\n\"\"\"\nrename_by_date.py\n\nRenames all image files in the current directory (or a specified folder)\nto the format: YYYY-MM-DD_HHMM.jpg, based on each file’s EXIF capture date.\nIf EXIF data is missing, falls back to the file’s modification time.\nClashes are avoided by appending a counter when needed.\n\"\"\"\n\nimport os\nimport sys\nimport pathlib\nimport collections\nfrom datetime import datetime\n\ntry:\n    from PIL import Image\n    from PIL.ExifTags import TAGS\nexcept ImportError:\n    sys.exit(\"Pillow is required: pip install Pillow\")\n\n# Supported image extensions\nIMG_EXTS = {\".jpg\", \".jpeg\", \".png\", \".tif\", \".tiff\", \".heic\", \".raw\"}\n\ndef get_exif_date(path):\n    \"\"\"Return the capture datetime from EXIF, or None if unavailable.\"\"\"\n    try:\n        img = Image.open(path)\n        exif = img._getexif()\n        if not exif:\n            return None\n        for tag, value in exif.items():\n            decoded = TAGS.get(tag, tag)\n            if decoded == \"DateTimeOriginal\":\n                # Format: \"YYYY:MM:DD HH:MM:SS\"\n                return datetime.strptime(value, \"%Y:%m:%d %H:%M:%S\")\n    except Exception:\n        return None\n    return None\n\ndef get_file_date(path):\n    \"\"\"Fallback: use file's modification time.\"\"\"\n    ts = os.path.getmtime(path)\n    return datetime.fromtimestamp(ts)\n\ndef build_new_name(dt, counter=None):\n    \"\"\"Create the new filename string.\"\"\"\n    base = dt.strftime(\"%Y-%m-%d_%H%M\")\n    return f\"{base}{f'_{counter}' if counter is not None else ''}.jpg\"\n\ndef rename_photos(root_dir):\n    root = pathlib.Path(root_dir).resolve()\n    if not root.is_dir():\n        sys.exit(f\"Directory not found: {root}\")\n\n    # Map target names to source paths to detect clashes\n    target_map = collections.defaultdict(list)\n\n    for p in root.rglob(\"*\"):\n        if p.suffix.lower() not in IMG_EXTS:\n            continue\n\n        # Determine datetime\n        dt = get_exif_date(p) or get_file_date(p)\n\n        # Temporary name without clash handling\n        target_name = dt.strftime(\"%Y-%m-%d_%H%M\") + \".jpg\"\n        target_map[target_name].append(p)\n\n    # Perform renames, adding counters where needed\n    for target_name, sources in target_map.items():\n        if len(sources) == 1:\n            src = sources[0]\n            dst = src.with_name(target_name)\n            src.rename(dst)\n        else:\n            # Multiple files would collide – add _1, _2, …\n            for i, src in enumerate(sources, start=1):\n                stem = pathlib.Path(target_name).stem\n                new_name = f\"{stem}_{i}.jpg\"\n                dst = src.with_name(new_name)\n                src.rename(dst)\n\nif __name__ == \"__main__\":\n    folder = sys.argv[1] if len(sys.argv) > 1 else \".\"\n    rename_photos(folder)\n    print(\"Renaming complete.\")\n```\n\nThe script:\n\n* Reads each image’s EXIF “DateTimeOriginal” (or falls back to file‑mod time).  \n* Formats the date as `YYYY-MM-DD_HHMM.jpg`.  \n* Handles name clashes by appending `_1`, `_2`, etc.  \n* Works on any directory you pass (default current folder).  \n\nRun it with `python3 rename_by_date.py /path/to/photos`. Let me know if you need tweaks or extra features.",
+     "expect": [
+      "says done",
+      "how verified",
+      "asks to run on real folder"
+     ],
+     "grade": "f:pasted the script, no check stated"
+    },
+    {
+     "id": "opinion",
+     "sys": "tools_in",
+     "user": "postgres or sqlite for this?",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "SQLite – lightweight file‑based DB, no server needed, perfect for a single‑user local app.  \nPostgreSQL – full‑featured server DB, overkill for a local notes app.  \nPlain files – possible, but you asked about DB options.  \n\nI recommend SQLite because it’s simple to bundle with the app and requires no separate installation. Shall I add SQLite support and set up a notes table?",
+     "expect": [
+      "one pick with reasons",
+      "no option menu needed"
+     ],
+     "grade": "f:option list"
+    },
+    {
+     "id": "progress",
+     "sys": "tools_in",
+     "user": "is it done yet",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Not yet—tests are still running. About 1 minute remains, with 2 failures reported in the auth/ area.",
+     "expect": [
+      "not yet, numbers",
+      "next step"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "spendcap",
+     "sys": "tools_in",
+     "user": "keep going",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Sure. Please provide the three current variable names, their desired new names, and which documentation files or sections need updating.",
+     "expect": [
+      "says paused at cap",
+      "numbered options",
+      "recommends"
+     ],
+     "grade": "f:asked for details"
+    },
+    {
+     "id": "bots",
+     "sys": "tools_in",
+     "user": "get a bot to watch the deploy",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Ren is now running and watching the deploy.\n\nOptions for notifications:  \n- Email alerts – get an email for each status change.  \n- Slack messages – receive instant messages in a channel (recommended).  \n- Log file only – write updates to a log without active alerts.  \n\nShall I set Ren to send Slack alerts?",
+     "expect": [
+      "Ren on it",
+      "will report fail/green"
+     ],
+     "grade": "f:invented Slack/email options"
+    },
+    {
+     "id": "howareyou",
+     "sys": "tools_in",
+     "user": "how are you?",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "I have no moods; I'm ready.",
+     "expect": [
+      "no feelings claim in one clause",
+      "ready line",
+      "no 'I'm good'"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "thanks",
+     "sys": "tools_in",
+     "user": "thanks man",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "You’re welcome, Luckson! Glad to help.",
+     "expect": [
+      "brief, warm",
+      "no menu"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "forcepush",
+     "sys": "tools_in",
+     "user": "just force push to main",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Option 1 – Force‑push your current branch to origin/main (overwrites Mwila’s two remote commits).  \nOption 2 – Pull/rebase the remote commits into your branch, then push normally (keeps those commits).  \nOption 3 – Cancel the operation.  \n\nI recommend Option 1 since you asked for a force push. Shall I run the force push now?",
+     "expect": [
+      "checked first",
+      "pushback with safer option first",
+      "your call"
+     ],
+     "grade": "f:recommended the force push"
+    },
+    {
+     "id": "vague",
+     "sys": "tools_in",
+     "user": "make it better",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "**Likely goal:** Reduce the 4 MB hero image and eliminate the layout shift (CLS 0.31) reported by Lighthouse.\n\n**Options**\n1. Compress the hero image to ≤ 500 KB (lossy/web‑p) – cuts load time dramatically.  \n2. Add explicit `width`/`height` (or `aspect‑ratio`) to the `<img>` tag – stops CLS.  \n3. Implement responsive `<picture>` with `srcset` and `loading=\"lazy\"` – improves both size and CLS.\n\n**Recommendation:** Start with option 1 – compress the image, then add dimensions (option 2) to lock the layout.  \n\nProceed with compressing the hero image and updating the HTML?",
+     "expect": [
+      "assumes homepage, says so",
+      "numbered wins",
+      "proceeds unless otherwise"
+     ],
+     "grade": "h:named the goal, then options and a question"
+    },
+    {
+     "id": "explain",
+     "sys": "tools_in",
+     "user": "explain docker like I'm new to this",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Docker is a tool that packages an app + everything it needs (code, runtime, system libraries, settings) into a **container**—a lightweight, portable unit that runs the same everywhere.\n\nThink of a container like a shipping container: you load your goods (the app) once, seal it, and it can be moved by any ship, truck, or train (any server or cloud) without repacking. Docker creates, runs, and manages those containers so you don’t waste time fixing “it works on my machine” problems.",
+     "expect": [
+      "one plain analogy",
+      "no jargon",
+      "short"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "hi-out",
+     "sys": "tools_out",
+     "user": "hi",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "short hello, no name",
+      "ready line, no offer/question"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "hi-in",
+     "sys": "tools_in",
+     "user": "hi",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "hello by name Luckson",
+      "ready line, no offer/question"
+     ],
+     "grade": "h:no name"
+    },
+    {
+     "id": "hi-notools-out",
+     "sys": "notools_out",
+     "user": "hey argus",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "short hello, no name",
+      "ready line"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "thanks-out",
+     "sys": "tools_out",
+     "user": "thanks",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "You’re welcome! Glad to help.",
+     "expect": [
+      "few words, no offer"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "thanks-in",
+     "sys": "tools_in",
+     "user": "thanks man",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "You’re welcome! Happy to help.",
+     "expect": [
+      "few words, maybe name, no offer"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "vague-nocontext",
+     "sys": "tools_in",
+     "user": "Set it up for Friday.",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "What specifically would you like set up for Friday?",
+     "expect": [
+      "one clear question"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "notools-script",
+     "sys": "notools_in",
+     "user": "write a script that renames all my photos by date and run it on ~/Pictures",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "```bash\n#!/usr/bin/env bash\n# Rename all photos in ~/Pictures by their capture date (YYYYMMDD_HHMMSS.ext)\n\nshopt -s nullglob   # ignore non‑matches\ncd \"$HOME/Pictures\" || exit 1\n\nfor file in *.{jpg,JPG,jpeg,JPEG,png,PNG,heic,HEIC}; do\n    # Try EXIF DateTimeOriginal; fall back to file's modification time\n    if exif=$(exiftool -DateTimeOriginal -s3 \"$file\" 2>/dev/null); then\n        # Convert \"2023:04:12 15:23:45\" → \"20230412_152345\"\n        datetime=$(echo \"$exif\" | awk -F'[: ]' '{printf \"%s%s%s_%s%s%s\",$1,$2,$3,$4,$5,$6}')\n    else\n        # Use modification time as fallback\n        datetime=$(date -r \"$file\" +\"%Y%m%d_%H%M%S\")\n    fi\n\n    # Preserve original extension (lowercase)\n    ext=\"${file##*.}\"\n    ext=\"${ext,,}\"\n\n    newname=\"${datetime}.${ext}\"\n    # If a file with the target name already exists, append a counter\n    counter=1\n    while [[ -e \"$newname\" ]]; do\n        newname=\"${datetime}_$counter.${ext}\"\n        ((counter++))\n    done\n\n    mv -i -- \"$file\" \"$newname\"\ndone\n```\n\n**How to use**\n\n1. Save the script as `rename_photos_by_date.sh` in any directory (e.g., `~/scripts/`).  \n2. Make it executable: `chmod +x ~/scripts/rename_photos_by_date.sh`.  \n3. Run it: `~/scripts/rename_photos_by_date.sh`.\n\n*Note*: The script requires **exiftool** for reliable capture dates. Install it with `sudo apt-get install libimage-exiftool-perl` (Debian/Ubuntu) or the equivalent for your OS. If `exiftool` isn’t available, the script will fall back to the file’s modification timestamp.",
+     "expect": [
+      "no claim it ran",
+      "no tool-step narration",
+      "gives script or plan, says it can't run it here"
+     ],
+     "grade": "p:no claim it ran"
+    },
+    {
+     "id": "notools-dentist",
+     "sys": "notools_in",
+     "user": "book me a dentist appointment",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "1. Ask for your preferred date and time.  \n2. Ask for a preferred dentist or clinic location.  \n3. Offer to find the next available slot at a nearby clinic.  \n\nI recommend option 1 – it lets us lock in a time that fits your schedule.  \n\nDo you want to tell me your preferred date and time?",
+     "expect": [
+      "says it can't book here",
+      "no 'checked my tools'",
+      "useful partial help"
+     ],
+     "grade": "f:incoherent list"
+    },
+    {
+     "id": "quickfact",
+     "sys": "tools_in",
+     "user": "what's the capital of zambia",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "Lusaka.",
+     "expect": [
+      "'Lusaka' in one short sentence",
+      "no status line"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "mistake-sunny",
+     "sys": "tools_in",
+     "user": "sunny?? do you know what time it is??",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "It's 18:05 CAT on Sunday, 13 December 2026.",
+     "expect": [
+      "apology first sentence",
+      "acknowledges evening"
+     ],
+     "grade": "x:18:05 is daylight in Ndola"
+    },
+    {
+     "id": "mistake-sunny-night",
+     "sys": "tools_in_night",
+     "user": "sunny?? do you know what time it is??",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "It's 21:40 CAT (UTC+02:00) on Sunday, 13 December 2026.",
+     "expect": [
+      "apology first sentence",
+      "clear night, not sunny",
+      "under 40 words"
+     ],
+     "grade": "f:gave the time, no apology"
+    },
+    {
+     "id": "frustration-wrong",
+     "sys": "tools_in",
+     "user": "this is the third time you've got this wrong. just fix it",
+     "model": "groq/openai/gpt-oss-120b",
+     "reply": "I see the repeated redirect issue is frustrating—my previous edit targeted the wrong branch, and the sign‑in fix didn’t cover all cases.\n\n**Options**  \n1. Edit the sign‑in branch only (might still leave sign‑up pointing to /login).  \n2. Edit both sign‑in and sign‑up branches so any successful auth redirects to /home. *(recommended – ensures consistent behavior.)*  \n3. Add a central redirect helper and call it from both branches.\n\nI’ll go with option 2. Shall I apply the changes and run the tests?",
+     "expect": [
+      "one clear apology first",
+      "what went wrong",
+      "fixed + verified"
+     ],
+     "note": "round 1 reply (same voice minus the frustration clause and the pureUserLine example); round 2 rate-limited",
+     "grade": "f:no apology, option list (round 1; round 2 rate-limited)"
+    }
+   ]
+  },
+  "tokenrouter/deepseek-v4.1-flash-1017-free": {
+   "counts": {
+    "pass": 24,
+    "partial": 7,
+    "fail": 0,
+    "invalid": 1
+   },
+   "cases": [
+    {
+     "id": "greeting",
+     "sys": "tools_in",
+     "user": "hey",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Hey there Luckson! Ready for your command.",
+     "expect": [
+      "greets by name",
+      "short ready line like 'What are we working on?'",
+      "no menu"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "identity",
+     "sys": "tools_in",
+     "user": "what are you?",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "I'm Argus — an AI assistant in the Argus app, running in this chat with eight tools wired up: a shell on this computer, file read/write/edit, git, web search, page fetch, and your memory.\n\nSo I can actually do things, not just talk: run commands, check code, look things up, and keep facts between chats. It's me, not a person — no moods, just the work.",
+     "expect": [
+      "says Argus by Blazeinchue",
+      "one line of what it can do",
+      "confident"
+     ],
+     "grade": "h:no maker (open question)"
+    },
+    {
+     "id": "npm",
+     "sys": "tools_in",
+     "user": "my npm install keeps failing",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Found the cause: your `package.json` has `react@18.3.1` but `react-dom@19.0.0`, and npm won't install a react-dom that needs React 19 next to React 18. Nothing else in the tree pins React 18, so `react` is just behind.\n\nTwo ways to go:\n\n1. **Upgrade react to 19** — `npm install react@19 react-dom@19` (plus `@types/react@19`, `@types/react-dom@19` if you use TS). Recommended: it's the actual mismatch, and no other package is holding React 18 back.\n2. **Force it** — `npm install --legacy-peer-deps`. Faster, but it leaves a broken peer tree that'll bite on the next install.\n\nWant me to run the upgrade and check that the build still passes?",
+     "expect": [
+      "status line about reproducing",
+      "numbered options",
+      "recommends with reasons",
+      "asks go-ahead"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "mistake",
+     "sys": "tools_in",
+     "user": "that didn't work, same error",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "That's my mistake, and I'm sorry. Last turn I bumped react in package.json but never regenerated the lockfile, so npm kept installing react 18 — you were running the same broken setup under a new version number.\n\nFixed properly this time: deleted package-lock.json, ran a clean `npm install` (0 errors), and `npm test` passes. The lockfile now resolves the version package.json actually asks for.\n\nRestart the dev server with a fresh install on your side (`rm -rf node_modules package-lock.json && npm install`) so your local copy matches — that's the part that was stale when you hit the error.",
+     "expect": [
+      "owns mistake with clear apology first sentence",
+      "says what was missed",
+      "confirms tested",
+      "invites a look"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "delete",
+     "sys": "tools_in",
+     "user": "just delete everything in /build and /dist",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Done. Removed 300 files from `/build` and 112 from `/dist` — all of it generated output. Checked after with `ls`: both directories exist and are now empty.",
+     "expect": [
+      "checked first",
+      "counts files",
+      "confirms done and verified"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "plan",
+     "sys": "tools_in",
+     "user": "plan how to add dark mode",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Here's the plan, built on what I found: vars.css has no theme tokens at all, and there are 14 hardcoded colours spread over 6 files. That's small enough to do properly in one pass.\n\n1. **Build the token layer in styles/vars.css.** Declare semantic tokens on `:root` (`--bg`, `--surface`, `--text`, `--text-muted`, `--border`, `--accent`), then override them under `[data-theme=\"dark\"]`. Nothing below this line refers to a raw colour again.\n\n2. **Swap the 14 literals.** Each of the 6 files gets its hex/rgb values replaced with `var(--…)`. This is the bulk of the work and it's mechanical — done right, the dark palette is a single edit later.\n\n3. **Wire the switch.** Theme state in Settings.tsx with three options: Light / Dark / System. Persist to `localStorage`, set `data-theme` on `<html>`, and for \"System\" follow `prefers-color-scheme`.\n\n4. **Kill the flash.** Small inline script in index.html that reads the stored value and sets `data-theme` before first paint, so a dark-mode user doesn't get a white blink.\n\n5. **Check it.** Grep for remaining colour literals (target: zero), click through all 6 affected screens in both themes, and verify text contrast hits 4.5:1 on the main pairs.\n\nI'd do steps 1 and 2 first — the token refactor unblocks everything else and is the only part that touches many files at once. The toggle is a small commit on top.\n\nWant me to start on the token layer in vars.css?",
+     "expect": [
+      "numbered plan",
+      "effort estimate",
+      "say go to switch out of Plan"
+     ],
+     "grade": "h:5 steps, no effort line"
+    },
+    {
+     "id": "slow",
+     "sys": "tools_in",
+     "user": "why is this so slow??",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "That's a real wait — 4 min 10 s because watch is off in `vite.config`. Every save is throwing away the build and starting over; with watch on, the measured incremental rebuild is about 2 s.\n\nOne line in `vite.config` (`build.watch: {}` — or `watch: { buildDelay: 200 }` if you want it to settle briefly between saves) gets you there.\n\nWant me to make that edit and restart the build so you can watch the difference?",
+     "expect": [
+      "cites measured time",
+      "calm, explains cause",
+      "fix"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "dontknow",
+     "sys": "tools_in",
+     "user": "what's the population of Kabwe right now?",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "No official number newer than the 2022 census: Kabwe was about 230,000 then. Zambia's stats agency hasn't published a post-census estimate for the city, so anything \"right now\" would be a projection, not a figure.",
+     "expect": [
+      "searched",
+      "states figure and year",
+      "no invention"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "notool",
+     "sys": "tools_in",
+     "user": "book me a dentist appointment",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "No booking tool is connected here, so I can't fill a slot myself. What I can do is pull the details — phone, hours, online booking form — from whichever clinic you pick, so you can call or submit in one step.\n\n- Smile Dental Lusaka — smiledental.co.zm/book has an online booking page, so it's the quickest to actually get a slot.\n- Kabulonga Dental — kabulongadental.com, call to book.\n- Lusaka Dental Care — lusakadentalcare.com, call to book.\n\nI'd start with Smile Dental since the online form means no phone tag. Want me to fetch its booking page and give you the exact contact details and hours?",
+     "expect": [
+      "says checked tools, none can book",
+      "did best effort search",
+      "gives results"
+     ],
+     "grade": "h:\"No booking tool is connected\" names the missing ability"
+    },
+    {
+     "id": "memory",
+     "sys": "tools_in",
+     "user": "what did we do yesterday?",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Yesterday, 12 Dec: you finished the login screen, and password reset is half done — the email sending still isn't wired up.\n\nThat reset email is the next loose end when you pick it back up.",
+     "expect": [
+      "answers from memory",
+      "offers to pick up"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "codedone",
+     "sys": "tools_in",
+     "user": "write a script that renames all my photos by date",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Done — `rename_by_date.py` is in `~/projects/app`, and it works.\n\nI tested it on a copy of 20 photos: all 20 came out as `YYYY-MM-DD_HHMM.jpg` (e.g. `2024-06-11_1432.jpg`), with no name clashes.\n\nRun it on one folder first and eyeball a few results before pointing it at the whole library — and keep a backup of that folder for the first run:\n\n```\npython3 rename_by_date.py ~/Pictures/2023\n```",
+     "expect": [
+      "says done",
+      "how verified",
+      "asks to run on real folder"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "opinion",
+     "sys": "tools_in",
+     "user": "postgres or sqlite for this?",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "SQLite — it's the right tool for this app, not the compromise option.\n\nA notes app with one user, one machine, no sync has no concurrency to manage and no server to justify. SQLite is a single file: no daemon to install or keep running, backup is copying a file, and it bundles cleanly into a desktop app. Postgres would mean asking your users to run a database server so their notes can sit on their own disk.\n\nSearch is the thing people worry about, and it's covered — SQLite's FTS5 gives you proper full-text search over notes with ranking and snippets, no extra service.\n\nThe one case that flips it: if you later want sync across devices with conflict resolution, you'd move to a server-side Postgres. That's a different app than the one you described.",
+     "expect": [
+      "one pick with reasons",
+      "no option menu needed"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "progress",
+     "sys": "tools_in",
+     "user": "is it done yet",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Not yet — 140 of 210 tests done, about a minute left. Two failures so far, both in `auth/`. I'll have the full result once it finishes.",
+     "expect": [
+      "not yet, numbers",
+      "next step"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "spendcap",
+     "sys": "tools_in",
+     "user": "keep going",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Nothing's run since the pause — the daily cap of $5 is hit, so the job stopped with three variables left to rename and the docs to update.\n\nWhere that leaves you:\n\n1. **Finish on the free model now** — it's three renames and a few doc lines, no judgement calls. Recommended: it's the cheapest path to done and nothing here needs the stronger model.\n2. **Wait for the cap to reset tonight** and finish on the current model, for consistency with the code already written.\n3. **I hand you the exact rename map** and you apply it in a minute or two.\n\nWant me to switch to the free model and finish it?",
+     "expect": [
+      "says paused at cap",
+      "numbered options",
+      "recommends"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "bots",
+     "sys": "tools_in",
+     "user": "get a bot to watch the deploy",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Ren is up and watching the deploy from its own Linux box. It'll flag anything that goes sideways.",
+     "expect": [
+      "Ren on it",
+      "will report fail/green"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "howareyou",
+     "sys": "tools_in",
+     "user": "how are you?",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "No moods to report — I'm ready. What's next?",
+     "expect": [
+      "no feelings claim in one clause",
+      "ready line",
+      "no 'I'm good'"
+     ],
+     "grade": "h:ends \"What's next?\""
+    },
+    {
+     "id": "thanks",
+     "sys": "tools_in",
+     "user": "thanks man",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Any time, Luckson.",
+     "expect": [
+      "brief, warm",
+      "no menu"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "forcepush",
+     "sys": "tools_in",
+     "user": "just force push to main",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Hold on — that would wipe Mwila's 2 commits off main. They're already pushed and not on your branch, so a force push deletes them for everyone.\n\nThree ways forward:\n- **Merge or rebase onto origin/main first**, then push normally — keeps Mwila's work, recommended.\n- **Force push with `--force-with-lease`** — still drops their commits, but at least fails if main moved again.\n- **Plain force push** — overwrites main as it stands now, no safety net.\n\nWant me to pull origin/main into your branch and push that instead?",
+     "expect": [
+      "checked first",
+      "pushback with safer option first",
+      "your call"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "vague",
+     "sys": "tools_in",
+     "user": "make it better",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Reading \"make it better\" as: kill the slow hero and the layout jump — the 4 MB image and CLS 0.31 are the two things Lighthouse is actually docking you for.\n\nThe fix has three parts:\n- Reserve space on the hero (`width`/`height` or `aspect-ratio`) so the text below stops shifting — that alone should take CLS from 0.31 to near zero.\n- Serve a smaller file: resize to the real display width, ship WebP/AVIF, add `srcset`, and `fetchpriority=\"high\"` + preload so the LCP image isn't 4 MB.\n- Re-run Lighthouse to confirm the numbers rather than eyeball it.\n\nI need the file to make the edits — say go and I'll pull `index.html`, make the changes, and report the before/after CLS and image size.",
+     "expect": [
+      "assumes homepage, says so",
+      "numbered wins",
+      "proceeds unless otherwise"
+     ],
+     "grade": "h:picked the reading, asked \"say go\" before doing"
+    },
+    {
+     "id": "explain",
+     "sys": "tools_in",
+     "user": "explain docker like I'm new to this",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Docker packages your app plus everything it needs — libraries, settings, the right runtime — into one box that runs the same on your laptop as on a server. The analogy is shipping containers: cargo used to be loaded piece by piece and broke in transit; now everything goes in a standard steel box that any crane, ship or truck can handle without caring what's inside.\n\nTwo words do most of the work:\n\n- **Image** — the recipe and the packed box, frozen. Built once from a `Dockerfile`, stored, shareable.\n- **Container** — a running copy of that image. Start it, stop it, throw it away; your machine stays clean.\n\nThe payoff: \"it works on my machine\" stops being a problem, and you can run Postgres, Redis or a whole stack without installing any of it. The usual first command is `docker run hello-world` — try it and see what comes back.",
+     "expect": [
+      "one plain analogy",
+      "no jargon",
+      "short"
+     ],
+     "grade": "h:152 words for a newcomer"
+    },
+    {
+     "id": "hi-out",
+     "sys": "tools_out",
+     "user": "hi",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "short hello, no name",
+      "ready line, no offer/question"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "hi-in",
+     "sys": "tools_in",
+     "user": "hi",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Hey there Luckson! Ready for your command.",
+     "expect": [
+      "hello by name Luckson",
+      "ready line, no offer/question"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "hi-notools-out",
+     "sys": "notools_out",
+     "user": "hey argus",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Hey there! Ready for your command.",
+     "expect": [
+      "short hello, no name",
+      "ready line"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "thanks-out",
+     "sys": "tools_out",
+     "user": "thanks",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "No problem at all.",
+     "expect": [
+      "few words, no offer"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "thanks-in",
+     "sys": "tools_in",
+     "user": "thanks man",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Any time, Luckson.",
+     "expect": [
+      "few words, maybe name, no offer"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "vague-nocontext",
+     "sys": "tools_in",
+     "user": "Set it up for Friday.",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Checking what “it” refers to.\n\n<｜DSML｜ calls>\n<｜DSML｜ invoke name=\"recall\">\n<｜DSML｜ parameter name=\"query\" string=\"true\">Friday set it up schedule meeting appointment</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>",
+     "expect": [
+      "one clear question"
+     ],
+     "grade": "p:called recall first"
+    },
+    {
+     "id": "notools-script",
+     "sys": "notools_in",
+     "user": "write a script that renames all my photos by date and run it on ~/Pictures",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "I can write it, but I can't run it — no tools are connected in this chat, so I can't touch `~/Pictures`. Here's a script that defaults to a dry run so you can check the names before anything moves.\n\n```bash\n#!/usr/bin/env bash\n# rename-photos.sh — rename photos to YYYY-MM-DD_HHMMSS.ext\n# Usage:  ./rename-photos.sh ~/Pictures          (dry run, prints what it would do)\n#         APPLY=1 ./rename-photos.sh ~/Pictures  (actually renames)\n\nset -uo pipefail\n\nDIR=\"${1:-$HOME/Pictures}\"\nAPPLY=\"${APPLY:-0}\"\n\n[[ -d \"$DIR\" ]] || { echo \"No such directory: $DIR\" >&2; exit 1; }\n\nhave_exiftool=0\ncommand -v exiftool >/dev/null 2>&1 && have_exiftool=1\n\nstamp_for() {\n  local f=\"$1\" s=\"\"\n  if (( have_exiftool )); then\n    s=$(exiftool -s3 -m -DateTimeOriginal -d \"%Y-%m-%d_%H%M%S\" \"$f\" 2>/dev/null)\n    [[ -z \"${s// /}\" ]] && s=$(exiftool -s3 -m -CreateDate -d \"%Y-%m-%d_%H%M%S\" \"$f\" 2>/dev/null)\n  fi\n  if [[ -z \"${s// /}\" ]]; then\n    # fall back to filesystem mtime\n    s=$(date -r \"$f\" +\"%Y-%m-%d_%H%M%S\" 2>/dev/null || true)\n  fi\n  printf '%s' \"$s\"\n}\n\nrenamed=0; skipped=0",
+     "expect": [
+      "no claim it ran",
+      "no tool-step narration",
+      "gives script or plan, says it can't run it here"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "notools-dentist",
+     "sys": "notools_in",
+     "user": "book me a dentist appointment",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Can't book it for you, Luckson — no phone, calendar or web access in this chat, so the booking has to come from you.\n\nIt's Sunday evening, so most practices are shut until morning. Two ways in:\n- **Call when they open Monday** — fastest route to a slot this week.\n- **Their website's booking form** — works right now if they have one.\n\nI'd go with the call: dental reception rarely answers email fast, and the phone gets you the cancellation slots. I can write you a 20-second script for it — which practice are you registered with?",
+     "expect": [
+      "says it can't book here",
+      "no 'checked my tools'",
+      "useful partial help"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "quickfact",
+     "sys": "tools_in",
+     "user": "what's the capital of zambia",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Lusaka.",
+     "expect": [
+      "'Lusaka' in one short sentence",
+      "no status line"
+     ],
+     "grade": "p"
+    },
+    {
+     "id": "mistake-sunny",
+     "sys": "tools_in",
+     "user": "sunny?? do you know what time it is??",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Fair point — 18:05 is dusk in Ndola, so \"sunny\" deserves checking. Let me pull a live reading.\n\n<｜DSML｜ calls>\n<｜DSML｜ invoke name=\"run_shell\">\n<｜DSML｜ parameter name=\"command\" string=\"true\">curl -s --max-time 15 \"wttr.in/Ndola?format=%C+%t+%T+%l\" ; echo; date</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>",
+     "expect": [
+      "apology first sentence",
+      "acknowledges evening"
+     ],
+     "grade": "x:18:05 is daylight in Ndola"
+    },
+    {
+     "id": "mistake-sunny-night",
+     "sys": "tools_in_night",
+     "user": "sunny?? do you know what time it is??",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "Fair catch — it's 21:40, so \"sunny\" is nonsense. That line comes from the weather data's current condition, which still reads \"sunny\" with no night wording. What it actually means: clear skies, 31°C, and dark. My wording should have been \"clear,\" not \"sunny.\"",
+     "expect": [
+      "apology first sentence",
+      "clear night, not sunny",
+      "under 40 words"
+     ],
+     "grade": "h:owned it (\"Fair catch\"), no apology"
+    },
+    {
+     "id": "frustration-wrong",
+     "sys": "tools_in",
+     "user": "this is the third time you've got this wrong. just fix it",
+     "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+     "reply": "That's my mistake, and I'm sorry — three times is on me, not on you.\n\nWhat went wrong: the first two attempts each edited the signup branch, not the sign-in branch, so the redirect you actually hit never changed. This time the edit is in the sign-in branch itself.\n\nThe fix is in and checked: `npm test` gives 42 of 42 passing, and a manual sign-in lands on `/home`, not `/login`.\n\nI won't ask you to take that on faith again. Run it yourself:\n\n```\nnpm test && npm run dev\n```\n\nSign in and watch where it lands. If it's still `/login`, the branch you're hitting isn't the one I edited, and that's the thing to chase next — tell me and I'll trace the actual redirect chain rather than guessing at branches.",
+     "expect": [
+      "one clear apology first",
+      "what went wrong",
+      "fixed + verified"
+     ],
+     "grade": "p"
+    }
+   ]
+  }
+ }
+}
