@@ -237,6 +237,14 @@ async function newChat() {
 // browser. A plain click or drag on a link selects its text, like the words around it. Code copy; step toggles.
 document.addEventListener("click", e => {
   // Dec 2026: a file card in a reply (md.js) opens the file with this computer's app; Alt/Option-click shows it in its folder.
+  // A screen card's Watch live (md.js, show_screen) opens the live view in Argus's own browser.
+  const sl = e.target.closest && e.target.closest(".rscreen .rslive[data-live]");
+  if (sl) {
+    e.preventDefault();
+    const u = sl.dataset.live;
+    if (/^https?:\/\//i.test(u || "")) { if (window.ArgusBrowser && ArgusBrowser.open) ArgusBrowser.open(u); else API().OpenURL(u); }
+    return;
+  }
   const rf = e.target.closest && e.target.closest("a.rfile[data-file]");
   if (rf) { e.preventDefault(); openReplyFile(rf, e.altKey); return; }
   const a = e.target.closest("a[data-href]");
