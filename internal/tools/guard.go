@@ -249,6 +249,9 @@ func risky(cmd string) bool {
 	if removesUserFiles(cmd) { // 0.26.1: any delete of the user's files asks first
 		return true
 	}
+	if publishes.MatchString(cmd) { // Argus_Loop.md Invariant 7: anything public asks first, in Auto too
+		return true
+	}
 	if movesOrEmpties(cmd) { // audit 2026-12-09: mv ~/.ssh away or : > thesis.docx ran with no card in Auto
 		return true
 	}
@@ -448,7 +451,7 @@ func movesOrEmpties(cmd string) bool {
 }
 
 // publishes matches commands that put something outside this computer where others can see it.
-var publishes = regexp.MustCompile(`(?i)\bgit\s+(-\S+\s+)*push\b|\b(npm|pnpm|yarn|cargo)\s+publish\b|\btwine\s+upload\b|\bgh\s+(release|pr|issue)\s+create\b|\bdocker\s+push\b|\bwrangler\s+(pages\s+)?deploy\b`)
+var publishes = regexp.MustCompile(`(?i)\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*push\b|\b(npm|pnpm|yarn|cargo)\s+publish\b|\btwine\s+upload\b|\bgh\s+(release|pr|issue)\s+create\b|\bdocker\s+push\b|\bwrangler\s+(pages\s+)?deploy\b`)
 
 // FloorReason is why a command needs a real yes in every mode, Full access included
 // (Argus_Loop.md Invariant 7: deleting the user's data and anything public). "" = not on the floor.
