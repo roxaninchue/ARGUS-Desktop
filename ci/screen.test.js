@@ -20,6 +20,7 @@ ok(c && c.querySelector(".rstitle").textContent === "bright-lotus", "with its ti
 ok(c && c.querySelector("img.rsimg").getAttribute("src") === "/argus/img/0123456789abcdef.png", "the screenshot this computer serves");
 ok(c && c.querySelector(".rslive").dataset.live === "https://live.example/vnc?id=1", "Watch live carries the live link");
 ok(!/::screen/.test(el.textContent), "the marker itself isn't shown");
+ok(c && c.querySelector("button.rsfull"), "a screenshot has a full screen button");
 
 el = box(MD.render("::screen[Orgo](/argus/img/0123456789abcdef.webp)()"));
 c = el.querySelector("figure.rscreen");
@@ -28,6 +29,7 @@ ok(c && c.querySelector("img.rsimg") && !c.querySelector(".rslive"), "screenshot
 el = box(MD.render("::screen[Orgo]()(https://live.example/v)"));
 c = el.querySelector("figure.rscreen");
 ok(c && !c.querySelector("img") && c.querySelector("button.rsempty.rslive"), "live link only: a Live view panel opens it");
+ok(c && !c.querySelector(".rsfull"), "live link only: no full screen button (nothing to enlarge)");
 
 el = box(MD.render("::screen[x](https://evil.example/a.png?d=SECRET)()"));
 ok(!el.querySelector("figure.rscreen") && !el.querySelector("img[src^='https']"), "a web picture is never a screen card");

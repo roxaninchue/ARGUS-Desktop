@@ -235,8 +235,33 @@ async function newChat() {
 // Links open in Argus's browser beside the chat (0.24.5) on Ctrl/Cmd+click (Finn, 12 Dec 2026: "make ctrl + click open
 // the link rather than just click or double so I can copy or highlight it"); Ctrl/Cmd+Shift+click opens your own
 // browser. A plain click or drag on a link selects its text, like the words around it. Code copy; step toggles.
+// screenFull(card): a screen card's screenshot over the whole window, with its title, Watch live and a close button;
+// Escape, the close button or a click outside the picture closes it.
+function screenFull(card) {
+  const img = card && card.querySelector("img.rsimg"); if (!img) return;
+  document.querySelector(".rsfs")?.remove();
+  const t = card.querySelector(".rstitle")?.textContent || "Screen", live = card.querySelector(".rslive")?.dataset.live || "";
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const ic = (n, f) => window.Lucide && Lucide.svg ? Lucide.svg(n, "i sm") : f;
+  const o = document.createElement("div");
+  o.className = "rsfs"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-label", t);
+  o.innerHTML = `<div class="rsfs-bar"><span class="rsfs-t">${ic("monitor", "")}<span>${esc(t)}</span></span>${live ? `<button type="button" class="btn ghost xs rsfs-live">Watch live</button>` : ""}<button type="button" class="rsfs-x" title="Close (Esc)" aria-label="Close">${ic("x", "×")}</button></div><div class="rsfs-stage"><img alt="${esc(t)}" src="${esc(img.getAttribute("src"))}"></div>`;
+  const prev = document.activeElement;
+  const close = () => { o.remove(); document.removeEventListener("keydown", key, true); if (prev && prev.focus) prev.focus(); };
+  const key = ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  o.addEventListener("click", ev => {
+    if (ev.target.closest(".rsfs-live")) { if (window.ArgusBrowser && ArgusBrowser.open) ArgusBrowser.open(live); else API().OpenURL(live); close(); return; }
+    if (ev.target.closest(".rsfs-x") || !ev.target.closest("img, .rsfs-bar")) close();
+  });
+  document.addEventListener("keydown", key, true);
+  document.body.append(o);
+  o.querySelector(".rsfs-x").focus();
+}
 document.addEventListener("click", e => {
   // Dec 2026: a file card in a reply (md.js) opens the file with this computer's app; Alt/Option-click shows it in its folder.
+  // A screen card's screenshot (md.js, show_screen) opens full screen from its expand button or a click on it.
+  const sf = e.target.closest && e.target.closest(".rscreen .rsfull, .rscreen img.rsimg");
+  if (sf) { e.preventDefault(); screenFull(sf.closest(".rscreen")); return; }
   // A screen card's Watch live (md.js, show_screen) opens the live view in Argus's own browser.
   const sl = e.target.closest && e.target.closest(".rscreen .rslive[data-live]");
   if (sl) {
