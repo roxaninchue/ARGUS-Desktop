@@ -21,16 +21,25 @@
 .ab-tab:not(.on):not(:hover) + .ab-tab:not(.on):not(:hover)::before {
   content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 1px; background: var(--hair);
 }
+/* Many tabs (every agent opens its own): a tab stops shrinking at a width that still holds its icon, a bit of its
+   name, its profile chip (which gives way first, down to its dot) and its close button, and the strip scrolls instead; before, tabs shrank to 48 px and the
+   chips, which could not shrink, spilled over their neighbours. The open tab keeps more of its name. */
+.ab-tabs > .ab-tab { min-width: 148px; }
+.ab-tabs > .ab-tab .ab-tt { min-width: 44px; }
+.ab-tabs > .ab-tab.on { min-width: 168px; }
 .ab-tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 /* Browser profiles: a tab in a profile other than the default carries a chip with the profile's name and colour, and
    a line in that colour along its bottom; a throwaway profile's chip is dashed. */
 .ab-prof {
-  flex: none; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+  flex: 0 100 auto; min-width: 19px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
   height: 17px; padding: 0 6px; border-radius: 8px; font: 600 10.5px/1 var(--sans); color: var(--ink); background: var(--faint);
   border: 1px solid var(--hair2);
 }
 .ab-prof::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pc); flex: none; }
 .ab-prof.tmp { border-style: dashed; }
+.ab-pn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ab-crowd .ab-tab:not(.on) .ab-pn { display: none; }
+.ab-crowd .ab-tab:not(.on) .ab-prof { padding: 0 5px; }
 .ab-tab.has-prof::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--pc); opacity: .85; }
 .ab-fav { width: 16px; height: 16px; flex: none; border-radius: 4px; object-fit: contain; display: inline-grid; place-items: center; }
 .ab-fav-ic { color: var(--weak); }
