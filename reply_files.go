@@ -57,7 +57,7 @@ type replyFile struct {
 	Size int64
 }
 
-func isPureAttach(name string) bool { return name == pureAttachName }
+func isPureAttach(name string) bool { return name == pureAttachName || name == pureShowScreenName }
 
 func pureAttachTool() llm.Tool {
 	return pureTool(pureAttachName, "Attach files to this reply: each becomes a card the user opens with one click (a picture is shown). Paths are on the computer this chat works on, the user's or the selected Linux instance. Returns the lines that show them.",
@@ -65,12 +65,12 @@ func pureAttachTool() llm.Tool {
 			"paths": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Several files, in place of path"}})
 }
 
-// pureAttachTools is attach_file when it is on (pure_tools.go).
+// pureAttachTools is attach_file and show_screen (pure_showscreen.go) when they are on (pure_tools.go).
 func pureAttachTools() []llm.Tool {
 	if !pureAttachOn {
 		return nil
 	}
-	return []llm.Tool{pureAttachTool()}
+	return []llm.Tool{pureAttachTool(), pureShowScreenTool()}
 }
 
 // replySrc is where a path leads: the file on this computer to serve, or the instance's /tmp file to fetch.
@@ -248,6 +248,9 @@ func randKey() string {
 
 // pureAttachRun attaches the files a call names. Every answer is a fact: the lines to show, and why any wasn't.
 func (a *App) pureAttachRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if c.Function.Name == pureShowScreenName {
+		return a.pureShowScreenRun(ctx, s, c)
+	}
 	m := map[string]any{}
 	if err := json.Unmarshal([]byte(c.Function.Arguments), &m); err != nil {
 		return "Not run: the arguments weren't valid JSON."

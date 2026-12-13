@@ -1369,6 +1369,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBCloseName+", which closes the browser's current tab")
 		case pureAttachName:
 			parts = append(parts, pureAttachName+", which puts files from the computer this chat works on (the user's or the selected Linux instance) in the reply as cards the user can open")
+		case pureShowScreenName:
+			parts = append(parts, pureShowScreenName+", which shows a cloud PC's or remote desktop's screen in the reply as a screen card, from a screenshot you got from it, its live view link, or both")
 		case pureBMediaName:
 			parts = append(parts, pureBMediaName+", which lists the pictures, video and audio on the browser's page and can download them into this chat's files")
 		case pureBTabsName:

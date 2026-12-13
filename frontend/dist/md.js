@@ -14,6 +14,17 @@
     return `<a class="achip k-file rfile" role="button" tabindex="0" data-file="${e(url)}" title="${e(name)}"><span class="ak">${ic}</span><span class="an">${e(name)}</span>${size ? `<span class="am">${e(size)}</span>` : ""}</a>`;
   }
 
+  // Dec 2026: a computer's screen (pure_showscreen.go, show_screen): ::screen[title](/argus/img/<id>.png)(live url) is a
+  // card with the screenshot (shown by this computer, never fetched from the web) and, with a live link, Watch live,
+  // which opens it in Argus's own browser (app.js). Either part may be empty, not both.
+  const SCREEN = /^\s*::screen\[([^\]\n]*)\]\((\/argus\/img\/[0-9a-f]{16}\.(?:png|jpe?g|gif|webp))?\)\((https?:\/\/[^\s)]+)?\)\s*$/;
+  function screenCard(title, img, live) {
+    const ic = typeof Lucide !== "undefined" && Lucide.svg ? Lucide.svg("monitor", "i sm") : "";
+    const head = `<div class="rshead"><span class="rsic">${ic}</span><span class="rstitle">${esc(title || "Screen")}</span>${live ? `<span class="rslivedot" aria-hidden="true"></span><button type="button" class="btn ghost xs rslive" data-live="${esc(live)}" title="${esc(live)}">Watch live</button>` : ""}</div>`;
+    const body = img ? `<img class="rsimg" loading="lazy" alt="${esc(title || "Screen")}" src="${esc(img)}">` : `<button type="button" class="rsempty rslive" data-live="${esc(live)}">${ic}<span>Live view</span></button>`;
+    return `<figure class="rscreen">${head}${body}</figure>`;
+  }
+
   function inline(s) {
     s = esc(s);
     // File cards are set aside like code so the emphasis and link passes below never reach a file's name.
@@ -97,6 +108,8 @@
         continue;
       }
       if (/^\s*$/.test(l)) { i++; continue; }
+      const sc = SCREEN.exec(l);
+      if (sc && (sc[2] || sc[3])) { out.push(screenCard(sc[1], sc[2] || "", sc[3] || "")); i++; continue; }
       if (FILELINE.test(l)) {
         const cards = [];
         while (i < lines.length && FILELINE.test(lines[i])) { for (const m of lines[i].matchAll(FILE)) cards.push(fileCard(m[1], m[2])); i++; }
