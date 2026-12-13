@@ -204,6 +204,17 @@ const Bots = (() => {
   const liveOf = id => (streaming[id] = streaming[id] || { parts: [], status: "", desk: null });
   const pendingCards = {}; // botId -> [{kind:"confirm"|"question", c}]
   const desks = {};        // botId -> last computer_use payload
+  // Dec 2026: a bot's computer shows live in its thread (ArgusTerminal.embed), not in the Terminal app. Set when it
+  // starts using it (a terminal_env / distro_desktop / distro_browser step, or its desktop's computer_use events).
+  const computers = {};    // botId -> { desk: bool }
+  const liveCards = {};    // botId -> the embed (kept across re-renders so the stream and the xterm survive)
+  const COMPUTER_TOOLS = /^(terminal_env|distro_desktop|distro_browser)$/;
+  function usedComputer(id, desk) {
+    const c = computers[id] || (computers[id] = { desk: false });
+    if (desk) c.desk = true;
+    const em = liveCards[id];
+    if (em) { em.setWorking(true); if (desk) em.want("desktop"); }
+  }
 
   if (typeof on === "function") {
     on("bot_start", d => {
@@ -234,6 +245,12 @@ const Bots = (() => {
       const at = L.parts.findIndex(p => p.k === "s" && p.step.id === d.step.id);
       if (at >= 0) L.parts[at].step = d.step; else L.parts.push({ k: "s", step: d.step });
       L.status = "";
+      // Dec 2026: the first step on its computer puts the live card in the thread (render); later ones just paint.
+      if (COMPUTER_TOOLS.test(d.step.name || "")) {
+        const fresh = !liveCards[d.id];
+        usedComputer(d.id, d.step.name !== "terminal_env");
+        if (fresh && activeBotId === d.id) { render(); return; }
+      }
       paintLive(d.id);
     });
     on("bot_status", d => { if (!d || !d.id) return; liveOf(d.id).status = d.line || ""; paintLive(d.id); });
@@ -247,7 +264,7 @@ const Bots = (() => {
     on("bot_queued", () => refresh());
     on("bots_changed", () => refresh());
     on("bot_done", () => refresh());
-    on("bot_idle", d => { if (d && d.id) { delete streaming[d.id]; delete pendingCards[d.id]; } refresh(); });
+    on("bot_idle", d => { if (d && d.id) { delete streaming[d.id]; delete pendingCards[d.id]; if (liveCards[d.id]) liveCards[d.id].setWorking(false); } refresh(); });
     on("bot_error", d => {
       if (!d || !d.id) return;
       if (typeof toast === "function") toast(d.error || "Bot couldn't answer.", "bad");
@@ -316,6 +333,8 @@ const Bots = (() => {
   function desktop(d) {
     if (!d || !d.bot) return;
     desks[d.bot] = Object.assign({}, desks[d.bot] || {}, d);
+    if (d.active) { const fresh = !liveCards[d.bot]; usedComputer(d.bot, true); if (fresh && activeBotId === d.bot && window.ArgusTerminal && ArgusTerminal.embed) { render(); return; } }
+    if (liveCards[d.bot]) return; // the live card shows it
     const card = hostEl && hostEl.querySelector(`.bot-desk[data-id="${d.bot}"]`);
     if (card) paintDesk(card, d.bot); else if (activeBotId === d.bot) render();
   }
@@ -1005,8 +1024,13 @@ const Bots = (() => {
         log.append(live);
       }
     }
-    // Its desktop while it works on it (live picture; Watch opens it beside the thread).
-    if (desks[b.id] && (working || desks[b.id].active)) {
+    // Dec 2026: its computer, live in the thread from the moment it starts using it (ArgusTerminal.embed): Expand
+    // grows it over the thread, Open in Terminal hands it to the Terminal app. The strip's Desktop / Terminal buttons
+    // still open the Terminal app. The card is kept across re-renders so its stream and terminal survive.
+    const em = liveCardFor(b, working);
+    if (em) log.append(em.el);
+    // Its desktop while it works on it (a still picture), where the live card can't be shown.
+    if (!em && desks[b.id] && (working || desks[b.id].active)) {
       const dc = h("div", "bot-desk glass", `<div class="bd-hd">${Lucide.svg("monitor", "i sm")}<span class="bd-cap"></span><span class="grow"></span><button type="button" class="btn line xs" data-a="watch">${Lucide.svg("eye", "i xs")}<span>Watch</span></button></div><img alt="${esc(b.name)}'s desktop">`);
       dc.dataset.id = b.id;
       $('[data-a="watch"]', dc).onclick = () => watchDesktop(b);
@@ -1017,6 +1041,7 @@ const Bots = (() => {
     cardsFor(b.id).forEach(c => log.append(c));
     pane.append(log);
     if (working) requestAnimationFrame(() => paintLive(b.id));
+    if (em) requestAnimationFrame(() => em.placed());
 
     // Agent chat looks like Argus chat: the main composer's pill (round + attach, the field, the round send / stop).
     const stagedN = (staged[b.id] || []).length;
@@ -1073,6 +1098,21 @@ const Bots = (() => {
     pane.append(comp);
     if (msgs.length || working) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
     return pane;
+  }
+
+  function liveCardFor(b, working) {
+    if (!computers[b.id] || !b.instance_id || !(window.ArgusTerminal && ArgusTerminal.embed)) return null;
+    let em = liveCards[b.id];
+    if (em && em.inst !== b.instance_id) { em.dispose(); em = null; delete liveCards[b.id]; }
+    if (!em) {
+      em = liveCards[b.id] = ArgusTerminal.embed({
+        instanceId: b.instance_id, owner: { id: b.id, name: b.name, color: b.color }, working,
+        mode: computers[b.id].desk ? "desktop" : undefined, pane: ".bot-thread",
+        onDismiss: () => { delete liveCards[b.id]; delete computers[b.id]; },
+      });
+      if (computers[b.id].desk) em.want("desktop");
+    } else if (!working) em.setWorking(false); // it comes back to life when the bot uses its computer again (usedComputer)
+    return em;
   }
 
   async function watchDesktop(b) {

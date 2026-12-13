@@ -74,6 +74,29 @@ const ArgusTerminal = (() => {
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
+  // Dec 2026: the output plumbing shared by the Terminal's xterm and a computer shown in a chat (embed below).
+  // seqBytes drops what a viewer already wrote (term_pty carries seq = bytes produced so far); joinChunks makes one
+  // write out of a frame's worth of events.
+  function seqBytes(d, seen) {
+    let bytes = b64ToBytes(d.data_b64);
+    const seq = typeof d.seq === "number" ? d.seq : 0;
+    if (seq) {
+      const start = seq - bytes.length;
+      if (seq <= seen) return { bytes: null, seen };                      // fully inside what we have
+      if (start < seen) bytes = bytes.subarray(seen - start);             // overlaps the snapshot's tail
+      seen = seq;
+    }
+    return { bytes: bytes.length ? bytes : null, seen };
+  }
+  function joinChunks(parts) {
+    if (parts.length === 1) return parts[0];
+    let n = 0; for (const p of parts) n += p.length;
+    const all = new Uint8Array(n);
+    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    return all;
+  }
+  const reduceMotion = () => document.documentElement.classList.contains("reduce-motion")
+    || !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   let info = null;
   let instances = [];     // TermInstance[]
@@ -87,6 +110,8 @@ const ArgusTerminal = (() => {
   let dlProgress = {};
   let devProgress = {};   // background dev tools installs, keyed by instance id or distro id
   let hostEl = null;
+  const embeds = new Set();  // Dec 2026: computers shown in a chat (embed), fed by the same events as the Terminal
+  let appSplit = null;       // the Terminal's Both splitter
 
   // Per-tab view mode for Linux distro instances ("terminal" | "desktop" | "split")
   let viewModes = {};
@@ -143,7 +168,7 @@ const ArgusTerminal = (() => {
     return viewModes[tab.id] || "terminal";
   }
 
-  if (window.TermThemes) TermThemes.onChange(() => { if (xterm) xterm.options.theme = currentTheme(); paintThemeBg(); });
+  if (window.TermThemes) TermThemes.onChange(() => { if (xterm) xterm.options.theme = currentTheme(); paintThemeBg(); embeds.forEach(e => e.theme()); });
   else new MutationObserver(() => {
     if (xterm) xterm.options.theme = currentTheme();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -287,7 +312,7 @@ const ArgusTerminal = (() => {
     const tab = tabs.find(t => isHost ? !t.instance_id : t.instance_id === target);
     if (tab) {
       activeId = tab.id;
-      if (tab.instance_id) viewModes[tab.id] = mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
+      if (tab.instance_id) viewModes[tab.id] = mode === "split" ? "split" : mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
       if (!tab.alive && tabMode(tab) !== "desktop") {
         // v0.24.1: replace the ended tab instead of piling up "Alpine #1" tabs every time it is reopened.
         const dead = tab.id;
@@ -343,7 +368,9 @@ const ArgusTerminal = (() => {
     if (outRaf) { cancelAnimationFrame(outRaf); outRaf = 0; }
     if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0; }
     outQ = []; holdQ = []; attaching = false; seenSeq = 0; lastSize = "";
-    if (xterm) { xterm.dispose(); xterm = null; }
+    // Disposed a tick later: xterm's viewport syncs its scroll area on a timer set when it opened, and a terminal
+    // disposed before that ran threw "reading 'dimensions'" (opening a tab in Desktop mode attached, then dropped it).
+    if (xterm) { const old = xterm; xterm = null; setTimeout(() => { try { old.dispose(); } catch (e) {} }, 0); }
     fitAddon = null;
     attachedTabId = null;
   }
@@ -371,16 +398,10 @@ const ArgusTerminal = (() => {
 
   // Queue one term_pty event, trimming what was already written (seq), and paint on the next frame.
   function takeOutput(d) {
-    let bytes = b64ToBytes(d.data_b64);
-    const seq = typeof d.seq === "number" ? d.seq : 0;
-    if (seq) {
-      const start = seq - bytes.length;
-      if (seq <= seenSeq) return;                                        // fully inside what we have
-      if (start < seenSeq) bytes = bytes.subarray(seenSeq - start);      // overlaps the snapshot's tail
-      seenSeq = seq;
-    }
-    if (!bytes.length) return;
-    outQ.push(bytes);
+    const r = seqBytes(d, seenSeq);
+    seenSeq = r.seen;
+    if (!r.bytes) return;
+    outQ.push(r.bytes);
     if (!outRaf) outRaf = requestAnimationFrame(flushOutput);
   }
 
@@ -388,11 +409,7 @@ const ArgusTerminal = (() => {
     outRaf = 0;
     if (!xterm || !outQ.length) { outQ = []; return; }
     const parts = outQ; outQ = [];
-    if (parts.length === 1) { xterm.write(parts[0]); return; }
-    let n = 0; for (const p of parts) n += p.length;
-    const all = new Uint8Array(n);
-    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
-    xterm.write(all);   // one parse + one render per frame, however many events arrived
+    xterm.write(joinChunks(parts));   // one parse + one render per frame, however many events arrived
   }
 
   // perf (Dec 2026): xterm.js and its addons (about 385 KB) load when a terminal is first shown, not with
@@ -416,6 +433,37 @@ const ArgusTerminal = (() => {
     const go = () => loadXterm();
     if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 5000 }); else go();
   }, 4000));
+
+  // One xterm as Argus draws it (font, theme, the GPU renderer), opened in host. Used by the Terminal and by a
+  // computer shown in a chat, so both look and perform the same.
+  function newXterm(host, size, extra) {
+    const xt = new window.Terminal(Object.assign({
+      fontFamily: "'ArgusNerdMono', 'JetBrainsMono Nerd Font', 'Symbols Nerd Font Mono', 'Noto Sans Mono', monospace",
+      fontSize: size,
+      lineHeight: 1.24,
+      letterSpacing: 0,
+      cursorBlink: true,
+      cursorStyle: "bar",
+      scrollback: 4000,           // v0.23.1: ~4k lines is plenty on screen; Go keeps the last 128 KB for reattach
+      smoothScrollDuration: 0,
+      allowProposedApi: true,
+      theme: currentTheme(),
+    }, extra || {}));
+    const FitCtor = window.FitAddon && window.FitAddon.FitAddon;
+    let fit = null;
+    if (FitCtor) { fit = new FitCtor(); xt.loadAddon(fit); }
+    xt.open(host);
+    // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
+    // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
+    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(typeof S !== "undefined" && S && S.prefs && S.prefs.low_data)) {
+      try {
+        const gl = new window.WebglAddon.WebglAddon();
+        gl.onContextLoss(() => { try { gl.dispose(); } catch (e) {} });
+        xt.loadAddon(gl);
+      } catch (e) {}
+    }
+    return { xt, fit };
+  }
 
   let attachGen = 0;
   async function attachXterm(tabId) {
@@ -448,35 +496,8 @@ const ArgusTerminal = (() => {
     host.innerHTML = "";
     attachedTabId = tabId;
 
-    xterm = new TermCtor({
-      fontFamily: "'ArgusNerdMono', 'JetBrainsMono Nerd Font', 'Symbols Nerd Font Mono', 'Noto Sans Mono', monospace",
-      fontSize,
-      lineHeight: 1.24,
-      letterSpacing: 0,
-      cursorBlink: true,
-      cursorStyle: "bar",
-      scrollback: 4000,           // v0.23.1: ~4k lines is plenty on screen; Go keeps the last 128 KB for reattach
-      smoothScrollDuration: 0,
-      allowProposedApi: true,
-      theme: currentTheme(),
-    });
-
-    if (FitCtor) {
-      fitAddon = new FitCtor();
-      xterm.loadAddon(fitAddon);
-    }
-
-    xterm.open(host);
+    ({ xt: xterm, fit: fitAddon } = newXterm(host, fontSize));
     paintThemeBg();
-    // v0.24.1: draw on the GPU (xterm's WebGL renderer) instead of thousands of DOM spans: far less CPU and
-    // smoother scrolling during big outputs. Falls back to the DOM renderer if WebGL is missing or its context is lost.
-    if (window.WebglAddon && window.WebglAddon.WebglAddon && !(typeof S !== "undefined" && S && S.prefs && S.prefs.low_data)) {
-      try {
-        const gl = new window.WebglAddon.WebglAddon();
-        gl.onContextLoss(() => { try { gl.dispose(); } catch (e) {} });
-        xterm.loadAddon(gl);
-      } catch (e) {}
-    }
 
     xterm.attachCustomKeyEventHandler(ev => {
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
@@ -528,13 +549,21 @@ const ArgusTerminal = (() => {
       held.forEach(takeOutput);   // events that raced the snapshot: only their new bytes are written
     }
 
-    let raf = 0, settle = 0;
+    let raf = 0, settle = 0, lastFit = 0;
     // perf (Dec 2026): while a splitter is being dragged, the terminal refits once the drag pauses (or ends) instead
     // of every frame. Each fit re-measures the font grid and repaints every row, and that was most of the stutter
     // when the terminal sits beside the chat.
     const sizing = () => document.body.classList.contains("pg-sizing") || document.body.classList.contains("pg-sizing2");
     resizeObs = new ResizeObserver(() => {
       if (sizing()) { clearTimeout(settle); settle = setTimeout(() => { settle = 0; fitAndResize(); }, 90); return; }
+      // The Both splitter (tm-sizing): refit on animation frames, at most ~12 a second, so the text follows the
+      // handle without repainting every row on every frame; once more when the drag settles.
+      if (document.body.classList.contains("tm-sizing")) {
+        clearTimeout(settle); settle = setTimeout(() => { settle = 0; fitAndResize(); }, 90);
+        if (raf || performance.now() - lastFit < 80) return;
+        raf = requestAnimationFrame(() => { raf = 0; lastFit = performance.now(); fitAndResize(); });
+        return;
+      }
       if (raf) return;
       raf = requestAnimationFrame(() => { raf = 0; fitAndResize(); });
     });
@@ -729,6 +758,21 @@ const ArgusTerminal = (() => {
     if (!id || typeof tapi().TermOwnerState !== "function") return;
     try { owners[id] = await tapi().TermOwnerState(id); } catch (e) { return; }
     paintOwnerBar();
+    embeds.forEach(e => e.inst === id && e.paint());
+  }
+  // Whose turn it is on a bot's computer, in words, and the buttons that go with it. The Terminal's line above a
+  // desktop and a computer shown in a chat (embed) say the same thing.
+  function ownerLine(o) {
+    const name = esc(o.owner_name || "This bot");
+    const take = `<button type="button" class="btn line xs" data-o="take" title="Use it yourself; ${name} waits">${ic("hand", "i xs")}<span>Take over</span></button>`;
+    const stop = `<button type="button" class="btn danger xs" data-o="stop" title="Stop ${name}">${ic("square", "i xs")}<span>Stop</span></button>`;
+    if (o.taken_over) return { kind: "you", short: "You have control", msg: `<b>You have control.</b> ${name} waits until you hand it back.`,
+      acts: `<button type="button" class="btn accent xs" data-o="back" title="Let ${name} carry on">${ic("play", "i xs")}<span>Hand back to ${name}</span></button>` };
+    if (o.busy && o.driving) return { kind: "busy", short: "Working · watch-only", msg: `<b>${name} is working here.</b> Watch-only, so your clicks don't get in its way.`, acts: take + stop };
+    // 0.25.2: working, but in its terminal or files, not on this screen
+    if (o.busy) return { kind: "busy", short: "Working in its terminal", msg: `<b>${name} is working</b>, not on its desktop right now. Take over to use it without ${name} getting in the way.`, acts: take + stop };
+    if (o.stopped) return { kind: "stopped", short: "Stopped", msg: `<b>Stopped.</b> ${name} won't touch it until you message it again.`, acts: "" };
+    return { kind: "idle", short: "Idle · yours to use", msg: `${name}'s own computer. ${name} isn't working right now, so it's yours to use.`, acts: "" };
   }
   function paintOwnerBar() {
     if (!hostEl) return;
@@ -740,21 +784,7 @@ const ArgusTerminal = (() => {
     if (!o || !o.owner) { bar.hidden = true; bar.innerHTML = ""; if (stage) stage.classList.remove("bot-locked"); return; }
     const name = o.owner_name || "This bot";
     const locked = deskLocked(t.instance_id);
-    let msg, acts = "";
-    if (o.taken_over) {
-      msg = `<b>You have control.</b> ${esc(name)} waits until you hand it back.`;
-      acts = `<button type="button" class="btn accent xs" data-o="back">${ic("play", "i xs")}<span>Hand back to ${esc(name)}</span></button>`;
-    } else if (o.busy && o.driving) {
-      msg = `<b>${esc(name)} is working here.</b> Watch-only, so your clicks don't get in its way.`;
-      acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
-    } else if (o.busy) { // 0.25.2: working, but in its terminal or files, not on this screen
-      msg = `<b>${esc(name)} is working</b>, not on its desktop right now. Take over to use it without ${esc(name)} getting in the way.`;
-      acts = `<button type="button" class="btn line xs" data-o="take">${ic("hand", "i xs")}<span>Take over</span></button><button type="button" class="btn danger xs" data-o="stop">${ic("square", "i xs")}<span>Stop</span></button>`;
-    } else if (o.stopped) {
-      msg = `<b>Stopped.</b> ${esc(name)} won't touch it until you message it again.`;
-    } else {
-      msg = `${esc(name)}'s own computer. ${esc(name)} isn't working right now, so it's yours to use.`;
-    }
+    let { msg, acts } = ownerLine(o);
     acts += `<button type="button" class="btn ghost xs" data-o="thread" title="Open ${esc(name)}'s thread">${ic("message-circle", "i xs")}<span>Thread</span></button>`;
     const key = [o.owner, o.owner_name, o.owner_color, o.busy, o.driving, o.taken_over, o.stopped].join("|");
     bar.hidden = false;
@@ -772,7 +802,7 @@ const ArgusTerminal = (() => {
   }
   function ownerChanged(id) {
     const t = activeTab();
-    if (t && t.instance_id === id) refreshOwner(id);
+    if ((t && t.instance_id === id) || [...embeds].some(e => e.inst === id)) refreshOwner(id);
   }
 
   async function applyTabLayout() {
@@ -789,6 +819,7 @@ const ArgusTerminal = (() => {
 
     stage.hidden = mode === "desktop";
     desk.hidden = mode === "terminal";
+    if (appSplit) appSplit.refresh(mode === "split");
 
     if (mode !== "desktop") {
       await attachXterm(t.id);
@@ -816,6 +847,7 @@ const ArgusTerminal = (() => {
       }, 2500);
     }
     setTimeout(() => fitAndResize(), 30);
+    syncEmbeds();
   }
 
   function updateExitBanner() {
@@ -1272,9 +1304,10 @@ const ArgusTerminal = (() => {
           <div class="tm-tools"></div>
         </div>
         <div class="tm-main">
-          <div class="tm-col" data-mode="terminal">
-            <div class="tm-stage" aria-label="Interactive terminal"><div class="tm-xterm-host"></div></div>
-            <div class="tm-desk" hidden>
+          <div class="tm-col tm-splitbox" data-mode="terminal">
+            <div class="tm-stage tm-pa" aria-label="Interactive terminal"><div class="tm-xterm-host"></div></div>
+            ${splitHandleHTML()}
+            <div class="tm-desk tm-pb" hidden>
               <div class="tm-dbar">
                 <div class="tm-dapps">
                   <button type="button" class="tm-dapp" data-app="lxterminal" title="Launch Terminal">${ic("square-terminal", "i xs")}<span>Terminal</span></button>
@@ -1301,6 +1334,8 @@ const ArgusTerminal = (() => {
       </div>
     `;
     $(".tm-restart", hostEl).onclick = restartActiveTab;
+    if (appSplit) appSplit.destroy();
+    appSplit = makeSplit($(".tm-col", hostEl), $(".tm-split", hostEl), "app", { min: { row: [240, 280], col: [96, 150] } });
     $$(".tm-dapp[data-app]", hostEl).forEach(b => b.onclick = async () => {
       const t = activeTab();
       if (!t || !t.instance_id || typeof tapi().TermDesktopInput !== "function") return;
@@ -1333,7 +1368,708 @@ const ArgusTerminal = (() => {
     };
   }
 
+  // ---------- Dec 2026: the Both splitter ----------
+  // Finn: "Allow me to resize the desktop and terminal in Both view." One thin line between the panes that thickens
+  // into an accent grip on hover or drag. Pointer drag (captured, so nothing gets selected), arrow keys on the focused
+  // handle (Shift for big steps, Home/End for the ends, Enter for half), double-click back to half. It snaps to half
+  // near the middle, pushes back softly past a pane's minimum and springs to it on release. The ratio is kept per view
+  // and per orientation (side by side or stacked; the Terminal stacks when its window is narrow).
+  function splitHandleHTML() {
+    return `<div class="tm-split" role="separator" tabindex="0" hidden aria-label="Resize the terminal and the desktop" title="Drag to resize · double-click for half and half" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="tm-sgrip" aria-hidden="true"></span></div>`;
+  }
+  function makeSplit(box, handle, key, opts = {}) {
+    if (!box || !handle) return { refresh() {}, destroy() {}, get ratio() { return .5; } };
+    const MIN = opts.min || { row: [200, 220], col: [80, 110] };   // px: [terminal, desktop]
+    const SNAP = 10;                                                // px from the middle that snap to half
+    let ratio = .5, orient = "", on = false, anim = 0;
+    const orientNow = () => (getComputedStyle(box).flexDirection || "row").startsWith("column") ? "col" : "row";
+    const store = () => `argus.term.split.${key}.${orient}`;
+    const load = () => { const v = parseFloat(localStorage.getItem(store()) || ""); ratio = v > 0.02 && v < 0.98 ? v : .5; };
+    const save = () => { try { localStorage.setItem(store(), ratio.toFixed(4)); } catch (e) {} };
+    const span = () => { const r = box.getBoundingClientRect(); return Math.max(1, (orient === "row" ? r.width : r.height) - handle.offsetWidth * (orient === "row" ? 1 : 0) - handle.offsetHeight * (orient === "col" ? 1 : 0)); };
+    // The px range the terminal pane may take. Too small for both minimums: they share what there is.
+    const range = s => {
+      let [a, b] = MIN[orient] || MIN.row;
+      if (a + b > s) { const k = s / (a + b); a *= k; b *= k; }
+      return [a, s - b];
+    };
+    const clampR = r => { const s = span(), [lo, hi] = range(s); return Math.min(hi, Math.max(lo, r * s)) / s; };
+    function apply(r) {
+      box.style.setProperty("--tm-split", String(r));
+      const pct = Math.round(r * 100);
+      handle.setAttribute("aria-valuenow", String(pct));
+      handle.setAttribute("aria-valuetext", `Terminal ${pct}%, desktop ${100 - pct}%`);
+    }
+    function animateTo(r) {
+      ratio = r;
+      if (reduceMotion()) { apply(r); return; }
+      box.classList.add("tm-split-anim");
+      apply(r);
+      clearTimeout(anim);
+      anim = setTimeout(() => box.classList.remove("tm-split-anim"), 240);
+    }
+    function settle() { if (typeof opts.onSettle === "function") opts.onSettle(); }
+    function syncOrient() {
+      const o = orientNow();
+      if (o !== orient) {
+        orient = o;
+        handle.setAttribute("aria-orientation", o === "row" ? "vertical" : "horizontal");
+        box.dataset.orient = o;
+        load();
+      }
+      if (on) apply(clampR(ratio));   // a smaller window squeezes, the kept ratio comes back when it grows
+    }
+    const rubber = d => 22 * (1 - Math.exp(-d / 70));   // soft push-back past a minimum, at most ~22 px
+
+    handle.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0 || !on) return;
+      ev.preventDefault();
+      try { handle.focus({ preventScroll: true }); } catch (e) {}
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+      const r = box.getBoundingClientRect(), s = span();
+      const start = orient === "row" ? r.left : r.top;
+      const at = v => (orient === "row" ? v.clientX : v.clientY);
+      const grab = at(ev) - (start + ratio * s);   // keep the handle under the pointer where it was taken
+      const [lo, hi] = range(s);
+      let want = ratio, raf = 0;
+      document.body.classList.add("tm-sizing", orient === "row" ? "tm-sizing-x" : "tm-sizing-y");
+      box.classList.add("tm-dragging");
+      const move = e => {
+        let p = at(e) - start - grab;
+        if (p < lo) p = lo - rubber(lo - p);
+        else if (p > hi) p = hi + rubber(p - hi);
+        const snap = Math.abs(p - s / 2) <= SNAP && s / 2 >= lo && s / 2 <= hi;
+        if (snap) p = s / 2;
+        box.classList.toggle("tm-snapped", snap);
+        want = p / s;
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; apply(want); });
+      };
+      const up = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        document.body.classList.remove("tm-sizing", "tm-sizing-x", "tm-sizing-y");
+        box.classList.remove("tm-dragging", "tm-snapped");
+        const fin = Math.min(hi, Math.max(lo, want * s)) / s;
+        if (Math.abs(fin - want) > 0.0005) animateTo(fin); else { ratio = fin; apply(fin); }
+        save();
+        settle();
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
+    });
+    handle.addEventListener("dblclick", ev => { ev.preventDefault(); animateTo(clampR(.5)); save(); settle(); });
+    handle.addEventListener("keydown", ev => {
+      if (!on) return;
+      const dec = orient === "row" ? "ArrowLeft" : "ArrowUp", inc = orient === "row" ? "ArrowRight" : "ArrowDown";
+      const step = ev.shiftKey ? .10 : .02;
+      const s = span(), [lo, hi] = range(s);
+      let r;
+      if (ev.key === dec) r = ratio - step;
+      else if (ev.key === inc) r = ratio + step;
+      else if (ev.key === "Home") r = lo / s;
+      else if (ev.key === "End") r = hi / s;
+      else if (ev.key === "Enter") r = .5;
+      else return;
+      ev.preventDefault(); ev.stopPropagation();
+      animateTo(clampR(r)); save(); settle();
+    });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => syncOrient()) : null;
+    if (ro) ro.observe(box);
+    return {
+      refresh(show) {
+        on = !!show;
+        handle.hidden = !on;
+        if (!on) return;
+        orient = "";
+        syncOrient();
+      },
+      destroy() { if (ro) ro.disconnect(); clearTimeout(anim); },
+      get ratio() { return ratio; },
+    };
+  }
+
+  // ---------- Dec 2026: a computer shown in a chat ----------
+  // Finn: "the computer should start embedded in the chat instead of the dedicated app, and from the chat I can
+  // expand, or manually watch from the Terminal app myself." A bot's thread (bots.js) shows its computer as a live
+  // card: the same xterm and desktop stream the Terminal uses (same events, same plumbing), the same words for whose
+  // turn it is (ownerLine) and its Take over / Stop. Expand grows it over the thread (Esc or the button brings it
+  // back); Open in Terminal hands the live view to the Terminal app. One live view at a time: while the Terminal
+  // shows this computer the card says "Watching in Terminal" and offers Bring back. When the bot finishes, the card
+  // keeps the last picture.
+  function termShowing(instId) {
+    if (!hostEl || !hostEl.isConnected || document.hidden || !hostEl.getClientRects().length) return false;
+    const t = activeTab();
+    return !!(t && t.instance_id === instId);
+  }
+  function syncEmbeds() { embeds.forEach(e => e.sync()); }
+  const fmtClock = ms => {
+    const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`;
+  };
+  const EMBED_FS = 11;   // compact card text size; expanded uses the Terminal's own (A-/A+)
+  let embedSeq = 0;
+
+  function embed(o = {}) {
+    const E = {
+      inst: o.instanceId, owner: o.owner || null, uid: "chat-" + (++embedSeq),
+      // Both is a layout you choose, so it sticks; otherwise the card follows what the bot uses (desktop or terminal).
+      mode: localStorage.getItem("argus.term.embed.mode") === "split" ? "split" : (o.mode || "terminal"),
+      userMode: localStorage.getItem("argus.term.embed.mode") === "split",
+      phase: "connecting", working: o.working !== false, t0: Date.now(), t1: 0,
+      away: false, pinned: false, expanded: false, onScreen: true,
+      xt: null, fit: null, tabId: "", seen: 0, outQ: [], outRaf: 0, attaching: false, holdQ: [], lastSize: "", rsT: 0, ro: null, gen: 0,
+      termDead: false, termErr: "", desk: "", deskErr: "", deskSub: false, lastImg: "", lastFrameAt: 0, deskBound: false, deskTry: 0,
+      tick: 0, hint: 0, split: null, ph: null, scrim: null, frozen: false,
+    };
+    if (!/^(terminal|desktop|split)$/.test(E.mode)) E.mode = "terminal";
+    const nm = () => (E.owner && E.owner.name) || "This bot";
+    const el = h("div", "tme");
+    el.dataset.inst = E.inst || "";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", `${nm()}'s computer`);
+    if (E.owner && E.owner.color) el.style.setProperty("--own", E.owner.color);
+    el.innerHTML = `
+      <div class="tme-hd">
+        <span class="tme-orb" aria-hidden="true"></span>
+        <div class="tme-who">
+          <div class="tme-name"><b>${esc(nm())}'s computer</b><span class="tme-clock mono" title="How long ${esc(nm())} has been on it"></span></div>
+          <div class="tme-status"><span class="tme-dot" aria-hidden="true"></span><span class="tme-stext" aria-live="polite"></span></div>
+        </div>
+        <div class="tme-acts"></div>
+        <button type="button" class="tme-ib tme-close" hidden title="Collapse (Esc)" aria-label="Collapse">${ic("minimize-2", "i sm")}</button>
+      </div>
+      <div class="tme-frame">
+        <div class="tme-body tm-splitbox" data-mode="terminal">
+          <div class="tme-term tm-pa"><div class="tme-xhost"></div></div>
+          ${splitHandleHTML()}
+          <div class="tme-desk tm-pb"><div class="tme-dstage" tabindex="-1" aria-label="${esc(nm())}'s desktop"></div></div>
+        </div>
+        <div class="tme-veil" hidden></div>
+        <div class="tme-ov">
+          <div class="tme-seg" role="group" aria-label="Show">
+            <button type="button" data-m="terminal" title="Its terminal">${ic("square-terminal", "i xs")}<span>Terminal</span></button>
+            <button type="button" data-m="desktop" title="Its desktop">${ic("monitor", "i xs")}<span>Desktop</span></button>
+            <button type="button" data-m="split" title="Terminal and desktop together">${ic("panel-right", "i xs")}<span>Both</span></button>
+          </div>
+          <span class="tme-grow"></span>
+          <button type="button" class="tme-ob tme-expand" title="Expand over the chat" aria-label="Expand">${ic("maximize-2", "i xs")}<span>Expand</span></button>
+          <button type="button" class="tme-ob tme-open" title="Watch it in the Terminal app instead" aria-label="Open in Terminal">${ic("external-link", "i xs")}<span>Open in Terminal</span></button>
+        </div>
+        <div class="tme-end" hidden></div>
+        <div class="tme-hint" hidden></div>
+      </div>`;
+    const q = s => el.querySelector(s);
+    const body = q(".tme-body"), xhost = q(".tme-xhost"), dstage = q(".tme-dstage"), veil = q(".tme-veil");
+    E.split = makeSplit(body, q(".tm-split"), "chat", { min: { row: [160, 180], col: [64, 80] } });
+
+    // ----- state words -----
+    function ownerState() { return owners[E.inst] || (E.owner ? { owner: E.owner.id, owner_name: E.owner.name, owner_color: E.owner.color, busy: E.working, driving: E.desk === "on" } : null); }
+    function statusFor() {
+      if (E.phase === "error") return { dot: "bad", text: E.termErr || E.deskErr ? "Couldn't connect" : "Something went wrong" };
+      if (E.phase === "lost") return { dot: "bad", text: "Disconnected" };
+      if (E.phase === "ended") return { dot: "off", text: "Finished" };
+      if (E.away) return { dot: "away", text: "Watching in Terminal" };
+      if (E.phase === "connecting" || E.desk === "booting") {
+        const b = deskBoot[E.inst];
+        const step = b && b.step !== "ready" && b.step !== "failed" ? (BOOT_STEPS.find(x => x[0] === b.step) || [])[1] : "";
+        return { dot: "wait", text: E.desk === "booting" && step ? (step === "Installing the desktop" ? "Installing the desktop (first time only)" : step) : "Connecting…" };
+      }
+      const os = ownerState();
+      if (!os || !os.owner) return { dot: "idle", text: "Live" };
+      const l = ownerLine(os);
+      return { dot: l.kind === "busy" ? "busy" : l.kind === "you" ? "you" : l.kind === "stopped" ? "off" : "idle", text: l.short };
+    }
+
+    // ----- paint: header, overlay, veils -----
+    function paint() {
+      const st = statusFor();
+      el.dataset.phase = E.phase;
+      el.dataset.dot = st.dot;
+      el.classList.toggle("away", E.away);
+      const stx = q(".tme-stext");
+      if (stx.textContent !== st.text) stx.textContent = st.text;
+      const os = ownerState();
+      const orb = q(".tme-orb");
+      const orbKey = [os && os.busy, os && os.taken_over].join("|");
+      if (orb.dataset.k !== orbKey && window.Bots && Bots.orbSvg && E.owner) {
+        orb.dataset.k = orbKey;
+        orb.innerHTML = Bots.orbSvg({ id: E.owner.id, name: E.owner.name, color: E.owner.color }, 26, { working: !!(os && os.busy && !os.taken_over) && E.phase !== "ended" });
+      }
+      // Take over / Hand back / Stop, while there is someone to take it from.
+      const acts = q(".tme-acts");
+      const showActs = os && os.owner && E.phase !== "ended" && (os.busy || os.taken_over);
+      const ak = showActs ? [os.busy, os.driving, os.taken_over].join("|") : "";
+      if (acts.dataset.k !== ak) {
+        acts.dataset.k = ak;
+        acts.innerHTML = showActs ? ownerLine(os).acts : "";
+        const act = (sel, fn) => { const b = acts.querySelector(`[data-o="${sel}"]`); if (b) b.onclick = fn; };
+        act("take", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(E.inst, true); await refreshOwner(E.inst); if (E.mode !== "terminal") dstage.focus(); else if (E.xt) E.xt.focus(); });
+        act("back", async () => { if (typeof tapi().TermComputerUseTakeOver === "function") await tapi().TermComputerUseTakeOver(E.inst, false); await refreshOwner(E.inst); });
+        act("stop", async () => { if (typeof tapi().TermComputerUseStop === "function") await tapi().TermComputerUseStop(E.inst); await refreshOwner(E.inst); });
+      }
+      dstage.classList.toggle("locked", deskLocked(E.inst));
+      // mode
+      body.dataset.mode = E.mode;
+      q(".tme-term").hidden = E.mode === "desktop";
+      q(".tme-desk").hidden = E.mode === "terminal";
+      E.split.refresh(E.mode === "split");
+      el.querySelectorAll(".tme-seg [data-m]").forEach(b => { const on = b.dataset.m === E.mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      paintVeil();
+      paintEnd();
+      tickClock();
+    }
+    function veilHTML(icon, title, line, btns) {
+      return `<div class="tme-vcard"><span class="tme-vic">${ic(icon, "i sm")}</span><b>${title}</b>${line ? `<span>${line}</span>` : ""}<div class="tme-vbtns">${btns}</div></div>`;
+    }
+    function paintVeil() {
+      let kind = "", html = "";
+      if (E.away) {
+        kind = "away";
+        html = veilHTML("square-terminal", "Watching in Terminal", "The live view moved to the Terminal app, so it isn't streamed twice.",
+          `<button type="button" class="btn accent xs" data-v="back" title="Show it live here again">${ic("arrow-down-to-line", "i xs")}<span>Bring back</span></button><button type="button" class="btn line xs" data-v="show" title="Bring the Terminal app to the front">${ic("external-link", "i xs")}<span>Show Terminal</span></button>`);
+      } else if (E.phase === "error") {
+        kind = "error";
+        html = veilHTML("triangle-alert", `Couldn't open ${esc(nm())}'s computer`, esc(E.termErr || E.deskErr || "It didn't answer."),
+          `<button type="button" class="btn accent xs" data-v="retry">${ic("rotate-ccw", "i xs")}<span>Try again</span></button>`);
+      } else if (E.phase === "lost") {
+        kind = "lost";
+        html = veilHTML("plug", "Lost the live view", E.termDead ? "Its terminal closed. Its files and work are still there." : `The connection dropped. ${esc(nm())}'s work carries on.`,
+          `<button type="button" class="btn accent xs" data-v="retry">${ic("rotate-ccw", "i xs")}<span>Reconnect</span></button>`);
+      } else if (E.phase === "connecting" && ((E.mode === "terminal" && !E.xt) || (E.mode === "desktop" && !E.desk))) {
+        kind = "skel";
+        html = E.mode === "terminal"
+          ? `<div class="tme-skel" aria-hidden="true"><i style="width:62%"></i><i style="width:84%"></i><i style="width:46%"></i><i style="width:73%"></i><i style="width:30%"></i></div>`
+          : `<div class="tme-skel desk" aria-hidden="true"><b></b><b></b><b></b></div>`;
+      }
+      const vk = [kind, E.mode, E.termErr || E.deskErr, E.termDead].join("|");
+      if (veil.dataset.k === vk) { veil.hidden = !kind; return; }
+      veil.dataset.k = vk;
+      veil.dataset.kind = kind;
+      veil.hidden = !kind;
+      veil.innerHTML = html;
+      const b = (v, fn) => { const x = veil.querySelector(`[data-v="${v}"]`); if (x) x.onclick = fn; };
+      b("back", () => { E.pinned = true; E.away = false; resume(); paint(); });
+      b("show", () => openInTerminal());
+      b("retry", () => retry());
+    }
+    function paintEnd() {
+      const end = q(".tme-end");
+      const show = E.phase === "ended";
+      end.hidden = !show;
+      if (!show) { end.dataset.k = ""; return; }
+      const k = String(E.t1);
+      if (end.dataset.k === k) return;
+      end.dataset.k = k;
+      end.innerHTML = `<span class="tme-endt">${ic("circle-check", "i xs")}<span>Last picture</span></span><button type="button" class="tme-ob" data-v="live" title="Show it live again">${ic("play", "i xs")}<span>Watch live</span></button>${typeof o.onDismiss === "function" ? `<button type="button" class="tme-ob icon" data-v="drop" title="Remove this card from the thread" aria-label="Remove">${ic("x", "i xs")}</button>` : ""}`;
+      end.querySelector('[data-v="live"]').onclick = () => { E.phase = "connecting"; E.t1 = 0; resume(); paint(); };
+      const drop = end.querySelector('[data-v="drop"]');
+      if (drop) drop.onclick = () => { api.dispose(); o.onDismiss(); };
+    }
+    function tickClock() {
+      const c = q(".tme-clock");
+      const txt = fmtClock((E.t1 || Date.now()) - E.t0);
+      if (c.textContent !== txt) c.textContent = txt;
+    }
+    function hint(txt) {
+      const x = q(".tme-hint");
+      x.textContent = txt; x.hidden = false;
+      clearTimeout(E.hint);
+      E.hint = setTimeout(() => { x.hidden = true; }, 2200);
+    }
+
+    // The screen wears the terminal theme's background, so the margins around the text match it.
+    function paintBg() {
+      const t = window.TermThemes && TermThemes.current ? TermThemes.current() : null;
+      q(".tme-frame").style.setProperty("--tme-bg", (t && t.background) || currentTheme().background || "#090A0D");
+    }
+    paintBg();
+
+    // ----- terminal: a second xterm on the same tab, fed by the same term_pty events -----
+    const termLocked = () => { const os = owners[E.inst]; return !!(os && os.owner && os.busy && !os.taken_over); };
+    function disposeTerm(keepPicture) {
+      E.gen++;
+      if (E.ro) { E.ro.disconnect(); E.ro = null; }
+      if (E.outRaf) { cancelAnimationFrame(E.outRaf); E.outRaf = 0; }
+      clearTimeout(E.rsT);
+      E.outQ = []; E.holdQ = []; E.attaching = false;
+      if (keepPicture) { E.frozen = true; return; }   // the last screen stays as the card's final picture
+      E.frozen = false;
+      if (E.xt) { const old = E.xt; E.xt = null; setTimeout(() => { try { old.dispose(); } catch (e) {} }, 0); }
+      E.fit = null; E.seen = 0; E.lastSize = "";
+      xhost.innerHTML = "";
+    }
+    function fitTerm() {
+      if (!E.xt || !E.fit || E.frozen) return;
+      try {
+        const b = E.xt.buffer.active, atEnd = b.viewportY >= b.baseY;
+        E.fit.fit();
+        if (atEnd) E.xt.scrollToBottom();
+      } catch (e) { return; }
+      const size = E.xt.cols + "x" + E.xt.rows;
+      if (size === E.lastSize || E.xt.cols <= 10 || E.xt.rows <= 3) return;
+      // The Terminal sizes the shell while it shows it; otherwise the card does (the bot's output wraps to fit here).
+      if (termShowing(E.inst)) return;
+      clearTimeout(E.rsT);
+      const tab = E.tabId;
+      E.rsT = setTimeout(() => {
+        if (!E.xt || E.tabId !== tab) return;
+        E.lastSize = E.xt.cols + "x" + E.xt.rows;
+        if (typeof tapi().TermResize === "function") tapi().TermResize(tab, E.xt.cols, E.xt.rows);
+      }, E.lastSize ? 150 : 0);
+    }
+    async function ensureTerm() {
+      if ((E.xt && !E.frozen) || E.away || E.phase === "ended") return;
+      if (E.frozen) disposeTerm(false);
+      const gen = ++E.gen;
+      try {
+        await loadXterm();
+        if (gen !== E.gen) return;
+        if (!window.Terminal) throw new Error("The terminal engine didn't load.");
+        if (!E.tabId || E.termDead) {
+          if (typeof tapi().TermOpen !== "function") throw new Error("No terminal here.");
+          const r = xhost.getBoundingClientRect();
+          const cols = Math.max(40, Math.floor((r.width || 520) / (EMBED_FS * 0.62))), rows = Math.max(10, Math.floor((r.height || 260) / (EMBED_FS * 1.3)));
+          const t = await tapi().TermOpen(E.inst, "", cols, rows);   // its tab, or a new one: the one the bot's commands show in
+          if (gen !== E.gen) return;
+          if (!t || !t.id) throw new Error("Its terminal didn't open.");
+          E.tabId = t.id; E.termDead = false;
+        }
+        xhost.innerHTML = "";
+        ({ xt: E.xt, fit: E.fit } = newXterm(xhost, E.expanded ? fontSize : EMBED_FS, { cursorBlink: false, scrollback: 2000 }));
+        E.frozen = false; E.termErr = "";
+        const xt = E.xt, tab = E.tabId;
+        xt.onData(d => {
+          if (E.frozen || E.away) return;
+          if (termLocked()) { hint(`${nm()} is typing here. Take over to use it.`); return; }
+          sendInput(tab, d);
+        });
+        if (typeof tapi().TermSnapshot === "function") {
+          E.attaching = true; E.holdQ = []; E.seen = 0;
+          try {
+            const snap = await tapi().TermSnapshot(tab);
+            if (gen !== E.gen || E.xt !== xt) return;
+            if (snap && snap.data_b64) xt.write(b64ToBytes(snap.data_b64));
+            E.seen = (snap && snap.seq) || 0;
+            if (snap && snap.alive === false) E.termDead = true;
+          } catch (e) {}
+          E.attaching = false;
+          const held = E.holdQ; E.holdQ = [];
+          held.forEach(take);
+        }
+        let raf = 0, last = 0, settle = 0;
+        E.ro = new ResizeObserver(() => {
+          clearTimeout(settle); settle = setTimeout(fitTerm, 90);
+          if (raf || performance.now() - last < 60) return;
+          raf = requestAnimationFrame(() => { raf = 0; last = performance.now(); fitTerm(); });
+        });
+        E.ro.observe(xhost);
+        requestAnimationFrame(fitTerm);
+        if (E.phase === "connecting" || E.phase === "lost" || E.phase === "error") E.phase = E.termDead ? "lost" : "live";
+      } catch (e) {
+        if (gen !== E.gen) return;
+        E.termErr = String((e && e.message) || e || "Its terminal didn't open.");
+        E.phase = "error";
+      }
+      paint();
+    }
+    function take(d) {
+      const r = seqBytes(d, E.seen);
+      E.seen = r.seen;
+      if (!r.bytes) return;
+      E.outQ.push(r.bytes);
+      if (!E.outRaf) E.outRaf = requestAnimationFrame(() => {
+        E.outRaf = 0;
+        if (!E.xt || E.frozen || !E.outQ.length) { E.outQ = []; return; }
+        const parts = E.outQ; E.outQ = [];
+        E.xt.write(joinChunks(parts));
+      });
+    }
+
+    // ----- desktop: its own subscriber on the same stream, the Terminal's input binding -----
+    function deskStream(want) {
+      if (typeof tapi().TermDesktopStream !== "function") return;
+      if (want === E.deskSub) return;
+      E.deskSub = want;
+      Promise.resolve(tapi().TermDesktopStream(E.inst, E.uid, want)).catch(() => {});
+    }
+    function deskLive() { return E.mode !== "terminal" && !E.away && E.phase !== "ended" && el.isConnected && E.onScreen && !document.hidden; }
+    function drawFrame(fr) {
+      E.lastImg = fr.img_b64; E.lastFrameAt = Date.now();
+      let img = dstage.querySelector("img.tme-dimg");
+      if (!img) {
+        dstage.innerHTML = `<img class="tme-dimg" alt="${esc(nm())}'s desktop" draggable="false">`;
+        img = dstage.querySelector("img.tme-dimg");
+        if (!E.deskBound && window.ComputerUse && ComputerUse.bindDesktopEvents) {
+          E.deskBound = true;
+          ComputerUse.bindDesktopEvents(dstage, () => E.inst, nf => { if (nf && nf.ok && nf.img_b64) drawFrame(nf); },
+            { streaming: () => E.deskSub, locked: () => deskLocked(E.inst) || E.phase === "ended" || E.away });
+        }
+      }
+      img.src = "data:image/jpeg;base64," + fr.img_b64;
+      if (E.desk !== "on") { E.desk = "on"; E.deskErr = ""; }
+      if (E.phase === "connecting" || E.phase === "lost") E.phase = "live";
+    }
+    function deskOff(state, err) {
+      E.desk = state; E.deskErr = err || "";
+      const frozen = state === "frozen", failed = state === "failed";
+      const own = nm();
+      dstage.innerHTML = `<div class="tme-doff" data-state="${state}"><span class="tme-vic">${ic(failed ? "triangle-alert" : "power", "i sm")}</span>
+        <b>${failed ? "The desktop didn't start" : frozen ? "Desktop paused" : "Desktop off"}</b>
+        <span>${failed ? esc(err || "Try starting it again.") : frozen ? "Its memory is saved. Resume to pick up where it was." : `${esc(own)} turns it on when it needs it, or you can now.`}</span>
+        <button type="button" class="btn line xs">${ic(failed ? "rotate-ccw" : "play", "i xs")}<span>${failed ? "Try again" : frozen ? "Resume" : "Start desktop"}</span></button></div>`;
+      dstage.querySelector("button").onclick = () => ensureDesk(true);
+      if (E.phase === "connecting") E.phase = "live";
+    }
+    async function ensureDesk(start) {
+      if (E.mode === "terminal" || E.away || E.phase === "ended") return;
+      const gen = E.gen;
+      let fr = null;
+      try { fr = typeof tapi().TermDesktopFrame === "function" ? await tapi().TermDesktopFrame(E.inst) : null; } catch (e) { fr = null; }
+      if ((!fr || !fr.ok) && start && typeof tapi().TermDesktopStart === "function") {
+        E.desk = "booting"; deskLoading(dstage, { instance_id: E.inst, env_name: nm() + "'s computer" }); paint();
+        try { fr = await tapi().TermDesktopStart(E.inst); } catch (e) { fr = { ok: false, error: String((e && e.message) || e) }; }
+      }
+      if (E.mode === "terminal" || E.away || E.phase === "ended") return;
+      if (fr && fr.ok && fr.img_b64) { drawFrame(fr); if (deskLive()) deskStream(true); paint(); return; }
+      const b = deskBoot[E.inst];
+      if (b && b.step !== "ready" && b.step !== "failed" && Date.now() - b.at < 300000) {
+        E.desk = "booting"; deskLoading(dstage, { instance_id: E.inst, env_name: nm() + "'s computer" });
+        if (E.phase === "connecting") E.phase = "live";
+      } else if (b && b.step === "failed") deskOff("failed", b.msg);
+      else if (fr && fr.error && !/not (started|running)|no desktop|frozen|not started yet/i.test(fr.error)) deskOff("failed", fr.error);
+      else if (E.lastImg && E.desk === "on" && !fr) { E.phase = "lost"; }
+      else deskOff(fr && fr.state === "frozen" ? "frozen" : "off");
+      void gen;
+      paint();
+    }
+
+    // ----- lifecycle -----
+    function suspend(keepPicture) {
+      deskStream(false);
+      disposeTerm(keepPicture);
+    }
+    function resume() {
+      if (E.away || E.phase === "ended" || !el.isConnected) return;
+      if (E.mode !== "desktop") ensureTerm();
+      if (E.mode !== "terminal") { if (E.desk === "on" && E.lastImg) deskStream(deskLive()); ensureDesk(false); }
+      else deskStream(false);
+    }
+    function retry() {
+      E.termErr = ""; E.deskErr = "";
+      E.phase = "connecting";
+      if (E.termDead) E.tabId = "";
+      disposeTerm(false);
+      paint();
+      resume();
+    }
+    function setMode(m, byUser) {
+      if (!/^(terminal|desktop|split)$/.test(m)) return;
+      if (byUser) { E.userMode = true; try { localStorage.setItem("argus.term.embed.mode", m); } catch (e) {} }
+      if (E.mode === m) return;
+      E.mode = m;
+      paint();
+      if (E.phase === "ended") {
+        // A finished card keeps what it had; a pane it never showed gets the computer's current picture once.
+        if (m !== "desktop" && !E.xt) { E.phase = "live"; ensureTerm().then(() => { E.phase = "ended"; disposeTerm(true); paint(); }); }
+        else if (m !== "terminal" && !E.lastImg) ensureDesk(false);
+        return;
+      }
+      resume();
+    }
+    function sync() {
+      const showing = termShowing(E.inst);
+      if (!showing) E.pinned = false;           // the Terminal let go: the next time it shows it, it takes over again
+      const away = showing && !E.pinned;
+      if (away !== E.away) {
+        E.away = away;
+        if (away) suspend(true); else resume();
+        paint();
+      }
+      if (E.mode !== "terminal" && E.desk === "on") deskStream(deskLive());
+    }
+    function openInTerminal() {
+      if (E.expanded) collapse(true);
+      E.pinned = false;
+      if (window.ArgusTerminal && ArgusTerminal.openFor) ArgusTerminal.openFor(E.inst, E.mode).then(() => syncEmbeds());
+    }
+
+    // ----- expand: the card grows over the thread (FLIP), Esc or the button brings it back -----
+    const paneOf = () => el.closest(o.pane || ".bot-thread") || el.parentElement;
+    function flip(first, done) {
+      if (reduceMotion() || !first || !first.width) { if (done) done(); return; }
+      const last = el.getBoundingClientRect();
+      if (!last.width || !last.height) { if (done) done(); return; }
+      el.style.transition = "none";
+      el.style.transformOrigin = "0 0";
+      el.style.transform = `translate(${first.left - last.left}px, ${first.top - last.top}px) scale(${first.width / last.width}, ${first.height / last.height})`;
+      void el.offsetWidth;
+      el.classList.add("tme-flying");
+      el.style.transition = "transform .32s cubic-bezier(.2, .8, .2, 1)";
+      el.style.transform = "";
+      let fin = false;
+      const end = () => {
+        if (fin) return; fin = true;
+        el.removeEventListener("transitionend", end);
+        el.style.transition = ""; el.style.transformOrigin = "";
+        el.classList.remove("tme-flying");
+        if (done) done();
+      };
+      el.addEventListener("transitionend", end);
+      setTimeout(end, 420);
+    }
+    function addScrim() {
+      const pane = paneOf();
+      if (!pane || (E.scrim && E.scrim.parentElement === pane)) return;
+      if (E.scrim) E.scrim.remove();
+      E.scrim = h("div", "tme-scrim");
+      E.scrim.onclick = () => collapse();
+      pane.append(E.scrim);
+    }
+    function onKey(ev) {
+      if (ev.key !== "Escape" || !E.expanded) return;
+      // Esc belongs to the shell while you're typing in it (vim, less); otherwise it brings the card back.
+      if (E.xt && !termLocked() && xhost.contains(document.activeElement)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      collapse();
+    }
+    function expand() {
+      if (E.expanded || !el.isConnected) return;
+      const first = el.getBoundingClientRect();
+      E.ph = h("div", "tme-ph");
+      E.ph.style.height = first.height + "px";
+      el.before(E.ph);
+      addScrim();
+      E.expanded = true;
+      el.classList.add("tme-x");
+      q(".tme-close").hidden = false;
+      q(".tme-expand").hidden = true;
+      if (E.xt) { E.xt.options.fontSize = fontSize; }
+      flip(first, () => { fitTerm(); });
+      window.addEventListener("keydown", onKey, true);
+      try { q(".tme-close").focus({ preventScroll: true }); } catch (e) {}
+    }
+    function collapse(quick) {
+      if (!E.expanded) return;
+      const first = el.getBoundingClientRect();
+      E.expanded = false;
+      window.removeEventListener("keydown", onKey, true);
+      el.classList.remove("tme-x");
+      q(".tme-close").hidden = true;
+      q(".tme-expand").hidden = false;
+      if (E.ph) { E.ph.remove(); E.ph = null; }
+      if (E.scrim) { const s = E.scrim; E.scrim = null; s.classList.add("out"); setTimeout(() => s.remove(), reduceMotion() ? 0 : 220); }
+      if (E.xt) E.xt.options.fontSize = EMBED_FS;
+      if (quick) { fitTerm(); return; }
+      flip(first, () => fitTerm());
+      try { q(".tme-expand").focus({ preventScroll: true }); } catch (e) {}
+    }
+
+    // ----- wiring -----
+    el.querySelectorAll(".tme-seg [data-m]").forEach(b => b.onclick = () => setMode(b.dataset.m, true));
+    q(".tme-expand").onclick = () => expand();
+    q(".tme-close").onclick = () => collapse();
+    q(".tme-open").onclick = () => openInTerminal();
+    q(".tme-frame").addEventListener("dblclick", ev => { if (ev.target.closest(".tme-ov, .tme-veil, .tme-end, .tm-split, .tme-dstage, .tme-xhost")) return; E.expanded ? collapse() : expand(); });
+    // Expanded over a tall, narrow thread, Both stacks the panes (the card's own width rule covers the compact card).
+    if (typeof ResizeObserver === "function") {
+      const fr = q(".tme-frame");
+      new ResizeObserver(() => {
+        const stack = E.expanded && fr.offsetHeight > fr.offsetWidth * 0.9;   // layout size: a FLIP transform doesn't count
+        if (stack !== (body.dataset.stack === "1")) {
+          if (stack) body.dataset.stack = "1"; else delete body.dataset.stack;
+          if (E.mode === "split") E.split.refresh(true);
+        }
+      }).observe(fr);
+    }
+    if (typeof IntersectionObserver === "function") {
+      new IntersectionObserver(es => {
+        const on = es.some(e => e.isIntersecting);
+        if (on !== E.onScreen) { E.onScreen = on; if (E.mode !== "terminal" && E.desk === "on") deskStream(deskLive()); }
+      }).observe(el);
+    }
+    E.tick = setInterval(() => {
+      if (!el.isConnected) { deskStream(false); return; }
+      if (E.phase !== "ended") tickClock();
+      sync();
+      // A desktop that went quiet: Go only pushes changed frames, so ask for one now and then to notice a stop.
+      if (deskLive() && E.desk === "on" && Date.now() - E.lastFrameAt > 6000 && Date.now() - E.deskTry > 4000) {
+        E.deskTry = Date.now();
+        Promise.resolve(typeof tapi().TermDesktopFrame === "function" ? tapi().TermDesktopFrame(E.inst) : null).then(fr => {
+          if (fr && fr.ok && fr.img_b64) { drawFrame(fr); return; }
+          if (fr && !fr.ok) { deskStream(false); E.deskSub = false; ensureDesk(false); }
+        }).catch(() => { E.phase = "lost"; paint(); });
+      }
+      if (E.owner && E.phase !== "ended" && !document.hidden && (Date.now() / 1000 | 0) % 3 === 0) refreshOwner(E.inst);
+    }, 1000);
+
+    const api = {
+      el, get inst() { return E.inst; }, get expanded() { return E.expanded; }, get mode() { return E.mode; }, get phase() { return E.phase; },
+      paint, sync,
+      // A thread re-render moved the card into a new pane: keep it expanded there, and pick the live view back up.
+      placed() {
+        if (E.expanded) addScrim();
+        if (E.phase !== "ended" && !E.away) {
+          if (E.mode !== "desktop" && (!E.xt || E.frozen)) ensureTerm();
+          if (E.mode !== "terminal") { if (E.desk === "on") deskStream(deskLive()); else if (!E.desk) ensureDesk(false); }
+        }
+        sync();
+      },
+      want(m) { if (!E.userMode) setMode(m, false); },
+      setMode: m => setMode(m, true),
+      setWorking(w) {
+        E.working = !!w;
+        if (w && E.phase === "ended") { E.phase = "connecting"; E.t0 = Date.now(); E.t1 = 0; resume(); }
+        else if (!w && E.phase !== "ended") {
+          E.phase = "ended"; E.t1 = Date.now();
+          if (E.expanded) collapse(true);
+          suspend(true);
+        }
+        paint();
+      },
+      expand, collapse, openInTerminal, retry,
+      pty(d) {
+        if (d.tab_id !== E.tabId || !E.xt || E.frozen || E.away) return;
+        if (E.attaching) { E.holdQ.push(d); return; }
+        take(d);
+      },
+      exit(tabId) {
+        if (tabId !== E.tabId) return;
+        E.termDead = true;
+        if (E.phase !== "ended" && E.mode !== "desktop") { E.phase = "lost"; paint(); }
+      },
+      frame(fr) {
+        if (fr.instance_id !== E.inst || !deskLive()) return;
+        drawFrame(fr);
+        if (el.dataset.phase !== E.phase) paint();
+      },
+      boot(b) {
+        if (b.instance_id !== E.inst || E.mode === "terminal" || E.away || E.phase === "ended") return;
+        if (b.step === "ready") { ensureDesk(false); return; }
+        if (b.step === "failed") { deskOff("failed", b.msg); paint(); return; }
+        if (E.desk !== "on") { E.desk = "booting"; deskLoading(dstage, { instance_id: E.inst, env_name: nm() + "'s computer" }); if (E.phase === "connecting") E.phase = "live"; paint(); }
+      },
+      theme() { if (E.xt) E.xt.options.theme = currentTheme(); paintBg(); },
+      dispose() {
+        clearInterval(E.tick);
+        if (E.expanded) collapse(true);
+        suspend(false);
+        if (E.split) E.split.destroy();
+        embeds.delete(api);
+        el.remove();
+      },
+    };
+    embeds.add(api);
+    paint();
+    refreshOwner(E.inst);
+    requestAnimationFrame(() => api.placed());
+    return api;
+  }
+
   document.addEventListener("visibilitychange", () => {
+    syncEmbeds();
     if (document.hidden) { if (streamInstId) stopDeskStream(); return; }
     const t = activeTab();
     if (hostEl && hostEl.isConnected && t && t.instance_id && tabMode(t) !== "terminal") startDeskStream(t.instance_id);
@@ -1343,12 +2079,14 @@ const ArgusTerminal = (() => {
   if (typeof on === "function") {
     on("term_pty", d => {
       if (!d || !d.tab_id || !d.data_b64) return;
+      if (embeds.size) embeds.forEach(e => e.pty(d));
       if (!xterm || attachedTabId !== d.tab_id) return;
       if (attaching) { holdQ.push(d); return; }
       takeOutput(d);
     });
     on("term_exit", d => {
       if (!d || !d.tab_id) return;
+      embeds.forEach(e => e.exit(d.tab_id));
       const t = tabs.find(x => x.id === d.tab_id);
       if (t) t.alive = false;
       renderChrome();
@@ -1377,6 +2115,7 @@ const ArgusTerminal = (() => {
     });
     on("desktop_frame", fr => {
       if (!fr || !fr.ok || !fr.img_b64) return;
+      if (embeds.size) embeds.forEach(e => e.frame(fr));
       if (!hostEl || !hostEl.isConnected) { if (streamInstId) stopDeskPoll(); return; }
       const t = activeTab();
       if (!t || t.instance_id !== fr.instance_id || tabMode(t) === "terminal") return;
@@ -1396,6 +2135,7 @@ const ArgusTerminal = (() => {
     on("desktop_boot", b => {
       if (!b || !b.instance_id) return;
       deskBoot[b.instance_id] = { step: b.step, pct: b.pct, msg: b.step === "failed" ? "" : (b.msg || ""), at: Date.now() };
+      embeds.forEach(e => e.boot(b));
       const t = activeTab();
       if (!hostEl || !hostEl.isConnected || !t || t.instance_id !== b.instance_id || tabMode(t) === "terminal") return;
       const st = hostEl.querySelector(".tm-dstage");
@@ -1419,6 +2159,6 @@ const ArgusTerminal = (() => {
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.terminal = el => mount(el);
 
-  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged, zoom, closeActiveTab };
+  return { mount, openFor, openNewTab, openInstanceDesktop, openEnvModal, refreshCheckpoints, refreshInfo, ownerChanged, zoom, closeActiveTab, embed, showing: termShowing };
 })();
 window.ArgusTerminal = ArgusTerminal;
