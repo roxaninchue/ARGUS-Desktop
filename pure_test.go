@@ -227,8 +227,8 @@ func TestPureSystemSaysNoTools(t *testing.T) {
 
 // 0.39.1: the voice is short, a description and not rules, names nobody, and follows Settings › Personality.
 func TestPureVoiceIsShort(t *testing.T) {
-	if n := len(pureVoice); n > 900 { // 800 until the mid-task line (Finn, 2026-12-09)
-		t.Fatalf("pureVoice is %d chars, keep it under 900", n)
+	if n := len(pureVoice); n > 2000 { // 800 until the mid-task line (Finn, 2026-12-09); 900 until the voice review (Finn, 2026-12-13)
+		t.Fatalf("pureVoice is %d chars, keep it under 2000", n)
 	}
 	for _, w := range []string{"I'd be happy to help", "Could you provide the details?", "you make the plan", "asks only for what it can't work out"} {
 		if !strings.Contains(pureVoice, w) {
