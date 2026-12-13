@@ -296,14 +296,17 @@ const ArgusMusic = (() => {
     }, { width: 230 });
   }
   function dialog(title, body, actions) {
-    document.querySelectorAll(".mzsheet-bg").forEach(x => x.remove());
+    document.querySelectorAll(".mzsheet-bg").forEach(x => (x._close ? x._close() : x.remove()));
     const bg = h("div", "mzsheet-bg"), s = h("div", "mzsheet glass-high");
     s.innerHTML = `<div class="mzsh-h"><span class="t">${esc(title)}</span><button class="mzround ghost" aria-label="Close">${mi("x")}</button></div><div class="mzsh-b"></div><div class="mzsh-a"></div>`;
-    const close = () => { bg.classList.remove("in"); setTimeout(() => bg.remove(), 200); };
+    const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    const close = () => { document.removeEventListener("keydown", onKey, true); bg.classList.remove("in"); setTimeout(() => bg.remove(), 200); };
+    document.addEventListener("keydown", onKey, true);
     $(".mzsh-h button", s).onclick = close;
     bg.onclick = e => { if (e.target === bg) close(); };
     if (typeof body === "string") $(".mzsh-b", s).innerHTML = body; else if (body) $(".mzsh-b", s).append(body);
     (actions || []).forEach(([label, fn, cls]) => { const b = h("button", "btn " + (cls || "line"), esc(label)); b.onclick = () => { if (fn() !== false) close(); }; $(".mzsh-a", s).append(b); });
+    bg._close = close;
     bg.append(s); document.body.append(bg);
     requestAnimationFrame(() => bg.classList.add("in"));
     return { el: s, close };
@@ -312,7 +315,7 @@ const ArgusMusic = (() => {
     const f = h("input", "field mzfield"); f.value = start || ""; f.placeholder = "Playlist name";
     const d = dialog(title, f, [["Cancel", () => {}, "ghost"], ["Save", () => { if (!f.value.trim()) return false; done(f.value.trim()); }, "accent"]]);
     setTimeout(() => f.focus(), 50);
-    f.onkeydown = e => { if (e.key === "Enter") { done(f.value.trim()); d.close(); } };
+    f.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); if (!f.value.trim()) return; done(f.value.trim()); d.close(); } };
   }
   function addToPlaylist(keys) {
     const box = h("div", "mzpick");
