@@ -303,6 +303,12 @@ func pureBrowserArgsFor(tool, raw string) string {
 				}
 			}
 		}
+	case pureBShotName, pureBCloseName: // no arguments
+	default:
+		// browser_tabs, browser_swipe, browser_watch and any later browser tool read their own arguments (with their
+		// own aliases). Rebuilding them here from an empty map sent every call as {}: "close these tabs" ran as a
+		// list ten times over (Finn, 13 Dec 2026), and a swipe had no direction.
+		return raw
 	}
 	return canonJSON(out, raw)
 }
