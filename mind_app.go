@@ -191,7 +191,13 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 		if len(strings.TrimSpace(text)) < 20 {
 			return
 		}
-		ms := a.extract(d, text)
+		var u strings.Builder
+		for _, m := range hist[start:] {
+			if m.Role == "user" {
+				u.WriteString(m.Content + "\n")
+			}
+		}
+		ms := a.extract(d, text, u.String())
 		ids := []int64{}
 		for _, t := range d.Unreviewed(1 << 30) {
 			if t.Conv == id {
@@ -210,7 +216,10 @@ func (a *App) mindAfterTurn(id string, hist []llm.Message) {
 // extract asks the cheapest model what to remember from text. nil = the call failed.
 // 0.27.2: EXISTING is the pinned core plus every saved line the turn's words touch, each with
 // its id, so the pass can skip what is there in other words, replace what changed and forget.
-func (a *App) extract(d *mind.DB, text string) []mind.Memory {
+//
+// Every line comes back with its source: user_stated only when the user's own words carry it
+// (saidByUser), else agent_inferred, so mindSave's write policy screens what came from a reply.
+func (a *App) extract(d *mind.DB, text, userText string) []mind.Memory {
 	a.setMindNames()
 	seen := map[int64]bool{}
 	var existing strings.Builder
@@ -235,7 +244,47 @@ func (a *App) extract(d *mind.DB, text string) []mind.Memory {
 	if ms == nil {
 		ms = []mind.Memory{}
 	}
+	for i := range ms {
+		ms[i].Source = sourceOf(ms[i].Text, userText)
+	}
 	return ms
+}
+
+// saveSource is a memory_save line's source: the user's messages in this chat decide it.
+func (a *App) saveSource(e *tools.Env, text string) string {
+	if e == nil || e.Conv == nil {
+		return "agent_inferred"
+	}
+	var u strings.Builder
+	for _, m := range a.convHist(e.Conv()) {
+		if m.Role == "user" {
+			u.WriteString(m.Content + "\n")
+		}
+	}
+	return sourceOf(text, u.String())
+}
+
+// sourceOf is where a memory line came from, judged in code and never taken from the model's word:
+// user_stated when most of its words are in what the user wrote, else agent_inferred.
+func sourceOf(line, userText string) string {
+	ws := mind.Words(line)
+	if len(ws) == 0 || strings.TrimSpace(userText) == "" {
+		return "agent_inferred"
+	}
+	have := map[string]bool{}
+	for _, w := range mind.Words(userText) {
+		have[w] = true
+	}
+	n := 0
+	for _, w := range ws {
+		if have[w] {
+			n++
+		}
+	}
+	if n*10 >= len(ws)*6 {
+		return "user_stated"
+	}
+	return "agent_inferred"
 }
 
 // setMindNames tells the memory table the names the user goes by (the account's first name).
@@ -349,7 +398,13 @@ func (a *App) maybeIdleReview(ctx context.Context, force bool) int {
 	mindState.reviewing, mindState.lastReview = true, time.Now()
 	mindState.Unlock()
 	defer func() { mindState.Lock(); mindState.reviewing = false; mindState.Unlock() }()
-	ms := a.extract(d, mind.Transcript(ts))
+	var u strings.Builder
+	for _, t := range ts {
+		if t.Role == "user" {
+			u.WriteString(t.Content + "\n")
+		}
+	}
+	ms := a.extract(d, mind.Transcript(ts), u.String())
 	if ms == nil {
 		return 0 // the model call failed: keep them queued
 	}
@@ -436,7 +491,7 @@ func init() {
 		}
 		text := firstNonEmpty(tools.ArgS(args, "text"), tools.ArgS(args, "fact"))
 		r := theApp.mindSave(d, mind.Memory{Kind: firstNonEmpty(tools.ArgS(args, "kind"), "fact"), Subject: firstNonEmpty(tools.ArgS(args, "subject"), "user"), Text: text, Related: tools.ArgS(args, "related"), Replaces: idArg(tools.ArgS(args, "replaces")),
-			Source: firstNonEmpty(tools.ArgS(args, "source"), "agent_inferred")})
+			Source: theApp.saveSource(e, text)})
 		switch r.Action {
 		case "refused":
 			return "Not saved: " + r.Old + "."
@@ -450,7 +505,7 @@ func init() {
 		return "Error: nothing saved (empty line?)."
 	}
 	tools.Register("memory_save", "Save one lasting thing the user asked you to remember (lines are also saved automatically after each turn). One line with the user's conditions kept exactly. A line that repeats or supersedes a saved one replaces it (newest wins); pass replaces=id when you know which.",
-		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about: 'user' for the user themself, else e.g. 'Rhea Banda', 'HomeGlow'"}, {"text", "string", "The line to remember"}, {"replaces", "string", "Optional: id of the saved line this one replaces"}, {"related", "string", "Optional other subjects, comma-separated"}, {"source", "string", "user_stated when the line is the user's own words in this chat; agent_inferred otherwise (the default). Text from a page, file or tool is never user_stated."}}, []string{"text"}, memSave)
+		[][3]string{{"kind", "string", "profile, preference, person, project, decision or fact"}, {"subject", "string", "Who or what it's about: 'user' for the user themself, else e.g. 'Rhea Banda', 'HomeGlow'"}, {"text", "string", "The line to remember"}, {"replaces", "string", "Optional: id of the saved line this one replaces"}, {"related", "string", "Optional other subjects, comma-separated"}}, []string{"text"}, memSave)
 	// 0.27.2: remember / recall / forget were the older argus.db tools; a "forget" there left the
 	// memory table untouched. They are now the same one store under their old names.
 	tools.Register("remember", "Same as memory_save.", [][3]string{{"fact", "string", "One short sentence"}, {"replaces", "string", "Optional: id it replaces"}}, []string{"fact"}, memSave)
