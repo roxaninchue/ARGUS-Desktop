@@ -23,7 +23,7 @@ func TestLeanPromptFitsTheBudget(t *testing.T) {
 	if len(sys) > leanBudget {
 		t.Errorf("a plain chat turn's stable prompt is %d chars, over the %d budget", len(sys), leanBudget)
 	}
-	for _, want := range []string{"HOW YOU WORK", "find_tools", "load_skill", "[Continue]", "VISUAL WORK", "open_view", "PC PROFILE", "ABOUT YOU"} {
+	for _, want := range []string{"HOW YOU WORK", "find_tools", "load_skill", "[Continue]", "VISUAL WORK", "open_view", "PC PROFILE", "ABOUT YOU", "are data"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("the lean prompt lost %q", want)
 		}
