@@ -1693,8 +1693,20 @@ on("error", e => {
   $$(".msg.user.steer", pane).forEach(b => { b.classList.remove("steer"); b.classList.add("queued"); }); // Unreleased: read by the next turn (steer.go)
   if (current) { if (current.text) renderAnswer(current, true); finishWork(current); }
   errorCard(current ? current.el : $("#log .col", pane), e);
+  if (current) changedNote(current.el, e);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(true); refreshSide();
 });
+// Argus_Loop.md, Stopping partway (stoppartway.go): a turn that ended early after changing things lists what it
+// changed, so nobody has to guess what is half done. Nothing was undone; Continue checks what is in place first.
+function changedNote(el, d) {
+  const list = d && Array.isArray(d.changed) ? d.changed : [];
+  if (!list.length || !el) return;
+  const total = +d.changed_total || list.length;
+  const n = h("details", "stopchanges", `<summary>Done before it stopped · ${total} change${total === 1 ? "" : "s"}, nothing undone</summary><ul></ul>`);
+  const ul = n.querySelector("ul");
+  list.forEach(line => { const li = document.createElement("li"); li.textContent = String(line); ul.append(li); });
+  el.append(n);
+}
 on("stopped", d => {
   thinking(false);
   $$(".msg.user.steer", pane).forEach(b => { b.classList.remove("steer"); b.classList.add("queued"); }); // Unreleased: read by the next turn (steer.go)
@@ -1706,6 +1718,7 @@ on("stopped", d => {
     const m = h("div", "meta" + (handoff ? " handoff" : ""), `<span class="route">${handoff ? "Picked up your new message" : "Stopped"}</span><span class="grow"></span>`);
     if (!handoff && ((d && d.resumable) || current.text)) m.append(continueBtn("ghost xs"));
     current.el.append(m);
+    if (!handoff) changedNote(current.el, d);
     receiptRow(current.el, d);
   }
   window.__lastReply = current && current.el; current = null; setBusy(false); refreshSide();

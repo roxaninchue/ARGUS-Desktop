@@ -158,6 +158,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	a.mu.Lock()
 	s.found = nil // find_tools loads last one turn (pure_lookup.go)
 	a.mu.Unlock()
+	ac := &asyncCalls{}          // what this turn changed, for the handoff if it stops early (stoppartway.go)
+	lastStop := a.takePartway(s) // Argus_Loop.md, Stopping partway: the last turn's handoff, read once
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {
 		names = append(names, t.Function.Name)
@@ -261,10 +263,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system(), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
-			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system(), a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system()+lastStop, a.pureVoiceFor())
 		}
 		a.temit(s, "thinking", step)
 		var partial strings.Builder
@@ -381,11 +383,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			release(held.String())
 			kept := a.keepPartial(s, partial.String())
 			if ctx.Err() != nil {
-				a.temit(s, "stopped", map[string]any{"resumable": kept || ran > 0})
+				a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": kept || ran > 0}))
 			} else {
 				e := turnError(err)
 				e["partial"] = kept || ran > 0
-				a.temit(s, "error", e)
+				a.temit(s, "error", a.partway(s, ac, "the model failed", e))
 			}
 			return
 		}
@@ -435,7 +437,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					a.temit(s, "status", "Asking the model again")
 					continue
 				}
-				a.temit(s, "error", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0})
+				a.temit(s, "error", a.partway(s, ac, "the model sent back an empty reply", map[string]any{"message": "The model sent back an empty reply.", "kind": "model", "empty": true, "partial": ran > 0}))
 				return
 			}
 			// Unreleased: the verify gate. A changed code file with no passing check since its last change holds the
@@ -714,6 +716,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 			}
 			receipt = append(receipt, receiptFor(c, res, time.Since(t0)))
+			ac.didRes(c.Function.Name, c.Function.Arguments, res)
 			tr.tool(step+1, c.Function.Name, t0, res, pureNotRun(res))
 			a.temit(s, "tool_done", map[string]string{"id": c.ID, "result": res})
 			a.mu.Lock()
@@ -727,7 +730,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {
-			a.temit(s, "stopped", map[string]any{"resumable": true, "receipt": receipt, "receipt_line": receiptLine(receipt)})
+			a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": true, "receipt": receipt, "receipt_line": receiptLine(receipt)}))
 			return
 		}
 	}

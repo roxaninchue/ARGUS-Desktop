@@ -41,6 +41,7 @@ type lateCall struct {
 type act struct {
 	at   time.Time
 	line string
+	read bool // a command that only reads (ls, git status) or a GET: not a change for the stop handoff
 }
 
 // asyncCalls is one turn's still-running calls and the changes it made.
@@ -92,10 +93,27 @@ func (c *asyncCalls) waitAny(ctx context.Context) {
 
 // did records a change (a write, a command, an install) for the review note. Reads change
 // nothing and aren't listed.
-func (c *asyncCalls) did(name, args string) {
+func (c *asyncCalls) did(name, args string) { c.didRes(name, args, "") }
+
+// didRes records a call with its result: one that was refused or never ran ("Not run: …") changed nothing.
+func (c *asyncCalls) didRes(name, args, res string) {
 	if tools.ParallelSafe(name) || name == waitCallsName {
 		return
 	}
+	line, read := actLine(name, args), readOnlyCall(name, args)
+	if strings.HasPrefix(strings.TrimSpace(res), "Stopped by the user") {
+		// Stop or a new message landed while it ran: it may have done part of its work, and may still be going.
+		line += " (still running when it stopped)"
+	} else if notRan(res) {
+		read = true
+	}
+	c.mu.Lock()
+	c.acts = append(c.acts, act{at: time.Now(), line: line, read: read})
+	c.mu.Unlock()
+}
+
+// actLine is how a call reads in a list of what a turn did: "Running a command (npm run build)".
+func actLine(name, args string) string {
 	line := friendlyTool(name, args)
 	if line == "" {
 		line = name
@@ -103,9 +121,62 @@ func (c *asyncCalls) did(name, args string) {
 	if d := actDetail(args); d != "" {
 		line += " (" + d + ")"
 	}
+	return line
+}
+
+// notRan is a result saying the call didn't happen: refused at a gate, declined, blocked or stopped first.
+func notRan(res string) bool {
+	r := strings.TrimSpace(res)
+	if pureNotRun(r) {
+		return true
+	}
+	for _, p := range []string{"Not handed off:"} {
+		if strings.HasPrefix(r, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// readTools are tools that only look and that pureChanges doesn't name: search, tool lookup, status, skills, logs.
+// pureChanges covers the rest.
+var readTools = map[string]bool{
+	"file_search": true, pureFindName: true, pureStatusName: true, "job_log": true, "get_weather": true,
+	"load_skill": true, "use_skill": true,
+}
+
+// readOnlyCall is a call that changes nothing: a command that only reads, or an HTTP GET or HEAD.
+func readOnlyCall(name, raw string) bool {
+	var a map[string]any
+	if json.Unmarshal([]byte(raw), &a) != nil {
+		return false
+	}
+	if readTools[name] || !pureChanges(name, raw) { // pureChanges: the chat's own list of read-only tools (pure_stage5.go)
+		return true
+	}
+	switch name {
+	case "run_shell":
+		cmd, _ := a["command"].(string)
+		return cmd != "" && readOnlyCmd(cmd)
+	case "http_request":
+		m, _ := a["method"].(string)
+		m = strings.ToUpper(strings.TrimSpace(m))
+		return m == "" || m == "GET" || m == "HEAD"
+	}
+	return false
+}
+
+// changes lists the calls that changed something, in order (Stopping partway, stoppartway.go).
+func (c *asyncCalls) changes() []string {
 	c.mu.Lock()
-	c.acts = append(c.acts, act{at: time.Now(), line: line})
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, a := range c.acts {
+		if !a.read {
+			out = append(out, a.line)
+		}
+	}
+	return out
 }
 
 // actDetail is the one argument that says what a change touched: its path or command.

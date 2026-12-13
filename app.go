@@ -911,7 +911,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		a.mu.Lock()
 		setToolResult(s.hist, p.id, how)
 		a.mu.Unlock()
-		ac.did(p.callName, p.callArgs)
+		ac.didRes(p.callName, p.callArgs, res)
 	}
 	defer func() {
 		// 0.26: what the turn wrote is filed under its design (design_library.go), wherever it is,
@@ -953,8 +953,9 @@ func (a *App) run(ctx context.Context, s *session) {
 		a.runPure(ctx, s, tr) // 0.29.0: plain model replies, no tools (pure.go, docs/PURE-MODELS.md)
 		return
 	}
-	steps := noStepLimit // no step count ends a turn (Finn, 2026-12-13); config max_steps is no longer read
-	var stuck stallCheck // a stuck turn still stops
+	lastStop := a.takePartway(s) // Argus_Loop.md, Stopping partway: the last turn's handoff, read once
+	steps := noStepLimit         // no step count ends a turn (Finn, 2026-12-13); config max_steps is no longer read
+	var stuck stallCheck         // a stuck turn still stops
 	a.mu.Lock()
 	design := s.tab == "design" || isDesignConv(s.id) // 0.26.3 retest: a design's own chat is a design turn too
 	a.mu.Unlock()
@@ -1005,6 +1006,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		}
 		sys += a.designLine(s) // 0.26: a design's own chat knows its design's folder and page (design_library.go)
 		sys += focusNote(hist) // 0.24.3: an unfinished earlier request is not this turn's task (focus.go)
+		sys += lastStop        // what the last turn changed before it stopped early (stoppartway.go)
 		if private {
 			sys += privateLine
 		}
@@ -1134,11 +1136,11 @@ func (a *App) run(ctx context.Context, s *session) {
 			// Keep what the user already saw, so Continue picks up from there.
 			kept := a.keepPartial(s, shown())
 			if ctx.Err() != nil {
-				a.temit(s, "stopped", map[string]any{"resumable": kept || step > 0})
+				a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": kept || step > 0}))
 			} else {
 				e := turnError(err)
 				e["partial"] = kept || step > 0
-				a.temit(s, "error", e)
+				a.temit(s, "error", a.partway(s, ac, "the model failed", e))
 			}
 			return
 		}
@@ -1365,7 +1367,7 @@ func (a *App) run(ctx context.Context, s *session) {
 				tr.tool(step+1, tc.Function.Name, t0[i], res, blocked[i] != "")
 				if blocked[i] == "" && !merged[i] {
 					proof.Note(callName[i], callArgs[i], res)
-					ac.did(callName[i], callArgs[i])
+					ac.didRes(callName[i], callArgs[i], res)
 				}
 				changed, urls = a.designTouch(s, tc.Function.Name, tc.Function.Arguments, res, started, changed, urls)
 				if s.bg == nil {
@@ -1393,14 +1395,14 @@ func (a *App) run(ctx context.Context, s *session) {
 			dropViews(imgs[:len(imgs)-1])
 		}
 		if !completed {
-			a.temit(s, "stopped", map[string]any{"resumable": true})
+			a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": true}))
 			return
 		}
 		a.mu.Lock()
 		isStuck := stuck.endStep()
 		a.mu.Unlock()
 		if isStuck {
-			a.temit(s, "error", map[string]any{"message": stuckLine(), "kind": "steps"})
+			a.temit(s, "error", a.partway(s, ac, "it was going round in circles", map[string]any{"message": stuckLine(), "kind": "steps"}))
 			return
 		}
 		// Handing work off ends the turn at once: the agent card shows live progress and the
@@ -1410,7 +1412,7 @@ func (a *App) run(ctx context.Context, s *session) {
 			return
 		}
 	}
-	a.temit(s, "error", map[string]any{"message": fmt.Sprintf("Stopped after %d steps without finishing. Continue gives it another %d.", steps, steps), "kind": "steps"})
+	a.temit(s, "error", a.partway(s, ac, "it ran out of steps", map[string]any{"message": fmt.Sprintf("Stopped after %d steps without finishing. Continue gives it another %d.", steps, steps), "kind": "steps"}))
 }
 
 // continueTag starts the message the Continue button sends.

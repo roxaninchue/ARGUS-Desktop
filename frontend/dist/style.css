@@ -321,6 +321,12 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .step.run .blk.out { display: none; }
 .step.bad .body pre.res { color: var(--ink); }
 .fixnote { padding: 5px 10px 5px 33px; font-size: 12px; color: var(--sub); border-top: 1px solid var(--hair); }
+/* Argus_Loop.md, Stopping partway: what a turn changed before it stopped early (changedNote in app.js). */
+.stopchanges { margin: 6px 0 2px; font-size: 12px; color: var(--sub); }
+.stopchanges summary { cursor: pointer; list-style: none; }
+.stopchanges summary::-webkit-details-marker { display: none; }
+.stopchanges ul { margin: 4px 0 0; padding-left: 18px; }
+.stopchanges li { font-family: var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 .thinking { display: flex; gap: 10px; align-items: center; color: var(--sub); font-size: 12.5px; margin: 6px 0; }
 .thinking .sq { width: 8px; height: 8px; background: var(--accent); animation: pulse .9s infinite; }
 
