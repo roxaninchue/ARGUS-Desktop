@@ -98,4 +98,9 @@ func TestShowScreenCardFrontend(t *testing.T) {
 	if !strings.Contains(string(js), `class="rscreen"`) || !strings.Contains(string(app), `.rscreen .rslive[data-live]`) || !strings.Contains(string(app), "ArgusBrowser.open(u)") || !strings.Contains(string(css), ".md .rscreen {") {
 		t.Fatal("the screen card isn't wired")
 	}
+	// Full screen (Finn, 2026-12-13: "make this expandable for full screen view").
+	if !strings.Contains(string(js), `class="rsfull"`) || !strings.Contains(string(app), "function screenFull(") || !strings.Contains(string(app), `".rscreen .rsfull, .rscreen img.rsimg"`) ||
+		cssEffective(string(css), ".rsfs", "position") != "fixed" || cssEffective(string(css), ".rsfs-stage img", "object-fit") != "contain" {
+		t.Fatal("the screen card doesn't open full screen")
+	}
 }

@@ -20,7 +20,8 @@
   const SCREEN = /^\s*::screen\[([^\]\n]*)\]\((\/argus\/img\/[0-9a-f]{16}\.(?:png|jpe?g|gif|webp))?\)\((https?:\/\/[^\s)]+)?\)\s*$/;
   function screenCard(title, img, live) {
     const ic = typeof Lucide !== "undefined" && Lucide.svg ? Lucide.svg("monitor", "i sm") : "";
-    const head = `<div class="rshead"><span class="rsic">${ic}</span><span class="rstitle">${esc(title || "Screen")}</span>${live ? `<span class="rslivedot" aria-hidden="true"></span><button type="button" class="btn ghost xs rslive" data-live="${esc(live)}" title="${esc(live)}">Watch live</button>` : ""}</div>`;
+    const full = img ? `<button type="button" class="rsfull" title="Full screen" aria-label="Full screen">${typeof Lucide !== "undefined" && Lucide.svg ? Lucide.svg("maximize-2", "i sm") : "⤢"}</button>` : "";
+    const head = `<div class="rshead"><span class="rsic">${ic}</span><span class="rstitle">${esc(title || "Screen")}</span>${live ? `<span class="rslivedot" aria-hidden="true"></span><button type="button" class="btn ghost xs rslive" data-live="${esc(live)}" title="${esc(live)}">Watch live</button>` : ""}${full}</div>`;
     const body = img ? `<img class="rsimg" loading="lazy" alt="${esc(title || "Screen")}" src="${esc(img)}">` : `<button type="button" class="rsempty rslive" data-live="${esc(live)}">${ic}<span>Live view</span></button>`;
     return `<figure class="rscreen">${head}${body}</figure>`;
   }
