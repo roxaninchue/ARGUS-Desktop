@@ -268,7 +268,7 @@ body.onboarding #app { visibility: hidden; }
 
 /* 0.20.0 Unlock with Windows Hello / Touch ID: the lock screen (covers the whole window) and the one-time offer. */
 .biolock { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: var(--ground); background-image: radial-gradient(circle at 50% 110%, var(--glow-a), transparent 55%), linear-gradient(180deg, var(--ground-top), var(--ground)); }
-body.biolocked > :not(.biolock):not(script) { visibility: hidden; }
+body.biolocked > :not(.biolock):not(.userpick):not(script) { visibility: hidden; }
 .biolock .bioc { display: grid; justify-items: center; gap: 10px; text-align: center; max-width: 360px; padding: 32px; border-radius: var(--r-sheet); }
 .biolock .logo.big { width: 64px; height: 64px; border-radius: 24%; }
 .biolock .bname { font: 500 12px var(--sans); letter-spacing: .35em; color: var(--sub); }
@@ -282,8 +282,8 @@ body.biolocked > :not(.biolock):not(script) { visibility: hidden; }
 .devcode { margin-top: 14px; padding: 14px 18px; border: 1px solid var(--hair2); border-radius: var(--r-md, 12px); background: var(--faint2); font: 600 28px/1 var(--mono); letter-spacing: .14em; text-align: center; color: var(--ink); user-select: all; }
 
 /* The sign-in gate (Dec 2026): signed-out users stay here; nothing behind it is visible or usable. */
-body.signwait > :not(script):not(#toasts) { visibility: hidden; }
-body.signgated > :not(.signgate):not(#toasts):not(script) { visibility: hidden; }
+body.signwait > :not(script):not(#toasts):not(.userpick) { visibility: hidden; }
+body.signgated > :not(.signgate):not(.userpick):not(#toasts):not(script) { /* the user picker sits over the gate (z 9500); hiding it too left a blank screen after "Back to users" (Finn, 2026-12-13) */ visibility: hidden; }
 body.signgated { overflow: hidden; }
 .signgate { position: fixed; inset: 0; z-index: 9100; display: grid; place-items: center; overflow: auto; padding: 32px 16px; --wails-draggable: drag; background: var(--ground); background-image: radial-gradient(circle at 50% 110%, var(--glow-a), transparent 55%), linear-gradient(180deg, var(--ground-top), var(--ground)); }
 .signgate .sgcol { display: grid; gap: 14px; width: min(420px, 100%); --wails-draggable: no-drag; }
