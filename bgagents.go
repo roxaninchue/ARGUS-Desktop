@@ -219,7 +219,7 @@ func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
 	if v := strings.TrimSpace(a.pureVoiceFor()); v != "" {
 		sb.WriteString(" " + v)
 	}
-	sb.WriteString(" " + agentTaskLine)
+	sb.WriteString(" " + agentTaskLine + " " + pureDataFact)
 	if f := agents.Facts(ag); f != "" {
 		sb.WriteString(" " + f)
 	}

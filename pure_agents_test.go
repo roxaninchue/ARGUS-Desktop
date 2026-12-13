@@ -89,7 +89,7 @@ func TestAgentSystemLineIsPure(t *testing.T) {
 				t.Errorf("an instruction (%q), not a fact: %q", w, line)
 			}
 		}
-		for _, w := range []string{"You are " + "Argus", "background task", dir, osName(""), "ask_user", "Current date and time"} {
+		for _, w := range []string{"You are " + "Argus", "background task", dir, osName(""), "ask_user", "Current date and time", pureDataFact} {
 			if !strings.Contains(line, w) {
 				t.Errorf("missing %q: %q", w, line)
 			}

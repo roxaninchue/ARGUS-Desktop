@@ -509,7 +509,7 @@ func (a *App) modeLine() string {
 		b.WriteString("- BUILD: full access (read, write code, shell, installs).\n")
 	}
 	if a.approval() == "autopilot" {
-		b.WriteString("- AUTOPILOT: the user is away. Don't stop to ask questions or wait for approval; make reasonable decisions using best practice, note each assumption, and keep going until the task is fully done and verified. Actions that could wipe a disk, the system or the home folder are blocked: never attempt them. Finish with a short summary and the assumptions you made.\n")
+		b.WriteString("- AUTOPILOT: the user is away. Don't stop to ask questions or wait for approval; make reasonable decisions using best practice, note each assumption, and keep going until the task is fully done and verified. Actions that could wipe a disk, the system or the home folder are blocked: never attempt them. Permanently deleting the user's files and publishing (git push, package publish, releases, deploys) still wait for the user's yes on a card: do the rest of the work first, and report any of them still waiting as not done. Finish with a short summary and the assumptions you made.\n")
 	} else {
 		b.WriteString("- AUTO approval: risky actions show the user a confirm card first.\n")
 	}
