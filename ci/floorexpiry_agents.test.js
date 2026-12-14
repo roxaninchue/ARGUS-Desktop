@@ -10,7 +10,7 @@ let fails = 0, n = 0;
 const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg); } else console.log("ok   " + msg); };
 // The Team view's fake bots, shared with ci/bots_shots.py.
 const BOTS = (() => { const s = fs.readFileSync(path.join(__dirname, "bots_shots.py"), "utf8"); return /BOTS = r"""\n([\s\S]*?)\n"""/.exec(s)[1]; })();
-const WHY = "Full access still asks for this: it publishes outside this computer. No answer in 5 minutes counts as No.";
+const WHY = "Full access still asks for this: it publishes outside this computer. No answer in 10 minutes counts as No.";
 
 (async () => {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
