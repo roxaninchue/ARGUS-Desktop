@@ -8,9 +8,12 @@ package main
 //     finger would; when nothing scrolled, the nearest box that scrolls on that axis (else the page) is scrolled by
 //     the same distance. Then it returns the page as browser_read does. A swipe on an element whose words buy, pay,
 //     send or sign in ("slide to pay") asks on the card first, as a click on it would.
-//   - browser_watch {seconds, every, full}: reads the page every few seconds for a while and returns only what
+//   - browser_watch {seconds, every, full, until}: reads the page every few seconds for a while and returns only what
 //     changed since the watch began: lines that appeared and went, each with when. A new address, or a page whose
 //     lines are mostly new, is reported whole once ("the page was replaced"), and later changes are against it.
+//     With until (Finn, 2026-12-14: "stop the moment the expected thing happens"), a text or /regex/ the page is
+//     waited for: the page is read every watchUntilEvery while waiting, and the watch returns at the first read
+//     whose text matches, with the matched text and its line, instead of running out the timer.
 //
 // Both run through pureBrowserDo (eval and read), so they work on every engine, in the chat's tab in front and in
 // a browser task's own tab (browser_tasktabs.go), and tests drive them through pureBrowserHook.
@@ -35,6 +38,7 @@ const (
 	watchDefaultEvery   = 2
 	watchMaxLinesTick   = 40    // lines of one read's changes in the result; the rest are counted
 	watchMaxResult      = 12000 // bytes of changes in the whole result
+	watchUntilEvery     = 0.5   // seconds between reads while waiting for until
 )
 
 // pureBGesturesOn sends browser_swipe and browser_watch beside the browser tools.
@@ -59,6 +63,7 @@ func pureBGestureTools() []llm.Tool {
 				"seconds": num(fmt.Sprintf("How long to watch (default %d, at most %d)", watchDefaultSeconds, watchMaxSeconds)),
 				"every":   num(fmt.Sprintf("Seconds between reads (default %d, 1 to 10)", watchDefaultEvery)),
 				"full":    boolSchema("Watch the whole page, not only what is around the screen"),
+				"until":   str("Text or /regex/: return as soon as the page shows it"),
 			}),
 	}
 }
@@ -354,11 +359,75 @@ func watchSleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// watchUntil is what browser_watch's until waits for: a regular expression, or plain text matched case-insensitively.
+type watchUntil struct {
+	re   *regexp.Regexp
+	text string // as the call gave it
+}
+
+// watchUntilKeys are other agents' names for until.
+var watchUntilKeys = []string{"until", "wait_for", "waitFor", "wait_until", "waitUntil", "pattern", "match", "expect", "contains", "text"}
+
+// parseWatchUntil reads until: "/…/" or "/…/i" is a regular expression (regex=true makes any value one), anything
+// else is plain text found case-insensitively. nil when none was given; an error for a bad expression.
+func parseWatchUntil(m map[string]any) (*watchUntil, error) {
+	raw := firstStr(m, watchUntilKeys)
+	if raw == "" {
+		return nil, nil
+	}
+	pat, flags := "", "(?i)"
+	isRe, _ := anyBool(m["regex"])
+	if len(raw) >= 3 && raw[0] == '/' {
+		if j := strings.LastIndex(raw, "/"); j > 0 && strings.Trim(raw[j+1:], "imsu") == "" {
+			pat, isRe = raw[1:j], true
+			flags = ""
+			if f := strings.ReplaceAll(raw[j+1:], "u", ""); f != "" {
+				flags = "(?" + f + ")"
+			}
+		}
+	}
+	if !isRe {
+		pat = regexp.QuoteMeta(raw)
+	} else if pat == "" {
+		pat = raw
+	}
+	re, err := regexp.Compile(flags + pat)
+	if err != nil {
+		return nil, fmt.Errorf("until isn't a regular expression Go reads (%v)", err)
+	}
+	return &watchUntil{re: re, text: raw}, nil
+}
+
+// find is the first match in a read and the line it is on (element numbers left in, as the page reads).
+func (u *watchUntil) find(p watchPage) (match, line string, ok bool) {
+	for _, l := range p.lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "Page: ") {
+			continue // the title line: a match there is the page's name, still a match, checked last
+		}
+		if mm := u.re.FindString(l); mm != "" {
+			return mm, l, true
+		}
+	}
+	for _, l := range p.lines {
+		if mm := u.re.FindString(l); mm != "" {
+			return mm, l, true
+		}
+	}
+	return "", "", false
+}
+
 func (a *App) pureWatchRun(ctx context.Context, m map[string]any) string {
 	const not = "Not watched:"
-	secs := watchNum(m, []string{"seconds", "duration", "for", "time", "secs", "duration_seconds"}, watchDefaultSeconds, 2, watchMaxSeconds)
+	secs := watchNum(m, []string{"seconds", "duration", "for", "time", "secs", "duration_seconds", "timeout"}, watchDefaultSeconds, 2, watchMaxSeconds)
 	every := watchNum(m, []string{"every", "interval", "poll", "every_seconds"}, watchDefaultEvery, 1, 10)
 	every = min(every, secs)
+	until, uerr := parseWatchUntil(m)
+	if uerr != nil {
+		return not + " " + uerr.Error() + "."
+	}
+	if until != nil {
+		every = watchUntilEvery // waiting for something: read often, so the watch ends the moment it shows
+	}
 	full, _ := anyBool(m["full"])
 	read := func() string {
 		args := map[string]any{"action": "read"}
@@ -375,7 +444,17 @@ func (a *App) pureWatchRun(ctx context.Context, m map[string]any) string {
 		return not + " " + strings.TrimPrefix(first, "Error: ")
 	}
 	base := readWatchPage(first)
+	where0 := browserShortURL(base.url)
+	if where0 == "" {
+		where0 = "the page"
+	}
+	if until != nil {
+		if mt, line, ok := until.find(base); ok {
+			return fmt.Sprintf("Found %q on %s at once (it was already on the page): %s", mt, where0, strings.TrimSpace(line))
+		}
+	}
 	reads := int(secs / every)
+	var hit string
 	var b strings.Builder
 	changes, replaced, done := 0, 0, 0
 	stopped, failed := false, ""
@@ -396,6 +475,15 @@ func (a *App) pureWatchRun(ctx context.Context, m map[string]any) string {
 		done++
 		cur := readWatchPage(out)
 		at := fmt.Sprintf("+%gs", float64(i)*every)
+		if until != nil {
+			if mt, line, ok := until.find(cur); ok {
+				hit = fmt.Sprintf("Found %q on %s after %gs: %s", mt, where0, float64(i)*every, strings.TrimSpace(line))
+				if cur.url != "" && base.url != "" && strings.SplitN(cur.url, "#", 2)[0] != strings.SplitN(base.url, "#", 2)[0] {
+					hit += " (the page is now " + browserShortURL(cur.url) + ")"
+				}
+				break
+			}
+		}
 		if b.Len() > watchMaxResult {
 			base = cur
 			continue
@@ -435,12 +523,19 @@ func (a *App) pureWatchRun(ctx context.Context, m map[string]any) string {
 		}
 		base = cur
 	}
-	where := browserShortURL(readWatchPage(first).url)
-	if where == "" {
-		where = "the page"
-	}
+	where := where0
 	var head string
 	switch {
+	case hit != "":
+		head = hit + "."
+		if changes > 0 {
+			head += fmt.Sprintf(" Before it: %d change(s); + appeared, - went, against the read before.", changes)
+		}
+	case until != nil && !stopped && failed == "":
+		head = fmt.Sprintf("Watched %s for %gs (%d reads): %q didn't show.", where, float64(done)*every, done+1, until.text)
+		if changes > 0 {
+			head += fmt.Sprintf(" %d change(s); + appeared, - went, against the read before.", changes)
+		}
 	case changes == 0:
 		head = fmt.Sprintf("Watched %s for %gs (%d reads): nothing changed.", where, float64(done)*every, done+1)
 	default:
