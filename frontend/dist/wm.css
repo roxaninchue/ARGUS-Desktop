@@ -168,8 +168,8 @@ html[data-theme=light] .ostoast, html[data-theme=light] #osNotes { background: r
 .on-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 60px 20px; text-align: center; opacity: .7; font-size: 13px; }
 
 /* ---------- Desktop widgets (OS shell step 6, oswidgets.js) ---------- */
-#osCentre .oc-widgets { order: 0; align-self: flex-end; margin-bottom: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(760px, 100%); gap: 12px; pointer-events: auto; text-shadow: none; text-align: left; }
+#osCentre .oc-widgets { order: 0; align-self: flex-end; margin-bottom: auto; display: grid; grid-template-columns: repeat(var(--ow-n, 3), minmax(0, 1fr));
+  width: min(calc(var(--ow-n, 3) * 252px), 100%); gap: 12px; pointer-events: auto; text-shadow: none; text-align: left; }
 /* No room for the widgets above the wordmark (a short window, or a narrow free half): drop them rather than collide. */
 @container oscentre (max-height: 520px) { #osCentre .oc-widgets { display: none; } }
 @container oscentre (max-width: 480px) { #osCentre .oc-widgets { display: none; } }
@@ -193,6 +193,16 @@ html[data-theme=light] .ow { background: rgba(250,250,252,.66); color: #161a22; 
 .ow-k { flex: none; min-width: 42px; font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; display: inline-flex; }
 .ow-k svg { width: 14px; height: 14px; }
 .ow-more { font-size: 11.5px; opacity: .5; padding: 2px 6px; }
+.ow[hidden], #osCentre .oc-chip[hidden] { display: none; }
+.ow { min-height: 0; }
+.ow.alert { box-shadow: 0 0 0 1px rgba(245,165,36,.55), 0 14px 36px rgba(0,0,0,.28); }
+.ow.alert .ow-h { opacity: .95; }
+.ow-clear { display: none; grid-column: 1 / -1; justify-self: end; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  color: #f4f5f8; background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); opacity: .8; }
+.oc-widgets.clear .ow-clear { display: block; }
+html[data-theme=light] .ow-clear { color: #161a22; background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+.ow-st-failed .ow-m { color: #ff8a8a; opacity: .9; }
+.ow-st-waiting .ow-m { color: #f5b74a; opacity: .95; }
 .ow-empty { flex: 1; display: grid; place-items: center; font-size: 13px; opacity: .55; min-height: 70px; }
 .ow-btn { align-self: center; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 12.5px; font-weight: 600; color: inherit; background: rgba(127,127,127,.2); cursor: pointer; }
 .ow-btn:hover { background: rgba(127,127,127,.3); }
