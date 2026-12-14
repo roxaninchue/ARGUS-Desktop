@@ -378,7 +378,7 @@ func removesIn(text string) bool {
 		f := fields(seg)
 		for i, w := range f {
 			name := cmdName(w)
-			if name == "sudo" || name == "command" || name == "xargs" {
+			if name == "sudo" || name == "command" || name == "xargs" || name == "time" || controlWords[name] {
 				if name == "xargs" && i+1 < len(f) && fileRemovers[cmdName(f[i+1])] {
 					return true // targets come from a pipe: can't tell what they are
 				}
@@ -438,7 +438,7 @@ func movesOrEmpties(cmd string) bool { return movesOrEmptiesIn(stripHeredocBodie
 func movesOrEmptiesIn(text string) bool {
 	for _, seg := range segSplit.Split(normalize(text), -1) {
 		f := fields(seg)
-		for len(f) > 0 && (cmdName(f[0]) == "sudo" || cmdName(f[0]) == "command") {
+		for len(f) > 0 && (cmdName(f[0]) == "sudo" || cmdName(f[0]) == "command" || cmdName(f[0]) == "time" || controlWords[cmdName(f[0])]) {
 			f = f[1:]
 		}
 		if len(f) == 0 {
@@ -449,11 +449,13 @@ func movesOrEmptiesIn(text string) bool {
 		case name == "truncate" || name == "clear-content" || name == "clc":
 			return true
 		case f[0] == ":" || f[0] == "true":
-			if len(f) > 1 && strings.HasPrefix(f[1], ">") && !strings.HasPrefix(f[1], ">>") {
+			if len(f) > 1 && strings.HasPrefix(f[1], ">") && !strings.HasPrefix(f[1], ">>") && !redirectsToDev(f[1:]) {
 				return true
 			}
 		case strings.HasPrefix(f[0], ">") && !strings.HasPrefix(f[0], ">>"):
-			return true
+			if !redirectsToDev(f) {
+				return true
+			}
 		case movers[name]:
 			var args []string
 			for _, a := range f[1:] {
@@ -473,6 +475,17 @@ func movesOrEmptiesIn(text string) bool {
 		}
 	}
 	return false
+}
+
+// redirectsToDev is a redirect (f[0] is >, >x or >&2) whose target is a device or a stream, not a file:
+// >/dev/null, > /dev/stderr, >&2. A command left with only that (command -v rm >/dev/null, read by runsOf as
+// "command >/dev/null") empties nothing.
+func redirectsToDev(f []string) bool {
+	t := strings.TrimLeft(f[0], ">|")
+	if t == "" && len(f) > 1 {
+		t = f[1]
+	}
+	return strings.HasPrefix(t, "&") || t == "/dev/null" || t == "/dev/stdout" || t == "/dev/stderr" || strings.EqualFold(t, "nul") || strings.EqualFold(t, "$null")
 }
 
 // publishes matches commands that put something outside this computer where others can see it: a git push, a

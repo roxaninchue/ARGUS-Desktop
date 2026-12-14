@@ -58,7 +58,8 @@ func TestFloorControlStructures(t *testing.T) {
 func TestFloorControlStructuresNoFalsePositive(t *testing.T) {
 	for _, c := range []string{
 		`if [ -f a.txt ]; then echo yes; fi`, `for f in *.go; do gofmt -l "$f"; done`, `while read l; do echo "$l"; done < f`,
-		`if true; then rm -rf build; fi`, `for d in node_modules dist; do rm -rf $d; done`, `! grep -q x f`,
+		`if true; then rm -rf build; fi`, `for d in a b; do rm -rf build/$d; done`, `! grep -q x f`,
+		`if command -v rm >/dev/null; then echo ok; fi`, `until curl -s localhost:8080 >/dev/null; do sleep 1; done`,
 	} {
 		if r := FloorReason(c); r != "" {
 			t.Errorf("on the floor: %q (%s; runsOf=%q)", c, r, runsOf(c))

@@ -466,6 +466,11 @@ func set(ws ...string) map[string]bool {
 	return m
 }
 
+// controlWords start a shell control structure's part; the command after them is what runs (B2, Push B review:
+// if/then/else/elif, for/while/until/select … do, ! cmd).
+var controlWords = map[string]bool{"then": true, "else": true, "elif": true, "do": true, "!": true, "if": true,
+	"while": true, "until": true}
+
 var assignWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
 // unwrap takes the wrappers off a command: VAR=value, sudo, env, time, nohup, exec, command, xargs, strace,
@@ -485,6 +490,10 @@ func (x *expander) unwrap(w []shWord, depth int) (argv []shWord, nested []string
 			return nil, nested
 		}
 		name := cmdName(w[0].s)
+		if controlWords[name] && !w[0].quoted { // then rm a.txt, do rm "$f", ! rm x, if rm x: the command follows
+			w = w[1:]
+			continue
+		}
 		if x.stopAtInterp && isInterp(name) {
 			return w, nested
 		}
