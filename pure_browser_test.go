@@ -213,7 +213,7 @@ func TestBrowserRisk(t *testing.T) {
 }
 
 // A plain click never asks, in any mode, Plan included. A click that submits, signs in, buys, posts or sends asks in
-// Ask and Auto, runs in Full access, and doesn't run in Plan. A no holds the rest of the turn, commands included.
+// Ask and Auto, asks in Full access only when it buys, posts, sends or deletes (Push B), and doesn't run in Plan. A no holds the rest of the turn, commands included.
 func TestPureBrowserClickApproval(t *testing.T) {
 	a, s, f := pureBrowserApp(t, "ask")
 	f.url = "https://shop.example.com/cart"
@@ -261,9 +261,10 @@ func TestPureBrowserClickApproval(t *testing.T) {
 	if res := brun(a, withDeclines(context.Background()), s, "browser_click", map[string]any{"ref": 2}); !strings.HasPrefix(res, "OK (0.1s) · Clicked [2]") {
 		t.Fatalf("yes: %q", res)
 	}
+	// Push B (Argus_Loop.md Invariant 7): Full access still asks before a click that buys; a yes clicks.
 	cards = nil
 	a.prefs.Composer.Approval = "autopilot"
-	if res := brun(a, withDeclines(context.Background()), s, "browser_click", map[string]any{"ref": 2}); !strings.HasPrefix(res, "OK (0.1s) · Clicked [2]") || len(cards) != 0 {
+	if res := brun(a, withDeclines(context.Background()), s, "browser_click", map[string]any{"ref": 2}); !strings.HasPrefix(res, "OK (0.1s) · Clicked [2]") || len(cards) != 1 || cards[0] != `button "Place order" · shop.example.com/cart` {
 		t.Fatalf("full access: %q %v", res, cards)
 	}
 	a.prefs.Composer.WorkMode = "plan"
