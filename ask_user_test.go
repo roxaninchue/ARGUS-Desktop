@@ -23,14 +23,14 @@ func askAndAnswer(t *testing.T, raw, reply string) (map[string]any, string) {
 	t.Cleanup(func() { agentAway = old })
 	var mu sync.Mutex
 	var ev map[string]any
-	emitHook = func(name string, d any) {
+	oldHook := setEmitHook(func(name string, d any) {
 		if name == "agent_question" {
 			mu.Lock()
 			ev, _ = d.(map[string]any)
 			mu.Unlock()
 		}
-	}
-	t.Cleanup(func() { emitHook = nil })
+	})
+	t.Cleanup(func() { setEmitHook(oldHook) })
 	done := make(chan string, 1)
 	go func() { done <- a.agentQuestion(context.Background(), "shop", raw) }()
 	var id string
