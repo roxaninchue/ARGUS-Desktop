@@ -195,17 +195,20 @@ const Specs = (() => {
     $(".sp-ask", r.el).append(card);
     return true;
   }
+  // Push B: the same card as an agent's (Agents.askCard): a floor card says why and has no Always allow.
+  const asks = {}; // card id -> an open approval card on a specialist's row
   function confirm(c) {
-    const btns = c.always
-      ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
-      : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
-    const card = h("div", "ag-q", `<div class="label acc"></div><div class="detail"></div><div class="actions">${btns}</div>`);
-    $(".label", card).textContent = c.title; $(".detail", card).textContent = c.detail || "";
-    if (!c.detail) $(".detail", card).remove();
-    const done = choice => { API().AnswerChoice(c.id, choice); card.remove(); };
-    $(".yes", card).onclick = () => done("once"); $(".no", card).onclick = () => done("no");
-    if (c.always) $(".al", card).onclick = () => done("always");
+    const card = Agents.askCard(c, () => delete asks[c.id]);
+    asks[c.id] = card;
     return askCard(c.agent, card);
+  }
+  // Push B: Stop (confirm_gone) or no answer in time (confirm_expired) folds the card; a late tap can't answer it.
+  function gone(d, label) {
+    const card = d && asks[d.id];
+    if (!card) return !!(d && d.agent);
+    delete asks[d.id];
+    Agents.foldAsk(card, label);
+    return true;
   }
   function question(q) {
     const card = h("div", "ag-q", `<div class="label acc">Question</div><div class="qtext"></div><div class="actions"></div><div class="ag-ans"><input class="field" placeholder="Type an answer…"><button class="btn line sm">Answer</button></div>`);
@@ -232,5 +235,5 @@ const Specs = (() => {
     mine().forEach(r => { if (r.el && active(r.v.status) && r.v.started) { const t = $(".sp-time", r.el); if (t) t.textContent = clock(elapsed(r.v)); } });
   }, 1000);
 
-  return { has, claims, upsert, step, remove, load, confirm, question, counts, render, recs, active };
+  return { has, claims, upsert, step, remove, load, confirm, question, counts, render, recs, active, gone };
 })();
