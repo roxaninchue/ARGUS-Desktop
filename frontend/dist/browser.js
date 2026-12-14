@@ -27,7 +27,7 @@ const ArgusBrowser = (() => {
   let lastAct = 0;
   let lastNotice = 0;
   let winUp = null;
-  const OVERLAY_SEL = ".ostoast, .pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on";
+  const OVERLAY_SEL = ".ostoast, .pop, .menu, .modal, .sheet, .biolock, #onboard, .csvk-wrap, .cwpop, [role='dialog'], [role='menu'], .search-pop, .ctxmenu, .ab-over.on, .ab-drawer:not([hidden])";
 
   const isBlank = u => !u || u === "about:blank" || /^chrome:\/\/newtab/.test(u);
   const hostOf = u => { try { const p = new URL(u); return p.host.replace(/^www\./, ""); } catch (e) { return ""; } };
@@ -218,6 +218,8 @@ const ArgusBrowser = (() => {
               <input class="ab-addr" spellcheck="false" placeholder="Search or type a web address" aria-label="Address">
             </form>
             <div class="ab-who"></div>
+            <button type="button" class="ab-ib ab-alltabs" title="All tabs" aria-label="All tabs" hidden>${ic("layers")}<span class="ab-alln"></span></button>
+            <button type="button" class="ab-ib ab-more" title="Page tools" aria-label="Page tools" aria-haspopup="menu">${ic("ellipsis")}</button>
             <button type="button" class="ab-ib ab-ext" title="Open this page in your own browser" aria-label="Open in your own browser">${ic("external-link")}</button>
           </div>
         </div>
@@ -226,16 +228,19 @@ const ArgusBrowser = (() => {
           <div class="ab-sys" role="status" hidden><span class="ab-sys-msg"></span><button type="button" class="btn accent sm ab-sys-open">${ic("external-link", "i sm")}Open in system browser</button><button type="button" class="ab-ib ab-sys-x" title="Hide" aria-label="Hide">${ic("x")}</button></div>
           <div class="ab-perm" role="alertdialog" aria-live="polite" hidden><span class="ab-perm-ic"></span><span class="ab-perm-msg"></span><button type="button" class="btn sm ab-perm-block">Block</button><button type="button" class="btn accent sm ab-perm-allow">Allow</button></div>
           <div class="ab-site" role="region" aria-label="Site settings" hidden></div>
+          <div class="ab-watch" role="status" aria-live="polite" hidden></div>
           <div class="ab-stage" aria-label="Web page">
             <canvas class="ab-img" aria-hidden="true" hidden></canvas>
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
             <div class="ab-over"></div>
           </div>
           <div class="ab-status" hidden></div>
+          <aside class="ab-drawer" aria-label="Pictures and videos" hidden></aside>
         </div>
        </div>
       </div>`;
     wire(el);
+    if (window.ArgusBrowserTools) ArgusBrowserTools.wire(el, hooks); // page tools, tabs overview, profiles, watch (browser-tools.js)
     paintChrome();
     paintOverlay("starting");
     start();
@@ -465,6 +470,7 @@ const ArgusBrowser = (() => {
     paintSystem();
     paintPerm();
     if (siteOpen) paintSite();
+    if (window.ArgusBrowserTools) ArgusBrowserTools.state(st);
   }
 
   // ---------- Site permissions (browser_permissions.go) ----------
@@ -609,7 +615,7 @@ const ArgusBrowser = (() => {
     const tabsHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}${t.working ? " ab-working" : t.agent ? " ab-agent" : ""}${t.user ? " ab-yours" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
         ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>${whoBadge(t)}${profChip(t)}
         <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
-      + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
+      + `<span class="ab-tadd2"><button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button><button type="button" class="ab-tmenu" title="New private tab, or a tab in a profile" aria-label="More new tab options" aria-haspopup="menu">${ic("chevron-down", "i xs")}</button></span>`;
     const curChanged = tabsEl._cur !== st.current;
     tabsEl._cur = st.current;
     if (tabsEl._html !== tabsHTML) {
@@ -636,6 +642,7 @@ const ArgusBrowser = (() => {
       // Many tabs (agents each opening their own) scroll rather than squeeze: the profile chips shrink to their dot
       // (the coloured line and the tooltip still say which profile) and the open tab stays in view.
       q(".ab-tadd", tabsEl).onclick = async () => { queuedFrame = null; take(await api().BrowserNewTab("")); paintOverlay("blank"); };
+      q(".ab-tmenu", tabsEl).onclick = ev => { ev.stopPropagation(); if (window.ArgusBrowserTools) ArgusBrowserTools.newTabMenu(ev.currentTarget); };
     }
     tabsEl.classList.toggle("ab-crowd", tabs.length * 200 > tabsEl.clientWidth);
     const cur = q(".ab-tab.on", tabsEl);
@@ -861,6 +868,18 @@ const ArgusBrowser = (() => {
     const v = isBlank(st.url) ? await api().BrowserNavigate(url) : await api().BrowserNewTab(url);
     take(v); paintOverlay(""); scheduleBounds(true);
   }
+
+  // What browser-tools.js needs from the view: show a state Go returned, settle the page after a tab change, move the
+  // native page when bars come and go, and the state itself.
+  const hooks = {
+    take: v => take(v),
+    afterNav: () => afterNav(),
+    blank: () => paintOverlay("blank"),
+    bounds: force => scheduleBounds(force),
+    state: () => st,
+    live: () => isLive(),
+    host: () => hostEl,
+  };
 
   window.VIEWS = window.VIEWS || {};
   window.VIEWS.browser = el => mount(el);
