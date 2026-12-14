@@ -1,32 +1,37 @@
 # Push B (Full access floor) — work in progress, NOT merged
 
 Branch `floor-b-wip`, based on main f6c11f60. Rebuilt from scratch on 2026-12-14 because the earlier
-Push B diff only lived in another session. Do not merge until gate and a fresh review are both green.
+Push B diff only lived in another checkout. Do not merge until gate and a fresh review are both green.
 
-## State (2026-12-14 ~09:35 CAT; supersedes the 07:50 state)
-Steps 1–6 done (aa28b11e … 380d8bff), plus 394a0212 (race fix below). The real cgo + WebKitGTK gate has now been
-run, in an arm64 Debian 13 sandbox with a rootless sysroot (gcc-14, libgtk-3-dev, libwebkit2gtk-4.1-dev, libx11-dev,
-Go 1.27.5; real golang.design/x/hotkey, no stubs). Same commands as CI's Linux step:
-- version 0.33.2 = 0.33.2; gofmt clean; `go vet -tags webkit2_41 ./...` clean.
-- `go test -tags webkit2_41 -count=1 ./...` (ci/run-tests.sh's Go stage, no -race): all 47 packages ok; root 810
-  top-level tests pass, 0 fail, 24 skip (Chromium, bwrap sandboxes, Alpine rootfs, no display — as on CI).
-- `go test -race -tags webkit2_41 ./...` (CI's build.yml step), no display as on CI: 46/47 packages ok (internal:
-  679 pass / 0 fail / 5 skip); root 809 pass, 1 FAIL, 24 skip. The one failure is
-  TestJobEndNotReportedWhenStoppedOrSeen: a DATA RACE between jobReports' t.Cleanup restoring tools.OnJobDone
-  (job_result_test.go:25) and the job's end goroutine (internal/tools/jobs_pure.go:193). It fails identically on
-  main f6c11f60 (same sandbox, same race) — pre-existing, not Push B; a test-side fix (wait for the job's end
-  before restoring the hook) is a separate change for main.
-- Push B-caused failure found and fixed (394a0212): Push B made App.emit call emitHook; recoverInterrupted's
-  delayed toast goroutine (TestInterruptedTurnIsPickedUp) then fired into recordFloor's hook during
-  TestFloorRunnerJobInput and -race flagged the bare global. emitHook is now read via loadEmitHook and swapped via
-  setEmitHook (sessions.go, bgagents.go, bots_app.go, floor_runner_test.go, perf0390_test.go).
-- Flaky, pre-existing (seen once each on branch, also on main): TestDeskOldStepsOnlyLookOnBigChanges /
-  TestDeskCloudStopForgetsAndEndsRun race between freshKeychain's cleanup (testenv_test.go:89) and a turn
-  goroutine still reading the keystore (internal/keystore/keystore.go:148).
+## State (2026-12-14 ~10:00 CAT; supersedes the 09:35 state)
+Steps 1–6 done (aa28b11e … 380d8bff), plus 394a0212 (emitHook race fix) and 618d1baa (test race fix below). Gate run
+in an arm64 Debian 13 sandbox with a rootless sysroot (gcc-14, libgtk-3-dev, libwebkit2gtk-4.1-dev, libx11-dev,
+Go 1.27.5; real golang.design/x/hotkey, no stubs), same commands as CI's Linux step, no display:
+- gofmt clean; `go vet -tags webkit2_41 ./...` clean.
+- `go test -race -tags webkit2_41 -count=1 ./...` (CI's build.yml step): exit 0, all 47 packages ok, no DATA RACE.
+  Root 810 top-level tests pass / 0 fail / 24 skip (Chromium, bwrap sandboxes, Alpine rootfs, no display — as on
+  CI); internal packages 675 pass / 0 fail / 5 skip. A second -race run of the root package: same, 810/0/24, clean.
+- Fixed (618d1baa, test only): TestJobEndNotReportedWhenStoppedOrSeen. jobReports' cleanup restored
+  tools.OnJobDone (and the test set it to nil mid-test) while a job's end goroutine (internal/tools/jobs_pure.go:193)
+  could still be reading it. The test now installs one hook up front (held back via a flag instead of nil) and
+  waits for each job's hook call before moving on / returning. 5/5 under -race -count=5. The race was also on main
+  f6c11f60, so this commit is worth taking to main on its own.
+- Push B-caused race found and fixed earlier (394a0212): App.emit calls emitHook; recoverInterrupted's delayed toast
+  goroutine (TestInterruptedTurnIsPickedUp) fired into recordFloor's hook during TestFloorRunnerJobInput. emitHook is
+  read via loadEmitHook and swapped via setEmitHook (sessions.go, bgagents.go, bots_app.go, floor_runner_test.go,
+  perf0390_test.go).
+- Flaky, pre-existing, not seen in either run today (seen once each before, also on main):
+  TestDeskOldStepsOnlyLookOnBigChanges / TestDeskCloudStopForgetsAndEndsRun race between freshKeychain's cleanup
+  (testenv_test.go:89) and mindAfterTurn's background extract goroutine reading keystore.Keychain
+  (mind_app.go:199 → llmQuick → internal/keystore/keystore.go:148). That goroutine is untracked and can outlive the
+  test that ran the turn, so the reader may come from an earlier test; there is no small fix inside the two named
+  tests. A real fix is either a WaitGroup on the extract goroutine that testApp's cleanup waits on, or turning
+  learning off (prefs.Learn.Off) in tests that don't exercise memory. Left as is.
 - With a display (Xvfb; CI has none, so CI skips these): TestNativeWebKitLinux and TestBrowserProfilesIsolateLive
   pass their checks but fail -race in cleanup (blankWait / deskTest globals restored while WebKit callback
   goroutines — reviveBlank, emitState — still run); TestOpenInProfileChoosesTheTab fails after them
   (browser_profiles_test.go:362, state left by the live tests). All identical on main; none touch Push B files.
+  Not re-run this round.
 - Sandbox-only adjustments (not code, CI unaffected): -race cgo binaries linked with -no-pie (Debian's default PIE
   puts arm64 TSan shadow past the 48-bit VA limit); tests run with the sysroot overlaid on /usr (WebKit spawns its
   helper processes by fixed path) and NO_PROXY=127.0.0.1,localhost (the sandbox egress proxy caught httptest URLs).
@@ -46,9 +51,8 @@ Known limits, not fixed (judgment calls for the owner): `bash -c "$(echo git pus
 substitution) isn't read — runsOf can't evaluate it; `find . -name '*.tmp' -delete` is on the floor (conservative:
 it deletes in the working folder).
 
-Remaining before main: the pre-existing TestJobEndNotReportedWhenStoppedOrSeen race makes CI's -race step red
-on main too (decide: fix on main first, or accept); a fresh independent review; the owner's approval. Then delete
-this file.
+Remaining before main: CI's -race step is now green on this branch (no display); a fresh independent review;
+the owner's approval. Then delete this file. Optional: the keychain-cleanup flake above.
 
 ## What is in this branch
 - `internal/tools/guard_expand.go` (new): `runsOf(cmd)` — a small shell lexer/expander that turns a command into what
