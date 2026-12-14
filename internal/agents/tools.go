@@ -55,12 +55,6 @@ func MainTools() []llm.Tool {
 	}, SpecTools()...)
 }
 
-// AskTool lets a sub-agent ask the user a question (shown on its card).
-func AskTool() llm.Tool {
-	return tool("ask_user", "Show the user a question on this task's card and wait for their answer. Approvals for commands and file changes show on the card by themselves.",
-		map[string]any{"question": str("The question."), "choices": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Short answers to offer (optional)."}}, "question")
-}
-
 // ToolCall is the outcome of one agent-control tool call by the main agent.
 type ToolCall struct {
 	Result     string
