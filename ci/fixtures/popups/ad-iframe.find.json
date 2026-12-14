@@ -6,6 +6,7 @@
    "ad": true,
    "signin": false,
    "captcha": false,
+   "free": false,
    "text": "×",
    "cover": 1,
    "ctrls": [
