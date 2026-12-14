@@ -1410,7 +1410,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureExtrasName:
 			parts = append(parts, pureExtrasName+", which looks at the user's screen, transcribes audio, reads or writes the clipboard, sends a notification, and lists or restores the checkpoints taken before commands that change files")
 		case "ask_user":
-			parts = append(parts, "ask_user, which shows the user a question on this task's card and returns their answer")
+			parts = append(parts, "ask_user, which shows the user a question (or several on one card, each with options to pick and a field to type their own answer) on this task's card and returns their answer")
 		case pureAgentStartName:
 			parts = append(parts, pureAgentStartName+", which starts a background agent ("+brand.NAME+" working on a brief on its own, with its own card in the chat) and returns its handle at once; its report comes back to this chat")
 		case pureAgentName:

@@ -821,15 +821,11 @@ func (a *App) botAsk(ctx context.Context, id, title, detail string) bool {
 	}
 }
 
-// botQuestion is ask_user for a bot: a question on its thread.
+// botQuestion is ask_user for a bot: a question, or a card of questions, on its thread (internal/agents/ask.go).
 func (a *App) botQuestion(ctx context.Context, id, raw string) string {
-	var q struct {
-		Question string   `json:"question"`
-		Choices  []string `json:"choices"`
-	}
-	_ = json.Unmarshal([]byte(raw), &q)
-	if strings.TrimSpace(q.Question) == "" {
-		return "Error in ask_user: write the question."
+	k, err := agents.ParseAsk(raw)
+	if err != nil {
+		return "Error in ask_user: " + err.Error() + "."
 	}
 	if a.approval() == "autopilot" {
 		return AutoReply
@@ -845,12 +841,14 @@ func (a *App) botQuestion(ctx context.Context, id, raw string) string {
 	defer func() { a.mu.Lock(); delete(a.questions, rid); a.mu.Unlock() }()
 	a.botSetNeeds(id, "Has a question for you")
 	defer a.botSetNeeds(id, "")
-	a.botEmit("bot_question", map[string]any{"id": rid, "bot": id, "question": q.Question, "choices": q.Choices})
+	ev := k.Event()
+	ev["id"], ev["bot"] = rid, id
+	a.botEmit("bot_question", ev)
 	bn, _, _ := botFind(id)
-	a.needsYou("bot:"+id, orStr(bn.Name, "A bot")+" has a question", q.Question)
+	a.needsYou("bot:"+id, orStr(bn.Name, "A bot")+" has a question", k.Summary())
 	select {
 	case ans := <-ch:
-		return "The user answered: " + ans
+		return k.FormatAnswer(ans)
 	case <-ctx.Done():
 		return "Stopped before the user answered."
 	case <-a.botCtx().Done():

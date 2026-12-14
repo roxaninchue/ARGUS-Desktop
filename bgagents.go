@@ -150,6 +150,10 @@ func (a *App) startAgents() {
 }
 
 func (a *App) emit(ev string, d any) {
+	if emitHook != nil { // tests (sessions.go)
+		emitHook(ev, privacy.Event(ev, d))
+		return
+	}
 	if a.ctx != nil {
 		wr.EventsEmit(a.ctx, ev, privacy.Event(ev, d))
 	}
@@ -446,15 +450,11 @@ var agentAway = func(a *App) (string, bool) {
 	return "", false
 }
 
-// agentQuestion is ask_user for a sub-agent: a question on its card.
+// agentQuestion is ask_user for a sub-agent: a question, or a card of questions, on its card (internal/agents/ask.go).
 func (a *App) agentQuestion(ctx context.Context, handle, raw string) string {
-	var q struct {
-		Question string   `json:"question"`
-		Choices  []string `json:"choices"`
-	}
-	_ = json.Unmarshal([]byte(raw), &q)
-	if strings.TrimSpace(q.Question) == "" {
-		return "Error in ask_user: write the question."
+	k, err := agents.ParseAsk(raw)
+	if err != nil {
+		return "Error in ask_user: " + err.Error() + "."
 	}
 	if reply, ok := agentAway(a); ok {
 		return reply
@@ -467,11 +467,13 @@ func (a *App) agentQuestion(ctx context.Context, handle, raw string) string {
 	defer func() { a.mu.Lock(); delete(a.questions, id); a.mu.Unlock() }()
 	a.agents.SetWaiting(handle, true, "Waiting for your answer")
 	defer a.agents.SetWaiting(handle, false, "Working on it")
-	a.emit("agent_question", map[string]any{"id": id, "agent": handle, "question": q.Question, "choices": q.Choices})
-	a.needsYou(a.agentConv(handle), "Agent "+handle+" has a question", q.Question)
+	ev := k.Event()
+	ev["id"], ev["agent"] = id, handle
+	a.emit("agent_question", ev)
+	a.needsYou(a.agentConv(handle), "Agent "+handle+" has a question", k.Summary())
 	select {
 	case ans := <-ch:
-		return "The user answered: " + ans
+		return k.FormatAnswer(ans)
 	case <-ctx.Done():
 		return "The agent was stopped before the user answered."
 	case <-a.ctx.Done():
@@ -510,7 +512,8 @@ func (a *App) SpecialistReview(handle, action string) string {
 	return ""
 }
 
-// AnswerAgent answers a sub-agent's question.
+// AnswerAgent answers a sub-agent's or a bot's question: plain text, or a question card's answers as JSON
+// ({"answers":[{"id","choice"|"text"}]}), which the asker formats for the model (agents.Ask.FormatAnswer).
 func (a *App) AnswerAgent(id, text string) {
 	a.mu.Lock()
 	ch := a.questions[id]
