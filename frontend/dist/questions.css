@@ -21,3 +21,14 @@
 .qcard .qc-acts { display: flex; gap: 8px; margin-top: 12px; }
 .qcard.sent { opacity: .6; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .qcard .qc-opt { transition: none; } }
+/* A card the asker no longer waits on (the main chat's answered or stopped card, questions.js lock): read-only, the
+   picks still marked, a status line where Submit was. */
+.qcard.locked { pointer-events: none; }
+.qcard.locked .qc-opt { cursor: default; }
+.qcard.locked .qc-opt:not(.on) { opacity: .55; }
+.qcard.locked .qc-other:not(.on), .qcard.locked .qc-only:placeholder-shown { display: none; }
+.qcard.locked .qc-text:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
+.qcard.locked .qc-status { color: var(--sub); }
+.qcard.locked.answered .qc-status { color: var(--accent); }
+/* The main chat's card (.card.chat-q) sits in the conversation like an approval card: waiting, it is marked like one. */
+#log .card.chat-q:not(.locked) { border-left: 3px solid var(--waiting); }

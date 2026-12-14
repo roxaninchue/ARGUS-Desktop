@@ -94,5 +94,42 @@ old.querySelectorAll('input[type=radio]')[1].click();
 old.querySelector(".qc-submit").click();
 ok(sent[0] === "b.txt", "questions: an old event answers with plain text");
 
+// ---- a card the asker no longer waits on, and a saved one drawn again (the main chat, pure_ask.go) ----
+sent = [];
+const live = QC.build({ id: "x4", questions: [{ id: "c", prompt: "Color?", options: ["Red", "Blue"] }] }, t => sent.push(t));
+d.body.append(live);
+QC.lock(live, "Stopped");
+ok(live.classList.contains("locked") && [...live.querySelectorAll("input")].every(i => i.disabled), "questions: a locked card's controls are disabled");
+ok(!live.querySelector(".qc-submit") && live.querySelector(".qc-status").textContent === "Stopped", "questions: a locked card shows its status instead of Submit");
+live._qcSubmit();
+ok(sent.length === 0, "questions: a locked card can't be submitted");
+
+const args = JSON.stringify({ question: "Your site", questions: [
+  { id: "host", prompt: 'Where "now"?', options: [{ label: "Netlify", description: "Free" }, "Vercel"] },
+  { id: "color", prompt: "Main color?", options: ["Blue", "Green"] },
+  { id: "note", prompt: "Anything else?" }] });
+const result = 'The user answered 3 questions:\n- host ("Where \\"now\\"?"): chose option "Netlify"\n- color ("Main color?"): typed their own answer "Teal"\n- note ("Anything else?"): typed their own answer "Ship Friday"\n[Same as call 1]';
+const saved = QC.fromSaved(args, result, { cls: "card chat-q" });
+d.body.append(saved);
+const ss = saved.querySelectorAll("fieldset.qc-q");
+ok(saved.classList.contains("answered") && saved.querySelector(".qc-status").textContent === "Answered", "questions: a saved card reads Answered");
+ok(saved.querySelector(".qc-title").textContent === "Your site" && ss.length === 3, "questions: a saved card is drawn from the call's arguments");
+ok(ss[0].querySelectorAll('input[type=radio]')[0].checked && ss[0].querySelector(".qc-opt.on .qc-lab").textContent === "Netlify", "questions: a picked option shows picked");
+ok(ss[1].querySelector(".qc-other input[type=radio]").checked && ss[1].querySelector(".qc-other .qc-text").value === "Teal", "questions: a typed answer shows in Other");
+ok(ss[2].querySelector(".qc-only").value === "Ship Friday", "questions: a text-only answer shows in its field");
+ok([...saved.querySelectorAll("input")].every(i => i.disabled), "questions: a saved card is read-only");
+
+const legacy = QC.fromSaved('{"question":"Which branch?","choices":["main","dev"]}', "The user answered: dev");
+ok(legacy && legacy.querySelectorAll('input[type=radio]')[1].checked, "questions: an old ask's saved answer picks its option");
+const legacyOwn = QC.fromSaved('{"question":"Which branch?","choices":["main","dev"]}', "The user answered: release/2");
+ok(legacyOwn && legacyOwn.querySelector(".qc-other .qc-text").value === "release/2", "questions: an old ask's own words show in Other");
+const stopped = QC.fromSaved(args, "Not answered: the turn was stopped before the user answered the question card.");
+ok(stopped && stopped.querySelector(".qc-status").textContent === "Stopped" && !stopped.querySelector('input:checked'), "questions: a stopped card reads Stopped, nothing picked");
+const steered = QC.fromSaved(args, "Not answered: the user sent a message instead of answering the question card. Their message comes next; read it as their answer.");
+ok(steered && steered.querySelector(".qc-status").textContent === "Answered in chat", "questions: a card answered by a message reads Answered in chat");
+ok(QC.fromSaved("{}", "Not asked: write the question.") === null && QC.fromSaved(args, "The user is away and can't answer.") === null, "questions: no card for a refused call or the away-reply");
+ok(JSON.stringify(QC.parseResult(QC.fromArgs('{"questions":"[{\\"prompt\\":\\"Size?\\",\\"options\\":[\\"S\\"]}]"}'), 'The user answered the question:\n- q1 ("Size?"): no answer')) === '[{"id":"q1","index":0}]',
+  "questions: questions sent as a JSON string; a question with no answer stays empty");
+
 console.log(`${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);
