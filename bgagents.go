@@ -313,6 +313,9 @@ func agentCheck(steps []agents.Step, result string) *agents.Check {
 func (a *App) agentEnv(ag *agents.Agent) *tools.Env {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.envs == nil { // an App made without the agents setup (tests) has no map yet
+		a.envs = map[string]*tools.Env{}
+	}
 	if e := a.envs[ag.Handle]; e != nil {
 		e.Yolo = a.env.Yolo
 		return e
