@@ -672,6 +672,17 @@ function loadConvInner(conv) {
         if (tc.function.name === "request_secret" && window.SecretForm && tc.id in results) { // 0.40.0: a saved chat shows the pill, never a form
           const p = SecretForm.fromResult(results[tc.id] || ""); if (p) { (turn.inline ? inlineGroup(turn) : turn.el).append(p); return; }
         }
+        if (tc.function.name === "ask_user" && window.QuestionCard) { // the main chat's question card (pure_ask.go)
+          const at = card => { if (turn.inline) inlineGroup(turn).append(card); else turn.el.insertBefore(card, turn.mdEl); };
+          if (tc.id in results) { const c = QuestionCard.fromSaved(tc.function.arguments, results[tc.id], { cls: "card chat-q" }); if (c) { at(c); return; } }
+          else if (mi >= tailFrom) {
+            (turn.asks = turn.asks || {})[tc.id] = true; // its tool_done finishes no step
+            if (conv.asking && conv.asking.call === tc.id) { // the card the running turn waits on: live again
+              delete openAsks[conv.asking.id];
+              chatAskCard(conv.asking, at); return;
+            }
+          }
+        }
         const s = addStep(turn, tc.id, tc.function.name, tc.function.arguments);
         // A call with no result yet, in a turn still running, is the step in progress: it stays running and its
         // tool_done finishes it. A saved chat has no such step (an unanswered call there is shown done, as before).
@@ -1381,6 +1392,7 @@ on("tool", t => {
   dropFileStreams(current); // Unreleased: the live preview gives way to the real step and its approval card
   if (Agents.isMainTool(t.name)) { thinking(true, t.name === "dispatch_agent" || t.name === "agent_start" ? "Handing this to a background agent" : t.name === "dispatch_specialist" ? "Briefing a specialist" : t.name === "apply_specialist" ? "Applying a specialist's changes" : /specialist/.test(t.name) ? "Checking on the specialists" : "Checking on your agents"); return; }
   if (t.name === "request_secret") { thinking(false); return; } // 0.40.0: its form card is the step (secret_form)
+  if (t.name === "ask_user") { thinking(false); (current.asks = current.asks || {})[t.id] = true; return; } // its card is the step (chat_question)
   thinking(false);
   if (current.text) current.text += "\n\n";
   addStep(current, t.id, t.name, t.args)._t0 = Date.now();
@@ -1481,6 +1493,10 @@ on("tool_done", t => {
   if (!current) return;
   const s = current.steps[t.id];
   if (!s && /^(Saved|Replaced|Not saved)/.test(String(t.result || ""))) { thinking(true); return; } // request_secret's card already folded
+  if (!s && current.asks && current.asks[t.id]) { // ask_user: its card is the step; a call that showed no card (refused, Full access) gets a row
+    if (!askShown[t.id]) finishStep(current, addStep(current, t.id, "ask_user", ""), t.result);
+    thinking(true); return;
+  }
   finishStep(current, s, t.result);
   if (view === "design" && s && /^file_(write|edit)$/.test(s.dataset.tool)) reloadPreview();
 });
@@ -1621,6 +1637,43 @@ on("secret_form", f => {
     } else (current ? current.el : $("#log .col", pane)).append(card);
     scrollDown(true);
   });
+});
+// Interactive questions in the main chat (pure_ask.go): ask_user's card (questions.js) sits in the turn like an
+// approval card, right after the words that asked. Submit sends the answers through AnswerAgent and the card locks
+// with the picks; Stop or a message sent instead folds it (chat_question_gone). The turn waits on it meanwhile.
+const openAsks = {}; // question id -> { card, call }
+const askShown = {}; // call ids whose card was shown
+function chatAskCard(q, place) {
+  const card = QuestionCard.build(q, t => {
+    API().AnswerAgent(q.id, t);
+    delete openAsks[q.id];
+    QuestionCard.lock(card, "Answered");
+    thinking(true);
+  }, { cls: "card chat-q" });
+  openAsks[q.id] = { card, call: q.call };
+  if (q.call) askShown[q.call] = true;
+  place(card);
+  QuestionCard.focus(card);
+  return card;
+}
+function placeInTurn(card) {
+  if (current && current.mdEl && current.mdEl.parentNode === current.el) {
+    if (current.inline) { freezeSeg(current); current.group = null; }
+    current.el.insertBefore(card, current.mdEl);
+  } else (current ? current.el : $("#log .col", pane)).append(card);
+  scrollDown(true);
+}
+on("chat_question", q => {
+  if (!q || !window.QuestionCard || openAsks[q.id]) return;
+  thinking(false);
+  chatAskCard(q, placeInTurn);
+});
+on("chat_question_gone", d => {
+  const o = d && openAsks[d.id];
+  if (!o) return;
+  delete openAsks[d.id];
+  QuestionCard.lock(o.card, d.why === "message" ? "Answered in chat" : "Stopped");
+  o.card.classList.add("gone");
 });
 on("secret_form_done", d => { if (window.SecretForm) SecretForm.done(d); thinking(true); });
 on("secret_form_gone", d => { if (window.SecretForm) SecretForm.gone(d); });
