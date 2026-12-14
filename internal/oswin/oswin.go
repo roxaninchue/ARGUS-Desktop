@@ -2,8 +2,9 @@
 // in, and what minimise does from full screen. It is pure (no Wails, no cgo) so it is tested on every OS.
 //
 // Why (Finn, 2026-12-10): in Desktop mode the Argus window opens full screen with no frame on Windows and
-// macOS, so there was no minimise, close or full screen button and nothing to drag the window by. Linux is left
-// as it is on purpose: there Argus is meant to be the desktop itself.
+// macOS, so there was no minimise, close or full screen button and nothing to drag the window by. Linux was left
+// out at first (Argus as the desktop itself); since 2026-12-14 it gets them too, because Desktop mode is frameless
+// full screen there as well and Finn felt trapped without a way to minimise or close.
 package oswin
 
 // Button ids, as the page's buttons carry them in data-os.
@@ -17,7 +18,7 @@ const (
 // Windows and macOS, in Desktop mode (the frameless, full screen launch). A normal window already has the
 // system's buttons (macOS) or the top bar's own (Windows, app.js setupFrame).
 func Controls(goos string, desktop bool) bool {
-	return desktop && (goos == "windows" || goos == "darwin")
+	return desktop && (goos == "windows" || goos == "darwin" || goos == "linux") // Linux too since 2026-12-14: Finn felt trapped with no way to minimise or close
 }
 
 // Order is the order the buttons sit in, the way each system draws its own: macOS close, minimise, full

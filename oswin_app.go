@@ -3,7 +3,7 @@ package main
 // Argus's own OS window buttons and Shut down (Finn, 2026-12-10). In Desktop mode the window opens full
 // screen with no frame on Windows and macOS (desktopmode.go), so there was no way to minimise, close or leave
 // full screen with the mouse, and nothing to drag the window by once it left full screen. The page draws the
-// buttons and the drag handle (frontend/dist/oswin.js); these are what they call. Linux is left as it is.
+// buttons and the drag handle (frontend/dist/oswin.js); these are what they call. Linux too since 2026-12-14.
 // Shut down quits Argus on every OS, past "keep running in the background".
 
 import (

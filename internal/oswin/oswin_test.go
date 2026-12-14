@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestControlsOnlyWindowsAndMacInDesktopMode(t *testing.T) {
+func TestControlsInDesktopModeOnWindowsMacAndLinux(t *testing.T) {
 	cases := []struct {
 		goos    string
 		desktop bool
@@ -13,7 +13,7 @@ func TestControlsOnlyWindowsAndMacInDesktopMode(t *testing.T) {
 	}{
 		{"windows", true, true},
 		{"darwin", true, true},
-		{"linux", true, false}, // Linux is the desktop itself: left as it is
+		{"linux", true, true}, // Desktop mode is frameless full screen on Linux too: it needs its own buttons
 		{"windows", false, false},
 		{"darwin", false, false},
 		{"linux", false, false},
@@ -87,8 +87,8 @@ func TestNewStateDraggable(t *testing.T) {
 	if s := NewState("darwin", true, false, false); !s.Draggable || !s.Controls {
 		t.Errorf("windowed desktop mode on macOS drags: %+v", s)
 	}
-	if s := NewState("linux", true, false, false); s.Draggable || s.Controls {
-		t.Errorf("Linux unchanged: %+v", s)
+	if s := NewState("linux", true, false, false); !s.Draggable || !s.Controls {
+		t.Errorf("windowed desktop mode on Linux has its buttons and drags: %+v", s)
 	}
 	if s := NewState("windows", false, false, true); s.Draggable || s.Controls || !s.Maximised {
 		t.Errorf("normal window keeps the top bar's own: %+v", s)

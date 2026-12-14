@@ -9,7 +9,8 @@
 //  - Shut down: the power button on the rail opens Shut down / Log out, and Shut down is in the account menu,
 //    the launcher and the command menu (/quit) on every OS and in every mode. It quits Argus past "keep
 //    running in the background".
-// Linux keeps its desktop as it is.
+// Linux gets them too (2026-12-14): Desktop mode is frameless full screen there as well, and without them the user
+// had no way to minimise, leave full screen or close Argus with the mouse.
 const ArgusOSWin = (() => {
   const API = () => (window.go && window.go.main && window.go.main.App) || {};
   const svg = n => (window.Lucide && Lucide.svg ? Lucide.svg(n, "i sm") : "");
