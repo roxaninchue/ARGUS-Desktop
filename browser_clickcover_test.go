@@ -145,3 +145,26 @@ func TestClickUnderCoverChromiumLive(t *testing.T) {
 		}
 	}
 }
+
+// On a real page: an overlay that blocks nothing (pointer-events none) is hidden without a word; one that takes the
+// clicks over it is reported.
+func TestQuietFreeOverlayChromiumLive(t *testing.T) {
+	a, _ := browserTest(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		pe := "none"
+		if r.URL.Query().Get("block") != "" {
+			pe = "auto"
+		}
+		fmt.Fprintf(w, `<!doctype html><title>wm</title><body><p>content</p>
+<div class="page-overlay" style="position:fixed;inset:0;pointer-events:%s;z-index:9;opacity:.3">Preview copy</div></body>`, pe)
+	})
+	site := httptest.NewServer(mux)
+	defer site.Close()
+	if out := browse(t, a, `{"action":"open","url":"`+site.URL+`/"}`); strings.Contains(out, "Hid ") || strings.Contains(out, "overlay") {
+		t.Fatalf("a free overlay was reported:\n%s", out)
+	}
+	if out := browse(t, a, `{"action":"open","url":"`+site.URL+`/?block=1"}`); !strings.Contains(out, "Hid an overlay that had no close button.") {
+		t.Fatalf("a blocking overlay wasn't reported:\n%s", out)
+	}
+}

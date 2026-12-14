@@ -250,3 +250,37 @@ func TestDismissPopupsLeavesSigninForm(t *testing.T) {
 		t.Fatalf("note %q did %v", note, f.did)
 	}
 }
+
+// An overlay that blocks nothing (pointer-events none, under the page) is still hidden, but quietly: the result
+// reports only pop-ups that stood in the way (Finn, 2026-12-14).
+func TestDismissPopupsQuietForFreeOverlay(t *testing.T) {
+	noPause(t)
+	for _, free := range []bool{true, false} {
+		f := &fakePage{pops: []popFound{{I: 1, Kind: "overlay", Text: "Preview", Cover: 0.5, Free: free}}, gone: map[int]bool{}}
+		f.closes = func(how string, i, j int) bool { return how == "hide" }
+		note := webDismissPopups(context.Background(), f.eval)
+		if strings.Join(f.did, ",") != "escape:1.0,hide:1.0" {
+			t.Fatalf("free=%v steps %v", free, f.did)
+		}
+		want := "Hid an overlay that had no close button."
+		if free {
+			want = ""
+		}
+		if note != want {
+			t.Fatalf("free=%v note %q, want %q", free, note, want)
+		}
+	}
+	// An empty backdrop: hidden either way, reported only when it was in the way.
+	for _, free := range []bool{true, false} {
+		f := &fakePage{pops: []popFound{{I: 1, Kind: "backdrop", Cover: 1, Free: free}}, gone: map[int]bool{}}
+		f.closes = func(how string, i, j int) bool { return how == "hide" }
+		note := webDismissPopups(context.Background(), f.eval)
+		want := "Hid an empty overlay that covered the page."
+		if free {
+			want = ""
+		}
+		if note != want || strings.Join(f.did, ",") != "hide:1.0" {
+			t.Fatalf("backdrop free=%v: %q (steps %v)", free, note, f.did)
+		}
+	}
+}
