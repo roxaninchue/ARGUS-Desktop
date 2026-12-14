@@ -1339,6 +1339,7 @@ func init() {
 		[][3]string{
 			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
 			{"url", "string", "Web address for action=open (e.g. github.com)"},
+			{"new_tab", "boolean", "With action=open: open the page in a new tab, even when a tab on that site is already open"},
 			{"profile", "string", "With action=open: the browser profile of the tab. Omit (or default) for the shared main profile; a name such as work-2 for an isolated profile that keeps its sign-ins and is shared by every tab opened with that name; new for a throwaway isolated profile deleted when its last tab closes. Different profiles share no cookies or sign-ins."},
 			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},
 			{"text", "string", "Text for action=type (replaces what's in the field), or the option to pick in a dropdown"},
@@ -1444,7 +1445,8 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 		if preq, perr = parseProfileArg(tools.ArgS(args, "profile")); perr != nil {
 			return "Error: not opened: " + perr.Error()
 		}
-		if preq.Kind != profUnset {
+		preq.NewTab = tools.ArgB(args, "new_tab")
+		if preq.Kind != profUnset || preq.NewTab { // new_tab with no profile: a fresh tab in the default profile
 			if profTab, perr = chromiumOpenInProfile(ctx, preq, tools.ArgS(args, "url")); perr != nil {
 				if errors.Is(perr, errNoHostBrowser) {
 					return "Error: " + perr.Error() + ". Tell the user, in one line, which browser to install; don't try another way to browse."
@@ -1482,6 +1484,8 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 	if err == nil && profTab != "" {
 		if note := cdpProfileNote(profTab, preq); note != "" {
 			out = addOpenNote(out, note)
+		} else if preq.NewTab {
+			out = addOpenNote(out, " in a new tab")
 		}
 	}
 	if own {

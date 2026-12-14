@@ -90,7 +90,7 @@ func pureBrowserTools() []llm.Tool {
 	ref := num("Element number from the page text")
 	return []llm.Tool{
 		pureTool(pureBOpenName, "Open a web page in the built-in browser. Returns the page as text with numbered elements. For a task that names no site, a search page (https://duckduckgo.com/?q=words) is a starting point.",
-			map[string]any{"url": str("http or https address"), "profile": str(pureBProfileShort)}, "url"),
+			map[string]any{"url": str("http or https address"), "profile": str(pureBProfileShort), "new_tab": boolSchema("Open in a new tab, not a tab already on that site")}, "url"),
 		pureTool(pureBReadName, "Return the browser's current page as text with numbered elements.",
 			map[string]any{"full": boolSchema("The whole page, not only what is around the screen")}),
 		pureTool(pureBClickName, "Click a numbered element on the browser's page. Returns the page after the click.",
@@ -184,6 +184,7 @@ var (
 	bTextKeys   = []string{"text", "value", "content", "input", "keys", "string", "query", "option", "values"}
 	bSubmitKeys = []string{"submit", "press_enter", "pressEnter", "enter", "submit_form", "submitForm"}
 	bFullKeys   = []string{"full", "whole", "all", "entire", "full_page", "fullPage"}
+	bNewTabKeys = []string{"new_tab", "newTab", "newtab", "in_new_tab", "inNewTab", "force_new_tab", "forceNewTab", "new_window", "newWindow"}
 	bRefDigits  = regexp.MustCompile(`\d+`)
 )
 
@@ -231,6 +232,14 @@ func pureBrowserArgsFor(tool, raw string) string {
 		}
 		if v := strings.TrimSpace(firstStr(m, bProfileKeys)); v != "" {
 			out["profile"] = v
+		}
+		if v, ok := firstVal(m, bNewTabKeys); ok {
+			if b, ok := anyBool(v); ok && b {
+				out["new_tab"] = true
+			}
+		}
+		if a := strings.ToLower(firstStr(m, []string{"action", "command", "op", "operation"})); a == "new_tab" || a == "newtab" {
+			out["new_tab"] = true // the bare browser tool's {"action": "new_tab", "url": …}
 		}
 	case pureBReadName:
 		if v, ok := firstVal(m, bFullKeys); ok {
@@ -503,6 +512,9 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 				return not + " profile: " + err.Error() + "."
 			}
 			args["profile"] = strings.TrimSpace(p)
+		}
+		if b, _ := anyBool(m["new_tab"]); b {
+			args["new_tab"] = true
 		}
 	case pureBReadName:
 		args = map[string]any{"action": "read"}

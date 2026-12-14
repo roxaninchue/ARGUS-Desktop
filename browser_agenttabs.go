@@ -72,6 +72,8 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 //  4. a tab of Argus's that already shows this very page and no one else is working in;
 //  5. only then a new tab.
 //
+// req.NewTab (browser_open's new_tab) skips all of that: the page always opens in a fresh tab.
+//
 // A page that is already open in the tab chosen isn't loaded again: what the agent had there (a scrolled list, a
 // filled form) stays.
 func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (string, error) {
@@ -84,6 +86,32 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	}
 	_, isTask := nb.(*taskTab)
 	reusable := cur != "" && (isTask || isAgentTab(cur) || !worthKeeping(curURL))
+	if req.NewTab {
+		// new_tab: a fresh tab whatever is open already. For a browser task it becomes the task's tab (a task keeps
+		// one tab of its own, browser_tasktabs.go).
+		var id string
+		var err error
+		if req.Kind == profUnset {
+			id, err = newOwnTab(nb, func() (string, error) { return nb.NewTab(u) })
+		} else {
+			pt, ok := nb.(profileTabber)
+			if !ok {
+				_, why := profilesSupported(nb)
+				return "", errors.New("not opened in profile " + profileLabel(req.Key) + ": " + why)
+			}
+			id, err = newOwnTab(nb, func() (string, error) { return pt.NewTabIn(u, req.Key, true) })
+			if err == nil {
+				profileTouch(req.Key)
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+		if req.Kind == profUnset {
+			noteOwnerTab(owner, id, isTask)
+		}
+		return id, nil
+	}
 	if req.Kind == profUnset {
 		if reusable && !isTask && claimedByOther(cur, owner) {
 			reusable = false // another agent's tab is in front: never take it over

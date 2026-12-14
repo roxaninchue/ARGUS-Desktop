@@ -244,6 +244,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		if err != nil {
 			return "", "", errors.New("not opened: " + err.Error())
 		}
+		req.NewTab = tools.ArgB(args, "new_tab")
 		tok := nativeMarkDoc(ctx, nb)
 		// never over the user's own page (browser_agenttabs.go), and in the profile asked for (browser_profiles.go)
 		tabID, err := nativeOpenFor(nb, u, req, browserTaskOf(ctx)) // the tab this agent already works in, when it has one
@@ -253,6 +254,8 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		did = "Opened " + u
 		if note := profileOpenNote(nb, tabID, req); note != "" {
 			did += note
+		} else if req.NewTab {
+			did += " in a new tab"
 		}
 		nativeSettle(ctx, nb, tok, true, webLoadWait)
 		did = joinNote(did, webDismissPopups(ctx, nativePageEval(nb)))

@@ -253,7 +253,8 @@ func cdpSweepProfiles(ctx context.Context, base string, pages []webTarget) {
 // tab the call is in when it is already in that profile and u fits it (never for "new"), else a new tab in it, which
 // the chat's view (or the browser task) moves to. It returns the tab's id. u fits the chat's tab when that tab is
 // blank or on u's site (profileTabFits): a different site in the same profile opens beside it, so both stay live
-// (Finn, 2026-12-14). A browser task keeps working in its own tab whatever the site.
+// (Finn, 2026-12-14). A browser task keeps working in its own tab whatever the site. With req.NewTab (browser_open's
+// new_tab) no open tab is reused: a new one opens in the profile (the default one when none was asked for).
 func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (string, error) {
 	base, err := hostBrowser.ensure(ctx)
 	if err != nil {
@@ -275,7 +276,7 @@ func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (strin
 			webMu.Unlock()
 		}
 	}
-	if cur != "" && !req.New {
+	if cur != "" && !req.New && !req.NewTab {
 		if pages, err := webTargets(base); err == nil {
 			if cdpTabProfiles(ctx, base, pages)[cur] == req.Key {
 				for _, p := range pages {
@@ -287,7 +288,26 @@ func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (strin
 			}
 		}
 	}
-	t, err := cdpNewTargetIn(ctx, base, req.Key)
+	var t webTarget
+	if req.NewTab {
+		// new_tab: within Argus's tab cap (browser_tabguard.go), as on the native engines.
+		listed := func() []BrowserTab {
+			var out []BrowserTab
+			if pages, err := webTargets(base); err == nil {
+				for _, p := range pages {
+					out = append(out, BrowserTab{ID: p.ID, URL: p.URL})
+				}
+			}
+			return out
+		}
+		_, err = openOwnTab("", listed, func() (string, error) {
+			var e error
+			t, e = cdpNewTargetIn(ctx, base, req.Key)
+			return t.ID, e
+		})
+	} else {
+		t, err = cdpNewTargetIn(ctx, base, req.Key)
+	}
 	if err != nil {
 		return "", err
 	}
