@@ -932,8 +932,10 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 			pureDeclinedAs(ctx, code, "code")
 			return "Not run: the user declined this code, so what it would print is unknown."
 		}
-	} else if r := a.pureFloor(ctx, code, "Not run:", "code", map[string]any{"kind": "code", "lang": langLabel[lang]}); r != "" {
-		return r // Full access: code that pushes, publishes or deletes the user's files still asks (Invariant 7)
+	} else if why := tools.FloorReasonCode(code); why != "" { // B4: imports resolved (from shutil import rmtree as r)
+		if r := a.pureFloorWhy(ctx, pureFloorTitle, code, why, "Not run:", "code", map[string]any{"kind": "code", "lang": langLabel[lang]}); r != "" {
+			return r // Full access: code that pushes, publishes or deletes the user's files still asks (Invariant 7)
+		}
 	}
 	name := ".argus-code-" + randHex(4) + ext
 	if lang == "go" {

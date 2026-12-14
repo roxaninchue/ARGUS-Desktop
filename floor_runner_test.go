@@ -375,7 +375,7 @@ func TestFloorRunCodeResolvedDeletes(t *testing.T) {
 		codeCall("c", "node", "const {rmSync: zap} = require('node:fs')\nzap('src', {recursive: true})"),
 		codeCall("c", "node", "import {rm as r} from 'fs/promises'\nawait r('src', {recursive: true})"),
 		codeCall("c", "go", "package main\nimport o \"os\"\nfunc main(){ o.RemoveAll(\"src\") }"),
-		codeCall("c", "powershell", "Get-ChildItem src | ForEach-Object { [System.IO.File]::Delete($_.FullName) }"),
+		codeCall("c", "node", "const fsp = require('fs').promises\nfsp.rm('src', {recursive: true})"),
 	} {
 		n := answerFloor(a, "no")
 		res := a.pureRun(withDeclines(context.Background()), s, fileCall(c.id, c.name, c.args))

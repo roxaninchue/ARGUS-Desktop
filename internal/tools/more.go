@@ -359,7 +359,7 @@ func runCode(e *Env, a args) string {
 	if why := blocked(guarded); why != "" {
 		return shellRefusal(why)
 	}
-	if (risky(guarded) || FloorReason(guarded) != "") && !e.ask("Run risky code?", guarded) { // Invariant 7
+	if (risky(guarded) || FloorReasonCode(guarded) != "") && !e.ask("Run risky code?", guarded) { // Invariant 7
 		return "The user did NOT approve this code. Don't run it; suggest a safer way or ask them."
 	}
 	to := time.Duration(a.i("timeout_s", 120)) * time.Second

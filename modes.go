@@ -432,6 +432,9 @@ func floorWhy(title, detail string) string {
 		return "it permanently deletes something that may be yours"
 	}
 	t := strings.ToLower(title)
+	if strings.Contains(t, "code") && (strings.Contains(t, "risky") || strings.HasPrefix(t, "run ")) {
+		return tools.FloorReasonCode(detail) // B4: run_code reads the code's imports too
+	}
 	if strings.Contains(t, "risky") || strings.HasPrefix(t, "run ") || strings.HasPrefix(t, "schedule") || strings.HasPrefix(t, "send this to job") {
 		return tools.FloorReason(detail)
 	}
