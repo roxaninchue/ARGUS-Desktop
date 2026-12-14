@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/dockit"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
@@ -60,7 +61,8 @@ func pureDocTools() []llm.Tool {
 				"pages":  str("PDF only: pages to read, e.g. 2 or 1-3,7 (default: all)"),
 				"sheet":  str("Workbook only: sheet name (default: the active sheet)"),
 				"offset": num("Workbook: first row; other documents: first line. From 1"),
-				"limit":  num("Workbook: how many rows; other documents: how many lines")}, "path"),
+				"limit":  num("Workbook: how many rows; other documents: how many lines"),
+				"wait":   num("Seconds to wait until it is fully written")}, "path"),
 		pureTool(pureDocWriteName, "Create or replace a PDF, Word (.docx), Excel (.xlsx) or Markdown (.md) file the user asked for (folders are created). The format follows the path's extension. Returns what was written.",
 			map[string]any{"path": str("File path ending in .pdf, .docx, .xlsx or .md"),
 				"content": str("The document as Markdown (# headings, lists, | tables |, ``` code, **bold**, *italic*); for a workbook, each table becomes a sheet"),
@@ -131,6 +133,9 @@ func pureDocArgsFor(tool, raw string) string {
 	}
 	switch tool {
 	case pureDocReadName:
+		if w := fileWaitOf(m); w > 0 {
+			out["wait"] = int(w / time.Second)
+		}
 		if v, ok := firstAny(m, docPagesKeys); ok {
 			out["pages"] = strings.Trim(fmt.Sprint(v), "[] ")
 		}
@@ -262,6 +267,21 @@ func (a *App) pureDocRead(ctx context.Context, s *session, p string, m map[strin
 		}
 		return "Not read: " + shown + " isn't a PDF, Word, Excel, PowerPoint or Markdown file; " + pureReadName + " reads text files."
 	}
+	waited := ""
+	if w := fileWaitOf(m); w > 0 {
+		took, ready := waitDocReady(ctx, full, k, w)
+		if ctx.Err() != nil {
+			return "Not run: the turn was stopped."
+		}
+		switch {
+		case !ready && snapFile(full).ok:
+			waited = "Waited " + jobDur(took) + "; it was still being written, so this is what it holds so far. "
+		case !ready:
+			return "Not read: " + shown + " doesn't exist (waited " + jobDur(took) + ")."
+		case took >= fileLook:
+			waited = "Waited " + jobDur(took) + " for it. "
+		}
+	}
 	st, err := os.Stat(full)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -298,7 +318,7 @@ func (a *App) pureDocRead(ctx context.Context, s *session, p string, m map[strin
 	if err != nil {
 		return "Not read: " + shown + ": " + err.Error() + "."
 	}
-	head := shown + " (" + k.Label()
+	head := waited + shown + " (" + k.Label()
 	switch {
 	case k == dockit.PDF:
 		head += fmt.Sprintf(", %d page%s", d.Pages, plural(d.Pages))
