@@ -234,7 +234,7 @@ func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
 	if !toolNamed(names, pureShellName) {
 		sb.WriteString(" The computer runs " + term.OS + ".") // run_shell's clause says it when it is there
 	}
-	sb.WriteString(" " + strings.Replace(pureToolsLine(term, names...), " in this chat: ", " for this task: ", 1))
+	sb.WriteString(" " + strings.Replace(strings.Replace(pureToolsLine(term, names...), " in this chat: ", " for this task: ", 1), pureAskLine, pureAskTaskLine, 1))
 	u := a.pureUserLine()
 	if i := strings.Index(u, " "+brand.NAME+" greets"); i >= 0 {
 		u = u[:i] // the name is a fact; how the chat greets with it isn't this task's

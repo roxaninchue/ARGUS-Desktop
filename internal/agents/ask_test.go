@@ -174,3 +174,17 @@ func TestFormatAnswerSingleCardQuestion(t *testing.T) {
 		t.Errorf("summary: %q", k.Summary())
 	}
 }
+
+// The main chat's ask_user (pure_ask.go) is the same tool with its own description: one schema, so one parser and one
+// answer format for every asker.
+func TestAskToolWithKeepsTheSchema(t *testing.T) {
+	a, b := AskTool(), AskToolWith("In the chat.")
+	if b.Function.Name != "ask_user" || b.Function.Description != "In the chat." || a.Function.Description == b.Function.Description {
+		t.Fatalf("description: %q", b.Function.Description)
+	}
+	ja, _ := json.Marshal(a.Function.Parameters)
+	jb, _ := json.Marshal(b.Function.Parameters)
+	if string(ja) != string(jb) {
+		t.Fatalf("schemas differ:\n%s\n%s", ja, jb)
+	}
+}

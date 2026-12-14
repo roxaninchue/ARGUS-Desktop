@@ -48,6 +48,7 @@ type session struct {
 	err     string       // the last "error" event of this chat's turns, for the "couldn't finish" notification (a.mu)
 	errAt   time.Time    // when it came
 	partway string       // the handoff a turn that stopped early after changing things left for the next one (stoppartway.go; a.mu)
+	asking  *chatAsk     // Unreleased: the question card the running turn waits on (pure_ask.go; a.mu)
 }
 
 // tenv is the env this chat's tools run in.

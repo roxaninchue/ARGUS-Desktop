@@ -1049,6 +1049,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if c.Function.Name == pureToCLIName {
 		return a.pureToCLIRun(ctx, s, c) // Unreleased (handoff_cli.go): sent per turn (withHandoffTool), checked again there
 	}
+	if c.Function.Name == pureAskName && pureAskOn && s != nil && s.bg == nil && !isAgentConv(s.id) {
+		return a.chatQuestion(ctx, s, c) // Unreleased (pure_ask.go): sent per turn (withAskTool), the card in the chat
+	}
 	if isPureWrite(c.Function.Name) || isPureDocWrite(c.Function.Name) {
 		if held := a.claimHeld(s, c); held != "" {
 			return held // a file a background agent is working on (pure_agents.go)
@@ -1410,7 +1413,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureExtrasName:
 			parts = append(parts, pureExtrasName+", which looks at the user's screen, transcribes audio, reads or writes the clipboard, sends a notification, and lists or restores the checkpoints taken before commands that change files")
 		case "ask_user":
-			parts = append(parts, "ask_user, which shows the user a question (or several on one card, each with options to pick and a field to type their own answer) on this task's card and returns their answer")
+			parts = append(parts, pureAskLine)
 		case pureAgentStartName:
 			parts = append(parts, pureAgentStartName+", which starts a background agent ("+brand.NAME+" working on a brief on its own, with its own card in the chat) and returns its handle at once; its report comes back to this chat")
 		case pureAgentName:
@@ -1475,6 +1478,7 @@ func pureNotRun(res string) bool {
 		strings.HasPrefix(res, "Not opened:") || strings.HasPrefix(res, "Not read:") || strings.HasPrefix(res, "Not clicked:") ||
 		strings.HasPrefix(res, "Not typed:") || strings.HasPrefix(res, "Not taken:") || strings.HasPrefix(res, "Not called:") ||
 		strings.HasPrefix(res, "Not closed:") || strings.HasPrefix(res, "Not attached:") || strings.HasPrefix(res, "Stopped by the user") || strings.HasPrefix(res, "Not started:") ||
+		strings.HasPrefix(res, "Not asked:") || strings.HasPrefix(res, "Not answered:") ||
 		(strings.HasPrefix(res, "No job ") && strings.HasSuffix(res, " in this chat."))
 }
 

@@ -457,6 +457,8 @@ type Conv struct {
 	Running  bool          `json:"running,omitempty"` // its turn is still going (opened mid-turn, sessions.go)
 	// RunningSince: when that turn started (Unix ms), so the reopened chat's working line keeps its clock.
 	RunningSince int64 `json:"running_since,omitempty"`
+	// Asking: the question card that turn waits on (pure_ask.go), so the reopened chat shows it live again.
+	Asking map[string]any `json:"asking,omitempty"`
 
 	TitleSource string `json:"title_source,omitempty"` // auto (AI, titles.go) or manual (renamed); "" = first prompt
 	TitleTurns  int    `json:"title_turns,omitempty"`  // user turns when the auto title was last evaluated
@@ -537,6 +539,9 @@ func (a *App) OpenConversation(id string) Conv {
 		c.Messages, c.Running = append([]llm.Message(nil), s.hist...), s.running()
 		if c.Running && !s.turnAt.IsZero() {
 			c.RunningSince = s.turnAt.UnixMilli()
+		}
+		if c.Running {
+			c.Asking = s.askingEvent()
 		}
 	} else {
 		s = &session{id: c.ID, hist: c.Messages, folder: c.Folder, project: c.Project, started: c.ID != "", ctxFrom: c.ContextFrom}

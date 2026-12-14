@@ -154,6 +154,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	}
 	sent = a.withAgentTools(s, sent)  // agents plan, step B: agent_start and agent (pure_agents.go)
 	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
+	sent = a.withAskTool(s, sent)     // Unreleased (pure_ask.go): ask_user, the question card in the chat
 	a.turnStarted(s)
 	a.mu.Lock()
 	s.found = nil // find_tools loads last one turn (pure_lookup.go)
@@ -181,6 +182,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 	}()
 	started := time.Now()
+	var userWait time.Duration // Unreleased (pure_ask.go): time spent waiting on a question card, outside the time budget
+	worked := func() time.Duration { return time.Since(started) - userWait }
 	shrink := 0
 	// Unreleased (the owner, 6 Dec 2026): the verify gate (pure_verify.go). Its "[Argus check]" lines leave the history
 	// when the turn ends; this defer runs after the hand-figure one below, which removes its own lines by position.
@@ -230,7 +233,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			// and a turn that was winding down has something new to answer, so the stall count, the loop guard and
 			// the wrap-up point start over (the time budget still holds).
 			stall, guard, seenRes = 0, &loopGuard{}, map[[32]byte]bool{}
-			if step < pureMaxSteps && time.Since(started) < budget {
+			if step < pureMaxSteps && worked() < budget {
 				wrapAt = pureMaxSteps
 			}
 		}
@@ -263,7 +266,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system()+lastStop, a.pureVoiceFor())
@@ -637,6 +640,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			} else {
 				backup := delBackup(delPaths)
 				res = a.pureRunStoppable(rctx, s, c)
+				if isPureAskWait(c.Function.Name) {
+					userWait += time.Since(t0) // the user's thinking time isn't the turn's work
+				}
 				raw = res
 				// 11 Dec 2026: a repeat that brought back something new is progress (a page that moved, a poll whose
 				// output grew, a test run whose failures changed): it gets no "Same as" line and no Loop guard row.
@@ -699,7 +705,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				switch {
 				case step == pureMaxSteps-1:
 					why = fmt.Sprintf("%d steps", pureMaxSteps)
-				case time.Since(started) >= budget:
+				case worked() >= budget:
 					why = fmt.Sprintf("the turn's %d-minute budget", int(budget/time.Minute))
 					outOfTime = a.agentsOffered(s)
 				case stall >= pureStallSteps:

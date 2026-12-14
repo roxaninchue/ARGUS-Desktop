@@ -381,7 +381,7 @@ func TestPureMemoryPrivateChat(t *testing.T) {
 	if toolNamed(sent, "remember") || toolNamed(sent, "forget") || !toolNamed(sent, "recall") {
 		t.Fatalf("private sent: %v", sent)
 	}
-	if strings.Contains(sys, "remember,") || !strings.Contains(sys, "Fifteen tools are connected") || !strings.Contains(sys, "and recall, which searches the user's memory") {
+	if strings.Contains(sys, "remember,") || !strings.Contains(sys, "Sixteen tools are connected") || !strings.Contains(sys, "; recall, which searches the user's memory") {
 		t.Fatalf("private system line: %q", sys)
 	}
 	if res := mrun(a, context.Background(), s, "remember", map[string]any{"text": "x"}); res != "Not saved: this is a private chat, and nothing from it is kept." {
@@ -424,7 +424,7 @@ func TestPureMemoryTurns(t *testing.T) {
 	if r := turn("remember I live in Lusaka"); !strings.HasPrefix(r, "Saved memory 1 (profile · user · user_stated): The user lives in Lusaka") {
 		t.Fatalf("save: %q", r)
 	}
-	if !strings.Contains(sys, "Seventeen tools are connected") || strings.Contains(sys, "Lusaka") {
+	if !strings.Contains(sys, "Eighteen tools are connected") || strings.Contains(sys, "Lusaka") {
 		t.Fatalf("system line: %q", sys)
 	}
 	s.hist, s.id = nil, "memtest-2"
