@@ -545,3 +545,53 @@ func TestPureBrowserScreenshotTurn(t *testing.T) {
 		t.Fatal("the picture file is still there")
 	}
 }
+
+// B5 (Push B review, 2026-12-14): in Full access a browser_api write (POST/PUT/PATCH/DELETE) went out with no card
+// (pure_browser_api.go). It now goes through the same floor card as a click that buys or posts (pureFloorWhy: no
+// Always allow, floorWait, a no holds for the turn); GET and HEAD still run on their own.
+func TestPureBrowserAPIFullAccessFloor(t *testing.T) {
+	a, s, _ := pureBrowserApp(t, "autopilot")
+	a.prefs.Composer.WorkMode = "build"
+	var calls []string
+	pureAPIHook = &apiFake{Page: "https://shop.example.com/cart", Call: func(method, u, body string) (int, string, string, error) {
+		calls = append(calls, method+" "+u)
+		return 200, "application/json", `{"ok":true}`, nil
+	}}
+	var cards []string
+	answer := false
+	pureConfirmHook = func(d string) bool { cards = append(cards, d); return answer }
+	ctx := withDeclines(context.Background())
+	for _, m := range []string{"GET", "HEAD"} {
+		if res := brun(a, ctx, s, "browser_api", map[string]any{"url": "/api/cart", "method": m}); !strings.HasPrefix(res, "HTTP 200 · "+m) {
+			t.Fatalf("%s: %q", m, res)
+		}
+	}
+	if len(cards) != 0 {
+		t.Fatalf("a read asked: %v", cards)
+	}
+	n := len(calls)
+	res := brun(a, ctx, s, "browser_api", map[string]any{"url": "/api/order", "method": "POST", "body": `{"id":1}`})
+	if len(cards) != 1 || cards[0] != "POST https://shop.example.com/api/order\n{\"id\":1}" || len(calls) != n {
+		t.Fatalf("full access POST: no floor card (cards=%v calls=%d→%d) result %q", cards, n, len(calls), res)
+	}
+	if !strings.HasPrefix(res, "Not called: the user declined this (") || !strings.Contains(res, "Full access still asks before this") {
+		t.Fatalf("declined: %q", res)
+	}
+	// The no holds for the turn, for every write method and for a command that would ask.
+	for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
+		if res := brun(a, ctx, s, "browser_api", map[string]any{"url": "/api/order/1", "method": m}); !strings.HasPrefix(res, "Not called: the user declined") || len(cards) != 1 || len(calls) != n {
+			t.Fatalf("held %s: %q %v", m, res, cards)
+		}
+	}
+	if res := a.pureRun(ctx, s, fileCall("2", "run_shell", `{"command":"git push"}`)); !strings.HasPrefix(res, "Not run: the user declined") || len(cards) != 1 {
+		t.Fatalf("command held: %q", res)
+	}
+	// A new turn: each write method asks once; a yes sends it.
+	answer = true
+	for i, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
+		res := brun(a, withDeclines(context.Background()), s, "browser_api", map[string]any{"url": "/api/order/1", "method": m})
+		if !strings.HasPrefix(res, "HTTP 200 · "+m) || len(cards) != 2+i || len(calls) != n+1+i {
+			t.Fatalf("yes %s: %q cards=%d calls=%d", m, res, len(cards), len(calls))
+		}
+	}
+}
