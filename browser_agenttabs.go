@@ -52,7 +52,8 @@ func nativeOpenInOwnTab(nb nativeBrowser, u string) error {
 
 // nativeOpenInProfile opens u for Argus in the profile req asks for and returns the tab it is in. With no profile
 // asked for, it is nativeOpenInOwnTab as it always was (a new tab is in the default profile). With one, the tab in
-// front is reused only when it is Argus's own or blank and already in that profile; otherwise a new tab opens in it
+// front is reused only when it is Argus's own or blank, already in that profile, and blank or on u's site; a
+// different site in a profile that already has a tab opens a second tab in it, so both pages stay live
 // (browser_profiles.go). A fresh throwaway profile ("new") always gets a new tab.
 func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, error) {
 	return nativeOpenFor(nb, u, req, "")
@@ -116,20 +117,25 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	if p, open := pt.TabProfile(cur); open {
 		curProf = p
 	}
-	if reusable && !req.New && curProf == req.Key {
+	// A tab already in this profile is reused only for the same site (or while it is blank): a different site in the
+	// same profile gets a tab of its own beside it, so both stay live (Finn, 2026-12-14: "a tmaily inbox tab and a
+	// Hark tab in the same profile, both live"). Before, any open in a profile that had a tab navigated that tab away.
+	// A browser task keeps working in its own tab, as rule 1 above says.
+	if reusable && !req.New && curProf == req.Key && (isTask || profileTabFits(curURL, u)) {
 		markAgentTab(cur)
 		profileTouch(req.Key)
-		return cur, nb.Navigate(u)
+		return cur, navigateUnlessThere(nb, curURL, u)
 	}
 	// The tab in front is in another profile, say another agent's: reuse a tab Argus already has open in this one
-	// rather than open another. Agents working in several profiles at once each opened their tab to the front, so the
-	// next agent's open found a stranger in front and opened yet another tab (40 tabs for 3 agents, 2026-12-13).
+	// for the same site rather than open another. Agents working in several profiles at once each opened their tab to
+	// the front, so the next agent's open found a stranger in front and opened yet another tab (40 tabs for 3
+	// agents, 2026-12-13).
 	if !req.New {
-		if id := agentTabInProfile(tabs, pt, req.Key, cur); id != "" {
+		if id, at := agentTabInProfile(tabs, pt, req.Key, cur, u); id != "" {
 			if err := nb.SwitchTab(id); err == nil {
 				markAgentTab(id)
 				profileTouch(req.Key)
-				return id, nb.Navigate(u)
+				return id, navigateUnlessThere(nb, at, u)
 			}
 		}
 	}
@@ -150,19 +156,50 @@ func newOwnTab(nb nativeBrowser, mk func() (string, error)) (string, error) {
 	return openOwnTab("", func() []BrowserTab { tabs, _, _ := nb.Tabs(); return tabs }, mk)
 }
 
-// agentTabInProfile is the newest open tab Argus opened in profile key, other than skip; never a tab a browser task
-// works in (browser_tasktabs.go), which belongs to that task.
-func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip string) string {
+// agentTabInProfile is the newest open tab Argus opened in profile key that u may go into (profileTabFits), other
+// than skip, and the address it is on; never a tab a browser task works in (browser_tasktabs.go), which belongs to
+// that task. A tab on the very page u wins over one that is only on its site or blank.
+func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip, u string) (string, string) {
+	fit, fitAt := "", ""
 	for i := len(tabs) - 1; i >= 0; i-- {
 		id := tabs[i].ID
 		if id == "" || id == skip || !isAgentTab(id) || taskOfTab(id) != "" {
 			continue
 		}
-		if p, open := pt.TabProfile(id); open && p == key {
-			return id
+		if p, open := pt.TabProfile(id); !open || p != key {
+			continue
+		}
+		at := tabs[i].URL
+		if sameAddress(at, u) {
+			return id, at
+		}
+		if fit == "" && profileTabFits(at, u) {
+			fit, fitAt = id, at
 		}
 	}
-	return ""
+	return fit, fitAt
+}
+
+// profileTabFits says whether a tab of a profile that is on at may be navigated to u rather than u getting a tab of
+// its own in that profile: the tab is blank, or on the same site (host, without www.) as u.
+func profileTabFits(at, u string) bool {
+	if !worthKeeping(at) {
+		return true
+	}
+	return sameSiteHost(at, u)
+}
+
+// sameSiteHost is true when two addresses are on the same host, www. aside.
+func sameSiteHost(a, b string) bool {
+	h := func(s string) string {
+		p, err := url.Parse(strings.TrimSpace(s))
+		if err != nil {
+			return ""
+		}
+		return strings.TrimPrefix(strings.ToLower(p.Hostname()), "www.")
+	}
+	x := h(a)
+	return x != "" && x == h(b)
 }
 
 // BrowserAgentTabs lists the tabs Argus opened that are still open, once after it used them: the chat asks
