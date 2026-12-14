@@ -72,7 +72,9 @@ func TestFloorAgentStopReleasesCard(t *testing.T) {
 	answerFloor(a, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan bool, 1)
-	go func() { got <- a.agentGateCtx(withFloor(ctx, "it publishes outside this computer"), "h1", pureFloorTitle, "npm publish") }()
+	go func() {
+		got <- a.agentGateCtx(withFloor(ctx, "it publishes outside this computer"), "h1", pureFloorTitle, "npm publish")
+	}()
 	time.Sleep(60 * time.Millisecond)
 	cancel()
 	select {
