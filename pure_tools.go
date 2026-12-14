@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
@@ -944,10 +945,17 @@ const pureFloorTitle = "Run a risky command?"
 
 type floorKey struct{}
 
+// floorMark is what withFloor puts on the context: the floor's reason, and whether the asker's card expired (nobody
+// answered within floorWait), so the result can say "nobody answered" rather than "the user declined".
+type floorMark struct {
+	why     string
+	expired *atomic.Bool
+}
+
 // withFloor marks an approval as a floor card for the agent's or bot's asker (bgagents.go, bots_run.go): it asks
-// even in Full access, and waits floorWait. why is the floor's reason.
+// in every mode, Full access included, says why and waits floorWait. why is the floor's reason.
 func withFloor(ctx context.Context, why string) context.Context {
-	return context.WithValue(ctx, floorKey{}, why)
+	return context.WithValue(ctx, floorKey{}, floorMark{why: why, expired: new(atomic.Bool)})
 }
 
 // floorFrom is the floor's reason when the card being asked is a floor card ("" = an ordinary card).
@@ -955,8 +963,24 @@ func floorFrom(ctx context.Context) string {
 	if ctx == nil {
 		return ""
 	}
-	s, _ := ctx.Value(floorKey{}).(string)
-	return s
+	m, _ := ctx.Value(floorKey{}).(floorMark)
+	return m.why
+}
+
+// floorExpired records that a floor card asked through an asker got no answer in time (askAgentWithin, botAskWithin).
+func floorExpired(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	if m, ok := ctx.Value(floorKey{}).(floorMark); ok && m.expired != nil {
+		m.expired.Store(true)
+	}
+}
+
+// floorDidExpire is whether floorExpired was recorded on ctx.
+func floorDidExpire(ctx context.Context) bool {
+	m, ok := ctx.Value(floorKey{}).(floorMark)
+	return ok && m.expired != nil && m.expired.Load()
 }
 
 // pureFloor shows the floor card for cmd when it is on the floor ("" = go on: not on the floor, or a yes). verb
@@ -1010,8 +1034,12 @@ func (a *App) pureFloorAsk(ctx context.Context, title, detail, why string, extra
 		return 0
 	}
 	if f := askerFrom(ctx); f != nil {
-		if f(withFloor(ctx, why), title, detail) {
+		fctx := withFloor(ctx, why)
+		if f(fctx, title, detail) {
 			return 1
+		}
+		if floorDidExpire(fctx) { // nobody answered the agent's or bot's card in time: say so, not "declined"
+			return -1
 		}
 		return 0
 	}

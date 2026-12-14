@@ -408,6 +408,9 @@ func (a *App) agentGateCtx(ctx context.Context, handle, title, detail string) bo
 		}
 		return a.askAgentWithin(ctx, handle, title, detail, why, floorWait)
 	}
+	if why := floorFrom(ctx); why != "" { // a floor card in Ask or Auto (an Always allow rule skipped the first card)
+		return a.askAgentWithin(ctx, handle, title, detail, why, floorWait)
+	}
 	return a.askAgentCtx(ctx, handle, title, detail)
 }
 
@@ -460,6 +463,7 @@ func (a *App) askAgentWithin(ctx context.Context, handle, title, detail, floor s
 	case v := <-ch:
 		return v > 0
 	case <-expire:
+		floorExpired(ctx)
 		a.emit("confirm_expired", map[string]any{"id": id, "agent": handle})
 		return false
 	case <-ctx.Done():
