@@ -316,8 +316,8 @@ func botIsRunning(id string) bool {
 }
 
 func (a *App) botEmit(event string, data any) {
-	if emitHook != nil { // tests
-		emitHook(event, data)
+	if h := loadEmitHook(); h != nil { // tests
+		h(event, data)
 		return
 	}
 	if a.ctx != nil {

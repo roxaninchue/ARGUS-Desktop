@@ -150,8 +150,8 @@ func (a *App) startAgents() {
 }
 
 func (a *App) emit(ev string, d any) {
-	if emitHook != nil { // tests
-		emitHook(ev, d)
+	if h := loadEmitHook(); h != nil { // tests
+		h(ev, d)
 		return
 	}
 	if a.ctx != nil {

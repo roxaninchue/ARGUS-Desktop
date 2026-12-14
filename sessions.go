@@ -234,12 +234,31 @@ func (a *App) temit(s *session, ev string, d any) {
 	a.emitNow(ev, privacy.Event(ev, d)) // never a provider or model in the chrome (0.19.16)
 }
 
-// emitHook lets tests see what reaches the webview; nil in the app.
-var emitHook func(ev string, d any)
+// emitHook lets tests see what reaches the webview; nil in the app. Read it with loadEmitHook and set it with
+// setEmitHook: a goroutine an earlier test left running (recoverInterrupted's toast, a job's end) can emit while a
+// later test swaps the hook, and -race flagged the bare variable (Push B gate, floor_runner_test).
+var (
+	emitHookMu sync.RWMutex
+	emitHook   func(ev string, d any)
+)
+
+func loadEmitHook() func(ev string, d any) {
+	emitHookMu.RLock()
+	defer emitHookMu.RUnlock()
+	return emitHook
+}
+
+// setEmitHook installs h (nil = none) and returns the hook it replaced.
+func setEmitHook(h func(ev string, d any)) (old func(ev string, d any)) {
+	emitHookMu.Lock()
+	defer emitHookMu.Unlock()
+	old, emitHook = emitHook, h
+	return old
+}
 
 func (a *App) emitNow(ev string, d any) {
-	if emitHook != nil {
-		emitHook(ev, d)
+	if h := loadEmitHook(); h != nil {
+		h(ev, d)
 		return
 	}
 	wr.EventsEmit(a.ctx, ev, d)

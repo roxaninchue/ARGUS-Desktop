@@ -45,7 +45,7 @@ func recordFloor(t *testing.T) *floorEvents {
 		r.evs = append(r.evs, floorEv{ev, m})
 		r.mu.Unlock()
 	}
-	oldEmit, oldHook, oldShown := emit, emitHook, confirmShown
+	oldEmit, oldShown := emit, confirmShown
 	emit = func(_ context.Context, ev string, data ...any) {
 		var d any
 		if len(data) > 0 {
@@ -53,8 +53,8 @@ func recordFloor(t *testing.T) *floorEvents {
 		}
 		add(ev, d)
 	}
-	emitHook = add
-	t.Cleanup(func() { emit, emitHook, confirmShown = oldEmit, oldHook, oldShown })
+	oldHook := setEmitHook(add)
+	t.Cleanup(func() { emit, confirmShown = oldEmit, oldShown; setEmitHook(oldHook) })
 	return r
 }
 
