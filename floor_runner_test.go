@@ -362,3 +362,31 @@ func TestFloorLegacyGate(t *testing.T) {
 		}
 	}
 }
+
+// B4 (Push B review, 2026-12-14): run_code resolves imports before it checks for a delete, in the pure runner and in
+// the legacy gate; Full access asks on each with the floor card.
+func TestFloorRunCodeResolvedDeletes(t *testing.T) {
+	a, s := floorApp(t)
+	recordFloor(t)
+	for _, c := range []floorCall{
+		codeCall("c", "python", "from shutil import rmtree as r\nr('src')"),
+		codeCall("c", "python", "import shutil as s\ns.rmtree('src')"),
+		codeCall("c", "python", "__import__('shutil').rmtree('src')"),
+		codeCall("c", "node", "const {rmSync: zap} = require('node:fs')\nzap('src', {recursive: true})"),
+		codeCall("c", "node", "import {rm as r} from 'fs/promises'\nawait r('src', {recursive: true})"),
+		codeCall("c", "go", "package main\nimport o \"os\"\nfunc main(){ o.RemoveAll(\"src\") }"),
+		codeCall("c", "powershell", "Get-ChildItem src | ForEach-Object { [System.IO.File]::Delete($_.FullName) }"),
+	} {
+		n := answerFloor(a, "no")
+		res := a.pureRun(withDeclines(context.Background()), s, fileCall(c.id, c.name, c.args))
+		if *n != 1 || !strings.HasPrefix(res, "Not run: the user declined this (") {
+			t.Errorf("%s: %d cards, %q", c.args, *n, res)
+		}
+	}
+	m := modeApp(t, "build", "autopilot")
+	m.ctx = context.Background()
+	n := answerFloor(m, "no")
+	if m.gate("Run risky code?", "from shutil import rmtree as r\nr('src')") || *n != 1 {
+		t.Errorf("legacy gate: approved (asked %d)", *n)
+	}
+}
