@@ -23,6 +23,33 @@ var parityDrops = []string{
 	"grep -rn \"git push\" .",
 	"echo \"npm publish\"",
 	"git log -S 'npm publish'",
+	// Push B should-fix false positives (the owner's list): a search or a message isn't a delete, and a dry run
+	// publishes nothing. Dry runs still ask in Auto (risky), as on main; see parityRiskyKept.
+	"grep -r 'shutil.rmtree' .",
+	"rg \"os.remove\" src",
+	"echo \"Remove-Item\" ",
+	"git commit -am \"use fs.rmSync instead\"",
+	"git push --dry-run",
+	"git push -n",
+	"npm publish --dry-run",
+	"cargo publish --dry-run",
+	// run_code: a script's printout isn't a command it runs
+	"console.log('npm publish')",
+	"s = 'Remember to npm publish'",
+}
+
+// parityRiskyKept are parityDrops that still ask in Auto as on main: off the floor, but risky.
+var parityRiskyKept = map[string]bool{
+	"git push --dry-run": true, "git push -n": true, "npm publish --dry-run": true, "cargo publish --dry-run": true,
+}
+
+func isDrop(c string) bool {
+	for _, d := range parityDrops {
+		if d == c {
+			return true
+		}
+	}
+	return false
 }
 
 // mainFloors are the probe commands main's FloorReason floored.
@@ -286,6 +313,12 @@ func mainFloorsLong() []string {
 func TestFloorParityWithMain(t *testing.T) {
 	all := append(append([]string{}, mainFloors...), mainFloorsLong()...)
 	for _, c := range all {
+		if isDrop(c) {
+			if parityRiskyKept[c] && !risky(c) {
+				t.Errorf("main marks this risky, the branch doesn't: %s", shortCmd(c))
+			}
+			continue
+		}
 		if FloorReason(c) == "" {
 			t.Errorf("main floors this, the branch doesn't: %s", shortCmd(c))
 		}
@@ -297,6 +330,9 @@ func TestFloorParityWithMain(t *testing.T) {
 
 func TestRiskyParityWithMain(t *testing.T) {
 	for _, c := range mainRisky {
+		if isDrop(c) && !parityRiskyKept[c] {
+			continue
+		}
 		if !risky(c) {
 			t.Errorf("main marks this risky, the branch doesn't: %s", shortCmd(c))
 		}
