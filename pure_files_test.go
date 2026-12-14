@@ -63,7 +63,7 @@ func TestPureFileReadRunsForReal(t *testing.T) {
 	if n != 2 || tp.has("done") == "" || tp.has("error") != "" {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
-	if strings.Join(sent, ",") != "run_shell,file_read,file_list,file_search" {
+	if strings.Join(sent, ",") != "run_shell,file_read,file_list,file_search,ask_user" { // + ask_user, the chat's question card (pure_ask.go)
 		t.Fatalf("tools sent: %v", sent)
 	}
 	k := len(second)
@@ -71,7 +71,7 @@ func TestPureFileReadRunsForReal(t *testing.T) {
 		second[k-1].Role != "tool" || second[k-1].ToolCallID != "r1" || !strings.Contains(second[k-1].Content, "2  argus-stage-2") {
 		t.Fatalf("second call didn't read the real file: %+v", second)
 	}
-	if !strings.Contains(sys, "Four tools are connected in this chat: run_shell") || !strings.Contains(sys, "file_read") {
+	if !strings.Contains(sys, "Five tools are connected in this chat: run_shell") || !strings.Contains(sys, "file_read") {
 		t.Fatalf("system line: %q", sys)
 	}
 	if strings.Contains(tp.has("done"), "unbacked") {

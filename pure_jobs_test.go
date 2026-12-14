@@ -70,7 +70,7 @@ func TestPureJobStartsServerAsJob(t *testing.T) {
 			results = append(results, last.Content)
 		}
 		if n == 1 {
-			if len(tl) != 9 {
+			if len(tl) != 10 { // + ask_user, the chat's question card (pure_ask.go)
 				t.Errorf("sent %d tools", len(tl))
 			}
 			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("c1", `{"command":"python3 -m http.server 0 --bind 127.0.0.1"}`)}, Finish: "tool_calls"}, nil
@@ -107,7 +107,7 @@ func TestPureJobStartsServerAsJob(t *testing.T) {
 	}
 	b, _ := os.ReadFile(usageLogPath())
 	var u toolUse
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "run_shell" || len(u.Sent) != 9 {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "run_shell" || len(u.Sent) != 10 {
 		t.Fatalf("usage log: %v %+v", err, u)
 	}
 	if res := a.pureRun(withDeclines(context.Background()), s, jobCall("x", "job_stop", fmt.Sprintf(`{"id":%d}`, id))); res != fmt.Sprintf("Stopped job %d.", id) {

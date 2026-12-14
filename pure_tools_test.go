@@ -57,7 +57,7 @@ func TestPureToolRunsCommandForReal(t *testing.T) {
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
 		sys = msgs[0].Content
-		if len(tl) != 1 || tl[0].Function.Name != "run_shell" {
+		if len(tl) != 2 || tl[0].Function.Name != "run_shell" || tl[1].Function.Name != "ask_user" { // + ask_user, the chat's question card (pure_ask.go)
 			t.Fatalf("tools sent: %+v", tl)
 		}
 		if n == 1 {
@@ -77,7 +77,7 @@ func TestPureToolRunsCommandForReal(t *testing.T) {
 		second[k-1].ToolCallID != "c1" || !strings.Contains(second[k-1].Content, "argus-42") {
 		t.Fatalf("second call didn't read the real result: %+v", second)
 	}
-	if !strings.Contains(sys, "One tool is connected in this chat: run_shell") || strings.Contains(sys, "No tools are connected") {
+	if !strings.Contains(sys, "Two tools are connected in this chat: run_shell") || strings.Contains(sys, "No tools are connected") {
 		t.Fatalf("system line: %q", sys)
 	}
 	h := s.hist
@@ -560,7 +560,7 @@ func TestPureUsageLog(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
-	if u.Request != "say hi in the terminal" || len(u.Called) != 1 || u.Called[0] != "run_shell" || u.Steps != 2 || len(u.Sent) != 1 {
+	if u.Request != "say hi in the terminal" || len(u.Called) != 1 || u.Called[0] != "run_shell" || u.Steps != 2 || len(u.Sent) != 2 {
 		t.Fatalf("%+v", u)
 	}
 }

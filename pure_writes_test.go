@@ -99,7 +99,7 @@ func TestPureWriteCreatesWithDiffCard(t *testing.T) {
 	}
 	b, _ := os.ReadFile(usageLogPath())
 	var u toolUse
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "file_write" || len(u.Sent) != 6 {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "file_write" || len(u.Sent) != 7 { // + ask_user, the chat's question card (pure_ask.go)
 		t.Fatalf("usage log: %v %+v", err, u)
 	}
 }
