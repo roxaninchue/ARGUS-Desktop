@@ -81,8 +81,8 @@ func TestPerfKeychainCallsPerUICall(t *testing.T) {
 func TestDeltasBatched(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
-	emitHook = func(ev string, d any) { mu.Lock(); got = append(got, ev+":"+fmt.Sprint(d)); mu.Unlock() }
-	defer func() { emitHook = nil }()
+	old := setEmitHook(func(ev string, d any) { mu.Lock(); got = append(got, ev+":"+fmt.Sprint(d)); mu.Unlock() })
+	defer setEmitHook(old)
 	a := NewApp()
 	a.ctx = context.Background()
 	s := a.cur

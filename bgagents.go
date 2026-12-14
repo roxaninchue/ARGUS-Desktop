@@ -150,8 +150,8 @@ func (a *App) startAgents() {
 }
 
 func (a *App) emit(ev string, d any) {
-	if emitHook != nil { // tests (sessions.go)
-		emitHook(ev, privacy.Event(ev, d))
+	if h := loadEmitHook(); h != nil { // tests (sessions.go)
+		h(ev, privacy.Event(ev, d))
 		return
 	}
 	if a.ctx != nil {
