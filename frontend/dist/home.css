@@ -15,7 +15,7 @@
   backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 :root:not([data-theme=dark]) .hask { background: linear-gradient(180deg, rgba(255,255,255,.66), rgba(255,255,255,.46)); }
 .hask .hmk { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(52,102,255,.55); flex: none; }
-.hask .hinput { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--ink); font-size: 14.5px; outline: none; border-radius: var(--r-md); }
+.hask .hinput { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--ink); font-size: 14.5px; outline: none; border-radius: var(--r-md); padding: 0 3px; caret-color: var(--ink); }
 .hask .hinput::placeholder { color: var(--weak); }
 .hask:focus-within { border-color: var(--hair2); }
 
@@ -93,7 +93,7 @@
 .hmorb { display: block; flex: none; }
 .hhero .hgreet { font-size: 30px; margin: 4px 0 0; overflow-wrap: anywhere; }
 .hask.hbig { display: block; height: auto; padding: 14px 12px 10px 18px; margin-bottom: 12px; }
-.hask.hbig .hinput { display: block; width: 100%; min-height: 50px; height: auto; resize: none; padding: 2px 0; font: 15.5px/1.5 var(--sans); }
+.hask.hbig .hinput { display: block; width: calc(100% + 6px); margin: 0 -3px; min-height: 50px; height: auto; resize: none; padding: 3px; font: 15.5px/1.5 var(--sans); caret-color: var(--ink); } /* 3px inset: a caret at the very edge was clipped */
 .hask.hbig.wait { opacity: .75; }
 .hkbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-width: 0; }
 .hfolder { max-width: min(300px, 55%); min-width: 0; }
