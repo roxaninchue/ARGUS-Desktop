@@ -87,6 +87,11 @@ type Secret struct {
 	LastUsed int64    `json:"last_used,omitempty"`
 	UsedBy   string   `json:"used_by,omitempty"`
 	Uses     int      `json:"uses,omitempty"`
+	// Extras (account-migration) are a site account's non-secret details: "2fa": "totp", "account": "work",
+	// "via": "google". From says where it was saved from ("browser", "browser:tmp-1a2b3c4d", "import"). Neither
+	// is ever a value.
+	Extras map[string]string `json:"extras,omitempty"`
+	From   string            `json:"from,omitempty"`
 }
 
 // Backend is where values live: keystore.Store (OS keychain, or ~/.argus/keys.json without one).
@@ -638,6 +643,12 @@ func (v *Vault) Save(spec Secret, values map[string]string) (Secret, map[string]
 		}
 		if spec.Scope == "" {
 			s.Scope = old.Scope
+		}
+		if spec.Extras == nil {
+			s.Extras = old.Extras
+		}
+		if spec.From == "" {
+			s.From = old.From
 		}
 	} else {
 		if s.ID == "" {
