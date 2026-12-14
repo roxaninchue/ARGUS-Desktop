@@ -52,6 +52,11 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   w.fire("agent", { handle: "live-one", task: "Run the linter", conv: w.eval("convId"), status: "done", isolated: true, review: "pending", changes: [{ op: "modified", path: "a.js" }], n: 1, started: Date.now() - 1000, ended: Date.now(), result: "Fixed" }); await tick(60);
   const iso = d.querySelector('.agcard[data-h="live-one"] .ag-acts');
   ok(iso && /Apply/.test(iso.textContent) && /Discard/.test(iso.textContent), "agents: an isolated agent offers Apply and Discard");
+  // Interactive questions: an agent's ask_user card shows on its card with every question and one Submit.
+  w.fire("agent", { handle: "asker", task: "Order a shirt", conv: w.eval("convId"), status: "running", n: 0, started: Date.now() }); await tick(60);
+  w.fire("agent_question", { id: "q-1", agent: "asker", question: "Your shirt", title: "Your shirt", questions: [{ id: "color", prompt: "What color?", options: [{ label: "Red" }], allow_free_text: true }, { id: "size", prompt: "What size?", options: [{ label: "M" }], allow_free_text: false }] }); await tick(60);
+  const qc = d.querySelector('.agcard[data-h="asker"] .qcard');
+  ok(qc && qc.querySelectorAll("fieldset").length === 2 && qc.querySelectorAll(".qc-submit").length === 1, "agents: a question card shows both questions with one Submit");
   // Run in background (step B3): Alt+Enter hands the message to an agent and clears the box; the send button's menu offers it.
   const inp = d.querySelector("#input"); inp.value = "tidy the README";
   inp.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true })); await tick(60);
