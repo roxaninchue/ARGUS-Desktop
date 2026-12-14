@@ -51,6 +51,12 @@ Known limits, not fixed (judgment calls for the owner): `bash -c "$(echo git pus
 substitution) isn't read — runsOf can't evaluate it; `find . -name '*.tmp' -delete` is on the floor (conservative:
 it deletes in the working folder).
 
+Main moved (checked 2026-12-14 11:25 CAT): origin/main is 4102c27, 7 commits past this branch's base f6c11f60
+("Interactive questions": ask_user cards for agents, specialists and bots). A trial merge conflicts in bgagents.go,
+frontend/dist/agents.js and CHANGELOG.md, and auto-merges bots_run.go, pure_tools.go, bots.js, specialists.js, all
+files the floor touches. The green gate above is for the old base: rebase onto main, decide how floor cards and the
+new question cards share the agent/bot askers, then re-run the gate on the rebased branch.
+
 Remaining before main: CI's -race step is now green on this branch (no display); a fresh independent review;
 the owner's approval. Then delete this file. Optional: the keychain-cleanup flake above.
 
