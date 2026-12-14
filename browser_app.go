@@ -782,6 +782,7 @@ func (b *hostBrowserT) castConn() *cdpConn {
 
 // BrowserOpen starts the browser (if needed) and the live view of its current tab.
 func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
+	a.startAccountWatch() // sign-ins the user makes here can be kept in the vault (browser_accounts.go)
 	b := hostBrowser
 	b.mu.Lock()
 	b.viewing = true

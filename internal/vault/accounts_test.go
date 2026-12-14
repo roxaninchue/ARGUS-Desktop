@@ -208,11 +208,7 @@ func TestCapturesOfferAndSave(t *testing.T) {
 	if len(cs.List("gitlab.com")) != 1 {
 		t.Fatal("a capture that asks must keep waiting")
 	}
-	// Deleting the profile drops its waiting captures, never the saved account.
-	cs.Offer(v, Capture{Kind: CapturePassword, Host: "example.com", Username: "x", Profile: "tmp-1a2b3c4d"}, "zzz-TEST-123")
-	if n := cs.Forget("tmp-1a2b3c4d"); n != 1 {
-		t.Fatalf("forget dropped %d", n)
-	}
+	// The saved account does not depend on the profile it was captured in.
 	if _, ok := v.FindAccount("gitlab.com", "finn"); !ok {
 		t.Fatal("account lost with the profile")
 	}

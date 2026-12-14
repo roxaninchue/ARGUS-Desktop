@@ -197,21 +197,6 @@ func (cs *Captures) Dismiss(id string) {
 	}
 }
 
-// Forget drops every capture seen in a browser profile (the profile was deleted). Saved accounts stay.
-func (cs *Captures) Forget(profile string) int {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	n := 0
-	for id, c := range cs.m {
-		if c.Profile == profile {
-			c.password = ""
-			delete(cs.m, id)
-			n++
-		}
-	}
-	return n
-}
-
 func (cs *Captures) peek(id string) (Capture, string, bool) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()

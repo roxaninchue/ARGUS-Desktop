@@ -37,7 +37,7 @@ func (a *App) secrets() *vault.Vault {
 	if vaultHook != nil {
 		v := vaultHook()
 		if vaultForms == nil || vaultForms.V != v {
-			vaultForms = &vault.Forms{V: v}
+			vaultForms = &vault.Forms{V: v, C: accountCaps}
 		}
 		return v
 	}
@@ -45,7 +45,7 @@ func (a *App) secrets() *vault.Vault {
 		vaultStore = vault.Open(filepath.Join(config.Dir(), "desktop"), config.Keys())
 		vaultStore.Locked = func() bool { return a != nil && a.cloud != nil && a.cloud.lock != nil && a.cloud.lock.Locked() }
 		vaultStore.Changed = func() { emit(a.ctx, "secrets_changed", nil) }
-		vaultForms = &vault.Forms{V: vaultStore}
+		vaultForms = &vault.Forms{V: vaultStore, C: accountCaps} // C: the browser's captured sign-ins (browser_accounts.go)
 		go mergeVaultCopies(vaultStore)
 	})
 	return vaultStore
