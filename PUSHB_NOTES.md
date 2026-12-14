@@ -60,7 +60,25 @@ Gate re-run on the rebased branch (fbc5ea8), same arm64 Debian 13 rootless sysro
 gofmt clean; go vet -tags webkit2_41 ./... exit 0; go test -race -tags webkit2_41 -count=1 ./... exit 0, 47/47
 packages ok, no DATA RACE. jsdom: agents, questions, floorexpiry, floorexpiry_agents, specs, botchat, approvals all pass.
 
-Remaining before main: CI's -race step is green on the rebased branch (no display); a fresh independent review;
+Independent review (2026-12-14 ~12:10 CAT, fresh context, probes in a copy): NOT ready. Askers, expiry, Stop, held no,
+card folding and separation from ask_user question cards all correct. Findings:
+- B1 regression vs main: publishes is matched only on runsOf output, so a depth-limit (7x eval / 7 nested bash -c),
+  the 256 KiB cut, `echo git push | xargs -I{} sh -c '{}'` and `echo git push > x.sh; sh x.sh` all miss (main caught
+  them). Fix: on truncation/depth limit fall back to the raw text; treat xargs <shell> as an interpreter.
+- B2 control structures: `then rm`, `else rm`, `do rm` (if/for/while/until/select) are read with the keyword as the
+  command name, so rm is never seen. Strip then/else/elif/do/!/time before the command name.
+- B3 `find -exec|-execdir|-ok|-okdir rm` not unwrapped (only -delete is floored).
+- B4 run_code deletes missed: os.RemoveAll, fs.rmSync, rmtree via from-import/alias/__import__, Deno.removeSync,
+  FileUtils.rm_rf, Directory.Delete, fs::remove_dir_all.
+- B5 browser_api POST/PUT/PATCH/DELETE run with no card in Full access (pure_browser_api.go:405).
+- Should-fix: git -c "a b" quoted values; git aliases (-c alias.x=push, config alias); same-class gaps (git reset
+  --hard, checkout -- ., branch -D, truncate/: >, rsync --delete, gh repo/release delete, gh api -X, curl -X DELETE /
+  uploads, ssh host rm); false positives (grep for 'shutil.rmtree', git log -S 'npm publish', run_code strings,
+  --dry-run).
+- Nits: browserFloorWords coverage; hand_to_cli unfloored (note as limit); main's agentQuestion doesn't fold on Stop.
+Probe tables: /workspace/work/pushb_review_probes (Hark sandbox, not in repo).
+
+Remaining before main: CI's -race step is green on the rebased branch (no display); fix B1–B5 (+ should-fixes) and re-review;
 the owner's approval. Then delete this file. Optional: the keychain-cleanup flake above.
 
 ## What is in this branch
