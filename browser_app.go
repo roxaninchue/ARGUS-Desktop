@@ -121,6 +121,11 @@ type BrowserTab struct {
 	// Profile (Unreleased) is the browser profile the tab lives in: "" for the default shared profile, a name
 	// ("work-2") for a persistent isolated one, a tmp- id for a throwaway one (browser_profiles.go).
 	Profile string `json:"profile,omitempty"`
+	// Who is in it (browser_coop.go): Agent, a tab Argus opened (or a task works in); Working, Argus is working in it
+	// right now; User, the user took it over. The strip draws a badge for each.
+	Agent   bool `json:"agent,omitempty"`
+	Working bool `json:"working,omitempty"`
+	User    bool `json:"user,omitempty"`
 }
 
 // tabFavicon keeps only an icon address the view can show safely.
@@ -723,11 +728,11 @@ func (b *hostBrowserT) view() BrowserView {
 			URL:     curURL,
 			Title:   curTitle,
 			Loading: loading,
-			Tabs:    withSleeping(tabs), // tabs restored asleep (browser_session.go) follow the live ones
+			Tabs:    coopAnnotate(withSleeping(tabs)), // tabs restored asleep (browser_session.go) follow the live ones
 			Current: cur,
-			Driving: driving,
+			Driving: driving || coopIsWorking(cur),
 			Action:  action,
-			Taken:   taken,
+			Taken:   coopTaken(cur), // Take over is per tab (browser_coop.go)
 		}
 		if n, ok := nb.(noticer); ok {
 			nv.Notice, nv.NoticeID = n.Notice()
@@ -755,6 +760,8 @@ func (b *hostBrowserT) view() BrowserView {
 	if v.Tabs == nil {
 		v.Tabs = []BrowserTab{}
 	}
+	v.Tabs = coopAnnotate(v.Tabs)
+	v.Taken = taken || coopTaken(v.Current)
 	v.System = browserSystemHint(v.URL, v.Engine)
 	return v
 }
@@ -841,9 +848,8 @@ func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int, seq int
 	}
 	b.mu.Lock()
 	b.viewing = visible
-	interactive := !(b.driving && !b.taken)
 	b.mu.Unlock()
-	nb.SetInteractive(interactive)
+	nb.SetInteractive(true) // dual access (browser_coop.go): the page is never locked against the user
 	return nb.SetBounds(x, y, w, h, visible) == nil
 }
 
@@ -952,6 +958,8 @@ func browserNormalize(raw string) string {
 func (a *App) BrowserNavigate(raw string) BrowserView {
 	b := hostBrowser
 	u := browserNormalize(raw)
+	coopUserTouch(coopFrontTab()) // the user navigated this tab: Argus leaves it to them (browser_coop.go)
+	defer func() { coopUserTouch(coopFrontTab()) }()
 	if nb := activeNativeBrowser(); nb != nil {
 		if err := nb.Ensure(b.emitState); err != nil {
 			return BrowserView{Native: true, Error: err.Error(), Tabs: []BrowserTab{}}
@@ -989,6 +997,7 @@ func (a *App) BrowserNavigate(raw string) BrowserView {
 
 // BrowserNav: back, forward, reload or stop.
 func (a *App) BrowserNav(action string) bool {
+	coopUserTouch(coopFrontTab())
 	if nb := activeNativeBrowser(); nb != nil {
 		return nb.Nav(action) == nil
 	}
@@ -1072,13 +1081,13 @@ func (a *App) BrowserSend(evs []BrowserInput) bool {
 		}
 	}
 	b.mu.Lock()
-	blocked := b.driving && !b.taken
-	if !blocked && cancelSettle {
+	if cancelSettle {
 		b.cancelSettleLocked()
 	}
+	front := b.castTarget
 	b.mu.Unlock()
-	if blocked {
-		return false
+	if cancelSettle {
+		coopUserTouch(front) // the user's own input: Argus's next step in this tab waits for them (browser_coop.go)
 	}
 	c := b.castConn()
 	if c == nil {
@@ -1171,11 +1180,14 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 		if strings.TrimSpace(raw) != "" {
 			u = browserNormalize(raw)
 		}
+		prev := coopFrontTab()
 		if _, err := nb.NewTab(u); err != nil {
 			v := b.view()
 			v.Error = err.Error()
 			return v
 		}
+		coopUserLeft(prev)
+		coopUserTouch(coopFrontTab()) // a tab the user opened is theirs
 		return b.view()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -1188,7 +1200,9 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 	if err != nil {
 		return BrowserView{Error: err.Error()}
 	}
+	coopUserLeft(coopFrontTab())
 	b.focusTab(ctx, t.ID)
+	coopUserTouch(t.ID)
 	if strings.TrimSpace(raw) != "" {
 		return a.BrowserNavigate(raw)
 	}
@@ -1197,6 +1211,12 @@ func (a *App) BrowserNewTab(raw string) BrowserView {
 
 // BrowserSwitchTab shows another tab; Argus's next step works in it too.
 func (a *App) BrowserSwitchTab(id string) BrowserView {
+	// The user moved: the tab they left is Argus's to go on in (unless they took it over), the one they chose is theirs
+	// for now (browser_coop.go).
+	if prev := coopFrontTab(); prev != id {
+		coopUserLeft(prev)
+	}
+	defer coopUserTouch(id)
 	if nb := activeNativeBrowser(); nb != nil {
 		if u, prof, ok := wakeTabIn(id); ok { // a tab restored asleep loads now, as a real tab, in its profile
 			if pt, isPT := nb.(profileTabber); isPT && prof != profMain {
@@ -1255,6 +1275,7 @@ func (a *App) BrowserCloseTab(id string) BrowserView {
 		}
 		_ = nb.CloseTab(id)
 		forgetAgentTab(id)
+		coopForget(id)
 		return b.view()
 	}
 	b.mu.Lock()
@@ -1286,29 +1307,44 @@ func (a *App) BrowserCloseTab(id string) BrowserView {
 
 // BrowserTakeOver: on, Argus waits before its next step and the user has the page; off hands it
 // back.
+//
+// Dual access (browser_coop.go): Take over is per tab, the tab in front. Argus's steps in that tab wait; it goes on in
+// its other tabs. Hand back lets it go on in this one at once.
 func (a *App) BrowserTakeOver(on bool) BrowserView {
+	return a.BrowserTakeOverTab(coopFrontTab(), on)
+}
+
+// BrowserTakeOverTab takes over (on) or hands back tab id.
+func (a *App) BrowserTakeOverTab(id string, on bool) BrowserView {
 	b := hostBrowser
+	coopSetTaken(id, on)
 	b.mu.Lock()
-	if on && !b.taken {
-		b.taken = true
-		b.handBack = make(chan struct{})
-	} else if !on && b.taken {
+	if !on && b.taken { // the old whole-browser hold, if anything still set it
 		b.taken = false
 		if b.handBack != nil {
 			close(b.handBack)
 			b.handBack = nil
 		}
 	}
-	interactive := !(b.driving && !b.taken)
 	b.mu.Unlock()
 	if nb := activeNativeBrowser(); nb != nil {
-		nb.SetInteractive(interactive)
+		nb.SetInteractive(true)
 	}
 	b.emitState()
 	return b.view()
 }
 
-// waitTurn blocks a browser step while the user has the page.
+// waitStep blocks a browser step while the user is in the tab it works in (browser_coop.go): taken over, or touched
+// within the idle time; then waitTurn.
+func (b *hostBrowserT) waitStep(ctx context.Context) error {
+	if _, err := coopWait(ctx, coopCallTab(ctx), nil); err != nil {
+		return err
+	}
+	return b.waitTurn(ctx)
+}
+
+// waitTurn blocks a browser step while the old whole-browser hold is set (nothing sets it since Take over became
+// per tab; kept for callers that still hand it back).
 func (b *hostBrowserT) waitTurn(ctx context.Context) error {
 	for {
 		b.mu.Lock()
@@ -1383,8 +1419,31 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 		ctx = context.Background()
 	}
 	b := hostBrowser
+	ctx = coopRoute(ctx)   // the user is in another tab: the chat goes on in its own tab behind (browser_coop.go)
 	own := ownTaskTab(ctx) // a browser task in a tab of its own: the tab in front (and the user on it) is left alone
+	coopNoteCallTab(ctx)   // the user's own input in the page since Argus's last step counts as them being there
+	// A step waits while the user is in the tab it works in. An open in the tab in front never does: it goes to a tab
+	// of Argus's own when the user is in that one (nativeOpenFor). A task's open works in the task's own tab, so it
+	// waits like any other step.
+	if own && taskTabOf(browserTaskOf(ctx)) != "" {
+		if _, err := coopWait(ctx, taskTabOf(browserTaskOf(ctx)), e.Status); err != nil {
+			return "Stopped: " + err.Error()
+		}
+	}
+	stepTab := coopCallTab(ctx)
+	endWork := coopWorking(stepTab)
+	defer func() {
+		endWork()
+		if t := coopCallTab(ctx); t != stepTab { // an open or a click moved the call to another tab: that one is Argus's now
+			coopWorking(t)()
+		}
+	}()
 	if !own {
+		if act != "open" {
+			if _, err := coopWait(ctx, coopFrontTab(), e.Status); err != nil {
+				return "Stopped: " + err.Error()
+			}
+		}
 		if err := b.waitTurn(ctx); err != nil {
 			return "Stopped: " + err.Error()
 		}
@@ -1415,11 +1474,8 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 		if err := nb.Ensure(b.emitState); err != nil {
 			return "Error: the browser didn't start: " + err.Error()
 		}
-		b.mu.Lock()
-		interactive := b.taken
-		b.mu.Unlock()
-		nb.SetInteractive(interactive)
-		if act == "eval" { // 0.40.0: JavaScript in the page (the native webviews have no DevTools protocol, but run JS)
+		nb.SetInteractive(true) // dual access: the user can take over at any time (browser_coop.go)
+		if act == "eval" {      // 0.40.0: JavaScript in the page (the native webviews have no DevTools protocol, but run JS)
 			return browserEval(started, args, func(js string, out *string) error { return nativeEvalJSON(ctx, nb, js, out) })
 		}
 		if act == "media" { // Dec 2026: the page's pictures and media (browser_media.go)
@@ -1446,6 +1502,9 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 			return "Error: not opened: " + perr.Error()
 		}
 		preq.NewTab = tools.ArgB(args, "new_tab")
+		if !own && preq.Kind == profUnset && coopUserActive(coopFrontTab()) {
+			preq.NewTab = true // the user is in the tab in front: Argus opens a tab of its own (browser_coop.go)
+		}
 		if preq.Kind != profUnset || preq.NewTab { // new_tab with no profile: a fresh tab in the default profile
 			if profTab, perr = chromiumOpenInProfile(ctx, preq, tools.ArgS(args, "url")); perr != nil {
 				if errors.Is(perr, errNoHostBrowser) {

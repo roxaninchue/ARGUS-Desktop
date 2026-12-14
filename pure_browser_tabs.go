@@ -233,6 +233,8 @@ func tabFacts(t BrowserTab, current string, busy map[string]string, withProfile 
 	switch sess := taskOfTab(t.ID); {
 	case busy[t.ID] != "":
 		facts = append(facts, fmt.Sprintf("browser task %q is still working in it", busy[t.ID]))
+	case sess == coopChatSess:
+		facts = append(facts, "opened by "+brand.NAME)
 	case sess != "":
 		facts = append(facts, fmt.Sprintf("opened by browser task session %q (finished)", sess))
 	case isAgentTab(t.ID):
@@ -245,6 +247,12 @@ func tabFacts(t BrowserTab, current string, busy map[string]string, withProfile 
 	}
 	if isSleepingTab(t.ID) {
 		facts = append(facts, "asleep")
+	}
+	switch in, until := coopUserIn(t.ID); {
+	case in && until.IsZero():
+		facts = append(facts, "the user took it over")
+	case in:
+		facts = append(facts, "the user is using it")
 	}
 	return facts
 }
@@ -296,6 +304,10 @@ func (a *App) tabsClose(ids []string) string {
 		name := fmt.Sprintf("%q", clipShortCU(firstNonEmpty(firstNonEmpty(t.Title, t.URL), "untitled"), 60))
 		if h := busy[id]; h != "" {
 			kept = append(kept, fmt.Sprintf("%s (browser task %q is working in it)", name, h))
+			continue
+		}
+		if why := coopRefuseClose(id); why != "" { // dual access (browser_coop.go)
+			kept = append(kept, fmt.Sprintf("%s (%s)", name, why))
 			continue
 		}
 		if tabsCloseHook != nil {

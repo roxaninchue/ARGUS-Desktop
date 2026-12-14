@@ -370,6 +370,7 @@ func pureSleepFor(cmd string) (time.Duration, bool) {
 type jobWaitEnd struct {
 	waited time.Duration
 	why    string // "job 1 exited with code 0", "job 1 printed \"Finished\"", "job 1 printed new output", "" (the full time)
+	exited int    // the job whose end ended the wait (0 = none): job_log then returns its whole output
 }
 
 // pureJobWait waits up to d on this chat's job id (0: any of its running jobs). It ends early when a watched job exits,
@@ -394,28 +395,22 @@ func (a *App) pureJobWait(ctx context.Context, s *session, id int, d time.Durati
 	if env.Status != nil {
 		env.Status(fmt.Sprintf("Waiting up to %s for a background job", jobDur(d)))
 	}
-	t := time.NewTicker(250 * time.Millisecond)
+	// Woken by the jobs themselves (tools.JobsChanged: any new output or an exit), so the wait ends the moment a job
+	// exits or prints what it waits for; the ticker is only a safety net.
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	end := time.NewTimer(d)
 	defer end.Stop()
 	nudge := tools.Nudged(ctx) // Unreleased (steer.go): a new message from the user ends the wait
 	for {
-		select {
-		case <-ctx.Done():
-			return jobWaitEnd{waited: time.Since(start), why: "the turn was stopped"}
-		case <-nudge:
-			return jobWaitEnd{waited: time.Since(start), why: steerWhy}
-		case <-end.C:
-			return jobWaitEnd{waited: time.Since(start)}
-		case <-t.C:
-		}
+		changed := tools.JobsChanged() // taken before the look, so what happens after it still wakes the wait
 		for jid, from := range watch {
 			v, ok := env.Jobs.View(jid, owner)
 			if !ok {
 				continue
 			}
 			if !v.Running {
-				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d %s", v.ID, jobState(v))}
+				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d %s", v.ID, jobState(v)), exited: v.ID}
 			}
 			fresh := ""
 			if from < len(v.Output) {
@@ -427,6 +422,16 @@ func (a *App) pureJobWait(ctx context.Context, s *session, id int, d time.Durati
 			if anyOutput && strings.TrimSpace(fresh) != "" {
 				return jobWaitEnd{waited: time.Since(start), why: fmt.Sprintf("job %d printed new output", v.ID)}
 			}
+		}
+		select {
+		case <-ctx.Done():
+			return jobWaitEnd{waited: time.Since(start), why: "the turn was stopped"}
+		case <-nudge:
+			return jobWaitEnd{waited: time.Since(start), why: steerWhy}
+		case <-end.C:
+			return jobWaitEnd{waited: time.Since(start)}
+		case <-changed:
+		case <-t.C:
 		}
 	}
 }
@@ -541,7 +546,8 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 			w = int(pureJobMaxWait / time.Second / 2) // until alone: wait for it, up to 5 minutes
 		}
 		if w > 0 {
-			waited = a.pureJobWait(ctx, s, max(id, 0), time.Duration(w)*time.Second, until, false).line()
+			we := a.pureJobWait(ctx, s, max(id, 0), time.Duration(w)*time.Second, until, false)
+			waited = we.line()
 			if waited != "" {
 				waited += " "
 			}
@@ -573,10 +579,16 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 	switch name {
 	case pureLogName:
 		n := pureJobLines
-		if l, ok := firstInt(m, []string{"lines"}); ok && l > 0 {
+		l, named := firstInt(m, []string{"lines"})
+		if named && l > 0 {
 			n = min(l, pureJobMaxLines)
 		}
 		v, _ = env.Jobs.View(id, owner) // after a wait, the job as it is now
+		if !v.Running && !(named && l > 0) {
+			// Finn, 2026-12-14: a job that ended is read whole, not its last 40 lines: what a command printed up to its
+			// exit is its result (capOutput still keeps the end of a very long one, and says what it cut).
+			n = pureJobMaxLines
+		}
 		head := fmt.Sprintf("Job %d %s", v.ID, jobState(v))
 		if u := v.URL(); u != "" && v.Running {
 			head += " and serves on " + u

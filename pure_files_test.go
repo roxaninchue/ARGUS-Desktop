@@ -289,7 +289,7 @@ func TestPureSystemListsFileTools(t *testing.T) {
 	}
 	// The schemas stay short: every word is sent on every call.
 	b, _ := json.Marshal(pureReadSet())
-	if len(b) > 1800 {
+	if len(b) > 1880 { // 1800 until file_search's wait (Dec 2026)
 		t.Fatalf("tool schemas are %d bytes", len(b))
 	}
 	for _, tl := range pureSet() {

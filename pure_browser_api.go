@@ -518,6 +518,9 @@ func (a *App) pureCloseRun(ctx context.Context) string {
 		return "Not closed: the browser has no tab open."
 	}
 	title := firstNonEmpty(v.Title, v.URL)
+	if why := coopRefuseClose(v.Current); why != "" { // dual access (browser_coop.go)
+		return fmt.Sprintf("Not closed: %s (%q). It stays open.", why, clipShortCU(title, 80))
+	}
 	nv := a.BrowserCloseTab(v.Current)
 	return fmt.Sprintf("Closed the tab %q. %d tab(s) open now.", clipShortCU(title, 80), len(nv.Tabs))
 }

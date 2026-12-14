@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
@@ -70,7 +71,8 @@ func pureFileTools() []llm.Tool {
 		pureTool(pureListName, "List a folder as a tree with file sizes.",
 			map[string]any{"path": str("Folder (default: the working folder)"), "depth": num("Levels, default 2")}),
 		pureTool(pureSearchName, "Search the text of the files under a folder. Returns file:line: text for each matching line.",
-			map[string]any{"pattern": str("Regular expression or plain text, case-insensitive"), "path": str("Folder (default: the working folder)"), "glob": str("File name filter, e.g. *.go")}, "pattern"),
+			map[string]any{"pattern": str("Regular expression or plain text, case-insensitive"), "path": str("Folder (default: the working folder)"), "glob": str("File name filter, e.g. *.go"),
+				"wait": num("Seconds to wait for a first match")}, "pattern"),
 	}
 }
 
@@ -223,6 +225,9 @@ func pureFileArgsFor(tool, alias, raw string) string {
 		if g := firstStr(m, globKeys); g != "" {
 			out["glob"] = g
 		}
+		if w := fileWaitOf(m); w > 0 {
+			out["wait"] = int(w / time.Second)
+		}
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
@@ -320,9 +325,30 @@ func (a *App) pureFileRun(ctx context.Context, s *session, c llm.ToolCall) strin
 	if g, _ := m["glob"].(string); name == pureListName && g != "" {
 		return capHead(pureGlob(ctx, &env, m), pureFileCap, name)
 	}
+	wait := time.Duration(0)
+	if name == pureSearchName {
+		wait = fileWaitOf(m)
+		delete(m, "wait") // the search itself takes no wait (pure_filewait.go waits around it)
+	}
 	b, _ := json.Marshal(m)
-	out := tools.RunCtx(ctx, &env, name, string(b))
-	out = capHead(pureFileFacts(out), pureFileCap, name)
+	var out, waited string
+	if wait > 0 {
+		root, _ := m["path"].(string)
+		if full, ok := env.LocalPath(firstNonEmpty(root, ".")); ok {
+			root = full
+		}
+		o, took, found := waitSearch(ctx, root, wait, func() string { return tools.RunCtx(ctx, &env, name, string(b)) })
+		out = o
+		switch {
+		case found && took > 0:
+			waited = "Waited " + jobDur(took) + " for a match. "
+		case !found && ctx.Err() == nil:
+			waited = "Waited " + jobDur(took) + "; nothing matched. "
+		}
+	} else {
+		out = tools.RunCtx(ctx, &env, name, string(b))
+	}
+	out = capHead(waited+pureFileFacts(out), pureFileCap, name)
 	if name == pureReadName {
 		out += pureWholeFile(&env, m, out)
 	}

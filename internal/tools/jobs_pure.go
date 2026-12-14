@@ -133,6 +133,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 		}
 		j.mu.Unlock()
 		close(ended)
+		jobsKick()
 	}()
 	finished := func() string {
 		j.mu.Lock()
@@ -142,11 +143,20 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	tick := time.NewTicker(200 * time.Millisecond)
+	tick := time.NewTicker(time.Second) // a safety net: new output wakes the wait at once (JobsChanged)
 	defer tick.Stop()
 	nudge := Nudged(ctx) // Unreleased (nudge.go): a new message keeps the command running, as a job
 	for {
+		var printed <-chan struct{}
+		if until != nil {
+			printed = JobsChanged() // taken before the look, so output printed after it still wakes the wait
+			if until(j.text()) {
+				break
+			}
+		}
 		select {
+		case <-printed:
+			continue
 		case <-ended:
 			return finished(), 0
 		case <-nudge:
@@ -168,9 +178,7 @@ func (js *Jobs) RunOrKeep(ctx context.Context, sh *Shell, cmd, owner string, wai
 			}
 			return "exit 130 · stopped by the user\n" + tail(j.text(), 2000), 0
 		case <-tick.C:
-			if until == nil || !until(j.text()) {
-				continue
-			}
+			continue // the look at the top of the loop
 		case <-timer.C:
 		}
 		break
