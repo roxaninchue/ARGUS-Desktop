@@ -346,6 +346,19 @@
       items.forEach(s => rows.append(rowEl(s, ags, draw)));
       host.append(rows);
       if (!opts.bot) newForm(host, draw);
+      // account-migration: passwords saved in a browser or password manager come in from its CSV export.
+      if (!opts.bot && typeof api().AccountImport === "function") {
+        const imp = el("div", "sf-import keyrow", `<button type="button" class="btn line sm">${svg("upload", "i xs")}<span>Import passwords…</span></button><span class="td sf-import-msg">From a CSV export of Chrome, Edge, Firefox, Safari or a password manager.</span>`);
+        imp.querySelector("button").onclick = async () => {
+          const m = imp.querySelector(".sf-import-msg");
+          const r = await api().AccountImport();
+          if (!r || r.cancelled) return;
+          if (r.error) { m.textContent = r.error; return; }
+          m.textContent = `Added ${r.added}, updated ${r.updated}, already saved ${r.unchanged}` + (r.skipped ? `, skipped ${r.skipped}` : "") + ((r.failed || []).length ? `, couldn't save ${r.failed.length}` : "") + ". Delete the export file now: it holds your passwords in plain text.";
+          setTimeout(draw, 2500);
+        };
+        host.append(imp);
+      }
     };
     await draw();
     return draw;

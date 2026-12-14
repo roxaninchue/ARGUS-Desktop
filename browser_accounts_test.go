@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -214,5 +215,23 @@ func TestAccountFillOnlyOwnHost(t *testing.T) {
 	if got := a.AccountsForPage(); len(got) != 0 {
 		// http page's host is still gitlab.com; listing is fine, filling is not
 		_ = got
+	}
+}
+
+func TestAccountImportFromExport(t *testing.T) {
+	v := testVault(t)
+	p := t.TempDir() + "/passwords.csv"
+	if err := os.WriteFile(p, []byte("name,url,username,password\ngitlab,https://gitlab.com/,finn,"+acctTestPass+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := accountImportPick
+	accountImportPick = func() string { return p }
+	t.Cleanup(func() { accountImportPick = old })
+	r := (&App{ctx: context.Background()}).AccountImport()
+	if r.Error != "" || r.Added != 1 {
+		t.Fatalf("import: %+v", r)
+	}
+	if a, ok := v.FindAccount("gitlab.com", "finn"); !ok || a.From != "import" {
+		t.Fatalf("account: %+v", a)
 	}
 }

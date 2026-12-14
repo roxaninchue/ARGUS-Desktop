@@ -29,11 +29,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
+	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // accountCaps are the sign-ins waiting for the user's click.
@@ -460,4 +462,56 @@ func (a *App) AccountFill(id string) string {
 		return "This page has no sign-in form to fill."
 	}
 	return ""
+}
+
+// ---------------- importing a password export (Settings › Secrets) ----------------
+
+// AccountImportResult is what an import did, or why it didn't run.
+type AccountImportResult struct {
+	vault.ImportResult
+	Cancelled bool   `json:"cancelled,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// accountImportPick replaces the file picker in tests.
+var accountImportPick func() string
+
+// AccountImport asks for a browser's or password manager's CSV export and keeps every login in it as a site account
+// (vault.ImportAccounts). The file is read once; nothing of it is kept.
+func (a *App) AccountImport() AccountImportResult {
+	v := a.secrets()
+	if v.Locked != nil && v.Locked() {
+		return AccountImportResult{Error: vault.ErrLocked.Error() + "."}
+	}
+	var p string
+	if accountImportPick != nil {
+		p = accountImportPick()
+	} else {
+		var err error
+		p, err = wr.OpenFileDialog(a.ctx, wr.OpenDialogOptions{Title: "Import passwords (a CSV export from your browser or password manager)",
+			Filters: []wr.FileFilter{{DisplayName: "Password export (csv)", Pattern: "*.csv"}}})
+		if err != nil {
+			return AccountImportResult{Error: err.Error()}
+		}
+	}
+	if p == "" {
+		return AccountImportResult{Cancelled: true}
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return AccountImportResult{Error: "Couldn't open that file: " + err.Error()}
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > 16<<20 {
+		return AccountImportResult{Error: "That file is too big to be a password export."}
+	}
+	rows, skipped, err := vault.ParsePasswordCSV(f)
+	if err != nil {
+		return AccountImportResult{Error: err.Error()}
+	}
+	res, err := v.ImportAccounts(rows, skipped)
+	if err != nil {
+		return AccountImportResult{Error: err.Error()}
+	}
+	return AccountImportResult{ImportResult: res}
 }
