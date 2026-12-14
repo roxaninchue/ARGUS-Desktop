@@ -19,6 +19,10 @@ package tools
 // read as commands, and the data arguments of commands that only print or search dropped. It is still pattern
 // matching, not a sandbox: a command assembled at run time (a variable from a file, base64, a script written
 // earlier and run later) can get past it. It only ever adds what the checks look at: the raw text is checked too.
+//
+// B1 (Push B review, 2026-12-14): where runsOf stops reading (past expandMax, or nesting past expandDepth) it hands
+// back the raw text as well, so every check that reads runsOf sees at least what it saw on the raw text before Push
+// B. xargs sh -c and a printout written to a file that the same command line then runs are read as commands too.
 
 import (
 	"regexp"
@@ -35,26 +39,49 @@ const expandMax = 256 << 10
 // runsOf is cmd as the simple commands it runs, one per line. It reads backslashes both ways (a POSIX escape, as
 // in g\it, and a Windows path separator, as in C:\Users) and keeps the lines of both.
 func runsOf(cmd string) string {
-	if len(cmd) > expandMax {
-		cmd = cmd[:expandMax]
+	x, cut := runsOfRead(cmd)
+	if cut { // not all of it was read: the raw text is checked too, as before Push B
+		return x + "\n" + cmd
+	}
+	return x
+}
+
+// runsOfRead is runsOf without the fallback; cut is true when it stopped reading (the text is longer than expandMax,
+// or nesting went past expandDepth).
+func runsOfRead(cmd string) (string, bool) {
+	cut := len(cmd) > expandMax
+	raw := cmd
+	if cut {
+		raw = cmd[:expandMax]
 	}
 	seen := map[string]bool{}
 	var out []string
 	for _, posix := range []bool{true, false} {
-		x := &expander{posix: posix, vars: map[string]string{}}
-		for _, l := range x.text(cmd, 0) {
+		x := &expander{posix: posix, vars: map[string]string{}, cut: &cut}
+		for _, l := range x.text(raw, 0) {
 			if l = strings.TrimSpace(l); l != "" && !seen[l] {
 				seen[l] = true
 				out = append(out, l)
 			}
 		}
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), cut
 }
 
 type expander struct {
 	posix bool
 	vars  map[string]string // NAME=value set earlier in the same command line ($NAME reads it)
+	cut   *bool             // set when reading stopped at a limit (runsOf then adds the raw text)
+	// stopAtInterp makes unwrap stop at a shell or an interpreter instead of reading its -c string (pipedToInterp
+	// asks whether a pipe reaches one: xargs sh -c '{}' does).
+	stopAtInterp bool
+}
+
+// limit records that reading stopped early.
+func (x *expander) limit() {
+	if x.cut != nil {
+		*x.cut = true
+	}
 }
 
 // shWord is one word: its text with quotes resolved; quoted when any part was quoted; spaced when a quoted part
@@ -79,6 +106,7 @@ var (
 // each line's commands.
 func (x *expander) text(s string, depth int) []string {
 	if depth > expandDepth {
+		x.limit()
 		return nil
 	}
 	s = ifsVar.ReplaceAllString(s, " ")
@@ -153,7 +181,7 @@ func (x *expander) text(s string, depth int) []string {
 // feedsInterp is true when a line with a heredoc runs a shell or an interpreter anywhere on it: its stdin, a pipe
 // or a later command may run the body (cat <<EOF > x.sh && bash x.sh runs it too).
 func (x *expander) feedsInterp(line string) bool {
-	y := &expander{posix: x.posix, vars: map[string]string{}}
+	y := &expander{posix: x.posix, vars: map[string]string{}, cut: x.cut, stopAtInterp: true}
 	cmds, _ := y.lex(line)
 	for _, c := range cmds {
 		argv, _ := y.unwrap(c.w, 0)
@@ -170,7 +198,8 @@ func (x *expander) feedsInterp(line string) bool {
 func (x *expander) commands(s string, depth int) []string {
 	cmds, nested := x.lex(s)
 	var out []string
-	for _, n := range nested { // $(…) and `…` run too
+	written := map[string]string{} // echo 'git push' > x.sh: the file's text, for a later sh x.sh on this line
+	for _, n := range nested {     // $(…) and `…` run too
 		out = append(out, x.text(n, depth+1)...)
 	}
 	for i, c := range cmds {
@@ -205,8 +234,14 @@ func (x *expander) commands(s string, depth int) []string {
 			if x.pipedToInterp(cmds, i, depth) { // echo 'rm -rf ~/x' | sh: what it prints runs
 				out = append(out, x.text(strings.ReplaceAll(joinWords(argv[1:]), `\n`, "\n"), depth+1)...)
 			}
+			if f, data := redirectTarget(argv); f != "" && (name == "echo" || name == "printf" || name == "write-output") {
+				written[f] += strings.ReplaceAll(data, `\n`, "\n") + "\n"
+			}
 			out = append(out, keepRedirects(argv))
 			continue
+		}
+		if f := runsFile(argv); f != "" && written[f] != "" { // echo git push > x.sh; sh x.sh
+			out = append(out, x.text(written[f], depth+1)...)
 		}
 		argv = dropMessages(argv)
 		// sh -c '…' further along (find -exec sh -c, docker exec c bash -lc, ssh host sh -c): read the string too.
@@ -222,10 +257,13 @@ func (x *expander) commands(s string, depth int) []string {
 	return out
 }
 
-// pipedToInterp is true when command i's output reaches a shell or an interpreter later in its pipeline.
+// pipedToInterp is true when command i's output reaches a shell or an interpreter later in its pipeline, directly
+// or through a wrapper (sudo bash, xargs -I{} sh -c '{}', xargs bash -c).
 func (x *expander) pipedToInterp(cmds []shCmd, i, depth int) bool {
+	y := *x
+	y.stopAtInterp = true
 	for j := i; j+1 < len(cmds) && cmds[j].pipe; j++ {
-		argv, _ := x.unwrap(cmds[j+1].w, depth)
+		argv, _ := y.unwrap(cmds[j+1].w, depth)
 		if len(argv) > 0 && isInterp(cmdName(argv[0].s)) {
 			return true
 		}
@@ -240,6 +278,48 @@ func joinWords(ws []shWord) string {
 	}
 	return strings.Join(p, " ")
 }
+
+// redirectTarget is the file a printing command writes to (echo … > f, printf … >> f) and the text it writes.
+func redirectTarget(argv []shWord) (file, data string) {
+	var d []string
+	for i := 1; i < len(argv); i++ {
+		w := argv[i]
+		t := strings.TrimLeft(w.s, "1")
+		if !w.quoted && strings.HasPrefix(t, ">") {
+			f := strings.TrimLeft(t, ">|")
+			if f == "" && i+1 < len(argv) {
+				i++
+				f = argv[i].s
+			}
+			if f != "" && !strings.HasPrefix(f, "&") {
+				file = cleanRunPath(f)
+			}
+			continue
+		}
+		d = append(d, w.s)
+	}
+	return file, strings.Join(d, " ")
+}
+
+// runsFile is the script file a command runs: sh x.sh, bash -e ./x.sh, python3 x.py, source x.sh, . x.sh, ./x.sh.
+func runsFile(argv []shWord) string {
+	name := cmdName(argv[0].s)
+	if isInterp(name) || name == "source" || name == "." {
+		for _, w := range argv[1:] {
+			if strings.HasPrefix(w.s, "-") || strings.HasPrefix(w.s, "+") {
+				continue
+			}
+			return cleanRunPath(w.s)
+		}
+		return ""
+	}
+	if strings.ContainsAny(argv[0].s, `/\`) {
+		return cleanRunPath(argv[0].s)
+	}
+	return ""
+}
+
+func cleanRunPath(p string) string { return strings.TrimPrefix(strings.TrimPrefix(p, "./"), ".\\") }
 
 // keepRedirects is a printing command without its data, keeping its redirects (echo > notes.txt empties a file).
 func keepRedirects(argv []shWord) string {
@@ -305,6 +385,14 @@ func isInterp(name string) bool { return shellNames[name] || codeInterp.MatchStr
 // -o pipefail, +o posix, -O extglob, --rcfile f; a bundle like -euo or -xec counts each o/O; + options are options
 // too (+e, +x). ok is false when there is no -c (a script file, or stdin).
 func shellC(args []shWord) (string, bool) {
+	if k, ok := shellCAt(args); ok {
+		return args[k].s, true
+	}
+	return "", false
+}
+
+// shellCAt is the index in args of the -c string (see shellC).
+func shellCAt(args []shWord) (int, bool) {
 	c := false
 	for i := 0; i < len(args); i++ {
 		a := args[i].s
@@ -325,12 +413,12 @@ func shellC(args []shWord) (string, bool) {
 			}
 		default:
 			if c {
-				return a, true
+				return i, true
 			}
-			return "", false
+			return 0, false
 		}
 	}
-	return "", false
+	return 0, false
 }
 
 // codeFlags are the options that hand an interpreter code on its command line.
@@ -385,7 +473,11 @@ var assignWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // or an interpreter's -c string, which comes back in nested to read as its own command line. A lookup
 // (command -v rm) comes back as it is, for commands() to treat as printing.
 func (x *expander) unwrap(w []shWord, depth int) (argv []shWord, nested []string) {
-	for guard := 0; guard < 32 && len(w) > 0; guard++ {
+	for guard := 0; len(w) > 0; guard++ {
+		if guard == 32 {
+			x.limit() // 32 wrappers deep: stop reading, the raw text is checked
+			break
+		}
 		for len(w) > 0 && assignWord.MatchString(w[0].s) {
 			w = w[1:]
 		}
@@ -393,14 +485,23 @@ func (x *expander) unwrap(w []shWord, depth int) (argv []shWord, nested []string
 			return nil, nested
 		}
 		name := cmdName(w[0].s)
+		if x.stopAtInterp && isInterp(name) {
+			return w, nested
+		}
 		switch {
 		case name == "command" && len(w) > 1 && (w[1].s == "-v" || w[1].s == "-V"):
 			return w, nested // a lookup: prints where rm is, runs nothing
 		case name == "eval":
 			return nil, append(nested, joinWords(w[1:]))
 		case shellNames[name]:
-			if s, ok := shellC(w[1:]); ok {
-				return nil, append(nested, s)
+			if k, ok := shellCAt(w[1:]); ok {
+				nested = append(nested, w[1+k].s)
+				if !w[1+k].quoted && 2+k < len(w) {
+					// sh -c git push runs git with $0=push; a model writing it means git push, so read that too
+					// (main read the raw text and asked).
+					nested = append(nested, joinWords(w[1+k:]))
+				}
+				return nil, nested
 			}
 			return w, nested
 		case codeInterp.MatchString(name):
@@ -489,6 +590,7 @@ func (x *expander) lex(s string) (cmds []shCmd, nested []string) {
 	var cur []shWord
 	var b strings.Builder
 	inWord, quoted, spaced := false, false, false
+	braces := 0 // open { in the current word
 	endWord := func() {
 		if inWord {
 			t := b.String()
@@ -499,6 +601,7 @@ func (x *expander) lex(s string) (cmds []shCmd, nested []string) {
 		}
 		b.Reset()
 		inWord, quoted, spaced = false, false, false
+		braces = 0
 	}
 	endCmd := func(pipe bool) {
 		endWord()
@@ -587,6 +690,15 @@ func (x *expander) lex(s string) (cmds []shCmd, nested []string) {
 			} else {
 				endCmd(true)
 			}
+		case c == '{' && (inWord || i+1 < n && s[i+1] == '}'), c == '}' && braces > 0:
+			// A brace inside a word (-I{}, ${x}) or an empty pair ({} in find -exec, xargs -I {}) is a letter.
+			if c == '{' {
+				braces++
+			} else {
+				braces--
+			}
+			b.WriteByte(c)
+			inWord = true
 		case c == ';' || c == '&' || c == '\n' || c == '(' || c == ')' || c == '{' || c == '}':
 			endCmd(false)
 		default:
