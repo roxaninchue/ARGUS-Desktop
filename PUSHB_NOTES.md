@@ -3,7 +3,55 @@
 Branch `floor-b-wip`, based on main f6c11f60. Rebuilt from scratch on 2026-12-14 because the earlier
 Push B diff only lived in another checkout. Do not merge until gate and a fresh review are both green.
 
-## State (2026-12-14 ~10:00 CAT; supersedes the 09:35 state)
+## State (2026-12-14 ~13:30 CAT): review findings B1–B5 + should-fixes fixed, test-first
+Every fix: failing test committed first and run on the unfixed code, then the fix, then the passing run (evidence with
+the failing/passing output: /workspace/work/pushb_fix_evidence.md in the Hark sandbox, not in the repo).
+- B1 regression vs main — tests 9825497, fix 0e8c36b. runsOf appends the raw text whenever it stops reading
+  (256 KiB cut, nesting past expandDepth, 32 wrappers), so FloorReason, risky and riskyExtra's publish see at least
+  what main saw. xargs <shell> (incl. `-I{} sh -c '{}'`) is an interpreter for pipedToInterp; `echo … > f; sh f`
+  (also `. f`, `source f`, `./f`, `python f`) reads what was written as commands; `{}` inside a word is a letter;
+  an unquoted `sh -c git push` also reads the joined words. Parity: guard_parity_test.go holds every review probe main
+  floored (204 + 11 long/deep) and the 30 it marked risky; all pass, minus the listed deliberate drops (parityDrops).
+- B5 browser_api writes — test da1de09, fix b05b92b. Full access POST/PUT/PATCH/DELETE go through pureFloorWhy (the
+  click path's card: no Always allow, floorWait, held no) with browserAPIFloor's reason; GET/HEAD unchanged.
+- B2 control structures — test 46863ba, fix fc4ff07. then/else/elif/do/!/if/while/until stripped before the command
+  name (unwrap, removesIn, movesOrEmptiesIn). Side fix: a redirect to /dev/null, /dev/std*, NUL, >&N empties nothing.
+- B3 find -exec/-execdir/-ok/-okdir — test 0e08159, fix 4e650e2 (findExecs: words up to ; \; ';' +).
+- B4 run_code deletes with alias-resolved imports — tests 45d06d8, fix 57790e4. internal/tools/guard_code.go:
+  per-language import resolvers (Python, Node, Go, Rust use) → module.func, calls read with strings/comments blanked;
+  exact call names for Deno, Ruby FileUtils/File/Dir, .NET, PowerShell, Perl/PHP. FloorReasonCode for run_code (pure
+  runner, legacy runCode, legacy gate's code titles).
+- Should-fixes + false positives — tests 0135e24, fix c0107c0: git globals on lexed words, git aliases (-c alias.x,
+  git config alias.x, ! aliases), git reset --hard / checkout -- . / restore / stash drop|clear / branch -D,
+  truncate -s 0 / : > f / > f / cp /dev/null f / mv f /dev/null, rsync --delete* / --remove-source-files,
+  gh repo|release|gist delete, gh api non-GET (or with fields), gh pr comment|merge|review, gh issue comment,
+  git send-email, curl -X DELETE / -F / -T, ssh host <cmd>, cargo +toolchain publish, helm/crane/oras push; shell
+  code patterns read on runsOf + masked text + interpreter code (readCmd); dry runs aren't publishes; git log
+  -S/-G/--author values dropped; print/log/raise call arguments aren't commands (risky still reads them, runsOfAll).
+  False positives are their own group: guard_falsepos_test.go (TestFloorFalsePositives).
+Trade-offs (blocker wins):
+- Past runsOf's limits the raw text is read again, so a >256 KiB or >6-deep command that merely mentions
+  "git push" asks (as on main).
+- run_code keeps main's raw-text read: print('git push') or raise ValueError('npm publish failed') in run_code asks
+  (main asked); console.log('npm publish') and s = 'Remember to npm publish' don't (main didn't floor them either).
+- Dry runs are off the floor but still risky in Auto (as on main). `for d in …; do rm -rf $d; done` asks (variable
+  target). parityDrops (on the floor on main, off now, by design): commit messages via heredoc, echo 'git push' >
+  notes.md, comments, grep/rg/echo of code words, git log -S, the four dry runs, console.log/s = '…' in run_code.
+Accepted limits / not done: hand_to_cli isn't floored (its CLI runs outside the floor's view); git aliases from the
+user's real ~/.gitconfig aren't known; kubectl delete, terraform destroy, aws s3 rm/rb, gsutil rm, rclone
+delete/purge, DROP TABLE via sqlite3/psql/mysql, sed -i, tar --remove-files, zip -m, git rm, `node -e
+"fs.promises.rm('x')"` (Node's predefined fs global without require), hub release create, skopeo copy, make deploy /
+npm run deploy are not on the floor (main didn't floor them either; not in the should-fix list). Nits not done:
+browserFloorWords additions; main's agentQuestion not folding on Stop.
+- Gate fix (test-only, c851af4): TestSpecialistGuardStops (internal/agents) read the results slice without the lock
+  OnResult writes it under; the first gate run this round failed on it with DATA RACE, and it reproduces on origin/main
+  4102c27 (-race -count=200). Read under f.mu now; -count=200 clean. Worth taking to main on its own.
+Gate on c851af4 (same arm64 Debian 13 rootless sysroot, Go 1.27.5, no display, CI's commands): gofmt clean;
+go vet -tags webkit2_41 ./... exit 0; go test -race -tags webkit2_41 -count=1 ./... exit 0, 47/47 packages ok, no
+DATA RACE. jsdom: agents 12/12, questions 24/24, floorexpiry 10/10, floorexpiry_agents 30/30, specs 51/51,
+botchat 27/27, approvals all pass.
+
+## Earlier state (2026-12-14 ~10:00 CAT; supersedes the 09:35 state)
 Steps 1–6 done (aa28b11e … 380d8bff), plus 394a0212 (emitHook race fix) and 618d1baa (test race fix below). Gate run
 in an arm64 Debian 13 sandbox with a rootless sysroot (gcc-14, libgtk-3-dev, libwebkit2gtk-4.1-dev, libx11-dev,
 Go 1.27.5; real golang.design/x/hotkey, no stubs), same commands as CI's Linux step, no display:
@@ -78,8 +126,7 @@ card folding and separation from ask_user question cards all correct. Findings:
 - Nits: browserFloorWords coverage; hand_to_cli unfloored (note as limit); main's agentQuestion doesn't fold on Stop.
 Probe tables: /workspace/work/pushb_review_probes (Hark sandbox, not in repo).
 
-Remaining before main: CI's -race step is green on the rebased branch (no display); fix B1–B5 (+ should-fixes) and re-review;
-the owner's approval. Then delete this file. Optional: the keychain-cleanup flake above.
+Remaining before main: a fresh re-review of the fixes (see State above); the owner's approval. Then delete this file. Optional: the keychain-cleanup flake above.
 
 ## What is in this branch
 - `internal/tools/guard_expand.go` (new): `runsOf(cmd)` — a small shell lexer/expander that turns a command into what
