@@ -791,6 +791,9 @@ func (a *App) botGate(ctx context.Context, id, title, detail string) bool {
 		}
 		return a.botAskWithin(ctx, id, title, detail, why, floorWait)
 	}
+	if why := floorFrom(ctx); why != "" { // a floor card in Ask or Auto (an Always allow rule skipped the first card)
+		return a.botAskWithin(ctx, id, title, detail, why, floorWait)
+	}
 	return a.botAsk(ctx, id, title, detail)
 }
 
@@ -848,6 +851,7 @@ func (a *App) botAskWithin(ctx context.Context, id, title, detail, floor string,
 	case v := <-ch:
 		return v > 0
 	case <-expire:
+		floorExpired(ctx)
 		a.botEmit("confirm_expired", map[string]any{"id": rid, "bot": id})
 		return false
 	case <-a.botCtx().Done():

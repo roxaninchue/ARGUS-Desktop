@@ -208,3 +208,63 @@ func TestFloorBotAsks(t *testing.T) {
 		t.Fatalf("Stop didn't fold an ordinary bot card: %v", g)
 	}
 }
+
+// Review fix (Push B): a floor card on an agent's card that nobody answers in time says so in the result ("nobody
+// answered"), not "the user declined"; and in Ask or Auto (an Always allow rule skipped the first card) the agent's
+// floor card still says why and expires like the chat's.
+func TestFloorAgentExpiryIsNotADecline(t *testing.T) {
+	a, s := floorApp(t)
+	a.agents = agents.New(agents.Runtime{}, t.TempDir(), 1)
+	ev := recordFloor(t)
+	answerFloor(a, "")
+	old := floorWait
+	floorWait = 50 * time.Millisecond
+	defer func() { floorWait = old }()
+	asker := func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, "h4", title, detail) }
+	res := a.pureRun(withAsker(withDeclines(context.Background()), asker), s, shellCall("1", `{"command":"git push origin main"}`))
+	if !strings.Contains(res, "nobody answered the card") || strings.Contains(res, "declined") {
+		t.Fatalf("expiry read as: %q", res)
+	}
+	if e := ev.of("confirm_expired"); len(e) != 1 || e[0]["agent"] != "h4" {
+		t.Fatalf("confirm_expired: %v", e)
+	}
+	a.prefs.Composer.Approval = "auto"
+	ev2 := recordFloor(t)
+	if a.agentGateCtx(withFloor(context.Background(), "it publishes outside this computer"), "h4", pureFloorTitle, "npm publish") {
+		t.Fatal("an unanswered floor card in Auto counted as a yes")
+	}
+	c := ev2.of("confirm")
+	if len(c) != 1 || c[0]["floor"] != true || !strings.Contains(fmtAny(c[0]["why"]), "publishes outside") {
+		t.Fatalf("Auto floor card: %v", c)
+	}
+	if e := ev2.of("confirm_expired"); len(e) != 1 {
+		t.Fatalf("Auto floor card didn't expire: %v", e)
+	}
+}
+
+// The same for a bot: an unanswered floor card is reported as no answer, and in Auto it says why.
+func TestFloorBotExpiryIsNotADecline(t *testing.T) {
+	a := floorAgentApp(t)
+	recordFloor(t)
+	answerFloor(a, "")
+	old := floorWait
+	floorWait = 50 * time.Millisecond
+	defer func() { floorWait = old }()
+	fctx := withFloor(context.Background(), "it publishes outside this computer")
+	if a.botGate(fctx, "b9", pureFloorTitle, "npm publish") || !floorDidExpire(fctx) {
+		t.Fatal("a bot's unanswered floor card wasn't recorded as expired")
+	}
+	a.prefs.Composer.Approval = "auto"
+	ev := recordFloor(t)
+	if a.botGate(withFloor(context.Background(), "it publishes outside this computer"), "b9", pureFloorTitle, "npm publish") {
+		t.Fatal("an unanswered bot floor card in Auto counted as a yes")
+	}
+	if c := ev.of("confirm"); len(c) != 1 || c[0]["floor"] != true || c[0]["bot"] != "b9" {
+		t.Fatalf("Auto bot floor card: %v", c)
+	}
+	if e := ev.of("confirm_expired"); len(e) != 1 || e[0]["bot"] != "b9" {
+		t.Fatalf("Auto bot floor card didn't expire: %v", e)
+	}
+}
+
+func fmtAny(v any) string { s, _ := v.(string); return s }
