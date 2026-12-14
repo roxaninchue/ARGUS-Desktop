@@ -244,6 +244,11 @@ func (x *expander) commands(s string, depth int) []string {
 			out = append(out, x.text(written[f], depth+1)...)
 		}
 		argv = dropMessages(argv)
+		if name == "find" { // find … -exec rm {} \; runs rm on each file (B3, Push B review)
+			for _, run := range findExecs(argv) {
+				out = append(out, x.text(quoteWords(run), depth+1)...)
+			}
+		}
 		// sh -c '…' further along (find -exec sh -c, docker exec c bash -lc, ssh host sh -c): read the string too.
 		for k := 1; k < len(argv); k++ {
 			if shellNames[cmdName(argv[k].s)] {
@@ -274,6 +279,40 @@ func (x *expander) pipedToInterp(cmds []shCmd, i, depth int) bool {
 func joinWords(ws []shWord) string {
 	p := make([]string, 0, len(ws))
 	for _, w := range ws {
+		p = append(p, w.s)
+	}
+	return strings.Join(p, " ")
+}
+
+// findExecs are the commands find runs: the words after -exec, -execdir, -ok or -okdir up to ; (\; or ';') or +.
+func findExecs(argv []shWord) [][]shWord {
+	var runs [][]shWord
+	for k := 1; k < len(argv); k++ {
+		switch argv[k].s {
+		case "-exec", "-execdir", "-ok", "-okdir":
+		default:
+			continue
+		}
+		j := k + 1
+		for j < len(argv) && argv[j].s != ";" && argv[j].s != "+" && argv[j].s != `\` && argv[j].s != `\;` {
+			j++
+		}
+		if j > k+1 {
+			runs = append(runs, argv[k+1:j])
+		}
+		k = j
+	}
+	return runs
+}
+
+// quoteWords joins words back into shell text, single-quoting any word a shell would split or read.
+func quoteWords(ws []shWord) string {
+	p := make([]string, 0, len(ws))
+	for _, w := range ws {
+		if w.s == "" || strings.ContainsAny(w.s, " \t\n'\"\\$`;&|<>(){}*?[]#~!") && w.s != "{}" {
+			p = append(p, "'"+strings.ReplaceAll(w.s, "'", `'\''`)+"'")
+			continue
+		}
 		p = append(p, w.s)
 	}
 	return strings.Join(p, " ")
