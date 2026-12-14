@@ -643,8 +643,13 @@ func (a *App) pureBrowserAsk(ctx context.Context, not, name string, el browserEl
 	if a.workMode() == "plan" {
 		return not + " Plan mode. " + why
 	}
+	floor := ""
 	if a.approval() == "autopilot" {
-		return ""
+		// Argus_Loop.md Invariant 7 (Push B): Full access clicks and types on its own, but a click or Enter that pays,
+		// buys, posts, sends or deletes still needs the user's yes; signing in doesn't.
+		if floor = browserFloor(el, name == pureBTypeName, submit); floor == "" {
+			return ""
+		}
 	}
 	if h := pureHeld(ctx, not); h != "" {
 		return h
@@ -664,6 +669,9 @@ func (a *App) pureBrowserAsk(ctx context.Context, not, name string, el browserEl
 	if p := browserShortURL(el.Page); p != "" {
 		detail += " · " + p
 	}
+	if floor != "" { // no "Always allow", floorWait, and a no holds for the turn
+		return a.pureFloorWhy(ctx, title, detail, floor, not, "a browser action", map[string]any{"browser": true})
+	}
 	if a.pureChoiceWith(ctx, title, detail, why, "", map[string]any{"kind": "browser"}) == 0 {
 		if ctx.Err() != nil {
 			return not + " the turn was stopped."
@@ -673,6 +681,40 @@ func (a *App) pureBrowserAsk(ctx context.Context, not, name string, el browserEl
 			return not + " the user declined this typing."
 		}
 		return not + " the user declined this click."
+	}
+	return ""
+}
+
+// browserFloorWords are what an element's name says when clicking it pays, buys, posts, sends as the user, shares or
+// deletes: the part of browserRiskWords that is on the floor (Argus_Loop.md Invariant 7). Signing in, following,
+// saving or allowing isn't.
+var browserFloorWords = regexp.MustCompile(`(?i)\b(submit|send|post|publish|share|tweet|reply|comment|buy|purchase|pay|checkout|check ?out|place (your )?order|order now|book|reserve|subscribe|donate|delete|remove|transfer|withdraw|accept (and|&) (continue|pay)|cancel (my |your )?(order|subscription|account|booking))\b`)
+
+// browserFloor is why a click (or typing that presses Enter) needs a yes in Full access ("" = it doesn't): a form
+// that sends data (not a sign-in form), Enter in a box that sends what was typed, or a button that reads as
+// paying, buying, posting, sending or deleting.
+func browserFloor(el browserEl, typing, enter bool) string {
+	post := el.InForm && el.Method != "" && el.Method != "get" && el.Method != "dialog"
+	if typing {
+		if !enter || el.Password {
+			return ""
+		}
+		switch {
+		case post:
+			return "Enter here submits a form that sends what was typed"
+		case el.InForm || el.Search:
+			return ""
+		}
+		return "Enter in this box can send what was typed"
+	}
+	if el.Submits && el.Password {
+		return "" // a sign-in form
+	}
+	if el.Submits && post {
+		return "it submits a form that sends data"
+	}
+	if w := browserFloorWords.FindString(el.Name); w != "" {
+		return "it reads as \"" + strings.ToLower(w) + "\""
 	}
 	return ""
 }

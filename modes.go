@@ -413,6 +413,45 @@ func Catastrophic(title, detail string) string {
 // floorWait is how long a Full access floor card waits for the user; unanswered, it is a no.
 var floorWait = 10 * time.Minute
 
+// floorWhy is why a card stays on Full access's floor (Argus_Loop.md Invariant 7: deleting the user's data and
+// anything public always need a yes), "" when Full access may approve it itself:
+//
+//   - a card that carries a command (a risky command, code or git command, "Run …", a schedule, input to a job)
+//     whose command deletes the user's files or publishes (tools.FloorReason). Push B: the title no longer has to
+//     say "risky".
+//   - a permanent delete ("Delete Linux instance x?", "Delete …?") of anything but throwaway build output. Push B:
+//     "Delete Linux instance" ran in Full access with no card, because only "risky" titles were checked.
+//
+// A move to the Trash isn't on the floor: it can be put back.
+func floorWhy(title, detail string) string {
+	if strings.HasPrefix(title, "Delete") {
+		d := strings.TrimSpace(detail)
+		if pathLike(d) && tools.Throwaway(d) {
+			return "" // build/, node_modules/: output a build makes again
+		}
+		return "it permanently deletes something that may be yours"
+	}
+	t := strings.ToLower(title)
+	if strings.Contains(t, "risky") || strings.HasPrefix(t, "run ") || strings.HasPrefix(t, "schedule") || strings.HasPrefix(t, "send this to job") {
+		return tools.FloorReason(detail)
+	}
+	return ""
+}
+
+// floorLine is the line a floor card shows on why Full access asked (floor: tools.FloorReason's words).
+func floorLine(floor string) string {
+	wait := "a few minutes"
+	if m := int(floorWait.Minutes()); m >= 1 {
+		wait = fmt.Sprintf("%d minute%s", m, plural(m))
+	}
+	return "Full access still asks for this: " + floor + ". No answer in " + wait + " counts as No."
+}
+
+// pathLike is a detail that is one path (a delete card's target), not a sentence.
+func pathLike(d string) bool {
+	return d != "" && !strings.ContainsAny(d, "\n") && (filepath.IsAbs(d) || strings.HasPrefix(d, "~") || strings.HasPrefix(d, ".") || !strings.Contains(d, " "))
+}
+
 // gate is the tools' confirm hook. Auto shows the confirm card; Autopilot approves
 // everything except the hard blocklist, which is refused without asking.
 func (a *App) gate(title, detail string) bool {
@@ -421,13 +460,11 @@ func (a *App) gate(title, detail string) bool {
 		return false
 	}
 	if a.approval() == "autopilot" {
-		// Argus_Loop.md Invariant 7: permanent deletes of the user's files and publishing always
+		// Argus_Loop.md Invariant 7: permanent deletes of the user's data and publishing always
 		// need a real yes, so Full access shows the card for them and the run waits on it.
-		if strings.Contains(title, "risky") {
-			if why := tools.FloorReason(detail); why != "" {
-				emit(a.ctx, "ap_floor", map[string]string{"title": title, "detail": detail, "why": why})
-				return a.askWithin(title, detail, false, floorWait) > 0
-			}
+		if why := floorWhy(title, detail); why != "" {
+			emit(a.ctx, "ap_floor", map[string]string{"title": title, "detail": detail, "why": why})
+			return a.askFloor(title, detail, why) > 0
 		}
 		emit(a.ctx, "ap_approved", map[string]string{"title": title, "detail": detail})
 		return true

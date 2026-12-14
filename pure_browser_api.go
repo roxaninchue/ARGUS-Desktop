@@ -402,7 +402,11 @@ func (a *App) pureAPIRun(ctx context.Context, m map[string]any) string {
 		if a.workMode() == "plan" {
 			return not + " Plan mode. " + method + " can change something on " + ru.Host + "."
 		}
-		if a.approval() != "autopilot" {
+		if a.approval() == "autopilot" {
+			if h := pureHeld(ctx, not); h != "" {
+				return h // Push B: after a no on a floor card, a write through the page's API waits for the next message too
+			}
+		} else {
 			if h := pureHeld(ctx, not); h != "" {
 				return h
 			}

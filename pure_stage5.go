@@ -800,6 +800,8 @@ func (a *App) pureGitRun(ctx context.Context, s *session, c llm.ToolCall) string
 			if v == 2 && rule != "" {
 				a.addRule(rule)
 			}
+		} else if r := a.pureFloor(ctx, cmd, "Not run:", "a git command", map[string]any{"kind": "git"}); r != "" {
+			return r // Full access or a saved rule: git push still asks (Argus_Loop.md Invariant 7)
 		}
 	}
 	if env.Status != nil {
@@ -930,6 +932,8 @@ func (a *App) pureCodeRun(ctx context.Context, s *session, c llm.ToolCall) strin
 			pureDeclinedAs(ctx, code, "code")
 			return "Not run: the user declined this code, so what it would print is unknown."
 		}
+	} else if r := a.pureFloor(ctx, code, "Not run:", "code", map[string]any{"kind": "code", "lang": langLabel[lang]}); r != "" {
+		return r // Full access: code that pushes, publishes or deletes the user's files still asks (Invariant 7)
 	}
 	name := ".argus-code-" + randHex(4) + ext
 	if lang == "go" {

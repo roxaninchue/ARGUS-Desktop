@@ -630,6 +630,13 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 			}
 			return "Not sent: the user declined this input."
 		}
+	} else {
+		// Full access: input to a running shell or REPL is a command line, so the floor reads it like run_shell's
+		// (Push B: "rm -rf ~/x" typed into a running bash ran with no card; Argus_Loop.md Invariant 7).
+		extra := map[string]any{"kind": "input", "job": v.ID, "job_cmd": jobCmd(v.Cmd)}
+		if r := a.pureFloor(ctx, text, "Not sent:", "input to a job", extra); r != "" {
+			return r
+		}
 	}
 	before := len(v.Output)
 	if err := env.Jobs.Input(id, owner, text); err != nil {
