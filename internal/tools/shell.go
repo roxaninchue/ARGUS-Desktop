@@ -476,7 +476,8 @@ func init() {
 			if why := blocked(cmd); why != "" {
 				return shellRefusal(why)
 			}
-			if risky(cmd) && !e.ask("Run a risky command?", cmd) {
+			// Argus_Loop.md Invariant 7: what is on the floor asks too (the gate keeps asking for it in Full access).
+			if (risky(cmd) || FloorReason(cmd) != "") && !e.ask("Run a risky command?", cmd) {
 				return "The user did NOT approve this command. Don't run it; suggest a safer way or ask them."
 			}
 			if bg || auto {

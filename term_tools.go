@@ -370,8 +370,9 @@ func (a *App) workspaceFiles() (string, string) {
 
 // termAgentConfirm asks the user before a terminal_env action that destroys data. No confirm hook means no one
 // can approve, so the action is refused.
+// Push B: it asks with the call's context (ConfirmIn), so Stop ends a background agent's wait on it.
 func termAgentConfirm(e *tools.Env, title, detail string) bool {
-	return e != nil && e.Confirm != nil && e.Confirm(title, detail)
+	return e.ConfirmIn(title, detail)
 }
 
 // termRollbackDetail is the card text for an agent's rollback: which folder and which checkpoint.

@@ -316,6 +316,10 @@ func botIsRunning(id string) bool {
 }
 
 func (a *App) botEmit(event string, data any) {
+	if emitHook != nil { // tests
+		emitHook(event, data)
+		return
+	}
 	if a.ctx != nil {
 		wr.EventsEmit(a.ctx, event, data)
 	}

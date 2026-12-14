@@ -929,6 +929,131 @@ func (a *App) pureConfirm(ctx context.Context, cmd string) bool {
 	return v > 0
 }
 
+// ---------------- the floor (Argus_Loop.md Invariant 7) ----------------
+//
+// Push B (2026-12-14): Full access ran run_shell, git, run_code and job_input with no card at all, so git push,
+// npm publish and rm -rf ~/stuff ran without a yes, in the main chat, in background agents and in bots. Invariant 7:
+// deleting the user's data and anything public always need a human yes, and no mode, rule or task removes that.
+// pureFloor is that yes for the pure runner: whenever no card was shown (Full access, or a saved "Always allow"
+// rule), a command tools.FloorReason puts on the floor shows one. It has no "Always allow", it waits floorWait and
+// then counts as a no (confirm_expired folds it), and a no holds for the rest of the turn (declines), so the same
+// command, or another form of it, isn't asked again or run.
+
+// pureFloorTitle is the floor card's title for a command, code or job input.
+const pureFloorTitle = "Run a risky command?"
+
+type floorKey struct{}
+
+// withFloor marks an approval as a floor card for the agent's or bot's asker (bgagents.go, bots_run.go): it asks
+// even in Full access, and waits floorWait. why is the floor's reason.
+func withFloor(ctx context.Context, why string) context.Context {
+	return context.WithValue(ctx, floorKey{}, why)
+}
+
+// floorFrom is the floor's reason when the card being asked is a floor card ("" = an ordinary card).
+func floorFrom(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	s, _ := ctx.Value(floorKey{}).(string)
+	return s
+}
+
+// pureFloor shows the floor card for cmd when it is on the floor ("" = go on: not on the floor, or a yes). verb
+// starts the result when it doesn't run ("Not run:", "Not sent:"); kind names it in a held result ("a command");
+// extra goes on the card (its kind, a language, a job).
+func (a *App) pureFloor(ctx context.Context, cmd, verb, kind string, extra map[string]any) string {
+	why := tools.FloorReason(cmd)
+	if why == "" {
+		return ""
+	}
+	return a.pureFloorWhy(ctx, pureFloorTitle, cmd, why, verb, kind, extra)
+}
+
+// pureFloorWhy is pureFloor for a card whose reason the caller already knows (a browser click that buys or posts).
+func (a *App) pureFloorWhy(ctx context.Context, title, detail, why, verb, kind string, extra map[string]any) string {
+	d := turnDeclines(ctx)
+	if d != nil && d.declined != "" {
+		return d.heldLine(verb) // 0.32.2: one no holds for the turn, a floor no included
+	}
+	emit(a.ctx, "ap_floor", map[string]string{"title": title, "detail": detail, "why": why})
+	v := a.pureFloorAsk(ctx, title, detail, why, extra)
+	if v > 0 {
+		return ""
+	}
+	if ctx.Err() != nil {
+		return verb + " the turn was stopped."
+	}
+	if d != nil {
+		d.declined, d.what = jobCmd(detail), kind
+	}
+	if v < 0 {
+		return fmt.Sprintf("%s nobody answered the card within %s, so it counts as a no. Full access still needs the user's yes for this (%s). Do the rest of the work and report this as not done.", verb, pureFloorWaitWords(), why)
+	}
+	return verb + " the user declined this (" + why + "). Full access still asks before this, and the answer was no."
+}
+
+func pureFloorWaitWords() string {
+	if m := int(floorWait.Minutes()); m >= 1 {
+		return fmt.Sprintf("%d minute%s", m, plural(m))
+	}
+	return floorWait.Round(time.Millisecond).String()
+}
+
+// pureFloorAsk shows a floor card and waits: 1 yes, 0 no (or Stop), -1 nobody answered within floorWait. An agent's
+// or a bot's card asks through its asker, marked withFloor so Full access doesn't approve it there.
+func (a *App) pureFloorAsk(ctx context.Context, title, detail, why string, extra map[string]any) int {
+	if pureConfirmHook != nil {
+		if pureConfirmHook(detail) {
+			return 1
+		}
+		return 0
+	}
+	if f := askerFrom(ctx); f != nil {
+		if f(withFloor(ctx, why), title, detail) {
+			return 1
+		}
+		return 0
+	}
+	id := newID()
+	ch := make(chan int, 1)
+	a.mu.Lock()
+	a.pending[id] = ch
+	a.mu.Unlock()
+	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
+	payload := map[string]any{"id": id, "title": title, "detail": detail, "kind": "floor"}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	payload["why"], payload["floor"] = floorLine(why), true
+	emit(a.ctx, "confirm", payload)
+	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
+	if confirmShown != nil {
+		confirmShown(id)
+	}
+	done := context.Background().Done()
+	if a.ctx != nil {
+		done = a.ctx.Done()
+	}
+	t := time.NewTimer(floorWait)
+	defer t.Stop()
+	select {
+	case v := <-ch:
+		if v > 1 {
+			v = 1 // no "Always allow" on the floor
+		}
+		return v
+	case <-t.C:
+		emit(a.ctx, "confirm_expired", map[string]any{"id": id})
+		return -1
+	case <-ctx.Done():
+		emit(a.ctx, "confirm_gone", map[string]any{"id": id})
+		return 0
+	case <-done:
+		return 0
+	}
+}
+
 // appCtx marks an app_run call made in Plan mode, so connect refuses its writes and runs its reads.
 func appCtx(ctx context.Context, mode string) context.Context {
 	if mode == "plan" {
@@ -1155,6 +1280,8 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 			}
 			return "Not run: the user declined this command, so its output is unknown."
 		}
+	} else if r := a.pureFloor(ctx, cmd, "Not run:", "a command", nil); r != "" {
+		return r // no card was shown (Full access, or a saved rule): the floor still asks (Argus_Loop.md Invariant 7)
 	}
 	env := *a.tenv(s)
 	pureCheckpoint(&env, cmd) // a repo's files can be put back (pure_extras.go)

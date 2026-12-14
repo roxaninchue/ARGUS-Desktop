@@ -269,7 +269,7 @@ func init() {
 			if why := blocked(cmd); why != "" {
 				return shellRefusal(why)
 			}
-			if risky(cmd) && !e.ask("Run a risky git command?", cmd) {
+			if (risky(cmd) || FloorReason(cmd) != "") && !e.ask("Run a risky git command?", cmd) { // Invariant 7
 				return "The user did NOT approve this git command."
 			}
 			e.status("git " + a.s("args"))
@@ -289,7 +289,7 @@ func init() {
 			if cmd == "" {
 				return "No package manager found on this PC. " + installHint(e, name)
 			}
-			if !e.Confirm("Install "+name+"?", cmd) {
+			if !e.ConfirmIn("Install "+name+"?", cmd) {
 				return "The user did NOT approve installing " + name + "."
 			}
 			e.status("Installing " + name)
@@ -359,7 +359,7 @@ func runCode(e *Env, a args) string {
 	if why := blocked(guarded); why != "" {
 		return shellRefusal(why)
 	}
-	if risky(guarded) && !e.ask("Run risky code?", guarded) {
+	if (risky(guarded) || FloorReason(guarded) != "") && !e.ask("Run risky code?", guarded) { // Invariant 7
 		return "The user did NOT approve this code. Don't run it; suggest a safer way or ask them."
 	}
 	to := time.Duration(a.i("timeout_s", 120)) * time.Second

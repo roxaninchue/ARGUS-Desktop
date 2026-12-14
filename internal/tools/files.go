@@ -204,7 +204,7 @@ func init() {
 			if recentlyAskedTrash(e) {
 				return "Not done, and the user wasn't asked: you're removing files one at a time. Put this file and every other file still to remove in ONE file_trash call (paths: [...]), so the user gets one question for the whole list."
 			}
-			if !e.Confirm(trashTitle(1), e.Shown(path)) {
+			if !e.ConfirmIn(trashTitle(1), e.Shown(path)) {
 				return "The user did NOT approve deleting it."
 			}
 			noteTrashAsked(e)

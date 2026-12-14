@@ -64,6 +64,8 @@ func (a *App) pureProgramRun(ctx context.Context, s *session, c llm.ToolCall) st
 			}
 			return "Not added: the user declined."
 		}
+	} else if r := a.pureFloor(ctx, strings.TrimSpace(d.Program+" "+d.Args), "Not added:", "a model program", map[string]any{"kind": "program"}); r != "" {
+		return r // Full access starts the program: one that pushes or deletes the user's files still asks (Invariant 7)
 	}
 	if pureProgramHook != nil {
 		return pureProgramHook(d)

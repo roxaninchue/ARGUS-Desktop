@@ -24,6 +24,9 @@ type Env struct {
 	Root    string // the folder Argus was started in (the "project")
 	Yolo    bool
 	Confirm func(title, detail string) bool
+	// ConfirmCtx is Confirm with the call's context (Ctx), so Stop ends a card's wait and the card leaves the screen
+	// (Push B: a background agent's Full access floor card waited on context.Background). nil = Confirm.
+	ConfirmCtx func(ctx context.Context, title, detail string) bool
 	Status  func(line string) // one-line progress ("Running: npm test")
 	Shell   *Shell
 	Jobs    *Jobs
@@ -286,6 +289,20 @@ func (e *Env) Shown(path string) string {
 func (e *Env) ask(title, detail string) bool {
 	if e.Yolo {
 		return true
+	}
+	return e.ConfirmIn(title, detail)
+}
+
+// ConfirmIn asks through ConfirmCtx with this call's context when there is one, else through Confirm (nil = no).
+func (e *Env) ConfirmIn(title, detail string) bool {
+	if e == nil {
+		return false
+	}
+	if e.ConfirmCtx != nil {
+		return e.ConfirmCtx(e.ctx(), title, detail)
+	}
+	if e.Confirm == nil {
+		return false
 	}
 	return e.Confirm(title, detail)
 }

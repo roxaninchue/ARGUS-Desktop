@@ -229,8 +229,13 @@ func blocked(cmd string) string {
 	if catastrophic.MatchString(cmd) || catastrophic.MatchString(normalize(cmd)) || codeWipe.MatchString(cmd) {
 		return "it could wipe a disk, the system or your home folder"
 	}
+	x := runsOf(cmd) // Push B: sh -c, heredocs fed to a shell, a script's argument list (guard_expand.go)
+	if catastrophic.MatchString(x) {
+		return "it could wipe a disk, the system or your home folder"
+	}
 	ts, _ := destructive(cmd)
-	for _, t := range ts {
+	tx, _ := destructive(x)
+	for _, t := range append(ts, tx...) {
 		if badTarget(t.path) {
 			return "it would delete or change " + t.path + " (a disk root, your home folder or a system folder)"
 		}
@@ -243,25 +248,36 @@ var riskyMore = regexp.MustCompile(`(?i)(\bwipefs\b|\bfdisk\b|\bsfdisk\b|\bparte
 
 // risky is true when a command should ask first in Auto.
 func risky(cmd string) bool {
-	if riskyNet(cmd) || danger.MatchString(cmd) || riskyMore.MatchString(cmd) || catastrophic.MatchString(normalize(cmd)) || codeDelete.MatchString(cmd) {
+	// The pattern checks read the text with its quoted strings and heredoc bodies masked: words inside a message, a
+	// printout or a file's text (grep -r "rm -rf" ., printf '…', cat > x.sh <<EOF) aren't commands. Whatever a
+	// quoted string or a heredoc runs (sh -c '…', python -c "…", bash <<EOF) is read by runsOf below instead.
+	m := quoted.ReplaceAllString(stripHeredocs(cmd), "Q")
+	if riskyNet(cmd) || danger.MatchString(m) || riskyMore.MatchString(m) || catastrophic.MatchString(normalize(m)) || codeDelete.MatchString(cmd) {
 		return true
 	}
-	if removesUserFiles(cmd) { // 0.26.1: any delete of the user's files asks first
-		return true
-	}
-	if publishes.MatchString(cmd) { // Argus_Loop.md Invariant 7: anything public asks first, in Auto too
+	// Argus_Loop.md Invariant 7: whatever is on the floor (deleting the user's files, publishing) asks in Auto too.
+	// 0.26.1: any delete of the user's files asks first.
+	if FloorReason(cmd) != "" {
 		return true
 	}
 	if movesOrEmpties(cmd) { // audit 2026-12-09: mv ~/.ssh away or : > thesis.docx ran with no card in Auto
 		return true
 	}
-	ts, none := destructive(cmd)
-	if none {
+	// Push B: the same checks on the commands the text runs (bash -c '…', a heredoc fed to sh, g\it, a script's
+	// argument list), not only on the text (guard_expand.go).
+	x := runsOf(cmd)
+	if riskyNet(x) || danger.MatchString(x) || riskyMore.MatchString(x) || catastrophic.MatchString(x) || movesOrEmptiesIn(x) {
 		return true
 	}
-	for _, t := range ts {
-		if unsafeTarget(t.path) {
+	for _, c := range []string{m, x} {
+		ts, none := destructive(c)
+		if none {
 			return true
+		}
+		for _, t := range ts {
+			if unsafeTarget(t.path) {
+				return true
+			}
 		}
 	}
 	return false
@@ -347,12 +363,18 @@ func throwaway(p string) bool {
 	return throwawayExt[filepath.Ext(last)]
 }
 
-// removesUserFiles is true when cmd deletes a file that may be the user's.
+// Throwaway is a path that is build output or temp (build/, node_modules/, *.o, /tmp/…), never the user's own file.
+func Throwaway(p string) bool { return throwaway(p) }
+
+// removesUserFiles is true when cmd deletes a file that may be the user's: in its text (heredoc bodies aside), or in
+// the commands it runs (runsOf: sh -c, a heredoc fed to a shell, a script's argument list).
 func removesUserFiles(cmd string) bool {
-	if codeRemove.MatchString(cmd) {
-		return true
-	}
-	for _, seg := range segSplit.Split(normalize(stripHeredocBodies(cmd)), -1) {
+	return codeRemove.MatchString(cmd) || removesIn(stripHeredocBodies(cmd)) || removesIn(runsOf(cmd))
+}
+
+// removesIn is removesUserFiles on command text whose heredocs are already dealt with.
+func removesIn(text string) bool {
+	for _, seg := range segSplit.Split(normalize(text), -1) {
 		f := fields(seg)
 		for i, w := range f {
 			name := cmdName(w)
@@ -410,8 +432,11 @@ var movers = map[string]bool{"mv": true, "move": true, "move-item": true, "mi": 
 // movesOrEmpties is true for a command that moves a file or folder from outside the project (mv ~/.ssh /tmp/x,
 // mv ~ /tmp/gone), or empties a file (truncate -s 0 f, : > f, > f, Clear-Content f). risky missed all of these:
 // deleters has no mv, and an empty redirect has no command name (audit 2026-12-09).
-func movesOrEmpties(cmd string) bool {
-	for _, seg := range segSplit.Split(normalize(stripHeredocBodies(cmd)), -1) {
+func movesOrEmpties(cmd string) bool { return movesOrEmptiesIn(stripHeredocBodies(cmd)) }
+
+// movesOrEmptiesIn is movesOrEmpties on command text whose heredocs are already dealt with.
+func movesOrEmptiesIn(text string) bool {
+	for _, seg := range segSplit.Split(normalize(text), -1) {
 		f := fields(seg)
 		for len(f) > 0 && (cmdName(f[0]) == "sudo" || cmdName(f[0]) == "command") {
 			f = f[1:]
@@ -489,12 +514,57 @@ const (
 // FloorReason is why a command needs a real yes in every mode, Full access included
 // (Argus_Loop.md Invariant 7: deleting the user's data and anything public). "" = not on the floor.
 // Throwaway build output (build/, node_modules/, …) isn't the user's data.
+//
+// Push B (2026-12-14): publishing is read from the commands the text runs (runsOf), not the raw text, so a script's
+// argument list (subprocess.run(['git','push'])), a heredoc fed to a shell and bash -euo pipefail -c '…' are on the
+// floor, and a message or a search (git commit -m 'Fix git push docs', echo "npm publish") isn't.
 func FloorReason(cmd string) string {
-	if removesUserFiles(cmd) || codeDelete.MatchString(cmd) {
+	x := runsOf(cmd)
+	if removesUserFiles(cmd) || codeDelete.MatchString(cmd) || codeDelete.MatchString(x) {
 		return "it permanently deletes files that may be yours"
 	}
-	if publishes.MatchString(cmd) {
+	if cleansUntracked(x) {
+		return "it permanently deletes files git doesn't track, which may be yours"
+	}
+	if publishes.MatchString(x) {
 		return "it publishes outside this computer"
 	}
 	return ""
+}
+
+// cleansUntracked is git clean -f (any global options, -C path, -fdx, --force) that isn't a dry run: untracked files
+// are gone for good, and they are often the user's newest work.
+func cleansUntracked(x string) bool {
+	for _, line := range strings.Split(x, "\n") {
+		f := fields(normalize(line))
+		if len(f) < 2 || cmdName(f[0]) != "git" {
+			continue
+		}
+		i := 1
+		for i < len(f) && strings.HasPrefix(f[i], "-") {
+			if f[i] == "-C" || f[i] == "-c" || f[i] == "--git-dir" || f[i] == "--work-tree" || f[i] == "--namespace" {
+				i++
+			}
+			i++
+		}
+		if i >= len(f) || f[i] != "clean" {
+			continue
+		}
+		force, dry := false, false
+		for _, a := range f[i+1:] {
+			switch {
+			case a == "--force":
+				force = true
+			case a == "--dry-run" || a == "--interactive":
+				dry = true
+			case len(a) > 1 && a[0] == '-' && a[1] != '-':
+				force = force || strings.Contains(a, "f")
+				dry = dry || strings.ContainsAny(a, "ni")
+			}
+		}
+		if force && !dry {
+			return true
+		}
+	}
+	return false
 }

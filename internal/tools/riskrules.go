@@ -61,9 +61,15 @@ var (
 // riskyExtra is true when cmd runs fetched or decoded code, sends credential files off
 // the machine, reads private keys, publishes or pushes, or writes a dotfile in ~.
 func riskyExtra(cmd string) bool {
+	// Push B (Argus_Loop.md Invariant 7): publishing is read from the commands the text runs (runsOf), so
+	// subprocess.run(['git','push']) and bash <<EOF … git push asks, and git commit -m 'Fix git push docs',
+	// echo "npm publish" and grep "git push" don't.
+	if publish.MatchString(runsOf(cmd)) {
+		return true
+	}
 	for _, s := range []string{cmd, normalizeExtra(cmd)} {
 		if pipeToInterp.MatchString(s) || netSubst.MatchString(s) || decodeExec.MatchString(s) ||
-			publish.MatchString(s) || dotWrite.MatchString(s) || keyRead.MatchString(s) {
+			dotWrite.MatchString(s) || keyRead.MatchString(s) {
 			return true
 		}
 		if credPath.MatchString(s) && netSendRe.MatchString(s) {

@@ -117,7 +117,7 @@ func init() {
 				detail = w + "\n" + detail
 			}
 			// Asks in Auto (Autopilot, which the user chose to run unattended, approves it; it's still reversible).
-			if !e.Confirm(trashTitle(len(paths)), detail) {
+			if !e.ConfirmIn(trashTitle(len(paths)), detail) {
 				return "The user did NOT approve removing these. Leave them where they are."
 			}
 			e.status(fmt.Sprintf("Moving %d item(s) to the Trash", len(paths)))

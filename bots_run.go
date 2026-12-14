@@ -622,6 +622,9 @@ func (x *botBox) envFor(ctx context.Context) *tools.Env {
 	id := b.ID
 	e.Conv = func() string { return "bot:" + id }
 	e.Confirm = func(title, detail string) bool { return a.botGate(ctx, id, title, detail) }
+	// Push B: a card a tool asks for waits on the call's run (this env outlives the run it was made in), so Stop
+	// ends the wait and the card folds.
+	e.ConfirmCtx = func(c context.Context, title, detail string) bool { return a.botGate(c, id, title, detail) }
 	e.Approve = func(title, detail string) bool { return a.botAsk(ctx, id, title, detail) }
 	e.Status = func(s string) { a.botEmit("bot_status", map[string]any{"id": id, "line": s}) }
 	e.JobOwner = "bot:" + id
@@ -770,13 +773,23 @@ func (a *App) botEnsureInstance(ctx context.Context, b Bot) (string, error) {
 // ---------------- approvals and questions, on the bot's thread ----------------
 
 // botGate: Autopilot approves (catastrophic commands stay blocked), else ask on the bot's thread.
+//
+// Argus_Loop.md Invariant 7 (Push B): a floor card (marked withFloor by the pure runner, or one floorWhy reads as
+// a delete or a publish) asks on the bot's thread in Full access too, says why, and is a no after floorWait.
 func (a *App) botGate(ctx context.Context, id, title, detail string) bool {
 	if a.approval() == "autopilot" {
 		if why := Catastrophic(title, detail); why != "" {
 			a.botEmit("bot_status", map[string]any{"id": id, "line": "Blocked: " + why})
 			return false
 		}
-		return true
+		why := floorFrom(ctx)
+		if why == "" {
+			why = floorWhy(title, detail)
+		}
+		if why == "" {
+			return true
+		}
+		return a.botAskWithin(ctx, id, title, detail, why, floorWait)
 	}
 	return a.botAsk(ctx, id, title, detail)
 }
@@ -794,6 +807,13 @@ func (a *App) botSetNeeds(id, line string) {
 
 // botAsk is the approval card on the bot's thread; it blocks only this bot.
 func (a *App) botAsk(ctx context.Context, id, title, detail string) bool {
+	return a.botAskWithin(ctx, id, title, detail, "", 0)
+}
+
+// botAskWithin is botAsk for a floor card (floor = why the floor asks; "" = an ordinary card) with a limit (0 =
+// none). Push B: a card Stop ends, or nobody answers in time, tells the thread (confirm_gone, confirm_expired) so
+// it folds instead of staying answerable.
+func (a *App) botAskWithin(ctx context.Context, id, title, detail, floor string, limit time.Duration) bool {
 	rid := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
@@ -806,17 +826,35 @@ func (a *App) botAsk(ctx context.Context, id, title, detail string) bool {
 	a.botSetNeeds(id, "Needs your OK")
 	defer a.botSetNeeds(id, "")
 	b, _, _ := botFind(id)
-	a.botEmit("confirm", map[string]any{"id": rid, "title": title, "detail": detail, "bot": id, "bot_name": b.Name})
+	payload := map[string]any{"id": rid, "title": title, "detail": detail, "bot": id, "bot_name": b.Name}
+	if floor != "" {
+		payload["why"], payload["floor"] = floorLine(floor), true
+	}
+	a.botEmit("confirm", payload)
 	a.needsYou("bot:"+id, orStr(b.Name, "A bot")+" needs your OK", cardLine(title, detail))
+	if confirmShown != nil {
+		confirmShown(rid)
+	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	var expire <-chan time.Time
+	if limit > 0 {
+		t := time.NewTimer(limit)
+		defer t.Stop()
+		expire = t.C
 	}
 	select {
 	case v := <-ch:
 		return v > 0
+	case <-expire:
+		a.botEmit("confirm_expired", map[string]any{"id": rid, "bot": id})
+		return false
 	case <-a.botCtx().Done():
+		a.botEmit("confirm_gone", map[string]any{"id": rid, "bot": id})
 		return false
 	case <-ctx.Done():
+		a.botEmit("confirm_gone", map[string]any{"id": rid, "bot": id})
 		return false
 	}
 }

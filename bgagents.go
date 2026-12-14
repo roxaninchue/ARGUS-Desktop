@@ -150,6 +150,10 @@ func (a *App) startAgents() {
 }
 
 func (a *App) emit(ev string, d any) {
+	if emitHook != nil { // tests
+		emitHook(ev, d)
+		return
+	}
 	if a.ctx != nil {
 		wr.EventsEmit(a.ctx, ev, privacy.Event(ev, d))
 	}
@@ -321,6 +325,8 @@ func (a *App) agentEnv(ag *agents.Agent) *tools.Env {
 	e := &tools.Env{Info: &a.info, Root: root, Yolo: a.env.Yolo, Shell: tools.NewShell(a.info.Get().Shell, a.info.Get().ShellPath, root), Jobs: a.env.Jobs}
 	e.Conv = func() string { return agentConv(h) }
 	e.Confirm = func(title, detail string) bool { return a.agentGate(h, title, detail) }
+	// Push B: a card a tool asks for during a run waits on that run, so Stop ends the wait and the card goes.
+	e.ConfirmCtx = func(ctx context.Context, title, detail string) bool { return a.agentGateCtx(ctx, h, title, detail) }
 	e.Status = func(s string) { a.agents.Status(h, s) }
 	e.Phone = a.env.Phone
 	e.Approve = func(title, detail string) bool { return a.confirm(title, detail) }
@@ -377,36 +383,52 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	return res
 }
 
-// agentGateCtx is agentGate for a card a pure runner asks for: Stop ends the wait.
+// agentGateCtx is agentGate for a card asked during a run (the pure runner's asker, a tool's ConfirmCtx): Stop on
+// the agent (ctx) ends the wait and the card folds.
+//
+// Argus_Loop.md Invariant 7 (Push B): Full access approves for the agent, except the floor. A floor card (the pure
+// runner's pureFloor marks it withFloor; a legacy card floorWhy reads as a delete or a publish) always asks on the
+// agent's card, says why, and nobody answering by floorWait is a no. Before, an agent in Full access approved
+// git push, npm publish and rm -rf ~/stuff itself.
 func (a *App) agentGateCtx(ctx context.Context, handle, title, detail string) bool {
 	if a.approval() == "autopilot" {
 		if why := Catastrophic(title, detail); why != "" {
 			a.agents.Status(handle, "Blocked: "+why)
 			return false
 		}
-		return true
+		why := floorFrom(ctx)
+		if why == "" {
+			why = floorWhy(title, detail)
+		}
+		if why == "" {
+			return true
+		}
+		return a.askAgentWithin(ctx, handle, title, detail, why, floorWait)
 	}
 	return a.askAgentCtx(ctx, handle, title, detail)
 }
 
 // agentGate is a sub-agent's approval: Autopilot approves (catastrophic commands stay
-// blocked) like the main chat's gate in modes.go; Auto asks on the agent's card.
+// blocked, the floor asks) like the main chat's gate in modes.go; Auto asks on the agent's card. It is for a
+// caller with no run to wait on; a tool in a run asks through ConfirmCtx (agentGateCtx), which Stop ends.
 func (a *App) agentGate(handle, title, detail string) bool {
-	if a.approval() == "autopilot" {
-		if why := Catastrophic(title, detail); why != "" {
-			a.agents.Status(handle, "Blocked: "+why)
-			return false
-		}
-		return true
-	}
-	return a.askAgentCtx(context.Background(), handle, title, detail)
+	return a.agentGateCtx(context.Background(), handle, title, detail)
 }
 
 // askAgentCtx is the approval card for a sub-agent: it shows on the agent's card and blocks only that agent, never
 // the main chat. Stop on the agent (ctx) folds the card.
 func (a *App) askAgentCtx(ctx context.Context, handle, title, detail string) bool {
+	return a.askAgentWithin(ctx, handle, title, detail, "", 0)
+}
+
+// askAgentWithin is askAgentCtx for a floor card (floor = why the floor asks, shown on the card; "" = an ordinary
+// card) with a limit (0 = none): unanswered by then it is a no, and confirm_expired folds the card.
+func (a *App) askAgentWithin(ctx context.Context, handle, title, detail, floor string, limit time.Duration) bool {
 	if pureConfirmHook != nil { // tests
 		return pureConfirmHook(detail)
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	id := newID()
 	ch := make(chan int, 1)
@@ -416,13 +438,29 @@ func (a *App) askAgentCtx(ctx context.Context, handle, title, detail string) boo
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	a.agents.SetWaiting(handle, true, "Waiting for your approval")
 	defer a.agents.SetWaiting(handle, false, "Working on it")
-	a.emit("confirm", map[string]any{"id": id, "title": title, "detail": detail, "agent": handle})
+	payload := map[string]any{"id": id, "title": title, "detail": detail, "agent": handle}
+	if floor != "" {
+		payload["why"], payload["floor"] = floorLine(floor), true
+	}
+	a.emit("confirm", payload)
 	a.needsYou(a.agentConv(handle), "Agent "+handle+" needs your OK", cardLine(title, detail))
+	if confirmShown != nil {
+		confirmShown(id)
+	}
+	var expire <-chan time.Time
+	if limit > 0 {
+		t := time.NewTimer(limit)
+		defer t.Stop()
+		expire = t.C
+	}
 	select {
 	case v := <-ch:
 		return v > 0
+	case <-expire:
+		a.emit("confirm_expired", map[string]any{"id": id, "agent": handle})
+		return false
 	case <-ctx.Done():
-		a.emit("confirm_gone", map[string]any{"id": id})
+		a.emit("confirm_gone", map[string]any{"id": id, "agent": handle})
 		return false
 	case <-appDone(a):
 		return false

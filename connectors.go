@@ -161,6 +161,17 @@ var confirmShown func(id string)
 // counts as a no and emits confirm_expired {id} so the card leaves the screen (Argus_Loop.md
 // Invariant 7: Full access's floor waits for a yes, but never forever).
 func (a *App) askWithin(title, detail string, allowAlways bool, limit time.Duration) int {
+	return a.askCard(title, detail, allowAlways, limit, "")
+}
+
+// askFloor is a Full access floor card (Argus_Loop.md Invariant 7): no "Always allow", it says why the floor asks
+// (floor), and nobody answering by floorWait is a no.
+func (a *App) askFloor(title, detail, floor string) int {
+	return a.askCard(title, detail, false, floorWait, floor)
+}
+
+// askCard is askWithin with the floor's reason ("" = not a floor card).
+func (a *App) askCard(title, detail string, allowAlways bool, limit time.Duration, floor string) int {
 	id := newID()
 	ch := make(chan int, 1)
 	a.mu.Lock()
@@ -173,6 +184,9 @@ func (a *App) askWithin(title, detail string, allowAlways bool, limit time.Durat
 	if why := permReason(title, detail); why != "" { // v0.19.14: one line on why Argus asks
 		payload["why"] = why
 		payload["declined"] = permDeclined(title)
+	}
+	if floor != "" {
+		payload["why"], payload["kind"], payload["floor"] = floorLine(floor), "floor", true
 	}
 	emit(a.ctx, "confirm", payload)
 	a.needsYou(a.curID(), brand.NAME+" needs your OK", cardLine(title, detail))
