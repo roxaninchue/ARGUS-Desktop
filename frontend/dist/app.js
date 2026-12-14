@@ -1525,7 +1525,7 @@ on("confirm", c => {
   const jobLine = (c.kind === "input" && c.job ? `<div class="cf-job"><span class="cf-jn">Job ${esc(String(c.job))}</span>${c.job_cmd ? ` · <span class="mono">${esc(c.job_cmd)}</span>` : ""}</div>` : "")
     + (c.kind === "code" && c.lang ? `<div class="cf-job"><span class="cf-jn">${esc(c.lang)}</span> · runs from a temporary file in the working folder</div>` : "")
     + (c.kind === "install" && c.pkgs ? `<div class="cf-job"><span class="cf-jn">${esc(c.pkgs)}</span>${c.manager ? ` · with ${esc(c.manager)}` : ""}</div>` : "")
-    + (c.why && (c.floor || /^(git|code|install|fetch|memory)$/.test(c.kind || "")) ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : ""); // Push B: a floor card always says why
+    + (c.why && /^(git|code|install|fetch|memory)$/.test(c.kind || "") || c.why && c.floor ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : ""); // Push B: a floor card always says why
   const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : "") + (c.kind === "code" ? " codecard" : "") + (c.kind === "install" ? " installcard" : "") + (c.kind === "memory" ? " memcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>${jobLine}
     ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
