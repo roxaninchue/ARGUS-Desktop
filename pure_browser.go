@@ -453,6 +453,7 @@ func pureIsPrivate(ctx context.Context, host string) bool {
 var notVerb = map[string]string{pureBOpenName: "Not opened:", pureBReadName: "Not read:", pureBClickName: "Not clicked:", pureBTypeName: "Not typed:", pureBShotName: "Not taken:"}
 
 func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	ctx = coopRoute(ctx) // the user is in another tab: the chat's step goes on in its own tab behind (browser_coop.go)
 	name := c.Function.Name
 	m := parseArgsMap(c.Function.Arguments)
 	switch name {
@@ -537,7 +538,7 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 			return not + " the call had no text. " + pureBTypeName + " takes {\"ref\": 5, \"text\": \"…\"}."
 		}
 		submit, _ := anyBool(m["submit"])
-		if err := hostBrowser.waitTurn(ctx); err != nil {
+		if err := hostBrowser.waitStep(ctx); err != nil { // the user is in this tab: wait for them (browser_coop.go)
 			return not + " the turn was stopped."
 		}
 		el, err := browserInspect(ctx, ref)

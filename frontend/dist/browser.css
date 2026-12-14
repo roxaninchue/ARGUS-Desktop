@@ -202,3 +202,12 @@
 .ab-site-o { display: flex; align-items: center; gap: 10px; }
 .ab-site-oh { flex: none; font-weight: 600; }
 .ab-site-os { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dual access (browser_coop.go): whose each tab is. */
+.ab-who-b { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; margin-left: 4px; border-radius: 50%; color: var(--brand-text); background: var(--brand-soft); }
+.ab-who-b .i { width: 10px; height: 10px; }
+.ab-who-b.live { background: transparent; }
+.ab-who-b.live .ab-live { width: 7px; height: 7px; }
+.ab-who-b.you { color: #b45309; background: rgba(245,158,11,.16); }
+.ab-tab.ab-working { box-shadow: inset 0 -2px 0 #4C7DFF; }
+.ab-tab.ab-yours { box-shadow: inset 0 -2px 0 #f59e0b; }

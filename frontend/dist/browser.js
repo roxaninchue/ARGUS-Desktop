@@ -42,6 +42,13 @@ const ArgusBrowser = (() => {
   const profColor = p => { let h = 0; for (const c of String(p || "")) h = (h * 31 + c.codePointAt(0)) >>> 0; return PROF_COLORS[h % PROF_COLORS.length]; };
   const profLabel = p => (isTmpProf(p) ? "temp" : String(p || "").slice(0, 14));
   const profTitle = p => (isTmpProf(p) ? `Profile: throwaway (${p}), deleted when its last tab closes` : `Profile: ${p}, isolated: its own cookies and sign-ins`);
+  // Dual access (browser_coop.go): whose each tab is. A tab Argus opened carries a small badge, one Argus is working in
+  // right now pulses, and one the user has taken over shows a hand. The user can watch and use any of them.
+  const brandNm = () => (typeof BrandName !== "undefined" && BrandName.NAME) || "Argus";
+  const whoBadge = t => (!t ? "" :
+    t.user ? `<span class="ab-who-b you" title="You have this tab: ${esc(brandNm())} waits in it until you hand it back">${ic("hand", "i xs")}</span>` :
+    t.working ? `<span class="ab-who-b live" title="${esc(brandNm())} is working in this tab: click it to watch, use it to take over"><span class="ab-live"></span></span>` :
+    t.agent ? `<span class="ab-who-b" title="${esc(brandNm())}'s tab">${ic("sparkles", "i xs")}</span>` : "");
   const profChip = t => (!t || !t.profile ? "" :
     `<span class="ab-prof${isTmpProf(t.profile) ? " tmp" : ""}" style="--pc:${profColor(t.profile)}" title="${esc(profTitle(t.profile))}"><span class="ab-pn">${esc(profLabel(t.profile))}</span></span>`);
   const safeIcon = u => (/^(https?:\/\/|data:image\/)/i.test(u || "") && String(u).length < 4096 ? u : "");
@@ -416,8 +423,9 @@ const ArgusBrowser = (() => {
   }
 
   const mods = ev => (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.metaKey ? 4 : 0) | (ev.shiftKey ? 8 : 0);
-  // While Argus works, the page is Argus's unless the user took over. In native mode, OS input goes straight to the webview.
-  const canUse = () => !st.native && !(st.driving && !st.taken);
+  // Dual access (browser_coop.go): the page is never locked. The user's input goes to the page at any time, and Argus's
+  // next step in this tab waits for them. In native mode, OS input goes straight to the webview.
+  const canUse = () => !st.native;
 
   function push(e) {
     const last = pending.length ? pending[pending.length - 1] : null;
@@ -598,8 +606,8 @@ const ArgusBrowser = (() => {
     // only rebuilt when its tabs changed, keeps its scroll position when it is, and brings the open tab into view only
     // when the open tab changes and the user hasn't scrolled the strip in the last few seconds.
     watchTabScroll(tabsEl);
-    const tabsHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
-        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>${profChip(t)}
+    const tabsHTML = tabs.map(t => `<div class="ab-tab${t.id === st.current ? " on" : ""}${t.profile ? " has-prof" : ""}${t.working ? " ab-working" : t.agent ? " ab-agent" : ""}${t.user ? " ab-yours" : ""}" role="tab" aria-selected="${t.id === st.current}" data-id="${esc(t.id)}"${t.profile ? ` data-profile="${esc(t.profile)}" style="--pc:${profColor(t.profile)}"` : ""} title="${esc(tabName(t))}${isBlank(t.url) ? "" : "\n" + esc(t.url || "")}${t.profile ? "\n" + esc(profTitle(t.profile)) : ""}">
+        ${favHTML(t, t.id === st.current && st.loading)}<span class="ab-tt">${esc(tabName(t))}</span>${whoBadge(t)}${profChip(t)}
         <button type="button" class="ab-tx" title="Close tab" aria-label="Close ${esc(tabName(t))}">${ic("x", "i xs")}</button></div>`).join("")
       + `<button type="button" class="ab-tadd" title="New tab" aria-label="New tab">${ic("plus", "i sm")}</button>`;
     const curChanged = tabsEl._cur !== st.current;
@@ -656,7 +664,7 @@ const ArgusBrowser = (() => {
     if (!isLive()) return;
     const who = q(".ab-who", hostEl);
     if (st.taken) {
-      who.innerHTML = `<button type="button" class="ab-chip you" title="Argus waits until you hand it back">${ic("hand", "i xs")}<span>You have it</span></button>`;
+      who.innerHTML = `<button type="button" class="ab-chip you" title="Argus waits in this tab until you hand it back">${ic("hand", "i xs")}<span>You have this tab</span></button>`;
     } else if (st.driving) {
       who.innerHTML = `<span class="ab-chip argus"><span class="ab-live"></span><span>Argus</span></span>`;
     } else who.innerHTML = "";
@@ -671,7 +679,7 @@ const ArgusBrowser = (() => {
     const bar = q(".ab-status", hostEl);
     let pill = q(".ab-pill", stage);
     const want = st.driving || st.taken;
-    stage.classList.toggle("locked", !!(st.driving && !st.taken));
+    stage.classList.remove("locked"); // never locked: the user can take over any time (browser_coop.go)
     if (st.native && bar) {
       if (pill) pill.remove();
       if (!want) {
@@ -679,11 +687,11 @@ const ArgusBrowser = (() => {
         return;
       }
       if (st.taken) {
-        bar.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have the browser. Argus waits for you.</span>
+        bar.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have this tab. Argus waits in it until you hand it back.</span>
           <button type="button" class="btn accent sm ab-hand">Hand back to Argus</button>`;
         q(".ab-hand", bar).onclick = async () => take(await api().BrowserTakeOver(false));
       } else {
-        bar.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is using the browser")}…</span>
+        bar.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is working in this tab")}… Use the page or take over at any time.</span>
           <button type="button" class="btn line sm ab-take">${ic("hand", "i sm")}Take over</button>`;
         q(".ab-take", bar).onclick = async () => take(await api().BrowserTakeOver(true));
       }
@@ -694,11 +702,11 @@ const ArgusBrowser = (() => {
     if (!want) { if (pill) { pill.classList.add("out"); setTimeout(() => pill.remove(), 220); } return; }
     if (!pill || pill.classList.contains("out")) { if (pill) pill.remove(); pill = document.createElement("div"); pill.className = "ab-pill"; stage.append(pill); }
     if (st.taken) {
-      pill.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have the browser. Argus waits for you.</span>
+      pill.innerHTML = `<span class="ab-pic">${ic("hand", "i sm")}</span><span class="ab-pt">You have this tab. Argus waits in it until you hand it back.</span>
         <button type="button" class="btn accent sm ab-hand">Hand back to Argus</button>`;
       q(".ab-hand", pill).onclick = async () => take(await api().BrowserTakeOver(false));
     } else {
-      pill.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is using the browser")}…</span>
+      pill.innerHTML = `<span class="ab-live"></span><span class="ab-pt">${esc(st.action || "Argus is working in this tab")}… Use the page or take over at any time.</span>
         <button type="button" class="btn line sm ab-take">${ic("hand", "i sm")}Take over</button>`;
       q(".ab-take", pill).onclick = async () => { take(await api().BrowserTakeOver(true)); const s = q(".ab-sink", hostEl); if (s) s.focus(); };
     }

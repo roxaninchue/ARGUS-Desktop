@@ -86,6 +86,11 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	}
 	_, isTask := nb.(*taskTab)
 	reusable := cur != "" && (isTask || isAgentTab(cur) || !worthKeeping(curURL))
+	if reusable && !isTask && coopUserActive(cur) {
+		// Dual access (browser_coop.go): the user is in the tab in front, even one Argus opened. Argus never navigates
+		// it away under them; the page opens in a tab of Argus's own.
+		reusable = false
+	}
 	if req.NewTab {
 		// new_tab: a fresh tab whatever is open already. For a browser task it becomes the task's tab (a task keeps
 		// one tab of its own, browser_tasktabs.go).
@@ -221,7 +226,7 @@ func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip, u, owner 
 	}
 	for i := len(tabs) - 1; i >= 0; i-- {
 		id := tabs[i].ID
-		if id == "" || id == skip || !isAgentTab(id) || taskOfTab(id) != "" || claimedByOther(id, owner) {
+		if id == "" || id == skip || !isAgentTab(id) || (taskOfTab(id) != "" && taskOfTab(id) != coopChatSess) || claimedByOther(id, owner) || coopUserActive(id) {
 			continue
 		}
 		if owner != "" && id != mine {
@@ -335,7 +340,7 @@ func dropOwnerTab(owner string) string {
 
 // claimedByOther is true when tab id is another owner's working tab, or a browser task's.
 func claimedByOther(id, owner string) bool {
-	if s := taskOfTab(id); s != "" && s != owner {
+	if s := taskOfTab(id); s != "" && s != owner && !(s == coopChatSess && owner == "") { // the chat's own tab, run behind (browser_coop.go)
 		return true
 	}
 	ownerTabs.mu.Lock()
@@ -359,12 +364,12 @@ func ownerTabFor(tabs []BrowserTab, owner, u, skip string) (string, string) {
 	ownerTabs.mu.Lock()
 	mine := ownerTabs.m[owner]
 	ownerTabs.mu.Unlock()
-	if at, ok := open[mine]; ok && mine != "" && mine != skip && isAgentTab(mine) {
+	if at, ok := open[mine]; ok && mine != "" && mine != skip && isAgentTab(mine) && !coopUserActive(mine) {
 		return mine, at
 	}
 	for i := len(tabs) - 1; i >= 0; i-- {
 		t := tabs[i]
-		if t.ID == "" || t.ID == skip || !isAgentTab(t.ID) || !sameAddress(t.URL, u) || claimedByOther(t.ID, owner) {
+		if t.ID == "" || t.ID == skip || !isAgentTab(t.ID) || !sameAddress(t.URL, u) || claimedByOther(t.ID, owner) || coopUserActive(t.ID) {
 			continue
 		}
 		return t.ID, t.URL
