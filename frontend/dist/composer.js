@@ -289,7 +289,29 @@ function attachChip(a, onRemove) {
   const c = h("span", "achip k-" + a.kind, `${vis}<span class="an" title="${esc(a.path)}">${esc(a.name || base(a.path))}</span>${meta ? `<span class="am">${esc(meta)}</span>` : ""}`);
   if (onRemove) { const x = h("button", "ax", icon("x", "i sm")); x.title = "Remove"; x.onclick = onRemove; c.append(x); }
   if (window.CSVKit) CSVKit.decorate(c, a); // W2: a CSV chip gets a "Table" button (local clean + chart + report)
+  if (a.kind === "image" && (a.path || a.thumb)) {
+    // Dec 2026: a picture chip opens full size in the viewer (it used to do nothing). The file on disk when it is
+    // still there; else the preview the chip carries. The remove button keeps its own click.
+    c.classList.add("openable"); c.tabIndex = 0; c.setAttribute("role", "button");
+    c.setAttribute("aria-label", "Open " + (a.name || base(a.path || "") || "picture"));
+    const go = async e => {
+      if (e.target.closest && e.target.closest(".ax, button")) return;
+      e.preventDefault(); e.stopPropagation();
+      openAttachedImage(a);
+    };
+    c.addEventListener("click", go);
+    c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") go(e); });
+  }
   return c;
+}
+
+async function openAttachedImage(a) {
+  const V = window.ArgusViewer; if (!V) return;
+  if (a.path && typeof API().ViewerOpen === "function") {
+    const f = await V.open(a.path);
+    if (!(f && f.kind === "error") || !a.thumb) return;  // gone from disk: fall back to the preview we still hold
+  }
+  if (a.thumb) V.openImage(a.thumb, a.name || base(a.path || ""));
 }
 
 function drawAttach() {
