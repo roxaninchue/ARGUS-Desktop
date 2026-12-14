@@ -9,6 +9,8 @@ package main
 //     field that hasn't been sent, and the start of its text. The look inside a tab is read from that tab without
 //     bringing it to the front (engines with tabAddresser: WebView2, WebKitGTK); elsewhere a tab shows its title and
 //     address only.
+//   - list with brief=true (or action brief): one line per tab, its id, title, address, profile and a one-line status
+//     (in front, who opened it, a task still in it, asleep), with no look inside it: quick on every engine.
 //   - close {ids}: closes those tabs. A tab a browser task is still working in is not closed (its report would lose
 //     its page); the result says which. The view's own rule holds: the last tab closed leaves a blank one.
 //
@@ -41,6 +43,7 @@ func pureBTabsTools() []llm.Tool {
 			"action":  map[string]any{"type": "string", "enum": []string{"list", "close", "profiles", "forget_profile"}, "description": "list (default), close, profiles, or forget_profile"},
 			"ids":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "close: the tab ids from list"},
 			"profile": map[string]any{"type": "string", "description": "forget_profile: the named profile to delete, as profiles lists it"},
+			"brief":   boolSchema("list: only each tab's id, title, address, profile and a one-line status, no text"),
 		})}
 }
 
@@ -147,10 +150,19 @@ func (a *App) pureTabsRun(ctx context.Context, m map[string]any) string {
 	if s := strings.TrimSpace(firstStr(m, []string{"id", "tab", "tab_id"})); s != "" {
 		ids = append(ids, s)
 	}
+	brief := false
+	if v, ok := firstVal(m, []string{"brief", "short", "compact", "summary", "terse"}); ok {
+		brief, _ = anyBool(v)
+	}
 	switch act {
+	case "brief", "list_brief", "brief_list", "short":
+		return a.tabsListBrief()
 	case "", "list", "ls", "show", "look":
 		if act == "" && len(ids) > 0 {
 			return "Not done: ids were given without an action. " + pureBTabsName + " takes {\"action\": \"close\", \"ids\": [\"…\"]}."
+		}
+		if brief {
+			return a.tabsListBrief()
 		}
 		return a.tabsList(ctx)
 	case "profiles", "list_profiles", "profile":
@@ -188,26 +200,7 @@ func (a *App) tabsList(ctx context.Context) string {
 		if addr == "" || addr == "about:blank" {
 			addr = "blank"
 		}
-		var facts []string
-		if t.ID == v.Current {
-			facts = append(facts, "in front")
-		}
-		switch sess := taskOfTab(t.ID); {
-		case busy[t.ID] != "":
-			facts = append(facts, fmt.Sprintf("browser task %q is still working in it", busy[t.ID]))
-		case sess != "":
-			facts = append(facts, fmt.Sprintf("opened by browser task session %q (finished)", sess))
-		case isAgentTab(t.ID):
-			facts = append(facts, "opened by "+brand.NAME)
-		default:
-			facts = append(facts, "the user's")
-		}
-		if t.Profile != profMain {
-			facts = append(facts, "profile "+profileLabel(t.Profile))
-		}
-		if isSleepingTab(t.ID) {
-			facts = append(facts, "asleep")
-		}
+		facts := tabFacts(t, v.Current, busy, true)
 		look, ok := lookTab(ctx, t.ID)
 		if ok {
 			looked++
@@ -226,6 +219,57 @@ func (a *App) tabsList(ctx context.Context) string {
 	}
 	if looked < len(v.Tabs) {
 		b.WriteString("Tabs without a text line couldn't be read from behind (asleep, or this browser reads only the tab in front): title and address only.\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// tabFacts is what is known of tab t without reading it: in front, who opened it (and whether a task still works in
+// it), its profile when it isn't the default one (withProfile), asleep.
+func tabFacts(t BrowserTab, current string, busy map[string]string, withProfile bool) []string {
+	var facts []string
+	if t.ID == current {
+		facts = append(facts, "in front")
+	}
+	switch sess := taskOfTab(t.ID); {
+	case busy[t.ID] != "":
+		facts = append(facts, fmt.Sprintf("browser task %q is still working in it", busy[t.ID]))
+	case sess != "":
+		facts = append(facts, fmt.Sprintf("opened by browser task session %q (finished)", sess))
+	case isAgentTab(t.ID):
+		facts = append(facts, "opened by "+brand.NAME)
+	default:
+		facts = append(facts, "the user's")
+	}
+	if withProfile && t.Profile != profMain {
+		facts = append(facts, "profile "+profileLabel(t.Profile))
+	}
+	if isSleepingTab(t.ID) {
+		facts = append(facts, "asleep")
+	}
+	return facts
+}
+
+// tabsListBrief is browser_tabs list with brief=true: one line per tab with its id, title, address, profile and a
+// one-line status. No tab is read (no text, typed fields or media), so it is quick whatever the engine.
+func (a *App) tabsListBrief() string {
+	v := tabsView()
+	if !v.OK && len(v.Tabs) == 0 {
+		return "The browser isn't open: no tabs."
+	}
+	if len(v.Tabs) == 0 {
+		return "The browser has no tabs open."
+	}
+	busy := a.busyTaskTabs()
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d tab(s):\n", len(v.Tabs))
+	for _, t := range v.Tabs {
+		title := firstNonEmpty(strings.TrimSpace(t.Title), "untitled")
+		addr := t.URL
+		if addr == "" || addr == "about:blank" {
+			addr = "blank"
+		}
+		fmt.Fprintf(&b, "- id %s · %q · %s · profile %s · %s\n", t.ID, clipShortCU(title, 80), clipShortCU(addr, 120),
+			profileLabel(t.Profile), strings.Join(tabFacts(t, v.Current, busy, false), ", "))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
