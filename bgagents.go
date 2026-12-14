@@ -369,6 +369,9 @@ func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string
 	}
 	ctx = withBrowserTask(ctx, bsess)
 	ctx = withAsker(ctx, func(c context.Context, title, detail string) bool { return a.agentGateCtx(c, h, title, detail) })
+	ctx = withFloorAsker(ctx, func(c context.Context, title, detail string) bool { // the floor asks even in Full access
+		return a.askAgentWithin(c, h, title, detail, floorWait)
+	})
 	ctx = context.WithValue(ctx, declinesKey{}, a.agentDeclines(h))
 	c := llm.ToolCall{ID: "agent", Type: "function"}
 	c.Function.Name, c.Function.Arguments = name, args

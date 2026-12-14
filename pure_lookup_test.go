@@ -102,7 +102,7 @@ func TestPureFindRun(t *testing.T) {
 	set := pureSet()
 	for _, c := range []struct{ args, want string }{
 		{`{"group":"browser"}`, "Loaded for this turn: browser_click, browser_type, browser_screenshot, browser_api, browser_close, browser_media."},
-		{`{"group":"Request_Secret"}`, "Loaded for this turn: request_secret, list_secrets, update_secret, remove_secret."},
+		{`{"group":"Request_Secret"}`, "Loaded for this turn: request_secret, save_secret, list_secrets, update_secret, remove_secret."},
 		{`{"group":"play some music"}`, "Loaded for this turn: media."},
 		{`{"query":"stop the long job"}`, "Loaded for this turn: job_input, job_stop."},
 		{`{"group":"click the button on the page"}`, "Loaded for this turn: browser_click"},

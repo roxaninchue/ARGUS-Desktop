@@ -33,7 +33,7 @@ var pureLookupGroups = []struct {
 	Tools      []string
 }{
 	{"browser", "click, type, screenshots, page APIs and the page's pictures and media in an open browser tab, and closing it", []string{"browser_click", "browser_type", "browser_screenshot", "browser_api", "browser_close", "browser_media"}},
-	{"secrets", "the user's saved keys and logins: ask for one on a secure form, list, update, remove", []string{"request_secret", "list_secrets", "update_secret", "remove_secret"}},
+	{"secrets", "the user's saved keys and logins: ask for one on a secure form, save one you already hold, list, update, remove", []string{"request_secret", "save_secret", "list_secrets", "update_secret", "remove_secret"}},
 	{"jobs", "type into or stop a long job that is running", []string{"job_input", "job_stop"}},
 	{"media", "play and control music and video", []string{pureMediaName}},
 	{"status", "Argus's own state: version, model, usage, settings", []string{"argus_status"}},

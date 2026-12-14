@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
 )
 
 // Status of an agent.
@@ -382,6 +383,8 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 	// row that ran nothing new (the same calls getting the same results).
 	max := m.rt.MaxSteps
 	seen, stall := map[string]bool{}, 0
+	sealOwner := vault.NewSealOwner("agent:" + a.Handle) // save_secret's sealed values belong to this run and go with it
+	defer vault.DropSeals(sealOwner)
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {
 			status = Cancelled
@@ -420,6 +423,9 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				known = m.rt.Known()
 			}
 			calls = llm.NormalizeCalls(r.ToolCalls, known).Calls
+		}
+		for i := range calls { // save_secret's values leave the call before the history keeps it
+			calls[i].Function.Arguments = vault.SealFor(sealOwner, calls[i].ID, calls[i].Function.Name, calls[i].Function.Arguments)
 		}
 		m.mu.Lock()
 		if strings.TrimSpace(r.Text) != "" || len(calls) > 0 {
@@ -475,7 +481,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 				return true
 			},
 			func(ctx context.Context, i int) string {
-				res := m.rt.Exec(ctx, a, steps[i].Name, steps[i].Args)
+				res := m.rt.Exec(vault.WithSealCall(ctx, sealOwner, steps[i].ID), a, steps[i].Name, steps[i].Args)
 				if m.rt.After != nil {
 					res = m.rt.After(a, steps[i].Name, steps[i].Args, res)
 				}

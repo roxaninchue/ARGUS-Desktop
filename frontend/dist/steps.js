@@ -365,6 +365,7 @@
       case "list_secrets": return "Checking your saved secrets";
       case "update_secret": return "Updating a saved secret";
       case "remove_secret": return "Deleting a saved secret";
+      case "save_secret": return v("label") ? clip(`Saving your ${clip(v("label"), 36)}`) : "Saving a secret"; // Unreleased (pure_savesecret.go): its values never reach this event
       case "phone_ask": return v("task") ? clip(`Asking your phone: ${clip(v("task"), 40)}`) : "Asking your phone";
       case "download_file": return "Downloading from " + (host(v("url")) || "the web");
       case "open_url": { const t = v("target") || v("url"); return "Opening " + (/^https?:/.test(t) ? host(t) : place(t) || "a page"); }

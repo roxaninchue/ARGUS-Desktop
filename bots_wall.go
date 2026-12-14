@@ -207,6 +207,9 @@ func (a *App) botPureRun(ctx context.Context, x *botBox, name, args string) stri
 		}
 		return a.botGate(c, id, title, detail) // memory is the user's: the card asks on the bot's thread
 	})
+	ctx = withFloorAsker(ctx, func(c context.Context, title, detail string) bool { // the floor asks even in Full access
+		return a.botAskWithin(c, id, title, detail, floorWait)
+	})
 	s := x.session(ctx)
 	c := llm.ToolCall{ID: "bot", Type: "function"}
 	c.Function.Name, c.Function.Arguments = name, args

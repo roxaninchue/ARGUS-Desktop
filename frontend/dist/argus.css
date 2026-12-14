@@ -507,3 +507,10 @@ body { font-size: 14px; color: var(--body); }
 /* 0.38.0: a memory card (remember, forget) shows its line(s) as words, one per line. */
 .card.confirm.memcard .detail { white-space: pre-wrap; font: 13px/1.55 var(--sans); word-break: normal; max-height: 260px; overflow: auto; }
 .card.confirm .cf-job.cf-why { color: var(--warning, #895C00); }
+/* Unreleased: save_secret's card (pure_savesecret.go): what is saved, the secret values masked by Go. */
+.card.confirm .cf-rows { margin-top: 6px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: 12px; }
+.card.confirm .cf-row { display: contents; }
+.card.confirm .cf-k { color: var(--sub); }
+.card.confirm .cf-v { color: var(--ink); overflow-wrap: anywhere; }
+.card.confirm .cf-v.mono { font-family: var(--mono); }
+.card.confirm .cf-v.masked { letter-spacing: 1px; }

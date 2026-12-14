@@ -30,7 +30,7 @@ const (
 )
 
 func isPureSecret(n string) bool {
-	return n == pureReqSecretName || n == pureListSecretName || n == pureUpdSecretName || n == pureRmSecretName
+	return n == pureReqSecretName || n == pureListSecretName || n == pureUpdSecretName || n == pureRmSecretName || n == pureSaveSecretName
 }
 
 // pureSecretTools are the schemas. They say what each does and returns.
@@ -68,6 +68,7 @@ func pureSecretTools() []llm.Tool {
 				"new_value": boolSchema("Ask the user for a new value")}, "id"),
 		pureTool(pureRmSecretName, "Delete a saved secret from the keychain, after the user confirms.",
 			map[string]any{"id": str("The secret's id")}, "id"),
+		pureSaveSecretTool(), // Unreleased: save a secret the agent already holds (pure_savesecret.go)
 	}
 }
 
@@ -98,6 +99,8 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 	_ = json.Unmarshal([]byte(c.Function.Arguments), &in)
 	v := a.secrets()
 	switch c.Function.Name {
+	case pureSaveSecretName:
+		return a.pureSaveSecret(ctx, s, c)
 	case pureListSecretName:
 		return secretList(v.ListFor(vault.AgentArgus))
 	case pureReqSecretName:

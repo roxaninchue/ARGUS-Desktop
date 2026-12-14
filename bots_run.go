@@ -25,6 +25,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
 )
 
 // BotStep is one tool call in a bot's reply, kept with the reply.
@@ -436,6 +437,8 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 	if pf == nil {
 		pf = &botTurnProof{}
 	}
+	sealOwner := vault.NewSealOwner("bot:" + b.ID) // save_secret's sealed values belong to this turn and go with it
+	defer vault.DropSeals(sealOwner)
 	hist := loadBotThread(b.ID)
 	msgs := []llm.Message{{Role: "system", Content: a.botSystemLine(b, loadBotSoul(b.ID), team, time.Now())}}
 	ask := "" // the newest user message, for an explicit "remember that …"
@@ -521,6 +524,9 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 		if len(n.Calls) > 0 { // the main chat's repairs: read_file → file_read, {"cmd": …} → {"command": …}
 			n.Calls, _ = pureFixCalls(n.Calls, known...)
 		}
+		for i := range n.Calls { // save_secret's values never stay in a call (pure_savesecret.go)
+			n.Calls[i].Function.Arguments = vault.SealFor(sealOwner, n.Calls[i].ID, n.Calls[i].Function.Name, n.Calls[i].Function.Arguments)
+		}
 		if len(n.Calls) == 0 {
 			if len(n.Dropped) > 0 && step < max-1 {
 				msgs = append(msgs, llm.Message{Role: "assistant", Content: words}, llm.Message{Role: "user", Content: brand.NAME + " couldn't run " + strings.Join(n.Dropped, "; ") + ". Call the tool again with its exact name and a complete JSON object."})
@@ -541,7 +547,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			t0 := time.Now()
 			s := BotStep{ID: tc.ID, Name: tc.Function.Name, Args: tc.Function.Arguments, Plain: friendlyTool(tc.Function.Name, tc.Function.Arguments), At: time.Now().UnixMilli()}
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
-			res := a.botExecStoppable(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
+			res := a.botExecStoppable(vault.WithSealCall(ctx, sealOwner, tc.ID), box, allowed, tc.Function.Name, tc.Function.Arguments)
 			pf.Receipt = append(pf.Receipt, botReceiptFor(tc, res, time.Since(t0)))
 			s.Result, s.Done, s.Bad = clipStr(res, 1500), true, toolFailed(res)
 			proof.Note(tc.Function.Name, tc.Function.Arguments, res)

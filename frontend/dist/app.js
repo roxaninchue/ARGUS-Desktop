@@ -1531,7 +1531,11 @@ on("confirm", c => {
     step.classList.add("wait");
     step.querySelector(".sum").textContent = "Needs your OK";
   }
-  const btns = c.always
+  // Unreleased: save_secret's card (pure_savesecret.go) asks in every mode, Full access included: Save / Not now.
+  const save = c.kind === "save_secret";
+  const btns = save
+    ? `<button class="btn accent sm yes">${esc(c.yes || "Save")}</button><button class="btn line sm no">${esc(c.no || "Not now")}</button>`
+    : c.always
     ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">${c.always_rule ? `Always allow <span class="mono">${esc(c.always_rule)}</span>` : "Always allow"}</button><button class="btn ghost sm no">Don't allow</button>`
     : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
   // 0.34.0: a file card shows its change as a unified diff under the path.
@@ -1541,8 +1545,9 @@ on("confirm", c => {
   const jobLine = (c.kind === "input" && c.job ? `<div class="cf-job"><span class="cf-jn">Job ${esc(String(c.job))}</span>${c.job_cmd ? ` · <span class="mono">${esc(c.job_cmd)}</span>` : ""}</div>` : "")
     + (c.kind === "code" && c.lang ? `<div class="cf-job"><span class="cf-jn">${esc(c.lang)}</span> · runs from a temporary file in the working folder</div>` : "")
     + (c.kind === "install" && c.pkgs ? `<div class="cf-job"><span class="cf-jn">${esc(c.pkgs)}</span>${c.manager ? ` · with ${esc(c.manager)}` : ""}</div>` : "")
-    + (c.why && /^(git|code|install|fetch|memory)$/.test(c.kind || "") ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : "");
-  const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : "") + (c.kind === "code" ? " codecard" : "") + (c.kind === "install" ? " installcard" : "") + (c.kind === "memory" ? " memcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>${jobLine}
+    + (c.why && /^(git|code|install|fetch|memory)$/.test(c.kind || "") ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : "")
+    + (save ? secretRows(c) : "");
+  const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : "") + (c.kind === "code" ? " codecard" : "") + (c.kind === "install" ? " installcard" : "") + (c.kind === "memory" ? " memcard" : "") + (save ? " secretcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div>${save ? "" : `<div class="detail">${esc(c.detail)}</div>`}${jobLine}
     ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
     delete openConfirms[c.id];
@@ -1572,6 +1577,13 @@ on("confirm", c => {
   else (current ? current.el : $("#log .col", pane)).append(card);
   scrollDown(true);
 });
+// Unreleased: save_secret's card shows what is saved, never a secret value: Go sends each secret field already masked.
+function secretRows(c) {
+  const rows = (Array.isArray(c.rows) ? c.rows : []).map(r => `<div class="cf-row"><span class="cf-k">${esc(r.label || "")}</span><span class="cf-v${r.secret === "true" ? " masked" : " mono"}">${esc(r.value || "")}</span></div>`).join("");
+  return `<div class="cf-rows">${rows}</div>`
+    + (c.replaces ? `<div class="cf-job cf-why cf-replaces">${esc(c.replaces)}</div>` : "")
+    + (c.why ? `<div class="cf-job">${esc(c.why)}</div>` : "");
+}
 // 0.34.0: a unified diff as lines coloured by kind (+ added, - removed, @@ hunk, ---/+++ file names).
 function diffHTML(d) {
   return String(d || "").split("\n").map(l => {

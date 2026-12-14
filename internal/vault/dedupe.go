@@ -149,6 +149,26 @@ func (v *Vault) repeatLocked(l []Secret, s Secret, clean map[string]string) int 
 	return -1
 }
 
+// RepeatOf is the saved secret a new save of spec with values would be folded into by Save (repeatLocked: the same
+// kind for the same site or service and the same account), with ok=false when there is none or the vault is locked.
+// save_secret asks it before its card, so the card names the secret it replaces (pure_savesecret.go).
+func (v *Vault) RepeatOf(spec Secret, values map[string]string) (Secret, bool) {
+	if v.locked() {
+		return Secret{}, false
+	}
+	s, err := Normalize(spec)
+	if err != nil {
+		return Secret{}, false
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	l := v.load()
+	if i := v.repeatLocked(l, s, values); i >= 0 {
+		return l[i], true
+	}
+	return Secret{}, false
+}
+
 // MergeDuplicates folds secrets saved more than once into one (11 Dec 2026: the vaults already holding a site's
 // login two or three times, from before Save updated in place). It runs at startup and returns how many copies
 // went. For each pair, the older secret keeps its id (references to it keep working):

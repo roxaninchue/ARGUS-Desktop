@@ -20,6 +20,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
+	"github.com/lacksonkapapahue/argus-desktop/internal/vault"
 )
 
 // pureChat switches the main chat to plain model replies. Tests of the full agent loop switch it off (pure_test.go).
@@ -146,7 +147,9 @@ func pairCalls(in []llm.Message) []llm.Message {
 // command (asking first as the approval switch says) and the model is called again with the result, up to
 // pureMaxSteps calls; the reply with no call is the answer.
 func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
-	ctx = withDeclines(ctx) // 0.32.2: a declined command holds for the rest of the turn
+	ctx = withDeclines(ctx)                         // 0.32.2: a declined command holds for the rest of the turn
+	sealOwner := vault.NewSealOwner("chat:" + s.id) // save_secret's sealed values belong to this turn and go with it
+	defer vault.DropSeals(sealOwner)
 	a.pureTurnCwd(s)
 	sent := a.pureToolsFor(a.turnCfg(s)) // the model this chat's turn routes to, not the saved default
 	if isPrivate(s.id) {
@@ -403,6 +406,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if len(sent) > 0 && len(r.ToolCalls) > 0 {
 			var repairs []string
 			calls, repairs = pureFixCalls(r.ToolCalls, names...)
+			for i := range calls { // save_secret's values leave the call before anything records it (pure_savesecret.go)
+				calls[i].Function.Arguments = vault.SealFor(sealOwner, calls[i].ID, calls[i].Function.Name, calls[i].Function.Arguments)
+			}
 			if len(repairs) > 0 {
 				a.temit(s, "repair", map[string]any{"repairs": repairs})
 			}
@@ -639,7 +645,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				res = delHeld
 			} else {
 				backup := delBackup(delPaths)
-				res = a.pureRunStoppable(rctx, s, c)
+				res = a.pureRunStoppable(vault.WithSealCall(rctx, sealOwner, c.ID), s, c)
 				if isPureAskWait(c.Function.Name) {
 					userWait += time.Since(t0) // the user's thinking time isn't the turn's work
 				}
