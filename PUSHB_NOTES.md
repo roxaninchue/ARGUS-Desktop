@@ -3,7 +3,7 @@
 Branch `floor-b-wip`, based on main f6c11f60. Rebuilt from scratch on 2026-12-14 because the earlier
 Push B diff only lived in another session. Do not merge until gate and a fresh review are both green.
 
-## State (2026-12-14 ~09:35 CAT, Hark session; supersedes the 07:50 state)
+## State (2026-12-14 ~09:35 CAT; supersedes the 07:50 state)
 Steps 1–6 done (aa28b11e … 380d8bff), plus 394a0212 (race fix below). The real cgo + WebKitGTK gate has now been
 run, in an arm64 Debian 13 sandbox with a rootless sysroot (gcc-14, libgtk-3-dev, libwebkit2gtk-4.1-dev, libx11-dev,
 Go 1.27.5; real golang.design/x/hotkey, no stubs). Same commands as CI's Linux step:
