@@ -29,6 +29,13 @@ type Form struct {
 	// than one: the card asks how first. Chosen is the one picked (a provider's own login is asked for then).
 	Via    []string `json:"via,omitempty"`
 	Chosen string   `json:"chosen,omitempty"`
+	// A form opened on a sign-in the browser captured (capture.go): Capture is its id, Prefill the non-secret values
+	// the card starts with (the username), Captured whether the password is already held (so the card never asks
+	// to re-type it), Existing the other accounts saved for the host (the card asks update, keep or save both).
+	Capture  string            `json:"capture,omitempty"`
+	Prefill  map[string]string `json:"prefill,omitempty"`
+	Captured bool              `json:"captured,omitempty"`
+	Existing []Account         `json:"existing,omitempty"`
 }
 
 // Outcome is how a form ended.
@@ -45,11 +52,17 @@ type SubmitResult struct {
 	Secret *Secret           `json:"secret,omitempty"`
 	Fields map[string]string `json:"fields,omitempty"` // field -> what's wrong
 	Error  string            `json:"error,omitempty"`
+	// A capture form (account-migration): what saving did (saved, updated, kept), or, when the host already has an
+	// account under another username and the card sent no choice, those accounts to choose from.
+	Outcome  string    `json:"outcome,omitempty"`
+	Existing []Account `json:"existing,omitempty"`
 }
 
 // Forms are the open secure forms. The card posts values to Submit; whoever opened the form waits in Wait.
 type Forms struct {
 	V *Vault
+	// C are the browser's captured sign-ins a capture form keeps (nil: such forms can't be saved).
+	C *Captures
 
 	mu   sync.Mutex
 	open map[string]*pending
@@ -192,6 +205,9 @@ func (fs *Forms) Submit(id string, values map[string]string) SubmitResult {
 		return SubmitResult{Error: "This form is closed. Ask for a new one."}
 	}
 	f := p.f
+	if f.Capture != "" {
+		return fs.submitCapture(p, values)
+	}
 	if f.AddTo != "" {
 		s, bad, err := fs.V.AddFields(f.AddTo, f.Fields, values)
 		if len(bad) > 0 {
@@ -264,4 +280,41 @@ func (fs *Forms) Cancel(id string) {
 	default:
 	}
 	fs.close(id)
+}
+
+// submitCapture saves a capture form: the card's values are edits to what the browser captured. "_mode" and
+// "_target" carry the card's answer to "this site already has an account" (update, keep or add, and which one).
+func (fs *Forms) submitCapture(p *pending, values map[string]string) SubmitResult {
+	f := p.f
+	if fs.C == nil {
+		return SubmitResult{Error: "This form can't be saved here."}
+	}
+	edit := map[string]string{}
+	allowed := map[string]bool{}
+	for _, fl := range f.Fields {
+		allowed[fl.Name] = true
+	}
+	for k, val := range values {
+		if allowed[k] {
+			edit[k] = val
+		}
+	}
+	if f.Kind == KindLogin && strings.TrimSpace(edit["password"]) == "" && !f.Captured && allowed["password"] {
+		return SubmitResult{Fields: map[string]string{"password": "Password is required."}, Error: "Check the highlighted fields."}
+	}
+	a, outcome, err := fs.C.SaveCapture(fs.V, f.Capture, values["_mode"], values["_target"], edit)
+	var taken *HostTaken
+	if errors.As(err, &taken) {
+		return SubmitResult{Error: "This site already has an account saved. Update it, or keep the old one?", Existing: taken.Existing}
+	}
+	if err != nil {
+		return SubmitResult{Error: err.Error()}
+	}
+	s, _ := fs.V.Get(a.ID)
+	select {
+	case p.done <- Outcome{Saved: outcome != SavedKept, Secret: s}:
+	default:
+	}
+	fs.close(f.ID)
+	return SubmitResult{OK: true, Secret: &s, Outcome: outcome}
 }
