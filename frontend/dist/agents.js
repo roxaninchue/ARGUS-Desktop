@@ -142,23 +142,53 @@ const Agents = (() => {
     orbBadge();
   }
 
+  const asks = {}; // card id -> an open approval card on an agent's card
   // An approval card from a sub-agent shows on its card.
   function confirm(c) {
     if (spec({ handle: c.agent })) return Specs.confirm(c);
     const r = rec(c.agent);
     if (!r.el) { const col = $("#log .col", pane); if (col) place(c.agent, col); }
     if (!r.el) return false;
-    const btns = c.always
-      ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
-      : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
-    const card = h("div", "ag-q", `<div class="label acc"></div><div class="detail"></div><div class="actions">${btns}</div>`);
-    $(".label", card).textContent = c.title; $(".detail", card).textContent = c.detail || "";
-    if (!c.detail) $(".detail", card).remove();
-    const done = choice => { API().AnswerChoice(c.id, choice); card.remove(); };
-    $(".yes", card).onclick = () => done("once"); $(".no", card).onclick = () => done("no");
-    if (c.always) $(".al", card).onclick = () => done("always");
+    const card = askCard(c, () => delete asks[c.id]);
+    asks[c.id] = card;
     $(".ag-ask", r.el).append(card);
     if (typeof scrollDown === "function") scrollDown();
+    return true;
+  }
+
+  // Push B: an approval card for an agent or a specialist. A Full access floor card (c.floor) says why it still asks
+  // (c.why, the FloorReason line from Go) and never offers Always allow.
+  function askCard(c, answered) {
+    const always = c.always && !c.floor;
+    const btns = always
+      ? `<button class="btn accent sm yes">Allow once</button><button class="btn line sm al">Always allow</button><button class="btn ghost sm no">Don't allow</button>`
+      : `<button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button>`;
+    const card = h("div", "ag-q" + (c.floor ? " floor" : ""), `<div class="label acc"></div><div class="detail"></div><div class="ag-why"></div><div class="actions">${btns}</div>`);
+    card.dataset.id = c.id || "";
+    $(".label", card).textContent = c.title; $(".detail", card).textContent = c.detail || "";
+    if (!c.detail) $(".detail", card).remove();
+    if (c.why) $(".ag-why", card).textContent = c.why; else $(".ag-why", card).remove();
+    const done = choice => { if (card.classList.contains("done")) return; answered(); API().AnswerChoice(c.id, choice); card.remove(); };
+    $(".yes", card).onclick = () => done("once"); $(".no", card).onclick = () => done("no");
+    if (always) $(".al", card).onclick = () => done("always");
+    return card;
+  }
+
+  // Push B: a card Stop ended (confirm_gone) or nobody answered in time (confirm_expired) folds: its buttons go, it
+  // says what happened, and a late tap can't answer it. true = the card was this module's (or a specialist's).
+  function foldAsk(card, label) {
+    if (!card || card.classList.contains("done")) return;
+    card.classList.add("done", "gone", "folded");
+    const acts = $(".actions", card);
+    if (acts) acts.innerHTML = `<span class="label">${esc(label)}</span>`;
+  }
+  function gone(d, label) {
+    if (!d || !d.id) return false;
+    if (d.agent && spec({ handle: d.agent }) && Specs.gone) return Specs.gone(d, label);
+    const card = asks[d.id];
+    if (!card) return !!d.agent;
+    delete asks[d.id];
+    foldAsk(card, label);
     return true;
   }
 
@@ -202,5 +232,5 @@ const Agents = (() => {
   on("agent_removed", remove);
   on("agent_question", question);
 
-  return { isMainTool, upsert, load, place, confirm, question, counts, orbBadge, recs, active };
+  return { isMainTool, upsert, load, place, confirm, question, counts, orbBadge, recs, active, gone, askCard, foldAsk };
 })();

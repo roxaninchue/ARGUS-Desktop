@@ -41,6 +41,11 @@
 .ag-q .detail { font: 12px/1.6 var(--mono); color: var(--ink); background: var(--faint); border: 1px solid var(--hair); padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin-top: 6px; }
 .ag-q .qtext { color: var(--ink); margin-top: 4px; }
 .ag-q .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* Push B: a floor card says why Full access still asks; a card Stop ended or nobody answered folds to its label. */
+.ag-q .ag-why { color: var(--warning, #895C00); font-size: 12px; margin-top: 6px; }
+.ag-q.gone { opacity: .7; box-shadow: none; border-color: var(--hair); }
+.ag-q.gone.folded .detail, .ag-q.gone.folded .ag-why { display: none; }
+.ag-q.gone .actions { margin-top: 4px; }
 .ag-ans { display: flex; gap: 8px; margin-top: 10px; }
 .ag-ans .field { flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--hair2); background: var(--raised); color: var(--ink); }
 .ag-acts { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--hair); }
