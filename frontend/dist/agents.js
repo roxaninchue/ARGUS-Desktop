@@ -162,20 +162,13 @@ const Agents = (() => {
     return true;
   }
 
-  // A question from a sub-agent (ask_user): choices and a free answer.
+  // A question from a sub-agent (ask_user): a card of one or more questions, each with options and a free answer (questions.js).
   function question(q) {
     if (spec({ handle: q.agent })) return Specs.question(q);
     const r = rec(q.agent);
     if (!r.el) { const col = $("#log .col", pane); if (col) place(q.agent, col); }
     if (!r.el) return;
-    const card = h("div", "ag-q", `<div class="label acc">Question</div><div class="qtext"></div><div class="actions"></div><div class="ag-ans"><input class="field" placeholder="Type an answer…"><button class="btn line sm">Answer</button></div>`);
-    $(".qtext", card).textContent = q.question;
-    const send = t => { if (!String(t || "").trim()) return; API().AnswerAgent(q.id, t); card.remove(); };
-    (q.choices || []).forEach(c => { const b = h("button", "btn line sm", esc(c)); b.onclick = () => send(c); $(".actions", card).append(b); });
-    if (!(q.choices || []).length) $(".actions", card).remove();
-    const inp = $("input", card);
-    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(inp.value); } };
-    $(".ag-ans button", card).onclick = () => send(inp.value);
+    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); card.remove(); }, { cls: "ag-q" });
     $(".ag-ask", r.el).append(card);
     if (typeof scrollDown === "function") scrollDown();
   }

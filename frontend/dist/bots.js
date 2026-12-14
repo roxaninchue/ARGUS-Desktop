@@ -482,14 +482,9 @@ const Bots = (() => {
         $(".no", el).onclick = () => done("no");
         return el;
       }
-      const ch = (p.c.choices || []).map(c => `<button type="button" class="fup">${esc(c)}</button>`).join("");
-      const el = h("div", "card bot-ask bot-q", `<div class="title"><span class="label acc">Question</span></div><div class="detail">${esc(p.c.question)}</div>${ch ? `<div class="bot-qch">${ch}</div>` : ""}<div class="bot-qin"><input class="field" placeholder="Your answer"><button class="btn accent sm">Send</button></div>`);
-      const send = txt => { if (!String(txt || "").trim()) return; API().AnswerAgent(p.c.id, txt); list.splice(list.indexOf(p), 1); render(); };
-      $$(".bot-qch .fup", el).forEach(b => b.onclick = () => send(b.textContent));
-      const inp = $("input", el);
-      $(".bot-qin .btn", el).onclick = () => send(inp.value);
-      inp.addEventListener("keydown", e => { if (e.key === "Enter") send(inp.value); });
-      return el;
+      // A question card (questions.js) is built once and kept, so a re-render keeps what the user picked or typed.
+      if (!p.el) p.el = QuestionCard.build(p.c, txt => { API().AnswerAgent(p.c.id, txt); list.splice(list.indexOf(p), 1); render(); }, { cls: "card bot-ask bot-q" });
+      return p.el;
     });
   }
 

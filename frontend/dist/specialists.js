@@ -208,14 +208,7 @@ const Specs = (() => {
     return askCard(c.agent, card);
   }
   function question(q) {
-    const card = h("div", "ag-q", `<div class="label acc">Question</div><div class="qtext"></div><div class="actions"></div><div class="ag-ans"><input class="field" placeholder="Type an answer…"><button class="btn line sm">Answer</button></div>`);
-    $(".qtext", card).textContent = q.question;
-    const send = t => { if (!String(t || "").trim()) return; API().AnswerAgent(q.id, t); card.remove(); };
-    (q.choices || []).forEach(c => { const b = h("button", "btn line sm", esc(c)); b.onclick = () => send(c); $(".actions", card).append(b); });
-    if (!(q.choices || []).length) $(".actions", card).remove();
-    const inp = $("input", card);
-    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(inp.value); } };
-    $(".ag-ans button", card).onclick = () => send(inp.value);
+    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); card.remove(); }, { cls: "ag-q" });
     return askCard(q.agent, card);
   }
 
