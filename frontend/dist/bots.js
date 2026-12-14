@@ -330,11 +330,12 @@ const Bots = (() => {
   }
 
   // Push B: a bot's card that Stop ended (confirm_gone) or nobody answered in time (confirm_expired) folds on its
-  // thread: the buttons go and it says what happened. true = the card was a bot's.
+  // thread: the buttons go and it says what happened. true = the card was on a bot's thread.
   function gone(d, label) {
     if (!d || !d.bot) return false;
     const p = (pendingCards[d.bot] || []).find(x => x.kind === "confirm" && x.c.id === d.id);
-    if (p && !p.gone) { p.gone = label; render(); }
+    if (!p) return false;
+    if (!p.gone) { p.gone = label; render(); }
     return true;
   }
 

@@ -97,6 +97,13 @@ const WHY = "Full access still asks for this: it publishes outside this computer
   w.fire("confirm_gone", { id: "m1" }); await tick(20);
   ok(m1.classList.contains("done") && m1.classList.contains("folded") && /Stopped/.test(m1.textContent), "main chat stopped: the card folds to Stopped");
   ok(!last().querySelector(".step.wait"), "main chat stopped: the step stops saying Needs your OK");
+  // A specialist from another chat has no row here, so its card falls back to the chat; Stop still folds it there.
+  w.fire("agent", { handle: "spec-far", kind: "specialist", task: "Elsewhere", conv: "another-chat", status: "running", n: 0, started: Date.now() }); await tick(60);
+  w.fire("confirm", { id: "f1", agent: "spec-far", title: "Run a risky command?", detail: "git push origin far", floor: true, why: WHY }); await tick(30);
+  const f1 = [...last().querySelectorAll(".card.confirm")].find(x => /git push origin far/.test(x.textContent));
+  ok(!!f1 && f1.querySelector(".yes"), "fallback: a specialist card with no row shows in the chat");
+  w.fire("confirm_gone", { id: "f1", agent: "spec-far" }); await tick(20);
+  ok(f1 && f1.classList.contains("done") && /Stopped/.test(f1.textContent) && !f1.querySelector(".actions button"), "fallback: Stop folds it in the chat");
   w.fire("done", { route: "Argus Cloud", seconds: 1 }); await tick(30);
 
   // ---- A bot's thread.
