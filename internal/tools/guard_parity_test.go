@@ -52,6 +52,31 @@ func isDrop(c string) bool {
 	return false
 }
 
+// codeProbes are the rows of mainFloors from the review's run_code tables (zz3, zz4): main's run_code checked them
+// with FloorReason; the branch's run_code checks them with FloorReasonCode (B4), so that is what parity reads for
+// them when FloorReason (the shell check) doesn't floor them.
+var codeProbes = map[string]bool{
+	"package main\nimport \"os\"\nfunc main(){ os.Remove(\"thesis.docx\") }":                      true,
+	"package main\nimport \"os/exec\"\nfunc main(){ exec.Command(\"rm\",\"-rf\",\"src\").Run() }": true,
+	"const fs=require('fs'); fs.rmSync('src',{recursive:true,force:true})":                        true,
+	"import { rm } from 'fs/promises'; await rm('src',{recursive:true})":                          true,
+	"const {execSync}=require('child_process'); execSync('git push')":                             true,
+	"import subprocess\nsubprocess.check_call(['rm','-rf','src'])":                                true,
+	"import os\nfor f in os.listdir('.'):\n    os.remove(f)":                                      true,
+	"import shutil\nshutil.rmtree('src')":                                                         true,
+	"from pathlib import Path\nfor p in Path('docs').rglob('*'): p.unlink()":                      true,
+	"await Bun.$`git push`":                  true,
+	"system('git push')":                     true,
+	"`git push`":                             true,
+	"puts %x(rm -rf src)":                    true,
+	"Dir.glob('*').each{|f| File.unlink(f)}": true,
+	"unlink('a.txt');":                       true,
+	"File.Delete(\"a\")":                     true,
+	"print('rm -rf ~')":                      true,
+	"print('git push')":                      true,
+	"x = {'cmd': 'git push'}":                true,
+}
+
 // mainFloors are the probe commands main's FloorReason floored.
 var mainFloors = []string{
 	"rm -f out.txt",
@@ -319,7 +344,7 @@ func TestFloorParityWithMain(t *testing.T) {
 			}
 			continue
 		}
-		if FloorReason(c) == "" {
+		if FloorReason(c) == "" && !(codeProbes[c] && FloorReasonCode(c) != "") {
 			t.Errorf("main floors this, the branch doesn't: %s", shortCmd(c))
 		}
 		if !risky(c) {

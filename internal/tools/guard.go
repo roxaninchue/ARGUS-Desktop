@@ -252,7 +252,7 @@ func risky(cmd string) bool {
 	// printout or a file's text (grep -r "rm -rf" ., printf '…', cat > x.sh <<EOF) aren't commands. Whatever a
 	// quoted string or a heredoc runs (sh -c '…', python -c "…", bash <<EOF) is read by runsOf below instead.
 	m := quoted.ReplaceAllString(stripHeredocs(cmd), "Q")
-	if riskyNet(cmd) || danger.MatchString(m) || riskyMore.MatchString(m) || catastrophic.MatchString(normalize(m)) || codeDelete.MatchString(cmd) {
+	if riskyNet(cmd) || danger.MatchString(m) || riskyMore.MatchString(m) || catastrophic.MatchString(normalize(m)) {
 		return true
 	}
 	// Argus_Loop.md Invariant 7: whatever is on the floor (deleting the user's files, publishing) asks in Auto too.
@@ -265,7 +265,10 @@ func risky(cmd string) bool {
 	}
 	// Push B: the same checks on the commands the text runs (bash -c '…', a heredoc fed to sh, g\it, a script's
 	// argument list), not only on the text (guard_expand.go).
-	x := runsOf(cmd)
+	x := runsOfAll(cmd)
+	if _, codes, _ := readCmd(cmd, true); codeDelete.MatchString(x) || codeDeletesIn(codes) {
+		return true
+	}
 	if riskyNet(x) || danger.MatchString(x) || riskyMore.MatchString(x) || catastrophic.MatchString(x) || movesOrEmptiesIn(x) {
 		return true
 	}
@@ -368,8 +371,38 @@ func Throwaway(p string) bool { return throwaway(p) }
 
 // removesUserFiles is true when cmd deletes a file that may be the user's: in its text (heredoc bodies aside), or in
 // the commands it runs (runsOf: sh -c, a heredoc fed to a shell, a script's argument list).
+//
+// Should-fix (Push B review): the script-call patterns (codeRemove, codeDelete) read the commands, the text with its
+// quoted strings masked, and the code given to interpreters (python -c, node -e, a heredoc into python3), never a
+// search's or a message's words (grep -r 'shutil.rmtree' ., git commit -am "use fs.rmSync instead"). run_code reads
+// the code itself (FloorReasonCode).
 func removesUserFiles(cmd string) bool {
-	return codeRemove.MatchString(cmd) || removesIn(stripHeredocBodies(cmd)) || removesIn(runsOf(cmd))
+	x, codes, cut := readCmd(cmd, true)
+	if cut {
+		x += "\n" + cmd
+	}
+	return removesUserFilesIn(cmd, x, codes)
+}
+
+// removesUserFilesIn is removesUserFiles with cmd already read (x: what it runs, codes: its interpreters' code).
+func removesUserFilesIn(cmd, x string, codes []string) bool {
+	return codeRemove.MatchString(codeText(cmd, x, codes)) || removesIn(stripHeredocBodies(cmd)) || removesIn(x)
+}
+
+// codeText is what the script-call patterns read in a shell command: what it runs (x), its text with quoted
+// strings and heredoc bodies masked, and the code it hands to interpreters.
+func codeText(cmd, x string, codes []string) string {
+	return x + "\n" + quoted.ReplaceAllString(stripHeredocs(cmd), "Q") + "\n" + strings.Join(codes, "\n")
+}
+
+// codeDeletesIn is whether code cmd hands to an interpreter deletes, with its imports resolved (codeDeletes).
+func codeDeletesIn(codes []string) bool {
+	for _, c := range codes {
+		if codeDeletes(c) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // removesIn is removesUserFiles on command text whose heredocs are already dealt with.
@@ -495,7 +528,7 @@ func redirectsToDev(f []string) bool {
 var publishes = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	`\bgit\s+((-C|-c|--git-dir|--work-tree)\s+\S+\s+|-\S+\s+)*(subtree\s+)?push\b`, cmdStart + `gh-pages\b`,
 	`\b(npm|pnpm|yarn|bun|cargo|poetry|uv|hatch|flit|lerna|changeset)\b` + pkgArgs + `\s+publish` + pubEnd,
-	`\btwine\s+upload\b`,
+	`\btwine\s+upload\b`, `\b(helm|crane|oras)\s+push\b`,
 	`\b(gem|nuget)\s+push\b`, `\bdotnet\s+nuget\s+push\b`,
 	`\bmvnw?\b` + pubArgs + `\s+deploy(:[\w-]+)?` + pubEnd, `\bgradlew?\b` + pubArgs + `\s+(:[\w-]+)*:?publish\w*` + pubEnd,
 	`\b(gh|glab)\s+(release|pr|mr|issue|gist)\s+create\b`, `\bgh\s+release\s+upload\b`,
@@ -519,7 +552,7 @@ var publishes = regexp.MustCompile(`(?i)` + strings.Join([]string{
 // and "npm i -g vercel" aren't deploys; it may follow sudo, env, time, nohup, VAR=value and npx with its flags.
 const (
 	pubArgs  = `(\s+[^\s;&|]+){0,5}?`
-	pkgArgs  = `(\s+(-[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?|npm))*?`
+	pkgArgs  = `(\s+(-[^\s;&|]*(\s+[^\s;&|-][^\s;&|]*)?|npm|\+[\w.-]+))*?`
 	pubEnd   = `(\s|$|[;&|)])`
 	cmdStart = `(^|[;&|(\n])\s*((sudo|env|time|nohup|exec|command)(\s+-[^\s;&|]*)*\s+|\w+=[^\s;&|]*\s+)*((npx|bunx|pnpm\s+dlx|yarn\s+dlx)(\s+-[^\s;&|]*)*\s+)?`
 )
@@ -532,17 +565,290 @@ const (
 // argument list (subprocess.run(['git','push'])), a heredoc fed to a shell and bash -euo pipefail -c '…' are on the
 // floor, and a message or a search (git commit -m 'Fix git push docs', echo "npm publish") isn't.
 func FloorReason(cmd string) string {
-	x := runsOf(cmd)
-	if removesUserFiles(cmd) || codeDelete.MatchString(cmd) || codeDelete.MatchString(x) {
+	lines, codes, cut := readCmd(cmd, true)
+	x := lines
+	if cut {
+		x += "\n" + cmd // B1: past runsOf's limits the raw text is read too
+	}
+	if removesUserFilesIn(cmd, x, codes) || codeDelete.MatchString(codeText(cmd, x, codes)) || codeDeletesIn(codes) || emptiesUserFile(x) || rsyncDeletes(x) {
 		return "it permanently deletes files that may be yours"
 	}
 	if cleansUntracked(x) {
 		return "it permanently deletes files git doesn't track, which may be yours"
 	}
-	if publishes.MatchString(x) {
+	if r := discardsWork(x); r != "" {
+		return r
+	}
+	pub := notDryRun(lines) // a dry run publishes nothing (git push -n, npm publish --dry-run)
+	if cut {
+		pub += "\n" + cmd
+	}
+	if publishes.MatchString(pub) || publishesMore(pub) {
 		return "it publishes outside this computer"
 	}
+	if deletesRemote(x) {
+		return "it deletes something outside this computer"
+	}
 	return ""
+}
+
+// notDryRun is x without its dry runs: lines with --dry-run, and git push -n.
+func notDryRun(x string) string {
+	var keep []string
+	for _, l := range strings.Split(x, "\n") {
+		f := strings.Fields(l)
+		dry := false
+		for _, w := range f {
+			if w == "--dry-run" || w == "--dryrun" {
+				dry = true
+			}
+		}
+		if g := gitWords(f); len(g) > 0 && g[0] == "push" {
+			for _, w := range g[1:] {
+				if len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.ContainsRune(w, 'n') {
+					dry = true
+				}
+			}
+		}
+		if !dry {
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n")
+}
+
+// gitWords is a git line's words from its subcommand on (global options taken off); nil when it isn't git.
+func gitWords(f []string) []string {
+	if len(f) < 2 || cmdName(f[0]) != "git" {
+		return nil
+	}
+	i := 1
+	for i < len(f) && strings.HasPrefix(f[i], "-") {
+		if gitValOpts[f[i]] {
+			i++
+		}
+		i++
+	}
+	if i >= len(f) {
+		return nil
+	}
+	return f[i:]
+}
+
+// discardsWork is why a git command throws away work it can't bring back ("" = it doesn't): reset --hard, checkout
+// -- paths / . / -f, restore of the working tree, stash drop/clear, branch -D.
+func discardsWork(x string) string {
+	const why = "it throws away changes git can't bring back, which may be yours"
+	for _, l := range strings.Split(x, "\n") {
+		g := gitWords(strings.Fields(l))
+		if len(g) == 0 {
+			continue
+		}
+		has := func(ws ...string) bool {
+			for _, a := range g[1:] {
+				for _, w := range ws {
+					if a == w {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		switch g[0] {
+		case "reset":
+			if has("--hard") {
+				return why
+			}
+		case "checkout":
+			if has("--", ".", "-f", "--force") && !has("-b", "-B", "--orphan") || has("-f", "--force") {
+				return why
+			}
+		case "restore":
+			if !has("--staged", "-S") || has("--worktree", "-W") {
+				return why
+			}
+		case "stash":
+			if len(g) > 1 && (g[1] == "drop" || g[1] == "clear") {
+				return why
+			}
+		case "branch":
+			if has("-D") || has("--delete", "-d") && has("--force", "-f") {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
+// emptiesUserFile is a command that empties or throws away a file that may be the user's: truncate -s 0 f, : > f,
+// > f, true > f, cat /dev/null > f, cp /dev/null f, mv f /dev/null.
+func emptiesUserFile(x string) bool {
+	userFile := func(p string) bool {
+		return p != "" && !strings.HasPrefix(p, "/dev/") && !strings.HasPrefix(p, "&") && !throwaway(p) && !strings.EqualFold(p, "nul")
+	}
+	for _, l := range strings.Split(x, "\n") {
+		f := strings.Fields(l)
+		for len(f) > 0 && (f[0] == "sudo" || f[0] == "command" || controlWords[f[0]]) {
+			f = f[1:]
+		}
+		if len(f) == 0 {
+			continue
+		}
+		// a bare redirect, or one after : / true / cat /dev/null
+		start := -1
+		switch {
+		case strings.HasPrefix(f[0], ">"):
+			start = 0
+		case (f[0] == ":" || f[0] == "true") && len(f) > 1:
+			start = 1
+		case cmdName(f[0]) == "cat" && len(f) > 2 && f[1] == "/dev/null":
+			start = 2
+		}
+		if start >= 0 && start < len(f) && strings.HasPrefix(f[start], ">") && !strings.HasPrefix(f[start], ">>") {
+			t := strings.TrimLeft(f[start], ">|")
+			if t == "" && start+1 < len(f) {
+				t = f[start+1]
+			}
+			if userFile(t) {
+				return true
+			}
+		}
+		var args []string
+		size := ""
+		for i := 1; i < len(f); i++ {
+			a := f[i]
+			switch {
+			case a == "-s" || a == "--size":
+				if i+1 < len(f) {
+					size = f[i+1]
+					i++
+				}
+			case strings.HasPrefix(a, "--size="):
+				size = a[7:]
+			case strings.HasPrefix(a, "-s") && len(a) > 2 && cmdName(f[0]) == "truncate":
+				size = a[2:]
+			case strings.HasPrefix(a, "-"):
+			default:
+				args = append(args, a)
+			}
+		}
+		switch cmdName(f[0]) {
+		case "truncate":
+			if size == "0" || size == "<0" {
+				for _, a := range args {
+					if userFile(a) {
+						return true
+					}
+				}
+			}
+		case "cp", "copy":
+			if len(args) == 2 && args[0] == "/dev/null" && userFile(args[1]) {
+				return true
+			}
+		case "mv", "move":
+			if len(args) >= 2 && args[len(args)-1] == "/dev/null" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rsyncDeletes is rsync with --delete (any of its forms) or --remove-source-files.
+func rsyncDeletes(x string) bool {
+	for _, l := range strings.Split(x, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 0 || cmdName(f[0]) != "rsync" {
+			continue
+		}
+		for _, a := range f[1:] {
+			if a == "--del" || strings.HasPrefix(a, "--delete") || a == "--remove-source-files" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// httpMethod is the method a curl or gh api line sets (-X M, -XM, --request M, --method M, --request=M), upper case.
+func httpMethod(f []string) string {
+	for i, a := range f {
+		switch {
+		case (a == "-X" || a == "--request" || a == "--method") && i+1 < len(f):
+			return strings.ToUpper(f[i+1])
+		case strings.HasPrefix(a, "-X") && len(a) > 2:
+			return strings.ToUpper(a[2:])
+		case strings.HasPrefix(a, "--request=") || strings.HasPrefix(a, "--method="):
+			return strings.ToUpper(a[strings.IndexByte(a, '=')+1:])
+		}
+	}
+	return ""
+}
+
+// publishesMore are publishes the regex can't read on one line: gh comments and merges, gh api calls that change
+// something, git send-email, curl uploads.
+func publishesMore(x string) bool {
+	for _, l := range strings.Split(x, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		if g := gitWords(f); len(g) > 0 && g[0] == "send-email" {
+			return true
+		}
+		switch cmdName(f[0]) {
+		case "gh":
+			if len(f) > 2 && (f[1] == "pr" && (f[2] == "comment" || f[2] == "merge" || f[2] == "review") || f[1] == "issue" && f[2] == "comment") {
+				return true
+			}
+			if len(f) > 1 && f[1] == "api" {
+				m := httpMethod(f)
+				if m != "" && m != "GET" && m != "HEAD" && m != "DELETE" {
+					return true
+				}
+				if m == "" {
+					for _, a := range f[2:] {
+						if a == "-f" || a == "-F" || a == "--field" || a == "--raw-field" || a == "--input" || strings.HasPrefix(a, "--field=") || strings.HasPrefix(a, "--raw-field=") {
+							return true // gh api with fields is a POST
+						}
+					}
+				}
+			}
+		case "curl":
+			for _, a := range f[1:] {
+				if a == "-F" || a == "--form" || a == "-T" || a == "--upload-file" || strings.HasPrefix(a, "--form=") || strings.HasPrefix(a, "--upload-file=") ||
+					len(a) > 2 && (strings.HasPrefix(a, "-F") || strings.HasPrefix(a, "-T")) && !strings.HasPrefix(a, "--") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// deletesRemote is a command that deletes something on a remote service: gh repo/release/gist delete, gh api -X
+// DELETE, curl -X DELETE.
+func deletesRemote(x string) bool {
+	for _, l := range strings.Split(x, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		switch cmdName(f[0]) {
+		case "gh":
+			if len(f) > 2 && (f[1] == "repo" || f[1] == "release" || f[1] == "gist") && f[2] == "delete" {
+				return true
+			}
+			if len(f) > 1 && f[1] == "api" && httpMethod(f) == "DELETE" {
+				return true
+			}
+		case "curl", "http", "https", "xh":
+			if httpMethod(f) == "DELETE" || len(f) > 1 && strings.EqualFold(f[1], "DELETE") && cmdName(f[0]) != "curl" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // cleansUntracked is git clean -f (any global options, -C path, -fdx, --force) that isn't a dry run: untracked files

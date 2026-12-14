@@ -81,8 +81,9 @@ func blankCode(code string) string {
 // codeBinds reads a script's imports into local name → module (os, shutil, fs, goos, rustfs) or module.func.
 func codeBinds(code string) map[string]string {
 	b := map[string]string{}
+	py := strings.ReplaceAll(code, ";", "\n") // import shutil; shutil.rmtree(…) on one line (python -c)
 	// Python: import a, b as c / from m import f, g as h / x = __import__('m') / x = importlib.import_module('m')
-	for _, m := range pyImport.FindAllStringSubmatch(code, -1) {
+	for _, m := range pyImport.FindAllStringSubmatch(py, -1) {
 		for _, part := range strings.Split(m[1], ",") {
 			f := strings.Fields(part)
 			switch {
@@ -94,7 +95,7 @@ func codeBinds(code string) map[string]string {
 			}
 		}
 	}
-	for _, m := range pyFrom.FindAllStringSubmatch(code, -1) {
+	for _, m := range pyFrom.FindAllStringSubmatch(py, -1) {
 		mod := m[1]
 		if mod == "pathlib" {
 			continue // Path objects: their .unlink()/.rmdir() are read as methods
@@ -201,7 +202,7 @@ func codeBinds(code string) map[string]string {
 			}
 		}
 	}
-	for _, m := range pyDunderSet.FindAllStringSubmatch(code, -1) {
+	for _, m := range pyDunderSet.FindAllStringSubmatch(py, -1) {
 		b[m[1]] = m[2]
 	}
 	for _, m := range pyDunder.FindAllStringSubmatch(code, -1) { // __import__('shutil').rmtree(…)
@@ -210,7 +211,7 @@ func codeBinds(code string) map[string]string {
 		}
 	}
 	// Python: x = shutil.rmtree (one level of renaming)
-	for _, m := range pyAssign.FindAllStringSubmatch(code, -1) {
+	for _, m := range pyAssign.FindAllStringSubmatch(py, -1) {
 		if r := resolveName(m[2], b); r != "" && strings.Contains(r, ".") {
 			b[m[1]] = r
 		}
@@ -349,6 +350,10 @@ func FloorReasonCode(code string) string {
 	}
 	if codeDeletes(code) != "" || codeDelete.MatchString(code) || codeRemove.MatchString(code) {
 		return "it permanently deletes files that may be yours"
+	}
+	// B1 parity: main read run_code's raw text for publishing too (print('git push') asked there).
+	if publishes.MatchString(code) {
+		return "it publishes outside this computer"
 	}
 	return ""
 }

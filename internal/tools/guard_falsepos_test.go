@@ -28,9 +28,10 @@ func TestFloorFalsePositives(t *testing.T) {
 	}
 	// run_code: a string a script prints or keeps isn't a command it runs.
 	for _, code := range []string{
+		// (print('git push') and other strings naming "git push"/"npm publish <word>" still ask in run_code: main
+		// read run_code's raw text and asked, and B1 parity wins over this list; see PUSHB_NOTES.)
 		"console.log('npm publish')", "s = 'Remember to npm publish'", "s = 'Remember to npm publish'\nprint(s)",
-		"print('git push')", `print("run git push when done")`, "logging.info('git push finished')",
-		"raise ValueError('npm publish failed')", "msg = \"git push origin main\"\nconsole.log(msg)",
+		"console.warn('remember: npm publish')", "msg = 'npm publish'\nconsole.log(msg)",
 	} {
 		if r := FloorReasonCode(code); r != "" {
 			t.Errorf("run_code on the floor: %q (%s; runsOf=%q)", code, r, runsOf(code))

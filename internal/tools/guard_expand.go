@@ -39,17 +39,28 @@ const expandMax = 256 << 10
 // runsOf is cmd as the simple commands it runs, one per line. It reads backslashes both ways (a POSIX escape, as
 // in g\it, and a Windows path separator, as in C:\Users) and keeps the lines of both.
 func runsOf(cmd string) string {
-	x, cut := runsOfRead(cmd)
+	x, _, cut := readCmd(cmd, true)
 	if cut { // not all of it was read: the raw text is checked too, as before Push B
 		return x + "\n" + cmd
 	}
 	return x
 }
 
-// runsOfRead is runsOf without the fallback; cut is true when it stopped reading (the text is longer than expandMax,
-// or nesting went past expandDepth).
-func runsOfRead(cmd string) (string, bool) {
-	cut := len(cmd) > expandMax
+// runsOfAll is runsOf that also reads the strings a script only prints or keeps (print('rm -rf /tmp/x'),
+// msg = "…"): risky's Auto card reads them as main did; the floor doesn't (false positives, Push B review).
+func runsOfAll(cmd string) string {
+	x, _, cut := readCmd(cmd, false)
+	if cut { // not all of it was read: the raw text is checked too, as before Push B
+		return x + "\n" + cmd
+	}
+	return x
+}
+
+// readCmd is runsOf without the fallback, plus the code cmd hands to script interpreters (python -c, node -e, a
+// heredoc or a pipe into python3, a script file written earlier on the line), for the delete checks that read code.
+// cut is true when it stopped reading (the text is longer than expandMax, or nesting went past expandDepth).
+func readCmd(cmd string, gate bool) (lines string, codes []string, cut bool) {
+	cut = len(cmd) > expandMax
 	raw := cmd
 	if cut {
 		raw = cmd[:expandMax]
@@ -57,7 +68,7 @@ func runsOfRead(cmd string) (string, bool) {
 	seen := map[string]bool{}
 	var out []string
 	for _, posix := range []bool{true, false} {
-		x := &expander{posix: posix, vars: map[string]string{}, cut: &cut}
+		x := &expander{posix: posix, vars: map[string]string{}, cut: &cut, codes: &codes, strs: map[string]string{}, gitAlias: map[string]string{}, ungated: !gate}
 		for _, l := range x.text(raw, 0) {
 			if l = strings.TrimSpace(l); l != "" && !seen[l] {
 				seen[l] = true
@@ -65,16 +76,30 @@ func runsOfRead(cmd string) (string, bool) {
 			}
 		}
 	}
-	return strings.Join(out, "\n"), cut
+	return strings.Join(out, "\n"), codes, cut
 }
 
 type expander struct {
 	posix bool
 	vars  map[string]string // NAME=value set earlier in the same command line ($NAME reads it)
 	cut   *bool             // set when reading stopped at a limit (runsOf then adds the raw text)
+	codes *[]string         // code handed to a script interpreter (readCmd)
+	// strs are a script's string variables (c = "git push"): read as a command only when passed to a call that
+	// isn't a printout (os.system(c), not print(c)).
+	strs map[string]string
+	// gitAlias are git aliases set on this command line (git -c alias.x=push, git config alias.x push).
+	gitAlias map[string]string
+	ungated  bool // read printed and kept strings as commands too (runsOfAll)
 	// stopAtInterp makes unwrap stop at a shell or an interpreter instead of reading its -c string (pipedToInterp
 	// asks whether a pipe reaches one: xargs sh -c '{}' does).
 	stopAtInterp bool
+}
+
+// code records code handed to a script interpreter.
+func (x *expander) code(s string) {
+	if x.codes != nil && strings.TrimSpace(s) != "" {
+		*x.codes = append(*x.codes, s)
+	}
 }
 
 // limit records that reading stopped early.
@@ -91,10 +116,12 @@ type shWord struct {
 	quoted, spaced bool
 }
 
-// shCmd is one simple command; pipe means its output feeds the next one.
+// shCmd is one simple command; pipe means its output feeds the next one. call is the word just before the ( that
+// started it, in script code (print, os.system, console.log); "" when it didn't start with (.
 type shCmd struct {
 	w    []shWord
 	pipe bool
+	call string
 }
 
 var (
@@ -148,7 +175,7 @@ func (x *expander) text(s string, depth int) []string {
 		if len(ends) == 0 {
 			continue
 		}
-		feeds := x.feedsInterp(l)
+		feeds, code := x.feedsInterp(l)
 		for _, e := range ends {
 			// The body runs to the line that ends it. With no such line it isn't a heredoc ($((1<<2)), a "<<"
 			// inside a string): the lines after it are read as commands, never skipped.
@@ -170,6 +197,9 @@ func (x *expander) text(s string, depth int) []string {
 			i = end
 			if feeds { // bash <<EOF, python3 - <<EOF, cat <<EOF | sh: the body runs
 				flush()
+				if code {
+					x.code(strings.Join(body, "\n"))
+				}
 				out = append(out, x.text(strings.Join(body, "\n"), depth+1)...)
 			} // cat > file <<EOF: the body is a file's text, not commands
 		}
@@ -180,18 +210,19 @@ func (x *expander) text(s string, depth int) []string {
 
 // feedsInterp is true when a line with a heredoc runs a shell or an interpreter anywhere on it: its stdin, a pipe
 // or a later command may run the body (cat <<EOF > x.sh && bash x.sh runs it too).
-func (x *expander) feedsInterp(line string) bool {
-	y := &expander{posix: x.posix, vars: map[string]string{}, cut: x.cut, stopAtInterp: true}
+func (x *expander) feedsInterp(line string) (feeds, code bool) {
+	y := &expander{posix: x.posix, vars: map[string]string{}, cut: x.cut, stopAtInterp: true, strs: map[string]string{}, gitAlias: map[string]string{}}
 	cmds, _ := y.lex(line)
 	for _, c := range cmds {
 		argv, _ := y.unwrap(c.w, 0)
 		for _, w := range argv {
-			if isInterp(cmdName(w.s)) {
-				return true
+			if n := cmdName(w.s); isInterp(n) {
+				feeds = true
+				code = code || codeInterp.MatchString(n)
 			}
 		}
 	}
-	return false
+	return feeds, code
 }
 
 // commands lexes shell text into simple commands and turns each into lines.
@@ -210,9 +241,24 @@ func (x *expander) commands(s string, depth int) []string {
 		if len(argv) == 0 {
 			continue
 		}
-		// Script code: an assignment (cmd = ['git','push']; args = ["rm","-rf",p]) reads as its value.
+		// Script code: an assignment (cmd = ['git','push']; args = ["rm","-rf",p]) reads as its value; a single string
+		// (c = "git push") is kept, and read only if a call that runs commands gets it (os.system(c)).
 		if len(argv) > 2 && argv[1].s == "=" {
+			if len(argv) == 3 && argv[2].spaced && !x.ungated {
+				x.strs[argv[0].s] = argv[2].s
+				continue
+			}
 			argv = argv[2:]
+		}
+		// The arguments of a call that only prints, logs or compares text are data: print('git push'),
+		// console.log('npm publish'), raise ValueError('rm -rf failed') (false positives, Push B review).
+		if c.call != "" && harmlessCall(c.call) && !x.ungated {
+			continue
+		}
+		if c.call != "" && !argv[0].quoted {
+			if v, ok := x.strs[argv[0].s]; ok { // c = "git push"; os.system(c)
+				out = append(out, x.text(v, depth+1)...)
+			}
 		}
 		// A quoted string where a program name goes is a command line a script hands to a shell:
 		// os.system("git push"), subprocess.call('rm -rf x', shell=True), watch 'npm publish'.
@@ -223,16 +269,27 @@ func (x *expander) commands(s string, depth int) []string {
 		name := cmdName(argv[0].s)
 		if isInterp(name) { // bash <<< 'rm -rf ~/x', python3 <<< "…": the here-string is the code
 			for k, w := range argv[1:] {
+				hs := ""
 				if w.s == "<<<" && k+2 < len(argv) {
-					out = append(out, x.text(argv[k+2].s, depth+1)...)
+					hs = argv[k+2].s
 				} else if strings.HasPrefix(w.s, "<<<") && len(w.s) > 3 {
-					out = append(out, x.text(w.s[3:], depth+1)...)
+					hs = w.s[3:]
+				}
+				if hs != "" {
+					if codeInterp.MatchString(name) {
+						x.code(hs)
+					}
+					out = append(out, x.text(hs, depth+1)...)
 				}
 			}
 		}
 		if nonExec[name] || name == "command" && len(argv) > 1 && (argv[1].s == "-v" || argv[1].s == "-V") {
-			if x.pipedToInterp(cmds, i, depth) { // echo 'rm -rf ~/x' | sh: what it prints runs
-				out = append(out, x.text(strings.ReplaceAll(joinWords(argv[1:]), `\n`, "\n"), depth+1)...)
+			if in := x.pipedToInterp(cmds, i, depth); in != "" { // echo 'rm -rf ~/x' | sh: what it prints runs
+				t := strings.ReplaceAll(joinWords(argv[1:]), `\n`, "\n")
+				if codeInterp.MatchString(in) {
+					x.code(t)
+				}
+				out = append(out, x.text(t, depth+1)...)
 			}
 			if f, data := redirectTarget(argv); f != "" && (name == "echo" || name == "printf" || name == "write-output") {
 				written[f] += strings.ReplaceAll(data, `\n`, "\n") + "\n"
@@ -241,9 +298,21 @@ func (x *expander) commands(s string, depth int) []string {
 			continue
 		}
 		if f := runsFile(argv); f != "" && written[f] != "" { // echo git push > x.sh; sh x.sh
+			if codeInterp.MatchString(name) {
+				x.code(written[f])
+			}
 			out = append(out, x.text(written[f], depth+1)...)
 		}
 		argv = dropMessages(argv)
+		if name == "git" { // global options taken off, aliases read (should-fix, Push B review)
+			canon, run := x.gitCanon(argv)
+			if run != "" {
+				out = append(out, x.text(run, depth+1)...)
+			}
+			if canon != "" {
+				out = append(out, canon)
+			}
+		}
 		if name == "find" { // find … -exec rm {} \; runs rm on each file (B3, Push B review)
 			for _, run := range findExecs(argv) {
 				out = append(out, x.text(quoteWords(run), depth+1)...)
@@ -262,18 +331,95 @@ func (x *expander) commands(s string, depth int) []string {
 	return out
 }
 
-// pipedToInterp is true when command i's output reaches a shell or an interpreter later in its pipeline, directly
-// or through a wrapper (sudo bash, xargs -I{} sh -c '{}', xargs bash -c).
-func (x *expander) pipedToInterp(cmds []shCmd, i, depth int) bool {
+// pipedToInterp is the shell or interpreter that command i's output reaches later in its pipeline, directly or
+// through a wrapper (sudo bash, xargs -I{} sh -c '{}', xargs bash -c); "" = none.
+func (x *expander) pipedToInterp(cmds []shCmd, i, depth int) string {
 	y := *x
 	y.stopAtInterp = true
 	for j := i; j+1 < len(cmds) && cmds[j].pipe; j++ {
 		argv, _ := y.unwrap(cmds[j+1].w, depth)
 		if len(argv) > 0 && isInterp(cmdName(argv[0].s)) {
-			return true
+			return cmdName(argv[0].s)
 		}
 	}
-	return false
+	return ""
+}
+
+// harmlessCalls are script calls whose string arguments are text: printing, logging, building or comparing a
+// string, an error to raise. Their arguments aren't read as commands.
+var harmlessCalls = set("print", "println", "printf", "sprintf", "fprintf", "eprintln", "format", "puts", "echo", "log",
+	"info", "debug", "warn", "warning", "error", "trace", "critical", "write", "writeln", "writeline", "alert", "say",
+	"includes", "contains", "startswith", "endswith", "indexof", "match", "search", "replace", "split", "compile",
+	"assert", "expect", "describe", "it", "test", "comment", "append", "push", "add", "str", "repr", "len", "dedent",
+	"t", "gettext", "_", "write-host", "write-output", "write-verbose", "die", "croak", "panic", "errorf", "logf",
+	"fatal", "fatalf", "printline", "insert", "set", "get", "has", "join", "strip", "lower", "upper", "encode", "decode")
+
+// harmlessCall is a call (print, console.log, logging.info, raise ValueError) whose arguments are only text.
+func harmlessCall(call string) bool {
+	c := call
+	if i := strings.LastIndexAny(c, ".:"); i >= 0 {
+		c = c[i+1:]
+	}
+	c = strings.ToLower(c)
+	return harmlessCalls[c] || strings.HasSuffix(c, "error") || strings.HasSuffix(c, "exception") || strings.HasSuffix(c, "warning")
+}
+
+// gitValOpts are git's global options that take the next word as their value.
+var gitValOpts = set("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--list-cmds")
+
+// gitSub is the index of git's subcommand in argv (after its global options); len(argv) when there is none.
+func gitSub(argv []shWord) int {
+	i := 1
+	for i < len(argv) && strings.HasPrefix(argv[i].s, "-") {
+		if gitValOpts[argv[i].s] {
+			i++
+		}
+		i++
+	}
+	return min(i, len(argv))
+}
+
+// gitCanon reads a git command with its global options taken off (git -c "a=b c" -C repo push is git push) and its
+// aliases put in: an alias set on this line (git -c alias.x=push x, git config alias.x push && git x) becomes its
+// value, and one that starts with ! is a shell line (run). canon is "" when it is the same as the line.
+func (x *expander) gitCanon(argv []shWord) (canon, run string) {
+	for i := 1; i+1 < len(argv) && strings.HasPrefix(argv[i].s, "-"); i++ {
+		if argv[i].s == "-c" {
+			if k, v, ok := strings.Cut(argv[i+1].s, "="); ok && strings.HasPrefix(strings.ToLower(k), "alias.") {
+				x.gitAlias[k[6:]] = v
+			}
+		}
+		if gitValOpts[argv[i].s] {
+			i++
+		}
+	}
+	i := gitSub(argv)
+	if i >= len(argv) {
+		return "", ""
+	}
+	sub := argv[i:]
+	if sub[0].s == "config" { // git config [--global] alias.x 'push -f'
+		for k := 1; k+1 < len(sub); k++ {
+			if strings.HasPrefix(strings.ToLower(sub[k].s), "alias.") {
+				x.gitAlias[sub[k].s[6:]] = joinWords(sub[k+1:])
+				break
+			}
+		}
+	}
+	words := []string{"git"}
+	if v, ok := x.gitAlias[sub[0].s]; ok {
+		if strings.HasPrefix(v, "!") {
+			return "", strings.TrimPrefix(v, "!") + " " + joinWords(sub[1:])
+		}
+		words = append(words, v)
+		sub = sub[1:]
+	} else if i == 1 {
+		return "", ""
+	}
+	for _, w := range sub {
+		words = append(words, w.s)
+	}
+	return strings.Join(words, " "), ""
 }
 
 func joinWords(ws []shWord) string {
@@ -389,9 +535,23 @@ func dropMessages(argv []shWord) []shWord {
 		return argv
 	}
 	out := []shWord{argv[0]}
+	logLike := false // git log/show/diff -S/-G <pattern>, --author: a search, not a command
+	if cmdName(argv[0].s) == "git" {
+		if k := gitSub(argv); k < len(argv) {
+			switch argv[k].s {
+			case "log", "show", "diff", "whatchanged", "rev-list", "reflog", "shortlog", "blame", "range-diff":
+				logLike = true
+			}
+		}
+	}
 	for i := 1; i < len(argv); i++ {
 		a := argv[i].s
 		switch {
+		case logLike && (a == "-S" || a == "-G" || a == "--author" || a == "--committer"):
+			i++
+			continue
+		case logLike && (strings.HasPrefix(a, "-S") || strings.HasPrefix(a, "-G") || strings.HasPrefix(a, "--author=") || strings.HasPrefix(a, "--committer=")):
+			continue
 		case a == "grep" && cmdName(argv[0].s) == "git":
 			return append(out, argv[i]) // git grep <pattern>: a search
 		case a == "--message" || a == "--file" || a == "--grep":
@@ -556,7 +716,29 @@ func (x *expander) unwrap(w []shWord, depth int) (argv []shWord, nested []string
 			for i := 1; i+1 < len(w); i++ {
 				if codeFlags[w[i].s] {
 					nested = append(nested, w[i+1].s)
+					x.code(w[i+1].s)
 					break
+				}
+			}
+			return w, nested
+		case name == "ssh": // ssh [options] host command…: the remote shell runs the words (should-fix, Push B review)
+			i := 1
+			for i < len(w) && strings.HasPrefix(w[i].s, "-") && w[i].s != "--" {
+				if len(w[i].s) == 2 && strings.ContainsRune("bcDEeFIiJLlmOopQRSWwBP", rune(w[i].s[1])) {
+					i++
+				}
+				i++
+			}
+			if i < len(w) && w[i].s == "--" {
+				i++
+			}
+			if i+1 < len(w) {
+				rest := w[i+1:]
+				if rest[0].s == "--" {
+					rest = rest[1:]
+				}
+				if len(rest) > 0 {
+					nested = append(nested, joinWords(rest))
 				}
 			}
 			return w, nested
@@ -651,15 +833,17 @@ func (x *expander) lex(s string) (cmds []shCmd, nested []string) {
 		inWord, quoted, spaced = false, false, false
 		braces = 0
 	}
+	call := ""
 	endCmd := func(pipe bool) {
 		endWord()
 		if len(cur) > 0 {
 			x.remember(cur)
-			cmds = append(cmds, shCmd{w: cur, pipe: pipe})
+			cmds = append(cmds, shCmd{w: cur, pipe: pipe, call: call})
 		} else if pipe && len(cmds) > 0 {
 			cmds[len(cmds)-1].pipe = true
 		}
 		cur = nil
+		call = ""
 	}
 	n := len(s)
 	noClose := map[byte]int{'\'': n + 1, '"': n + 1}
@@ -747,7 +931,15 @@ func (x *expander) lex(s string) (cmds []shCmd, nested []string) {
 			}
 			b.WriteByte(c)
 			inWord = true
-		case c == ';' || c == '&' || c == '\n' || c == '(' || c == ')' || c == '{' || c == '}':
+		case c == '(':
+			endWord()
+			caller := ""
+			if len(cur) > 0 && !cur[len(cur)-1].quoted {
+				caller = cur[len(cur)-1].s
+			}
+			endCmd(false)
+			call = caller
+		case c == ';' || c == '&' || c == '\n' || c == ')' || c == '{' || c == '}':
 			endCmd(false)
 		default:
 			b.WriteByte(c)
