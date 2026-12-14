@@ -97,7 +97,7 @@ func TestPureBrowserOffIs038Set(t *testing.T) {
 		t.Fatal("off isn't the 0.38.0 set")
 	}
 	w, _ := json.Marshal(pureBrowserTools())
-	if len(w) > 2600 {
+	if len(w) > 2700 { // 2600 until browser_open's new_tab (Dec 2026)
 		t.Fatalf("browser schemas are %d bytes", len(w))
 	}
 	for _, tl := range pureBrowserTools() {

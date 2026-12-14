@@ -353,9 +353,9 @@ func TestOpenInProfileChoosesTheTab(t *testing.T) {
 	if err != nil || w == id {
 		t.Fatalf("named: %s %v", w, err)
 	}
-	// The same profile again: the same tab.
-	if w2, _ := nativeOpenInProfile(f, "https://d.example/", profileReq{Kind: profNamed, Key: "work-2"}); w2 != w {
-		t.Fatalf("same profile opened another tab %s -> %s", w, w2)
+	// The same profile and site again: the same tab.
+	if w2, _ := nativeOpenInProfile(f, "https://c.example/next", profileReq{Kind: profNamed, Key: "work-2"}); w2 != w {
+		t.Fatalf("same profile and site opened another tab %s -> %s", w, w2)
 	}
 	// With no profile now: it carries on in the tab it is in, work-2 included.
 	if w3, _ := nativeOpenInProfile(f, "https://e.example/", profileReq{Kind: profUnset}); w3 != w {

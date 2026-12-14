@@ -247,3 +247,51 @@ func TestOldLoopOpenViewClose(t *testing.T) {
 		t.Fatalf("emitted %v", got)
 	}
 }
+
+// brief=true: id, title, address, profile and a one-line status per tab; no tab is read, so no text previews.
+func TestTabsListBrief(t *testing.T) {
+	profHome(t)
+	resetAgentTabs(t)
+	resetTaskTabs(t)
+	markAgentTab("t2")
+	setTaskTab("news", "t3")
+	looked := 0
+	tabsWorld(t, "t1", []BrowserTab{
+		{ID: "t1", URL: "https://mail.example/compose", Title: "New message"},
+		{ID: "t2", URL: "https://docs.example/api", Title: "API docs", Profile: "work-2"},
+		{ID: "t3", URL: "about:blank", Title: ""},
+	}, nil)
+	tabLookHook = func(context.Context, string) (tabLook, bool) {
+		looked++
+		return tabLook{Text: "SECRET PREVIEW", Typed: 1}, true
+	}
+	a := &App{}
+	for _, m := range []map[string]any{{"action": "list", "brief": true}, {"brief": "true"}, {"action": "brief"}} {
+		r := a.pureTabsRun(context.Background(), m)
+		for _, w := range []string{
+			"3 tab(s):",
+			`- id t1 · "New message" · https://mail.example/compose · profile default · in front, the user's`,
+			`- id t2 · "API docs" · https://docs.example/api · profile work-2 · opened by `,
+			`- id t3 · "untitled" · blank · profile default · opened by browser task session "news" (finished)`,
+		} {
+			if !strings.Contains(r, w) {
+				t.Errorf("%v: brief list lacks %q:\n%s", m, w, r)
+			}
+		}
+		if strings.Contains(r, "text:") || strings.Contains(r, "SECRET") || strings.Contains(r, "typed") || len(strings.Split(r, "\n")) != 4 {
+			t.Errorf("%v: brief list has more than one line per tab:\n%s", m, r)
+		}
+	}
+	if looked != 0 {
+		t.Fatalf("brief read %d tab(s)", looked)
+	}
+	// Without brief, the full list is unchanged (it reads the tabs).
+	if r := a.pureTabsRun(context.Background(), map[string]any{"action": "list"}); !strings.Contains(r, "text: SECRET PREVIEW") {
+		t.Fatalf("full list:\n%s", r)
+	}
+	// The schema offers it, optional.
+	p := pureBTabsTools()[0].Function.Parameters["properties"].(map[string]any)
+	if _, ok := p["brief"]; !ok {
+		t.Fatal("browser_tabs has no brief")
+	}
+}

@@ -14,7 +14,8 @@ package main
 //     the settings and "learn more" links (they open more dialogs).
 //   - no such control: Escape (a <dialog> gets its cancel). Still there: a cookie banner or an empty backdrop is
 //     hidden (nothing is accepted by hiding it); any other dialog is left as it is and the result says so, since only
-//     the user can agree to it.
+//     the user can agree to it. A pop-up hidden this way is reported only when it stood in the way (a click over it
+//     landed on it); one that blocked nothing (pointer-events none, under the page's content) is hidden quietly.
 //   - ads: an ad iframe (the ad networks' hosts, Google's ad frames) or an ad container is never a dialog to close or
 //     a control to press; a click that opens an ad in a new tab closes that tab again and stays where it was, and
 //     links inside ads aren't numbered on the page.
@@ -127,8 +128,15 @@ const webPopupFindJS = `(() => {
    const captcha = !!k.el.querySelector('iframe[src*="challenges.cloudflare.com"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],.cf-turnstile,[data-sitekey],.g-recaptcha,.h-captcha') || /\b(verifying|i'?m not a robot|captcha)\b/i.test(k.text);
    const signin = fill.some(x => (x.getAttribute("type") || "").toLowerCase() === "password") || captcha ||
      (fill.length > 0 && /\b(sign ?(in|up)|log ?in|create (your |an )?account|register|verification code|one-time code|forgot (your )?password)\b/i.test(k.text) && !/\b(newsletter|subscribe)\b/i.test(k.text));
+   // Does it stand in the way? It does when it is what a click lands on somewhere over the page: a 3x3 grid of points
+   // over its visible part, checked with elementFromPoint (which passes over pointer-events:none and what lies
+   // beneath other content).
+   const blocks = (() => { const L = Math.max(k.r.left, 0), R = Math.min(k.r.right, VW), T = Math.max(k.r.top, 0), B = Math.min(k.r.bottom, VH);
+     if (R - L < 2 || B - T < 2) return false;
+     for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) { const t = document.elementFromPoint(L + (R - L) * fx, T + (B - T) * fy); if (t && (t === k.el || k.el.contains(t))) return true; }
+     return false; })();
    pops.push({ i, kind: k.dlg ? (k.consent ? "cookie" : "dialog") : k.consent ? "cookie" : (k.text || ctrls.length ? "overlay" : "backdrop"),
-     ad, signin, captcha, text: k.text.slice(0, 160), cover: k.cv, ctrls: ctrls.map(x => x.d) });
+     ad, signin, captcha, free: !blocks, text: k.text.slice(0, 160), cover: k.cv, ctrls: ctrls.map(x => x.d) });
  }
  return { url: location.href, pops };
 })()`
@@ -188,11 +196,14 @@ type popFound struct {
 	Kind string `json:"kind"`
 	Ad   bool   `json:"ad"`
 	// Signin: a sign-in or sign-up form (a password field, a captcha, or sign-in words over a field). Never closed.
-	Signin  bool      `json:"signin"`
-	Captcha bool      `json:"captcha"`
-	Text    string    `json:"text"`
-	Cover   float64   `json:"cover"`
-	Ctrls   []popCtrl `json:"ctrls"`
+	Signin  bool `json:"signin"`
+	Captcha bool `json:"captcha"`
+	// Free: it blocks nothing (no click over it lands on it: pointer-events none, or under other content). Hiding
+	// it is done quietly: the result reports only pop-ups that stood in the way.
+	Free  bool      `json:"free"`
+	Text  string    `json:"text"`
+	Cover float64   `json:"cover"`
+	Ctrls []popCtrl `json:"ctrls"`
 }
 
 type popPage struct {
@@ -344,7 +355,9 @@ func webDismissPopups(ctx context.Context, ev pageEval) string {
 			break
 		}
 		done[p.Kind+"|"+p.Text] = true
-		notes = append(notes, popResolve(ctx, ev, *p))
+		if n := popResolve(ctx, ev, *p); n != "" {
+			notes = append(notes, n)
+		}
 	}
 	return strings.Join(notes, " ")
 }
@@ -376,6 +389,9 @@ func popResolve(ctx context.Context, ev pageEval, p popFound) string {
 	}
 	if step.How == "hide" {
 		act("hide", 0)
+		if p.Free {
+			return "" // it blocked nothing: hidden without a word
+		}
 		return "Hid " + name + " that covered the page."
 	}
 	if step.How == "click" {
@@ -391,6 +407,9 @@ func popResolve(ctx context.Context, ev pageEval, p popFound) string {
 	acc := popOnlyAccept(p)
 	if p.Kind == "cookie" || p.Kind == "backdrop" || (p.Kind == "overlay" && acc == "") {
 		act("hide", 0)
+		if p.Free {
+			return "" // it blocked nothing: hidden without a word (Finn, 2026-12-14: only report what was in the way)
+		}
 		if acc != "" {
 			return fmt.Sprintf("Hid %s that offered only %q (nothing was accepted).", name, acc)
 		}

@@ -962,21 +962,38 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 		if ref <= 0 {
 			return "", "", errors.New("click needs ref: the element's number from the page text")
 		}
+		// A cover over the target (a banner, a modal's backdrop) would take a click at the target's point: wait for
+		// it, let the pop-up handling close it, and click the element itself if it stays (browser_clickcover.go).
+		coverNote, covered := webClickClear(ctx, s.conn.eval, ref)
 		before := s.pageIDs()
-		p, err := s.point(ctx, ref)
-		if err != nil {
-			return "", "", err
+		var p webPoint
+		if covered {
+			if err := s.conn.eval(ctx, fmt.Sprintf(webNativeClickJS, ref, tools.ArgB(args, "double")), &p); err != nil {
+				return "", "", err
+			}
+			if !p.OK {
+				return "", "", errors.New(firstNonEmpty(p.Why, fmt.Sprintf("could not click [%d]", ref)))
+			}
+		} else {
+			var err error
+			if p, err = s.point(ctx, ref); err != nil {
+				return "", "", err
+			}
 		}
 		tok := s.mark(ctx)
-		count := 1
-		if tools.ArgB(args, "double") {
-			count = 2
-		}
-		if err := s.mouseClick(ctx, p.X, p.Y, count); err != nil {
-			return "", "", err
+		if !covered {
+			count := 1
+			if tools.ArgB(args, "double") {
+				count = 2
+			}
+			if err := s.mouseClick(ctx, p.X, p.Y, count); err != nil {
+				return "", "", err
+			}
 		}
 		did = fmt.Sprintf("Clicked [%d]", ref)
-		if p.Why != "" {
+		if coverNote != "" {
+			did += " (" + coverNote + ")"
+		} else if p.Why != "" {
 			did += " (note: it was " + p.Why + ")"
 		}
 		deskPause(250 * time.Millisecond)

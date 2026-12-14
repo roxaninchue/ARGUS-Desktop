@@ -62,11 +62,13 @@ const (
 )
 
 // profileReq is what a profile argument asks for. Key is the profile's key (profMain, a name, or a tmp- id); New
-// means a fresh throwaway profile was made for this call (Key is its new id).
+// means a fresh throwaway profile was made for this call (Key is its new id). NewTab is browser_open's new_tab:
+// the page opens in a fresh tab of that profile, never in a tab already open (same site or not).
 type profileReq struct {
-	Key  string
-	Kind profKind
-	New  bool
+	Key    string
+	Kind   profKind
+	New    bool
+	NewTab bool
 }
 
 var (
