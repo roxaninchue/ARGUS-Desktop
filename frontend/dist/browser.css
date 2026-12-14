@@ -202,3 +202,18 @@
 .ab-site-o { display: flex; align-items: center; gap: 10px; }
 .ab-site-oh { flex: none; font-weight: 600; }
 .ab-site-os { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Site accounts (browser_accounts.go): the key in the bar and the strip it opens above the page. */
+.ab-acct { display: flex; align-items: center; }
+.ab-acct:empty { display: none; }
+.ab-key { position: relative; }
+.ab-key.new::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #3b82f6); box-shadow: 0 0 0 2px var(--raised); }
+.ab-acctp {
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--hair); background: var(--raised); color: var(--ink); font: 500 12.5px/1.35 var(--sans);
+}
+.ab-acctp[hidden] { display: none; }
+.ab-acct-row { display: flex; align-items: center; gap: 8px; }
+.ab-acct-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-acct-h { margin-top: 2px; }
+.ab-acctp .sform { margin: 0; max-width: 520px; }

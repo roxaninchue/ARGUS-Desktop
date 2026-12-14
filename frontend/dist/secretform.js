@@ -103,11 +103,15 @@
     const c = el("div", "card sform");
     c.dataset.id = form.id;
     const ic = svg("lock", "i sm sf-lock");
-    c.innerHTML = `<div class="sf-head">${ic}<span class="sf-title">${esc(form.title)}</span>${form.replace ? '<span class="sf-tag">New value</span>' : form.add_to ? '<span class="sf-tag">Adds to saved login</span>' : ""}</div>
+    c.innerHTML = `<div class="sf-head">${ic}<span class="sf-title">${esc(form.title)}</span>${form.replace ? '<span class="sf-tag">New value</span>' : form.add_to ? '<span class="sf-tag">Adds to saved login</span>' : form.captured ? '<span class="sf-tag">Password captured</span>' : ""}</div>
       ${form.purpose ? `<div class="sf-purpose">${esc(form.purpose)}</div>` : ""}`;
     const f = el("form", "sf-fields"); f.noValidate = true; f.autocomplete = "off";
     const rows = (form.fields || []).map(fieldEl);
     rows.forEach(r => f.append(r));
+    // account-migration: a sign-in the browser captured starts with its username filled in (never a secret value).
+    const pre = form.prefill || {};
+    rows.forEach(r => { const fd = (form.fields || []).find(x => x.name === r.dataset.name); if (pre[r.dataset.name] && fd && !fd.secret) r._inp.value = pre[r.dataset.name]; });
+    let extra = {}; // the answer to "this site already has an account": _mode (update | keep | add) and _target
     const msg = el("div", "sf-msg");
     const acts = el("div", "sf-actions", `<button type="submit" class="btn accent sm sf-save">${svg("lock", "i xs")}<span>Save</span></button><button type="button" class="btn ghost sm sf-cancel">Not now</button>`);
     f.append(msg, acts);
@@ -125,6 +129,7 @@
       rows.forEach(r => r._hide && r._hide());
       const values = {};
       rows.forEach(r => { values[r.dataset.name] = r._inp.value; });
+      Object.assign(values, extra);
       const bad = check(form, values);
       if (Object.keys(bad).length) { showErr(bad, "Check the highlighted fields."); return; }
       busy = true; c.classList.add("busy");
@@ -139,6 +144,24 @@
         return;
       }
       showErr((r && r.fields) || {}, (r && r.error) || "Couldn't save. Try again.");
+      if (r && (r.existing || []).length) askExisting(r.existing);
+    };
+    // The site already has an account under another username: update it, keep the old one, or save both.
+    const askExisting = list => {
+      let box = c.querySelector(".sf-exist");
+      if (box) box.remove();
+      box = el("div", "sf-exist sf-via");
+      const names = list.map(a => esc(a.username || a.host)).join(", ");
+      box.innerHTML = `<div class="sf-via-q">Already saved for ${esc(list[0].host)}: ${names}</div><div class="sf-via-row"></div>`;
+      const row = box.querySelector(".sf-via-row");
+      const choices = list.map(a => [`Update ${a.username || "it"}`, { _mode: "update", _target: a.id }])
+        .concat([["Keep the old one", { _mode: "keep" }], ["Save both", { _mode: "add" }]]);
+      choices.forEach(([label, ans]) => {
+        const b = el("button", "btn ghost sm sf-via-b", esc(label)); b.type = "button";
+        b.onclick = () => { extra = ans; box.remove(); f.requestSubmit ? f.requestSubmit() : f.onsubmit(new Event("submit")); };
+        row.append(b);
+      });
+      f.insertBefore(box, msg);
     };
     acts.querySelector(".sf-cancel").onclick = () => {
       rows.forEach(x => { x._inp.value = ""; });

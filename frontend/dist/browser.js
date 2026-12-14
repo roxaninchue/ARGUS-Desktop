@@ -210,6 +210,7 @@ const ArgusBrowser = (() => {
               <button type="button" class="ab-lock" title="Site settings" aria-label="Site settings" aria-expanded="false"></button>
               <input class="ab-addr" spellcheck="false" placeholder="Search or type a web address" aria-label="Address">
             </form>
+            <div class="ab-acct"></div>
             <div class="ab-who"></div>
             <button type="button" class="ab-ib ab-ext" title="Open this page in your own browser" aria-label="Open in your own browser">${ic("external-link")}</button>
           </div>
@@ -219,6 +220,7 @@ const ArgusBrowser = (() => {
           <div class="ab-sys" role="status" hidden><span class="ab-sys-msg"></span><button type="button" class="btn accent sm ab-sys-open">${ic("external-link", "i sm")}Open in system browser</button><button type="button" class="ab-ib ab-sys-x" title="Hide" aria-label="Hide">${ic("x")}</button></div>
           <div class="ab-perm" role="alertdialog" aria-live="polite" hidden><span class="ab-perm-ic"></span><span class="ab-perm-msg"></span><button type="button" class="btn sm ab-perm-block">Block</button><button type="button" class="btn accent sm ab-perm-allow">Allow</button></div>
           <div class="ab-site" role="region" aria-label="Site settings" hidden></div>
+          <div class="ab-acctp" role="region" aria-label="Saved accounts" hidden></div>
           <div class="ab-stage" aria-label="Web page">
             <canvas class="ab-img" aria-hidden="true" hidden></canvas>
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
@@ -457,6 +459,71 @@ const ArgusBrowser = (() => {
     paintSystem();
     paintPerm();
     if (siteOpen) paintSite();
+    acctPageChanged();
+  }
+
+  // ---------- Site accounts (browser_accounts.go) ----------
+  // A sign-in the user makes here waits for one click to be kept in Argus's vault, so it outlives this profile. The
+  // bar shows a small key: dotted when a sign-in waits, plain when the site has saved accounts to fill in. Clicking it
+  // opens a strip above the page; nothing pops up on its own.
+  let acct = { host: "", captures: [], accounts: [] }, acctOpen = false, acctMsg = "";
+  const acctHost = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch (e) { return ""; } };
+  async function acctLoad() {
+    try { acct.accounts = (await api().AccountsForPage()) || []; } catch (e) { acct.accounts = []; }
+    try { acct.captures = (await api().AccountCaptures(acct.host)) || []; } catch (e) { acct.captures = []; }
+    paintAcct();
+  }
+  function acctPageChanged() {
+    const h = acctHost(st.url);
+    if (h === acct.host) { paintAcct(); return; }
+    acct = { host: h, captures: [], accounts: [] }; acctMsg = "";
+    if (acctOpen) { acctOpen = false; const p = hostEl && q(".ab-acctp", hostEl); if (p) { p.hidden = true; p.innerHTML = ""; relayout(); } }
+    if (h && typeof api().AccountsForPage === "function") acctLoad(); else paintAcct();
+  }
+  const capLine = c => c.kind === "oauth"
+    ? `You signed in to <b>${esc(c.host)}</b> with ${esc(c.provider)}${c.username ? " as " + esc(c.username) : ""}.`
+    : `Keep your <b>${esc(c.host)}</b> sign-in${c.username ? " (" + esc(c.username) + ")" : ""} in Argus?${c.known === "same" ? " Updates the saved password." : ""}`;
+  function paintAcct() {
+    if (!isLive()) return;
+    const box = q(".ab-acct", hostEl);
+    const waiting = acct.captures.length, saved = acct.accounts.length;
+    if (!waiting && !saved) { box.innerHTML = ""; return; }
+    const title = waiting ? "A sign-in can be kept in Argus's vault" : `${saved} saved account${saved > 1 ? "s" : ""} for ${acct.host}`;
+    box.innerHTML = `<button type="button" class="ab-ib ab-key${waiting ? " new" : ""}" title="${esc(title)}" aria-label="${esc(title)}" aria-expanded="${acctOpen}">${ic("key-round")}</button>`;
+    q(".ab-key", box).onclick = () => { acctOpen = !acctOpen; paintAcctPanel(); paintAcct(); };
+    if (acctOpen) paintAcctPanel();
+  }
+  function paintAcctPanel() {
+    const p = q(".ab-acctp", hostEl);
+    if (!acctOpen) { if (!p.hidden) { p.hidden = true; p.innerHTML = ""; relayout(); } return; }
+    if (p.querySelector(".sform")) return; // a form is open: leave it be
+    const caps = acct.captures.map(c => `<div class="ab-acct-row" data-cap="${esc(c.id)}"><span class="ab-acct-t">${capLine(c)}</span>
+        <button type="button" class="btn accent sm ab-acct-save">${ic("lock", "i xs")}Save</button>
+        <button type="button" class="ab-ib ab-acct-x" title="Not now" aria-label="Not now">${ic("x", "i xs")}</button></div>`).join("");
+    const accts = acct.accounts.map(a => `<div class="ab-acct-row" data-acct="${esc(a.id)}"><span class="ab-acct-t">${esc(a.username || a.host)}${a.extras && a.extras.account ? ` <span class="td">${esc(a.extras.account)}</span>` : ""}${a.extras && a.extras.via ? ` <span class="td">via ${esc(a.extras.via)}</span>` : ""}</span>
+        ${a.has_password ? `<button type="button" class="btn line sm ab-acct-fill">Fill in</button>` : ""}</div>`).join("");
+    p.innerHTML = caps + (accts ? `<div class="ab-acct-h td">Saved for ${esc(acct.host)}</div>` + accts : "") + (acctMsg ? `<div class="ab-acct-msg td">${esc(acctMsg)}</div>` : "");
+    p.querySelectorAll("[data-cap]").forEach(row => {
+      const id = row.dataset.cap;
+      q(".ab-acct-x", row).onclick = () => { api().AccountCaptureDismiss(id); acct.captures = acct.captures.filter(c => c.id !== id); paintAcct(); paintAcctPanel(); };
+      q(".ab-acct-save", row).onclick = async () => {
+        let r = null;
+        try { r = await api().AccountCaptureSave(id); } catch (e) { r = { error: String(e) }; }
+        if (r && r.form && window.SecretForm) {
+          p.innerHTML = "";
+          p.append(SecretForm.card(r.form, { onDone: () => { p.innerHTML = ""; acctMsg = ""; acctLoad().then(paintAcctPanel); } }));
+          relayout();
+          return;
+        }
+        acctMsg = r && r.outcome === "updated" ? `Updated the saved password for ${r.account && r.account.username || acct.host}.` : (r && r.error) || "";
+        await acctLoad(); paintAcctPanel();
+      };
+    });
+    p.querySelectorAll("[data-acct]").forEach(row => {
+      const b = q(".ab-acct-fill", row);
+      if (b) b.onclick = async () => { const err = await api().AccountFill(row.dataset.acct); acctMsg = err || ""; if (!err) { acctOpen = false; } paintAcct(); paintAcctPanel(); };
+    });
+    if (p.hidden) { p.hidden = false; relayout(); }
   }
 
   // ---------- Site permissions (browser_permissions.go) ----------
@@ -796,6 +863,11 @@ const ArgusBrowser = (() => {
       paintFrame(d);
     });
     // A command Argus started printed a sign-in page and waits for it (signin_link.go): it opens here, beside the chat.
+    on("account_captures", d => {
+      if (!d || !isLive() || (d.host || "") !== acct.host) return;
+      acct.captures = d.captures || [];
+      paintAcct();
+    });
     on("browser_open_link", d => { if (d && /^https?:\/\//i.test(d.url || "")) open(d.url); });
     on("browser_state", v => {
       if (v && (v.driving || v.taken)) lastAct = Date.now();
