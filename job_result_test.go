@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,19 +50,43 @@ func TestJobEndReportsToItsChat(t *testing.T) {
 func TestJobEndNotReportedWhenStoppedOrSeen(t *testing.T) {
 	a, s, _ := pureJobApp(t, "autopilot")
 	got := jobReports(t, a)
+	// The end hook is set once, before any job starts, and each job's call to it is waited for: a job's goroutine
+	// reads tools.OnJobDone as it ends, so swapping the hook mid-test or restoring it while a job is still finishing
+	// is a data race. held stands in for unsetting the hook.
+	var held atomic.Bool
+	ended := make(chan int, 2)
+	tools.OnJobDone = func(id int, cmd, owner string, code int, took float64) {
+		if !held.Load() {
+			a.jobDone(id, cmd, owner, code, took)
+		}
+		ended <- id
+	}
+	waitEnded := func(id int) {
+		t.Helper()
+		select {
+		case e := <-ended:
+			if e != id {
+				t.Fatalf("job %d ended, want %d", e, id)
+			}
+		case <-time.After(8 * time.Second):
+			t.Fatalf("job %d: end hook never ran", id)
+		}
+	}
 	ctx := withDeclines(context.Background())
 	stop := startJob(t, a, s, "echo a; sleep 30")
 	if res := a.pureRun(ctx, s, jobCall("1", "job_stop", fmt.Sprintf(`{"id":%d}`, stop))); !strings.HasPrefix(res, "Stopped job") {
 		t.Fatalf("stop: %q", res)
 	}
+	waitEnded(stop)
 	// The turn reads the job's end before the app's end hook gets to it (the hook is held back here to make that order).
-	tools.OnJobDone = nil
+	held.Store(true)
 	seen := startJob(t, a, s, "echo b; sleep 1.2")
 	if !waitFor(8*time.Second, func() bool {
 		return strings.Contains(a.pureRun(ctx, s, jobCall("2", "job_log", fmt.Sprintf(`{"id":%d}`, seen))), "exited with code 0")
 	}) {
 		t.Fatal("never exited")
 	}
+	waitEnded(seen)
 	a.jobDone(seen, "echo b; sleep 1.2", pureJobOwner(s), 0, 1.2)
 	time.Sleep(300 * time.Millisecond)
 	if r := got(); len(r) != 0 {
