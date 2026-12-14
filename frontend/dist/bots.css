@@ -333,6 +333,9 @@
 .bot-desk.live .bd-hd svg:first-child { color: var(--success); }
 
 .bot-ask { margin: 8px 0; }
+/* Push B: a bot's card Stop ended or nobody answered folds to its label. */
+.bot-ask.gone { opacity: .7; }
+.bot-ask.gone.folded .detail { display: none; }
 .bot-qch { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .bot-qin { display: flex; gap: 8px; margin-top: 8px; }
 .bot-qin .field { flex: 1; height: 32px; }

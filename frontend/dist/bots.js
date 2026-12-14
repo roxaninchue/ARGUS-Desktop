@@ -329,6 +329,15 @@ const Bots = (() => {
     return true;
   }
 
+  // Push B: a bot's card that Stop ended (confirm_gone) or nobody answered in time (confirm_expired) folds on its
+  // thread: the buttons go and it says what happened. true = the card was a bot's.
+  function gone(d, label) {
+    if (!d || !d.bot) return false;
+    const p = (pendingCards[d.bot] || []).find(x => x.kind === "confirm" && x.c.id === d.id);
+    if (p && !p.gone) { p.gone = label; render(); }
+    return true;
+  }
+
   // A bot driving its own Linux desktop: its picture shows on the bot's thread.
   function desktop(d) {
     if (!d || !d.bot) return;
@@ -476,8 +485,11 @@ const Bots = (() => {
     const list = pendingCards[id] || [];
     return list.map((p, i) => {
       if (p.kind === "confirm") {
-        const el = h("div", "card confirm bot-ask", `<div class="title"><span class="label acc">${esc(p.c.title)}</span></div><div class="detail">${esc(p.c.detail || "")}</div><div class="actions"><button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button></div>`);
-        const done = ch => { API().AnswerChoice(p.c.id, ch); list.splice(list.indexOf(p), 1); render(); };
+        // Push B: a floor card says why Full access still asks; one Stop ended or nobody answered folds (p.gone).
+        const why = p.c.why ? `<div class="cf-job cf-why">${esc(p.c.why)}</div>` : "";
+        if (p.gone) return h("div", "card confirm bot-ask done gone folded", `<div class="title"><span class="label acc">${esc(p.c.title)}</span></div><div class="detail">${esc(p.c.detail || "")}</div><div class="actions"><span class="label">${esc(p.gone)}</span></div>`);
+        const el = h("div", "card confirm bot-ask" + (p.c.floor ? " floor" : ""), `<div class="title"><span class="label acc">${esc(p.c.title)}</span></div><div class="detail">${esc(p.c.detail || "")}</div>${why}<div class="actions"><button class="btn accent sm yes">Yes, do it</button><button class="btn line sm no">No</button></div>`);
+        const done = ch => { if (p.gone || list.indexOf(p) < 0) return; API().AnswerChoice(p.c.id, ch); list.splice(list.indexOf(p), 1); render(); };
         $(".yes", el).onclick = () => done("once");
         $(".no", el).onclick = () => done("no");
         return el;
@@ -1567,7 +1579,7 @@ const Bots = (() => {
   window.VIEWS.bots = (el, arg) => mount(el, arg);
 
   function find(q) { q = String(q || "").toLowerCase().replace(/^@/, "").trim(); return (state.bots || []).find(b => b.id === q || (b.name || "").toLowerCase() === q) || null; }
-  return { dropTarget, dropFiles, find, mount, refresh, orbSvg, openNewChooser, openBot, openEditor, confirm, desktop, SHAPES, COLORS, TEMPLATES, get kits() { return kitsInfo; }, get active() { return activeBotId; } };
+  return { dropTarget, dropFiles, find, mount, refresh, orbSvg, openNewChooser, openBot, openEditor, confirm, gone, desktop, SHAPES, COLORS, TEMPLATES, get kits() { return kitsInfo; }, get active() { return activeBotId; } };
 })();
 window.Bots = Bots;
 setTimeout(() => { if (window.go && window.go.main) Bots.refresh(); }, 900); // know the team before the first handoff
