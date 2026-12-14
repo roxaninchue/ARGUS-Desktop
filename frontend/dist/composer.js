@@ -162,6 +162,7 @@ function initComposer(p) {
   mpop.addEventListener("click", e => e.stopPropagation());
   addEventListener("click", () => { if (mpop.style.display !== "none") closeModes(); });
   addEventListener("keydown", e => { if (e.key === "Escape" && mpop.style.display !== "none") closeModes(); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && rec && !(micTo && micTo.bot) && pane && $(".rov", pane)) { e.preventDefault(); stopRec(true); } }, true);
   $(".rcancel", p).onclick = () => stopRec(true);
   const input = $("#input", p);
   input.addEventListener("paste", onPaste);
@@ -513,9 +514,12 @@ function recUI(onOff) {
     m.classList.toggle("rec", onOff);
     m.title = onOff ? "Stop and transcribe" : (bot ? "Voice input (local Whisper)" : "Voice input · Ctrl+Shift+M (local Whisper)");
   }
-  if (line) line.style.display = onOff ? "" : "none";
+  // Finn (2026-12-14, "looks basic"): the main chat's recording no longer squeezes a pill beside a half-hidden
+  // placeholder. The field itself becomes the recording: a pulsing dot, the time, a live waveform and Discard.
+  if (line) line.style.display = "none";
+  const ov = bot ? null : recOverlay(onOff);
   if (onOff) {
-    const t0 = Date.now(), tl = line && $(".rtime", line);
+    const t0 = Date.now(), tl = ov && $(".rov-time", ov);
     const tick = () => {
       const s = Math.floor((Date.now() - t0) / 1000), t = `${Math.floor(s / 60)}:${pad(s % 60)}`;
       if (tl) tl.textContent = t;
@@ -524,6 +528,57 @@ function recUI(onOff) {
     };
     tick(); recTimer = setInterval(tick, 1000);
   }
+}
+// recOverlay shows or removes the in-field recording strip of the main chat's composer and drives its waveform: the
+// microphone's real level when the recording is the web kind (an AnalyserNode on its source), a calm idle wave when
+// the native recorder has no level to read. Escape or Discard throws the recording away.
+let recRaf = 0;
+function recOverlay(onOff) {
+  const field = pane && $(".ifield", pane), ib = pane && $(".inbox", pane);
+  cancelAnimationFrame(recRaf); recRaf = 0;
+  let ov = field && $(".rov", field);
+  if (ib) ib.classList.toggle("recording", !!onOff);
+  if (!onOff) {
+    if (ov) { ov.classList.add("out"); setTimeout(() => ov.remove(), 160); }
+    if (rec === null && recOverlay.an) { try { recOverlay.an.disconnect(); } catch (e) {} recOverlay.an = null; }
+    return null;
+  }
+  if (!field) return null;
+  if (!ov) {
+    ov = document.createElement("div"); ov.className = "rov"; ov.setAttribute("role", "status"); ov.setAttribute("aria-live", "polite");
+    ov.innerHTML = `<span class="rov-dot" aria-hidden="true"></span><span class="rov-lab">Listening</span><span class="rov-time">0:00</span><canvas class="rov-wave" aria-hidden="true"></canvas><button type="button" class="rov-x" title="Discard (Esc)" aria-label="Discard the recording">${icon("x", "i sm")}<span>Discard</span></button>`;
+    field.append(ov);
+    $(".rov-x", ov).onclick = () => stopRec(true);
+  }
+  let an = null, buf = null;
+  if (rec && rec.kind === "web" && rec.ctx && rec.src) {
+    try { an = rec.ctx.createAnalyser(); an.fftSize = 512; rec.src.connect(an); buf = new Uint8Array(an.fftSize); recOverlay.an = an; } catch (e) { an = null; }
+  }
+  const cv = $(".rov-wave", ov), g = cv.getContext && cv.getContext("2d");
+  const bars = [], reduced = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = 0;
+  const draw = now => {
+    if (!ov.isConnected || !rec) return;
+    recRaf = requestAnimationFrame(draw);
+    if (now - last < 50) return; last = now; // ~20 bars a second, scrolling left like a voice memo
+    let lvl;
+    if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; } lvl = Math.min(1, Math.sqrt(sum / buf.length) * 4.5); }
+    else lvl = reduced ? .25 : .18 + .14 * Math.abs(Math.sin(now / 380)) + Math.random() * .08;
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!g || !w || !h) return;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const step = 4, n = Math.floor(w / step);
+    bars.push(lvl); while (bars.length > n) bars.shift();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const ink = getComputedStyle(cv).color;
+    for (let i = 0; i < bars.length; i++) {
+      const bh = Math.max(2, bars[i] * (h - 2)), x = w - (bars.length - i) * step, a = .35 + .65 * (i / Math.max(1, bars.length - 1));
+      g.globalAlpha = a; g.fillStyle = ink;
+      const y = (h - bh) / 2; g.beginPath(); if (g.roundRect) g.roundRect(x, y, 2, bh, 1); else g.rect(x, y, 2, bh); g.fill();
+    }
+  };
+  recRaf = requestAnimationFrame(draw);
+  return ov;
 }
 function micBusy(b) {
   const m = micTo && micTo.btn ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane);

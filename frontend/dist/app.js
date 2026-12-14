@@ -574,7 +574,7 @@ function buildPane() {
       <div id="visionwarn" class="visionwarn" style="display:none"></div>
       <div class="irow">
         ${composerLead()}
-        <div class="ifield"><span class="phint" aria-hidden="true"></span><textarea id="input" rows="1" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Message ${BrandName.NAME}"></textarea></div>
+        <div class="ifield"><span class="phint" aria-hidden="true"></span><textarea id="input" rows="1" placeholder="Ask ${BrandName.NAME} to do something…" aria-label="Message ${BrandName.NAME}"></textarea><button type="button" id="iexpand" class="iexpand" title="Expand (Ctrl+Shift+E)" aria-label="Open the message in a bigger editor">${window.Lucide ? Lucide.svg("maximize-2", "i xs") : "⤢"}</button></div>
         ${composerTail()}
         <button id="send" class="sendbtn" title="Send (Enter)" aria-label="Send">${icon("send", "i sm")}<span class="sr">Send</span></button>
       </div>
@@ -586,6 +586,7 @@ function buildPane() {
   // and the key itself paints at once. sendLabel only toggles classes; onType bails early on plain text.
   input.addEventListener("input", () => { growSoon(); onType(); sendLabel(); });
   input.addEventListener("keydown", onKey);
+  $("#iexpand", p).onclick = () => { if (window.ComposerExpand) ComposerExpand.open(); };
   // Mid-answer the button stops the answer, unless there's a message to send: that one queues.
   $("#send", p).onclick = () => busy && !input.value.trim() && !ATT.length ? API().Stop() : submit();
   $("#plus", p).onclick = () => menuOpen() ? closeMenu() : openMenu("plus", plusItems(), "Attach");
@@ -604,12 +605,19 @@ function grow(lazy) {
   if (lazy && nl === growNL && i.value.length < 24 && growLen < 24 && !nl) { growLen = i.value.length; return; }
   growLen = i.value.length; growNL = nl;
   const prev = i.style.height;
-  i.style.height = "auto"; const want = Math.min(i.scrollHeight, 240) + "px";
+  // Finn (2026-12-14): the box stops growing at about seven lines (INPUT_MAX); older lines scroll up inside it, the
+  // newest stays in view, and the expand button opens the whole message in a floating editor (composer-expand.js).
+  i.style.height = "auto"; const sh = i.scrollHeight, want = Math.min(sh, INPUT_MAX) + "px";
   i.style.height = want;
+  const over = sh > INPUT_MAX + 2;
+  const ib = i.closest(".inbox");
+  if (ib) ib.classList.toggle("overflow", over);
+  if (over && i.selectionEnd >= i.value.length - 1) i.scrollTop = sh; // typing or pasting at the end: follow it
   if (lazy && prev === want) return;
   // A long or multi-line message keeps the rounded ends (mobile v0.24.1): the pill becomes a large-radius box.
-  const ib = i.closest(".inbox"); if (ib) ib.classList.toggle("tall", i.value.includes("\n") || i.scrollHeight > 52);
+  if (ib) ib.classList.toggle("tall", i.value.includes("\n") || sh > 52);
 }
+const INPUT_MAX = 176; // px: about seven 22px lines plus the field's padding
 
 function hero() {
   const col = $("#log .col", pane); col.innerHTML = "";
@@ -2270,6 +2278,7 @@ async function onType() {
 }
 
 function onKey(e) {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "E" || e.key === "e")) { e.preventDefault(); if (window.ComposerExpand) ComposerExpand.open(); return; }
   if (menuOpen() && menu.items.length) {
     const n = Math.min(menu.items.length, 60);
     if (e.key === "ArrowDown") { e.preventDefault(); menu.idx = (menu.idx + 1) % n; drawMenu({ key: true }); return; }
