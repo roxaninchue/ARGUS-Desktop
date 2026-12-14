@@ -719,6 +719,15 @@ func browserFloor(el browserEl, typing, enter bool) string {
 	return ""
 }
 
+// browserAPIFloor is why a browser_api call needs a yes in Full access: every method but GET and HEAD sends a request
+// with the page's sign-in that can post, buy, send or delete as the user ("" for GET and HEAD).
+func browserAPIFloor(method, host string) string {
+	if method == "GET" || method == "HEAD" {
+		return ""
+	}
+	return "it sends a " + method + " request to " + host + " with the page's sign-in, which can post, buy, send or delete as you"
+}
+
 // browserElWords is `button "Place order"` or `password field "Password"`.
 func browserElWords(el browserEl) string {
 	kind := el.Role

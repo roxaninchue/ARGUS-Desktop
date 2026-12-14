@@ -402,17 +402,23 @@ func (a *App) pureAPIRun(ctx context.Context, m map[string]any) string {
 		if a.workMode() == "plan" {
 			return not + " Plan mode. " + method + " can change something on " + ru.Host + "."
 		}
+		detail := method + " " + ru.String()
+		if body != "" {
+			detail += "\n" + clipShortCU(body, 400)
+		}
 		if a.approval() == "autopilot" {
+			// Push B review B5 (Argus_Loop.md Invariant 7): a write through the page's API acts as the user on the
+			// site like a click that posts or buys, so Full access asks on the same floor card (no Always allow,
+			// floorWait, a no holds for the turn).
 			if h := pureHeld(ctx, not); h != "" {
-				return h // Push B: after a no on a floor card, a write through the page's API waits for the next message too
+				return h
+			}
+			if h := a.pureFloorWhy(ctx, "Call this site's API?", detail, browserAPIFloor(method, ru.Host), not, "a browser action", map[string]any{"browser": true}); h != "" {
+				return h
 			}
 		} else {
 			if h := pureHeld(ctx, not); h != "" {
 				return h
-			}
-			detail := method + " " + ru.String()
-			if body != "" {
-				detail += "\n" + clipShortCU(body, 400)
 			}
 			why := "It sends a " + method + " request to " + ru.Host + " with the page's sign-in, which can change something there."
 			if a.pureChoiceWith(ctx, "Call this site's API?", detail, why, "", map[string]any{"kind": "browser"}) == 0 {
