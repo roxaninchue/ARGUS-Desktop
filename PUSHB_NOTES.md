@@ -3,16 +3,35 @@
 Branch `floor-b-wip`, based on main f6c11f60. Rebuilt from scratch on 2026-12-14 because the earlier
 Push B diff only lived in another session. Do not merge until gate and a fresh review are both green.
 
-## State at handoff (2026-12-14 07:05 CAT)
-Gate (gofmt, vet, go test root + ./internal/tools/..., all ci/*.test.js, built with `-tags webkit2_41`):
-- gofmt: RED — `floor_agents_test.go` and `internal/tools/tools.go` need `gofmt -w`.
-- vet: clean.
-- internal/tools: ok (88 tests).
-- root: 832 tests; 3 of 4 shards pass. FAIL `TestFloorAgentLegacyToolUsesRunContext`: panic "assignment to entry in nil map"
-  at bgagents.go:334 in `agentEnv` — the test's fake App/agent lacks a map that agentEnv writes; initialise it in the test
-  (or make agentEnv nil-safe).
-- ci/*.test.js: not finished in the last run (timed out); rerun.
-- Frontend (spec item 6) NOT done yet; no `ci/floorexpiry_agents.test.js` yet.
+## State at handoff (2026-12-14 ~07:50 CAT, Hark session; previous state 07:05 is superseded)
+Steps 1–6 of "How to continue" are done on this branch (commits aa28b11e … 62c784ed, one per item).
+Gate as run in an arm64 Linux sandbox with no gcc/cgo (Go 1.27.5, node 22, jsdom):
+- version: wails.json = VERSION = 0.33.2.
+- gofmt: clean (was red: floor_agents_test.go, internal/tools/tools.go).
+- vet: clean, `go vet ./...` with CGO_ENABLED=0.
+- go test, every package except root: all ok (internal/tools included).
+- root package: 829/829 pass, run as 8 shards of the compiled test binary. NOT the CI build: built CGO_ENABLED=0
+  without `-tags webkit2_41`, and with golang.design/x/hotkey replaced by a local stub via a scratch `-modfile`
+  (the real one needs cgo). So the webkit/cgo-only files and their tests were not built or run here; CI (or a
+  machine with WebKitGTK) must run `ci/run-tests.sh` before main.
+- ci/*.test.js: 68/68 pass under run-tests.sh's rule (run in chunks).
+Fixed this round: agentEnv creates `a.envs` when nil (the nil-map panic); TestPureBrowserClickApproval expected
+Full access to click "Place order" with no card, which Push B deliberately changed (now: one card, a yes clicks);
+frontend item 6; CHANGELOG entry.
+Review fixes this round: (1) an agent's or bot's floor card that nobody answered was reported to the model as "the
+user declined" — withFloor now carries an expired flag (floorMark) set by askAgentWithin/botAskWithin, so the
+result says nobody answered; (2) in Ask/Auto (an Always allow rule skipped the first card) an agent's/bot's floor
+card had no reason line and no limit — agentGateCtx/botGate now use askWithin(floor, floorWait) whenever the ctx
+carries withFloor; (3) frontend: a card that fell back to the main chat (no agent card / specialist row) still folds.
+Review: every case in step 6 re-checked against FloorReason/runsOf (run_code arg lists, heredoc into an
+interpreter, `bash -euo pipefail -c`, `command -v rm`, `git commit -m 'Fix git push docs'`, git -C path, strace,
+parallel, xargs, su/doas/script/watch/flock, eval, `$G push`, quoting tricks) — all correct, plus job_input, held
+no, pureBrowserAsk, Stop releasing legacy agent cards and bot cards folding (tests pass).
+Known limits, not fixed (judgment calls for the owner): `bash -c "$(echo git push)"` (a script built by command
+substitution) isn't read — runsOf can't evaluate it; `find . -name '*.tmp' -delete` is on the floor (conservative:
+it deletes in the working folder).
+Remaining before main: CI run with `-tags webkit2_41` + cgo (ci/run-tests.sh), a fresh independent review, and the
+owner's approval. Then delete this file.
 
 ## What is in this branch
 - `internal/tools/guard_expand.go` (new): `runsOf(cmd)` — a small shell lexer/expander that turns a command into what
