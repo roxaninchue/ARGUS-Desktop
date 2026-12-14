@@ -309,6 +309,12 @@ const Bubbles = (() => {
     }
     const held = e.target.closest && e.target.closest("img.rext[data-src]");
     if (held && window.MD && MD.loadHeld) { e.preventDefault(); MD.loadHeld(held.closest(".msg") || held.closest(".md") || held.parentNode); return; }
+    // Dec 2026: a loaded picture in a reply opens full size (zoom, pan, rotate) in the viewer. A picture inside a
+    // link keeps the link, and Ctrl/Cmd-click is left alone.
+    const pic = e.target.closest && e.target.closest(".md img:not(.rext)");
+    if (pic && !pic.closest("a") && !e.ctrlKey && !e.metaKey && window.ArgusViewer && ArgusViewer.openImage && pic.complete && pic.naturalWidth) {
+      e.preventDefault(); ArgusViewer.openImage(pic.currentSrc || pic.src, pic.alt || ""); return;
+    }
     const nav = e.target.closest && e.target.closest(".deck .dnav");
     if (nav) deckMove(nav.closest(".deck"), nav.classList.contains("next") ? 1 : -1);
     const src = e.target.closest && e.target.closest(".code.diagram .dsrc");

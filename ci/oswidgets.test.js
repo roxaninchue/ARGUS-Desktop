@@ -61,9 +61,10 @@ const pad = n => String(n).padStart(2, "0");
 
   // Due today
   const due = [...card("due").querySelectorAll(".ow-r")].map(r => r.textContent);
-  ok(due.length === 4 && /weekly sync/.test(due[0]) && /essay due/.test(due[1]) && /late report/.test(due[2]), "due today: this week's weekly job, today's once job and daily jobs, in time order (" + due.length + ")");
-  ok(/Done/.test(due[0]) && /Argus task/.test(due[1]) && /Job/.test(due[2]), "past ones say Done; a prompt is an Argus task, a command a Job");
-  ok(/10 flashcards due/.test(due[3]), "flashcards due across decks (7 + 3)");
+  ok(due.length === 3 && /essay due/.test(due[0]) && /late report/.test(due[1]), "due today: what's still ahead today, in time order (" + due.length + ")");
+  ok(!due.some(t => /weekly sync/.test(t)), "past ones leave Home instead of sitting greyed as Done");
+  ok(/Argus task/.test(due[0]) && /Job/.test(due[1]), "a prompt is an Argus task, a command a Job");
+  ok(/10 flashcards due/.test(due[2]), "flashcards due across decks (7 + 3)");
   ok(!due.some(t => /poll|tomorrow|raw/.test(t)), "hourly, other days and raw cron lines are not due things");
   const T = w.ArgusWidgets.today, at = new Date(2026, 11, 9, 12, 0); // a Wednesday
   ok(T("daily 7:05", at) === 425 && T("weekly wednesday 18:30", at) === 1110 && T("weekly mon 18:30", at) === -1 && T("once 2026-12-09 08:00", at) === 480 && T("daily 25:00", at) === -1, "today() reads daily, weekly (any day spelling), once, and rejects bad times");
@@ -73,7 +74,7 @@ const pad = n => String(n).padStart(2, "0");
   ok(shown === "learn:NET103", "the flashcards row opens the first deck with cards due");
 
   // Agents
-  ok(/No agents running/.test(card("agents").textContent), "no agents: says so");
+  ok(centre.querySelector(".ow-agents").hidden && !card("agents").textContent.trim(), "no agents: the card hides instead of saying so");
   fire(w, "agent", { handle: "a1", task: "Refactor price.ts", conv: "c1", status: "running", started: 1 });
   fire(w, "agent", { handle: "a2", task: "Approve the deploy", conv: "c2", status: "waiting", started: 2 });
   await tick();
@@ -87,10 +88,15 @@ const pad = n => String(n).padStart(2, "0");
   fire(w, "agent_removed", "a2"); fire(w, "agent", { handle: "a1", task: "Refactor price.ts", conv: "c1", status: "done", ended: Date.now() });
   await tick();
   rows = [...card("agents").querySelectorAll(".ow-r")];
-  ok(rows.length === 1 && /Done/.test(rows[0].textContent) && !centre.querySelector(".ow-agents").classList.contains("live"), "idle: the last finished one shows, unlit");
+  ok(rows.length === 0 && centre.querySelector(".ow-agents").hidden, "idle: a finished run leaves Home");
+  fire(w, "agent", { handle: "a3", task: "Nightly build", conv: "c3", status: "failed", ended: Date.now() }); await tick();
+  rows = [...card("agents").querySelectorAll(".ow-r")];
+  ok(rows.length === 1 && /Failed/.test(rows[0].textContent) && centre.querySelector(".ow-agents").classList.contains("alert"), "a recent failure shows, flagged");
+  rows[0].click(); await tick(60); w.ArgusWM.close("main"); await tick(60);
+  ok(centre.querySelector(".ow-agents").hidden, "once opened, the failure leaves Home");
 
   // Now playing
-  ok(/Nothing playing/.test(card("music").textContent) && card("music").querySelector("[data-go=music]"), "nothing playing: offers Music");
+  ok(centre.querySelector(".ow-music").hidden, "nothing playing: the card hides");
   let playing = false, calls = [];
   w.ArgusMusic = { cur: () => ({ k: "t1", t: "Teardrop", a: "Massive Attack" }), playing: () => playing, state: () => ({ pos_ms: 30000, dur_ms: 120000 }),
     mi: n => `<svg data-n="${n}"></svg>`, cover: () => '<span class="mzart sm"></span>', toggle: () => { calls.push("toggle"); playing = !playing; }, next: () => calls.push("next"), prev: () => calls.push("prev") };

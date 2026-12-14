@@ -355,7 +355,7 @@ const ArgusWM = (() => {
     if (centre) return;
     centre = document.createElement("div"); centre.id = "osCentre";
     centre.innerHTML = `<div class="oc-word">ARGUS</div><div class="oc-time"><b></b><i>·</i><span></span></div>
-      <div class="oc-chips"><span class="oc-chip oc-ws"></span><span class="oc-chip oc-jobs" title="Background jobs"><i></i><span>No jobs running</span></span></div>`;
+      <div class="oc-chips"><span class="oc-chip oc-ws"></span><span class="oc-chip oc-jobs" title="Background jobs" hidden><i></i><span>No jobs running</span></span></div>`;
     document.body.append(centre);
     tick(); setInterval(tick, 15000);
     jobs(); setInterval(jobs, 20000);
@@ -374,6 +374,7 @@ const ArgusWM = (() => {
     try { const api = window.go && go.main && go.main.App; const t = String((api && api.Jobs && await api.Jobs()) || ""); n = (t.match(/\[running/g) || []).length; } catch (e) {}
     const c = centre.querySelector(".oc-jobs");
     c.classList.toggle("live", n > 0);
+    c.hidden = n === 0; // Dec 2026: "No jobs running" repeated what the empty desktop already says
     c.querySelector("span").textContent = n ? (n === 1 ? "1 job running" : n + " jobs running") : "No jobs running";
   }
   function paintCentre() {

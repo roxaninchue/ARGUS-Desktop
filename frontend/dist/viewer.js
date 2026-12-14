@@ -39,6 +39,24 @@ const ArgusViewer = (() => {
     return load(typeof src === "string" ? { path: src } : src || {});
   }
   function openReply(href) { list = []; if (!bg) mount(); return load({ href }); }
+  // openImage(url, name): a picture that is already in the page (a chat attachment's preview, a picture in a reply).
+  // No Go call: the image view draws the URL itself, so zoom, pan and rotate work. Path, folder and app actions hide,
+  // since there is no file behind a web or data URL.
+  function openImage(url, name) {
+    if (!url) return null;
+    list = []; if (!bg) mount();
+    seq++; stopMedia();
+    Object.assign(st, { zoom: 1, rot: 0, fit: true, find: "", hit: 0, mode: "", sheet: "" });
+    const nm = name || (String(url).startsWith("data:") ? "Picture" : decodeURIComponent(String(url).split(/[?#]/)[0].split("/").pop() || "Picture"));
+    cur = { src: { url }, kind: "image", url, name: nm, size: 0 };
+    paintHead(cur, cur.src);
+    $(".vw-s", bg).textContent = "Picture";
+    $(".vw-app", bg).hidden = $(".vw-reveal", bg).hidden = $(".vw-copy", bg).hidden = true;
+    const body = $(".vw-b", bg);
+    body.className = "vw-b k-image"; body.onscroll = null; body.innerHTML = "";
+    VIEWS.image(body, cur);
+    return cur;
+  }
   async function load(src) {
     const my = ++seq;
     Object.assign(st, { zoom: 1, rot: 0, fit: true, find: "", hit: 0, mode: "", sheet: "" });
@@ -107,12 +125,12 @@ const ArgusViewer = (() => {
   }
   function stopMedia() { if (bg) $$("video, audio", bg).forEach(m => { try { m.onerror = null; m.pause(); m.removeAttribute("src"); m.load && m.load(); } catch (e) {} }); }
   function openWithApp() {
-    if (!cur) return;
+    if (!cur || cur.src.url) return;
     const p = cur.src.href ? API().OpenReplyFile(cur.src.href) : API().FMOpen(cur.src.path);
     Promise.resolve(p).then(why => { if (why && typeof why === "string") toast(why); }).catch(e => toast(String((e && e.message) || e)));
   }
   function reveal() {
-    if (!cur) return;
+    if (!cur || cur.src.url) return;
     if (cur.src.href) API().RevealReplyFile(cur.src.href); else API().RevealFile(cur.path || cur.src.path);
   }
   function copy(text, msg) {
@@ -565,6 +583,6 @@ const ArgusViewer = (() => {
   };
   VIEWS.error = (body, f) => fallback(body, f, f.error || "This file couldn't be opened.");
 
-  return { open, openReply, close, isOpen, current: () => cur, _pdfjs: null, VIEWS };
+  return { open, openReply, openImage, close, isOpen, current: () => cur, _pdfjs: null, VIEWS };
 })();
 window.ArgusViewer = ArgusViewer;

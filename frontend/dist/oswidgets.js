@@ -51,6 +51,16 @@ const ArgusWidgets = (() => {
   }
 
   // ---------- drawing ----------
+  const seen = new Set(); // failed agents the user opened from Home: they leave Home
+  // A card with nothing in it is hidden, not padded with "Nothing …". With every card hidden, one quiet line says so.
+  function showCard(card, on) { card.hidden = !on; settle(); }
+  function settle() {
+    if (!root) return;
+    const any = [...root.querySelectorAll(".ow")].some(c => !c.hidden);
+    root.classList.toggle("clear", !any);
+    const n = root.querySelectorAll(".ow:not([hidden])").length;
+    root.style.setProperty("--ow-n", Math.max(1, n));
+  }
   function card(cls, icon, title) {
     const c = document.createElement("section");
     c.className = "ow " + cls;
@@ -62,6 +72,9 @@ const ArgusWidgets = (() => {
     if (!centre || root) return !!root;
     root = document.createElement("div"); root.className = "oc-widgets";
     root.append(card("ow-agents", "bot", "Agents"), card("ow-due", "calendar", "Due today"), card("ow-music", "music", "Now playing"));
+    const clear = document.createElement("div"); clear.className = "ow-clear"; clear.textContent = "All clear \u00b7 nothing needs you";
+    root.append(clear);
+    root.querySelectorAll(".ow").forEach(c => c.hidden = true); settle();
     centre.append(root);
     root.addEventListener("click", click);
     // The centre is covered by a maximised window, or not: draw what changed while it was covered.
@@ -70,25 +83,36 @@ const ArgusWidgets = (() => {
   }
   function drawAgents() {
     const b = root.querySelector(".ow-agents .ow-b"), all = [...agents.values()];
-    const live = all.filter(a => a.status in ACTIVE).sort((x, y) => ACTIVE[x.status] - ACTIVE[y.status] || (x.started || 0) - (y.started || 0));
-    const list = live.length ? live : all.filter(a => a.ended && Date.now() - a.ended < 86400000).sort((x, y) => y.ended - x.ended).slice(0, 2);
-    root.querySelector(".ow-agents").classList.toggle("live", live.length > 0);
-    if (!list.length) { b.innerHTML = `<div class="ow-empty">No agents running</div>`; return; }
-    const word = { running: "Running", queued: "Queued", waiting: "Needs you", done: "Done", failed: "Failed" };
-    b.innerHTML = list.slice(0, 3).map(a => `<button type="button" class="ow-r ow-st-${E(a.status)}" data-chat="${E(a.conv)}"><i></i><span class="ow-t">${E(a.task || a.handle)}</span><span class="ow-m">${E(word[a.status] || a.status)}</span></button>`).join("")
+    // Dec 2026 (Home refinement): Home shows what is live or needs you, nothing else. Waiting on you first, then a
+    // failure from the last 24 hours that hasn't been opened, then running, then queued. Done and cancelled runs no
+    // longer sit here as furniture; they live in the Agents app.
+    const live = all.filter(a => a.status in ACTIVE);
+    const failed = all.filter(a => a.status === "failed" && a.ended && Date.now() - a.ended < 86400000 && !seen.has(a.handle));
+    const rank = a => a.status === "waiting" ? 0 : a.status === "failed" ? 1 : a.status === "running" ? 2 : 3;
+    const list = live.concat(failed).sort((x, y) => rank(x) - rank(y) || (x.started || 0) - (y.started || 0));
+    const card = root.querySelector(".ow-agents");
+    card.classList.toggle("live", live.length > 0);
+    card.classList.toggle("alert", list.some(a => a.status === "waiting" || a.status === "failed"));
+    showCard(card, list.length > 0);
+    if (!list.length) { b.innerHTML = ""; return; }
+    const word = { running: "Running", queued: "Queued", waiting: "Needs you", failed: "Failed \u00b7 open" };
+    b.innerHTML = list.slice(0, 3).map(a => `<button type="button" class="ow-r ow-st-${E(a.status)}" data-chat="${E(a.conv)}" data-h="${E(a.handle)}"><i></i><span class="ow-t">${E(a.task || a.handle)}</span><span class="ow-m">${E(word[a.status] || a.status)}</span></button>`).join("")
       + (list.length > 3 ? `<div class="ow-more">+${list.length - 3} more</div>` : "");
   }
   function drawDue() {
-    const b = root.querySelector(".ow-due .ow-b"), { rows, cards, deck } = dueRows(new Date());
+    const b = root.querySelector(".ow-due .ow-b"), all = dueRows(new Date()), { cards, deck } = all;
+    const rows = all.rows.filter(r => !r.past); // what's still ahead today; finished ones go
     let html = rows.slice(0, 4).map(r => `<button type="button" class="ow-r${r.past ? " past" : ""}" data-go="schedule"><span class="ow-k">${E(clock(r.at))}</span><span class="ow-t">${E(r.name)}</span><span class="ow-m">${r.past ? "Done" : E(r.what)}</span></button>`).join("");
     if (rows.length > 4) html += `<div class="ow-more">+${rows.length - 4} more</div>`;
     if (cards) html += `<button type="button" class="ow-r" data-go="learn" data-arg="${E(deck)}"><span class="ow-k">${svg("layers")}</span><span class="ow-t">${cards} flashcard${cards === 1 ? "" : "s"} due</span><span class="ow-m">Study</span></button>`;
-    b.innerHTML = html || `<div class="ow-empty">Nothing due today</div>`;
+    showCard(root.querySelector(".ow-due"), !!html);
+    b.innerHTML = html;
   }
   function drawMusic() {
     const b = root.querySelector(".ow-music .ow-b"), M = window.ArgusMusic, t = M && M.cur && M.cur();
     root.querySelector(".ow-music").classList.toggle("live", !!(t && M.playing()));
-    if (!t) { b.innerHTML = `<div class="ow-empty">Nothing playing</div><button type="button" class="ow-btn" data-go="music">Open Music</button>`; return; }
+    showCard(root.querySelector(".ow-music"), !!t);
+    if (!t) { b.innerHTML = ""; return; }
     const s = M.state ? M.state() : {}, pct = s.dur_ms ? Math.min(100, s.pos_ms / s.dur_ms * 100) : 0;
     b.innerHTML = `<button type="button" class="ow-np" data-go="music">${M.cover ? M.cover(t, "sm") : ""}<span class="ow-npm"><span class="ow-t">${E(t.t)}</span><span class="ow-m">${E(t.a || "")}</span></span></button>
       <div class="ow-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
@@ -107,6 +131,7 @@ const ArgusWidgets = (() => {
     const m = e.target.closest("[data-m]"), M = window.ArgusMusic;
     if (m && M) { M[m.dataset.m] && M[m.dataset.m](); setTimeout(() => mark("m"), 60); return; }
     const r = e.target.closest("[data-chat],[data-go]"); if (!r) return;
+    if (r.dataset.h) { seen.add(r.dataset.h); setTimeout(() => mark("a"), 0); }
     if (r.dataset.chat && typeof openChat === "function") { if (window.ArgusWM) { if (!ArgusWM.isOpen("main")) ArgusWM.open("main"); else ArgusWM.focus("main"); } openChat(r.dataset.chat); }
     else if (r.dataset.go && typeof show === "function") show(r.dataset.go, r.dataset.arg || undefined);
   }
