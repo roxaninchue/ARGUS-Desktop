@@ -42,8 +42,17 @@ type Ask struct {
 	Legacy    bool          // the call used the old {question, choices} shape: the answer reads as it always did
 }
 
+// askToolDesc is ask_user's description for a sub-agent, a browser task or a bot: the card is the task's own.
+const askToolDesc = "Show the user a question on this task's card and wait for their answer. Approvals for commands and file changes show on the card by themselves. " +
+	"For one plain question send question (and choices to offer). To ask several things at once (\"What color? What size?\") send them all in questions: " +
+	"they show as one card with one Submit, and the answer maps each question id to the option picked or the text typed."
+
 // AskTool lets a sub-agent ask the user a question (shown on its card): one plain question, or a card of several.
-func AskTool() llm.Tool {
+func AskTool() llm.Tool { return AskToolWith(askToolDesc) }
+
+// AskToolWith is ask_user with another description (the main chat's card sits in the conversation, not on a task's
+// card); the schema, and so ParseAsk and FormatAnswer, are the same for every asker.
+func AskToolWith(desc string) llm.Tool {
 	option := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -64,9 +73,7 @@ func AskTool() llm.Tool {
 		},
 		"required": []string{"prompt"},
 	}
-	return tool("ask_user", "Show the user a question on this task's card and wait for their answer. Approvals for commands and file changes show on the card by themselves. "+
-		"For one plain question send question (and choices to offer). To ask several things at once (\"What color? What size?\") send them all in questions: "+
-		"they show as one card with one Submit, and the answer maps each question id to the option picked or the text typed.",
+	return tool("ask_user", desc,
 		map[string]any{
 			"question":  str("The question. With questions, an optional heading over them."),
 			"choices":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Short answers to offer for question (optional)."},
