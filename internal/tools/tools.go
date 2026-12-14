@@ -27,10 +27,10 @@ type Env struct {
 	// ConfirmCtx is Confirm with the call's context (Ctx), so Stop ends a card's wait and the card leaves the screen
 	// (Push B: a background agent's Full access floor card waited on context.Background). nil = Confirm.
 	ConfirmCtx func(ctx context.Context, title, detail string) bool
-	Status  func(line string) // one-line progress ("Running: npm test")
-	Shell   *Shell
-	Jobs    *Jobs
-	Conv    func() string // the conversation key tools turned on by find_tools belong to
+	Status     func(line string) // one-line progress ("Running: npm test")
+	Shell      *Shell
+	Jobs       *Jobs
+	Conv       func() string // the conversation key tools turned on by find_tools belong to
 	// Ctx ends with the turn: Stop cancels it and a running command is killed (with its
 	// children) at once. nil = never cancelled.
 	Ctx context.Context
