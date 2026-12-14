@@ -147,7 +147,12 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 		return "exit 130 · stopped by the user\n" + tail(out, 2000)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Sprintf("exit 124 · timed out after %s\n%s\n[hint: long work or servers belong in run_shell background=true, then job_log]", timeout, tail(out, 6000))
+		// Everything it printed before the timeout, as much as a command that finished gets (finish keeps 12000), not
+		// a shorter tail: the output up to the kill is the whole story of what it did.
+		if i := strings.LastIndex(out, cwdMark); i >= 0 {
+			out = strings.TrimRight(out[:i], "\r\n ")
+		}
+		return fmt.Sprintf("exit 124 · timed out after %s\n%s\n[hint: long work or servers belong in run_shell background=true, then job_log]", timeout, tail(out, 12000))
 	}
 	if err != nil && c.ProcessState == nil {
 		return "Error: couldn't start the shell: " + err.Error()
@@ -234,6 +239,7 @@ func (j *job) Write(b []byte) (int, error) {
 		j.log.Reset()
 		j.log.Write(nb)
 	}
+	defer jobsKick() // after the unlock: a waiter reads the new output at once (jobs_signal.go)
 	return len(b), nil
 }
 
@@ -299,6 +305,7 @@ func (js *Jobs) StartAsEnv(sh *Shell, run, cmd, owner string, env []string) (*jo
 		}
 		code := j.code
 		j.mu.Unlock()
+		jobsKick()
 		if OnJobDone != nil && j.noteDone() {
 			OnJobDone(j.ID, j.Cmd, j.Owner, code, time.Since(j.Started).Seconds())
 		}
