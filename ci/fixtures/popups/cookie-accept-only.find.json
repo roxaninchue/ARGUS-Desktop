@@ -6,6 +6,7 @@
    "ad": false,
    "signin": false,
    "captcha": false,
+   "free": false,
    "text": "This website uses cookies to ensure you get the best experience. Accept all",
    "cover": 0.13,
    "ctrls": [

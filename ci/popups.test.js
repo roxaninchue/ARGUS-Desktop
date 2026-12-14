@@ -41,6 +41,25 @@ function page(file) {
     if (hidden || b.length !== 4 || b.some(isNaN)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
     return { left: b[0], top: b[1], width: b[2], height: b[3], right: b[0] + b[2], bottom: b[1] + b[3], x: b[0], y: b[1] };
   };
+  // jsdom has no elementFromPoint (webPopupFindJS asks it whether a pop-up blocks, webPointJS whether a target is
+  // covered). Here the hit is the element with a data-box over the point that paints last: the highest z-index on it
+  // or an ancestor, then the latest in document order. Elements that are hidden, visibility:hidden, or
+  // pointer-events:none (on themselves or an ancestor) are passed over, as a browser does.
+  const style = (e, p) => w.getComputedStyle(e).getPropertyValue(p);
+  w.document.elementFromPoint = function (x, y) {
+    let hit = null, hitZ = -Infinity;
+    for (const e of w.document.querySelectorAll("[data-box]")) {
+      const r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || x < r.left || x >= r.right || y < r.top || y >= r.bottom) continue;
+      let skip = false, z = 0;
+      for (let a = e; a && a.nodeType === 1; a = a.parentElement) {
+        if (style(a, "pointer-events") === "none" || style(a, "visibility") === "hidden") { skip = true; break; }
+        const zi = parseInt(style(a, "z-index"), 10); if (!isNaN(zi) && z === 0) z = zi;
+      }
+      if (!skip && z >= hitZ) { hit = e; hitZ = z; }
+    }
+    return hit || w.document.body;
+  };
   return w;
 }
 const run = (w, js) => w.eval(js);

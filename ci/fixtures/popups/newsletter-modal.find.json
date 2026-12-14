@@ -6,6 +6,7 @@
    "ad": false,
    "signin": false,
    "captcha": false,
+   "free": false,
    "text": "Get 10% offJoin our newsletter for deals. Subscribe No thanks",
    "cover": 1,
    "ctrls": [
