@@ -1445,7 +1445,7 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 			return "Error: not opened: " + perr.Error()
 		}
 		if preq.Kind != profUnset {
-			if profTab, perr = chromiumOpenInProfile(ctx, preq); perr != nil {
+			if profTab, perr = chromiumOpenInProfile(ctx, preq, tools.ArgS(args, "url")); perr != nil {
 				if errors.Is(perr, errNoHostBrowser) {
 					return "Error: " + perr.Error() + ". Tell the user, in one line, which browser to install; don't try another way to browse."
 				}

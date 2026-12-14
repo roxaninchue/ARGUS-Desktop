@@ -249,10 +249,12 @@ func cdpSweepProfiles(ctx context.Context, base string, pages []webTarget) {
 	}
 }
 
-// chromiumOpenInProfile gets the tab a browser_open with a profile works in on the Chrome-family engine: the tab
-// the call is in when it is already in that profile (never for "new"), else a new tab in it, which the chat's view
-// (or the browser task) moves to. It returns the tab's id and profile.
-func chromiumOpenInProfile(ctx context.Context, req profileReq) (string, error) {
+// chromiumOpenInProfile gets the tab a browser_open of u with a profile works in on the Chrome-family engine: the
+// tab the call is in when it is already in that profile and u fits it (never for "new"), else a new tab in it, which
+// the chat's view (or the browser task) moves to. It returns the tab's id. u fits the chat's tab when that tab is
+// blank or on u's site (profileTabFits): a different site in the same profile opens beside it, so both stay live
+// (Finn, 2026-12-14). A browser task keeps working in its own tab whatever the site.
+func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (string, error) {
 	base, err := hostBrowser.ensure(ctx)
 	if err != nil {
 		return "", err
@@ -277,7 +279,7 @@ func chromiumOpenInProfile(ctx context.Context, req profileReq) (string, error) 
 		if pages, err := webTargets(base); err == nil {
 			if cdpTabProfiles(ctx, base, pages)[cur] == req.Key {
 				for _, p := range pages {
-					if p.ID == cur {
+					if p.ID == cur && (sess != "" || u == "" || profileTabFits(p.URL, u)) {
 						profileTouch(req.Key)
 						return cur, nil
 					}
