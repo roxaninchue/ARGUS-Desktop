@@ -175,7 +175,7 @@ const Agents = (() => {
   }
 
   // Push B: a card Stop ended (confirm_gone) or nobody answered in time (confirm_expired) folds: its buttons go, it
-  // says what happened, and a late tap can't answer it. true = the card was this module's (or a specialist's).
+  // says what happened, and a late tap can't answer it. true = the card was on an agent's card (or a specialist's row).
   function foldAsk(card, label) {
     if (!card || card.classList.contains("done")) return;
     card.classList.add("done", "gone", "folded");
@@ -186,7 +186,7 @@ const Agents = (() => {
     if (!d || !d.id) return false;
     if (d.agent && spec({ handle: d.agent }) && Specs.gone) return Specs.gone(d, label);
     const card = asks[d.id];
-    if (!card) return !!d.agent;
+    if (!card) return false; // not on an agent's card (it fell back to the chat): app.js folds it there
     delete asks[d.id];
     foldAsk(card, label);
     return true;

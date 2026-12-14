@@ -199,13 +199,14 @@ const Specs = (() => {
   const asks = {}; // card id -> an open approval card on a specialist's row
   function confirm(c) {
     const card = Agents.askCard(c, () => delete asks[c.id]);
+    if (!askCard(c.agent, card)) return false;
     asks[c.id] = card;
-    return askCard(c.agent, card);
+    return true;
   }
   // Push B: Stop (confirm_gone) or no answer in time (confirm_expired) folds the card; a late tap can't answer it.
   function gone(d, label) {
     const card = d && asks[d.id];
-    if (!card) return !!(d && d.agent);
+    if (!card) return false; // not on a specialist's row (it fell back to the chat): app.js folds it there
     delete asks[d.id];
     Agents.foldAsk(card, label);
     return true;
