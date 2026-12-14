@@ -346,6 +346,13 @@ function openPop(anchor, build, opts = {}) {
     p.style.left = (r.right + 10) + "px"; p.style.top = "auto"; // bottom-aligned with the button, never off screen
     p.style.bottom = Math.max(8, innerHeight - r.bottom) + "px";
     p.style.maxHeight = (innerHeight - 16) + "px"; p.style.overflowY = "auto";
+  } else { // never off screen: a popover from the composer (the + menu's Model, the model pill, This Computer) opens upward
+    const below = innerHeight - r.bottom - 14, above = r.top - 14;
+    if (p.offsetHeight > below && above > below) {
+      p.style.top = "auto"; p.style.bottom = (innerHeight - r.top + 6) + "px"; // grows upward as rows expand
+      p.style.maxHeight = above + "px";
+    } else p.style.maxHeight = Math.max(below, 120) + "px";
+    p.style.overflowY = "auto";
   }
   return p;
 }
