@@ -1525,7 +1525,7 @@ on("confirm", c => {
   const jobLine = (c.kind === "input" && c.job ? `<div class="cf-job"><span class="cf-jn">Job ${esc(String(c.job))}</span>${c.job_cmd ? ` · <span class="mono">${esc(c.job_cmd)}</span>` : ""}</div>` : "")
     + (c.kind === "code" && c.lang ? `<div class="cf-job"><span class="cf-jn">${esc(c.lang)}</span> · runs from a temporary file in the working folder</div>` : "")
     + (c.kind === "install" && c.pkgs ? `<div class="cf-job"><span class="cf-jn">${esc(c.pkgs)}</span>${c.manager ? ` · with ${esc(c.manager)}` : ""}</div>` : "")
-    + (c.why && /^(git|code|install|fetch|memory)$/.test(c.kind || "") ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : "");
+    + (c.why && (c.floor || /^(git|code|install|fetch|memory)$/.test(c.kind || "")) ? `<div class="cf-job cf-why">${esc(c.why)}</div>` : ""); // Push B: a floor card always says why
   const card = h("div", "card confirm" + (c.diff ? " filecard" : "") + (c.kind === "input" ? " inputcard" : "") + (c.kind === "code" ? " codecard" : "") + (c.kind === "install" ? " installcard" : "") + (c.kind === "memory" ? " memcard" : ""), `<div class="title"><span class="label acc">${esc(c.title)}</span></div><div class="detail">${esc(c.detail)}</div>${jobLine}
     ${c.diff ? `<pre class="cf-diff">${diffHTML(c.diff)}</pre>` : ""}<div class="actions">${btns}</div>`);
   const done = choice => {
@@ -1585,7 +1585,10 @@ on("loopguard", d => {
 // 0.32.0: Stop ended a waiting approval (the turn is over, nothing ran): the card folds to "✕ Stopped" and its buttons
 // go, so it can't be answered after the turn. Before, it stayed on screen waiting.
 const openConfirms = {};
+// Push B: an agent's, a specialist's or a bot's card folds where it shows (agents.js, specialists.js, bots.js).
+const goneElsewhere = (d, label) => !!d && ((d.agent && typeof Agents !== "undefined" && Agents.gone(d, label)) || (d.bot && window.Bots && Bots.gone && Bots.gone(d, label)));
 on("confirm_gone", d => {
+  if (goneElsewhere(d, "Stopped")) return;
   const o = d && openConfirms[d.id];
   if (!o) return;
   delete openConfirms[d.id];
@@ -1594,10 +1597,12 @@ on("confirm_gone", d => {
   const acts = o.card.querySelector(".actions");
   if (acts) acts.innerHTML = `<span class="label">Stopped</span>`;
   foldConfirm(o.card, o.c, "no");
+  if (o.step) { o.step.classList.remove("wait"); o.step.querySelector(".sum").textContent = ""; }
 });
 // Argus_Loop.md Invariant 7: a Full access floor card nobody answered in time counted as a no (askWithin in
 // connectors.go). It folds to "✕ No answer · counted as No" and its buttons go, so a late tap can't approve it.
 on("confirm_expired", d => {
+  if (goneElsewhere(d, "No answer · counted as No")) return;
   const o = d && openConfirms[d.id];
   if (!o) return;
   delete openConfirms[d.id];
