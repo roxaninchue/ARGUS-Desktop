@@ -280,6 +280,12 @@ func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (strin
 		if pages, err := webTargets(base); err == nil {
 			if cdpTabProfiles(ctx, base, pages)[cur] == req.Key {
 				for _, p := range pages {
+					// The chat's tab here is the one in front of the user: it is reused only when it is Argus's or
+					// blank, as on the native engines (nativeOpenFor), and never when it is a browser task's tab the
+					// user brought forward. A task's tab (sess != "") is its own.
+					if p.ID == cur && sess == "" && (taskOfTab(cur) != "" || (!isAgentTab(cur) && worthKeeping(p.URL))) {
+						continue
+					}
 					if p.ID == cur && (sess != "" || u == "" || profileTabFits(p.URL, u)) {
 						profileTouch(req.Key)
 						return cur, nil

@@ -107,8 +107,8 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 		if err != nil {
 			return "", err
 		}
-		if req.Kind == profUnset {
-			noteOwnerTab(owner, id, isTask)
+		if req.Kind == profUnset || owner != "" {
+			noteOwnerTab(owner, id, isTask) // a task's tab is the task's already (noteOwnerTab skips it)
 		}
 		return id, nil
 	}
@@ -145,6 +145,17 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	if p, open := pt.TabProfile(cur); open {
 		curProf = p
 	}
+	// A background agent (owner != "") never takes over a tab that isn't its own: not the user's, not one the chat
+	// opened in that profile (the user may be working in it now), not another agent's. A browser task's own tab is
+	// "cur" on a taskTab; an agent driving the tab in front (an engine that can't address a tab behind it) has its
+	// tab in ownerTabs. The chat never takes another agent's or task's tab either.
+	bg := owner != "" && !isTask
+	if reusable && !isTask && claimedByOther(cur, owner) {
+		reusable = false
+	}
+	if reusable && bg && ownerTabOf(owner) != cur {
+		reusable = false
+	}
 	// A tab already in this profile is reused only for the same site (or while it is blank): a different site in the
 	// same profile gets a tab of its own beside it, so both stay live (Finn, 2026-12-14: "a tmaily inbox tab and a
 	// Hark tab in the same profile, both live"). Before, any open in a profile that had a tab navigated that tab away.
@@ -152,17 +163,25 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	if reusable && !req.New && curProf == req.Key && (isTask || profileTabFits(curURL, u)) {
 		markAgentTab(cur)
 		profileTouch(req.Key)
+		if bg {
+			noteOwnerTab(owner, cur, false)
+		}
 		return cur, navigateUnlessThere(nb, curURL, u)
 	}
 	// The tab in front is in another profile, say another agent's: reuse a tab Argus already has open in this one
 	// for the same site rather than open another. Agents working in several profiles at once each opened their tab to
 	// the front, so the next agent's open found a stranger in front and opened yet another tab (40 tabs for 3
-	// agents, 2026-12-13).
-	if !req.New {
-		if id, at := agentTabInProfile(tabs, pt, req.Key, cur, u); id != "" {
+	// agents, 2026-12-13). A browser task never does this: any other tab in the profile may be the user's or the
+	// chat's, so the task opens a tab of its own behind (Finn, 2026-12-14: a background task must never navigate a
+	// tab the user is using).
+	if !req.New && !isTask {
+		if id, at := agentTabInProfile(tabs, pt, req.Key, cur, u, owner); id != "" {
 			if err := nb.SwitchTab(id); err == nil {
 				markAgentTab(id)
 				profileTouch(req.Key)
+				if bg {
+					noteOwnerTab(owner, id, false)
+				}
 				return id, navigateUnlessThere(nb, at, u)
 			}
 		}
@@ -172,6 +191,9 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 		return "", err
 	}
 	profileTouch(req.Key)
+	if bg {
+		noteOwnerTab(owner, id, false) // its tab from now on, closed when the agent finishes (endAgentBrowser)
+	}
 	return id, nil
 }
 
@@ -186,12 +208,23 @@ func newOwnTab(nb nativeBrowser, mk func() (string, error)) (string, error) {
 
 // agentTabInProfile is the newest open tab Argus opened in profile key that u may go into (profileTabFits), other
 // than skip, and the address it is on; never a tab a browser task works in (browser_tasktabs.go), which belongs to
-// that task. A tab on the very page u wins over one that is only on its site or blank.
-func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip, u string) (string, string) {
+// that task, nor another owner's working tab. For a background agent (owner != "") only its own working tab
+// qualifies: a tab the chat opened in the profile may be the one the user is using. A tab on the very page u wins
+// over one that is only on its site or blank.
+func agentTabInProfile(tabs []BrowserTab, pt profileTabber, key, skip, u, owner string) (string, string) {
 	fit, fitAt := "", ""
+	mine := ""
+	if owner != "" {
+		if mine = ownerTabOf(owner); mine == "" {
+			return "", ""
+		}
+	}
 	for i := len(tabs) - 1; i >= 0; i-- {
 		id := tabs[i].ID
-		if id == "" || id == skip || !isAgentTab(id) || taskOfTab(id) != "" {
+		if id == "" || id == skip || !isAgentTab(id) || taskOfTab(id) != "" || claimedByOther(id, owner) {
+			continue
+		}
+		if owner != "" && id != mine {
 			continue
 		}
 		if p, open := pt.TabProfile(id); !open || p != key {
@@ -282,6 +315,13 @@ func noteOwnerTab(owner, id string, isTask bool) {
 		ownerTabs.m = map[string]string{}
 	}
 	ownerTabs.m[owner] = id
+}
+
+// ownerTabOf is owner's working tab ("" = none).
+func ownerTabOf(owner string) string {
+	ownerTabs.mu.Lock()
+	defer ownerTabs.mu.Unlock()
+	return ownerTabs.m[owner]
 }
 
 // dropOwnerTab forgets owner's working tab and returns it ("" = none).
