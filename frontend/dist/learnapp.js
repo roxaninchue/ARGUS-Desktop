@@ -42,13 +42,28 @@
   };
 
   // Hand a request to Argus in the main chat (things that need tools, files or a conversation).
-  function askChat(text) {
-    show("work");
-    setTimeout(() => { try { sendText(text); } catch (e) { const i = $("#input"); if (i) { i.value = text; i.focus(); } } }, 80);
+  // In Desktop mode Learn is a window over the Argus (Chat) window, so show("work") alone left the chat behind it:
+  // nothing seemed to happen and every extra click sent the request again (Finn, 15 Dec 2026). Now the chat comes to
+  // the front in a fresh conversation, and the same request can't be sent twice within a few seconds.
+  let lastAsk = { text: "", at: 0 };
+  function toChat() {
+    try { show("work"); } catch (e) {}
+    const W = window.ArgusWM;
+    if (W && document.documentElement.classList.contains("os-desktop")) { try { W.open("main"); W.focus("main"); } catch (e) {} }
   }
-  function draftChat(text) {
-    show("work");
-    setTimeout(() => { const i = $("#input"); if (i) { i.value = text; i.dispatchEvent(new Event("input")); i.focus(); } }, 80);
+  async function askChat(text) {
+    const now = Date.now();
+    if (text === lastAsk.text && now - lastAsk.at < 8000) { toChat(); return; }
+    lastAsk = { text, at: now };
+    toast(`Asking ${NAME()} in chat…`);
+    toChat();
+    try { if (typeof busy === "undefined" || !busy) { if (typeof newChat === "function") await newChat(); } } catch (e) {}
+    setTimeout(() => { try { sendText(text); } catch (e) { const i = $("#input"); if (i) { i.value = text; i.focus(); } } }, 120);
+  }
+  async function draftChat(text) {
+    toChat();
+    try { if (typeof busy === "undefined" || !busy) { if (typeof newChat === "function") await newChat(); } } catch (e) {}
+    setTimeout(() => { const i = $("#input"); if (i) { i.value = text; i.dispatchEvent(new Event("input")); i.focus(); } }, 120);
   }
 
   // ---------------------------------------------------------------- the app shell
@@ -187,14 +202,14 @@
     const fc = st.forecast && st.forecast.length ? st.forecast : [due, 0, 0, 0, 0, 0, 0];
     const mx = Math.max(1, ...fc), days = ["Today", "Tmrw"];
     for (let i = 2; i < 7; i++) days.push(new Date(Date.now() + i * 864e5).toLocaleDateString(undefined, { weekday: "short" }));
-    $(".lx-fc", v).innerHTML = fc.map((n, i) => `<div class="lx-fcb${i === 0 ? " now" : ""}" title="${n} on ${days[i]}"><b>${n || ""}</b><div><i style="height:${Math.max(4, (n / mx) * 100)}%;animation-delay:${i * 50}ms"></i></div><span>${days[i]}</span></div>`).join("");
+    $(".lx-fc", v).innerHTML = fc.map((n, i) => `<div class="lx-fcb${i === 0 ? " now" : ""}" title="${n} on ${days[i]}"><b>${n || ""}</b><div><i style="height:${n ? Math.max(6, (n / mx) * 100) : 0}%;animation-delay:${i * 50}ms"></i></div><span>${days[i]}</span></div>`).join("");
     // Argus helpers.
     const weak = (st.weak || [])[0];
     const helps = [
       { icon: "notebook-pen", t: "Cards from notes", s: "Paste notes or a chapter; review the draft, keep what you want.", run: () => generator() },
       { icon: "paperclip", t: "Cards from a PDF or slides", s: `${NAME()} reads the file in chat and saves the deck here.`, run: () => draftChat("Use the tutor skill to make flashcards from the file I'm attaching. Deck: ") },
-      { icon: "message-circle", t: "Quiz me in chat", s: "Questions one at a time; your answers update the schedule.", run: () => askChat(`Quiz me on my flashcards that are due${decks[0] ? ` (start with ${decks[0].name})` : ""}. Ask one question at a time, wait for my answer, then grade it with flashcards_review.`) },
-      { icon: "calendar", t: "Plan my study week", s: "A day-by-day plan around what's due and your exams.", run: () => askChat("Use the study-planner skill to plan my study for the next 7 days around my flashcard decks and what's due. Ask me for exam dates if you need them.") },
+      { icon: "message-circle", t: "Quiz me in chat", s: "Questions one at a time; your answers update the schedule.", run: () => { if (!decks.some(d => d.due)) { toast(decks.length ? "Nothing is due right now. Nice work." : "Make a deck first, then I can quiz you."); return; } askChat(`Quiz me on my flashcards that are due${decks[0] ? ` (start with ${decks[0].name})` : ""}. Get them with flashcards_due (my real Learn cards, never files or test data). Ask one question at a time, wait for my answer, then grade it with flashcards_review.`); } },
+      { icon: "calendar", t: "Plan my study week", s: "A day-by-day plan around what's due and your exams.", run: () => askChat("Use the study-planner skill to plan my study for the next 7 days. Check my real Learn decks and what's due with flashcards_due (never files or test data). Ask me for exam dates if you need them.") },
       weak ? { icon: "brain", t: "Fix a weak spot", s: `You've missed "${weak.front.slice(0, 60)}" ${weak.lapses}×.`, run: () => explainSheet(weak) } : null,
     ].filter(Boolean);
     const hb = $(".lx-helps", v);
@@ -244,8 +259,8 @@
       { icon: "plus", t: "Add a card", run: () => editor({ deck: d.name }) },
       { sep: true },
       { icon: "sparkles", t: `More cards with ${NAME()}`, run: () => generator(d.name) },
-      { icon: "message-circle", t: "Quiz me in chat", run: () => askChat(`Quiz me on my ${d.name} flashcards. One question at a time; wait for my answer, then grade it with flashcards_review.`) },
-      { icon: "calendar", t: "Study plan for this deck", run: () => askChat(`Use the study-planner skill to plan how I learn my ${d.name} deck (${d.cards} cards, ${d.due} due). Ask for my exam date if you need it.`) },
+      { icon: "message-circle", t: "Quiz me in chat", run: () => askChat(`Quiz me on my ${d.name} flashcards. Get them with flashcards_due (my real Learn cards, never files or test data). One question at a time; wait for my answer, then grade it with flashcards_review.`) },
+      { icon: "calendar", t: "Study plan for this deck", run: () => askChat(`Use the study-planner skill to plan how I learn my ${d.name} deck (${d.cards} cards, ${d.due} due); check it with flashcards_due, never files or test data. Ask for my exam date if you need it.`) },
       { sep: true },
       { icon: "pencil", t: "Rename", run: () => renameDeck(d) },
       { icon: "trash-2", t: "Delete deck", danger: true, run: () => deleteDeck(d) },
@@ -333,9 +348,9 @@
     const pr = h("button", "btn line lx-big", `${L("repeat")}<span>Practice</span>`); pr.onclick = () => session({ deck: name, practice: true });
     const ai = h("button", "btn line lx-big", `${L("sparkles")}<span>${esc(NAME())}</span>`); ai.onclick = e => menu(e.currentTarget, [
       { icon: "sparkles", t: "Make more cards from notes", run: () => generator(name) },
-      { icon: "message-circle", t: "Quiz me in chat", run: () => askChat(`Quiz me on my ${name} flashcards. One question at a time; wait for my answer, then grade it with flashcards_review.`) },
+      { icon: "message-circle", t: "Quiz me in chat", run: () => askChat(`Quiz me on my ${name} flashcards. Get them with flashcards_due (my real Learn cards, never files or test data). One question at a time; wait for my answer, then grade it with flashcards_review.`) },
       { icon: "lightbulb", t: "Explain this topic simply", run: () => askChat(`Using my ${name} flashcards as the outline, teach me this topic simply, section by section, with examples. Check my understanding as we go.`) },
-      { icon: "calendar", t: "Study plan for this deck", run: () => askChat(`Use the study-planner skill to plan how I learn my ${name} deck (${d.cards} cards, ${d.due} due). Ask for my exam date if you need it.`) },
+      { icon: "calendar", t: "Study plan for this deck", run: () => askChat(`Use the study-planner skill to plan how I learn my ${name} deck (${d.cards} cards, ${d.due} due); check it with flashcards_due, never files or test data. Ask for my exam date if you need it.`) },
     ]);
     const more = h("button", "btn ghost lx-big lx-sq", L("ellipsis")); more.onclick = e => deckMenu(e.currentTarget, d);
     acts.append(st, pr, ai, more);

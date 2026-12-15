@@ -439,3 +439,5 @@
 .lx-streak b { display: block; font: 700 13px/1 var(--display); font-variant-numeric: tabular-nums; line-height: 15px; height: 15px; }
 .lx-hacts { align-items: center; }
 .lx-streak { height: 28px; }
+/* Today: the two panels side by side start on the same line (the sibling margin pushed the second one down). */
+.lx-grid2 > .lx-panel { margin-top: 0; }
