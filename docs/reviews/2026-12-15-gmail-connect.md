@@ -13,7 +13,7 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [ ] 8. Over-talking on the first reply.
 - [ ] 9. Dangling "there's a Reconnect button on screen" after the card is dismissed.
 - [x] 10. Stock greeting "Ready for your command": kept. It is the hello approved in the 13 Dec voice review (docs/PURE-MODELS.md).
-- [x] 11. "hi" took 10.8 s: a bare hello is now sent no tools (the tool list was most of its 12k tokens). Time it again in the next recording. (this commit)
+- [x] 11. "hi" took 10.8 s: a bare hello is now sent no tools (the tool list was most of its 12k tokens). Time it again in the next recording. `588920d`
 - [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s.
 - [ ] 13. Toasts collide with the header icons (bell, search).
 - [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
