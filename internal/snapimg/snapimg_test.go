@@ -26,7 +26,7 @@ func at(img *image.RGBA, x, y int) color.RGBA { return img.RGBAAt(x, y) }
 
 // The picture behind Finn's report, in four pixels: a transparent page, a half see-through white card, the opaque
 // blue avatar and the opaque black button.
-func hark() *image.NRGBA {
+func settingsPage() *image.NRGBA {
 	m := image.NewNRGBA(image.Rect(0, 0, 4, 1))
 	m.SetNRGBA(0, 0, color.NRGBA{0, 0, 0, 0})            // page with no background
 	m.SetNRGBA(1, 0, color.NRGBA{255, 255, 255, 140})    // card: white at 55%
@@ -57,7 +57,7 @@ func jpegRoundTrip(t *testing.T, img image.Image) *image.RGBA {
 // TestOldPipelineDarkened pins the bug: a PNG with alpha straight to JPEG goes dark.
 func TestOldPipelineDarkened(t *testing.T) {
 	var p bytes.Buffer
-	if err := png.Encode(&p, hark()); err != nil {
+	if err := png.Encode(&p, settingsPage()); err != nil {
 		t.Fatal(err)
 	}
 	dec, _ := png.Decode(&p)
@@ -71,7 +71,7 @@ func TestOldPipelineDarkened(t *testing.T) {
 }
 
 func TestOpaqueComposesOnWhite(t *testing.T) {
-	o := Opaque(hark())
+	o := Opaque(settingsPage())
 	near(t, "transparent page", at(o, 0, 0), White, 0)
 	near(t, "see-through white card", at(o, 1, 0), White, 1)
 	near(t, "opaque avatar unchanged", at(o, 2, 0), color.RGBA{0x4f, 0x8c, 0xff, 255}, 0)

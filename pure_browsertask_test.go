@@ -101,7 +101,7 @@ func TestBrowserTaskStart(t *testing.T) {
 func TestBrowserSessionName(t *testing.T) {
 	for _, c := range [][3]string{
 		{"", "https://www.gitlab.com/users/sign_in", "gitlab"},
-		{"", "https://accounts.hark.example.co/login", "example"},
+		{"", "https://accounts.acme.example.co/login", "example"},
 		{"My Bank", "", "my-bank"},
 		{"", "", "sign"},
 	} {

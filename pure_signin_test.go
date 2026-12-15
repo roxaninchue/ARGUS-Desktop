@@ -14,7 +14,7 @@ import (
 func TestRequestSecretFromPageAndAddTo(t *testing.T) {
 	a, s, _ := pureToolApp(t, "autopilot")
 	v := testVault(t)
-	page := signinPage{Fields: []string{"email"}, Page: "https://hark.example.com/login"}
+	page := signinPage{Fields: []string{"email"}, Page: "https://acme.example.com/login"}
 	signinPageHook = func() signinPage { return page }
 	t.Cleanup(func() { signinPageHook = nil })
 	var asked [][]string
@@ -32,15 +32,15 @@ func TestRequestSecretFromPageAndAddTo(t *testing.T) {
 		asked = append(asked, names)
 		go func() { time.Sleep(10 * time.Millisecond); a.SecretFormSubmit(f.ID, vals) }()
 	})
-	r := a.pureSecretRun(context.Background(), s, secretCall("1", "request_secret", map[string]any{"type": "login", "title": "Hark login", "purpose": "Signing in to Hark.", "from_page": true}))
-	if !strings.HasPrefix(r, "Saved Hark login (login) as secret ") {
+	r := a.pureSecretRun(context.Background(), s, secretCall("1", "request_secret", map[string]any{"type": "login", "title": "Acme login", "purpose": "Signing in to Acme.", "from_page": true}))
+	if !strings.HasPrefix(r, "Saved Acme login (login) as secret ") {
 		t.Fatalf("%q", r)
 	}
 	id := v.List()[0].ID
 	// The next page asks for a phone number and a password: only those are asked, and added to the login.
-	page = signinPage{Fields: []string{"phone", "password"}, Page: "https://hark.example.com/login/2"}
-	r = a.pureSecretRun(context.Background(), s, secretCall("2", "request_secret", map[string]any{"type": "login", "title": "Hark login", "purpose": "Signing in to Hark.", "from_page": true, "add_to": id}))
-	if !strings.HasPrefix(r, "Saved Hark login (login) as secret "+id) || !strings.Contains(r, "phone") {
+	page = signinPage{Fields: []string{"phone", "password"}, Page: "https://acme.example.com/login/2"}
+	r = a.pureSecretRun(context.Background(), s, secretCall("2", "request_secret", map[string]any{"type": "login", "title": "Acme login", "purpose": "Signing in to Acme.", "from_page": true, "add_to": id}))
+	if !strings.HasPrefix(r, "Saved Acme login (login) as secret "+id) || !strings.Contains(r, "phone") {
 		t.Fatalf("%q", r)
 	}
 	if len(asked) != 2 || strings.Join(asked[0], ",") != "email" || strings.Join(asked[1], ",") != "phone,password" {

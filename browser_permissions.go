@@ -1,16 +1,16 @@
 package main
 
-// Site permissions for the built-in browser (hark/browser-permissions, Dec 2026).
+// Site permissions for the built-in browser (Dec 2026).
 //
 // Before this, WebKitGTK denied every camera, microphone, location and notification request without a word, so
-// a page like Hark's composer said "Microphone access is blocked. Allow it in your browser's site settings" and
+// a page like a chat app's composer said "Microphone access is blocked. Allow it in your browser's site settings" and
 // Argus had no site settings to allow it in. Now a request the user hasn't answered for that site waits on a bar
 // above the page (Allow / Block); the answer is remembered per site (origin) and can be changed or reset from the
 // site panel behind the padlock in the address bar.
 //
 // The store is engine-neutral: the native engines (WebKitGTK on Linux, WKWebView on macOS 12+) hand each request
 // to browserPermRequest with a resolve func, and call it back from the main thread themselves. WebView2 (Windows)
-// keeps its own built-in prompt and per-site memory; see docs/hark-audit/BROWSER_PERMISSIONS.md.
+// keeps its own built-in prompt and per-site memory; see docs/audit/BROWSER_PERMISSIONS.md.
 
 import (
 	"encoding/json"

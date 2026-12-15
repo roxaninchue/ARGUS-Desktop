@@ -163,7 +163,7 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	}
 	// A tab already in this profile is reused only for the same site (or while it is blank): a different site in the
 	// same profile gets a tab of its own beside it, so both stay live (Finn, 2026-12-14: "a tmaily inbox tab and a
-	// Hark tab in the same profile, both live"). Before, any open in a profile that had a tab navigated that tab away.
+	// chat tab in the same profile, both live"). Before, any open in a profile that had a tab navigated that tab away.
 	// A browser task keeps working in its own tab, as rule 1 above says.
 	if reusable && !req.New && curProf == req.Key && (isTask || profileTabFits(curURL, u)) {
 		markAgentTab(cur)

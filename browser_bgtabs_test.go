@@ -26,7 +26,7 @@ func TestTaskNeverTakesTheChatsProfileTab(t *testing.T) {
 	resetOwnerTabs(t)
 	f := newProfTabs() // tab 1: the user's own page
 	req := profileReq{Kind: profNamed, Key: "work-2"}
-	chat, err := nativeOpenInProfile(f, "https://hark.example/inbox", req) // the chat's tab in work-2, in front
+	chat, err := nativeOpenInProfile(f, "https://chat.example/inbox", req) // the chat's tab in work-2, in front
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestTaskNeverTakesTheChatsProfileTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := navsOf(f.fakeTabs, chat)
-	id, err := nativeOpenFor(nb, "https://hark.example/inbox?x=1", req, "bg")
+	id, err := nativeOpenFor(nb, "https://chat.example/inbox?x=1", req, "bg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestTaskNeverTakesTheChatsProfileTab(t *testing.T) {
 	}
 	// The user brings the chat's tab forward and works in it; the task's next open stays in its own tab.
 	_ = f.SwitchTab(chat)
-	again, _ := nativeOpenFor(nb, "https://hark.example/other", req, "bg")
+	again, _ := nativeOpenFor(nb, "https://chat.example/other", req, "bg")
 	if again != id || navsOf(f.fakeTabs, chat) != before {
 		t.Fatalf("second open went to %s (own %s); chat's tab loads %d->%d", again, id, before, navsOf(f.fakeTabs, chat))
 	}
@@ -73,10 +73,10 @@ func TestBackgroundAgentNeverTakesAnotherTabInProfile(t *testing.T) {
 	resetOwnerTabs(t)
 	f := newProfTabs()
 	req := profileReq{Kind: profNamed, Key: "work-2"}
-	chat, _ := nativeOpenInProfile(f, "https://hark.example/", req) // the chat's work-2 tab, in front: the user is on it
+	chat, _ := nativeOpenInProfile(f, "https://chat.example/", req) // the chat's work-2 tab, in front: the user is on it
 	chatLoads := navsOf(f.fakeTabs, chat)
 
-	x, err := nativeOpenFor(f, "https://hark.example/report", req, "agent-x")
+	x, err := nativeOpenFor(f, "https://chat.example/report", req, "agent-x")
 	if err != nil || x == chat || x == "1" {
 		t.Fatalf("agent-x took %s (chat's %s): %v", x, chat, err)
 	}
@@ -84,18 +84,18 @@ func TestBackgroundAgentNeverTakesAnotherTabInProfile(t *testing.T) {
 		t.Fatal("the chat's tab was navigated by a background agent")
 	}
 	_ = f.SwitchTab("1") // the user's own page in front
-	x2, _ := nativeOpenFor(f, "https://hark.example/report/2", req, "agent-x")
+	x2, _ := nativeOpenFor(f, "https://chat.example/report/2", req, "agent-x")
 	if x2 != x {
 		t.Fatalf("agent-x went to %s, its own tab is %s", x2, x)
 	}
 	// A second agent doesn't take agent-x's tab either, and the chat doesn't take an agent's tab.
-	y, _ := nativeOpenFor(f, "https://hark.example/report/2", req, "agent-y")
+	y, _ := nativeOpenFor(f, "https://chat.example/report/2", req, "agent-y")
 	if y == x || y == chat {
 		t.Fatalf("agent-y took %s", y)
 	}
 	_ = f.SwitchTab("1")
 	_ = f.CloseTab(chat)
-	c2, _ := nativeOpenFor(f, "https://hark.example/report/2", req, "")
+	c2, _ := nativeOpenFor(f, "https://chat.example/report/2", req, "")
 	if c2 == x || c2 == y {
 		t.Fatalf("the chat took an agent's tab %s", c2)
 	}

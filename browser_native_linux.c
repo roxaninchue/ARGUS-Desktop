@@ -136,7 +136,7 @@ static gboolean argus_wk_child_pos(GtkOverlay *ov, GtkWidget *widget, GdkRectang
 
 /* Page colour scheme (Dec 2026). WebKitGTK has no per-view colour scheme: every view, the app's own included, tells
    pages "prefers dark" when GTK's settings say so (gtk-application-prefer-dark-theme, a theme named *-dark, or
-   GTK_THEME=...:dark). On a dark desktop Hark and every other site loaded black in Argus's browser and light in
+   GTK_THEME=...:dark). On a dark desktop a chat app and every other site loaded black in Argus's browser and light in
    Chrome, and a desktop settings daemon setting prefer-dark again brought it back on the next tab. Pages now load
    light as in Chrome (browser_scheme.go; ARGUS_BROWSER_SCHEME=dark|auto opts out), and the app's own "System"
    theme follows what the desktop said before this (argus_scheme_was_dark, App.SystemDark). */

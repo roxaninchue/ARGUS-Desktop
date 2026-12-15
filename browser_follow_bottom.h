@@ -1,6 +1,6 @@
 /* Smooth scroll to the bottom (Dec 2026). WebKit fixes a smooth scrollTo's end point when it starts and has no
    scroll anchoring, so when the list below grows while it glides (lazy rows, images, a message arriving) the scroll
-   stops short; Hark's own "jump to latest" arrow left Finn several messages up in Argus but not in Chrome. This
+   stops short; a chat app's own "jump to latest" arrow left Finn several messages up in Argus but not in Chrome. This
    page script follows a smooth scroll aimed at the bottom until it really is there, unless the user scrolls. */
 #define ARGUS_FOLLOW_BOTTOM_JS \
     "(()=>{if(window.__argusFollow)return;window.__argusFollow=1;\n"\

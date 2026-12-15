@@ -1,6 +1,6 @@
 package main
 
-// Unreleased, browser tasks (the owner, 11 Dec 2026: "give sub agents with goals for browser tasks, the way Hark's
+// Unreleased, browser tasks (the owner, 11 Dec 2026: "give sub agents with goals for browser tasks, the way a hosted assistant's
 // handoff works"). Phase 1: one chat tool, browser_task {goal, start_url,
 // session, context}, starts a background agent (bgagents.go) whose tools are the browser's, the saved logins and the
 // web. Everything else is the background agents' own machinery: its steps, approvals (a click that buys, pays, sends

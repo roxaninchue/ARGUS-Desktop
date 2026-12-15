@@ -494,7 +494,7 @@ func TestLoginFieldsAnySet(t *testing.T) {
 func TestAddFieldsToLogin(t *testing.T) {
 	v, kv, _ := newVault(t)
 	fs := &Forms{V: v}
-	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Hark", Fields: []Field{{Name: "email"}}}, map[string]string{"email": "finn@example.com"})
+	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Acme", Fields: []Field{{Name: "email"}}}, map[string]string{"email": "finn@example.com"})
 	f, err := fs.NewAddForm(s.ID, []Field{{Name: "email"}, {Name: "phone"}, {Name: "password"}}, "")
 	if err != nil {
 		t.Fatal(err)

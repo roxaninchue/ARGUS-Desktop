@@ -18,14 +18,14 @@ func TestSameProfileOpensSecondTabForAnotherSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hark, err := nativeOpenInProfile(f, "https://hark.example/", req)
+	chat, err := nativeOpenInProfile(f, "https://chat.example/", req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hark == inbox {
+	if chat == inbox {
 		t.Fatalf("the second site navigated the profile's first tab %s", inbox)
 	}
-	if p, _ := f.TabProfile(hark); p != "work-2" {
+	if p, _ := f.TabProfile(chat); p != "work-2" {
 		t.Fatalf("the second tab is in %q", p)
 	}
 	tabs, _, _ := f.Tabs()
@@ -33,7 +33,7 @@ func TestSameProfileOpensSecondTabForAnotherSite(t *testing.T) {
 	for _, tb := range tabs {
 		urls[tb.ID] = tb.URL
 	}
-	if urls[inbox] != "https://tmaily.example/inbox" || !strings.HasPrefix(urls[hark], "https://hark.example") {
+	if urls[inbox] != "https://tmaily.example/inbox" || !strings.HasPrefix(urls[chat], "https://chat.example") {
 		t.Fatalf("both pages should be live: %v", urls)
 	}
 
@@ -41,15 +41,15 @@ func TestSameProfileOpensSecondTabForAnotherSite(t *testing.T) {
 	if again, _ := nativeOpenInProfile(f, "https://tmaily.example/inbox?page=2", req); again != inbox {
 		t.Fatalf("tmaily again opened %s, its tab is %s", again, inbox)
 	}
-	if again, _ := nativeOpenInProfile(f, "https://www.hark.example/chat", req); again != hark {
-		t.Fatalf("hark again opened %s, its tab is %s", again, hark)
+	if again, _ := nativeOpenInProfile(f, "https://www.chat.example/chat", req); again != chat {
+		t.Fatalf("chat again opened %s, its tab is %s", again, chat)
 	}
 	if tabs, _, _ := f.Tabs(); len(tabs) != 3 {
 		t.Fatalf("%d tabs, want the user's and one per site", len(tabs))
 	}
 	// Opening a page that is already open doesn't reload it.
 	before := len(f.navs)
-	if again, _ := nativeOpenInProfile(f, "https://www.hark.example/chat", req); again != hark || len(f.navs) != before {
+	if again, _ := nativeOpenInProfile(f, "https://www.chat.example/chat", req); again != chat || len(f.navs) != before {
 		t.Fatalf("an open page was reloaded: %v", f.navs[before:])
 	}
 }

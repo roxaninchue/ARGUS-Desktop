@@ -27,8 +27,8 @@ func waitAnswer(t *testing.T, ch chan bool) (bool, bool) {
 
 func TestPermOrigin(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://Hark.com/chat?x=1":    "https://hark.com",
-		"https://hark.com:443/":        "https://hark.com",
+		"https://Acme.com/chat?x=1":    "https://acme.com",
+		"https://acme.com:443/":        "https://acme.com",
 		"http://localhost:5173/a":      "http://localhost:5173",
 		"about:blank":                  "",
 		"file:///home/finn/index.html": "",
@@ -43,16 +43,16 @@ func TestPermOrigin(t *testing.T) {
 func TestPermAskThenAllowIsRemembered(t *testing.T) {
 	s, redraws := newTestPerms(t)
 	ch := make(chan bool, 4)
-	s.request("1", "https://hark.com/chat", []string{permMic}, func(a bool) { ch <- a })
+	s.request("1", "https://acme.com/chat", []string{permMic}, func(a bool) { ch <- a })
 	if _, done := waitAnswer(t, ch); done {
 		t.Fatal("an unanswered site was decided without asking")
 	}
 	w := s.waiting("1")
-	if len(w) != 1 || w[0].Origin != "https://hark.com" || *redraws != 1 {
+	if len(w) != 1 || w[0].Origin != "https://acme.com" || *redraws != 1 {
 		t.Fatalf("waiting = %+v, redraws %d", w, *redraws)
 	}
 	// The page retries while the bar is up: one bar, both promises settle.
-	s.request("1", "https://hark.com/chat", []string{permMic}, func(a bool) { ch <- a })
+	s.request("1", "https://acme.com/chat", []string{permMic}, func(a bool) { ch <- a })
 	if len(s.waiting("1")) != 1 {
 		t.Fatal("a retry added a second bar")
 	}
@@ -66,15 +66,15 @@ func TestPermAskThenAllowIsRemembered(t *testing.T) {
 	}
 	// Remembered across a restart: the next request is granted without a bar.
 	s2 := &permStore{path: s.path}
-	s2.request("2", "https://hark.com/other", []string{permMic}, func(a bool) { ch <- a })
+	s2.request("2", "https://acme.com/other", []string{permMic}, func(a bool) { ch <- a })
 	if a, ok := waitAnswer(t, ch); !ok || !a {
 		t.Fatal("a saved Allow didn't carry over")
 	}
-	if !s2.mediaAllowed("https://hark.com/x") || s2.mediaAllowed("https://evil.example/") {
+	if !s2.mediaAllowed("https://acme.com/x") || s2.mediaAllowed("https://evil.example/") {
 		t.Fatal("device labels follow the site's media answer")
 	}
 	// Camera was never answered: still asks.
-	s2.request("2", "https://hark.com/", []string{permMic, permCam}, func(a bool) { ch <- a })
+	s2.request("2", "https://acme.com/", []string{permMic, permCam}, func(a bool) { ch <- a })
 	if _, done := waitAnswer(t, ch); done || len(s2.waiting("2")) != 1 {
 		t.Fatal("mic+camera should ask while camera has no answer")
 	}

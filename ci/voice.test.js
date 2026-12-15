@@ -1,4 +1,4 @@
-// Voice recording checks (hark/audit). Run: node ci/voice.test.js
+// Voice recording checks (audit). Run: node ci/voice.test.js
 //   1. webMicStart resumes a suspended AudioContext (silent recordings before).
 //   2. A failed start releases the microphone stream.
 //   3. A refused mic is reported as denied.
