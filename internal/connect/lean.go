@@ -169,11 +169,16 @@ func (m *Manager) AppTools() []llm.Tool {
 	}
 	m.hubFresh(5 * time.Minute)
 	var out []llm.Tool
-	if apps := leanAppIDs(m.leanTools()); len(apps) > 0 {
+	ts := m.leanTools()
+	if apps := leanAppIDs(ts); len(apps) > 0 {
+		run := "Run one tool of the user's connected accounts and apps by its name from app_tools, with its arguments."
+		if q := leanQuick(ts); q != "" {
+			run += " These read tools run directly, with no app_tools call first: " + q + "."
+		}
 		out = append(out,
 			toolDef(AppToolsName, "List the tools of the user's connected accounts and apps, with each tool's arguments. Give an app id to see only its tools, or words to search by.",
 				map[string]any{"app": str("App id, one of: " + strings.Join(apps, ", ")), "query": str("Words to search tool names and descriptions by")}, nil),
-			toolDef(AppRunName, "Run one tool of the user's connected accounts and apps by its name from app_tools, with its arguments.",
+			toolDef(AppRunName, run,
 				map[string]any{"name": str("Tool name from app_tools, e.g. gmail_search"), "arguments": map[string]any{"type": "object", "description": "The tool's arguments", "additionalProperties": true},
 					"summary": str("One short line the user sees, in plain words, saying what this call does for them, e.g. Checking your unread mail")}, []string{"name"}))
 	}
@@ -184,6 +189,31 @@ func (m *Manager) AppTools() []llm.Tool {
 			map[string]any{"app": str("Account or app id, e.g. google (Gmail, Calendar, Drive, YouTube), github, notion, slack, spotify"), "reason": str("One short line: what it lets " + brand.NAME + " do here")}, []string{"app", "reason"}))
 	}
 	return out
+}
+
+// leanQuickMax caps how many read tools app_run names: enough for mail, calendar and files, short enough to cost
+// little on every turn.
+const leanQuickMax = 10
+
+// leanQuick names the connected accounts' read tools with their arguments ("gmail_search(query, max)"), so a common
+// read is one app_run instead of app_tools then app_run. The 2026-12-15 recording's mail fetch took two calls and 11 s
+// (review item 12). Only signed-in accounts' read tools, in catalog order; gateway apps with no account are left to app_tools.
+func leanQuick(ts []leanTool) string {
+	var out []string
+	for _, t := range ts {
+		if !t.reads || t.public || len(out) == leanQuickMax {
+			continue
+		}
+		var args []string
+		if p, ok := t.schema["properties"].(map[string]any); ok {
+			for k := range p {
+				args = append(args, k)
+			}
+			sort.Strings(args)
+		}
+		out = append(out, t.name+"("+strings.Join(args, ", ")+")")
+	}
+	return strings.Join(out, ", ")
 }
 
 // leanAppIDs are the app ids of the tools, in order, once each.

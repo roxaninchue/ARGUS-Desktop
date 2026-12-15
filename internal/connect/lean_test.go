@@ -3,6 +3,7 @@ package connect
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -373,5 +374,34 @@ func TestCardNotesNeverPointAtTheCard(t *testing.T) {
 	check("expired", out)
 	if !strings.Contains(out, "expired (as of this call)") || !strings.Contains(out, "GitHub needs reconnecting") {
 		t.Fatalf("the expired note keeps its timing and names the account: %q", out)
+	}
+}
+
+// A common read is one call (2026-12-15 review, item 12: the mail fetch was app_tools then app_run, 11 s): app_run's
+// description names the connected accounts' read tools with their arguments, and one runs with no app_tools first.
+func TestLeanRunNamesReadToolsForOneCall(t *testing.T) {
+	r := newLeanRig(t, false)
+	r.connect()
+	var desc string
+	for _, tl := range r.m.AppTools() {
+		if tl.Function.Name == AppRunName {
+			desc = tl.Function.Description
+		}
+	}
+	if !strings.Contains(desc, "run directly, with no app_tools call first: github_list_repos(q).") {
+		t.Fatalf("app_run should name the read tool and its arguments: %q", desc)
+	}
+	if strings.Contains(desc, "github_comment") {
+		t.Fatalf("a write tool is never offered to run blind: %q", desc)
+	}
+	if out := r.run(AppRunName, `{"name":"github_list_repos","arguments":{"q":"argus"}}`); !strings.Contains(out, "ran with argus") || len(r.ran) != 1 {
+		t.Fatalf("one call, no app_tools first: %q %v", out, r.ran)
+	}
+	many := make([]leanTool, 15)
+	for i := range many {
+		many[i] = leanTool{name: fmt.Sprintf("t%d", i), reads: true}
+	}
+	if n := strings.Count(leanQuick(many), "("); n != leanQuickMax {
+		t.Fatalf("capped at %d, got %d", leanQuickMax, n)
 	}
 }
