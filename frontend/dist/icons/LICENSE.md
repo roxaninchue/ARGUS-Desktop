@@ -12,6 +12,7 @@ mean the owner endorses Argus. Follow each brand's guidelines if you reuse them.
 | groq | groq.com/favicon.svg | Groq brand asset | as published |
 | xai | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.106.0, xai.svg (the xAI mark, no tile behind it) | MIT | single colour; the picker tints it to the theme |
 | cerebras | the mark from the logo on cerebras.ai | Cerebras brand asset | #F15A29 + ink |
+| claudecode, codex, geminicli, antigravity, opencode, cursor, githubcopilot, devin, grok, cline, codebuddy, goose, kiro, qoder, kilocode (agent programs on the Pick a service tiles, 15 Dec 2026) | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.106.0, the `-color` file where one exists | MIT | as published; single-colour marks set to #000000 for the white tile |
 
 Brand guidelines: GitHub https://github.com/logos · Spotify https://developer.spotify.com/documentation/design ·
 Google https://about.google/brand-resource-center/ · Slack https://slack.com/brand-guidelines ·

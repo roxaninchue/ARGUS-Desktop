@@ -56,7 +56,7 @@
 .addprov .apcard { border: 1px solid var(--hair2); border-radius: var(--r-card); padding: 18px; background: var(--gl, transparent); }
 .addprov .apstep { font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin: 0 0 8px; }
 .addprov .apgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
-.addprov .aptile { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: 13.5px/1.2 var(--sans); }
+.addprov .aptile { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: 13.5px/1.2 var(--sans); }
 .addprov .aptile small { color: var(--sub); font-size: 11.5px; }
 .addprov .aptile:hover { border-color: var(--hair2); background: var(--faint2); }
 .addprov .aptile.on { border-color: var(--ink); background: var(--accent-soft); }
@@ -103,3 +103,9 @@
 .addprov .appre { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
 .addprov .appre button { height: 26px; padding: 0 10px; border: 1px solid var(--hair2); border-radius: var(--r-pill); background: transparent; color: var(--sub); font: 12px var(--sans); cursor: pointer; }
 .addprov .appre button:hover, .addprov .appre button.on { color: var(--ink); background: var(--faint2); }
+
+/* Company marks on the service tiles (15 Dec 2026). */
+.addprov .aptext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.addprov .apmark { width: 30px; height: 30px; border-radius: 8px; }
+.addprov .apmark img { width: 18px; height: 18px; }
+.addprov .apmark.initial { font: 600 13px/1 var(--sans); color: #111110; }

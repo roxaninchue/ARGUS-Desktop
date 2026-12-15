@@ -9,6 +9,22 @@
   const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const ic = (n, c) => (typeof icon === "function" ? icon(n, c || "i sm") : "");
   const isCustom = id => id === "custom" || /^custom-/.test(id || "");
+  // Each tile shows the company's own mark (the owner, 15 Dec 2026: "use real icons for the companies"), bundled in
+  // icons/ (sources in icons/LICENSE.md). A program with no public mark gets its initial on the same tile.
+  const MARK = { argus: "logo.svg", anthropic: "claude", "cli-claude": "claudecode", "cli-codex": "codex", "cli-gemini": "geminicli",
+    "cli-antigravity": "antigravity", "cli-opencode": "opencode", "cli-kimi": "kimi", "cli-cursor": "cursor", "cli-copilot": "githubcopilot",
+    "cli-qwen": "qwen", "cli-goose": "goose", "cli-kiro": "kiro", "cli-grok": "grok", "cli-kilo": "kilocode", "cli-cline": "cline",
+    "cli-devin": "devin", "cli-qoder": "qoder", "cli-codebuddy": "codebuddy", "cli-vibe": "mistral", xai: "grok" };
+  const KNOWN = ["gemini", "openai", "groq", "cerebras", "openrouter", "mistral", "nvidia", "deepseek", "moonshot", "ollama"];
+  function markFor(p) {
+    const id = String(p.id || "");
+    let f = MARK[id] || (KNOWN.includes(id) ? id : "");
+    if (!f && /antigravity/i.test(p.short || "")) f = "antigravity";
+    if (f) return `<span class="blogo apmark"><img src="${f.endsWith(".svg") ? f : "icons/" + f + ".svg"}" alt="" draggable="false"></span>`;
+    const ch = (String(p.short || "?").match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase();
+    return `<span class="blogo apmark initial" aria-hidden="true">${E(ch)}</span>`;
+  }
+  const LINE = d => `<span class="blogo line apmark"><svg class="i" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">${d}</svg></span>`;
   const ctxWords = n => !n ? "" : n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + "M context" : Math.round(n / 1024) + "K context";
 
   function headersFrom(text) {
@@ -29,15 +45,15 @@
     const tiles = [];
     providers.forEach(p => {
       const sub = p.keyless ? "On this computer" : p.has_key ? "Has a key" : p.free ? "Free tier" : "Paid";
-      const t = el("button", "aptile" + (p.has_key ? " has" : ""), `<span>${E(p.short)}</span><small>${E(sub)}</small>`);
+      const t = el("button", "aptile" + (p.has_key ? " has" : ""), `${markFor(p)}<span class="aptext"><span>${E(p.short)}</span><small>${E(sub)}</small></span>`);
       t.type = "button"; t.onclick = () => pick(p, t);
       tiles.push(t); grid.append(t);
     });
-    const ct = el("button", "aptile", `<span>Custom</span><small>Any OpenAI-compatible URL</small>`);
+    const ct = el("button", "aptile", `${LINE('<path d="M2.5 4.5h11v7h-11z"/><path d="m5 7 1.5 1L5 9M8 9.5h3"/>')}<span class="aptext"><span>Custom</span><small>Any OpenAI-compatible URL</small></span>`);
     ct.type = "button"; ct.onclick = () => pick({ id: "custom", short: "Custom", custom: true }, ct);
     tiles.push(ct); grid.append(ct);
     // Any agent program on this computer that discovery missed (Go: programs_app.go).
-    const pt = el("button", "aptile", `<span>Add a program</span><small>Any agent on this computer</small>`);
+    const pt = el("button", "aptile", `${LINE('<path d="M8 3v10M3 8h10"/>')}<span class="aptext"><span>Add a program</span><small>Any agent on this computer</small></span>`);
     pt.type = "button"; pt.onclick = () => pickProgram(pt);
     tiles.push(pt); grid.append(pt);
     card.append(grid);
