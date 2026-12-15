@@ -1581,6 +1581,11 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 			out, _, err = webDo(ctx, s, act, args)
 		}
 	}
+	if err == nil {
+		if n := s.conn.takeDialogNotes(); n != "" {
+			out = n + " " + out
+		}
+	}
 	if err == nil && profTab != "" {
 		if note := cdpProfileNote(profTab, preq); note != "" {
 			out = addOpenNote(out, note)

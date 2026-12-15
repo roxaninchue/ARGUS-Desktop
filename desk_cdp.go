@@ -68,6 +68,11 @@ type cdpConn struct {
 	// onEvent (0.24.4, the built-in browser's live view) gets DevTools events, in order, on the
 	// read goroutine: it must not block or Call synchronously.
 	onEvent func(method string, params json.RawMessage)
+	// A page's alert, confirm, prompt or leave-page dialog blocks every input and script call until it is
+	// answered, so read() answers it at once (browser_dialogs.go) and keeps a note for the action's result.
+	dmu     sync.Mutex
+	dAnswer *string  // the text the next prompt gets (browser_type on the button that opens it)
+	dNotes  []string // what was answered since the last action
 }
 
 type cdpReply struct {
@@ -113,6 +118,9 @@ func (c *cdpConn) read() {
 			continue
 		}
 		if m.ID == 0 {
+			if m.Method == "Page.javascriptDialogOpening" {
+				c.answerDialog(m.Params)
+			}
 			if f := c.onEvent; f != nil && m.Method != "" {
 				f(m.Method, m.Params)
 			}
@@ -897,6 +905,9 @@ func webTool(e *tools.Env, args map[string]any) string {
 		return "Error: the browser didn't start: " + err.Error()
 	}
 	out, detail, err := webDo(ctx, s, act, args)
+	if n := s.conn.takeDialogNotes(); n != "" && err == nil {
+		out = n + " " + out
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "connection closed") { // the tab went away: once more on a fresh one
 			webForget(instID)
@@ -1010,6 +1021,13 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			return "", "", errors.New("type needs ref: the field's number from the page text")
 		}
 		text := tools.ArgS(args, "text")
+		var press bool
+		if s.conn.eval(ctx, fmt.Sprintf(webPressJS, ref), &press) == nil && press { // a button: press it, its prompt gets the text
+			s.conn.setDialogAnswer(text)
+			out, detail, err := webDo(ctx, s, "click", map[string]any{"ref": float64(ref)}) // as JSON decodes it (tools.ArgI)
+			s.conn.clearDialogAnswer()
+			return out, detail, err
+		}
 		showAgentCursor(ctx, s.conn.eval, ref, false, agentCursorDefault)
 		how, err := s.typeInto(ctx, ref, text)
 		if err != nil {
