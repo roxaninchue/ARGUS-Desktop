@@ -19,4 +19,4 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
 - [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
 - [ ] 16. Logos: Google Classroom and Contacts fall back to the plain Google mark; check every logo at 1x and 2x.
-- [x] 17. Only account calls got the new rows; every other step was still the old text row, repeats ("Used argus docs" ×5) stacked, and the plug sat 4.5px low. (this commit)
+- [x] 17. Only account calls got the new rows; every other step was still the old text row, repeats ("Used argus docs" ×5) stacked, and the plug sat 4.5px low. `f15f7fb`
