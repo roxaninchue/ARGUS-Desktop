@@ -1329,11 +1329,17 @@ function finishStep(turn, s, result) {
   // The same step again collapses into the previous row with a ×N count: the same error, or the same finished
   // step with the same words ("Checked your memory" twice). The count opens the folded rows, so each one's call and
   // output stay one tap away.
+  // Benchmark 2026-12-15 #18: a run of "Ran a Python script" rows, some red, read as broken. The same kind of step
+  // folds whether it worked or failed, and a failed step that a later one of its kind got past reads "Retried" in a
+  // calm tone instead of a red "Failed".
+  s.dataset.own = bad ? "bad" : "ok";
   if (turn) {
     const i = turn.order.indexOf(s), prev = turn.order.slice(0, i).reverse().find(x => !x.dataset.dup);
-    const same = prev && prev.dataset.tool === s.dataset.tool && !prev.classList.contains("run") && (bad
-      ? prev.classList.contains("bad") && prev.dataset.err === sum
-      : prev.classList.contains("ok") && !prev.classList.contains("app") && $(".ph", prev).textContent === $(".ph", s).textContent);
+    const samePhrase = prev && !prev.classList.contains("app") && !s.classList.contains("app") && $(".ph", prev).textContent === $(".ph", s).textContent;
+    const same = prev && prev.dataset.tool === s.dataset.tool && !prev.classList.contains("run") && prev.dataset.own && (bad
+      ? (prev.classList.contains("bad") && prev.dataset.err === sum) || samePhrase
+      : samePhrase);
+    if (!bad) turn.order.slice(0, i).forEach(x => { if (x.dataset.tool === s.dataset.tool && x.dataset.own === "bad") calmRetried(x); });
     if (same) {
       s.dataset.dup = "1"; s.classList.add("hide");
       (prev._dups = prev._dups || []).push(s);
@@ -1346,9 +1352,25 @@ function finishStep(turn, s, result) {
       }
       rep.textContent = "×" + n; rep.title = `Done ${n} times · show each`;
       if (prev.classList.contains("dupsopen")) s.classList.remove("hide");
+      groupTone(prev);
       foldSteps(turn);
     }
   }
+}
+// A failed step that a later step of its kind got past: calm, "Retried", never red. Its output still says what failed.
+function calmRetried(x) {
+  if (x.dataset.own !== "bad" || /Declined/.test($(".sum", x).textContent)) return;
+  x.classList.remove("bad"); x.classList.add("ok", "retried"); x.dataset.err = "";
+  if (!x._dups || !x._dups.length) $(".sum", x).textContent = "Retried";
+  else groupTone(x);
+}
+// A folded group's head shows how the group ended: worked (after retries, calm), or still failing (red).
+function groupTone(head) {
+  const all = [head, ...(head._dups || [])], last = all[all.length - 1];
+  const failed = all.some(x => x.dataset.own === "bad"), ok = last.dataset.own === "ok";
+  head.classList.toggle("bad", !ok); head.classList.toggle("ok", ok); head.classList.toggle("retried", ok && failed);
+  $(".sum", head).textContent = ok ? (failed ? "Retried" : "") : "Failed";
+  if (ok) all.forEach(x => { if (x !== head && x.dataset.own === "bad") { x.classList.remove("bad"); x.classList.add("ok", "retried"); $(".sum", x).textContent = "Retried"; } });
 }
 
 function routeMeta(turn, d) {

@@ -477,7 +477,8 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .step.wait .ph .po { color: var(--ink); }
 .msg.argus .step.skip .sum, .msg.argus .step.skip .ph .pv { color: var(--weak); }
 .msg.argus .step.skip .ph .po { color: var(--sub); text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1px; }
-.msg.argus .step.wait .sum:not(:empty)::before, .msg.argus .step.skip .sum:not(:empty)::before { content: "·"; margin: 0 6px 0 2px; color: var(--weak); }
+.msg.argus .step.retried .sum { color: var(--weak); }
+.msg.argus .step.wait .sum:not(:empty)::before, .msg.argus .step.skip .sum:not(:empty)::before, .msg.argus .step.retried .sum:not(:empty)::before { content: "·"; margin: 0 6px 0 2px; color: var(--weak); }
 
 /* 0.34.0: a file card's diff (Stage 3 writes). Existing tokens only, so it reads in every Look, light and dark. */
 #log .card.confirm .cf-diff, .card.confirm .cf-diff {
