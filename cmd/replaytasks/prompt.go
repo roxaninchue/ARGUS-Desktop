@@ -11,6 +11,7 @@ import (
 // matches in any case; any other word matches only as written, so a name that is also a common word in lower
 // case is left alone where it is the common word.
 type redaction struct {
+	Word string
 	re   *regexp.Regexp
 	With string
 }
@@ -47,7 +48,7 @@ func newRedaction(word, with string) redaction {
 	if word == strings.ToLower(word) {
 		flags = "(?i)"
 	}
-	return redaction{re: regexp.MustCompile(flags + `\b` + regexp.QuoteMeta(word) + `\b`), With: with}
+	return redaction{Word: word, re: regexp.MustCompile(flags + `\b` + regexp.QuoteMeta(word) + `\b`), With: with}
 }
 
 var (

@@ -75,6 +75,10 @@ func mine(o mineOptions) (Result, error) {
 	outs := make([]outcome, len(cands))
 	if !o.Validate {
 		for i, c := range cands {
+			if _, _, left, err := taskPatch(o, c); err == nil && len(left) > 0 {
+				outs[i].skip = &Skip{SHA: c.SHA, Subject: c.Subject, Reason: namedReason, Detail: strings.Join(left, ", ")}
+				continue
+			}
 			t, err := buildTask(o, c, c.Pkgs, nil)
 			if err != nil {
 				outs[i].skip = &Skip{SHA: c.SHA, Subject: c.Subject, Reason: "test patch unavailable", Detail: err.Error()}
@@ -170,7 +174,7 @@ func mine(o mineOptions) (Result, error) {
 // buildTask fills a task from a candidate and the packages that passed validation. results is nil when the
 // candidate was not validated.
 func buildTask(o mineOptions, c *candidate, pkgs []pkgTests, results map[string]pkgResult) (Task, error) {
-	patch, err := testPatch(o.Repo, c)
+	_, patch, _, err := taskPatch(o, c)
 	if err != nil {
 		return Task{}, err
 	}
@@ -265,9 +269,29 @@ func (w *worker) validate(ctx context.Context, c *candidate) (*Task, *Skip, erro
 	skip := func(reason, detail string) (*Task, *Skip, error) {
 		return nil, &Skip{SHA: c.SHA, Subject: c.Subject, Reason: reason, Detail: trimDetail(detail)}, nil
 	}
+	// The tests a task ships are the scrubbed ones, so they are what is graded at the fix and at the base. A
+	// patch that still names someone after scrubbing (in a line the base already has) makes no task.
+	orig, scrubbed, left, err := taskPatch(w.o, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(left) > 0 {
+		return skip(namedReason, strings.Join(left, ", "))
+	}
+	module := modulePath(w.o.Repo, c.Parent)
+	patch := restoreModule(scrubbed, module)
+
 	// The fix first: a package that can't build or pass here can't make a task, whatever the base does.
 	if err := checkout(w.fix, c.SHA); err != nil {
 		return nil, nil, err
+	}
+	if patch != orig && strings.TrimSpace(orig) != "" {
+		if err := applyPatchArgs(w.fix, orig, "-R"); err != nil {
+			return skip("scrubbed test patch does not apply at fix", err.Error())
+		}
+		if err := applyPatch(w.fix, patch); err != nil {
+			return skip("scrubbed test patch does not apply at fix", err.Error())
+		}
 	}
 	var good []pkgTests
 	var lastReason, lastDetail string
@@ -287,10 +311,6 @@ func (w *worker) validate(ctx context.Context, c *candidate) (*Task, *Skip, erro
 	}
 
 	if err := checkout(w.base, c.Parent); err != nil {
-		return nil, nil, err
-	}
-	patch, err := testPatch(w.o.Repo, c)
-	if err != nil {
 		return nil, nil, err
 	}
 	if strings.TrimSpace(patch) != "" {
@@ -350,7 +370,11 @@ func (w *worker) validate(ctx context.Context, c *candidate) (*Task, *Skip, erro
 }
 
 func applyPatch(dir, patch string) error {
-	cmd := exec.Command("git", "apply", "--binary", "--whitespace=nowarn", "-")
+	return applyPatchArgs(dir, patch)
+}
+
+func applyPatchArgs(dir, patch string, extra ...string) error {
+	cmd := exec.Command("git", append(append([]string{"apply", "--binary", "--whitespace=nowarn"}, extra...), "-")...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(patch)
 	var errb bytes.Buffer

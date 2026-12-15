@@ -47,7 +47,7 @@ func exportTask(repo string, t Task, dir string, withTests bool) error {
 		cmd.Dir = abs
 		// Keep git from finding a repo above dir, so the patch applies to the plain tree.
 		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(abs))
-		cmd.Stdin = strings.NewReader(t.TestPatch)
+		cmd.Stdin = strings.NewReader(restoreModule(t.TestPatch, modulePath(repo, t.BaseSHA)))
 		var errb bytes.Buffer
 		cmd.Stderr = &errb
 		if err := cmd.Run(); err != nil {

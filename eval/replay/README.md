@@ -23,5 +23,7 @@ Regenerate or continue (results are written as they land; `-resume` picks up whe
     xvfb-run -a go run ./cmd/replaytasks mine -resume -repo . -tags webkit2_41 \
         -redact <words-file> -out tasks.jsonl -skips skips.jsonl
 
-The words file lists names to keep out of prompts and lives outside the repo. A task whose test patch itself
-carries a name is left out of this file.
+The words file lists names to keep out of prompts and test patches and lives outside the repo. In a test
+patch the module path is written `{{module}}` (export puts the base commit's module path back before applying
+it), and the words are replaced on added lines; the scrubbed tests are what validation grades. A patch that
+still names someone on a line the base already has is skipped as `test patch names someone`.
