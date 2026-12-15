@@ -9,7 +9,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 - [ ] 2. iframe editor (TinyMCE) took about 14 minutes: read, click and type don't reach inside frames, so the agent left the browser for shell scripts, Playwright, page downloads and OCR while the browser view never changed. Make read, click and type frame-aware.
 - [ ] 3. Drag and drop has no tool: the agent drove a separate Chromium from the shell and checked the result with OCR and pixel diffs. Add a drag tool (CDP Input.dispatchDragEvent with a mouse fallback).
 - [x] 4. A failed navigation waits the full 15 s load wait, then the read fails on a null scrollHeight: fail fast on a navigation error and make the read script null-safe. `f2bd966`
-- [ ] 5. Swipe and scroll return after 0.01 s with no wait for lazy content (infinite scroll took 61 s and 13 calls): settle on DOM quiet after a scroll.
+- [x] 5. Swipe and scroll return after 0.01 s with no wait for lazy content (infinite scroll took 61 s and 13 calls): settle on DOM quiet after a scroll. `797fd98`
 - [ ] 6. Google Flights: the form was never filled (origin stayed Ndola, round trip, no date), the agent said the page was "still loading" and fell back to web search with no answer after about 3 minutes.
 
 ## Agent instincts and honesty
