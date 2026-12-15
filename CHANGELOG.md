@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- TestPureMemoryPrivateChat sent "hi", which a bare-hello turn now answers with no tools, so it saw no tools at all. It sends a real question instead and checks the private chat's tools again.
 - TestModeLineTellsTheModel looked for AUTOPILOT; the mode line has said FULL ACCESS since the rename, so the test failed. It now checks FULL ACCESS.
 - **Each step says what its request was made of.** The trace for every model call now carries estimated system, history and tool-list tokens (system_tokens, history_tokens, tools_tokens), counting only the tools that call really sent (none for a bare hello or the wrap-up). Measured on 15 Dec 2026: the full tool list is 46 tools, about 29,100 bytes (~7,300 tokens), most of a 12k-token mail check; with find_tools on it would be about 18,900. TestPureToolListBudget holds the list under 31,000 bytes and names the five largest (request_secret, extras, doc_edit, update_secret, doc_write); new TestPromptParts.
 - **A common account read is one call.** The mail fetch in the 2026-12-15 recording was app_tools then app_run (two model calls, 11 s). app_run's description now names the connected accounts' read tools with their arguments ("gmail_search(max, query)", up to ten), and those run with no app_tools call first; write tools still go through app_tools. New TestLeanRunNamesReadToolsForOneCall.

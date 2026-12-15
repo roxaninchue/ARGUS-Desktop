@@ -376,7 +376,8 @@ func TestPureMemoryPrivateChat(t *testing.T) {
 		}
 		return &llm.Result{Text: "ok", Finish: "stop"}, nil
 	}
-	s.hist = append(s.hist, llm.Message{Role: "user", Content: "hi"})
+	// Not "hi": a bare hello is sent no tools (588920d), and this checks which tools a private chat gets.
+	s.hist = append(s.hist, llm.Message{Role: "user", Content: "what do you know about me?"})
 	a.runPure(context.Background(), s, &turnTrace{})
 	if toolNamed(sent, "remember") || toolNamed(sent, "forget") || !toolNamed(sent, "recall") {
 		t.Fatalf("private sent: %v", sent)
