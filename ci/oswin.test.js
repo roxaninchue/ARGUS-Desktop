@@ -1,6 +1,6 @@
 // The OS window's own buttons and Shut down (oswin.js, Go: oswin_app.go; Finn, 2026-12-10). jsdom:
 //   NODE_PATH=<jsdom>/node_modules node ci/oswin.test.js
-// 1. Desktop mode on Windows and macOS: minimise, full screen and close at the top of the rail, in the system's
+// 1. Desktop mode on Windows and macOS: minimise, full screen and close in the window bar along the top, in the system's
 //    order, each calling the OS window (not the Argus window inside the desktop).
 // 2. Full screen: nothing to drag. Out of full screen: the top border and the rail drag the window, the full
 //    screen button turns into Leave full screen, and a double-click goes back.
@@ -74,7 +74,8 @@ const cssVar = (w, el, v) => w.getComputedStyle(el).getPropertyValue(v).trim();
     const { w, d, g, errors } = await load("windows", true), root = d.documentElement;
     const ctl = d.getElementById("osWinCtl"), rail = d.getElementById("osRail");
     ok(!!ctl, "Windows desktop mode: the OS window buttons are drawn");
-    ok(ctl && rail && ctl.parentNode === rail && rail.firstElementChild === ctl, "they sit at the top of the rail");
+    ok(ctl && rail && ctl.parentNode === d.body && !rail.contains(ctl), "they sit in the window bar, not squeezed onto the rail (2026-12-15)");
+    ok(root.classList.contains("os-winctl") && /--os-top:\s*40px/.test([...d.querySelectorAll("style")].map(x => x.textContent).join("")), "the window bar gives the screen a 40 px top for them");
     ok(ctl && order(ctl).join() === "min,full,close", "Windows order: minimise, full screen, close (" + (ctl && order(ctl)) + ")");
     ok(ctl && ctl.classList.contains("oswc-win") && !ctl.classList.contains("oswc-mac"), "Windows look");
     ok(ctl && [...ctl.querySelectorAll("button")].every(b => b.title && b.getAttribute("aria-label") && b.querySelector("svg")), "every button has a title, a label and an icon");

@@ -1,34 +1,42 @@
 /* The OS window's own buttons, the drag handle and the power menu (oswin.js, 2026-12-10). */
 
-/* The buttons sit at the top of the rail, in a row. */
-#osWinCtl { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; flex: none; margin: -4px 0 10px; }
+/* The window bar (Finn, 2026-12-15: "I cannot accept this positioning and placement of those essential buttons").
+   They were three 17 px glyphs squeezed into a pill at the top of the 64 px rail. Now Argus gives the screen a real
+   window bar: the frosted border grows to 40 px along the top, the buttons sit in it at full size where the system
+   puts them (Windows and Linux: top right, minimise · full screen · close; macOS: the traffic lights top left, past
+   the rail), and the whole bar drags the window once it leaves full screen. The desktop and maximised windows start
+   below it, so nothing ever sits under the buttons. */
+html.os-desktop.os-winctl { --os-top: 40px; }
+html.os-desktop.os-winctl.os-rail #osRail { padding-top: 3px; } /* the logo mark sits in the bar's row */
+#osWinCtl { position: fixed; top: 0; height: var(--os-top, 40px); z-index: 41; display: flex; align-items: center; gap: 2px; --wails-draggable: no-drag; }
 #osWinCtl button { appearance: none; border: 0; padding: 0; margin: 0; cursor: pointer; display: grid; place-items: center; color: inherit; font: inherit;
-  --wails-draggable: no-drag; transition: background-color .14s ease, opacity .14s ease; }
-#osWinCtl button:focus-visible { outline: 2px solid var(--brand, #7aa2ff); outline-offset: 2px; }
-#osWinCtl svg { width: 11px; height: 11px; stroke-width: 2.4; }
+  --wails-draggable: no-drag; transition: background-color .12s ease, color .12s ease, opacity .12s ease; }
+#osWinCtl button:focus-visible { outline: 2px solid var(--brand, #7aa2ff); outline-offset: 1px; }
 
-/* macOS: the traffic lights. The marks show when the pointer is over the group, as macOS does. */
+/* Windows and Linux: plain glyphs, the size of the system's own; hover lights them, close turns red. */
+#osWinCtl.oswc-win { right: calc(var(--os-gap, 12px) - 4px); color: var(--ink, #eef2ff); }
+#osWinCtl.oswc-win button { width: 46px; height: 32px; border-radius: 8px; opacity: .82; }
+#osWinCtl.oswc-win svg { width: 16px; height: 16px; stroke-width: 1.7; }
+#osWinCtl.oswc-win button:hover { opacity: 1; background: rgba(255,255,255,.14); }
+#osWinCtl.oswc-win button:active { background: rgba(255,255,255,.08); }
+#osWinCtl.oswc-win .oswc-close:hover { background: #c42b1c; color: #fff; }
+#osWinCtl.oswc-win .oswc-close:active { background: #a52618; color: #fff; }
+html.os-desktop[data-theme=light] #osWinCtl.oswc-win { color: #161a22; }
+html.os-desktop[data-theme=light] #osWinCtl.oswc-win button:hover { background: rgba(0,0,0,.08); }
+html.os-desktop[data-theme=light] #osWinCtl.oswc-win .oswc-close:hover { background: #c42b1c; color: #fff; }
+
+/* macOS: the traffic lights, top left of the bar just past the rail; the marks show when the pointer is over them. */
+#osWinCtl.oswc-mac { left: calc(var(--os-left, 12px) + 8px); gap: 8px; }
 #osWinCtl.oswc-mac button { width: 13px; height: 13px; border-radius: 50%; color: rgba(0,0,0,.6); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); }
 #osWinCtl.oswc-mac .oswc-close { background: #ff5f57; }
 #osWinCtl.oswc-mac .oswc-min { background: #febc2e; }
 #osWinCtl.oswc-mac .oswc-full { background: #28c840; }
-#osWinCtl.oswc-mac svg { width: 8px; height: 8px; opacity: 0; }
+#osWinCtl.oswc-mac svg { width: 8px; height: 8px; stroke-width: 2.6; opacity: 0; }
 #osWinCtl.oswc-mac:hover svg, #osWinCtl.oswc-mac button:focus-visible svg { opacity: 1; }
-
-/* Windows: plain glyphs that light up on hover; close turns red. */
-/* Windows and Linux: one small frosted pill on the rail, so the three read as a group and not as stray marks. */
-#osWinCtl.oswc-win { width: auto; gap: 1px; padding: 3px; margin: -2px auto 10px; border-radius: 10px;
-  background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--os-rim, rgba(255,255,255,.12)); }
-html.os-desktop[data-theme=light] #osWinCtl.oswc-win { background: rgba(0,0,0,.04); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
-#osWinCtl.oswc-win button { width: 17px; height: 22px; border-radius: 7px; opacity: .8; }
-#osWinCtl.oswc-win button:hover { opacity: 1; background: rgba(255,255,255,.14); }
-#osWinCtl.oswc-win .oswc-close:hover { background: #c42b1c; color: #fff; }
-html.os-desktop[data-theme=light] #osWinCtl.oswc-win button:hover { background: rgba(0,0,0,.08); }
-html.os-desktop[data-theme=light] #osWinCtl.oswc-win .oswc-close:hover { background: #c42b1c; color: #fff; }
 
 /* Out of full screen the window can move: the frosted border along the top and the empty part of the rail
    drag it (a double-click goes back to full screen). In full screen there is nothing to drag. */
-#osDrag { position: fixed; top: 0; left: 0; right: 0; height: var(--os-gap, 12px); z-index: 35; display: none; --wails-draggable: drag; }
+#osDrag { position: fixed; top: 0; left: 0; right: 0; height: var(--os-top, var(--os-gap, 12px)); z-index: 35; display: none; --wails-draggable: drag; }
 html.os-drag #osDrag { display: block; cursor: default; }
 html.os-drag #osRail { --wails-draggable: drag; }
 html.os-drag #osRail button, html.os-drag #osRail input { --wails-draggable: no-drag; }

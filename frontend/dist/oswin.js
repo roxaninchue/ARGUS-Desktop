@@ -1,7 +1,7 @@
 // The OS window's own buttons and Shut down (Finn, 2026-12-10; Go: oswin_app.go, internal/oswin).
 // In Desktop mode Argus opens full screen with no frame on Windows and macOS (desktopmode.go), so the system
 // draws no minimise, close or full screen button and there is nothing to drag the window by. Here:
-//  - three buttons at the top of the rail, in the system's own order (macOS: close, minimise, full screen;
+//  - three buttons in the window bar along the top of the screen (2026-12-15; they were on the rail), in the system's own order (macOS: close, minimise, full screen;
 //    Windows: minimise, full screen, close). They act on the real OS window, not the Argus window inside the
 //    desktop (that one keeps the top bar's buttons, os.js frame).
 //  - once the window leaves full screen, the frosted border at the top and the empty part of the rail drag it,
@@ -79,12 +79,8 @@ const ArgusOSWin = (() => {
     return el;
   }
 
-  function place() {
-    if (!ctl) return;
-    const rail = document.getElementById("osRail");
-    if (rail) { if (ctl.parentNode !== rail) rail.prepend(ctl); }
-    else if (!ctl.parentNode) document.body.append(ctl);
-  }
+  // The buttons live in the window bar along the top of the screen (oswin.css), not on the rail.
+  function place() { if (ctl && ctl.parentNode !== document.body) document.body.append(ctl); }
 
   // start runs once from boot (app.js setupFrame).
   async function start() {

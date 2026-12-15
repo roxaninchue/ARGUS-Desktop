@@ -21,12 +21,12 @@ html:not(.os-desktop) #osWall, html:not(.os-desktop) #osTint { display: none; }
 
 /* The inner desktop: the sharp wallpaper (the looks' own Earth layer, clipped to the inner rectangle). */
 html.os-desktop body::before { content: ""; position: fixed; z-index: -1; pointer-events: none;
-  top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius);
+  top: var(--os-top, var(--os-gap)); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius);
   background: var(--earth-tint, linear-gradient(transparent, transparent)), var(--earth, var(--os-wall)) center/cover no-repeat; }
 html.os-desktop:not([data-look]) body::before { background: linear-gradient(90deg, rgba(10,10,11,.74), rgba(10,10,11,.52) 70%), var(--os-wall) center/cover no-repeat; } /* dark enough that dates and meta text on Home rows stay readable over the city lights */
 /* Classic light: a pale veil over the sunlit Earth (os.js), the same ground as Classic's own window, so its dark text reads. */
 html.os-desktop[data-theme=light]:not([data-look]) body::before { background: linear-gradient(180deg, rgba(238,240,244,.78), rgba(238,240,244,.62) 60%, rgba(238,240,244,.72)), var(--os-wall) center/cover no-repeat; }
-html.os-desktop #app { position: fixed; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); height: auto;
+html.os-desktop #app { position: fixed; top: var(--os-top, var(--os-gap)); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); height: auto;
   border-radius: var(--os-radius); overflow: hidden; isolation: isolate;
   box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 0 0 4px rgba(255,255,255,.05), 0 14px 40px rgba(0,0,0,.30); }
 /* No OS window here to drag: the top bar stops being a drag handle. */

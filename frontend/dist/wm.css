@@ -40,7 +40,7 @@ html.os-desktop .wm-win.wm-float > .wm-rz { display: block; }
    margin-bottom: auto) and the wordmark block can never overlap: when there is no height for both, the widgets
    go (container query below). Sizes follow the centre's own box, which shrinks to the free half when a window
    is snapped to one side (wm.js paintCentre). */
-#osCentre { position: fixed; z-index: 1; pointer-events: none; top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left);
+#osCentre { position: fixed; z-index: 1; pointer-events: none; top: var(--os-top, var(--os-gap)); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left);
   container: oscentre / size; box-sizing: border-box; padding: 5vh 4vw 8vh 6vw;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; color: #fff;
   text-shadow: 0 2px 18px rgba(0,0,0,.45); font-family: var(--sans, Inter, system-ui, sans-serif); transition: opacity .2s ease; }
@@ -77,7 +77,7 @@ html:not(.os-desktop) #osApps { display: none; }
   background: rgba(14,15,19,.86); -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
   border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.26), 0 24px 60px rgba(0,0,0,.42), 0 6px 18px rgba(0,0,0,.22); }
 html[data-theme=light] .aw { background: rgba(248,248,251,.88); }
-html.os-desktop .aw.wm-max { top: var(--os-gap); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius); }
+html.os-desktop .aw.wm-max { top: var(--os-top, var(--os-gap)); right: var(--os-gap); bottom: var(--os-gap); left: var(--os-left); border-radius: var(--os-radius); }
 .aw-bar { flex: none; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 8px 0 12px; cursor: default; user-select: none; touch-action: none;
   border-bottom: 1px solid var(--hair, rgba(255,255,255,.08)); }
 .aw-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -133,7 +133,7 @@ html[data-theme=light] .ol-r.on { background: rgba(0,0,0,.06); }
 #osRail .or-bell svg { width: 17px; height: 17px; }
 #osRail .or-bell.has::after { content: attr(data-n); position: absolute; top: 2px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box;
   border-radius: 8px; background: var(--accent, #f5a524); color: var(--on-accent, #111); font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
-#osToasts { position: fixed; top: calc(var(--os-gap, 10px) + 52px); /* below the title bars, clear of their close buttons */ right: calc(var(--os-gap, 10px) + 12px); z-index: 2147482000; width: 360px;
+#osToasts { position: fixed; top: calc(var(--os-top, var(--os-gap, 10px)) + 52px); /* below the title bars, clear of their close buttons */ right: calc(var(--os-gap, 10px) + 12px); z-index: 2147482000; width: 360px;
   display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .ostoast, .on-r { display: flex; align-items: flex-start; gap: 11px; text-align: left; color: var(--ink); }
 .ostoast { pointer-events: auto; padding: 12px 10px 12px 12px; border-radius: 14px; cursor: pointer;
@@ -148,7 +148,7 @@ html[data-theme=light] .ostoast, html[data-theme=light] #osNotes { background: r
 .ot-b { font-size: 12.5px; opacity: .7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ot-x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 7px; background: none; color: inherit; opacity: .5; display: grid; place-items: center; cursor: pointer; }
 .ot-x:hover { opacity: 1; background: rgba(127,127,127,.18); }
-#osNotes { position: fixed; top: var(--os-gap, 10px); right: var(--os-gap, 10px); bottom: var(--os-gap, 10px); width: 380px; z-index: 2147481000;
+#osNotes { position: fixed; top: var(--os-top, var(--os-gap, 10px)); right: var(--os-gap, 10px); bottom: var(--os-gap, 10px); width: 380px; z-index: 2147481000;
   display: flex; flex-direction: column; border-radius: var(--os-radius, 14px); color: var(--ink);
   background: rgba(14,15,19,.9); -webkit-backdrop-filter: blur(32px) saturate(150%); backdrop-filter: blur(32px) saturate(150%);
   box-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 24px 60px rgba(0,0,0,.45); transform: translateX(16px); opacity: 0; transition: opacity .18s ease, transform .18s ease; }

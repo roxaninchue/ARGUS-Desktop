@@ -22,8 +22,9 @@ const ArgusWM = (() => {
   function desk() {
     const cs = getComputedStyle(document.documentElement);
     const gap = px(cs.getPropertyValue("--os-gap")) || 12, left = px(cs.getPropertyValue("--os-left")) || gap;
+    const top = px(cs.getPropertyValue("--os-top")) || gap; // the window bar along the top when Argus draws the OS buttons
     const W = window.innerWidth || 1280, H = window.innerHeight || 800;
-    return { x: left, y: gap, w: Math.max(200, W - left - gap), h: Math.max(200, H - 2 * gap) };
+    return { x: left, y: top, w: Math.max(200, W - left - gap), h: Math.max(200, H - top - gap) };
   }
   function snapRect(s) {
     const d = desk(), hw = Math.round(d.w / 2), hh = Math.round(d.h / 2);
