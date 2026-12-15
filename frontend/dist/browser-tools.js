@@ -1,4 +1,4 @@
-// The browser's tools for the user (Finn, 2026-12-14: "The browser grants Argus lots of control but the user cannot
+// The browser's tools for the user (2026-12-14: "The browser grants Argus lots of control but the user cannot
 // access some of those features, find such features and a neat way for the user to use them"). Go: browser_user.go.
 //  - ⋯ Page tools (toolbar): Read as text, Pictures and videos, Screenshot, Watch this page, Network requests, and
 //    open this page in a private tab or another profile.

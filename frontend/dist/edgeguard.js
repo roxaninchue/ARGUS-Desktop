@@ -1,4 +1,4 @@
-// Resize edges only where the window really has an edge (Dec 2026, Finn: "in full screen I just can't click the
+// Resize edges only where the window really has an edge (Dec 2026, the owner: "in full screen I just can't click the
 // chat box, nothing happens").
 //
 // A frameless Wails window resizes itself from the page: on every mousemove the Wails runtime marks a resize edge

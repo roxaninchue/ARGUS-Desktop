@@ -1,6 +1,6 @@
 /* The OS window's own buttons, the drag handle and the power menu (oswin.js, 2026-12-10). */
 
-/* The window bar (Finn, 2026-12-15: "I cannot accept this positioning and placement of those essential buttons").
+/* The window bar (2026-12-15: "I cannot accept this positioning and placement of those essential buttons").
    They were three 17 px glyphs squeezed into a pill at the top of the 64 px rail. Now Argus gives the screen a real
    window bar: the frosted border grows to 40 px along the top, the buttons sit in it at full size where the system
    puts them (Windows and Linux: top right, minimise · full screen · close; macOS: the traffic lights top left, past
@@ -52,3 +52,7 @@ html.os-drag #osRail button, html.os-drag #osRail input { --wails-draggable: no-
 .ospower button:hover, .ospower button:focus-visible { background: rgba(127,127,127,.16); outline: none; }
 .ospower button[data-p=shutdown]:hover, .ospower button[data-p=shutdown]:focus-visible { background: rgba(220,60,60,.22); }
 .ospower svg { width: 15px; height: 15px; flex: none; }
+
+/* The ring is for the keyboard only: after a mouse press it stayed lit on minimise for seconds, as if stuck. */
+#osWinCtl button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+#osWinCtl.oswc-win button:focus-visible { outline: 2px solid var(--brand, #6b8cff); outline-offset: -2px; }

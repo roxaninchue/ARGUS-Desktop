@@ -15,13 +15,13 @@
   const sel = () => st.users[idx];
   const EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
   const reduced = () => window.ArgusMotion ? !window.ArgusMotion.enabled : !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Numbers at any size (Finn, 2026-12-15: "millions of instances of one account"): in full where there's room
+  // Numbers at any size (2026-12-15: "millions of instances of one account"): in full where there's room
   // (Instance 1,048,576), short on a badge (1.0M).
   const fmtN = n => Number(n || 0).toLocaleString("en-US");
   const shortN = n => n < 10000 ? String(n) : n < 1e6 ? (n < 1e5 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") : Math.floor(n / 1e3)) + "K" : (n < 1e7 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") : Math.floor(n / 1e6)) + "M";
   const PER_GROUP = 5; // chips a user's capsule shows on the shelf, the original included
 
-  // Telling users apart (Finn, 2026-12-15: "keeping them both named Roxan is difficult. Maybe a way to tell an
+  // Telling users apart (2026-12-15: "keeping them both named Lena is difficult. Maybe a way to tell an
   // instance from the original"). An instance carries a number on its badge and a tag under its name (its label,
   // else "Instance 2"); the user it copies says "Original" once it has copies. Either can be renamed.
   const rootOf = u => (u && u.kind === "instance" && u.of) || (u && u.id);
@@ -353,7 +353,7 @@
     if (u.current) leave(); // another user's Argus is starting; this one quits
   }
 
-  // Going in (Finn, 2026-12-15: no transition at all): the picker lifts away, the badge growing and the glass
+  // Going in (2026-12-15: no transition at all): the picker lifts away, the badge growing and the glass
   // fading, while the desktop settles in under it. Reduced motion: a plain fade.
   function leave() {
     if (!el) return;

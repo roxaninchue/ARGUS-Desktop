@@ -1,6 +1,6 @@
 // Background Tasks' pure rules (rails.js Overview card, app.js Jobs page; Go side jobs_dismiss_app.go).
 // Node-testable: ci/jobs-remove.test.js.
-// Unreleased (Finn, 12 Dec 2026): a row's × removes the job (a running one is stopped first), and Clear removes every
+// Unreleased (12 Dec 2026): a row's × removes the job (a running one is stopped first), and Clear removes every
 // job that has ended. A row being removed is hidden at once; it comes back only if the app says it couldn't be
 // removed (a running job that didn't stop), so no running job is ever left without a row.
 (function (root) {

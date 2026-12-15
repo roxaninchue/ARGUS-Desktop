@@ -166,12 +166,12 @@ const Rails = (() => {
       const b = $(sel); if (!b) return;
       const mine = sideMembers(side);
       const names = mine.map(id => id === "team" ? "Team" : "Overview").join(" and ");
-      // Finn, 2026-12-09: "can we make the docker on the side with nothing disappear and appear only when something
+      // 2026-12-09: "can we make the docker on the side with nothing disappear and appear only when something
       // is actually there". A side with no panel docked on it shows no toggle at all (it used to show a dead one).
       b.hidden = !mine.length;
       b.disabled = !mine.length;
       b.classList.toggle("on", mine.some(isOpen));
-      // Finn, 2026-12-09: "the right dock expander has a green dot but nothing is docked there". The dot is the
+      // 2026-12-09: "the right dock expander has a green dot but nothing is docked there". The dot is the
       // Overview's activity (changes, running agents, background jobs), so it sits on the toggle that opens the
       // Overview, wherever it is docked, and the tooltip says what is going on.
       const dot = b.querySelector(".rail-dot");

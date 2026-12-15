@@ -146,7 +146,7 @@ type Agent struct {
 	// same session in the same chat carries on from where this one ended.
 	Session string `json:"session,omitempty"`
 	// ByUser: the user started it from the composer (Alt+Enter), not the chat's model. Its report stays on its card
-	// and in the chat's history; it never wakes a model turn (Finn, 2026-12-11).
+	// and in the chat's history; it never wakes a model turn (2026-12-11).
 	ByUser bool `json:"by_user,omitempty"`
 
 	inbox  []string
@@ -377,7 +377,7 @@ func (m *Manager) run(ctx context.Context, a *Agent, gen int) {
 		errText = err.Error()
 		return
 	}
-	// No step count ends an agent (Finn, 2026-12-13): a.MaxSteps, saved with agents dispatched before, is no longer
+	// No step count ends an agent (2026-12-13): a.MaxSteps, saved with agents dispatched before, is no longer
 	// read. What stops a runaway one instead: Guard (spend cap, time budget), cancelling it, and StallSteps steps in a
 	// row that ran nothing new (the same calls getting the same results).
 	max := m.rt.MaxSteps

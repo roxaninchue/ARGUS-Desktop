@@ -130,7 +130,7 @@ const OneChat = (() => {
       if (st.ctxFrom && st.ctxFrom > st.chatFrom && st.ctxFrom >= st.total) col.append(ctxSep()); // cleared, nothing sent since
     }
     topBar();
-    if (pg.running) resumeLive(msgs.length ? render.live : null); // Finn, 2026-12-09: back to where the turn is now
+    if (pg.running) resumeLive(msgs.length ? render.live : null); // 2026-12-09: back to where the turn is now
     show(tab === "design" ? "design" : "work");
     scrollDown(true);
     if (window.Chats) { Chats.banner(); Chats.refresh(); }

@@ -29,7 +29,7 @@ func TestDeviceSignIn(t *testing.T) {
 				_, _ = w.Write([]byte(`{"error":"authorization_pending"}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"token":"tok","user":{"id":"u1","email":"roxan@blup.me"}}`))
+			_, _ = w.Write([]byte(`{"token":"tok","user":{"id":"u1","email":"lena@example.org"}}`))
 		}
 	}))
 	defer srv.Close()
@@ -41,7 +41,7 @@ func TestDeviceSignIn(t *testing.T) {
 		t.Fatalf("start: %+v %v", d, err)
 	}
 	s, err := c.DeviceWait(ctx, d, "Argus Desktop")
-	if err != nil || s.Token != "tok" || s.User.Email != "roxan@blup.me" {
+	if err != nil || s.Token != "tok" || s.User.Email != "lena@example.org" {
 		t.Fatalf("wait: %+v %v", s, err)
 	}
 }

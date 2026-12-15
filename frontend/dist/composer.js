@@ -536,7 +536,7 @@ function recUI(onOff) {
     m.classList.toggle("rec", onOff);
     m.title = onOff ? "Stop and transcribe" : (bot ? "Voice input (local Whisper)" : "Voice input · Ctrl+Shift+M (local Whisper)");
   }
-  // Finn (2026-12-14, "looks basic"): the main chat's recording no longer squeezes a pill beside a half-hidden
+  // 2026-12-14 ("looks basic"): the main chat's recording no longer squeezes a pill beside a half-hidden
   // placeholder. The field itself becomes the recording: a pulsing dot, the time, a live waveform and Discard.
   if (line) line.style.display = "none";
   const ov = bot ? null : recOverlay(onOff);

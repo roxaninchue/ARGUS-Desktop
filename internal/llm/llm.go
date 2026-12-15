@@ -104,7 +104,7 @@ var client = &http.Client{Transport: &http.Transport{
 var stallTimeout = 120 * time.Second
 
 // quietTimeout is how long a reply that has started may send nothing at all, not even a keep-alive, before it is
-// taken for dead (Finn, 15 Dec 2026: a Wi-Fi drop left a reply half-streamed and it took the full stallTimeout to
+// taken for dead (15 Dec 2026: a Wi-Fi drop left a reply half-streamed and it took the full stallTimeout to
 // retry; a dropped connection sends no bytes, while a model that pauses mid-reply still streams reasoning or pings).
 var quietTimeout = 40 * time.Second
 

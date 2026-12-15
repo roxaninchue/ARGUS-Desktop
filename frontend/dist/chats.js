@@ -192,7 +192,7 @@ const Chats = (() => {
   }
 
   async function newChat() {
-    // Finn, 15 Dec 2026: inside a project, /new (and ✎) starts a new chat in that project and stays there. It used to
+    // 15 Dec 2026: inside a project, /new (and ✎) starts a new chat in that project and stays there. It used to
     // leave the project for a blank Chat-mode chat that is never listed, so both chats seemed to vanish.
     if (typeof S !== "undefined" && S && S.project && typeof A().NewProjectChat === "function") {
       if (typeof leaveTurn === "function") leaveTurn();

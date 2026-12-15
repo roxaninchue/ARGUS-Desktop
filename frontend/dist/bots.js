@@ -1192,7 +1192,7 @@ const Bots = (() => {
   function openNewChooser() {
     const list = h("div", "bot-choices");
     const items = [
-      // 2026-12-15 (Finn): the user says what the bot is for and Argus sets the rest up; the form is the fallback.
+      // 2026-12-15: the user says what the bot is for and Argus sets the rest up; the form is the fallback.
       { icon: "sparkles", title: "Describe it", sub: `Say what it's for. ${BrandName.NAME} sets up the rest`, run: () => openDescribeSheet() },
       { icon: "layers", title: "From a template", sub: "A specialist, a demo bot or a ready-made mode", run: () => openTemplatePicker() },
       { icon: "plus", title: "Set it up yourself", sub: "Every field, by hand", run: () => openEditor(null) },

@@ -1,5 +1,5 @@
 /* Composer: a capped field that scrolls, an expand button, the floating editor, and the in-field recording strip
-   (Finn, 2026-12-14). composer-expand.js, app.js grow(), composer.js recOverlay(). */
+   (2026-12-14). composer-expand.js, app.js grow(), composer.js recOverlay(). */
 
 /* The field stops at about seven lines; older lines scroll up inside it with a thin bar and a soft top fade. */
 #input { scrollbar-width: thin; scrollbar-color: var(--hair2) transparent; overscroll-behavior: contain; }

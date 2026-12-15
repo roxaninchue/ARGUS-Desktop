@@ -1,6 +1,6 @@
 // The registry of every page (Memory, Jobs, Schedule, Accounts, Doctor, Settings…): the launcher (Ctrl+Space),
 // Ctrl+K, the Exit chip and open_view read it. The "All views" picker, its /views command and the + › Views row
-// are gone (Finn, 2026-12-11: "serves no purpose anymore"); the launcher and the rail's + list every page.
+// are gone (2026-12-11: "serves no purpose anymore"); the launcher and the rail's + list every page.
 const ArgusViews = (() => {
   const badge = sel => () => { const e = $(sel); return e ? e.textContent.trim() : ""; };
   const LIST = [

@@ -29,7 +29,7 @@ func TestSignUpVerifyFlow(t *testing.T) {
 				w.Write([]byte(`{"error":"invalid_code","tries_left":4}`))
 				return
 			}
-			w.Write([]byte(`{"token":"sess","user":{"id":"u1","email":"finn@example.com"}}`))
+			w.Write([]byte(`{"token":"sess","user":{"id":"u1","email":"kofi@example.com"}}`))
 		case "/v1/auth/signup/resend":
 			w.Write([]byte(`{"ok":true}`))
 		default:
@@ -37,11 +37,11 @@ func TestSignUpVerifyFlow(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	r, err := c.SignUp(ctx, "", "finn@example.com", "password1")
+	r, err := c.SignUp(ctx, "", "kofi@example.com", "password1")
 	if err != nil || !r.VerifyRequired || r.VerifyToken != "vt1" || r.Token != "" {
 		t.Fatalf("signup: %+v %v", r, err)
 	}
-	_, err = c.SignIn(ctx, "finn@example.com", "password1")
+	_, err = c.SignIn(ctx, "kofi@example.com", "password1")
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.Code != "email_unverified" || ae.VerifyToken != "vt2" {
 		t.Fatalf("login: %#v", err)

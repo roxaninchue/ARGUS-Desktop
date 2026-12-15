@@ -19,7 +19,7 @@ const ArgusBrowser = (() => {
   let boundsRaf = 0, lastBoundsKey = "", winResize = null;
   // boundsSeq orders the native view's moves (Go drops one older than the last applied). still is the picture shown
   // in place of the native page while its window is dragged or resized; peeking while it's being taken.
-  // Finn, 15 Dec 2026: it starts from the clock (ms x 1000), not 0, so a reloaded page (after the app's page process
+  // 15 Dec 2026: it starts from the clock (ms x 1000), not 0, so a reloaded page (after the app's page process
   // crashed) counts on from above the old page's calls and Go doesn't drop its first show as "older".
   let boundsSeq = Date.now() * 1000, still = null, peeking = false;
   const setBounds = (x, y, w, h, show, vw, vh) => api().BrowserSetBounds(x, y, w, h, show, vw, vh, ++boundsSeq);
@@ -610,7 +610,7 @@ const ArgusBrowser = (() => {
     const tabs = st.tabs || [];
     // The strip is painted on every browser state change, and agents change state many times a second. Repainting it
     // each time (and snapping the open tab back into view) threw away where the user had scrolled: scroll right
-    // through many tabs, let go, and the next paint jumped back to the first few (Finn, 2026-12-13). Now the strip is
+    // through many tabs, let go, and the next paint jumped back to the first few (2026-12-13). Now the strip is
     // only rebuilt when its tabs changed, keeps its scroll position when it is, and brings the open tab into view only
     // when the open tab changes and the user hasn't scrolled the strip in the last few seconds.
     watchTabScroll(tabsEl);
@@ -630,7 +630,7 @@ const ArgusBrowser = (() => {
         el.onclick = async ev => {
           if (ev.target.closest(".ab-tx")) {
             queuedFrame = null;
-            // The only tab closed closes the browser, as in other browsers (Finn, 2026-12-12); it comes back with a blank tab.
+            // The only tab closed closes the browser, as in other browsers (2026-12-12); it comes back with a blank tab.
             const last = (st.tabs || []).length <= 1;
             take(await api().BrowserCloseTab(el.dataset.id));
             if (last && window.ArgusViews && ArgusViews.close && ArgusViews.close("browser")) return;

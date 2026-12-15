@@ -1369,7 +1369,7 @@ const ArgusTerminal = (() => {
   }
 
   // ---------- Dec 2026: the Both splitter ----------
-  // Finn: "Allow me to resize the desktop and terminal in Both view." One thin line between the panes that thickens
+  // The owner: "Allow me to resize the desktop and terminal in Both view." One thin line between the panes that thickens
   // into an accent grip on hover or drag. Pointer drag (captured, so nothing gets selected), arrow keys on the focused
   // handle (Shift for big steps, Home/End for the ends, Enter for half), double-click back to half. It snaps to half
   // near the middle, pushes back softly past a pane's minimum and springs to it on release. The ratio is kept per view
@@ -1492,7 +1492,7 @@ const ArgusTerminal = (() => {
   }
 
   // ---------- Dec 2026: a computer shown in a chat ----------
-  // Finn: "the computer should start embedded in the chat instead of the dedicated app, and from the chat I can
+  // The owner: "the computer should start embedded in the chat instead of the dedicated app, and from the chat I can
   // expand, or manually watch from the Terminal app myself." A bot's thread (bots.js) shows its computer as a live
   // card: the same xterm and desktop stream the Terminal uses (same events, same plumbing), the same words for whose
   // turn it is (ownerLine) and its Take over / Stop. Expand grows it over the thread (Esc or the button brings it

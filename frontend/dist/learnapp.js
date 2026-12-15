@@ -43,7 +43,7 @@
 
   // Hand a request to Argus in the main chat (things that need tools, files or a conversation).
   // In Desktop mode Learn is a window over the Argus (Chat) window, so show("work") alone left the chat behind it:
-  // nothing seemed to happen and every extra click sent the request again (Finn, 15 Dec 2026). Now the chat comes to
+  // nothing seemed to happen and every extra click sent the request again (15 Dec 2026). Now the chat comes to
   // the front in a fresh conversation, and the same request can't be sent twice within a few seconds.
   let lastAsk = { text: "", at: 0 };
   function toChat() {

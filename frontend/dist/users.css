@@ -65,7 +65,7 @@ body.signwait > .userpick { visibility: visible; }
 @keyframes upfromr { from { opacity: 0; transform: translateX(28px); filter: blur(6px); } }
 @keyframes upfroml { from { opacity: 0; transform: translateX(-28px); filter: blur(6px); } }
 
-/* Telling users apart (Finn, 2026-12-15). An instance's badge carries its number in a pip, and its ring is the
+/* Telling users apart (2026-12-15). An instance's badge carries its number in a pip, and its ring is the
    brand's colour instead of silver; the tag under the name says Original, Instance 2 or the label given. */
 .upav.inst { background: conic-gradient(from 210deg, var(--brand), color-mix(in srgb, var(--brand) 35%, #fff), var(--brand), color-mix(in srgb, var(--brand) 55%, #000), var(--brand)); }
 .uppip { position: absolute; right: 4px; bottom: 6px; min-width: 40px; height: 40px; padding: 0 9px; border-radius: 20px; display: grid; place-items: center;
@@ -92,7 +92,7 @@ body.signwait > .userpick { visibility: visible; }
 .uptagedit .upbtn { width: 26px; height: 26px; }
 .uptagedit .upbtn svg { width: 13px; height: 13px; }
 
-/* The shelf: every user one click away (Finn, 2026-12-15: "scrolling is a lot of work"). Each user sits in a
+/* The shelf: every user one click away (2026-12-15: "scrolling is a lot of work"). Each user sits in a
    glass capsule with its instances beside it; the selected one is ringed, this Argus's own user has a dot. */
 .upshelf { align-self: end; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 980px); overflow-x: auto; padding: 18px 28px 26px; margin-top: 8px;
   scrollbar-width: none; justify-content: safe center; }
@@ -118,7 +118,7 @@ body.signwait > .userpick { visibility: visible; }
 .userpick:has(.upshelf) { grid-template-rows: auto auto 1fr auto auto; }
 .userpick:has(.upshelf) .uppower { padding-top: 4px; }
 
-/* A million instances (Finn, 2026-12-15): numbers stay short on badges, a capsule ends in "+N" that opens the
+/* A million instances (2026-12-15): numbers stay short on badges, a capsule ends in "+N" that opens the
    sheet, and the shelf shows a window of capsules with counts at either end. */
 .uppip.wide { font-size: 14px; padding: 0 10px; }
 .upchip.more, .upchip.edge { width: auto; min-width: 46px; padding: 0 12px; border-radius: 23px; opacity: .85; color: var(--ink);
@@ -155,7 +155,7 @@ body.signwait > .userpick { visibility: visible; }
 .upshname i { display: block; width: 120px; height: 10px; border-radius: 5px; background: var(--faint2); }
 .upshnone { padding: 40px 20px; text-align: center; color: var(--sub); font: 500 13px var(--sans); }
 
-/* Going in (Finn, 2026-12-15): the picker lifts away while the desktop settles in under it. */
+/* Going in (2026-12-15): the picker lifts away while the desktop settles in under it. */
 .userpick.leaving { pointer-events: none; animation: upleave .52s cubic-bezier(.4,0,.2,1) forwards; }
 .userpick.leaving .upstage { animation: upleavestage .52s cubic-bezier(.4,0,.2,1) forwards; }
 .userpick.leaving .upclock, .userpick.leaving .upshelf, .userpick.leaving .uppower, .userpick.leaving .upbrand { animation: upfadeout .22s ease-out forwards; }

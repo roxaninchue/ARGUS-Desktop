@@ -171,7 +171,7 @@ const Shell = (() => {
       if (window.VIEWS && VIEWS.video) row(window.ArgusMusic ? ArgusMusic.mi("film", "i sm") : icon("open", "i sm"), "Video", "Your videos, series, subtitles", () => { closePop(); show("video"); });
       row(icon("dl", "i sm"), "Check for updates", UPD && UPD.available ? "A new version is ready" : "", () => { closePop(); show("settings", "updates"); });
       if (acct && acct.signed_in) row(icon("x", "i sm"), "Sign out", "", async () => { closePop(); await API().AccountSignOut(); if (typeof loadAccount === "function") await loadAccount(); });
-      // Shut down (Finn, 2026-12-10): quit Argus completely from inside the app, past "keep running in the background".
+      // Shut down (2026-12-10): quit Argus completely from inside the app, past "keep running in the background".
       row(window.Lucide ? Lucide.svg("power", "i sm") : icon("x", "i sm"), "Shut down " + BrandName.NAME, "Quit completely", () => { closePop(); if (window.ArgusOSWin) ArgusOSWin.shutdown(); else if (API().QuitApp) API().QuitApp(); });
     }, { width: 300 });
   }

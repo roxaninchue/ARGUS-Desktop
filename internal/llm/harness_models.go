@@ -1,6 +1,6 @@
 package llm
 
-// Finding every model an installed agent CLI offers, not just "default" (Finn, 12 Dec 2026: the picker showed
+// Finding every model an installed agent CLI offers, not just "default" (12 Dec 2026: the picker showed
 // only "default" for Perch while Perch's own picker lists four Roost tiers and some forty named models).
 //
 // Why it showed "default": Perch's ACP mode (perch acp, v2.4.148) answers session/new with its permission modes

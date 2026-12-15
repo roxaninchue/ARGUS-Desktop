@@ -132,7 +132,7 @@ body.shell #top .shicon.on {
   border-color: var(--glb2);
   background: var(--spec), var(--gl2);
 }
-/* A side with nothing docked on it has no toggle (Finn, 2026-12-09). .chip sets display, so [hidden] needs this. */
+/* A side with nothing docked on it has no toggle (2026-12-09). .chip sets display, so [hidden] needs this. */
 body.shell #top .rail-toggle[hidden] { display: none; }
 body.shell #top .rail-dot[hidden] { display: none; }
 body.shell #top .rail-dot {

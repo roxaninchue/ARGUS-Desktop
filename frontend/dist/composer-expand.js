@@ -1,4 +1,4 @@
-// The composer's floating editor (Finn, 2026-12-14: "add an expand button that brings up a floating text editor to see
+// The composer's floating editor (2026-12-14: "add an expand button that brings up a floating text editor to see
 // and structure the message"). The expand button in the field (app.js, shown once the message is more than a line) or
 // Ctrl/Cmd+Shift+E opens the message in a large editor over the app. It is the same text, not a copy: every change
 // goes straight back into #input (and its input event, so the field's height, the send button and hints follow).

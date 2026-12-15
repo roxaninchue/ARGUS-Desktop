@@ -44,7 +44,7 @@
     if (conv.folder && S && S.prefs) { S.prefs.folder = conv.folder; if (typeof setFolder === "function") setFolder(conv.folder); }
     const liveTurn = loadConv(conv);
     if (!conv.messages || !conv.messages.length) designHello(r.design && r.design.current);
-    if (conv.running) resumeLive(liveTurn); // Finn, 2026-12-09: back to where the turn is now (app.js)
+    if (conv.running) resumeLive(liveTurn); // 2026-12-09: back to where the turn is now (app.js)
     D = r.design; viewing = 0; compare = []; selection = null;
     if (view === "design") { drawDesign(); }
     refreshList();
