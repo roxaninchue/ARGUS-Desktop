@@ -19,7 +19,7 @@ Done:
 
 In progress when this was written:
 
-- First validated run of the factory and the `tasks.jsonl` file. Target: 50 or more tasks that fail at base and pass at the fix. Check `LOG.md` and the latest commits for the count and skip reasons.
+- Factory run, partial: 64 of 412 candidates judged, 53 validated, 11 skipped. 34 name-free tasks committed in `eval/replay/tasks.jsonl` (1070da4a); 19 held back because their test patch carries a name. Target 50+: resume with `-resume` over the remaining 348 candidates. Counts and skip reasons in `LOG.md`.
 
 ## Next steps, in order
 

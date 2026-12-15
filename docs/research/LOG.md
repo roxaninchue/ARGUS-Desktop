@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-15: The commit-replay factory and its first tasks
+- **Level:** Type 0 → 0.5 groundwork.
+- **Commit:** 47728f4d (factory), 28652462 (stream results, `-resume`), 2f260ab5 (package by `./dir`), 1070da4a (`eval/replay/tasks.jsonl`).
+- **What we did:** built `cmd/replaytasks`. A candidate is a commit that changes non-test Go code and adds or changes Test functions; its task is the parent plus only the commit's test-side changes, graded by `go test -run` on those tests, kept only if they fail (or don't build) at the base and pass at the fix. Ran it over the repo's 885 non-merge commits on Linux arm64 with the GUI toolchain (gtk-3, webkit2gtk-4.1, Chromium, a virtual display, tag `webkit2_41`).
+- **What went well:** a high yield: 53 of the first 64 candidates validated (83%), root package included once the GUI headers were in. An exported task fails its grader at the base and passes with the real fix applied. No model calls, no spend.
+- **What went wrong:** the first full run filled the disk (about 48 MB of build cache per root-package commit) and lost everything because results were written only at the end; fixed with streaming output and `-resume`, plus trimming the cache. The run was stopped at 64 of 412 candidates to save budget. 19 of the 53 tasks are held back from the repo because their test patch carries a person's name or the module owner's import path, so only 34 are committed. Many prompts are one subject line, thin as issue text.
+- **Numbers:** 885 commits scanned; 412 candidates (not candidates: 363 no Go change, 66 no test change, 40 tests only, 2 helper-only test change, 1 root, 1 unparsable test file). Judged 64: 53 validated (37 build-fail at base, 16 test-fail), 11 skipped (5 tests already pass at base, 4 fix doesn't compile here, 1 test skips, 1 test doesn't run on Linux). Committed: 34 name-free (13 root package, 21 internal). Fix size, all 53: median 41 changed Go lines (2 to 784). All from 13 to 15 Dec 2026: one narrow slice of history. No noise band yet: nothing was run against a model.
+- **Decision / next step:** resume the run (`-resume`) over the other 348 candidates; at this rate expect about 250 more validated, enough for Experiment B's 250. Decide how to keep name-carrying test patches (scrub the old test comments in the repo, or ship patches by reference). Then Experiment A: pick 3–4 routed models, 3 runs each, offline, on a fixed task list.
+
 ## 2026-12-15: The map is drawn
 - **Level:** Type 0. Launch is 2026-12-25.
 - **What we did:** read six self-improving harness papers in full plus the counter-evidence; drew the levels from Type 0 to Type Ω; named the five walls; wrote the proof plan with rules fixed in advance.

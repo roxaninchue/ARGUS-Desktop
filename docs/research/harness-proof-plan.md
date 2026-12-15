@@ -39,7 +39,7 @@ Every experiment here has its decision rule written before it runs. A rule chang
 - [ ] `weights.json` holding the tunable harness settings, versioned.
 - [ ] Traces persisted with the weights version.
 - [ ] Host-signed tool receipts; flag tool output in model text that has no receipt.
-- [ ] Commit-replay factory and the first 50 tasks.
+- [ ] Commit-replay factory and the first 50 tasks. Factory done (`cmd/replaytasks`); 34 name-free tasks committed in `eval/replay/` from a partial run (53 validated of the first 64 candidates). Tick when 50 are in.
 - [ ] Scorecard under `ci/` that reports pass rate, noise band and cost per solved task per model.
 - [ ] Environment and toolchain snapshot before the first turn.
 - [ ] Continuation of truncated replies.
