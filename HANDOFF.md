@@ -50,3 +50,7 @@ The earlier review (`docs/reviews/2026-12-15-gmail-connect.md`) is fully ticked.
 - Screenshots use Playwright with the fake backend in `ci/mock.js` (see `ci/appsteps_shots.py`); output goes to `shots/`.
 - The mock opens with an earlier chat already on screen, so scope DOM queries in tests to the last `.msg.argus`.
 - Do not use the class `.none` for a visible element: `style.css` pads every `.none` 6px 8px.
+
+## Research
+
+The self-improving harness map lives in `docs/research/` (start with its README). Record every experiment and decision in `docs/research/LOG.md`, and move the "We are here" marker in `harness-roadmap.md` only when a level's crossing test passes.

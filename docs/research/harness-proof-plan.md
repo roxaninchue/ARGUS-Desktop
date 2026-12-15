@@ -1,0 +1,45 @@
+# Proof plan
+
+Every experiment here has its decision rule written before it runs. A rule changed after seeing results doesn't count.
+
+## Measurement rules (all experiments)
+
+- **Measure noise first.** Run the unchanged baseline at least 3 times per model and record the share of tasks that flip between runs.
+- **Three splits:** train (the loop learns from it), validation (accept or reject edits), locked test (never seen by the loop or any gate; scored once per claim).
+- **Paired comparisons** on the same tasks, with deterministic replay and the same seeds and environment snapshot for both arms where possible.
+- **Report:** gain with a 95% task-bootstrap interval, next to the baseline-vs-baseline rerun difference; per model; with tokens, seconds and cost per solved task.
+- **Correct for picking the best iteration:** confirm the winner on fresh runs.
+- **Offline only.** No web access during evaluation, so nothing can look up the answer.
+- **Sample size:** a 5-point gain needs roughly 300–440 paired tasks at 10–14% run-to-run disagreement, or about 200 tasks × 3 runs. With 60 tasks only gains of about 11 points or more are visible.
+
+## Experiment A: union ceiling (first)
+
+**Question:** how much higher is the ceiling of several routed models together than the best single model?
+
+- Build tasks with the commit-replay factory from the repo's own history: revert a fix; the commit's test is the grader.
+- Run 3–4 routed models on the same tasks, 3 runs each, harness unchanged.
+- Measure: best single model's pass rate; the union (solved by any model in any run); the gap.
+- **Win:** the union beats the best single model by more than twice the rerun noise band, with a 95% interval above zero. That gap is headroom a single-model harness can never reach, and it sets the target for routing.
+- **Kill:** the gap sits inside the noise band. Routing then matters for cost, not capability.
+
+## Experiment B: Type 1 self-tuning proof
+
+- One pinned model. About 250 commit-replay tasks, split train / validation / locked test.
+- Evolve only code-level settings: tool descriptions, loop-guard thresholds, budgets, memory policy, truncation handling. No prose prompt edits.
+- 10 iterations. One change per candidate, with a stated hypothesis and the tasks it expects to fix. Every candidate replays recently passing tasks as a regression canary.
+- **Win (any one):**
+  - locked-test gain with a 95% interval above zero and above the rerun noise band;
+  - the same pass rate at 15% or more lower cost per solved task;
+  - a fixed model-specific failure (for example truncated replies) worth 5 or more points on that model.
+- **Then:** repeat on a second model without retraining, then Terminal-Bench 2, offline.
+- **Kill:** no locked-test effect after 10 iterations. Keep the traces, receipts, factory and router; drop the trainer.
+
+## Before launch (Type 0.5)
+
+- [ ] `weights.json` holding the tunable harness settings, versioned.
+- [ ] Traces persisted with the weights version.
+- [ ] Host-signed tool receipts; flag tool output in model text that has no receipt.
+- [ ] Commit-replay factory and the first 50 tasks.
+- [ ] Scorecard under `ci/` that reports pass rate, noise band and cost per solved task per model.
+- [ ] Environment and toolchain snapshot before the first turn.
+- [ ] Continuation of truncated replies.
