@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -130,6 +131,19 @@ func wkCrashNotice(reason int, retried bool) string {
 	}
 }
 
+// wkHostCrashNotice is what the Browser view says after the app's own page died and was reloaded (Dec 2026: many
+// agent tabs at once on Linux left the window black around the browser tab).
+func wkHostCrashNotice(reason int, retried bool) string {
+	switch {
+	case !retried:
+		return "Argus's window keeps crashing with this many browser tabs open. Close a few tabs and restart Argus."
+	case reason == 1:
+		return "Argus's window ran out of memory with many browser tabs open, so I reloaded it with graphics acceleration off."
+	default:
+		return "Argus's window crashed, so I reloaded it with graphics acceleration off. It stays off on this computer."
+	}
+}
+
 // wkMutedVideo: no audio sink, and video plays without sound through WebKit's audio mixer (set in init).
 var wkMutedVideo bool
 
@@ -154,6 +168,24 @@ func (b *linuxWebKitBrowser) Notice() (string, int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.notice, b.noticeID
+}
+
+//export argusWKHostCrashed
+func argusWKHostCrashed(reason, retried C.int) {
+	// The app's own page died and is being reloaded (browser_native_linux.c, argus_wk_on_host_terminated). Next start
+	// runs in safe graphics too, as after a tab's crash.
+	_ = os.MkdirAll(filepath.Dir(wkSafeFile()), 0o700)
+	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\napp-page=crashed\n"), 0o600)
+	b := linuxWK
+	b.mu.Lock()
+	b.notice = wkHostCrashNotice(int(reason), retried != 0)
+	b.noticeID++
+	cb := b.onChange
+	b.mu.Unlock()
+	log.Printf("browser: the app's page process ended (reason %d), reloading=%v", int(reason), retried != 0)
+	if cb != nil {
+		go cb()
+	}
 }
 
 //export argusWKCrashed
