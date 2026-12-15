@@ -76,7 +76,7 @@ const (
 
 func isPureBrowser(name string) bool {
 	switch name {
-	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName, pureBMediaName, pureBSwipeName, pureBWatchName, pureBTabsName:
+	case pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName, pureBMediaName, pureBSwipeName, pureBWatchName, pureBTabsName, pureBStepsName:
 		return true
 	}
 	return false
@@ -145,6 +145,7 @@ var pureBrowserAliases = map[string]string{
 	"monitorpage": pureBWatchName, "browserobserve": pureBWatchName,
 	"browsertabs": pureBTabsName, "listtabs": pureBTabsName, "tabs": pureBTabsName, "browserlisttabs": pureBTabsName,
 	"closetabs": pureBTabsName, "cleanuptabs": pureBTabsName, "browsercleanup": pureBTabsName,
+	"browsersteps": pureBStepsName, "browserbatch": pureBStepsName, "browsersequence": pureBStepsName, "browseractions": pureBStepsName,
 	"browserclose": pureBCloseName, "closetab": pureBCloseName, "browserclosetab": pureBCloseName, "closebrowser": pureBCloseName, "pageclose": pureBCloseName,
 }
 
@@ -469,6 +470,8 @@ func (a *App) pureBrowserRun(ctx context.Context, s *session, c llm.ToolCall) st
 		return a.pureSwipeRun(ctx, m)
 	case pureBWatchName:
 		return a.pureWatchRun(ctx, m)
+	case pureBStepsName: // several steps in one call (pure_browser_steps.go)
+		return a.pureStepsRun(ctx, s, m)
 	}
 	defer armRecorder(ctx) // browser_api: the tab the browser is on now (a click may have opened a new one)
 	armRecorder(ctx)
