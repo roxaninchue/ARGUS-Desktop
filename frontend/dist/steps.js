@@ -670,7 +670,43 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { kindIcon, appInfo, appLine, appLogo, needsSignIn, jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
+  // Benchmark 2026-12-15 #17: a code block in the reply that only repeats a step's call (the browser_watch arguments
+  // as JSON, the whole Python script it then ran) is plumbing. echoOf(code, steps) gives the index of the step it
+  // repeats, or -1. steps: [{ name, args }]. A block repeats a step when it is that step's call written out (a
+  // {"name": …, "arguments": …} envelope, or the same keys and values as its arguments), or when its text is in one
+  // of the step's string arguments (the script, the command) or holds most of one.
+  function echoOf(code, steps) {
+    const norm = x => String(x == null ? "" : x).replace(/\s+/g, " ").trim();
+    const c = norm(code);
+    if (!c || !steps || !steps.length) return -1;
+    let obj = null;
+    if (/^[{[]/.test(c)) { try { obj = JSON.parse(code); } catch (e) { obj = null; } }
+    const strs = (v, out) => {
+      if (typeof v === "string") out.push(norm(v));
+      else if (v && typeof v === "object") for (const k in v) strs(v[k], out);
+      return out;
+    };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const st = steps[i], a = parseArgs(st.args);
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+        const nm = obj.name || obj.tool || obj.function || (obj.function && obj.function.name);
+        if (nm && nm === st.name) return i;
+        const keys = Object.keys(obj);
+        if (keys.length && keys.every(k => k in a && same(obj[k], a[k]))) return i;
+        const inner = obj.arguments || obj.args || obj.parameters || obj.input;
+        if (inner && typeof inner === "object" && Object.keys(inner).length && Object.keys(inner).every(k => k in a && same(inner[k], a[k]))) return i;
+      }
+      if (c.length < 24) continue;
+      for (const v of strs(a, [])) {
+        if (v.length < 24) continue;
+        if (v.includes(c) || (c.includes(v) && v.length >= 0.6 * c.length)) return i;
+      }
+    }
+    return -1;
+  }
+
+  const api = { echoOf, kindIcon, appInfo, appLine, appLogo, needsSignIn, jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

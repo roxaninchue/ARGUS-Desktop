@@ -857,6 +857,7 @@ function renderAnswer(turn, final) {
   const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
   paintAnswer(turn.mdEl, turn, fu.text, final);
+  foldEchoes(turn);
 }
 
 // paintAnswer draws one reply (or one inline part of it) into el. st keeps its cards and which are
@@ -1202,6 +1203,7 @@ function addStep(turn, id, name, args) {
   if (/^(file_write|write_file|create_file|file_edit|edit_file|str_replace)$/.test(name || "")) s.classList.add("writes"); // code, not a "$ command"
   box.append(s); turn.steps[id] = s; turn.order.push(s);
   if (!turn.inline) foldSteps(turn);
+  foldEchoes(turn);
   return s;
 }
 
@@ -1239,6 +1241,30 @@ function fillDetail(pre, name, args) {
     head.append(p, n); pre.append(head);
   }
   pre.append(...rows);
+}
+
+// Benchmark 2026-12-15 #17: a code block in the reply that repeats a step's call (tool JSON, the script it ran) folds
+// behind that step's row: a quiet chip takes its place and opens the row, which already shows the exact call.
+function foldEchoes(turn) {
+  if (!turn || !turn.el || !turn.order || !turn.order.length) return;
+  const steps = turn.order.map(s => ({ name: s.dataset.tool, args: s._args }));
+  $$(".md .code:not(.diagram)", turn.el).forEach(blk => {
+    if (blk.closest(".step")) return;
+    const pre = $("pre", blk); if (!pre) return;
+    const i = STEPS.echoOf(pre.textContent, steps); if (i < 0) return;
+    const step = turn.order[i];
+    const json = /^\s*[{[]/.test(pre.textContent);
+    const chip = h("button", "echo", `${Lucide.svg("code", "i sm")}<span>${json ? "Tool call" : "Script"} · in its step</span>`);
+    chip.type = "button"; chip.title = "Open the step that ran it";
+    chip.onclick = () => {
+      if (!turn.open && (turn.inline ? turn.el.classList.contains("hidesteps") : turn.stepsEl.style.display === "none")) turn.workEl.click();
+      if (step.classList.contains("hide")) { turn.expanded = true; foldSteps(turn); }
+      const head = $(".head", step);
+      if (head && head.getAttribute("aria-expanded") !== "true") head.click();
+      step.scrollIntoView({ block: "nearest" });
+    };
+    blk.replaceWith(chip);
+  });
 }
 
 // Older steps fold behind one "N earlier steps" line.

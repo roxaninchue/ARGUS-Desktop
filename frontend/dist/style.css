@@ -636,3 +636,8 @@ body.orb .acard .atitle { padding-left: 12px; }
 .chat.live .t::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; vertical-align: 1px; border-radius: 50%; background: var(--accent); animation: livepulse 1.2s ease-in-out infinite; }
 @keyframes livepulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .chat.live .t::before { animation: none; } }
+
+/* Benchmark 2026-12-15 #17: a script or tool call the reply repeated sits behind its step; this chip opens the step. */
+.md .echo { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: 4px 0; padding: 3px 9px; border: 1px solid var(--hair); border-radius: 999px; background: transparent; color: var(--weak); font: 12px/1.5 var(--sans, inherit); cursor: pointer; }
+.md .echo:hover, .md .echo:focus-visible { color: var(--ink); border-color: var(--hair2); }
+.md .echo .i { width: 13px; height: 13px; }
