@@ -12,10 +12,11 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [ ] 7. The email brief was useless: unread count, what needs attention grouped by urgency, local times, one next step.
 - [ ] 8. Over-talking on the first reply.
 - [ ] 9. Dangling "there's a Reconnect button on screen" after the card is dismissed.
-- [ ] 10. Stock greeting "Ready for your command".
+- [x] 10. Stock greeting "Ready for your command": kept. It is the hello approved in the 13 Dec voice review (docs/PURE-MODELS.md).
 - [ ] 11. "hi" took 10.8 s: a greeting answers in under 1.5 s.
 - [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s.
 - [ ] 13. Toasts collide with the header icons (bell, search).
 - [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
 - [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
 - [ ] 16. Logos: Google Classroom and Contacts fall back to the plain Google mark; check every logo at 1x and 2x.
+- [x] 17. Only account calls got the new rows; every other step was still the old text row, repeats ("Used argus docs" ×5) stacked, and the plug sat 4.5px low. (this commit)

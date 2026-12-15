@@ -320,6 +320,31 @@
     for (const [p, id, n] of APP_PREFIX) if (t === p || t.startsWith(p + "_") || t.startsWith(p + "__")) return { id, name: n };
     return null;
   }
+  // kindIcon is the Lucide glyph a plain step row carries in its icon column, so every row lines up the way an
+  // app row does with its logo: what kind of work it was, at a glance.
+  function kindIcon(name, args) {
+    const n = String(name || "");
+    if (/^(run_shell|shell|bash|run_command|terminal|exec)$/.test(n)) {
+      const c = String(parseArgs(args).command || "");
+      if (/^\s*git\b/.test(c)) return "git-branch";
+      if (/\b(sqlite3|psql|mysql)\b/.test(c)) return "server";
+      return "square-terminal";
+    }
+    if (/^(file_read|read_file|view)$/.test(n)) return "file";
+    if (/^(file_write|write_file|create_file|file_edit|edit_file|str_replace)$/.test(n)) return "pencil";
+    if (/^(file_delete|file_trash)$/.test(n)) return "trash-2";
+    if (/^(file_list|file_inventory|file_move|file_undo)$/.test(n)) return "folder";
+    if (/^(file_search|grep|search_files|find_files)$/.test(n)) return "folder-search";
+    if (/^(web_search|web_fetch|fetch|browse|browser|open_url)/.test(n)) return "globe";
+    if (/^(recall|remember|forget|memory)/.test(n)) return "brain";
+    if (n === "argus_docs") return "book-open";
+    if (/^job_/.test(n)) return "list-checks";
+    if (/^(agent|agent_start|hand_to_cli|team)/.test(n)) return "bot";
+    if (/^ask_user$/.test(n)) return "message-circle";
+    if (/^(find_tools|connector_tools|app_tools)$/.test(n)) return "blocks";
+    return "wrench";
+  }
+
   function appInfo(name, args) {
     if (!/^app_(tools|run|connect)$/.test(name || "")) return null;
     const a = parseArgs(args);
@@ -386,6 +411,8 @@
       case "web_search": return v("query") ? clip(`Searching the web for "${clip(v("query"), 36)}"`) : "Searching the web";
       case "fetch_page": return "Reading " + (host(v("url")) || "a web page");
       // 0.38.0: the pure chat's memory tools.
+      // The app's own guide (pure_manual.go): named for what it is, never "Using argus docs".
+      case "argus_docs": return v("page") ? clip(`Reading the guide: ${clip(v("page"), 36)}`) : v("query") ? clip(`Searching the guide for "${clip(v("query"), 30)}"`) : "Opening the guide";
       case "recall": return v("query") ? clip(`Searching memory for "${clip(v("query"), 36)}"`) : "Checking your memory";
       case "remember": return "Saving to memory";
       case "forget": return "Deleting from memory";
@@ -498,7 +525,7 @@
     ["Setting up", "Set up"], ["Stopping", "Stopped"], ["Sending", "Sent"], ["Building", "Built"], ["Testing", "Tested"], ["Fetching", "Fetched"],
     ["Listing", "Listed"], ["Making", "Made"], ["Creating", "Created"], ["Cloning", "Cloned"], ["Pushing", "Pushed"], ["Pulling", "Pulled"],
     ["Committing", "Committed"], ["Comparing", "Compared"], ["Finding", "Found"], ["Moving", "Moved"], ["Copying", "Copied"], ["Saving", "Saved"], ["Removing", "Removed"], ["Attaching", "Attached"],
-    ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"], ["Swiping", "Swiped"], ["Watching", "Watched"]];
+    ["Querying", "Queried"], ["Counting", "Counted"], ["Scanning", "Scanned"], ["Clicking", "Clicked"], ["Typing", "Typed"], ["Looking at", "Looked at"], ["Closing", "Closed"], ["Swiping", "Swiped"], ["Watching", "Watched"]];
   const SHELL = /^(run_shell|shell|bash|run_command|terminal|exec|git|run_code)$/;
   // "Reading x" → { verb: "Analyzed", rest: "x" }; a phrase with no known verb stays whole in rest.
   function past(phrase) {
@@ -642,7 +669,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { appInfo, appLine, appLogo, needsSignIn, jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
+  const api = { kindIcon, appInfo, appLine, appLogo, needsSignIn, jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

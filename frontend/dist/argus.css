@@ -513,8 +513,17 @@ body { font-size: 14px; color: var(--body); }
 .msg.argus .step.app .head { gap: 8px; }
 .msg.argus .step.app .head .st { display: none; }
 .msg.argus .step.app .aplogo { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+/* Every row has the same 16px icon column (a plain step's kind glyph, an app's logo or plug), each glyph a block box
+   centred on the text's middle: an inline svg sat on the text baseline, 4.5px under the name (2026-12-15 screenshot). */
+.msg.argus .step .skind { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--sub); }
+.msg.argus .step .skind svg, .msg.argus .step.app .aplogo svg { display: block; width: 14px; height: 14px; margin: 0; vertical-align: middle; }
+.msg.argus .step:not(.app) .head { gap: 8px; }
+.msg.argus .step.run .skind, .msg.argus .step:hover .skind { color: var(--body); }
+.msg.argus .step.bad .skind { color: var(--sub); }
+.msg.argus .step .rep { font: 500 11px/16px var(--sans); color: var(--sub); background: var(--faint2); padding: 0 6px; cursor: pointer; }
+.msg.argus .step .rep:hover, .msg.argus .step.dupsopen .rep { color: var(--body); }
 .msg.argus .step.app .aplogo img { width: 16px; height: 16px; display: block; object-fit: contain; }
-.msg.argus .step.app .aplogo.none { color: var(--sub); }
+.msg.argus .step.app .aplogo.plug { color: var(--sub); } /* not .none: style.css pads every .none 6px 8px, which pushed the plug off the line */
 :root[data-theme=dark] .msg.argus .step.app .aplogo.mono img { filter: invert(1) brightness(1.1); }
 .msg.argus .step.app .apn { color: var(--body); font-weight: 450; white-space: nowrap; }
 .msg.argus .step.app .apline { margin: 0 0 4px 7px; padding: 2px 0 2px 16px; border-left: 1px solid var(--hair2); }

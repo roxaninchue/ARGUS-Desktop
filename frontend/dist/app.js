@@ -1194,7 +1194,7 @@ function addStep(turn, id, name, args) {
   const app = STEPS.appInfo(name, args);
   const head = app
     ? `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span>${appMark(app)}<span class="apn">${esc(app.name)}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div><div class="apline"><span class="ph">${esc(friendly(name, args))}</span></div>`
-    : `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>`;
+    : `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="skind">${Lucide.svg(STEPS.kindIcon(name, args), "i sm")}</span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>`;
   const s = h("div", "step run" + (app ? " app" : ""), `${head}
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   fillDetail($(".cmd", s), name, args);
@@ -1209,7 +1209,7 @@ function addStep(turn, id, name, args) {
 function appMark(app) {
   const l = STEPS.appLogo(app.id);
   if (l) return `<span class="aplogo${l.mono ? " mono" : ""}"><img src="icons/${l.file}.svg" alt="" draggable="false"></span>`;
-  return `<span class="aplogo none">${Lucide.svg("plug", "i sm")}</span>`;
+  return `<span class="aplogo plug">${Lucide.svg("plug", "i sm")}</span>`;
 }
 
 // Unreleased (the owner, 9 Dec 2026: "a lighter background and green and red for lines added and removed"): an edit's
@@ -1300,14 +1300,26 @@ function finishStep(turn, s, result) {
   const fileIc = r.file ? `<svg class="i sm fic" viewBox="0 0 16 16">${IC.file}</svg>` : "";
   const shield = r.shell ? `${Lucide.svg("shield", "i sm shield")}` : "";
   s.querySelector(".ph").innerHTML = `${r.verb ? `<span class="pv">${esc(r.verb)}</span> ` : ""}${fileIc}<span class="po">${esc(r.obj)}</span>${r.range ? ` <span class="pr">${esc(r.range)}</span>` : ""}${shield}`;
-  // The same error again collapses into the previous row with a ×N count.
-  if (bad && turn) {
+  // The same step again collapses into the previous row with a ×N count: the same error, or the same finished
+  // step with the same words ("Checked your memory" twice). The count opens the folded rows, so each one's call and
+  // output stay one tap away.
+  if (turn) {
     const i = turn.order.indexOf(s), prev = turn.order.slice(0, i).reverse().find(x => !x.dataset.dup);
-    if (prev && prev.classList.contains("bad") && prev.dataset.tool === s.dataset.tool && prev.dataset.err === sum) {
+    const same = prev && prev.dataset.tool === s.dataset.tool && !prev.classList.contains("run") && (bad
+      ? prev.classList.contains("bad") && prev.dataset.err === sum
+      : prev.classList.contains("ok") && !prev.classList.contains("app") && $(".ph", prev).textContent === $(".ph", s).textContent);
+    if (same) {
       s.dataset.dup = "1"; s.classList.add("hide");
+      (prev._dups = prev._dups || []).push(s);
       const n = (+prev.dataset.n || 1) + 1; prev.dataset.n = n;
-      let rep = $(".rep", prev); if (!rep) { rep = h("span", "rep"); prev.querySelector(".sum").after(rep); }
-      rep.textContent = "×" + n;
+      let rep = $(".rep", prev);
+      if (!rep) {
+        rep = h("span", "rep"); rep.setAttribute("role", "button"); rep.tabIndex = 0;
+        rep.onclick = e => { e.stopPropagation(); const show = !prev.classList.contains("dupsopen"); prev.classList.toggle("dupsopen", show); prev._dups.forEach(x => x.classList.toggle("hide", !show)); rep.setAttribute("aria-expanded", show); };
+        prev.querySelector(".sum").after(rep);
+      }
+      rep.textContent = "×" + n; rep.title = `Done ${n} times · show each`;
+      if (prev.classList.contains("dupsopen")) s.classList.remove("hide");
       foldSteps(turn);
     }
   }
