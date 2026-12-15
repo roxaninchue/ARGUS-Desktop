@@ -967,6 +967,9 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			detail = "Captured page"
 		} else {
 			detail = "Read the page"
+			if tools.ArgS(args, "after") == "swipe" { // the read after a swipe: let a list load its next rows first
+				s.scrollSettle(ctx, s.mark(ctx), time.Now())
+			}
 			did = webDismissPopups(ctx, s.conn.eval)
 		}
 	case "click":
@@ -1073,10 +1076,11 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			js = fmt.Sprintf(`(document.querySelector('[data-argus-ref="%d"]')||document.body).scrollIntoView({block:"center"})`, ref)
 			dir = fmt.Sprintf("to [%d]", ref)
 		}
+		tok, marked := s.mark(ctx), time.Now()
 		if err := s.conn.eval(ctx, js, nil); err != nil {
 			return "", "", err
 		}
-		deskPause(200 * time.Millisecond)
+		s.scrollSettle(ctx, tok, marked) // near the end: wait for the rows a list loads there (browser_scrollsettle.go)
 		did, detail = "Scrolled "+dir, "scroll "+dir
 	case "back", "forward", "reload":
 		js := map[string]string{"back": "history.back()", "forward": "history.forward()", "reload": "location.reload()"}[act]

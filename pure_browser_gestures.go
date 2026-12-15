@@ -226,7 +226,7 @@ func (a *App) pureSwipeRun(ctx context.Context, m map[string]any) string {
 	default:
 		did = fmt.Sprintf("Swiped %s on %s; nothing moved (already at the end, or it doesn't move that way).", dir, on)
 	}
-	page := pureBrowserFacts(a.pureBrowserDo(ctx, map[string]any{"action": "read"}))
+	page := pureBrowserFacts(a.pureBrowserDo(ctx, map[string]any{"action": "read", "after": "swipe"}))
 	if strings.HasPrefix(page, "Error: ") || strings.HasPrefix(page, "Stopped: ") {
 		return did + " The page after it couldn't be read: " + strings.TrimPrefix(strings.TrimPrefix(page, "Error: "), "Stopped: ")
 	}
