@@ -338,11 +338,14 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .card.done { opacity: .65; box-shadow: none; border-color: var(--hair2); }
 .card.err { border-color: var(--hair2); box-shadow: inset 3px 0 0 var(--ink); }
 .card.err .msgtext { color: var(--ink); }
+.card.err .errmore { display: none; }
+.card.err.open .errmore { display: block; }
 .card.err .fails { margin-top: 10px; display: grid; gap: 4px; }
 .card.err .fails div { display: flex; gap: 8px; font-size: 12.5px; color: var(--body); }
 .card.err .fails .n { font: 11px/1.7 var(--mono); color: var(--weak); flex: none; width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card.err pre { display: none; margin-top: 10px; font: 11.5px/1.55 var(--mono); background: var(--faint); border: 1px solid var(--hair); padding: 9px 11px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--body); }
 .card.err.open pre { display: block; }
+.card.err.open pre:empty { display: none; }
 
 /* composer */
 #composer { padding: 10px 28px 16px; background: linear-gradient(to bottom, transparent, var(--paper) 30%); flex: none; }

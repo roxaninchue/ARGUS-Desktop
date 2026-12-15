@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 )
 
@@ -307,6 +308,35 @@ func TestPlainErrors(t *testing.T) {
 		if got := PlainText("Google Gemini", 0, raw); !strings.Contains(got, want) {
 			t.Errorf("%q -> %q", raw, got)
 		}
+	}
+}
+
+// Benchmark 2026-12-15 #16: the gateway's lines read "Argus can't reach Argus". They name the gateway, start with a
+// capital, and never say the app's name twice.
+func TestGatewayErrorsNameTheGateway(t *testing.T) {
+	gw := Target{Provider: config.ArgusID, Model: "argus-auto", Name: brand.NAME}
+	for _, err := range []error{
+		errors.New("dial tcp: lookup gateway.example: no such host"),
+		&HTTPError{Code: 503, Body: "upstream unavailable"},
+	} {
+		f := failure(gw, err)
+		if !strings.Contains(f.Message, "model gateway") || strings.Count(f.Message, brand.NAME) > 1 {
+			t.Errorf("%v -> %q", err, f.Message)
+		}
+		if f.Message[0] < 'A' || f.Message[0] > 'Z' {
+			t.Errorf("starts lower case: %q", f.Message)
+		}
+	}
+	var re RouteError
+	for i := 0; i < 8; i++ {
+		re.Failures = append(re.Failures, failure(gw, errors.New("dial tcp: no such host")))
+	}
+	if got := Plain(&re); got != re.Failures[0].Message {
+		t.Errorf("eight same attempts are one plain line, got %q", got)
+	}
+	other := failure(Target{Provider: "groq", Name: "Groq"}, &HTTPError{Code: 503, Body: "overloaded"})
+	if !strings.HasPrefix(other.Message, "Groq ") {
+		t.Errorf("a named provider keeps its name: %q", other.Message)
 	}
 }
 

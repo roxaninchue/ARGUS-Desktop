@@ -1389,28 +1389,44 @@ function cutRow(target, why) {
   target.append(row);
 }
 
-// The error card: one plain sentence, what each model said (short), and actions.
+// The attempts behind an error card's Details: the same model saying the same thing folds into one row with its count.
+function errorAttempts(list) {
+  const out = [], seen = new Map();
+  for (const f of list || []) {
+    const k = (f.name || "") + "\n" + (f.message || "");
+    if (seen.has(k)) { seen.get(k).n++; continue; }
+    const row = { name: f.name || "", message: f.message || "", n: 1 }; seen.set(k, row); out.push(row);
+  }
+  return out;
+}
+// The error card: one plain sentence and actions; the attempts and raw text behind Details.
 function errorCard(target, e) {
   if (typeof e === "string") e = { message: e, detail: "" };
   if (window.PRIVACY) { // 0.19.16: what failed is said plainly, never which provider or model
     const P = PRIVACY;
     e = Object.assign({}, e, { message: P.scrub(e.message), detail: P.scrub(e.detail), failures: (e.failures || []).map(f => ({ name: P.route(f.name), message: P.scrub(f.message) })) });
   }
-  const fails = e.failures || [];
+  // Benchmark 2026-12-15 #16: eight failed attempts drew eight identical rows ("Argus can't reach Argus") over the
+  // card. The card is one plain line and one Retry; the attempts (same ones folded, with a ×N count) sit behind Details.
+  const fails = errorAttempts(e.failures);
+  const tries = fails.reduce((t, f) => t + f.n, 0);
   const card = h("div", "card err");
   const setup = e.kind === "setup";
   card.innerHTML = `<div class="title"><span class="label ink">${setup ? "Set up a model" : "Couldn't finish"}</span></div>
     <div class="msgtext">${esc(e.message || "Something went wrong.")}</div>
-    ${fails.length > 1 ? `<div class="fails">${fails.map(f => `<div><span class="n">${esc(f.name)}</span><span>${esc(f.message)}</span></div>`).join("")}</div>` : ""}
-    <div class="actions"></div><pre></pre>`;
+    <div class="actions"></div>
+    <div class="errmore">${tries > 1 ? `<div class="fails">${fails.map(f => `<div><span class="n">${esc(f.name)}</span><span>${esc(f.message)}${f.n > 1 ? ` <span class="label weak">×${f.n}</span>` : ""}</span></div>`).join("")}</div>` : ""}<pre></pre></div>`;
   const acts = $(".actions", card);
   const btn = (cls, html, fn) => { const b = h("button", "btn sm " + cls, html); b.onclick = fn; acts.append(b); return b; };
   if (setup) btn("accent", `${icon("key", "i sm")}Add a model`, () => addModels());
   else if (e.kind !== "steps") btn("accent", `${icon("retry", "i sm")}Retry`, () => retry());
   if (e.kind !== "steps") { const sw = btn("line", `${icon("layers", "i sm")}Switch model`, ev => { ev.stopPropagation(); modelPopover(sw); }); sw.dataset.pop = "1"; }
   if (e.kind === "steps" || e.partial) acts.prepend(continueBtn(e.kind === "steps" ? "accent" : "line"));
-  if (e.detail && e.detail !== e.message) btn("ghost", "Details", () => card.classList.toggle("open"));
-  $("pre", card).textContent = e.detail || "";
+  if ((e.detail && e.detail !== e.message) || tries > 1) {
+    const db = btn("ghost", "Details", () => card.classList.toggle("open"));
+    if (tries > 1) db.title = tries + " attempts";
+  }
+  $("pre", card).textContent = e.detail && e.detail !== e.message ? e.detail : "";
   target.append(card);
 }
 

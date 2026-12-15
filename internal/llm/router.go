@@ -518,15 +518,24 @@ func complete(ctx context.Context, cfg *config.Config, msgs []Message, tools []T
 
 func failure(t Target, err error) Failure {
 	f := Failure{Provider: t.Provider, Model: t.Model, Name: t.Name, Raw: trunc(err.Error(), 300)}
+	who := t.Name
+	if t.Provider == config.ArgusID {
+		// Benchmark 2026-12-15 #16: the gateway's own name is the app's, so its lines read "Argus can't reach
+		// Argus". They name the gateway instead.
+		who = GatewayWho
+	}
 	var he *HTTPError
 	if errors.As(err, &he) {
 		f.Code = he.Code
-		f.Message = PlainText(t.Name, he.Code, he.Body)
+		f.Message = PlainText(who, he.Code, he.Body)
 	} else {
-		f.Message = PlainText(t.Name, 0, err.Error())
+		f.Message = PlainText(who, 0, err.Error())
 	}
 	return f
 }
+
+// GatewayWho is how an error line names the app's own model gateway.
+const GatewayWho = "the model gateway"
 
 func trunc(s string, n int) string {
 	if len(s) > n {

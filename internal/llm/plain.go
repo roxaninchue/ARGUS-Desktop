@@ -75,6 +75,9 @@ func Plain(err error) string {
 		for _, f := range re.Failures {
 			parts = append(parts, f.Message)
 		}
+		if u := uniq(parts); len(u) == 1 && len(re.Resting) == 0 {
+			return u[0] // the same failure on every attempt (a gateway outage): one plain line
+		}
 		parts = append(parts, re.Resting...)
 		return "None of your models could answer. " + strings.Join(uniq(parts), " ")
 	}
@@ -85,6 +88,18 @@ var codeRe = regexp.MustCompile(`(?:HTTP |\()(\d{3})\b`)
 
 // PlainText turns one raw error from who (a provider name) into a sentence.
 func PlainText(who string, code int, raw string) string {
+	return upperFirst(plainText(who, code, raw))
+}
+
+// upperFirst starts a line with a capital, for a who such as "the model gateway".
+func upperFirst(s string) string {
+	if s == "" || s[0] < 'a' || s[0] > 'z' {
+		return s
+	}
+	return string(s[0]-32) + s[1:]
+}
+
+func plainText(who string, code int, raw string) string {
 	t := strings.TrimSpace(raw)
 	if t == "" {
 		return "Something went wrong. Try again."
