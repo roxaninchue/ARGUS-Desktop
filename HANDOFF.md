@@ -1,30 +1,36 @@
 # Handoff
 
-State of the 2026-12-15 review pass (chat, account connections, step rows). The checklist is
-`docs/reviews/2026-12-15-gmail-connect.md`: tick an item there, with its commit hash, as each fix lands on `main`.
+State of the 2026-12-15 browser benchmark pass. The checklist is
+`docs/reviews/2026-12-15-browser-benchmark.md`: tick an item there, with its commit hash, as each fix lands on `main`.
+The earlier review (`docs/reviews/2026-12-15-gmail-connect.md`) is fully ticked.
 
-## Done on main
+## Done on main (benchmark checklist)
 
-| Commit | What |
-|---|---|
-| `78885de` | Account calls draw as the service: real logo, name, plain line on a rail, still expandable. A lapsed sign-in reads "Needs reconnect", never a red "Failed". |
-| `4bcddf8` | Token counts and the "N tool calls" receipt sit behind Settings › Show steps. The grey "Working on it" bar is gone; the live step row is the progress. |
-| `e0bb400` | The expired-connection note says "(as of this call)" and to call again on later messages. After Reconnect the request resumes by itself (`connectors.js`: `waitForConnect`, `carryOnWhenDone`; a "✓ Name connected" chip shows). |
-| `f15f7fb` | Every step row has the same 16px icon column (app logo, or a glyph for the kind of work), centred on the text. The same finished step again folds into one row with a ×N count that opens the folded rows. `argus_docs` reads "the guide". |
-| `588920d` | A message that is only a greeting is sent with no tools (`intent.go` `greetingOnly`, used in `pure.go` `runPure`). |
+| Item | Commit | What |
+|---|---|---|
+| 7 | `e31c285` | The page read adds a line when pictures on screen repeat or fail to load (`internal/pagesense`). |
+| 8 | `57f5951` | A click result names the item it hit, what the button now reads, and which counter changed. |
+| 9, 10 | `aaa2e1f` | browser_read is described as quicker than a script, download or OCR, and as its own proof. |
+| 11 | `5d03c3f` | An overflow error in any common wording triggers fit-and-retry; the limit is read from the full error. |
+| 12 | `d4314b0` | The task note stays internal; an echoed note is dropped from the reply. |
+| 15 | `627395d` | A gateway 502, 503 or 504 is sent once more after 1.5 s. |
+| 16 | `fc1a66d` | The outage card is one line naming the model gateway, one Retry, attempts behind Details. |
+| 17 | `0c11e98` | Scripts and tool JSON the reply repeats fold behind their step. |
+| 18 | `d0a82f1` | Repeats fold whether they worked or failed; a step a later try got past reads "Retried". |
+| 19 | `ce98607` | A change of model ends the answer with one quiet "Answered by X, not Y" line. |
 
 ## Open (checklist numbers)
 
-- **7. Email brief.** It must follow the loop (understand, plan, check): unread count, what needs attention grouped by urgency, times in the user's zone, one next step. Start at the mail tool results in `pure.go` and the brief prompt it builds; add a test with a fixed inbox fixture.
-- **8. Over-talking on the first reply.** Trim the first answer after a tool call to the result and one offer.
-- **9. Dangling "there's a Reconnect button on screen"** after the card is dismissed. The reply should not point at a card that is gone; check the dismiss path in `connectors.js` and what the model is told.
-- **12. Heavy turns.** 12k input tokens, 14.6 s; the mail fetch took 2 calls and 11 s. Measure the tool list and history sizes per turn; fetch mail in one call.
-- **13. Toasts collide with the header icons** (bell, search). Offset the toast stack below the header.
-- **14. Layout jumps** when a card appears or is dismissed, and when the progress strip swaps. Reserve height or animate it.
-- **15. Small-detail noise:** red "Read" dots, "The start of this chat" label, crowded meta rows.
-- **16. Logos:** Google Classroom and Contacts 404 and fall back to the plain Google mark. Check every logo in `frontend/dist/icons/` at 1x and 2x.
-
-Also time a bare greeting again in the next recording (item 11 target: under 1.5 s).
+- **2. Frame-aware read, click and type** (TinyMCE took about 14 minutes). Not started.
+- **3. Drag tool** (CDP Input.dispatchDragEvent with a mouse fallback). Not started.
+- **6. Google Flights form** never filled. Needs a live run.
+- **11.** The exact error text from the failing run was not seen; if the provider's wording is still missed, it can recur.
+- **13. Fewer model round trips:** fold page content into open and click results, batch clicks into browser_steps. Not started.
+- **14. local-read** 7.3 s and 2 calls against a 6 s, 1-call bar. Needs a live run.
+- **20. Rerun all ten cases** and record times.
+- **22. Every distro's desktop end to end** with TestTermDistrosDesktopLive.
+- **23. Downloads panel** on the rail. Go side started on branch wip/downloads; panel, wiring and tests not done.
+- **24. find_tools on** (`pureLookupOn`): tool grouping started, not committed. `TestPureLookupOffSendsAll` and `TestPureFindRun` change when it is turned on.
 
 ## Rules for this repo
 
