@@ -50,7 +50,7 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 	if !strings.Contains(line, "empty so far") || strings.Contains(line, "ask_bot hands") {
 		t.Fatalf("team line: %q", line)
 	}
-	if regexp.MustCompile(`(?i)\b(never|don't|must|always|should)\b`).MatchString(pureTeamVoice+pureTeamVoiceEmpty) {
+	if regexp.MustCompile(`(?i)\b(never|don't|must|always|should)\b`).MatchString(pureTeamVoice + pureTeamVoiceEmpty) {
 		t.Fatalf("the team voice is a description, not rules")
 	}
 
@@ -60,7 +60,7 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 		t.Fatalf("create: %s", r)
 	}
 	for args, want := range map[string]string{
-		`{"name":"Iris","label":"research","kits":["web"]}`: "Nova already owns Research",
+		`{"name":"Iris","label":"research","kits":["web"]}`:  "Nova already owns Research",
 		`{"name":"nova","label":"Writing","kits":["files"]}`: "Nova is already on the team",
 		`{"name":"Argus","label":"Ops","kits":["files"]}`:    "the team lead's name",
 	} {

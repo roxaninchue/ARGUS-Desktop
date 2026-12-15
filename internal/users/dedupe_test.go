@@ -37,8 +37,8 @@ func TestOneUserPerAccount(t *testing.T) {
 	}
 	other, _ := Add(KindAccount, "")
 	SetProfile(other.Home, Profile{Name: "Sam", Email: "sam@x.io", SignedIn: true})
-	if _, ok := Removable(other.ID); ok {
-		t.Fatal("a different, set-up account isn't removable from the picker")
+	if _, ok := Removable(other.ID); !ok {
+		t.Fatal("a different, set-up account can be removed from the picker too (15 Dec 2026)")
 	}
 	os.WriteFile(filepath.Join(acct.Home, "chat.db"), []byte("x"), 0o600)
 	last, err := Remove(acct.ID, "opened Lena")

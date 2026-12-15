@@ -9,6 +9,8 @@
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
   const POWER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
+  // A bin, not the word Remove (the owner, 15 Dec 2026: "use something obvious like a bin or some real icon").
+  const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
   const GO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
   const many = () => st && st.users && st.users.length > 1;
@@ -162,7 +164,11 @@
     if (!setting && !adding) {
       const bits = [];
       if (u.current && u.signed_in && !u.has_pin) bits.push(`<button class="btn ghost xs setpin">Set a PIN</button>`);
-      if (u.removable) bits.push(`<button class="btn ghost xs rmu">${u.dup ? "Remove this copy" : "Remove"}</button>`);
+      if (u.removable) {
+        const what = u.dup ? "Remove this copy" : `Remove ${u.name || "this user"}`;
+        bits.push(confirmRm ? `<button class="btn ghost xs rmu danger" aria-label="${esc(what)} for good">${BIN}<span>Remove for good</span></button>`
+          : `<button class="btn ghost xs rmu icon" title="${esc(what)}" aria-label="${esc(what)}">${BIN}</button>`);
+      }
       bits.push(`<span class="uphint">${many() ? "← → switch · Enter to open" : "+ adds a user · Enter to open"}</span>`);
       links.innerHTML = bits.join("");
       const sp = $(".setpin", links); if (sp) sp.onclick = () => { setting = true; draw(); };
@@ -379,21 +385,32 @@
     if (err) { $(".upout", el).className = "out small bad upout"; $(".upout", el).textContent = err; }
   }
 
-  // Remove: a new account that was never set up goes at once; a second copy of an account asks first, since its
-  // own chats and memory go with it.
+  // Remove: a new account that was never set up goes at once. Any set-up account asks first, since its own chats and
+  // memory go with it; another user's account with a PIN takes that PIN (the field above), so no one else wipes it.
   async function remove(u, btn) {
     if (busy) return;
+    const out = $(".upout", el);
     if (u.signed_in && !confirmRm) {
       confirmRm = true;
+      draw();
       $(".upout", el).className = "out small bad upout";
-      $(".upout", el).textContent = `This removes ${u.name}'s copy of ${u.email || "this account"}, with the chats and memory made in it. ${u.dup} keeps everything else.`;
-      btn.textContent = "Remove for good"; btn.classList.add("danger");
+      $(".upout", el).textContent = u.dup
+        ? `This removes ${u.name}'s copy of ${u.email || "this account"}, with the chats and memory made in it. ${u.dup} keeps everything else.`
+        : `This removes ${u.name || "this user"}${u.email ? ` (${u.email})` : ""} from this computer, with the chats and memory made in it. The account itself isn't deleted.`;
       return;
     }
-    busy = true; confirmRm = false;
-    const err = await API().UsersRemove(u.id);
+    const f = $(".upfield input", el);
+    busy = true;
+    const err = await API().UsersRemove(u.id, f ? f.value : "");
     busy = false;
-    if (err) { draw(err); $(".upout", el).className = "out small bad upout"; return; }
+    if (err === "pin") {
+      $(".upout", el).className = "out small bad upout";
+      $(".upout", el).textContent = `Enter ${u.name || "this user"}'s PIN, then press Remove for good.`;
+      if (f) f.focus();
+      return;
+    }
+    confirmRm = false;
+    if (err) { draw(err); $(".upout", el).className = "out small bad upout"; const fl = $(".upfield", el); if (fl) fl.classList.add("shake"); return; }
     if (!u.current) { idx = Math.max(0, idx - 1); await refresh(); toast("User removed", "ok"); }
   }
 

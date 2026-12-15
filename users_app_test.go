@@ -132,7 +132,7 @@ func TestUsersOneUserPerAccount(t *testing.T) {
 	if n := a.UsersState().Notice; n == "" {
 		t.Fatal("no notice for the switch")
 	}
-	if e := a.UsersRemove("main"); e == "" {
+	if e := a.UsersRemove("main", ""); e == "" {
 		t.Fatal("removed the first user")
 	}
 }
@@ -143,4 +143,57 @@ func mustUser(t *testing.T, id string) users.User {
 		t.Fatal("no user " + id)
 	}
 	return u
+}
+
+// 15 Dec 2026: every account but the computer's first can be removed from the picker, and another user's account
+// with a PIN goes only with that PIN.
+func TestUsersRemoveAnySetUpAccountWithItsPIN(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARGUS_USERS_FILE", filepath.Join(dir, "users.json"))
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	home := filepath.Join(dir, ".argus")
+	users.Seen(home)
+	users.SetProfile(home, users.Profile{Name: "Lena", Email: "lena@example.org", SignedIn: true})
+	sam, _ := users.Add(users.KindAccount, "")
+	users.SetProfile(sam.Home, users.Profile{Name: "Sam", Email: "sam@example.org", SignedIn: true})
+	if err := users.SetPIN(sam.ID, "4821"); err != nil {
+		t.Fatal(err)
+	}
+	ada, _ := users.Add(users.KindAccount, "")
+	users.SetProfile(ada.Home, users.Profile{Name: "Ada", Email: "ada@example.org", SignedIn: true})
+	t.Setenv("ARGUS_HOME", home)
+	a := NewApp()
+	close(a.ready)
+	userPick.id, userPick.chosen = "main", false
+	t.Cleanup(func() { userPick.id = "" })
+	for _, c := range a.usersView().Users {
+		if c.ID != "main" && !c.Removable {
+			t.Errorf("%s (set up, not a copy) should offer Remove", c.Name)
+		}
+		if c.ID == "main" && c.Removable {
+			t.Error("the first user offers Remove")
+		}
+	}
+	if e := a.UsersRemove(sam.ID, ""); e != "pin" {
+		t.Fatalf("an account with a PIN asks for it first, got %q", e)
+	}
+	if e := a.UsersRemove(sam.ID, "0000"); e == "" || e == "pin" {
+		t.Fatalf("a wrong PIN removes nothing, got %q", e)
+	}
+	if _, ok := users.Get(sam.ID); !ok {
+		t.Fatal("removed with a wrong PIN")
+	}
+	if e := a.UsersRemove(sam.ID, "4821"); e != "" {
+		t.Fatalf("the right PIN: %q", e)
+	}
+	if _, ok := users.Get(sam.ID); ok {
+		t.Fatal("still listed after the right PIN")
+	}
+	if e := a.UsersRemove(ada.ID, ""); e != "" {
+		t.Fatalf("an account with no PIN: %q", e)
+	}
+	if e := a.UsersRemove("main", ""); e == "" {
+		t.Fatal("removed the first user")
+	}
 }

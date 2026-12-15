@@ -210,7 +210,29 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok((w.__userCalls || []).some(c => c[0] === "remove" && c[1] === "u2"), "then removes it");
     key(w, "ArrowRight"); await tick(); key(w, "ArrowRight"); await tick();
     const rm = p().querySelector(".rmu");
-    ok(p().querySelector(".upname").textContent === "New user" && rm && rm.textContent === "Remove", "a new account not set up has Remove");
+    ok(p().querySelector(".upname").textContent === "New user" && rm && /^Remove/.test(rm.getAttribute("aria-label")), "a new account not set up has Remove");
+    ok(rm && rm.querySelector("svg") && rm.textContent.trim() === "", "Remove is a bin icon, not the word (15 Dec 2026)");
+  }
+  // 15 Dec 2026: every account but the first has the bin; a set-up account asks first, and one with a PIN takes it.
+  {
+    const { w, d } = await page({ show: true, current: "main", users: [
+      { id: "main", name: "Lena", email: "lena@example.org", signed_in: true, current: true },
+      { id: "u4", name: "Sam", email: "sam@example.org", signed_in: true, removable: true, has_pin: true }] });
+    await wait(() => d.querySelector(".userpick"));
+    const p = () => d.querySelector(".userpick");
+    let pinTries = [];
+    w.go.main.App.UsersRemove = async (id, pin) => { pinTries.push(pin); return pin === "" ? "pin" : pin === "4821" ? "" : "That PIN isn't right."; };
+    key(w, "ArrowRight"); await tick();
+    ok(p().querySelector(".upname").textContent === "Sam" && p().querySelector(".rmu svg"), "a set-up account has the bin too");
+    p().querySelector(".rmu").click(); await tick();
+    ok(!pinTries.length && /from this computer/.test(p().querySelector(".upout").textContent), "first press asks, nothing removed");
+    ok(/Remove for good/.test(p().querySelector(".rmu").textContent) && p().querySelector(".rmu").classList.contains("danger"), "the bin turns into Remove for good");
+    p().querySelector(".rmu").click(); await tick(40);
+    ok(pinTries[0] === "" && /PIN/.test(p().querySelector(".upout").textContent), "with a PIN it asks for the PIN");
+    const f = p().querySelector(".upfield input");
+    f.value = "4821";
+    p().querySelector(".rmu").click(); await tick(60);
+    ok(pinTries[1] === "4821", "the PIN goes with the remove");
   }
   // The sign-in screen of a new account goes back to the picker.
   {

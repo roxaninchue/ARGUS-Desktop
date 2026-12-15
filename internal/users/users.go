@@ -485,19 +485,15 @@ func DuplicateOf(id, email string) (User, bool) {
 	return best, best.ID != ""
 }
 
-// Removable says whether the picker may remove user id: a separate user added from the picker (never the
-// first user, whose home is the one Argus always had) that never finished signing in, or that duplicates
-// another user's account.
+// Removable says whether the picker may remove user id: any user added from the picker (the owner, 15 Dec 2026:
+// "add it for the other accounts, not just incomplete ones"), never the first user, whose home is the one Argus
+// always had. A set-up account that isn't a copy asks for its PIN and a second press first (UsersRemove, users.js).
 func Removable(id string) (User, bool) {
 	u, ok := Get(id)
 	if !ok || u.Kind == "" || samePath(u.Home, DefaultHome()) {
 		return u, false
 	}
-	if !u.SignedIn {
-		return u, true
-	}
-	_, dup := DuplicateOf(u.ID, u.Email)
-	return u, dup
+	return u, true
 }
 
 // Remove takes user id off the list (and its instances with it). Its home is deleted by Prune on a later
@@ -639,7 +635,7 @@ func Survey(l List) Facts {
 			}
 		}
 		if u.Kind != "" {
-			if _, dup := f.Dup[u.ID]; (!u.SignedIn || dup) && !samePath(u.Home, def) { // samePath last: it asks the disk
+			if !samePath(u.Home, def) { // samePath: it asks the disk
 				f.Removable[u.ID] = true
 			}
 		}

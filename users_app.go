@@ -243,17 +243,28 @@ func (a *App) UsersState() UsersView {
 	return v
 }
 
-// UsersRemove takes a user off this computer from the picker: one that never finished signing in (a new account
-// the user backed out of) or a duplicate of another user's account. Removing the user this Argus runs as opens
-// the user it duplicates, else whoever used Argus last.
-func (a *App) UsersRemove(id string) string {
+// UsersRemove takes a user off this computer from the picker: any user but the computer's first (15 Dec 2026: it
+// was only a new account never set up, or a copy of another). Another user's account with a PIN goes only with that
+// PIN; without one it returns "pin" and the picker asks for it. Removing the user this Argus runs as opens the user
+// it duplicates, else whoever used Argus last.
+func (a *App) UsersRemove(id, pin string) string {
 	a.waitReady()
 	u, ok := users.Removable(id)
 	if !ok {
 		if u.ID == "" {
 			return "That user isn't on this computer anymore."
 		}
-		return u.Name + " can't be removed here: only a new account that isn't set up yet, or a second copy of an account, can."
+		return u.Name + " is this computer's first account, so it can't be removed."
+	}
+	// A set-up account with a PIN goes only with that PIN: someone else at the picker can't wipe it.
+	userPick.mu.Lock()
+	self := id == userPick.id
+	userPick.mu.Unlock()
+	if !self && u.HasPIN() && !users.CheckPIN(u, pin) {
+		if pin == "" {
+			return "pin"
+		}
+		return "That PIN isn't right."
 	}
 	next := ""
 	if o, dup := users.DuplicateOf(u.ID, u.Email); dup {
@@ -263,9 +274,6 @@ func (a *App) UsersRemove(id string) string {
 	if err != nil {
 		return err.Error()
 	}
-	userPick.mu.Lock()
-	self := id == userPick.id
-	userPick.mu.Unlock()
 	if !self {
 		return ""
 	}
