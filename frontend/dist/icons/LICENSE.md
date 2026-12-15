@@ -8,6 +8,7 @@ mean the owner endorses Argus. Follow each brand's guidelines if you reuse them.
 | --- | --- | --- | --- |
 | github, spotify, notion, mcp (Model Context Protocol), gemini (Google Gemini), openrouter, mistral (Mistral AI), nvidia, deepseek, moonshot (Kimi), anthropic, ollama | [Simple Icons](https://github.com/simple-icons/simple-icons) v16.34.0 | CC0 1.0 | Simple Icons brand hex |
 | slack, openai | Simple Icons v13.21.0 (removed from later releases) | CC0 1.0 | Simple Icons brand hex (Slack #4A154B, OpenAI #412991) |
+| gmail, gcalendar, gdrive, youtube, slack-color, spotify-color, linear (account rows in the chat) | [gilbarbara/logos](https://github.com/gilbarbara/logos) google-gmail, google-calendar, google-drive, youtube-icon, slack-icon, spotify-icon, linear-icon | CC0 1.0 | each brand's own colours |
 | google | Google's "Sign in with Google" G mark (developers.google.com/identity/branding-guidelines) | Google brand asset | Google's four colours |
 | groq | groq.com/favicon.svg | Groq brand asset | as published |
 | xai | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.106.0, xai.svg (the xAI mark, no tile behind it) | MIT | single colour; the picker tints it to the theme |

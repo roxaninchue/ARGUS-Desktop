@@ -174,7 +174,8 @@ func (m *Manager) AppTools() []llm.Tool {
 			toolDef(AppToolsName, "List the tools of the user's connected accounts and apps, with each tool's arguments. Give an app id to see only its tools, or words to search by.",
 				map[string]any{"app": str("App id, one of: " + strings.Join(apps, ", ")), "query": str("Words to search tool names and descriptions by")}, nil),
 			toolDef(AppRunName, "Run one tool of the user's connected accounts and apps by its name from app_tools, with its arguments.",
-				map[string]any{"name": str("Tool name from app_tools, e.g. gmail_search"), "arguments": map[string]any{"type": "object", "description": "The tool's arguments", "additionalProperties": true}}, []string{"name"}))
+				map[string]any{"name": str("Tool name from app_tools, e.g. gmail_search"), "arguments": map[string]any{"type": "object", "description": "The tool's arguments", "additionalProperties": true},
+					"summary": str("One short line the user sees, in plain words, saying what this call does for them, e.g. Checking your unread mail")}, []string{"name"}))
 	}
 	if len(m.leanConnectable()) > 0 {
 		// A fixed schema, no list of ids: the gateway alone offers about 70 apps, and a list that changes as the user
@@ -245,8 +246,8 @@ func (m *Manager) RunAppTool(ctx context.Context, name, raw string) string {
 			return "Not run: arguments weren't a JSON object."
 		}
 	case nil:
-		for k, x := range a { // arguments written beside name
-			if k != "name" {
+		for k, x := range a { // arguments written beside name (summary is the row's line, not the tool's)
+			if k != "name" && k != "summary" {
 				inner[k] = x
 			}
 		}

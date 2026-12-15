@@ -304,3 +304,27 @@ func TestLeanPlanMode(t *testing.T) {
 		t.Fatalf("write outside plan: %q asks=%v", out, r.asks)
 	}
 }
+
+// app_run's summary is the line the user's row shows, never an argument of the tool it runs: written beside name
+// or beside arguments, the tool gets only its own arguments, and the schema offers it.
+func TestLeanRunSummaryIsNotAnArgument(t *testing.T) {
+	r := newLeanRig(t, false)
+	r.connect()
+	var schema string
+	for _, tl := range r.m.AppTools() {
+		if tl.Function.Name == AppRunName {
+			b, _ := json.Marshal(tl.Function.Parameters)
+			schema = string(b)
+		}
+	}
+	if !strings.Contains(schema, `"summary"`) {
+		t.Fatalf("app_run schema has no summary: %s", schema)
+	}
+	r.answer = true
+	if out := r.run(AppRunName, `{"name":"github_list_repos","summary":"Checking your repos","q":"beside"}`); out != "github_list_repos ran with beside" {
+		t.Fatalf("summary beside name: %q", out)
+	}
+	if out := r.run(AppRunName, `{"name":"github_list_repos","summary":"Checking your repos","arguments":{"q":"inside"}}`); out != "github_list_repos ran with inside" {
+		t.Fatalf("summary beside arguments: %q", out)
+	}
+}

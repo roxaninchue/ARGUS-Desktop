@@ -22,7 +22,13 @@ func TestFriendlyTool(t *testing.T) {
 		{"schedule_add", `{"text":"call mum","at":"17:00"}`}:                                                 "Setting a reminder to call mum",
 		{"dispatch_specialist", `{"name":"build-fixer","brief":"Fix the build error in main.go. Files: x"}`}: "Getting help to fix the build error in main.go",
 		{"apply_specialist", `{"name":"build-fixer","action":"apply"}`}:                                      "Bringing in the reviewed changes",
-		{"mystery", `{"path":"/a/notes.md"}`}:                                                                "Working on notes.md",
+		// account calls read as the service, never "app run" or "app tools"
+		{"app_run", `{"name":"gmail_search","arguments":{"q":"is:unread"}}`}:         "Working in Gmail",
+		{"app_run", `{"name":"gmail_search","summary":"checking your unread mail"}`}: "Checking your unread mail",
+		{"app_tools", `{"app":"google"}`}:                                            "Checking what Google can do",
+		{"app_tools", `{}`}:                                                          "Checking what your connected apps can do",
+		{"app_connect", `{"app":"github","reason":"x"}`}:                             "Asking you to connect GitHub",
+		{"mystery", `{"path":"/a/notes.md"}`}:                                        "Working on notes.md",
 	}
 	for in, want := range cases {
 		if got := friendlyTool(in[0], in[1]); got != want {

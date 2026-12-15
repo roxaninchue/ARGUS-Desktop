@@ -252,6 +252,22 @@ func friendlyTool(name, rawArgs string) string {
 		s = "Checking on the work in progress"
 	case "cancel_specialist":
 		s = "Stopping part of the work"
+	case "app_tools":
+		s = "Checking what your connected apps can do"
+		if n := appDisplayName(v("app")); n != "" {
+			s = "Checking what " + n + " can do"
+		}
+	case "app_connect":
+		s = with("Asking you to connect ", appDisplayName(v("app")), "Asking you to connect an app")
+	case "app_run":
+		// the tray says what the account call does, never "app run" (steps.js draws the chat's row the same way)
+		if sum := v("summary"); sum != "" && plainRe.MatchString(sum) && utf8.RuneCountInString(sum) <= 60 {
+			s = strings.ToUpper(sum[:1]) + sum[1:]
+		} else if n := appDisplayName(strings.SplitN(strings.TrimPrefix(v("name"), "app_"), "_", 2)[0]); n != "" {
+			s = "Working in " + n
+		} else {
+			s = "Working in your apps"
+		}
 	case "apply_specialist":
 		s = "Bringing in the reviewed changes"
 		if v("action") == "discard" {
@@ -277,6 +293,21 @@ func friendlyTool(name, rawArgs string) string {
 		s = string(r[:59]) + "…"
 	}
 	return s
+}
+
+// appDisplayName is the name a person knows an account app by: "gmail" → "Gmail", "gcal" → "Google Calendar".
+func appDisplayName(id string) string {
+	id = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(id, "mcp:"), "app:")))
+	names := map[string]string{"google": "Google", "gmail": "Gmail", "gcal": "Google Calendar", "calendar": "Google Calendar",
+		"drive": "Google Drive", "gcontacts": "Google Contacts", "contacts": "Google Contacts", "youtube": "YouTube",
+		"classroom": "Google Classroom", "github": "GitHub", "notion": "Notion", "slack": "Slack", "spotify": "Spotify", "linear": "Linear"}
+	if n, ok := names[id]; ok {
+		return n
+	}
+	if id == "" {
+		return ""
+	}
+	return strings.ToUpper(id[:1]) + id[1:]
 }
 
 func baseOf(p string) string {

@@ -306,6 +306,51 @@
     return 0;
   }
 
+  // Connected-account calls (app_tools, app_run, app_connect) as a service a person knows: { id, name } for the
+  // row's logo and label ("Gmail"), or null for any other tool. Rows never show "app run" or "app tools".
+  const APP_PREFIX = [["gmail", "gmail", "Gmail"], ["gcal", "calendar", "Google Calendar"], ["calendar", "calendar", "Google Calendar"],
+    ["drive", "drive", "Google Drive"], ["gcontacts", "contacts", "Google Contacts"], ["contacts", "contacts", "Google Contacts"],
+    ["youtube", "youtube", "YouTube"], ["classroom", "classroom", "Google Classroom"], ["github", "github", "GitHub"],
+    ["notion", "notion", "Notion"], ["slack", "slack", "Slack"], ["spotify", "spotify", "Spotify"], ["linear", "linear", "Linear"]];
+  const APP_ID = { google: ["google", "Google"], gmail: ["gmail", "Gmail"], calendar: ["calendar", "Google Calendar"], drive: ["drive", "Google Drive"],
+    contacts: ["contacts", "Google Contacts"], youtube: ["youtube", "YouTube"], github: ["github", "GitHub"], notion: ["notion", "Notion"],
+    slack: ["slack", "Slack"], spotify: ["spotify", "Spotify"] };
+  function appOf(tool) {
+    const t = String(tool || "").toLowerCase().replace(/^app_/, "").replace(/^mcp__?/, "");
+    for (const [p, id, n] of APP_PREFIX) if (t === p || t.startsWith(p + "_") || t.startsWith(p + "__")) return { id, name: n };
+    return null;
+  }
+  function appInfo(name, args) {
+    if (!/^app_(tools|run|connect)$/.test(name || "")) return null;
+    const a = parseArgs(args);
+    if (name === "app_run") return appOf(a.name) || (a.name ? { id: "", name: cap(words(String(a.name).split(/_/)[0])) } : { id: "", name: "Your apps" });
+    const id = String(a.app || a.connector || a.id || "").toLowerCase().replace(/^(mcp:|app:)/, "");
+    if (!id) return { id: "", name: "Your apps" };
+    const k = APP_ID[id];
+    return k ? { id: k[0], name: k[1] } : { id: "", name: cap(words(id)) };
+  }
+  // The plain line under an app row's logo: the model's own summary when it wrote one, a known phrase for the
+  // tool, else the tool's words ("Gmail" + "list labels" → "Working in Gmail: list labels").
+  function appLine(name, args) {
+    const a = parseArgs(args), info = appInfo(name, args) || { name: "your apps" };
+    const sum = String(a.summary || "").split("\n")[0].trim();
+    if (isPlain(sum)) return clip(cap(sum));
+    if (name === "app_tools") return info.name === "Your apps" ? "Checking what your connected apps can do" : `Checking what ${info.name} can do`;
+    if (name === "app_connect") return info.name === "Your apps" ? "Asking you to connect an app" : `Asking you to connect ${info.name}`;
+    const tool = String(a.name || "").replace(/^app_/, "");
+    if (CONN[tool]) return CONN[tool];
+    const rest = words(tool.replace(/^[a-z0-9]+_/i, ""));
+    return rest ? clip(`Working in ${info.name}: ${rest}`) : `Working in ${info.name}`;
+  }
+
+  // An account call that stopped because the sign-in expired or isn't there yet: an expected state the user
+  // fixes with one tap, so its row reads "Needs reconnect" in a calm tone, never a red "Failed".
+  const needsSignIn = r => /connection has expired|isn't connected, is turned off or has expired|needs? (to )?(re)?connect/i.test(String(r || ""));
+  // The logo file (icons/<file>.svg) for an app row, and whether it is a single dark mark the dark theme lifts.
+  const APP_LOGO = { gmail: "gmail", calendar: "gcalendar", drive: "gdrive", youtube: "youtube", slack: "slack-color", spotify: "spotify-color",
+    linear: "linear", google: "google", contacts: "google", classroom: "google", github: "github", notion: "notion" };
+  const appLogo = id => APP_LOGO[id] ? { file: APP_LOGO[id], mono: id === "github" || id === "notion" } : null;
+
   function describe(name, args) {
     const a = parseArgs(args);
     const v = k => String(a[k] ?? "").split("\n")[0].trim();
@@ -381,6 +426,7 @@
       }
       case "connector_tools": { const g = v("group").replace(/^mcp:/, ""); return g ? `Getting ${cap(words(g))} ready` : "Getting your accounts ready"; }
     }
+    if (appInfo(name, args)) return appLine(name, args);
     if (CONN[name]) return CONN[name];
     // MCP tools are mcp__<server>__<tool> (v0.8.1; mcp_<server>_<tool> before): "Using Linear: list issues".
     const m = /^mcp__([a-z0-9-]+)__(.+)$/i.exec(name || "") || /^mcp_([a-z0-9]+)_(.+)$/i.exec(name || "");
@@ -467,6 +513,10 @@
   }
   // One finished row: { verb, obj, file, range, shell } for app.js to draw.
   function row(name, args, result) {
+    // Gemini-style app rows: the service's logo and name head the row, the plain line sits under it, unchanged
+    // once done (it already says what was done).
+    const app = appInfo(name, args);
+    if (app) return { verb: "", obj: appLine(name, args), file: false, range: "", shell: false, app };
     const p = past(describe(name, args));
     const shell = SHELL.test(name || "");
     // 0.35.0: job rows read in the past tense with the job's number: "Read job 2's output", "Sent input to job 2",
@@ -592,7 +642,7 @@
   }
   const clock = secs => { const s = Math.max(0, Math.round(secs)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
 
-  const api = { jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
+  const api = { appInfo, appLine, appLogo, needsSignIn, jobN, describe, describeShell, detail, detailLabel, plainStatus, workedLine, isPlain, place, past, row, lines, workedFor, clock, notDone, notRunWhy, notRun, loopGuard };
   root.STEPS = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

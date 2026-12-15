@@ -1182,7 +1182,13 @@ const MAX_STEPS_SHOWN = 6;
 function addStep(turn, id, name, args) {
   const box = turn.inline ? inlineGroup(turn) : turn.stepsEl;
   if (!turn.inline && (showSteps() || turn.open)) turn.stepsEl.style.display = "";
-  const s = h("div", "step run", `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>
+  // Gemini-style account rows: the service's own logo and name head the row, the plain line sits under it on the
+  // rail. The row still opens to the exact call and its output.
+  const app = STEPS.appInfo(name, args);
+  const head = app
+    ? `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span>${appMark(app)}<span class="apn">${esc(app.name)}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div><div class="apline"><span class="ph">${esc(friendly(name, args))}</span></div>`
+    : `<div class="head" role="button" tabindex="0" aria-expanded="false"><span class="st"></span><span class="ph">${esc(friendly(name, args))}</span><span class="sum"></span><span class="dur"></span><svg class="i sm chev" viewBox="0 0 16 16">${IC.down}</svg></div>`;
+  const s = h("div", "step run" + (app ? " app" : ""), `${head}
     <div class="body"><div class="blk"><span class="label">${esc(STEPS.detailLabel(name))}</span><pre class="cmd"></pre></div><div class="blk out"><span class="label">Output</span><pre class="res"></pre></div></div>`);
   fillDetail($(".cmd", s), name, args);
   s.dataset.tool = name; s._args = args;
@@ -1190,6 +1196,13 @@ function addStep(turn, id, name, args) {
   box.append(s); turn.steps[id] = s; turn.order.push(s);
   if (!turn.inline) foldSteps(turn);
   return s;
+}
+
+// The logo beside an app row's name: the brand's own mark from icons/, or a quiet plug for an app with none.
+function appMark(app) {
+  const l = STEPS.appLogo(app.id);
+  if (l) return `<span class="aplogo${l.mono ? " mono" : ""}"><img src="icons/${l.file}.svg" alt="" draggable="false"></span>`;
+  return `<span class="aplogo none">${Lucide.svg("plug", "i sm")}</span>`;
 }
 
 // Unreleased (the owner, 9 Dec 2026: "a lighter background and green and red for lines added and removed"): an edit's
@@ -1253,6 +1266,15 @@ function finishStep(turn, s, result) {
     s.querySelector(".res").textContent = String(result || "").trim();
     const n = STEPS.notDone(s.dataset.tool, s._args);
     s.querySelector(".ph").innerHTML = `<span class="pv">${esc(n.verb)}</span> <span class="po">${esc(n.obj)}</span>`;
+    return;
+  }
+  // An expired or missing sign-in is a one-tap fix, not a failure: a calm "Needs reconnect", never red.
+  if (STEPS.needsSignIn(result)) {
+    s.classList.remove("run", "live", "ok", "bad"); s.classList.add("skip", "needs");
+    s.dataset.err = "";
+    s.querySelector(".sum").textContent = "Needs reconnect";
+    s.querySelector(".dur").textContent = "";
+    s.querySelector(".res").textContent = String(result || "").trim();
     return;
   }
   const bad = isBad(result);
