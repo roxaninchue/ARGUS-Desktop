@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +109,12 @@ func save(l List) error {
 	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(l, "", "  ")
+	var b []byte
+	if len(l.Users) > 200 {
+		b, _ = json.Marshal(l) // a big list: indenting it only makes every save slower
+	} else {
+		b, _ = json.MarshalIndent(l, "", "  ")
+	}
 	tmp := f + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
@@ -161,37 +167,47 @@ func ByHome(dir string) (User, bool) {
 // Sorted is the picker's order: users in the order they were added, each followed by its own instances
 // (2, 3…), so an instance always sits beside the user it copies.
 func Sorted(l List) []User {
-	out := append([]User(nil), l.Users...)
-	byID := map[string]User{}
-	for _, u := range out {
-		byID[u.ID] = u
+	byID := make(map[string]int, len(l.Users))
+	for i, u := range l.Users {
+		byID[u.ID] = i
 	}
-	head := func(u User) User { // the user an instance belongs to, when it is still on the list
-		if r, ok := byID[root(u)]; ok {
-			return r
+	// One key per user, worked out once (a million instances sort in about a second).
+	type key struct {
+		hc      int64
+		hid     string
+		num     int
+		created int64
+		at      int
+	}
+	keys := make([]key, len(l.Users))
+	for i, u := range l.Users {
+		h := u
+		if j, ok := byID[root(u)]; ok {
+			h = l.Users[j] // the user an instance belongs to, when it is still on the list
 		}
-		return u
+		n := u.Num
+		if u.ID == h.ID {
+			n = 1
+		}
+		keys[i] = key{h.Created, h.ID, n, u.Created, i}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		hi, hj := head(out[i]), head(out[j])
-		if hi.ID != hj.ID {
-			if hi.Created != hj.Created {
-				return hi.Created < hj.Created
+	sort.SliceStable(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.hid != b.hid {
+			if a.hc != b.hc {
+				return a.hc < b.hc
 			}
-			return hi.ID < hj.ID
+			return a.hid < b.hid
 		}
-		ni, nj := out[i].Num, out[j].Num
-		if out[i].ID == hi.ID {
-			ni = 1
+		if a.num != b.num {
+			return a.num < b.num
 		}
-		if out[j].ID == hj.ID {
-			nj = 1
-		}
-		if ni != nj {
-			return ni < nj
-		}
-		return out[i].Created < out[j].Created
+		return a.created < b.created
 	})
+	out := make([]User, len(keys))
+	for i, k := range keys {
+		out[i] = l.Users[k.at]
+	}
 	return out
 }
 
@@ -563,4 +579,128 @@ func hasHome(l List, dir string) bool {
 		}
 	}
 	return false
+}
+
+// ---------------- many users ----------------
+//
+// Finn, 2026-12-15: "consider how it would look if I made millions of instances of one account". The picker
+// must never do per-user work that reads the list again (DuplicateOf and Removable each Load the file, so
+// calling them for every user was quadratic), and never hand the whole list to the page.
+
+// Facts is what the picker shows about each user, worked out in one pass over the list.
+type Facts struct {
+	Copies    map[string]int  // instances per user
+	Dup       map[string]User // the user a separate account duplicates (DuplicateOf)
+	Removable map[string]bool // what Removable says
+}
+
+// Survey works out Facts for every user at once; it agrees with DuplicateOf and Removable.
+func Survey(l List) Facts {
+	f := Facts{Copies: map[string]int{}, Dup: map[string]User{}, Removable: map[string]bool{}}
+	better := func(u, b User) bool { // DuplicateOf's choice: the earliest made, a plain first user on a tie
+		return b.ID == "" || u.Created < b.Created || (u.Created == b.Created && u.Kind == "")
+	}
+	best := map[string][2]User{} // per email, the best two signed-in separate users
+	for _, u := range l.Users {
+		if u.Kind == KindInstance && u.Of != "" {
+			f.Copies[u.Of]++
+		}
+		e := strings.ToLower(strings.TrimSpace(u.Email))
+		if u.Kind == KindInstance || !u.SignedIn || e == "" {
+			continue
+		}
+		b := best[e]
+		if better(u, b[0]) {
+			b[0], b[1] = u, b[0]
+		} else if better(u, b[1]) {
+			b[1] = u
+		}
+		best[e] = b
+	}
+	def := DefaultHome()
+	for _, u := range l.Users {
+		e := strings.ToLower(strings.TrimSpace(u.Email))
+		if u.Kind != KindInstance && e != "" {
+			b := best[e]
+			o := b[0]
+			if o.ID == u.ID {
+				o = b[1]
+			}
+			if o.ID != "" {
+				f.Dup[u.ID] = o
+			}
+		}
+		if u.Kind != "" {
+			if _, dup := f.Dup[u.ID]; (!u.SignedIn || dup) && !samePath(u.Home, def) { // samePath last: it asks the disk
+				f.Removable[u.ID] = true
+			}
+		}
+	}
+	return f
+}
+
+// Window is how many instances of each user the picker gets up front; the rest come a page at a time (Find).
+const Window = 24
+
+// Trim keeps every user who isn't an instance, the first Window instances of each (in Sorted order), and the
+// users named in keep, so the picker's list stays small however many instances there are. Order is kept.
+func Trim(sorted []User, keep ...string) []User {
+	want := map[string]bool{}
+	for _, k := range keep {
+		want[k] = true
+	}
+	seen := map[string]int{}
+	out := make([]User, 0, len(sorted))
+	for _, u := range sorted {
+		if u.Kind == KindInstance && u.Of != "" && !want[u.ID] {
+			if seen[u.Of] >= Window {
+				continue
+			}
+			seen[u.Of]++
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// Find is one page of user of's instances, in number order: those whose number starts with query's digits, or
+// whose label contains query (any case); every instance when query is blank. It returns the page and how many
+// match in all.
+func Find(l List, of, query string, offset, limit int) ([]User, int) {
+	q := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(query), "#")))
+	digits := q != "" && strings.Trim(q, "0123456789,. ") == ""
+	if digits {
+		q = strings.NewReplacer(",", "", ".", "", " ", "").Replace(q)
+	}
+	var all []User
+	for _, u := range l.Users {
+		if u.Kind != KindInstance || u.Of != of {
+			continue
+		}
+		if q != "" {
+			if digits {
+				if !strings.HasPrefix(strconv.Itoa(u.Num), q) {
+					continue
+				}
+			} else if !strings.Contains(strings.ToLower(u.Label), q) {
+				continue
+			}
+		}
+		all = append(all, u)
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Num < all[j].Num }) // #12 before #120 before #1200
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 500
+	}
+	if offset > len(all) {
+		offset = len(all)
+	}
+	end := offset + limit
+	if end > len(all) {
+		end = len(all)
+	}
+	return all[offset:end], len(all)
 }

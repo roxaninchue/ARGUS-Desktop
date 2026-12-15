@@ -176,27 +176,11 @@ func (a *App) usersView() UsersView {
 	userPick.mu.Unlock()
 	v := UsersView{Current: id}
 	signedIn := false
-	list := users.Sorted(users.Load())
-	copies := map[string]int{}
-	for _, u := range list {
-		if u.Kind == users.KindInstance && u.Of != "" {
-			copies[u.Of]++
-		}
-	}
-	for _, u := range list {
-		c := UserCard{ID: u.ID, Name: u.Name, Email: u.Email, Avatar: u.Avatar, HasPIN: u.HasPIN(), SignedIn: u.SignedIn, Current: u.ID == id, Kind: u.Kind, Num: u.Num, Label: u.Label, Copies: copies[u.ID]}
-		if u.Kind == users.KindInstance {
-			c.Of = u.Of
-		}
-		if c.Name == "" {
-			c.Name = firstNonEmpty(strings.SplitN(u.Email, "@", 2)[0], "User")
-		}
-		_, c.Removable = users.Removable(u.ID)
-		if u.SignedIn {
-			if o, dup := users.DuplicateOf(u.ID, u.Email); dup {
-				c.Dup = firstNonEmpty(o.Name, o.Email)
-			}
-		}
+	l := users.Load()
+	facts := users.Survey(l) // one pass: never per-user lookups that read the list again
+	list := users.Sorted(l)
+	for _, u := range users.Trim(list, id) {
+		c := a.userCard(u, id, facts)
 		if c.Current {
 			signedIn = u.SignedIn
 		}
@@ -206,6 +190,47 @@ func (a *App) usersView() UsersView {
 	// screen is their first boot), or when there are other users to pick instead.
 	v.Show = !chosen && id != "" && (signedIn || len(v.Users) > 1)
 	return v
+}
+
+// userCard is how the picker shows user u.
+func (a *App) userCard(u users.User, current string, facts users.Facts) UserCard {
+	c := UserCard{ID: u.ID, Name: u.Name, Email: u.Email, Avatar: u.Avatar, HasPIN: u.HasPIN(), SignedIn: u.SignedIn, Current: u.ID == current, Kind: u.Kind, Num: u.Num, Label: u.Label, Copies: facts.Copies[u.ID]}
+	if u.Kind == users.KindInstance {
+		c.Of = u.Of
+	}
+	if c.Name == "" {
+		c.Name = firstNonEmpty(strings.SplitN(u.Email, "@", 2)[0], "User")
+	}
+	c.Removable = facts.Removable[u.ID]
+	if u.SignedIn {
+		if o, dup := facts.Dup[u.ID]; dup {
+			c.Dup = firstNonEmpty(o.Name, o.Email)
+		}
+	}
+	return c
+}
+
+// UsersPage is one page of a user's instances (UsersFind).
+type UsersPage struct {
+	Total int        `json:"total"`
+	Users []UserCard `json:"users"`
+}
+
+// UsersFind pages through user of's instances for the picker's "all instances" sheet and for arrowing past
+// the first users.Window of them: query is a number ("1204", "#12") or part of a label; blank lists them all.
+func (a *App) UsersFind(of, query string, offset, limit int) UsersPage {
+	a.waitReady()
+	userPick.mu.Lock()
+	id := userPick.id
+	userPick.mu.Unlock()
+	l := users.Load()
+	facts := users.Survey(l)
+	page, total := users.Find(l, of, query, offset, limit)
+	out := UsersPage{Total: total, Users: make([]UserCard, 0, len(page))}
+	for _, u := range page {
+		out.Users = append(out.Users, a.userCard(u, id, facts))
+	}
+	return out
 }
 
 // UsersState is the picker's state (asked on load).
