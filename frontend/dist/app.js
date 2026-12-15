@@ -132,10 +132,10 @@ function updateCard() {
     <div>${BrandName.NAME} <span class="mono ink">${esc(u.latest)}</span> is out. You have <span class="mono">${esc(u.current)}</span>.</div>
     <div class="sub small" style="margin-top:4px">${esc(u.method || "")}</div><div class="label weak updstatus" style="margin-top:8px"></div>
     <div class="actions"><button class="btn accent sm yes">${u.can_auto ? "Update now" : "Open downloads page"}</button><button class="btn line sm no">Later</button><button class="btn ghost sm skip">Skip this version</button></div>`);
-  card.querySelector(".yes").onclick = () => { if (!u.can_auto) return API().OpenURL(u.page); card.remove(); SelfUpdate.run(); };
-  card.querySelector(".no").onclick = () => card.remove();
-  card.querySelector(".skip").onclick = async () => { await API().SkipUpdate(u.latest); UPD.skipped = true; $("#updCount").textContent = ""; updPill(UPD); card.remove(); };
-  $("#log .col", pane).append(card); scrollDown(true);
+  card.querySelector(".yes").onclick = () => { if (!u.can_auto) return API().OpenURL(u.page); ArgusMotion.dismiss(card); SelfUpdate.run(); };
+  card.querySelector(".no").onclick = () => ArgusMotion.dismiss(card);
+  card.querySelector(".skip").onclick = async () => { await API().SkipUpdate(u.latest); UPD.skipped = true; $("#updCount").textContent = ""; updPill(UPD); ArgusMotion.dismiss(card); };
+  $("#log .col", pane).append(card); ArgusMotion.grow(card); scrollDown(true);
 }
 
 async function installUpdate(box) {
@@ -1654,6 +1654,7 @@ on("confirm", c => {
     card.classList.add("placed");
   }
   else (current ? current.el : $("#log .col", pane)).append(card);
+  ArgusMotion.grow(card);
   scrollDown(true);
 });
 // 0.34.0: a unified diff as lines coloured by kind (+ added, - removed, @@ hunk, ---/+++ file names).
@@ -1873,10 +1874,10 @@ on("design", d => {
   const what = d.target.kind === "url" ? d.target.url : d.target.path;
   const card = h("div", "card confirm", `<div class="title"><span class="label acc">Design ready</span></div><div>Preview <span class="mono">${esc(what || "the design")}</span> live, with versions and point-to-edit.</div>
     <div class="actions"><button class="btn accent sm yes">Open Design</button><button class="btn line sm no">Not now</button><button class="btn ghost sm al">Always open</button></div>`);
-  card.querySelector(".yes").onclick = () => { card.remove(); show("design"); };
-  card.querySelector(".no").onclick = () => card.remove();
-  card.querySelector(".al").onclick = async () => { await API().SetDesignMode("always"); S.prefs.design_mode = "always"; card.remove(); show("design"); };
-  $("#log .col", pane).append(card); scrollDown(true);
+  card.querySelector(".yes").onclick = () => { ArgusMotion.dismiss(card); show("design"); };
+  card.querySelector(".no").onclick = () => ArgusMotion.dismiss(card);
+  card.querySelector(".al").onclick = async () => { await API().SetDesignMode("always"); S.prefs.design_mode = "always"; ArgusMotion.dismiss(card); show("design"); };
+  $("#log .col", pane).append(card); ArgusMotion.grow(card); scrollDown(true);
 });
 
 // ---------- orb (quick ask) and window frame ----------

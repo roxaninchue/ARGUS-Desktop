@@ -117,10 +117,10 @@
     const what = d.name || (d.target && (d.target.kind === "url" ? d.target.url : d.target.path)) || "the design";
     const card = h("div", "card confirm", `<div class="title"><span class="label acc">${d.created ? "New design" : "Design updated"}</span></div><div><b>${esc(what)}</b> is ready to preview live, with its own chat, versions and point-to-edit.</div>
       <div class="actions"><button class="btn accent sm yes">Open Design</button><button class="btn line sm no">Not now</button><button class="btn ghost sm al">Always open</button></div>`);
-    card.querySelector(".yes").onclick = () => { card.remove(); openAndShow(d.id); };
-    card.querySelector(".no").onclick = () => card.remove();
-    card.querySelector(".al").onclick = async () => { await API().SetDesignMode("always"); S.prefs.design_mode = "always"; card.remove(); openAndShow(d.id); };
-    const col = $("#log .col", pane); if (col) { col.append(card); scrollDown(true); }
+    card.querySelector(".yes").onclick = () => { ArgusMotion.dismiss(card); openAndShow(d.id); };
+    card.querySelector(".no").onclick = () => ArgusMotion.dismiss(card);
+    card.querySelector(".al").onclick = async () => { await API().SetDesignMode("always"); S.prefs.design_mode = "always"; ArgusMotion.dismiss(card); openAndShow(d.id); };
+    const col = $("#log .col", pane); if (col) { col.append(card); ArgusMotion.grow(card); scrollDown(true); }
     return true;
   };
   if (window.runtime && window.runtime.EventsOn) window.runtime.EventsOn("designs", () => refreshList());

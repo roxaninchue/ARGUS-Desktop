@@ -313,7 +313,7 @@ on("hub_suggest", d => {
     if (a.kind === "oauth") { if (await hubOAuth(a)) { if (typeof carryOnWhenDone === "function") carryOnWhenDone(card, d.name || a.name || "It"); else { card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; } } return; }
     appsOpen = d.id; acctTab = "apps"; show("accounts", "apps");
   };
-  $(".no", card).onclick = () => card.remove();
+  $(".no", card).onclick = () => ArgusMotion.dismiss(card);
 });
 
 COMMANDS.splice(COMMANDS.findIndex(c => c.name === "update"), 0, { name: "apps", desc: "Connect apps from " + BrandName.NAME + " Connect", sub: async () => {

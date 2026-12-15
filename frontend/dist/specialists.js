@@ -202,13 +202,13 @@ const Specs = (() => {
     const card = h("div", "ag-q", `<div class="label acc"></div><div class="detail"></div><div class="actions">${btns}</div>`);
     $(".label", card).textContent = c.title; $(".detail", card).textContent = c.detail || "";
     if (!c.detail) $(".detail", card).remove();
-    const done = choice => { API().AnswerChoice(c.id, choice); card.remove(); };
+    const done = choice => { API().AnswerChoice(c.id, choice); ArgusMotion.dismiss(card); };
     $(".yes", card).onclick = () => done("once"); $(".no", card).onclick = () => done("no");
     if (c.always) $(".al", card).onclick = () => done("always");
     return askCard(c.agent, card);
   }
   function question(q) {
-    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); card.remove(); }, { cls: "ag-q" });
+    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); ArgusMotion.dismiss(card); }, { cls: "ag-q" });
     return askCard(q.agent, card);
   }
 

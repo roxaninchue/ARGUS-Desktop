@@ -909,6 +909,6 @@ window.ArgusBrowser = ArgusBrowser;
       for (const t of tabs) { try { await api().BrowserCloseTab(t.id); } catch (e) {} }
       card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">${one ? "Tab closed" : "Tabs closed"}</span>`;
     };
-    $(".no", card).onclick = () => card.remove();
+    $(".no", card).onclick = () => ArgusMotion.dismiss(card);
   });
 })();

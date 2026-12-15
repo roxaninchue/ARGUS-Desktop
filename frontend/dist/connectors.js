@@ -329,11 +329,12 @@ function chatCard(html) {
   close.type = "button";
   close.title = "Dismiss";
   close.setAttribute("aria-label", "Dismiss");
-  close.onclick = () => card.remove();
+  close.onclick = () => ArgusMotion.dismiss(card);
   const title = $(".title", card);
   if (title) title.append(close);
   else card.prepend(close);
   (current ? current.el : $("#log .col", pane)).append(card);
+  ArgusMotion.grow(card);
   scrollDown(true);
   return card;
 }
@@ -380,7 +381,7 @@ on("connector_suggest", d => {
     const r = await API().ConnectorConnect(d.id);
     if (r && r.status === "error") toast(r.error, "error"); else waitForConnect(card, d.id, d.name);
   };
-  $(".no", card).onclick = () => card.remove();
+  $(".no", card).onclick = () => ArgusMotion.dismiss(card);
 });
 on("connector_reauth", d => {
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label ink">Reconnect ${esc(d.name)}</span></div><div>Your ${esc(d.name)} connection has expired. Reconnect it before ${BrandName.NAME} can use it for this request.</div>
@@ -392,7 +393,7 @@ on("connector_consent", d => {
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${esc(d.name)} needs your OK</span></div><div>To do this, ${BrandName.NAME} needs permission to ${esc((d.scopes || []).join(", "))}. ${esc(d.name)} will ask you in the browser; nothing else changes.</div>
     <div class="actions"><button class="btn accent sm go">Grant access</button><button class="btn ghost sm no">Not now</button></div>`);
   $(".go", card).onclick = async () => { const r = await API().ConnectorGrant(d.id, d.tool); if (r && r.status === "error") toast(r.error, "error"); else carryOnWhenDone(card, d.name); };
-  $(".no", card).onclick = () => card.remove();
+  $(".no", card).onclick = () => ArgusMotion.dismiss(card);
 });
 
 // /connect in the command menu.

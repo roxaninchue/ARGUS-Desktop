@@ -154,7 +154,7 @@ const Agents = (() => {
     const card = h("div", "ag-q", `<div class="label acc"></div><div class="detail"></div><div class="actions">${btns}</div>`);
     $(".label", card).textContent = c.title; $(".detail", card).textContent = c.detail || "";
     if (!c.detail) $(".detail", card).remove();
-    const done = choice => { API().AnswerChoice(c.id, choice); card.remove(); };
+    const done = choice => { API().AnswerChoice(c.id, choice); ArgusMotion.dismiss(card); };
     $(".yes", card).onclick = () => done("once"); $(".no", card).onclick = () => done("no");
     if (c.always) $(".al", card).onclick = () => done("always");
     $(".ag-ask", r.el).append(card);
@@ -168,7 +168,7 @@ const Agents = (() => {
     const r = rec(q.agent);
     if (!r.el) { const col = $("#log .col", pane); if (col) place(q.agent, col); }
     if (!r.el) return;
-    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); card.remove(); }, { cls: "ag-q" });
+    const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); ArgusMotion.dismiss(card); }, { cls: "ag-q" });
     card.dataset.qid = q.id;
     $(".ag-ask", r.el).append(card);
     if (typeof scrollDown === "function") scrollDown();
