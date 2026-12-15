@@ -947,8 +947,11 @@ function liveMeta(turn) {
     const n = turn.order.length, secs = (Date.now() - turn.started) / 1000;
     const tk = turn.tokens, k = v => v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(v);
     // 0.21.0 Antigravity style: the phrase, then just the clock ("1m 34s"); tokens and data stay quiet after it.
-    m.textContent = [STEPS.clock(secs), tk ? `in ${k(tk.in)} · out ${k(tk.out)}` : "", mbText(turn)].filter(Boolean).join(" · ");
-    w.title = `Working · ${n} step${n === 1 ? "" : "s"}`;
+    // Token counts are for people reading the steps (Settings › Show steps), never the plain chat: the clock is
+    // enough there. They stay in the card's tooltip either way.
+    const tok = tk ? `in ${k(tk.in)} · out ${k(tk.out)}` : "";
+    m.textContent = [STEPS.clock(secs), showSteps() ? tok : "", mbText(turn)].filter(Boolean).join(" · ");
+    w.title = `Working · ${n} step${n === 1 ? "" : "s"}` + (tok ? ` · ${tok} tokens` : "");
   };
   draw();
   if (!turn.tick) turn.tick = setInterval(draw, 1000);
@@ -1345,8 +1348,11 @@ function noRunTag(target) {
 
 // Unreleased (plan step 4): proof of work. The receipt is every tool call the turn made, built from the calls
 // (never the reply's words); "Not backed by a tool" lists each claim in the reply no call backs.
-function receiptRow(target, d) {
-  if (!target || !d || !d.receipt || !d.receipt.length || $(".receipt", target)) return;
+// In the chat it belongs with the steps: shown when Settings › Show steps is on, never as a "2 tool calls · 1.0s"
+// chip under every plain reply. A background agent's report (always) keeps it: nobody watched that work happen.
+// A claim no call backs still shows its tag either way (unprovenTag).
+function receiptRow(target, d, always) {
+  if (!target || !d || !d.receipt || !d.receipt.length || $(".receipt", target) || (!always && !showSteps())) return;
   const rows = d.receipt.map(it => `<li class="${it.ok ? "ok" : "bad"}"><span class="tool">${esc(it.tool)}</span>` +
     (it.on ? ` <span class="on">${esc(it.on)}</span>` : "") +
     ` <span class="out">${esc(it.outcome)}</span> <span class="sec">${(it.seconds || 0).toFixed(1)}s</span></li>`).join("");

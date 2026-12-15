@@ -73,7 +73,7 @@ const Agents = (() => {
       repEl.innerHTML = rep ? `<div class="label">${v.status === "done" ? "Report" : "What went wrong"}</div>` + MD.render(rep) : "";
       // Agents plan, step A: the receipt and the claim check on the agent's result, for the user (never the model).
       if (typeof unprovenTag === "function" && v.unproven && v.unproven.length) unprovenTag(repEl, v.unproven);
-      if (typeof receiptRow === "function" && v.receipt && v.receipt.length) receiptRow(repEl, v);
+      if (typeof receiptRow === "function" && v.receipt && v.receipt.length) receiptRow(repEl, v, true);
     }
     const acts = $(".ag-acts", el); acts.innerHTML = "";
     if (!live && (v.isolated || v.iso) && v.review === "pending") {
