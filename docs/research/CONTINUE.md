@@ -2,7 +2,7 @@
 
 Pick-up point for the self-improving harness work. Read this first, then `README.md` in this folder.
 
-Last updated: 2026-12-15, main at 2f260ab5.
+Last updated: 2026-12-15, main at ebef1ae.
 
 ## Goal in one line
 
@@ -15,15 +15,16 @@ Done:
 - Research map in `docs/research/` (fb63012a): roadmap, walls, literature, proof plan, LOG.
 - Proof-of-work receipts with claim checks (`pure_receipt.go`) — already existed.
 - Continuation of cut-off replies (`internal/llm.Result.Truncated`, `app.go`, `pure.go`) — already existed.
-- Commit-replay task factory `cmd/replaytasks`: 47728f4d (factory, tests, CHANGELOG), 28652462 (stream results, `-resume`), 2f260ab5 (package named by `./dir` path).
+- Commit-replay task factory `cmd/replaytasks`: 47728f4d (factory, tests, CHANGELOG), 28652462 (stream results, `-resume`), 2f260ab5 (package named by `./dir` path), 3246361 (names scrubbed from test patches; module path as `{{module}}`).
+- First 55 tasks in `eval/replay/tasks.jsonl` (1070da4a, ebef1ae) from the first 64 candidates; factory box ticked.
 
 In progress when this was written:
 
-- Factory run, partial: 64 of 412 candidates judged, 53 validated, 11 skipped. 34 name-free tasks committed in `eval/replay/tasks.jsonl` (1070da4a); 19 held back because their test patch carries a name. Target 50+: resume with `-resume` over the remaining 348 candidates. Counts and skip reasons in `LOG.md`.
+- Factory run, partial: 64 of 412 candidates judged; 55 tasks committed, 7 can't be scrubbed (the name-removal commits), 2 skipped. 348 candidates still unjudged; resume with `-resume` and the same outside `-redact` list toward Experiment B's 250. Counts and skip reasons in `LOG.md`.
 
 ## Next steps, in order
 
-1. Finish the factory run: commit `tasks.jsonl`, add a `LOG.md` entry with candidates, validated count and skip reasons, tick the factory box under "Before launch" in `harness-proof-plan.md`.
+1. Resume the factory over the remaining 348 candidates (`-resume`, same `-redact` list); commit new tasks and log the counts.
 2. Versioned settings file: move scattered tunable constants into one weights file with a version.
 3. Tag every run trace with the settings version and persist it.
 4. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.

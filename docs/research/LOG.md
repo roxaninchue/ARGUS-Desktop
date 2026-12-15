@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-15: Names scrubbed, 55 tasks in
+- **Level:** Type 0 → 0.5 groundwork.
+- **Commit:** 3246361 (scrub in `cmd/replaytasks`), ebef1ae (21 tasks added to `eval/replay/tasks.jsonl`).
+- **What we did:** chose to scrub names in the factory rather than in old commits, so every base and fix SHA stays valid. The module path in a test patch becomes `{{module}}` and is put back from the base's `go.mod` at export; words from the outside `-redact` list are replaced on added lines only. Validation now grades the scrubbed tests at both the fix and the base. Re-judged the 30 uncommitted candidates of the first 64 with `-resume`.
+- **What went well:** 21 of 30 validated with scrubbed tests, none naming anyone. 55 tasks in all, past the 50 target before launch.
+- **What went wrong:** 7 can't be scrubbed: they are the commits that removed names, so the names are on removed and context lines that must match the base. 3 name-free candidates the first run skipped validate here (different machine and toolchain build), a reminder that validation itself has environment noise.
+- **Numbers:** of 30 re-judged: 21 kept (18 build-fail at base, 3 test-fail; 15 root package, 6 internal), 7 `test patch names someone`, 1 test skips at fix (live test), 1 test does not run here. Total committed: 55 (34 + 21). 348 candidates still unjudged. No noise band yet: nothing run against a model.
+- **Decision / next step:** tick the factory box. Resume over the other 348 candidates with the same `-redact` list for Experiment B's 250, then the versioned settings file.
+
 ## 2026-12-15: The commit-replay factory and its first tasks
 - **Level:** Type 0 → 0.5 groundwork.
 - **Commit:** 47728f4d (factory), 28652462 (stream results, `-resume`), 2f260ab5 (package by `./dir`), 1070da4a (`eval/replay/tasks.jsonl`).
