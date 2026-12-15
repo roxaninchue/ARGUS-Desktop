@@ -28,6 +28,10 @@ type Input struct {
 // slowest one.
 type Mainline struct {
 	Run func(Input) // runs one whole turn (blocking)
+	// Idle, when set, is called (outside the lock) each time the line goes idle: the last turn ended and nothing
+	// waits behind it. A turn's own end can't always tell (it ends while queued input still waits, and that input
+	// may be dropped or may run no turn), so this is the one sure word that the chat has stopped working.
+	Idle func()
 
 	mu   sync.Mutex
 	busy bool
@@ -64,7 +68,11 @@ func (m *Mainline) loop(in Input) {
 		m.mu.Lock()
 		if len(m.q) == 0 {
 			m.busy = false
+			idle := m.Idle
 			m.mu.Unlock()
+			if idle != nil {
+				idle()
+			}
 			return
 		}
 		in = m.q[0]

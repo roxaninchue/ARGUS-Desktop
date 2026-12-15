@@ -373,3 +373,50 @@ func lingeringTempDir(t *testing.T) string {
 	})
 	return dir
 }
+
+// The sidebar kept a finished chat under Running with its spinner: the turn's end saw input waiting behind it,
+// so it left the chat marked as working, and that input never ran a turn of its own. Idle is the line's own word
+// that nothing runs and nothing waits; it comes once per stretch of work, after the last turn.
+func TestMainlineSaysWhenIdle(t *testing.T) {
+	release := make(chan struct{})
+	var mu sync.Mutex
+	idles, ran := 0, 0
+	var busyAtIdle bool
+	var main *Mainline
+	main = &Mainline{Run: func(in Input) {
+		if in.Text == "first" {
+			<-release
+		}
+		mu.Lock()
+		ran++
+		mu.Unlock()
+	}}
+	main.Idle = func() { mu.Lock(); idles++; busyAtIdle = main.Busy(); mu.Unlock() }
+	main.Submit(Input{Kind: "user", Text: "first"})
+	main.Submit(Input{Kind: "agent", Text: "queued"})
+	main.Drop(func(Input) bool { return false }) // the queued input goes away before it runs
+	mu.Lock()
+	if idles != 0 {
+		mu.Unlock()
+		t.Fatal("idle while a turn still runs")
+	}
+	mu.Unlock()
+	close(release)
+	waitFor(t, "the line says it is idle", func() bool { mu.Lock(); defer mu.Unlock(); return idles == 1 })
+	mu.Lock()
+	if busyAtIdle || ran != 1 {
+		mu.Unlock()
+		t.Fatalf("busy at idle %v, turns run %d", busyAtIdle, ran)
+	}
+	mu.Unlock()
+	// Two inputs back to back: one idle, after both.
+	main.Submit(Input{Kind: "user", Text: "a"})
+	main.Submit(Input{Kind: "user", Text: "b"})
+	waitFor(t, "idle after both", func() bool { mu.Lock(); defer mu.Unlock(); return idles == 2 && ran == 3 })
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if idles != 2 {
+		t.Fatalf("idle came %d times for two stretches of work", idles)
+	}
+}

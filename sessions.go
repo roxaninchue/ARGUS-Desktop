@@ -41,7 +41,7 @@ type session struct {
 	wmu     sync.Mutex
 	writes  *chatWrites  // 0.35.0: files this chat's file_write / file_edit wrote (pure_changes.go), for Changes
 	turnN   int          // agents plan, step B: pure turns this chat has run
-	turnAt  time.Time    // when the running turn started; a chat opened mid-turn keeps its clock (Finn, 2026-12-09)
+	turnAt  time.Time    // when the running turn started; a chat opened mid-turn keeps its clock (2026-12-09)
 	stub    *stoppedWork // the last turn a new message stopped, resumable by agent_start continue_stopped
 	steer   steerState   // Unreleased: messages sent mid-turn, read at the turn's next step (steer.go)
 	deleted atomic.Bool  // the user deleted this chat: its running turn must not write it back (saveConv); read without a.mu
@@ -87,8 +87,22 @@ func (a *App) screen() *session {
 func (a *App) arm(s *session) {
 	if s.ml == nil {
 		s.app = a
-		s.ml = &agents.Mainline{Run: func(in agents.Input) { a.turn(s, in) }}
+		s.ml = &agents.Mainline{Run: func(in agents.Input) { a.turn(s, in) }, Idle: func() { a.sessionIdle(s) }}
 	}
+}
+
+// sessionIdle: s's Mainline went idle, so its chat is no longer working. endSession keeps a chat in the live list
+// while input waits behind its turn; when that input was dropped or ran no turn of its own, nothing took the chat
+// out again and the sidebar kept it under Running, spinning, after the reply had finished.
+func (a *App) sessionIdle(s *session) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s.id == "" || a.live[s.id] != s || (s.ml != nil && s.ml.Busy()) {
+		return
+	}
+	delete(a.live, s.id)
+	a.busy = len(a.live) > 0
+	a.emitLive()
 }
 
 // nameSession gives a new chat its id. Call with a.mu held.
