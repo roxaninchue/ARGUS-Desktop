@@ -13,8 +13,10 @@ let appsRedraw = null;
 async function loadHub() { HV = await API().HubApps() || { apps: [] }; return HV; }
 
 // The gateway's ids map onto the bundled brand icons where there is one; the rest get a letter tile.
-const HUB_ICON = { gmail: "google", google_calendar: "google", google_sheets: "google", google_drive: "google", google_docs: "google",
-  google_tasks: "google", google_contacts: "google", youtube: "google", github: "github", slack: "slack", notion: "notion", spotify: "spotify" };
+// A product with its own bundled mark uses it; Sheets, Docs and Tasks have none bundled and keep the Google G.
+const HUB_ICON = { gmail: "gmail", google_calendar: "gcalendar", google_sheets: "google", google_drive: "gdrive", google_docs: "google",
+  google_tasks: "google", google_contacts: "gcontacts", google_classroom: "gclassroom", youtube: "youtube", github: "github", slack: "slack",
+  notion: "notion", spotify: "spotify" };
 function hubLogo(a, cls = "") {
   const ic = HUB_ICON[a.id];
   if (ic) return logo(ic, cls);

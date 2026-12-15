@@ -9,6 +9,9 @@ const BRAND = {
   notion: { name: "Notion", cap: "Search, read and add to pages" },
   slack: { name: "Slack", cap: "Channels, messages" },
   mcp: { name: "MCP server", cap: "Model Context Protocol" },
+  // gateway apps with their own mark (Settings › Apps); each file is also an account row logo (steps.js APP_LOGO)
+  gmail: { name: "Gmail" }, gcalendar: { name: "Google Calendar" }, gdrive: { name: "Google Drive" },
+  gcontacts: { name: "Google Contacts" }, gclassroom: { name: "Google Classroom" }, youtube: { name: "YouTube" },
   // model providers
   gemini: { name: "Google Gemini" }, groq: { name: "Groq" }, cerebras: { name: "Cerebras" },
   openrouter: { name: "OpenRouter" }, mistral: { name: "Mistral" }, nvidia: { name: "NVIDIA NIM" },

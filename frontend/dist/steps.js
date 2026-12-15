@@ -313,8 +313,8 @@
     ["youtube", "youtube", "YouTube"], ["classroom", "classroom", "Google Classroom"], ["github", "github", "GitHub"],
     ["notion", "notion", "Notion"], ["slack", "slack", "Slack"], ["spotify", "spotify", "Spotify"], ["linear", "linear", "Linear"]];
   const APP_ID = { google: ["google", "Google"], gmail: ["gmail", "Gmail"], calendar: ["calendar", "Google Calendar"], drive: ["drive", "Google Drive"],
-    contacts: ["contacts", "Google Contacts"], youtube: ["youtube", "YouTube"], github: ["github", "GitHub"], notion: ["notion", "Notion"],
-    slack: ["slack", "Slack"], spotify: ["spotify", "Spotify"] };
+    contacts: ["contacts", "Google Contacts"], classroom: ["classroom", "Google Classroom"], youtube: ["youtube", "YouTube"], github: ["github", "GitHub"],
+    notion: ["notion", "Notion"], slack: ["slack", "Slack"], spotify: ["spotify", "Spotify"], linear: ["linear", "Linear"] };
   function appOf(tool) {
     const t = String(tool || "").toLowerCase().replace(/^app_/, "").replace(/^mcp__?/, "");
     for (const [p, id, n] of APP_PREFIX) if (t === p || t.startsWith(p + "_") || t.startsWith(p + "__")) return { id, name: n };
@@ -373,8 +373,9 @@
   const needsSignIn = r => /connection has expired|isn't connected, is turned off or has expired|needs? (to )?(re)?connect/i.test(String(r || ""));
   // The logo file (icons/<file>.svg) for an app row, and whether it is a single dark mark the dark theme lifts.
   const APP_LOGO = { gmail: "gmail", calendar: "gcalendar", drive: "gdrive", youtube: "youtube", slack: "slack-color", spotify: "spotify-color",
-    linear: "linear", google: "google", contacts: "google", classroom: "google", github: "github", notion: "notion" };
-  const appLogo = id => APP_LOGO[id] ? { file: APP_LOGO[id], mono: id === "github" || id === "notion" } : null;
+    linear: "linear", google: "google", contacts: "gcontacts", classroom: "gclassroom", github: "github", notion: "notion" };
+  // Linear's mark is near-black like GitHub's and Notion's, so the dark theme lifts it too (it vanished on the dark ground).
+  const appLogo = id => APP_LOGO[id] ? { file: APP_LOGO[id], mono: id === "github" || id === "notion" || id === "linear" } : null;
 
   function describe(name, args) {
     const a = parseArgs(args);
