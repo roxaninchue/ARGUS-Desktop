@@ -46,7 +46,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  replaytasks mine   -repo DIR -out tasks.jsonl [-skips skips.jsonl] [-validate=true] [-jobs N] [-max N] [-want N] [-tags T] [-redact FILE]
+  replaytasks mine   -repo DIR -out tasks.jsonl [-skips skips.jsonl] [-validate=true] [-jobs N] [-max N] [-want N] [-tags T] [-redact FILE] [-resume]
   replaytasks export -repo DIR -tasks tasks.jsonl -id ID -dir OUT [-hide-tests]`)
 }
 
@@ -65,6 +65,7 @@ func runMine(args []string) error {
 	fs.DurationVar(&o.Timeout, "timeout", defaultTimeout, "limit for each go test run")
 	redact := fs.String("redact", "", "optional file of words to keep out of prompts, one per line (`word` or `word => replacement`)")
 	work := fs.String("work", "", "scratch directory for worktrees (default: a temp dir)")
+	resume := fs.Bool("resume", false, "keep the tasks and skips already in -out and -skips and judge only the rest")
 	fs.Parse(args)
 	if *redact != "" {
 		r, err := loadRedactions(*redact)
@@ -75,17 +76,9 @@ func runMine(args []string) error {
 	}
 	o.Work = *work
 	o.Log = os.Stderr
-	res, err := mine(o)
+	res, err := mineToFiles(o, *out, *skips, *resume)
 	if err != nil {
 		return err
-	}
-	if err := writeJSONL(*out, res.Tasks); err != nil {
-		return err
-	}
-	if *skips != "" {
-		if err := writeJSONL(*skips, res.Skips); err != nil {
-			return err
-		}
 	}
 	fmt.Fprint(os.Stderr, res.Summary())
 	return nil

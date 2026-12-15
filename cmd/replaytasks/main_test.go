@@ -390,3 +390,44 @@ func TestFixProblemNamesWhyATestCantGrade(t *testing.T) {
 		t.Errorf("not run: %q", r)
 	}
 }
+
+func TestMineToFilesKeepsResultsAndResumes(t *testing.T) {
+	needTools(t, "go")
+	r := newTestRepo(t)
+	dir := t.TempDir()
+	out, skips := filepath.Join(dir, "tasks.jsonl"), filepath.Join(dir, "skips.jsonl")
+
+	// A run that stops after the first task has already written it.
+	if _, err := mineToFiles(mineOptions{Repo: r.dir, Validate: true, Want: 1}, out, skips, false); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := readJSONL[Task](out)
+	if len(first) != 1 || first[0].FixSHA != r.sha["Negate numbers"] {
+		t.Fatalf("after the first run: %+v", first)
+	}
+
+	// Resuming judges only the rest and ends with everything, newest first.
+	res, err := mineToFiles(mineOptions{Repo: r.dir, Validate: true}, out, skips, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks, _ := readJSONL[Task](out)
+	sk, _ := readJSONL[Skip](skips)
+	if len(tasks) != 2 || tasks[0].FixSHA != r.sha["Negate numbers"] || tasks[1].FixSHA != r.sha["Add returns the sum"] {
+		t.Fatalf("after resuming: %+v", tasks)
+	}
+	if len(sk) != 1 || sk[0].Reason != "tests pass at base" || res.SkipReasons["tests pass at base"] != 1 || len(res.Tasks) != 2 {
+		t.Fatalf("skips after resuming: %+v, summary %v", sk, res.SkipReasons)
+	}
+	if res.Judged != 2 {
+		t.Fatalf("resume should judge the 2 candidates left, judged %d", res.Judged)
+	}
+
+	// A line cut short by a crash is dropped, not fatal.
+	f, _ := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0o644)
+	f.WriteString(`{"id":"cut`)
+	f.Close()
+	if got, err := readJSONL[Task](out); err != nil || len(got) != 2 {
+		t.Fatalf("reading a cut file: %v, %d tasks", err, len(got))
+	}
+}

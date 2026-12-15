@@ -53,7 +53,20 @@ func mine(o mineOptions) (Result, error) {
 		}
 	}
 	res.Candidates = len(cands)
-	logf("%d commits scanned, %d candidates", res.Scanned, len(cands))
+	for _, c := range cands {
+		res.Order = append(res.Order, c.SHA)
+	}
+	if len(o.Done) > 0 {
+		var todo []*candidate
+		for _, c := range cands {
+			if !o.Done[c.SHA] {
+				todo = append(todo, c)
+			}
+		}
+		logf("%d already judged in an earlier run", len(cands)-len(todo))
+		cands = todo
+	}
+	logf("%d commits scanned, %d candidates", res.Scanned, res.Candidates)
 
 	type outcome struct {
 		task *Task
@@ -113,6 +126,9 @@ func mine(o mineOptions) (Result, error) {
 						cancel()
 					case t != nil:
 						outs[i].task = t
+						if o.Emit != nil {
+							o.Emit(t, nil)
+						}
 						kept++
 						logf("[%d/%d] kept %s (%d tasks)", i+1, len(cands), shortSHA(cands[i].SHA), kept)
 						if o.Want > 0 && kept >= o.Want {
@@ -122,6 +138,9 @@ func mine(o mineOptions) (Result, error) {
 						// Stopped because enough tasks were found; this candidate was never judged.
 					default:
 						outs[i].skip = sk
+						if o.Emit != nil {
+							o.Emit(nil, sk)
+						}
 						logf("[%d/%d] skip %s: %s", i+1, len(cands), shortSHA(cands[i].SHA), sk.Reason)
 					}
 					mu.Unlock()
@@ -134,6 +153,9 @@ func mine(o mineOptions) (Result, error) {
 		}
 	}
 	for _, out := range outs {
+		if out.task != nil || out.skip != nil {
+			res.Judged++
+		}
 		switch {
 		case out.task != nil:
 			res.Tasks = append(res.Tasks, *out.task)

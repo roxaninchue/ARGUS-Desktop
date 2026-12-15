@@ -71,6 +71,8 @@ type mineOptions struct {
 	Timeout               time.Duration
 	Redact                []redaction
 	Log                   io.Writer
+	Done                  map[string]bool        // candidates judged in an earlier run, left out
+	Emit                  func(t *Task, s *Skip) // called as each validated candidate is judged
 }
 
 // Result is what a mine run found.
@@ -78,6 +80,8 @@ type Result struct {
 	Scanned     int            // non-merge commits looked at
 	NotCand     map[string]int // why a scanned commit was not a candidate
 	Candidates  int
+	Order       []string // candidate SHAs, newest first
+	Judged      int      // candidates judged in this run
 	Tasks       []Task
 	Skips       []Skip
 	SkipReasons map[string]int
