@@ -376,6 +376,21 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     // The user picker (users.js): window.__users is { show, current, users: [...] }; calls land in window.__userCalls.
     UsersState: async () => (window.__users || { show: false, current: "main", users: [] }),
     UsersEnter: async (id, pin) => { (window.__userCalls = window.__userCalls || []).push(["enter", id, pin]); const u = ((window.__users || {}).users || []).find(x => x.id === id); return u && u.pin && u.pin !== pin ? "That PIN isn't right." : ""; },
+    UsersLabel: async (id, label) => { (window.__userCalls = window.__userCalls || []).push(["label", id, label]); return ""; },
+    // A user's instances a page at a time: window.__instances[of] is every one, or __instanceCount makes them up.
+    UsersFind: async (of, query, offset, limit) => {
+      (window.__userCalls = window.__userCalls || []).push(["find", of, query, offset, limit]);
+      const n = (window.__instanceCount || {})[of], q = String(query || "").trim().toLowerCase().replace(/^#/, "").replace(/[,. ]/g, "");
+      const mk = i => ({ id: of + "-i" + i, name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: i, of, label: i === 777777 ? "Taxes" : "" });
+      if (n) {
+        if (/^\d+$/.test(q)) { const hits = []; for (let len = q.length, lo = +q; hits.length < offset + limit && lo <= n + 1; lo *= 10, len++) { const hi = Math.min(n + 1, (+q + 1) * 10 ** (len - q.length) - 1); for (let i = Math.max(2, lo); i <= hi && hits.length < offset + limit; i++) hits.push(mk(i)); } return { total: hits.length, users: hits.slice(offset) }; }
+        if (q) return /tax/.test(q) && n >= 777776 ? { total: 1, users: offset ? [] : [mk(777777)] } : { total: 0, users: [] };
+        const users = []; for (let i = 2 + offset; i < 2 + offset + limit && i <= n + 1; i++) users.push(mk(i));
+        return { total: n, users };
+      }
+      const all = ((window.__users || {}).users || []).filter(u => u.kind === "instance" && u.of === of && (!q || String(u.num).startsWith(q) || (u.label || "").toLowerCase().includes(q)));
+      return { total: all.length, users: all.slice(offset, offset + limit) };
+    },
     UsersAdd: async (kind, of) => { (window.__userCalls = window.__userCalls || []).push(["add", kind, of]); return ""; },
     UsersSetPIN: async pin => { (window.__userCalls = window.__userCalls || []).push(["pin", pin]); return ""; },
     UsersRemove: async id => { (window.__userCalls = window.__userCalls || []).push(["remove", id]); return ""; },

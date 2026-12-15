@@ -72,7 +72,7 @@ body.signwait > .userpick { visibility: visible; }
   background: var(--ink); color: var(--on-ink); font: 700 17px/1 var(--display); font-variant-numeric: tabular-nums; border: 3px solid var(--ground);
   box-shadow: 0 6px 18px rgba(0,0,0,.35); z-index: 1; }
 .uptagrow { margin-top: 10px; min-height: 34px; align-items: center; display: flex; justify-content: center; }
-.uptag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 12px; border-radius: var(--r-pill);
+.uptag { max-width: min(320px, 80vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 12px; border-radius: var(--r-pill);
   font: 600 12px var(--sans); letter-spacing: .01em; color: var(--ink); background: var(--raised); border: 1px solid var(--hair2);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .uptag:not(:has(.uptagbtn)) { padding-right: 12px; }
@@ -108,7 +108,8 @@ body.signwait > .userpick { visibility: visible; }
 .upchip.cur::before { content: ""; position: absolute; left: 50%; bottom: -7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); opacity: .7; }
 .upmini { position: relative; width: 38px; height: 38px; border-radius: 50%; }
 .upmini .upin { border: 0; font-size: 16px; }
-.upmini .uppip { right: -5px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-width: 2px; font-size: 10px; border-radius: 9px; box-shadow: none; }
+.upmini .uppip { right: auto; left: 50%; bottom: -5px; transform: translateX(-50%); min-width: 16px; height: 15px; padding: 0 4px; border-width: 1.5px; font-size: 9px; letter-spacing: -.01em; border-radius: 8px; box-shadow: none; white-space: nowrap; }
+.upmini .uppip.wide { font-size: 8.5px; padding: 0 3px; }
 .upmini.inst .upin { box-shadow: inset 0 0 0 2px var(--brand); }
 .upmini .upghost { width: 22px; height: 22px; }
 .upchip.addc { width: 46px; height: 46px; opacity: .8; color: var(--sub); border: 1px dashed var(--hair2); background: transparent; }
@@ -116,6 +117,43 @@ body.signwait > .userpick { visibility: visible; }
 .upchip.addc:hover, .upchip.addc:focus-visible { color: var(--ink); border-color: var(--ink); opacity: 1; }
 .userpick:has(.upshelf) { grid-template-rows: auto auto 1fr auto auto; }
 .userpick:has(.upshelf) .uppower { padding-top: 4px; }
+
+/* A million instances (Finn, 2026-12-15): numbers stay short on badges, a capsule ends in "+N" that opens the
+   sheet, and the shelf shows a window of capsules with counts at either end. */
+.uppip.wide { font-size: 14px; padding: 0 10px; }
+.upchip.more, .upchip.edge { width: auto; min-width: 46px; padding: 0 12px; border-radius: 23px; opacity: .85; color: var(--ink);
+  font: 600 13px var(--sans); font-variant-numeric: tabular-nums; background: var(--faint2); }
+.upchip.edge { background: transparent; color: var(--sub); border: 1px solid var(--hair2); }
+.upchip.more:hover, .upchip.edge:hover, .upchip.more:focus-visible, .upchip.edge:focus-visible { opacity: 1; color: var(--ink); }
+
+.upsheet { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: color-mix(in srgb, var(--ground) 55%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: upin .16s ease-out; }
+.upsh { width: min(440px, 92vw); height: min(560px, 80vh); display: grid; grid-template-rows: auto auto 1fr; border-radius: 22px; overflow: hidden;
+  background: var(--raised); border: 1px solid var(--hair2); box-shadow: 0 30px 80px rgba(0,0,0,.35); animation: upshin .24s cubic-bezier(.16,1,.3,1); }
+@keyframes upshin { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.upshhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 16px 10px 22px; }
+.upshhead b { display: block; font: 600 16px var(--display); }
+.upshcount { display: block; margin-top: 2px; font: 500 12px var(--sans); color: var(--sub); font-variant-numeric: tabular-nums; }
+.upshx { width: 30px; height: 30px; background: var(--faint2); color: var(--ink); }
+.upshx svg { width: 13px; height: 13px; }
+.upshsearch { display: flex; align-items: center; gap: 9px; margin: 0 16px 8px; padding: 0 14px; height: 40px; border-radius: 12px; background: var(--faint2); color: var(--sub); }
+.upshsearch:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 30%, transparent); }
+.upshsearch svg { width: 15px; height: 15px; flex: none; }
+.upshsearch input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: 500 14px var(--sans); }
+.upshlist { position: relative; overflow-y: auto; overscroll-behavior: contain; contain: strict; padding: 0 8px; outline: 0; }
+.upshspace { width: 1px; }
+.upshrow { position: absolute; left: 8px; right: 8px; height: 48px; margin-top: 2px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink); text-align: left; cursor: pointer; contain: layout paint; }
+.upshrow:hover, .upshrow:focus-visible { background: var(--faint2); outline: 0; }
+.upshrow.on { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.upshrow .upmini { width: 34px; height: 34px; flex: none; }
+.upshname { display: flex; flex-direction: column; min-width: 0; }
+.upshname b { font: 600 14px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.upshname span { font: 500 12px var(--sans); color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.upshrow.wait { cursor: default; }
+.upmini.ghost { background: var(--faint2); border-radius: 50%; }
+.upshname i { display: block; width: 120px; height: 10px; border-radius: 5px; background: var(--faint2); }
+.upshnone { padding: 40px 20px; text-align: center; color: var(--sub); font: 500 13px var(--sans); }
 
 /* Going in (Finn, 2026-12-15): the picker lifts away while the desktop settles in under it. */
 .userpick.leaving { pointer-events: none; animation: upleave .52s cubic-bezier(.4,0,.2,1) forwards; }

@@ -4,7 +4,7 @@
 // that add a user. The first sign-in screen (account.js signGate) and the Windows Hello / Touch ID lock
 // (bioLockScreen) are unchanged: the picker sits over them and goes away once a user comes in.
 (function () {
-  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "", confirmRm = false, naming = false;
+  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "", confirmRm = false, naming = false, sheet = null;
   const ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -14,7 +14,12 @@
   const many = () => st && st.users && st.users.length > 1;
   const sel = () => st.users[idx];
   const EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
-  const reduced = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = () => window.ArgusMotion ? !window.ArgusMotion.enabled : !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // Numbers at any size (Finn, 2026-12-15: "millions of instances of one account"): in full where there's room
+  // (Instance 1,048,576), short on a badge (1.0M).
+  const fmtN = n => Number(n || 0).toLocaleString("en-US");
+  const shortN = n => n < 10000 ? String(n) : n < 1e6 ? (n < 1e5 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") : Math.floor(n / 1e3)) + "K" : (n < 1e7 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") : Math.floor(n / 1e6)) + "M";
+  const PER_GROUP = 5; // chips a user's capsule shows on the shelf, the original included
 
   // Telling users apart (Finn, 2026-12-15: "keeping them both named Roxan is difficult. Maybe a way to tell an
   // instance from the original"). An instance carries a number on its badge and a tag under its name (its label,
@@ -24,7 +29,7 @@
   function tagOf(u) {
     if (!u || !u.signed_in) return "";
     if (u.label) return u.label;
-    if (u.kind === "instance") return "Instance " + (u.num || 2);
+    if (u.kind === "instance") return "Instance " + fmtN(u.num || 2);
     if (u.copies > 0) return "Original";
     return "";
   }
@@ -50,7 +55,7 @@
 
   function badge(u, mini) {
     const b = h("div", mini ? "upmini" : "upav");
-    if (u && u.kind === "instance") { b.classList.add("inst"); const pip = h("span", "uppip"); pip.textContent = u.num || 2; b.append(pip); }
+    if (u && u.kind === "instance") { b.classList.add("inst"); const pip = h("span", "uppip"); pip.textContent = shortN(u.num || 2); if (String(pip.textContent).length > 3) pip.classList.add("wide"); b.append(pip); }
     if (!u) { const inner = h("div", "upin empty"); inner.innerHTML = PERSON; b.append(inner); return b; } // the new user's slot
     const inner = h("div", "upin");
     inner.style.background = avColor(u); inner.textContent = avLetter(u);
@@ -82,7 +87,7 @@
     const side = adding ? ["back", ARROW_L, "Back to " + u.name, "none", "", ""] : many() ? ["prev", ARROW_L, "Previous user", "next", ARROW_R, "Next user"] : ["add", PLUS, "Add a user", "add", PLUS, "Add a user"];
     const canName = !adding && !setting && u.signed_in && (u.kind === "instance" || u.copies > 0 || !!u.label || twins(u));
     const tag = adding ? "" : tagOf(u);
-    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.dup && !confirmRm ? `Same account as ${esc(u.dup)}` : u.kind === "instance" ? "Same account · its own chats and memory" : u.copies > 0 ? `${esc(u.email || "Signed in")} · ${u.copies === 1 ? "1 instance" : u.copies + " instances"}` : many() ? esc(u.email || (u.current ? "Signed in" : "User")) : "Only user on this computer";
+    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.dup && !confirmRm ? `Same account as ${esc(u.dup)}` : u.kind === "instance" ? "Same account · its own chats and memory" : u.copies > 0 ? `${esc(u.email || "Signed in")} · ${u.copies === 1 ? "1 instance" : fmtN(u.copies) + " instances"}` : many() ? esc(u.email || (u.current ? "Signed in" : "User")) : "Only user on this computer";
     el.innerHTML = `<div class="upbrand"><img class="logo" src="logo.svg" alt=""><span>${BrandName.UPPER}</span></div>
       <div class="upclock"><div class="upt"></div><div class="upd"></div></div>
       <div class="upstage">
@@ -94,12 +99,15 @@
         <div class="out small upout" role="alert">${msg ? esc(msg) : ""}</div>
         <div class="uplinks"></div>
       </div>
-      ${many() && !adding ? `<div class="upshelf" role="listbox" aria-label="Users">${groups().map(g => `<div class="upgrp${g.length > 1 ? " multi" : ""}">${g.map(i => `<button class="upchip${i === idx ? " on" : ""}${st.users[i].current ? " cur" : ""}" role="option" aria-selected="${i === idx}" data-i="${i}" title="${esc(fullName(st.users[i]))}" aria-label="${esc(fullName(st.users[i]))}"></button>`).join("")}</div>`).join("")}<button class="upchip addc" title="Add a user" aria-label="Add a user">${PLUS}</button></div>` : ""}
+      ${many() && !adding ? shelf() : ""}
+      ${sheet ? `<div class="upsheet" role="dialog" aria-label="${esc(sheet.title)}"></div>` : ""}
       <div class="uppower"><button class="upoff" aria-label="Shut down ${BrandName.NAME}" title="Quit ${BrandName.NAME} completely"><span class="upoffi">${POWER}</span><span class="upoffl">Shut Down</span></button></div>`;
     const slot = $(".upslot", el);
     slot.append(badge(adding ? null : u));
-    $$(".upchip[data-i]", el).forEach(c => { const v = st.users[+c.dataset.i]; c.append(badge(v, true)); c.onclick = () => pick(+c.dataset.i); });
+    $$(".upchip[data-i]", el).forEach(c => { if (!c.dataset.edge) c.append(badge(st.users[+c.dataset.i], true)); c.onclick = () => pick(+c.dataset.i); });
     const ac = $(".upchip.addc", el); if (ac) ac.onclick = choose;
+    $$(".upchip.more", el).forEach(c => c.onclick = () => openSheet(c.dataset.of));
+    if (sheet) drawSheet();
     const on = $(".upchip.on", el); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
     if (slide) { [slot, $(".upname", el), $(".uptagrow", el), $(".upline", el)].forEach(x => x && x.classList.add(slide)); slide = ""; }
     const tb = $(".uptagbtn", el); if (tb) tb.onclick = e => { e.stopPropagation(); naming = true; draw(); };
@@ -169,12 +177,169 @@
     $$(".upnav.back", el).forEach(b => b.onclick = back);
   }
 
+  // The shelf: one capsule per user. A capsule holds the original and at most PER_GROUP - 1 instances (those
+  // around the one selected), then a "+N" chip that opens every instance, so the shelf is the same size with
+  // 3 instances or 3 million.
+  function shelf() {
+    const chip = i => `<button class="upchip${i === idx ? " on" : ""}${st.users[i].current ? " cur" : ""}" role="option" aria-selected="${i === idx}" data-i="${i}" title="${esc(fullName(st.users[i]))}" aria-label="${esc(fullName(st.users[i]))}"></button>`;
+    // Many separate users: the shelf shows the 7 capsules around the selected one, with how many sit either side.
+    const all = groups(), gi = Math.max(0, all.findIndex(g => g.includes(idx))), MAXC = 7;
+    const g0 = Math.max(0, Math.min(gi - 3, all.length - MAXC)), win = all.slice(g0, g0 + MAXC);
+    const edge = (n, i, side) => n > 0 ? `<button class="upchip edge" data-i="${i}" data-edge="1" title="${fmtN(n)} more users" aria-label="${fmtN(n)} more users ${side}">${shortN(n)}</button>` : "";
+    const caps = win.map(g => {
+      const head = g.filter(i => st.users[i].kind !== "instance"), inst = g.filter(i => st.users[i].kind === "instance");
+      const room = PER_GROUP - head.length;
+      let from = 0;
+      const at = inst.indexOf(idx);
+      if (at >= 0) from = Math.max(0, Math.min(at - Math.floor(room / 2), inst.length - room));
+      const shown = inst.slice(from, from + room);
+      const root = st.users[g[0]], total = head.length && root.kind !== "instance" ? (root.copies || 0) : inst.length;
+      const rest = Math.max(0, total - shown.length);
+      const more = rest > 0 ? `<button class="upchip more" data-of="${esc(rootOf(st.users[g[0]]))}" title="All ${fmtN(total)} instances" aria-label="All ${fmtN(total)} instances of ${esc(root.name)}">+${shortN(rest)}</button>` : "";
+      return `<div class="upgrp${head.length + shown.length > 1 || more ? " multi" : ""}">${head.map(chip).join("")}${shown.map(chip).join("")}${more}</div>`;
+    });
+    const before = all.slice(0, g0).length, after = all.length - g0 - win.length;
+    return `<div class="upshelf" role="listbox" aria-label="Users">${edge(before, before ? all[g0 - 1][0] : 0, "before")}${caps.join("")}${edge(after, after ? all[g0 + win.length][0] : 0, "after")}<button class="upchip addc" title="Add a user" aria-label="Add a user">${PLUS}</button></div>`;
+  }
+
+  // Keep the cards the picker has in its order: each user, then its instances by number. Cards from UsersFind
+  // join their user's group; a card already here is updated, never doubled.
+  function place(cards) {
+    const by = new Map(st.users.map(u => [u.id, u]));
+    cards.forEach(c => by.set(c.id, Object.assign(by.get(c.id) || {}, c)));
+    const order = new Map();
+    st.users.forEach(u => { const r = rootOf(u); if (!order.has(r)) order.set(r, order.size); });
+    const cur = st.users[idx] && st.users[idx].id;
+    st.users = [...by.values()].sort((a, b) => {
+      const ga = order.has(rootOf(a)) ? order.get(rootOf(a)) : 1e9, gb = order.has(rootOf(b)) ? order.get(rootOf(b)) : 1e9;
+      if (ga !== gb) return ga - gb;
+      const na = a.kind === "instance" ? a.num || 2 : 1, nb = b.kind === "instance" ? b.num || 2 : 1;
+      return na - nb;
+    });
+    const i = st.users.findIndex(u => u.id === cur);
+    if (i >= 0) idx = i;
+  }
+  const loaded = of => st.users.filter(u => u.kind === "instance" && u.of === of);
+  const totalOf = of => { const r = st.users.find(u => u.id === of); return r ? r.copies || 0 : loaded(of).length; };
+
+  // Arrowing past the instances the picker has fetches the next page (in number order) before moving on.
+  async function more(of) {
+    if (!API().UsersFind) return false;
+    const have = loaded(of), nums = have.map(u => u.num || 2).sort((a, b) => a - b);
+    let run = 0; // the instances fetched in order so far (this Argus's own user may sit further on)
+    const max = nums.length ? nums[Math.min(nums.length, 24) - 1] : 0;
+    run = nums.filter(n => n <= max).length;
+    const p = await API().UsersFind(of, "", Math.max(run, have.length - 1), 50);
+    const fresh = (p && p.users || []).filter(c => !have.some(u => u.id === c.id));
+    if (!fresh.length) return false;
+    place(fresh);
+    return true;
+  }
+
+  // Every instance, a page at a time: a search (a number or part of a label) and a list that only ever draws the
+  // rows on screen, so a million rows cost what thirty do.
+  const ROW = 52;
+  function openSheet(of) {
+    const r = st.users.find(u => u.id === of) || st.users.find(u => u.of === of);
+    sheet = { of, title: `${r ? r.name : "User"}'s instances`, q: "", total: totalOf(of), pages: new Map(), want: new Set(), gen: 0, top: 0 };
+    naming = false; setting = false;
+    draw();
+  }
+  function closeSheet() { sheet = null; draw(); }
+  function drawSheet() {
+    const box = $(".upsheet", el);
+    box.innerHTML = `<div class="upsh">
+        <div class="upshhead"><div><b>${esc(sheet.title)}</b><span class="upshcount">${fmtN(sheet.total)} ${sheet.q ? "found" : sheet.total === 1 ? "instance" : "instances"}</span></div><button class="upbtn upshx" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="upshsearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Jump to a number, or search labels" aria-label="Find an instance" value="${esc(sheet.q)}"></div>
+        <div class="upshlist" tabindex="-1"><div class="upshspace"></div></div>
+      </div>`;
+    $(".upshx", box).onclick = closeSheet;
+    box.onclick = e => { if (e.target === box) closeSheet(); };
+    const list = $(".upshlist", box), inp = $("input", box);
+    list.scrollTop = sheet.top;
+    let t = null;
+    inp.oninput = () => { clearTimeout(t); t = setTimeout(() => { sheet.q = inp.value; sheet.pages = new Map(); sheet.want = new Set(); sheet.gen++; sheet.top = 0; list.scrollTop = 0; rows(true); }, 140); };
+    inp.onkeydown = e => {
+      if (e.key === "Enter") { e.preventDefault(); const f = $(".upshrow", list); if (f) f.click(); }
+      if (e.key === "ArrowDown") { e.preventDefault(); const f = $(".upshrow", list); if (f) f.focus(); }
+    };
+    list.onkeydown = e => {
+      const r = e.target.closest && e.target.closest(".upshrow"); if (!r) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault(); const i = +r.dataset.n + (e.key === "ArrowDown" ? 1 : -1);
+        if (i < 0) { inp.focus(); return; }
+        list.scrollTop = Math.max(list.scrollTop, (i + 1) * ROW - list.clientHeight); list.scrollTop = Math.min(list.scrollTop, i * ROW);
+        rows(); const nx = $(`.upshrow[data-n="${i}"]`, list); if (nx) nx.focus();
+      }
+    };
+    let raf = 0; // at most one redraw a frame however fast the wheel spins
+    list.onscroll = () => { sheet.top = list.scrollTop; if (!raf) raf = requestAnimationFrame(() => { raf = 0; rows(); }); };
+    rows(true);
+    setTimeout(() => inp.focus(), 30);
+  }
+  const PAGE = 100;
+  async function fetchPage(p) {
+    if (!sheet || sheet.want.has(p) || !API().UsersFind) return;
+    sheet.want.add(p);
+    const gen = sheet.gen;
+    const r = await API().UsersFind(sheet.of, sheet.q, p * PAGE, PAGE);
+    if (!sheet || gen !== sheet.gen) return;
+    sheet.total = r && r.total || 0;
+    sheet.pages.set(p, r && r.users || []);
+    rows(true);
+  }
+  function rows(force) {
+    if (!sheet || !el) return;
+    const list = $(".upshlist", el); if (!list) return;
+    const space = $(".upshspace", list), count = $(".upshcount", el);
+    space.style.height = sheet.total * ROW + "px";
+    if (count) count.textContent = `${fmtN(sheet.total)} ${sheet.q ? "found" : sheet.total === 1 ? "instance" : "instances"}`;
+    const h = list.clientHeight || 420, first = Math.max(0, Math.floor(list.scrollTop / ROW) - 4), last = Math.min(sheet.total || PAGE, Math.ceil((list.scrollTop + h) / ROW) + 4);
+    const key = first + ":" + last + ":" + sheet.gen + ":" + sheet.pages.size;
+    if (!force && key === sheet.drawn) return;
+    sheet.drawn = key;
+    // Ask only for the pages on screen, and only once the list slows down: dragging the scrollbar across a million
+    // rows asks for the page it lands on, not every page it passes.
+    clearTimeout(sheet.fetchT);
+    const need = () => { for (let p = Math.floor(first / PAGE); p <= Math.floor(Math.max(first, last - 1) / PAGE); p++) if (!sheet.pages.has(p)) fetchPage(p); };
+    if (force || !sheet.pages.size) need(); else sheet.fetchT = setTimeout(need, 90);
+    if (sheet.pages.size > 12) { const keep = Math.floor(first / PAGE); [...sheet.pages.keys()].forEach(p => { if (Math.abs(p - keep) > 3) { sheet.pages.delete(p); sheet.want.delete(p); } }); } // hold a few pages, not all of them
+    const focusN = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("upshrow") ? document.activeElement.dataset.n : null;
+    $$(".upshrow, .upshnone", list).forEach(x => x.remove());
+    if (sheet.pages.size && !sheet.total) { const n = h_("upshnone"); n.textContent = sheet.q ? `No instance matches “${sheet.q}”.` : "No instances yet."; list.append(n); return; }
+    for (let i = first; i < last; i++) {
+      const pg = sheet.pages.get(Math.floor(i / PAGE)), u = pg && pg[i % PAGE];
+      const row = document.createElement("button");
+      row.className = "upshrow" + (u ? "" : " wait") + (u && st.users[idx] && st.users[idx].id === u.id ? " on" : "");
+      row.style.top = i * ROW + "px"; row.dataset.n = i;
+      if (u) {
+        row.append(badge(u, true));
+        const t = document.createElement("span"); t.className = "upshname";
+        t.innerHTML = `<b>${u.label ? esc(u.label) : "Instance " + fmtN(u.num || 2)}</b><span>${u.label ? "Instance " + fmtN(u.num || 2) + " · " : ""}${u.current ? "This Argus" : u.has_pin ? "PIN" : "Same account"}</span>`;
+        row.append(t);
+        row.onclick = () => { place([u]); idx = st.users.findIndex(x => x.id === u.id); sheet = null; slide = "fromr"; draw(); };
+      } else row.innerHTML = `<span class="upmini ghost"></span><span class="upshname"><i></i></span>`;
+      list.append(row);
+    }
+    if (focusN != null) { const f = $(`.upshrow[data-n="${focusN}"]`, list); if (f) f.focus(); }
+  }
+  const h_ = c => { const d = document.createElement("div"); d.className = c; return d; };
+
   // The plus: the picker moves over to an empty badge for the new user, with the two ways to add one under it.
   function choose() { if (busy) return; setting = false; naming = false; adding = true; slide = "fromr"; draw(); }
   function back() { if (!adding) return; adding = false; slide = "froml"; draw(); }
 
   function pick(i) { if (busy || i === idx || adding) return; confirmRm = false; naming = false; setting = false; slide = i > idx ? "fromr" : "froml"; idx = i; draw(); }
-  function move(d) { if (busy) return; confirmRm = false; naming = false; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
+  async function move(d) {
+    if (busy || sheet) return; confirmRm = false; naming = false;
+    if (adding) { if (d < 0) back(); return; }
+    if (!many()) return;
+    setting = false;
+    // At the last instance the picker has of a user with more of them, fetch the next ones first.
+    const u = sel(), of = rootOf(u), nx = st.users[idx + 1];
+    if (d > 0 && (!nx || rootOf(nx) !== of) && loaded(of).length < totalOf(of)) { busy = true; try { await more(of); } finally { busy = false; } }
+    slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw();
+  }
 
   async function enter(pin) {
     if (busy) return;
@@ -258,14 +423,15 @@
   document.addEventListener("keydown", e => {
     if (!el) return;
     const typing = naming || (e.target && e.target.tagName === "INPUT" && e.target.value);
-    if (e.key === "ArrowLeft" && !typing) { e.preventDefault(); move(-1); }
+    if (sheet && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { /* the sheet's search field keeps them */ }
+    else if (e.key === "ArrowLeft" && !typing) { e.preventDefault(); move(-1); }
     else if (e.key === "ArrowRight" && !typing) { e.preventDefault(); move(1); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (adding) back(); else if (naming) { naming = false; draw(); } else if (setting) { setting = false; draw(); } }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (sheet) closeSheet(); else if (adding) back(); else if (naming) { naming = false; draw(); } else if (setting) { setting = false; draw(); } }
     if (!el.contains(e.target)) { e.stopPropagation(); }
   }, true);
   document.addEventListener("focusin", e => {
     if (!el || el.contains(e.target)) return;
-    const f = $("input, .upenter", el); if (f) f.focus();
+    const f = $(".upsheet input", el) || $("input, .upenter", el); if (f) f.focus();
   }, true);
 
   window.Users = { refresh, count: async () => { const s = await API().UsersState(); return s && s.users ? s.users.length : 0; }, switchUser: async () => { const s = await API().UsersSwitch(); if (s && s.show) { setting = adding = false; show(s); } } };

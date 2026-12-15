@@ -136,6 +136,57 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     await tick(800);
     ok(!d.querySelector(".userpick"), "then it's gone");
   }
+  // Finn, 2026-12-15: "consider how it would look if I made millions of instances of one account", and "the
+  // resources must go to what's necessary". A million instances: the picker holds 24 of them, the shelf shows a
+  // few and "+N", the sheet draws only the rows on screen and asks for one page at a time.
+  {
+    const N = 1000000;
+    const us = [{ id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true, copies: N }];
+    for (let i = 2; i <= 25; i++) us.push({ id: "main-i" + i, name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: i, of: "main" });
+    us.push({ id: "ana", name: "Ana", email: "ana@x.io", signed_in: true });
+    const { w, d, errs } = await page({ show: true, current: "main", users: us });
+    w.__instanceCount = { main: N };
+    await wait(() => d.querySelector(".userpick"));
+    const p = () => d.querySelector(".userpick");
+    ok(/1,000,000 instances/.test(p().querySelector(".upline").textContent), "the count reads in full: 1,000,000 instances");
+    const caps = p().querySelectorAll(".upgrp");
+    ok(caps[0].querySelectorAll(".upchip[data-i]").length === 5 && /\+999K/.test(caps[0].querySelector(".upchip.more").textContent), "a capsule holds 5 badges and +999K, not a million");
+    ok(p().querySelectorAll(".upchip").length < 12, "the whole shelf stays under a dozen chips");
+    for (let i = 0; i < 24; i++) key(w, "ArrowRight"), await tick(5);
+    await tick(80);
+    ok(/Instance 25/.test(p().querySelector(".uptag").textContent), "arrows walk through the instances");
+    const before = (w.__userCalls || []).filter(c => c[0] === "find").length;
+    key(w, "ArrowRight"); await tick(120);
+    const finds = (w.__userCalls || []).filter(c => c[0] === "find");
+    ok(finds.length === before + 1 && /Instance 26/.test(p().querySelector(".uptag").textContent), "past the ones it has, it fetches the next page once and keeps going");
+    ok(p().querySelector(".upchip.on .uppip") && p().querySelectorAll(".upgrp")[0].querySelectorAll(".upchip[data-i]").length === 5, "the capsule follows the selected instance and stays 5 wide");
+    p().querySelector(".upchip.more").click(); await tick(120);
+    const sh = () => d.querySelector(".upsheet");
+    ok(!!sh() && /1,000,000 instances/.test(sh().textContent), "+N opens every instance");
+    ok(sh().querySelectorAll(".upshrow").length > 0 && sh().querySelectorAll(".upshrow").length <= 30, "the sheet draws only the rows on screen (" + sh().querySelectorAll(".upshrow").length + ")");
+    ok(sh().querySelector(".upshspace").style.height === N * 52 + "px", "with a spacer as tall as a million rows, so the scrollbar is honest");
+    const pages = (w.__userCalls || []).filter(c => c[0] === "find").length;
+    ok(pages - finds.length === 1, "and asks for one page to fill them");
+    const inp = sh().querySelector(".upshsearch input");
+    inp.value = "777777"; inp.dispatchEvent(new w.Event("input")); await tick(300);
+    ok(/Taxes/.test(sh().querySelector(".upshrow b").textContent) && /777,777/.test(sh().querySelector(".upshrow").textContent), "typing a number jumps to it");
+    sh().querySelector(".upshrow").click(); await tick(80);
+    ok(!sh() && /Taxes/.test(p().querySelector(".uptag").textContent) && p().querySelector(".upav .uppip").textContent === "777K", "picking it brings it to the middle, its badge reads 777K");
+    p().querySelector(".upchip.more").click(); await tick(80);
+    key(w, "Escape"); await tick(40);
+    ok(!sh() && !!p(), "Esc closes the sheet, not the picker");
+    ok(!errs.length, "no errors: " + errs.join(" | "));
+  }
+  // Many separate users: the shelf shows a window of 7 capsules with counts either side.
+  {
+    const us = [];
+    for (let i = 0; i < 40; i++) us.push({ id: "u" + i, name: "User " + i, email: i + "@x.io", signed_in: true, current: i === 20 });
+    const { d } = await page({ show: true, current: "u20", users: us });
+    await wait(() => d.querySelector(".userpick"));
+    const p = d.querySelector(".userpick");
+    ok(p.querySelectorAll(".upgrp").length === 7 && p.querySelectorAll(".upchip.edge").length === 2, "40 users: 7 capsules and a count at each end");
+    ok(p.querySelector(".upchip.edge").textContent === "17", "17 before the window");
+  }
   // First boot (not signed in, one user): no picker, the sign-in screen as before.
   {
     const { d } = await page({ show: false, current: "main", users: [{ id: "main", name: "", signed_in: false, current: true }] });
