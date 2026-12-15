@@ -125,7 +125,10 @@ func (a *App) termEnsureDesktopStack(ctx context.Context, inst TermInstance) err
 	if spec == nil || spec.DesktopSetupCmd == "" {
 		return fmt.Errorf("no desktop setup command for %s", inst.DistroID)
 	}
-	out, code, err := termRunInRootfs(ctx, rf, termInstanceTmp(inst.ID), inst.ID, "/root", spec.DesktopSetupCmd)
+	busy := func() {
+		a.termEmitBoot(inst.ID, "packages", 10, "Waiting for the Python, Go, Git and Node install to finish")
+	}
+	out, code, err := termRunPkg(ctx, rf, termInstanceTmp(inst.ID), inst.ID, spec.DesktopSetupCmd, busy)
 	if err != nil || code != 0 {
 		return fmt.Errorf("failed installing visual desktop packages (%d): %s", code, strings.TrimSpace(out))
 	}
@@ -861,7 +864,7 @@ func (a *App) TermDesktopStart(instanceID string) TermDesktopFrameResp {
 		_ = a.TermDesktopStop(instanceID)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute) // may wait for the dev tools install first (term_pkglock.go)
 	defer cancel()
 	if _, err := os.Stat(filepath.Join(termInstanceRootfs(instanceID), termDesktopStampFile)); err != nil {
 		a.termEmitBoot(instanceID, "packages", 10, "Installing the desktop (first time only)")

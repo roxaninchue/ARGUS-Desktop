@@ -2084,7 +2084,7 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 			mgr.devMu.Unlock()
 		}()
 		_ = os.MkdirAll(tmpDir, 0o777)
-		out, code, err := termRunInRootfs(ctx, rootfs, tmpDir, runID, "/root", termDevCmd(spec.DevSetupCmd, instanceID != ""))
+		out, code, err := termRunPkg(ctx, rootfs, tmpDir, runID, termDevCmd(spec.DevSetupCmd, instanceID != ""), nil)
 		if instanceID == "" {
 			_ = termRemoveAll(tmpDir)
 		}
@@ -2154,7 +2154,7 @@ func (a *App) TermDistroEnsureDevTools(id string) TermActionResp {
 	defer cancel()
 	tmpDir := filepath.Join(dir, ".setup-tmp")
 	defer os.RemoveAll(tmpDir)
-	out, code, err := termRunInRootfs(ctx, dir, tmpDir, id, "/root", spec.DevSetupCmd)
+	out, code, err := termRunPkg(ctx, dir, tmpDir, id, spec.DevSetupCmd, nil)
 	if err != nil || code != 0 {
 		return TermActionResp{OK: false, Error: fmt.Sprintf("Dev tools install failed (%d): %s", code, strings.TrimSpace(out))}
 	}

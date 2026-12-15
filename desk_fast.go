@@ -860,7 +860,7 @@ func (a *App) deskEnsureApps(ctx context.Context, inst TermInstance) error {
 	if spec == nil || spec.DesktopAppsCmd == "" {
 		return fmt.Errorf("no app bundle for %s", inst.DistroID)
 	}
-	out, code, err := termRunInRootfs(ctx, rf, termInstanceTmp(inst.ID), inst.ID, "/root", spec.DesktopAppsCmd)
+	out, code, err := termRunPkg(ctx, rf, termInstanceTmp(inst.ID), inst.ID, spec.DesktopAppsCmd, nil)
 	if err != nil || code != 0 {
 		return fmt.Errorf("installing the browser failed (%d): %s", code, clipShortCU(strings.TrimSpace(deskTail(out, 3)), 200))
 	}
