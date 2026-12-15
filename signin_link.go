@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 12 Dec 2026, a screenshot of `perch login github` run by Argus: the CLI couldn't open a browser
+// Unreleased (12 Dec 2026, a screenshot of `perch login github` run by Argus: the CLI couldn't open a browser
 // from inside the app, so the turn went digging through the CLI's code for the link). A command Argus starts that
 // keeps running as a job and has printed a sign-in page (a CLI login waiting for its callback) gets that page opened in
 // Argus's browser, beside the chat, once per job. The callback such a login waits on is on this computer

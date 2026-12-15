@@ -136,7 +136,7 @@ func (a *App) secondInstance(args []string) {
 
 // secondShows is what a second launch brings forward: "main", "orb", or "" (nothing).
 //
-// Finn, 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using ...
+// 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using ...
 // randomly it seems". Every second launch showed the main window, whatever it was for. A command Argus ran itself
 // (checking `argus-desktop --version`, starting a fresh build of its own source, a job) or a login item's
 // `--background` start is a second launch too, and it pulled Argus over the app in use with nobody asking.

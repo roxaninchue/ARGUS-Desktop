@@ -27,7 +27,7 @@ var pureViewsOn = true
 const (
 	pureViewName      = "open_view"
 	pureMediaName     = "media"
-	pureCloseViewName = "close_view" // Unreleased (Finn, 2026-12-12: "give Argus the tool to close an app"): open_view close=true, not a schema of its own
+	pureCloseViewName = "close_view" // Unreleased (2026-12-12: "give Argus the tool to close an app"): open_view close=true, not a schema of its own
 )
 
 var pureViewNames = []string{pureViewName, pureMediaName, pureCloseViewName}

@@ -133,7 +133,7 @@ func TestPureSystemNamesNoOneElse(t *testing.T) {
 	if privacy.LeaksOwner(line) {
 		t.Errorf("system line names the owner: %q", line)
 	}
-	banned := []string{"finn", "blazeinchue", strings.ToLower(brand.MAKER), "owner", "developer", "created by", "made by",
+	banned := []string{"blazeinchue", strings.ToLower(brand.MAKER), "owner", "developer", "created by", "made by",
 		"glm", "z.ai", "zhipu", "openai", "gpt", "chatgpt", "anthropic", "claude", "google", "gemini", "gemma", "meta", "llama",
 		"mistral", "deepseek", "qwen", "alibaba", "moonshot", "kimi", "xai", "grok", "cohere", "microsoft", "phi-", "groq",
 		"cerebras", "openrouter", "nvidia", "minimax", "blaze"}
@@ -229,7 +229,7 @@ func TestPureSystemSaysNoTools(t *testing.T) {
 // 0.39.1: the voice stays under its length cap, is a description and not rules, names nobody, and follows Settings ›
 // Personality. The cap is 2000 since the voice review (2026-12-13); the tool-work part is in pureToolVoice.
 func TestPureVoiceIsShort(t *testing.T) {
-	if n := len(pureVoice); n > 2000 { // 800 until the mid-task line (Finn, 2026-12-09); 900 until the voice review (Finn, 2026-12-13)
+	if n := len(pureVoice); n > 2000 { // 800 until the mid-task line (2026-12-09); 900 until the voice review (2026-12-13)
 		t.Fatalf("pureVoice is %d chars, keep it under 2000", n)
 	}
 	for _, w := range []string{"I'd be happy to help", "Could you provide the details?", "you make the plan", "asks only for what it can't work out"} {

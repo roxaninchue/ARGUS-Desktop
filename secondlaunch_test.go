@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// Finn, 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using".
+// 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using".
 func TestSecondLaunchOnlyShowsForTheUser(t *testing.T) {
 	cases := []struct {
 		args []string
@@ -16,7 +16,7 @@ func TestSecondLaunchOnlyShowsForTheUser(t *testing.T) {
 		{[]string{"--hidden"}, ""},
 		{[]string{"--version"}, ""},
 		{[]string{"-v"}, ""},
-		{[]string{"/home/finn/notes.txt"}, "main"}, // anything else the user opened stays as it was
+		{[]string{"/home/kofi/notes.txt"}, "main"}, // anything else the user opened stays as it was
 	}
 	for _, c := range cases {
 		if got := secondShows(c.args); got != c.want {

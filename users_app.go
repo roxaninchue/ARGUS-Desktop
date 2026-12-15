@@ -1,6 +1,6 @@
 package main
 
-// The user picker (Finn, 2026-12-09): ARGUS as an operating system. Every launch after a user's first
+// The user picker (2026-12-09): ARGUS as an operating system. Every launch after a user's first
 // sign-in opens on a picker: the user's badge in a circle in the middle of the screen, the name their
 // Argus knows them by under it, and arrows either side to switch users (a plus either side when they
 // are the only one, to add another). The first sign-in (Google, GitHub, email, a code) stays exactly
@@ -110,8 +110,8 @@ func (a *App) openExistingUser(id string, orig users.User) {
 	_ = a.switchTo(orig.ID)
 }
 
-// nickRe finds the name the user asked to be called in a memory line ("Goes by Finn", "Prefers to be
-// called Finny", "Call me F.", "Nickname: Finn").
+// nickRe finds the name the user asked to be called in a memory line ("Goes by Kofi", "Prefers to be
+// called Kofs", "Call me K.", "Nickname: Kofi").
 var nickRe = regexp.MustCompile(`(?i)\b(?:goes by|prefers? to be called|wants? to be called|likes? to be called|call (?:me|him|her|them)|nickname(?: is|:)?)\s+["“']?([\p{L}][\p{L}'’.-]{0,23})`)
 
 // userNickname is what the picker calls the user: the name their Argus remembers them by (a memory

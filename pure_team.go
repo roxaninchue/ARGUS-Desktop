@@ -1,6 +1,6 @@
 package main
 
-// The team in the main chat (Finn, 2026-12-15: "Connect argus to its team/bots … professionally please and with a
+// The team in the main chat (2026-12-15: "Connect argus to its team/bots … professionally please and with a
 // correct sense of when to make one, send one work, etc.").
 //
 // The team tools (team_list, ask_bot, create_bot, schedule_bot; bots_team.go) only reached the old agent loop and
@@ -47,7 +47,7 @@ func (a *App) withTeamTools(s *session, sent []llm.Tool) []llm.Tool {
 // teamSent: the turn sends this team tool.
 func teamSent(sent []llm.Tool, name string) bool { return isTeamTool(name) && toolSent(sent, name) }
 
-// pureTeamVoice is how Argus leads its team, kept short (Finn, 2026-12-15: "don't slow down response time because
+// pureTeamVoice is how Argus leads its team, kept short (2026-12-15: "don't slow down response time because
 // you are trying to fit everything into a system prompt"): the tool descriptions carry the details, this line only
 // the judgement. pureTeamVoiceEmpty is the whole of it while the team has no bots.
 const pureTeamVoice = " Argus leads the team of bots below and does quick, watched or chat-dependent work itself. " +

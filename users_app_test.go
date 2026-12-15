@@ -12,10 +12,10 @@ func TestNickname(t *testing.T) {
 	if n := userNickname(nil, "Orrin Quorrel", "x@y.z"); n != "Orrin" {
 		t.Fatalf("first name: %q", n)
 	}
-	if n := userNickname(nil, "", "finn@y.z"); n != "finn" {
+	if n := userNickname(nil, "", "kofi@y.z"); n != "kofi" {
 		t.Fatalf("email: %q", n)
 	}
-	for in, want := range map[string]string{"Goes by Finn.": "Finn", "Prefers to be called \"Blaze\"": "Blaze", "Nickname: Roxan": "Roxan"} {
+	for in, want := range map[string]string{"Goes by Kofi.": "Kofi", "Prefers to be called \"Blaze\"": "Blaze", "Nickname: Lena": "Lena"} {
 		if g := nickRe.FindStringSubmatch(in); g == nil || g[1] != want && g[1] != want+"." {
 			t.Fatalf("%q: %v", in, g)
 		}
@@ -45,9 +45,9 @@ func TestUsersPicker(t *testing.T) {
 	if v := a.usersView(); v.Show || len(v.Users) != 1 {
 		t.Fatalf("first boot, not signed in: the sign-in screen, not the picker: %+v", v)
 	}
-	users.SetProfile(home, users.Profile{Name: "Finn", SignedIn: true})
+	users.SetProfile(home, users.Profile{Name: "Kofi", SignedIn: true})
 	v := a.usersView()
-	if !v.Show || v.Users[0].Name != "Finn" || !v.Users[0].Current {
+	if !v.Show || v.Users[0].Name != "Kofi" || !v.Users[0].Current {
 		t.Fatalf("signed in: the picker: %+v", v)
 	}
 	users.SetPIN(v.Current, "2468")
@@ -90,7 +90,7 @@ func TestUsersPicker(t *testing.T) {
 	}
 }
 
-// Finn, 2026-12-11: a new account's first sign-in to an account another user has opens that user; the picker
+// 2026-12-11: a new account's first sign-in to an account another user has opens that user; the picker
 // can remove a user that was never set up.
 func TestUsersOneUserPerAccount(t *testing.T) {
 	dir := t.TempDir()
@@ -99,7 +99,7 @@ func TestUsersOneUserPerAccount(t *testing.T) {
 	t.Setenv("USERPROFILE", dir)
 	home := filepath.Join(dir, ".argus")
 	users.Seen(home)
-	users.SetProfile(home, users.Profile{Name: "Roxan", Email: "roxan@blup.me", SignedIn: true})
+	users.SetProfile(home, users.Profile{Name: "Lena", Email: "lena@example.org", SignedIn: true})
 	var to []string
 	r0, q0 := relaunchAs, quitForSwitch
 	relaunchAs = func(id string) error { to = append(to, id); return nil }
@@ -121,7 +121,7 @@ func TestUsersOneUserPerAccount(t *testing.T) {
 	if !mine.Removable || mine.SignedIn {
 		t.Fatalf("new account: %+v", mine)
 	}
-	// Signing in to Roxan's account again opens Roxan instead.
+	// Signing in to Lena's account again opens Lena instead.
 	a.openExistingUser(acct.ID, mustUser(t, "main"))
 	if len(to) != 1 || to[0] != "main" {
 		t.Fatalf("switched to %v", to)

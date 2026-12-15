@@ -1577,7 +1577,7 @@ var (
 //   - pureStallSteps steps in a row ran nothing new (every result one the turn had already seen, or not run);
 //   - the turn has run for its time budget (Composer.TurnMinutes, default pureTurnMinutes);
 //
-// No step count ends a turn (Finn, 2026-12-13: "remove steps limit completely"). pureMaxSteps is noStepLimit; a
+// No step count ends a turn (2026-12-13: "remove steps limit completely"). pureMaxSteps is noStepLimit; a
 // runaway turn still ends on a stall, the time budget, today's spend cap, or Stop. Tests set it to a small number.
 var (
 	pureMaxSteps    = noStepLimit
@@ -1587,7 +1587,7 @@ var (
 
 // noStepLimit is the step count every loop runs to: in effect none. A turn, a background agent, a bot or a phone
 // request ends when its work is done, when it stalls, at a time budget, at today's spend cap, or on Stop; never at a
-// count of steps (Finn, 2026-12-13). It is a count no loop reaches, not a sentinel, so arithmetic on it stays safe.
+// count of steps (2026-12-13). It is a count no loop reaches, not a sentinel, so arithmetic on it stays safe.
 const noStepLimit = 1 << 30
 
 // stallCheck spots a loop that has stopped getting anywhere, now that no step count ends one: a step "ran something
