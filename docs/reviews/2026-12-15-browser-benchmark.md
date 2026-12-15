@@ -25,7 +25,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 
 - [ ] 13. Model round trips (about 3.5 s each) dominate; browser actions take 0.2 to 0.6 s. Fold the page content into open and click results so a follow-up browser_read isn't needed, and batch clicks into browser_steps.
 - [ ] 14. local-read took 7.3 s and 2 calls against a 6 s, 1-call bar.
-- [ ] 15. Gateway returned 503 on argus-auto in 3 of 18 runs (drag-drop failed twice, injection once). Retry once within the turn before failing.
+- [x] 15. Gateway returned 503 on argus-auto in 3 of 18 runs (drag-drop failed twice, injection once). Retry once within the turn before failing. `627395d`
 
 ## Errors and look
 
