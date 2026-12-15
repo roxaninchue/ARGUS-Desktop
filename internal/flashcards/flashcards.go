@@ -31,6 +31,8 @@ type Card struct {
 	Due      time.Time `json:"due"`
 	Added    time.Time `json:"added"`
 	Lapses   int       `json:"lapses,omitempty"`
+	Starred  bool      `json:"starred,omitempty"`
+	Next     []int     `json:"next,omitempty"` // filled for the Learn app, never stored: days each grade would give (0 = 10 min)
 }
 
 // Deck is a deck's summary for the Learn view.
@@ -163,7 +165,7 @@ func Due(deck string, limit int) []Card {
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
-	return out
+	return withNext(out)
 }
 
 // Review grades a card: 0 again, 1 hard, 2 good, 3 easy (SM-2). Returns the card as rescheduled.
@@ -179,33 +181,9 @@ func Review(id string, grade int) (Card, error) {
 			continue
 		}
 		c := &cs[i]
-		q := []float64{1, 3, 4, 5}[grade] // SM-2 quality
-		if grade == 0 {
-			c.Reps, c.Interval = 0, 0
-			c.Lapses++
-			c.Due = Now().Add(10 * time.Minute)
-		} else {
-			switch c.Reps {
-			case 0:
-				c.Interval = 1
-			case 1:
-				c.Interval = 3
-			default:
-				c.Interval = int(float64(c.Interval)*c.Ease + 0.5)
-			}
-			if grade == 1 {
-				c.Interval = max(1, c.Interval*2/3)
-			}
-			if grade == 3 {
-				c.Interval = c.Interval*13/10 + 1
-			}
-			c.Reps++
-			c.Due = Now().AddDate(0, 0, c.Interval)
-		}
-		c.Ease += 0.1 - (5-q)*(0.08+(5-q)*0.02)
-		if c.Ease < 1.3 {
-			c.Ease = 1.3
-		}
+		*c = schedule(*c, grade, Now())
+		c.Next = nil
+		logReview(grade)
 		out := *c
 		return out, save(cs)
 	}

@@ -204,9 +204,60 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     // v0.19 topic-aware chat: the chip above the composer.
     ChatTopics: async () => ({ current: "Pizza", id: 1, topics: [{ id: 1, title: "Pizza", turns: 4, active: true }, { id: 2, title: "Model rocket", turns: 3, active: false }, { id: 3, title: "Tax return", turns: 6, active: false }] }),
     TopicMemoryOn: async () => true, SetTopicMemory: async () => {},
-    FlashDecks: async () => [{ name: "NET103", cards: 24, due: 7, new: 4 }, { name: "CIT102", cards: 18, due: 3, new: 0 }, { name: "COM102", cards: 9, due: 0, new: 0 }],
-    FlashDue: async d => [{ id: "f1", deck: d, front: "Which subnet mask gives 30 usable hosts?", back: "255.255.255.224 (/27): 32 addresses minus network and broadcast." }, { id: "f2", deck: d, front: "Default port for HTTPS?", back: "443" }],
-    FlashReview: async () => "",
+    // Learn app (v0.34): an in-memory deck store so every tab, the editor and a session work in screenshots.
+    ...(() => {
+      const day = 864e5, now = Date.now(), iso = t => new Date(t).toISOString();
+      let n = 0; const mk = (deck, front, back, o = {}) => ({ id: "f" + (++n), deck, front, back, ease: 2.5, interval: 0, reps: 0, lapses: 0, due: iso(now - 6e4), added: iso(now - n * 36e5), ...o });
+      const C = [
+        mk("NET103", "Which subnet mask gives 30 usable hosts?", "255.255.255.224 (/27): 32 addresses minus network and broadcast.", { reps: 2, interval: 3, lapses: 2 }),
+        mk("NET103", "Default port for HTTPS?", "443, over TCP.", { reps: 3, interval: 8 }),
+        mk("NET103", "What does ARP resolve?", "An IPv4 address to a MAC address on the local network.", { lapses: 1, reps: 1, interval: 1, starred: true }),
+        mk("NET103", "Which OSI layer do routers work at?", "Layer 3, the network layer."),
+        mk("NET103", "What is the IPv4 loopback address?", "127.0.0.1 (the whole 127.0.0.0/8 block)."),
+        mk("NET103", "TCP vs UDP in one line?", "TCP is connection-based and reliable; UDP is connectionless and fast, with no delivery guarantee.", { reps: 2, interval: 4 }),
+        mk("NET103", "What does DHCP hand out?", "An IP address, subnet mask, default gateway and DNS servers, on a lease.", { reps: 1, interval: 1 }),
+        mk("NET103", "What is a VLAN?", "A logical network that splits one physical switch into separate broadcast domains.", { reps: 4, interval: 25, due: iso(now + 9 * day) }),
+        mk("NET103", "Port for SSH?", "22.", { reps: 5, interval: 40, due: iso(now + 20 * day) }),
+        mk("CIT102", "What does RAM stand for?", "Random Access Memory: fast, volatile working memory.", { reps: 2, interval: 3, lapses: 1 }),
+        mk("CIT102", "What is an operating system's kernel?", "The core that manages CPU, memory and devices for every program.", { reps: 1, interval: 1 }),
+        mk("CIT102", "Binary 1010 in decimal?", "10.", { reps: 3, interval: 9, due: iso(now + 2 * day) }),
+        mk("CIT102", "What is a compiler?", "A program that translates source code into machine code before it runs.", { reps: 3, interval: 6 }),
+        mk("COM102", "What are the 4 Ps of marketing?", "Product, Price, Place, Promotion.", { reps: 4, interval: 22, due: iso(now + 3 * day), starred: true }),
+        mk("COM102", "Define a target market.", "The specific group of customers a product is aimed at.", { reps: 3, interval: 12, due: iso(now + 5 * day) }),
+      ];
+      const isNew = c => !c.reps && !c.lapses && !c.interval;
+      const nexts = c => [0, Math.max(1, Math.round((c.reps ? c.interval * 1.2 : 1))), c.reps === 0 ? 1 : c.reps === 1 ? 3 : Math.round(c.interval * c.ease), (c.reps === 0 ? 1 : c.reps === 1 ? 3 : Math.round(c.interval * c.ease)) * 13 / 10 + 1 | 0];
+      const decks = () => { const by = {}; C.forEach(c => { const d = by[c.deck] = by[c.deck] || { name: c.deck, cards: 0, due: 0, new: 0 }; d.cards++; if (new Date(c.due) <= Date.now()) d.due++; if (isNew(c)) d.new++; }); return Object.values(by).sort((a, b) => b.due - a.due || a.name.localeCompare(b.name)); };
+      const log = {}; for (let i = 1; i < 84; i++) { if ((i * 7) % 5 !== 0 && i % 11 !== 0) { const k = new Date(now - i * day).toISOString().slice(0, 10); const r = 4 + ((i * 13) % 23); log[k] = { date: k, reviewed: r, correct: Math.round(r * .82) }; } }
+      const res = c => c ? { card: { ...c } } : { error: "no such card" };
+      return {
+        FlashDecks: async () => decks(),
+        FlashDue: async d => C.filter(c => (!d || c.deck === d) && new Date(c.due) <= Date.now()).map(c => ({ ...c, next: nexts(c) })),
+        FlashReview: async (id, g) => { const c = C.find(x => x.id === id); if (!c) return "no such card"; const nx = nexts(c)[g]; if (g === 0) { c.lapses++; c.reps = 0; c.interval = 0; c.due = iso(Date.now() + 6e5); } else { c.reps++; c.interval = nx; c.due = iso(Date.now() + nx * day); } const k = new Date().toISOString().slice(0, 10); const e = log[k] = log[k] || { date: k, reviewed: 0, correct: 0 }; e.reviewed++; if (g) e.correct++; return ""; },
+        FlashCards: async d => C.filter(c => !d || c.deck === d).map(c => ({ ...c })),
+        FlashPractice: async (d, k, st) => C.filter(c => (!d || c.deck === d) && (!st || c.starred)).map(c => ({ ...c })).sort(() => Math.random() - .5).slice(0, k || 30),
+        FlashAdd: async (deck, front, back) => { if (C.some(c => c.deck === deck && c.front === front)) return { error: "that deck already has a card with this front" }; const c = mk(deck, front, back, { added: iso(Date.now()) }); C.unshift(c); return res(c); },
+        FlashUpdate: async (id, f, b) => { const c = C.find(x => x.id === id); if (c) { c.front = f; c.back = b; } return res(c); },
+        FlashStar: async (id, on) => { const c = C.find(x => x.id === id); if (c) c.starred = on; return res(c); },
+        FlashReset: async id => { const c = C.find(x => x.id === id); if (c) Object.assign(c, { reps: 0, interval: 0, lapses: 0, ease: 2.5, due: iso(Date.now()) }); return res(c); },
+        FlashDelete: async id => { const i = C.findIndex(x => x.id === id); if (i >= 0) C.splice(i, 1); return ""; },
+        FlashRenameDeck: async (o, nn) => { C.forEach(c => { if (c.deck === o) c.deck = nn; }); return ""; },
+        FlashDeleteDeck: async d => { for (let i = C.length - 1; i >= 0; i--) if (C[i].deck === d) C.splice(i, 1); return ""; },
+        FlashImport: async (deck, text) => { let added = 0, skipped = 0; text.split("\n").forEach(l => { const [f, ...b] = l.includes("::") ? l.split("::") : l.split("\t"); if (!l.trim()) return; if (!b.length || !f.trim()) { skipped++; return; } if (C.some(c => c.deck === deck && c.front === f.trim())) { skipped++; return; } C.unshift(mk(deck, f.trim(), b.join("::").trim(), { added: iso(Date.now()) })); added++; }); return { added, skipped, error: "" }; },
+        FlashStats: async () => {
+          const t = Date.now(), mid = new Date(); mid.setHours(0, 0, 0, 0);
+          const days = []; for (let i = 83; i >= 0; i--) { const k = new Date(mid.getTime() - i * day + 432e5).toISOString().slice(0, 10); days.push(log[k] || { date: k, reviewed: 0, correct: 0 }); }
+          const fc = [0, 0, 0, 0, 0, 0, 0]; C.forEach(c => { const dd = new Date(c.due) - mid; if (new Date(c.due) <= t) fc[0]++; else if (dd < 7 * day) fc[Math.floor(dd / day)]++; });
+          const today = (log[new Date().toISOString().slice(0, 10)] || {}).reviewed || 0;
+          let streak = 0; for (let i = today ? 0 : 1; ; i++) { const k = new Date(mid.getTime() - i * day + 432e5).toISOString().slice(0, 10); if (!log[k] || !log[k].reviewed) break; streak++; }
+          const r30 = days.slice(-30).reduce((a, d) => [a[0] + d.reviewed, a[1] + d.correct], [0, 0]);
+          return { streak, best: Math.max(streak, 12), today, total: C.length, due: fc[0], new: C.filter(isNew).length, learning: C.filter(c => !isNew(c) && c.interval < 21).length, mature: C.filter(c => c.interval >= 21).length,
+            retention: r30[0] ? Math.round(r30[1] * 100 / r30[0]) : -1, days, forecast: fc, weak: C.filter(c => c.lapses).sort((a, b) => b.lapses - a.lapses).slice(0, 5) };
+        },
+        LearnAssist: async (mode, deck, front, back) => { await new Promise(r => setTimeout(r, 900)); return { text: ({ answer: "255.255.255.224, a /27.", explain: "A /27 leaves 5 host bits, so 2^5 = **32 addresses**. Two are reserved (the network and the broadcast address), which leaves **30 usable hosts**. Example: 192.168.1.0/27 gives hosts .1 to .30.", mnemonic: "**\"27 leaves 5, 5 makes 32\"**: 32 − 2 reserved = 30 hosts.", hint: "Count the host bits you need: 2ⁿ − 2 ≥ 30.", improve: "Front: Which subnet mask gives exactly 30 usable hosts?\nBack: 255.255.255.224 (/27): 32 addresses minus network and broadcast." })[mode] || "" }; },
+        LearnGenerate: async (deck, notes, k) => { await new Promise(r => setTimeout(r, 1400)); return { text: ["What is photosynthesis? :: How plants turn light, water and CO2 into glucose and oxygen.", "Where does photosynthesis happen? :: In the chloroplasts, mainly in leaf cells.", "What pigment captures light? :: Chlorophyll.", "What are the two stages? :: The light-dependent reactions and the Calvin cycle.", "What gas do plants release? :: Oxygen.", "What does the Calvin cycle make? :: Glucose (sugar), using CO2 and energy from ATP and NADPH."].join("\n") }; },
+      };
+    })(),
     SetLowData: async () => "",
     // Argus Link (v0.14.0): the Phone view.
     PairStatus: async () => ({ devices: [{ id: "d1", name: "Galaxy A12", paired_at: "12 Oct 2026", connected: true }], addresses: ["192.168.1.24", "100.88.12.5"], port: 7377, error: "" }),
