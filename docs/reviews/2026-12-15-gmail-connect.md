@@ -7,8 +7,8 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [x] 2. A lapsed sign-in showed a red "Failed": it reads "Needs reconnect" in a calm tone. `78885de`
 - [x] 3. Token counts and "2 tool calls · 1.0s" shown under plain replies: moved behind Settings › Show steps. `4bcddf8`
 - [x] 4. Full-width grey "Working on it" bar: the live step row is the progress; the pill is plain text when it shows. `4bcddf8`
-- [x] 5. After Reconnect, Argus repeated "expired" with no call: the expired note says it can change and to call again. (this commit)
-- [x] 6. No auto-resume after connecting: the request carries on by itself once the account shows connected. (this commit)
+- [x] 5. After Reconnect, Argus repeated "expired" with no call: the expired note says it can change and to call again. `e0bb400`
+- [x] 6. No auto-resume after connecting: the request carries on by itself once the account shows connected. `e0bb400`
 - [ ] 7. The email brief was useless: unread count, what needs attention grouped by urgency, local times, one next step.
 - [ ] 8. Over-talking on the first reply.
 - [ ] 9. Dangling "there's a Reconnect button on screen" after the card is dismissed.
