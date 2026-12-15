@@ -136,3 +136,23 @@ func TestSnapshotReadsOnce(t *testing.T) {
 		t.Fatalf("label search after the change: %v", p)
 	}
 }
+
+// Asking for the notice when there is none writes nothing (each write makes the next ask read the list again).
+func TestTakeNoticeWritesOnlyWhenThereIsOne(t *testing.T) {
+	manyEnv(t)
+	if err := save(List{Users: []User{{ID: "main"}}, Notice: "Removed"}); err != nil {
+		t.Fatal(err)
+	}
+	if TakeNotice() != "Removed" {
+		t.Fatal("the notice")
+	}
+	before := saves.Load()
+	for i := 0; i < 5; i++ {
+		if TakeNotice() != "" {
+			t.Fatal("taken twice")
+		}
+	}
+	if saves.Load() != before {
+		t.Fatalf("%d writes for no notice", saves.Load()-before)
+	}
+}

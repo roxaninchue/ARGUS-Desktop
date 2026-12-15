@@ -546,6 +546,9 @@ func hasUser(l List, id string) bool {
 
 // TakeNotice returns the pending notice and clears it.
 func TakeNotice() string {
+	if Snap().List.Notice == "" {
+		return "" // nothing to take: no rewrite of the whole list (the app asks this from several places at boot)
+	}
 	var n string
 	_ = update(func(l *List) error {
 		n, l.Notice = l.Notice, ""
