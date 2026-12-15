@@ -176,10 +176,9 @@ func (a *App) usersView() UsersView {
 	userPick.mu.Unlock()
 	v := UsersView{Current: id}
 	signedIn := false
-	l := users.Load()
-	facts := users.Survey(l) // one pass: never per-user lookups that read the list again
-	list := users.Sorted(l)
-	for _, u := range users.Trim(list, id) {
+	sn := users.Snap() // read, surveyed and sorted once per change to the list, not once per ask
+	facts := sn.Facts()
+	for _, u := range users.Trim(sn.Sorted(), id) {
 		c := a.userCard(u, id, facts)
 		if c.Current {
 			signedIn = u.SignedIn
@@ -223,9 +222,12 @@ func (a *App) UsersFind(of, query string, offset, limit int) UsersPage {
 	userPick.mu.Lock()
 	id := userPick.id
 	userPick.mu.Unlock()
-	l := users.Load()
-	facts := users.Survey(l)
-	page, total := users.Find(l, of, query, offset, limit)
+	if limit <= 0 || limit > 500 {
+		limit = 500
+	}
+	sn := users.Snap()
+	facts := sn.Facts()
+	page, total := sn.Find(of, query, offset, limit)
 	out := UsersPage{Total: total, Users: make([]UserCard, 0, len(page))}
 	for _, u := range page {
 		out.Users = append(out.Users, a.userCard(u, id, facts))

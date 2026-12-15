@@ -105,3 +105,34 @@ func TestAMillionInstances(t *testing.T) {
 		t.Fatalf("with a comma: %d", total)
 	}
 }
+
+// The list is read and sorted once per change, and paging through a search is a slice of it.
+func TestSnapshotReadsOnce(t *testing.T) {
+	manyEnv(t)
+	l := List{Users: []User{{ID: "main", Name: "Roxan", Created: 1}}}
+	for i := 2; i <= 3000; i++ {
+		l.Users = append(l.Users, User{ID: fmt.Sprintf("i%d", i), Kind: KindInstance, Of: "main", Num: i, Created: int64(i)})
+	}
+	if err := save(l); err != nil {
+		t.Fatal(err)
+	}
+	a := Snap()
+	if b := Snap(); a != b {
+		t.Fatal("an unchanged list is read again")
+	}
+	p1, n := a.Find("main", "", 0, 100)
+	p2, _ := a.Find("main", "", 100, 100)
+	if n != 2999 || len(p1) != 100 || p2[0].Num != 102 || len(a.finds) != 1 {
+		t.Fatalf("pages: %d %d %d, %d searches kept", n, len(p1), p2[0].Num, len(a.finds))
+	}
+	if err := SetLabel("i2", "Work"); err != nil {
+		t.Fatal(err)
+	}
+	c := Snap()
+	if c == a {
+		t.Fatal("a changed list isn't read again")
+	}
+	if p, _ := c.Find("main", "work", 0, 5); len(p) != 1 || p[0].ID != "i2" {
+		t.Fatalf("label search after the change: %v", p)
+	}
+}

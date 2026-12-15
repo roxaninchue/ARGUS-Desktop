@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -119,8 +120,12 @@ func save(l List) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, f)
+	err := os.Rename(tmp, f)
+	saves.Add(1) // Snap reads the list again
+	return err
 }
+
+var saves atomic.Int64 // this process's saves; with the file's size and time, what a Snapshot is of
 
 // update changes the list under the lock and saves it.
 func update(fn func(*List) error) error {
@@ -664,8 +669,8 @@ func Trim(sorted []User, keep ...string) []User {
 }
 
 // Find is one page of user of's instances, in number order: those whose number starts with query's digits, or
-// whose label contains query (any case); every instance when query is blank. It returns the page and how many
-// match in all.
+// whose label contains query (any case); every instance when query is blank. It returns the page (at most 500;
+// a negative limit is every match) and how many match in all.
 func Find(l List, of, query string, offset, limit int) ([]User, int) {
 	q := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(query), "#")))
 	digits := q != "" && strings.Trim(q, "0123456789,. ") == ""
@@ -689,18 +694,106 @@ func Find(l List, of, query string, offset, limit int) ([]User, int) {
 		all = append(all, u)
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Num < all[j].Num }) // #12 before #120 before #1200
+	if limit == 0 || limit > 500 {
+		limit = 500
+	}
+	return page(all, offset, limit), len(all) // limit < 0: every match (Snapshot keeps them)
+}
+
+// ---------------- reading the list once ----------------
+//
+// Finn, 2026-12-15: "the resources must go to what's necessary". The picker asks for the list on every open,
+// refresh and page of the instances sheet; with a big list each of those used to read and parse the whole file
+// again, then survey and sort it. Snap keeps the parsed list and what is worked out from it until the file
+// changes (its size or modified time), so a page of the sheet is a slice of a list already sorted.
+
+// Snapshot is the list as it is on disk, with what the picker needs worked out at most once per change.
+type Snapshot struct {
+	List  List
+	stamp string
+
+	once   sync.Once
+	facts  Facts
+	sorted []User
+
+	fmu   sync.Mutex
+	finds map[string][]User // of + query → matches in number order, the newest few
+	order []string
+}
+
+var snap struct {
+	mu sync.Mutex
+	s  *Snapshot
+}
+
+func stampOf() string {
+	fi, err := os.Stat(File())
+	if err != nil {
+		return "none:" + strconv.FormatInt(saves.Load(), 10)
+	}
+	return strconv.FormatInt(saves.Load(), 10) + ":" + strconv.FormatInt(fi.Size(), 10) + ":" + strconv.FormatInt(fi.ModTime().UnixNano(), 10)
+}
+
+// Snap returns the current Snapshot, reading the file only when it changed since the last one. Don't change
+// what it returns: it is shared.
+func Snap() *Snapshot {
+	snap.mu.Lock()
+	defer snap.mu.Unlock()
+	st := stampOf()
+	if snap.s != nil && snap.s.stamp == st {
+		return snap.s
+	}
+	snap.s = &Snapshot{List: Load(), stamp: st}
+	return snap.s
+}
+
+func (s *Snapshot) work() {
+	s.once.Do(func() {
+		s.facts = Survey(s.List)
+		s.sorted = Sorted(s.List)
+	})
+}
+
+// Facts is Survey of the snapshot.
+func (s *Snapshot) Facts() Facts { s.work(); return s.facts }
+
+// Sorted is Sorted of the snapshot.
+func (s *Snapshot) Sorted() []User { s.work(); return s.sorted }
+
+// Find is the package's Find over the snapshot; the matches for a search are kept, so paging through them
+// costs a slice.
+func (s *Snapshot) Find(of, query string, offset, limit int) ([]User, int) {
+	k := of + "\x00" + strings.ToLower(strings.TrimSpace(query))
+	s.fmu.Lock()
+	all, ok := s.finds[k]
+	s.fmu.Unlock()
+	if !ok {
+		all, _ = Find(s.List, of, query, 0, -1)
+		s.fmu.Lock()
+		if s.finds == nil {
+			s.finds = map[string][]User{}
+		}
+		s.finds[k] = all
+		s.order = append(s.order, k)
+		if len(s.order) > 8 { // a few searches back is plenty
+			delete(s.finds, s.order[0])
+			s.order = s.order[1:]
+		}
+		s.fmu.Unlock()
+	}
+	return page(all, offset, limit), len(all)
+}
+
+func page(all []User, offset, limit int) []User {
 	if offset < 0 {
 		offset = 0
-	}
-	if limit <= 0 || limit > 500 {
-		limit = 500
 	}
 	if offset > len(all) {
 		offset = len(all)
 	}
-	end := offset + limit
-	if end > len(all) {
-		end = len(all)
+	end := len(all)
+	if limit >= 0 && offset+limit < end {
+		end = offset + limit
 	}
-	return all[offset:end], len(all)
+	return all[offset:end]
 }
