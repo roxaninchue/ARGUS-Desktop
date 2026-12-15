@@ -47,7 +47,7 @@ govulncheck:
     expire_in: 30 days
     paths: [govulncheck.txt]
 
-# Regression tests (Finn, 15 Dec 2026): runs ci/run-tests.sh on every merge request and on main.
+# Regression tests (15 Dec 2026): runs ci/run-tests.sh on every merge request and on main.
 # No allow_failure, so a red run fails the pipeline. Turn on "Pipelines must succeed" in
 # Settings > Merge requests so a failing MR can't be merged.
 tests:
