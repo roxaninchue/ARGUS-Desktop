@@ -9,12 +9,12 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [x] 4. Full-width grey "Working on it" bar: the live step row is the progress; the pill is plain text when it shows. `4bcddf8`
 - [x] 5. After Reconnect, Argus repeated "expired" with no call: the expired note says it can change and to call again. `e0bb400`
 - [x] 6. No auto-resume after connecting: the request carries on by itself once the account shows connected. `e0bb400`
-- [ ] 7. The email brief was useless: unread count, what needs attention grouped by urgency, local times, one next step.
+- [x] 7. The email brief was useless: unread count, what needs attention grouped by urgency, local times, one next step. gmail_search carries the unread count, local times and flags and ends on the brief guide; gateway Gmail reads get the same guide. `958bb66`
 - [ ] 8. Over-talking on the first reply.
 - [x] 9. Dangling "there's a Reconnect button on screen" after the card is dismissed: every card note says it can be dismissed and not to point at it. `1ded0db`
 - [x] 10. Stock greeting "Ready for your command": kept. It is the hello approved in the 13 Dec voice review (docs/PURE-MODELS.md).
 - [x] 11. "hi" took 10.8 s: a bare hello is now sent no tools (the tool list was most of its 12k tokens). Time it again in the next recording. `588920d`
-- [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s.
+- [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s. (Part: the message reads now run four at a time and one search is enough for a brief, `958bb66`; tool list and history still to measure.)
 - [x] 13. Toasts collide with the header icons (bell, search): both stacks start 12px below the lowest thing the bar draws and the overview rail's header buttons. `7478750`
 - [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
 - [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
