@@ -17,18 +17,19 @@ Done:
 - Continuation of cut-off replies (`internal/llm.Result.Truncated`, `app.go`, `pure.go`) — already existed.
 - Commit-replay task factory `cmd/replaytasks`: 47728f4d (factory, tests, CHANGELOG), 28652462 (stream results, `-resume`), 2f260ab5 (package named by `./dir` path), 3246361 (names scrubbed from test patches; module path as `{{module}}`).
 - First 55 tasks in `eval/replay/tasks.jsonl` (1070da4a, ebef1ae) from the first 64 candidates; factory box ticked.
+- Factory run finished: all 412 candidates judged, 332 tasks in `eval/replay/tasks.jsonl` (d491204); 80 skipped. Counts in `LOG.md`.
 
 In progress when this was written:
 
-- Factory run, partial: 64 of 412 candidates judged; 55 tasks committed, 7 can't be scrubbed (the name-removal commits), 2 skipped. 348 candidates still unjudged; resume with `-resume` and the same outside `-redact` list toward Experiment B's 250. Counts and skip reasons in `LOG.md`.
+- Nothing half-done.
 
 ## Next steps, in order
 
-1. Resume the factory over the remaining 348 candidates (`-resume`, same `-redact` list); commit new tasks and log the counts.
-2. Versioned settings file: move scattered tunable constants into one weights file with a version.
-3. Tag every run trace with the settings version and persist it.
-4. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.
-5. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
+1. Versioned settings file: move scattered tunable constants into one weights file with a version.
+2. Tag every run trace with the settings version and persist it.
+3. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.
+4. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
+5. Split a locked test set off the 332 tasks.
 6. After launch: Experiment A (union ceiling), then Experiment B (self-tuning). Rules are in `harness-proof-plan.md`; do not start B without its decision rule fixed.
 
 ## Rules for this work
@@ -44,7 +45,7 @@ In progress when this was written:
 
 - Run it on internal packages first; the root package needs the GUI toolchain (gtk-3, webkit2gtk-4.1, chromium, xvfb, build tag `webkit2_41`) and about 48 MB of build cache per commit, so trim the cache between commits.
 - Use `-resume` after an interrupted run; results are written as they land.
-- Keep any prompt redaction list out of the repo.
+- Keep any prompt redaction list out of the repo, and list each name in every case it appears in; check the tasks file for list words before every push.
 
 ## Other open threads
 

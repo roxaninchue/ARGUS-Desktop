@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-16: All 412 candidates judged, 332 tasks in
+- **Level:** Type 0 → 0.5 groundwork.
+- **Commit:** 770a243, 0db4047, fee60ef, 9827978, d491204 (tasks pushed after each chunk of the resumed run).
+- **What we did:** resumed `cmd/replaytasks` over the 348 unjudged candidates in four chunks of about 17 minutes, trimming the build cache after each and pushing the tasks file after each.
+- **What went well:** 277 of 348 validated (80%). 332 tasks in all, past Experiment B's 250. Tasks now span 10 Oct to 15 Dec 2026, not one three-day slice.
+- **What went wrong:** the redaction list had only the capitalised form of one first name, so 3 tasks went to main (fee60ef) with it in lowercase inside a banned-word list. Pulled in 9827978, the lowercase form added to the outside list, and the 3 re-judged clean. The push step now refuses to commit if any list word appears in a task. fee60ef stays in history; nothing was force-pushed.
+- **Numbers:** of 412 candidates: 332 kept (273 build-fail at base, 59 test-fail; 216 root package, 116 internal), 80 skipped (24 test patch names someone, 18 test does not run here, 13 fix does not compile here, 10 tests already pass at base, 7 test skips at fix, 7 test fails at fix, 1 cgo). Changed lines per task (`lines_changed`, all files): median 166, range 1 to 8431. No noise band yet: nothing run against a model.
+- **Decision / next step:** factory run done. Before Experiment B, split off a locked test set and drop outsized fixes if they skew the score. Next: the versioned settings file.
+
 ## 2026-12-15: Names scrubbed, 55 tasks in
 - **Level:** Type 0 → 0.5 groundwork.
 - **Commit:** 3246361 (scrub in `cmd/replaytasks`), ebef1ae (21 tasks added to `eval/replay/tasks.jsonl`).
