@@ -32,6 +32,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
 
   if (typeof w.show === "function") { w.show("work"); await tick(80); }
   const last = () => [...d.querySelectorAll("#log .msg.argus")].pop();
+  w.eval("S.prefs = Object.assign({}, S.prefs || {}, { show_steps: true })"); // the note's row is a step detail (benchmark #12)
   await w.eval('sendText("Prove that n^2 - n is even", [], [])'); await tick(30);
   const XSS = '<img src=x onerror="window.__xss=1">';
   w.fire("task_note", { note: "Goal: prove n^2 - n is even " + XSS + "\nPlan: 1. factor\nDone when: every integer" }); await tick(20);

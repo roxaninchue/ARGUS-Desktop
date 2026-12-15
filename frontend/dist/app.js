@@ -854,10 +854,35 @@ function renderAnswer(turn, final) {
   if (turn._drawWait) { clearTimeout(turn._drawWait); turn._drawWait = 0; }
   if (turn._draw) { cancelAnimationFrame(turn._draw); turn._draw = 0; }   // v0.23.1: this render supersedes a queued one
   // Follow-ups ("<<follow-ups: a | b | c>>") become pills under the newest answer (v0.17.1).
-  const fu = MD.splitFollowups(turn.inline ? turn.seg : turn.text, final);
+  const fu = MD.splitFollowups(dropNoteEcho(turn.inline ? turn.seg : turn.text, turn._note, final), final);
   if (window.Bubbles) Bubbles.followups(turn, final ? fu.followups : []);
   paintAnswer(turn.mdEl, turn, fu.text, final);
   foldEchoes(turn);
+}
+
+// A reply that opens with the turn's task note (Goal:, Plan:, Done when: … with the note's own goal) shows from
+// after it. While the lines are still streaming in and could be the note, nothing of them shows yet.
+const NOTE_HEAD = /^\s*(?:[#>*_\s]*)(goal|kind|plan|done when|checks|status)\s*[*_]*\s*:/i;
+function dropNoteEcho(text, note, final) {
+  if (!note || !text) return text;
+  const norm = x => String(x || "").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const goal = norm((String(note).match(/Goal:\s*(.*)/i) || [])[1]);
+  const lines = String(text).split("\n");
+  let i = 0, inNote = false, sawGoal = false;
+  while (i < lines.length && !lines[i].trim()) i++;
+  for (; i < lines.length; i++) {
+    const l = lines[i], m = NOTE_HEAD.exec(l);
+    if (m) {
+      inNote = true;
+      if (m[1].toLowerCase() === "goal") { const g = norm(l.replace(NOTE_HEAD, "")); sawGoal = !!goal && (g === goal || (g.length > 8 && (goal.startsWith(g) || g.startsWith(goal)))); }
+      continue;
+    }
+    if (inNote && (/^\s+\S/.test(l) || /^\s*(\d+[.)]|[-•*])\s/.test(l))) continue; // a numbered or indented line of a section
+    break;
+  }
+  if (!inNote) return text;
+  if (i >= lines.length && !final) return ""; // still could be the note: wait for the line after it
+  return sawGoal ? lines.slice(i).join("\n").replace(/^\s+/, "") : text;
 }
 
 // paintAnswer draws one reply (or one inline part of it) into el. st keeps its cards and which are
@@ -1595,8 +1620,12 @@ on("critic", c => {
 });
 // Unreleased (the owner, 11 Dec 2026): a deep request's task note (pure_notes.go) and the review of the answer
 // against it. The note folds away; the review says what it found in the reply's own words.
+// Benchmark 2026-12-15 #12: the plan is internal. Its row shows only with Settings › Show steps on, and a reply that
+// starts by repeating the note (its Goal line and the sections after it) has that part left out.
 on("task_note", d => {
   if (!current || !d || !d.note) return;
+  current._note = String(d.note);
+  if (!showSteps()) return;
   verifyNote(current, "tasknote", `<details><summary><span class="label">Task note</span> ${esc((String(d.note).match(/Goal:\s*(.*)/i) || [, "the plan"])[1])}</summary><pre class="mono">${esc(d.note)}</pre></details>`);
 });
 on("review", r => {

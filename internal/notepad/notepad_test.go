@@ -113,6 +113,19 @@ func TestRenderByTier(t *testing.T) {
 	}
 }
 
+// Benchmark 2026-12-15 #12: the task note was printed in full in the chat before the first action. The model is
+// told it is internal and to start with the first step.
+func TestTaskNoteStaysInternal(t *testing.T) {
+	tt := NewTurn("check the dynamic loading page", &Session{})
+	tt.Summary = "Goal: the loaded text\nPlan: 1. open the page\nDone when: the text is read"
+	r := Render(&Session{}, tt)
+	for _, want := range []string{"It is internal", "never write it", "don't announce a plan", "start with the first step"} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("missing %q:\n%s", want, r)
+		}
+	}
+}
+
 func TestSection(t *testing.T) {
 	sum := "**Standing:** likes dark mode\nuses ~/work\n## Topics: rockets\nOpen: none"
 	if got := Section(sum, "standing"); got != "likes dark mode\nuses ~/work" {

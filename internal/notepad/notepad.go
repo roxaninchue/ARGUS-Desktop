@@ -392,7 +392,8 @@ func Render(s *Session, t *Turn) string {
 		}
 	}
 	if strings.TrimSpace(t.Summary) != "" {
-		w.WriteString("\nTask note (this turn's plan, kept current as the work lands; keep to it, and check the result against Done when before answering):\n" + indent(t.Summary))
+		// Benchmark 2026-12-15 #12: the note was printed in full in the chat before the first action. It is internal.
+		w.WriteString("\nTask note (this turn's plan, kept current as the work lands; keep to it, and check the result against Done when before answering. It is internal: never write it, its Plan or its Status in a reply, and don't announce a plan before acting; start with the first step):\n" + indent(t.Summary))
 		if open := Open(t.Summary); len(open) > 0 {
 			w.WriteString("\nNot yet shown done (settle each with a step or a check before the final answer, or say plainly why it can't be):")
 			for _, it := range open {
