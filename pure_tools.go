@@ -1047,6 +1047,9 @@ func (a *App) pureRun(ctx context.Context, s *session, c llm.ToolCall) string {
 	if isPureAgentTool(c.Function.Name) {
 		return a.pureAgentRun(ctx, s, c) // agents plan, step B (pure_agents.go)
 	}
+	if pureTeamOn && isTeamTool(c.Function.Name) && s != nil && !isPrivate(s.id) && !isAgentConv(s.id) {
+		return a.pureTeamRun(ctx, s, c) // the bot team (pure_team.go)
+	}
 	if c.Function.Name == pureToCLIName {
 		return a.pureToCLIRun(ctx, s, c) // Unreleased (handoff_cli.go): sent per turn (withHandoffTool), checked again there
 	}
@@ -1417,6 +1420,16 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureExtrasName+", which looks at the user's screen, transcribes audio, reads or writes the clipboard, sends a notification, and lists or restores the checkpoints taken before commands that change files")
 		case "ask_user":
 			parts = append(parts, pureAskLine)
+		case "team_list":
+			parts = append(parts, "team_list, which lists the user's bots with each one's role, portfolio, kits and whether it is working")
+		case "ask_bot":
+			parts = append(parts, "ask_bot, which hands a task to one of the bots and returns at once; the bot works in its own thread and its report comes back to this chat")
+		case "create_bot":
+			parts = append(parts, "create_bot, which adds a bot to the team with a name, a role, a portfolio and the kits it can use")
+		case "edit_bot":
+			parts = append(parts, "edit_bot, which changes a bot's name, role, portfolio, instructions, kits or effort")
+		case "schedule_bot":
+			parts = append(parts, "schedule_bot, which gives a bot a task it repeats on a schedule while "+brand.NAME+" is open")
 		case pureAgentStartName:
 			parts = append(parts, pureAgentStartName+", which starts a background agent ("+brand.NAME+" working on a brief on its own, with its own card in the chat) and returns its handle at once; its report comes back to this chat")
 		case pureAgentName:

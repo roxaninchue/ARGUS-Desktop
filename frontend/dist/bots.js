@@ -936,14 +936,14 @@ const Bots = (() => {
       </div>
       <div class="bot-tacts">
         <button type="button" class="bot-tbtn" data-a="fresh" title="New conversation" aria-label="New conversation">${Lucide.svg("square-pen", "i sm")}</button>
-        <button type="button" class="bot-tbtn" data-a="edit" title="Edit ${esc(b.name)}" aria-label="Edit bot">${Lucide.svg("sliders-horizontal", "i sm")}</button>
+        <button type="button" class="bot-tbtn" data-a="edit" title="Change ${esc(b.name)}" aria-label="Change bot">${Lucide.svg("sliders-horizontal", "i sm")}</button>
         <button type="button" class="bot-tbtn danger" data-a="del" title="Delete ${esc(b.name)}" aria-label="Delete bot">${Lucide.svg("trash-2", "i sm")}</button>
         <button type="button" class="bot-tbtn" data-a="close" title="Back to the team" aria-label="Close">${Lucide.svg("x", "i sm")}</button>
       </div>
     `);
     $('[data-a="del"]', top).onclick = () => confirmDeleteModal(b);
     $('[data-a="close"]', top).onclick = () => { activeBotId = null; activeDetail = null; render(); };
-    $('[data-a="edit"]', top).onclick = () => openEditor(b.id);
+    $('[data-a="edit"]', top).onclick = () => openChangeSheet(b); // Argus makes the change; "Edit by hand" is one tap away
     $('[data-a="fresh"]', top).onclick = async () => {
       if (typeof bapi().BotFresh === "function") {
         await bapi().BotFresh(b.id);
@@ -1192,9 +1192,10 @@ const Bots = (() => {
   function openNewChooser() {
     const list = h("div", "bot-choices");
     const items = [
-      { icon: "plus", title: "Blank", sub: "Start from an empty bot", run: () => openEditor(null) },
+      // 2026-12-15 (Finn): the user says what the bot is for and Argus sets the rest up; the form is the fallback.
+      { icon: "sparkles", title: "Describe it", sub: `Say what it's for. ${BrandName.NAME} sets up the rest`, run: () => openDescribeSheet() },
       { icon: "layers", title: "From a template", sub: "A specialist, a demo bot or a ready-made mode", run: () => openTemplatePicker() },
-      { icon: "sparkles", title: "Describe it", sub: `Say what you need and ${BrandName.NAME} drafts it`, run: () => openDescribeSheet() },
+      { icon: "plus", title: "Set it up yourself", sub: "Every field, by hand", run: () => openEditor(null) },
     ];
     items.forEach(it => {
       const b = h("button", "bot-choice", `<span class="bc-ico">${Lucide.svg(it.icon, "i")}</span><span class="bc-txt"><b>${esc(it.title)}</b><span>${esc(it.sub)}</span></span>${Lucide.svg("chevron-right", "i sm")}`);
@@ -1244,14 +1245,38 @@ const Bots = (() => {
       const desc = ta.value.trim().replace(/\.$/, "");
       if (!desc) return;
       closeModal();
-      const prompt = `Make me a bot that ${desc.replace(/^(a bot )?(that|to|which|who)\s+/i, "")}. Add it to my team with only the skills it needs.`;
-      if (window.Shell) Shell.go("chat"); else show("work");
-      setTimeout(() => {
-        const i = document.querySelector("#input");
-        if (i) { i.value = prompt; i.focus(); i.dispatchEvent(new Event("input")); }
-      }, 60);
+      const prompt = `Make me a bot that ${desc.replace(/^(a bot )?(that|to|which|who)\s+/i, "")}.`;
+      askLead(prompt);
     };
     openModal("Describe your bot", wrap, foot, "sm");
+    setTimeout(() => ta.focus(), 20);
+  }
+
+  // askLead sends a request to Argus in the main chat (it designs or changes the bot there and asks if anything's
+  // unclear). Falls back to putting the words in the composer when sending isn't available.
+  function askLead(text) {
+    if (window.Shell) Shell.go("chat"); else show("work");
+    setTimeout(() => {
+      if (typeof sendText === "function") { sendText(text, []); return; }
+      const i = document.querySelector("#input");
+      if (i) { i.value = text; i.focus(); i.dispatchEvent(new Event("input")); }
+    }, 60);
+  }
+
+  // "Change with Argus": the user says what should change; Argus words it and saves it (edit_bot).
+  function openChangeSheet(b) {
+    const wrap = h("div", "bot-desc-wrap", `
+      <label class="bot-flab">What should change about ${esc(b.name)}?</label>
+      <textarea class="field bot-desc-ta" rows="3" placeholder="Give it the terminal, keep its reports shorter, and have it focus on Zambian banks…"></textarea>
+    `);
+    const ta = $(".bot-desc-ta", wrap);
+    const foot = h("div", "bot-fbar", `<button type="button" class="btn line" data-a="form">Edit by hand</button><button type="button" class="btn accent" data-a="go" disabled>${Lucide.svg("sparkles", "i sm")}<span>Ask ${esc(BrandName.NAME)}</span></button>`);
+    const go = $('[data-a="go"]', foot);
+    ta.addEventListener("input", () => { go.disabled = !ta.value.trim(); });
+    ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !go.disabled) go.click(); });
+    $('[data-a="form"]', foot).onclick = () => { closeModal(); openEditor(b.id); };
+    go.onclick = () => { const t = ta.value.trim(); if (!t) return; closeModal(); askLead(`Change my bot ${b.name}: ${t}`); };
+    openModal(`Change ${b.name}`, wrap, foot, "sm");
     setTimeout(() => ta.focus(), 20);
   }
 

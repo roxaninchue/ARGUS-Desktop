@@ -153,6 +153,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		sent = pureDropMemoryWrites(sent) // 0.38.0: a private chat keeps nothing, so remember and forget aren't sent
 	}
 	sent = a.withAgentTools(s, sent)  // agents plan, step B: agent_start and agent (pure_agents.go)
+	sent = a.withTeamTools(s, sent)   // 2026-12-15: the bot team (pure_team.go)
 	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
 	sent = a.withAskTool(s, sent)     // Unreleased (pure_ask.go): ask_user, the question card in the chat
 	a.turnStarted(s)
@@ -266,7 +267,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureTeamLine(names)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system()+lastStop, a.pureVoiceFor())

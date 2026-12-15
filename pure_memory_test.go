@@ -424,7 +424,7 @@ func TestPureMemoryTurns(t *testing.T) {
 	if r := turn("remember I live in Lusaka"); !strings.HasPrefix(r, "Saved memory 1 (profile · user · user_stated): The user lives in Lusaka") {
 		t.Fatalf("save: %q", r)
 	}
-	if !strings.Contains(sys, "Eighteen tools are connected") || strings.Contains(sys, "Lusaka") {
+	if !strings.Contains(sys, "Nineteen tools are connected") || strings.Contains(sys, "Lusaka") {
 		t.Fatalf("system line: %q", sys)
 	}
 	s.hist, s.id = nil, "memtest-2"
