@@ -1,4 +1,4 @@
-// jsdom test for edgeguard.js (run: node ci/edgeguard.test.js, jsdom on NODE_PATH). Finn, 2026-12-10: "I have the
+// jsdom test for edgeguard.js (run: node ci/edgeguard.test.js, jsdom on NODE_PATH). 2026-12-10: "I have the
 // app in full screen, and I just can't click the chat box. When I try to, nothing happens."
 // Desktop mode launches fullscreen and frameless. The Wails runtime marks a resize edge against window.outerHeight,
 // which WebKitGTK can leave at the pre-fullscreen 780px, so a press low on a 1080px screen was taken as a resize and
@@ -42,7 +42,7 @@ function press(win, x, y) {
 }
 { // fullscreen 1920x1080, outer size stale at the launch window's 1180x780
   const win = page(1920, 1080, 1920, 1080, 1180, 780);
-  const r = press(win, 1000, 1004); // the chat box in Finn's screenshot
+  const r = press(win, 1000, 1004); // the chat box in the owner's screenshot
   ok(!r.prevented && !win.__resized, "fullscreen: a press on the chat box low on the screen reaches it (not taken as a resize)");
   ok(!r.cursor || r.cursor === "", "fullscreen: no resize cursor over the chat box");
   ok(!press(win, 1917, 1077).prevented, "fullscreen: even the real screen corner isn't a resize edge");

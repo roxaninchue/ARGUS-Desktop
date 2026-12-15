@@ -1,4 +1,4 @@
-// Finn, 2026-12-12: close_view closes an app; the browser's last tab closes the browser; the new browser tools have
+// 2026-12-12: close_view closes an app; the browser's last tab closes the browser; the new browser tools have
 // their own step lines. Run: node ci/closeview.test.js (jsdom on NODE_PATH).
 //  - views.js listens for view:close: in Desktop mode the app's window closes (AppWin.close), else the chat comes
 //    back when that view is on screen; the chat itself is never closed, and a view not on screen is left alone.

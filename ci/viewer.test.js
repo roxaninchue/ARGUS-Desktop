@@ -41,7 +41,7 @@ for (const [p, f] of Object.entries(F)) { f.path = p; f.name = p.split("/").pop(
 F["/d/" + XSS + ".txt"] = { kind: "text", ext: "txt", size: 2, url: URL0("xssname"), text: "hi", path: "/d/" + XSS + ".txt", name: XSS + ".txt" };
 
 const DOCS = {
-  [URL0("letter")]: () => ({ kind: "docx", markdown: "# Dear Finn\n\nThanks for **everything**.\n\n- one\n- two\n\n" + XSS }),
+  [URL0("letter")]: () => ({ kind: "docx", markdown: "# Dear Kofi\n\nThanks for **everything**.\n\n- one\n- two\n\n" + XSS }),
   [URL0("book")]: part => (part === "Q2" ? { kind: "xlsx", sheets: ["Q1", "Q2"], sheet: "Q2", rows: [["only q2"]], cols: 1, total_rows: 1, total_cols: 1 }
     : { kind: "xlsx", sheets: ["Q1", "Q2"], sheet: "Q1", rows: [["Item", "Qty"], ["Pens", "3"], [XSS, ""]], cols: 2, total_rows: 5000, total_cols: 2 }),
   [URL0("deck")]: () => ({ kind: "pptx", pages: 2, slides: [{ n: 1, text: "Welcome\nTo the deck" }, { n: 2, text: "" }] }),
@@ -61,7 +61,7 @@ async function load(opts = {}) {
     url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark";
-      w.__users = { show: false, current: "u1", users: [{ id: "u1", name: "Finn", current: true, signed_in: true }] };
+      w.__users = { show: false, current: "u1", users: [{ id: "u1", name: "Kofi", current: true, signed_in: true }] };
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};
@@ -251,7 +251,7 @@ const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown"
 
   // ---------------------------------------------------------------- Office
   await open("/d/letter.docx"); await tick();
-  ok($(".vw-md h1") && $(".vw-md h1").textContent === "Dear Finn" && $(".vw-md strong") && $$(".vw-md li").length === 2, "Word: headings, bold and lists drawn from its Markdown");
+  ok($(".vw-md h1") && $(".vw-md h1").textContent === "Dear Kofi" && $(".vw-md strong") && $$(".vw-md li").length === 2, "Word: headings, bold and lists drawn from its Markdown");
   ok($(".vw-s").textContent.startsWith("Word document"), "Word is named in the header");
   ok(!w.__xss && !$(".vw-md img[src=x]"), "markup in a document is not run");
   await open("/d/book.xlsx"); await tick();

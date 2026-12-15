@@ -1,4 +1,4 @@
-// Finn, 15 Dec 2026: the in-app browser stayed black after the app's page process crashed and was reloaded. The
+// 15 Dec 2026: the in-app browser stayed black after the app's page process crashed and was reloaded. The
 // reloaded browser.js counted BrowserSetBounds' seq from 1 again, and Go dropped every call at or below the last
 // one it applied, the reloaded page's show included. The count now starts from the clock, so a reloaded page's
 // calls are always newer than the old page's. Run: node ci/boundsseq.test.js

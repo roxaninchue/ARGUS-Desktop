@@ -40,7 +40,7 @@ function signGate(st) {
   const f = signinForm(async () => { await loadAccount(); });
   col.append(f); signGateEl.append(col);
   // A new account added from the user picker can go back to it (and the picker can remove it) instead of
-  // being stuck on sign-in (Finn, 2026-12-11).
+  // being stuck on sign-in (2026-12-11).
   if (window.Users && window.Users.count) window.Users.count().then(n => {
     if (n < 2 || !signGateEl || !signGateEl.contains(col) || col.querySelector(".sgback")) return;
     const b = h("button", "btn ghost sm sgback", "← Back to users");

@@ -1,4 +1,4 @@
-// Unreleased (Finn, 12 Dec 2026): remove jobs from Background Tasks (run: node ci/jobs-remove.test.js, jsdom on
+// Unreleased (12 Dec 2026): remove jobs from Background Tasks (run: node ci/jobs-remove.test.js, jsdom on
 // NODE_PATH). "Finished jobs stay there forever."
 //  1. jobs-logic.js: parsing job_log's list, and the removal store (a row hides at once, comes back only when the app
 //     couldn't remove it, and a poll that was already on its way can't bring a removed row back).

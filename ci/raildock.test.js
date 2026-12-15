@@ -1,4 +1,4 @@
-// jsdom test for the top bar's side toggles (run: node ci/raildock.test.js, jsdom on NODE_PATH). Finn, 2026-12-09:
+// jsdom test for the top bar's side toggles (run: node ci/raildock.test.js, jsdom on NODE_PATH). 2026-12-09:
 //   "Notice the right dock expander has a green dot but nothing is docked there."
 //   "can we make the docker on the side with nothing dissapear and appear only when somethinng is actually there"
 // 1. The green dot is the Overview's activity, and it sits on the toggle that opens the Overview, with the tooltip
@@ -23,7 +23,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
     beforeParse(w) {
       w.__theme = "light";
       w.innerWidth = 1400;
-      w.localStorage.setItem("argus-overview-rail", "closed"); // the Overview is closed, as in Finn's screenshot
+      w.localStorage.setItem("argus-overview-rail", "closed"); // the Overview is closed, as in the owner's screenshot
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};

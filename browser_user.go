@@ -1,6 +1,6 @@
 package main
 
-// The browser's own tools for the user (Finn, 2026-12-14: "The browser grants Argus lots of control but the user
+// The browser's own tools for the user (2026-12-14: "The browser grants Argus lots of control but the user
 // cannot access some of those features"). Argus could open private and profile tabs, list every tab with what is
 // going on in it and close them in bulk, collect a page's pictures and videos and save them, read a page as clean
 // text, take a screenshot, watch a page until it says something, and see the page's own network calls. The user had

@@ -6,7 +6,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 out = root / "shots"; out.mkdir(exist_ok=True)
 mock = (root / "ci" / "mock.js").read_text()
 url = (root / "frontend" / "dist" / "index.html").as_uri()
-users = "window.__users={show:false,current:'u1',users:[{id:'u1',name:'Finn',current:true,signed_in:true}]};"
+users = "window.__users={show:false,current:'u1',users:[{id:'u1',name:'Kofi',current:true,signed_in:true}]};"
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch()

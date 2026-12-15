@@ -23,7 +23,7 @@ async function page(users) {
       w.Element.prototype.scrollIntoView = function () {};
       w.eval(mock);
       w.__acct.signed_in = true;
-      w.__acct.user = { id: "u1", name: "Finn Blaze", email: "finn@example.com", avatar_url: "", providers: ["google"], created_at: 1760000000 };
+      w.__acct.user = { id: "u1", name: "Kofi Mensah", email: "kofi@example.com", avatar_url: "", providers: ["google"], created_at: 1760000000 };
       w.__users = users;
     },
   });
@@ -38,12 +38,12 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
 (async () => {
   // One user: the badge, the name, pluses either side.
   {
-    const { w, d, errs } = await page({ show: true, current: "main", users: [{ id: "main", name: "Finn", email: "finn@example.com", avatar: "", has_pin: false, signed_in: true, current: true }] });
+    const { w, d, errs } = await page({ show: true, current: "main", users: [{ id: "main", name: "Kofi", email: "kofi@example.com", avatar: "", has_pin: false, signed_in: true, current: true }] });
     await wait(() => d.querySelector(".userpick"));
     let p = d.querySelector(".userpick");
     ok(!!p, "picker opens after the first sign-in");
-    ok(p && p.querySelector(".upav .upin").textContent === "F", "badge shows the letter");
-    ok(p && p.querySelector(".upname").textContent === "Finn", "name under the badge");
+    ok(p && p.querySelector(".upav .upin").textContent === "K", "badge shows the letter");
+    ok(p && p.querySelector(".upname").textContent === "Kofi", "name under the badge");
     ok(p && p.querySelectorAll(".upnav.add").length === 2 && !p.querySelector(".upnav.prev"), "one user: a plus either side, no arrows");
     ok(d.body.classList.contains("userpicking"), "the app behind is hidden");
     p.querySelector(".upnav.add").click(); await tick(60);
@@ -51,13 +51,13 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok(pk.querySelector(".upin.empty .upghost") && pk.querySelector(".upname").textContent === "New user", "plus moves over to an empty badge for the new user");
     ok(pk.querySelector(".upopt.inst") && pk.querySelector(".upopt.acct"), "with the two ways to add one under it");
     ok(!pk.querySelector(".upenter") && pk.querySelector(".upnav.back"), "no Continue on the empty badge, an arrow back");
-    ok(/Another instance of Finn/.test(pk.querySelector(".upopt.inst").textContent), "the instance option names the user");
+    ok(/Another instance of Kofi/.test(pk.querySelector(".upopt.inst").textContent), "the instance option names the user");
     pk.querySelector(".upopt.inst").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "instance" && c[2] === "main"), "another instance of this user");
     pk.querySelector(".upopt.acct").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "add" && c[1] === "account"), "or a new account with its own sign-in");
     key(w, "Escape"); await tick();
-    ok(!pk.querySelector(".upopt") && pk.querySelector(".upname").textContent === "Finn", "Esc goes back to the user");
+    ok(!pk.querySelector(".upopt") && pk.querySelector(".upname").textContent === "Kofi", "Esc goes back to the user");
     // Shut Down, bottom centre as under a Mac's login window: quits Argus completely.
     const off = pk.querySelector(".uppower .upoff");
     ok(off && /Shut Down/.test(off.textContent), "a Shut Down button at the bottom");
@@ -73,10 +73,10 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
   // Several users: arrows switch, the PIN is asked, a wrong PIN says so.
   {
     const { w, d } = await page({ show: true, current: "main", users: [
-      { id: "main", name: "Finn", email: "finn@example.com", has_pin: true, pin: "2468", signed_in: true, current: true },
-      { id: "u2", name: "Roxan", email: "roxan@example.com", has_pin: false, signed_in: true, current: false, kind: "account" },
+      { id: "main", name: "Kofi", email: "kofi@example.com", has_pin: true, pin: "2468", signed_in: true, current: true },
+      { id: "u2", name: "Lena", email: "lena@example.com", has_pin: false, signed_in: true, current: false, kind: "account" },
       { id: "u3", name: "New user", has_pin: false, signed_in: false, current: false, kind: "account" },
-      { id: "u4", name: "Finn", has_pin: false, signed_in: true, current: false, kind: "instance", num: 2, of: "main" }] });
+      { id: "u4", name: "Kofi", has_pin: false, signed_in: true, current: false, kind: "instance", num: 2, of: "main" }] });
     await wait(() => d.querySelector(".userpick"));
     const p = () => d.querySelector(".userpick");
     ok(p().querySelector(".upnav.prev") && p().querySelector(".upnav.next"), "several users: arrows either side");
@@ -86,14 +86,14 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     await wait(() => /PIN isn't right/.test(p().textContent), 30);
     ok(/PIN isn't right/.test(p().textContent), "wrong PIN says so and stays");
     p().querySelector(".upnav.next").click(); await tick();
-    ok(p().querySelector(".upname").textContent === "Roxan", "right arrow shows the next user");
+    ok(p().querySelector(".upname").textContent === "Lena", "right arrow shows the next user");
     key(w, "ArrowRight"); await tick();
     ok(p().querySelector(".upname").textContent === "New user" && /Set up/.test(p().querySelector(".upenter").textContent), "a user not set up yet offers Set up");
     key(w, "ArrowRight"); await tick();
-    ok(p().querySelector(".upname").textContent === "Finn" && /Instance 2/.test(p().querySelector(".uptag").textContent), "an instance says which one");
+    ok(p().querySelector(".upname").textContent === "Kofi" && /Instance 2/.test(p().querySelector(".uptag").textContent), "an instance says which one");
     ok(p().querySelector(".upav.inst .uppip").textContent === "2", "an instance's badge carries its number");
     key(w, "ArrowRight"); await tick();
-    ok(p().querySelector(".upname").textContent === "Finn", "arrows wrap around");
+    ok(p().querySelector(".upname").textContent === "Kofi", "arrows wrap around");
     key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick();
     p().querySelector(".upenter").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "enter" && c[1] === "u2"), "entering another user asks for their Argus");
@@ -103,12 +103,12 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     p().querySelector(".upshelf .upchip.addc").click(); await tick();
     ok(!!p().querySelector(".upopt.inst"), "the shelf's plus adds a user");
   }
-  // Finn, 2026-12-15: two Roxans were hard to tell apart. The original says so, the instance carries its
+  // 2026-12-15: two Lenas were hard to tell apart. The original says so, the instance carries its
   // number and tag, either can be labelled, and going in lifts the picker away instead of cutting.
   {
     const { w, d } = await page({ show: true, current: "main", users: [
-      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true, copies: 1 },
-      { id: "i2", name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: 2, of: "main" }] });
+      { id: "main", name: "Lena", email: "lena@example.org", signed_in: true, current: true, copies: 1 },
+      { id: "i2", name: "Lena", email: "lena@example.org", signed_in: true, kind: "instance", num: 2, of: "main" }] });
     w.go.main.App.UsersLabel = async (id, label) => { (w.__userCalls = w.__userCalls || []).push(["label", id, label]); return ""; };
     await wait(() => d.querySelector(".userpick"));
     const p = () => d.querySelector(".userpick");
@@ -125,7 +125,7 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok(!!p().querySelector(".uptagedit input"), "arrows don't switch users while naming");
     inp.value = "Work"; p().querySelector(".uptagedit button").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "label" && c[1] === "i2" && c[2] === "Work"), "the label is saved");
-    ok(p().querySelector(".uptag").textContent.trim().startsWith("Work") && p().querySelector('.upchip[data-i="1"]').title === "Roxan · Work", "and shown on the tag and the shelf");
+    ok(p().querySelector(".uptag").textContent.trim().startsWith("Work") && p().querySelector('.upchip[data-i="1"]').title === "Lena · Work", "and shown on the tag and the shelf");
     p().querySelector(".uptagbtn").click(); await tick(60);
     key(w, "Escape"); await tick();
     ok(!p().querySelector(".uptagedit") && /Work/.test(p().querySelector(".uptag").textContent), "Esc leaves the label as it was");
@@ -136,13 +136,13 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     await tick(800);
     ok(!d.querySelector(".userpick"), "then it's gone");
   }
-  // Finn, 2026-12-15: "consider how it would look if I made millions of instances of one account", and "the
+  // 2026-12-15: "consider how it would look if I made millions of instances of one account", and "the
   // resources must go to what's necessary". A million instances: the picker holds 24 of them, the shelf shows a
   // few and "+N", the sheet draws only the rows on screen and asks for one page at a time.
   {
     const N = 1000000;
-    const us = [{ id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true, copies: N }];
-    for (let i = 2; i <= 25; i++) us.push({ id: "main-i" + i, name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: i, of: "main" });
+    const us = [{ id: "main", name: "Lena", email: "lena@example.org", signed_in: true, current: true, copies: N }];
+    for (let i = 2; i <= 25; i++) us.push({ id: "main-i" + i, name: "Lena", email: "lena@example.org", signed_in: true, kind: "instance", num: i, of: "main" });
     us.push({ id: "ana", name: "Ana", email: "ana@x.io", signed_in: true });
     const { w, d, errs } = await page({ show: true, current: "main", users: us });
     w.__instanceCount = { main: N };
@@ -193,17 +193,17 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     await tick(400);
     ok(!d.querySelector(".userpick") && !d.body.classList.contains("userwait"), "first boot: no picker, nothing held hidden");
   }
-  // Finn, 2026-12-11: a new account that isn't set up can be removed; a second copy of an account says so and asks first.
+  // 2026-12-11: a new account that isn't set up can be removed; a second copy of an account says so and asks first.
   {
     const { w, d } = await page({ show: true, current: "main", users: [
-      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true },
-      { id: "u2", name: "Roxan", email: "roxan@blup.me", signed_in: true, removable: true, dup: "Roxan" },
+      { id: "main", name: "Lena", email: "lena@example.org", signed_in: true, current: true },
+      { id: "u2", name: "Lena", email: "lena@example.org", signed_in: true, removable: true, dup: "Lena" },
       { id: "u3", name: "New user", signed_in: false, removable: true }] });
     await wait(() => d.querySelector(".userpick"));
     const p = () => d.querySelector(".userpick");
     ok(!p().querySelector(".rmu"), "the first user has no Remove");
     key(w, "ArrowRight"); await tick();
-    ok(/Same account as Roxan/.test(p().querySelector(".upline").textContent), "a copy says whose account it repeats");
+    ok(/Same account as Lena/.test(p().querySelector(".upline").textContent), "a copy says whose account it repeats");
     p().querySelector(".rmu").click(); await tick();
     ok(!(w.__userCalls || []).some(c => c[0] === "remove") && /chats and memory/.test(p().querySelector(".upout").textContent), "removing a copy asks first");
     p().querySelector(".rmu").click(); await tick(60);
@@ -215,7 +215,7 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
   // The sign-in screen of a new account goes back to the picker.
   {
     const { w, d } = await page({ show: false, current: "u3", users: [
-      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true },
+      { id: "main", name: "Lena", email: "lena@example.org", signed_in: true },
       { id: "u3", name: "New user", signed_in: false, current: true, removable: true }] });
     w.__acct.signed_in = false; w.__acct.user = null;
     await w.loadAccount(); await tick(200);

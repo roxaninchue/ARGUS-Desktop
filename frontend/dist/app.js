@@ -232,7 +232,7 @@ async function newChat() {
   hero(); show(tab === "design" ? "design" : "work"); refreshSide();
 }
 
-// Links open in Argus's browser beside the chat (0.24.5) on Ctrl/Cmd+click (Finn, 12 Dec 2026: "make ctrl + click open
+// Links open in Argus's browser beside the chat (0.24.5) on Ctrl/Cmd+click (12 Dec 2026: "make ctrl + click open
 // the link rather than just click or double so I can copy or highlight it"); Ctrl/Cmd+Shift+click opens your own
 // browser. A plain click or drag on a link selects its text, like the words around it. Code copy; step toggles.
 // screenFull(card): a screen card's screenshot over the whole window, with its title, Watch live and a close button;
@@ -482,7 +482,7 @@ async function openChat(id) {
 }
 
 // A chat opened mid-turn: carry on in its running answer (loadConv's live turn) where it is now, or start an empty
-// one when the turn hasn't written anything yet. Finn, 2026-12-09 (see loadConvInner).
+// one when the turn hasn't written anything yet. 2026-12-09 (see loadConvInner).
 function resumeLive(liveTurn) {
   const col = $("#log .col", pane);
   if (!col) return;
@@ -605,7 +605,7 @@ function grow(lazy) {
   if (lazy && nl === growNL && i.value.length < 24 && growLen < 24 && !nl) { growLen = i.value.length; return; }
   growLen = i.value.length; growNL = nl;
   const prev = i.style.height;
-  // Finn (2026-12-14): the box stops growing at about seven lines (INPUT_MAX); older lines scroll up inside it, the
+  // 2026-12-14 ): the box stops growing at about seven lines (INPUT_MAX); older lines scroll up inside it, the
   // newest stays in view, and the expand button opens the whole message in a floating editor (composer-expand.js).
   i.style.height = "auto"; const sh = i.scrollHeight, want = Math.min(sh, INPUT_MAX) + "px";
   i.style.height = want;
@@ -707,7 +707,7 @@ function loadConvInner(conv) {
       // "(cut off here)" marks, for the model, where a reply broke off; the user sees the text joined (above).
     }
   });
-  // Finn, 2026-12-09: "when I leave the chat and return the current final steps are replaced with "still working" and
+  // 2026-12-09: "when I leave the chat and return the current final steps are replaced with "still working" and
   // the time. Can we make it so I return to what I left or how far we've moved while I was away". The running turn
   // (the Argus reply after the last user message) was collapsed behind "Worked · N steps" like a finished one, and a
   // new empty answer said "Still working…". Now it stays open as the live answer: its steps so far, the step in

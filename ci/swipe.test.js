@@ -1,4 +1,4 @@
-// browser_swipe's page script (pure_browser_gestures.go, browserSwipeJS), run in jsdom (Finn, 2026-12-12).
+// browser_swipe's page script (pure_browser_gestures.go, browserSwipeJS), run in jsdom (2026-12-12).
 // The script is read from the Go source, so this checks the code that ships: it parses, a carousel that listens
 // to pointer or touch events moves (how "gesture"), a box that only scrolls is scrolled the right way (how
 // "scroll"), the page is scrolled when nothing else is, a missing element is reported, and the events go in the

@@ -1,5 +1,5 @@
 // jsdom test: opening a chat whose turn is still running (run: node ci/resumelive.test.js, jsdom on NODE_PATH).
-// Finn, 2026-12-09: "when I leave the chat and return the current final steps are replaced with "still working" and the
+// 2026-12-09: "when I leave the chat and return the current final steps are replaced with "still working" and the
 // time. Can we make it so I return to what I left or how far we've moved while I was away".
 // 1. The running turn stays one live answer: its words and steps so far, the step in progress still running, its clock
 //    from when the turn started, no second "Still working…" answer, and it isn't collapsed behind "Worked · N steps".

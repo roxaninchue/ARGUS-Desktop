@@ -283,7 +283,7 @@ body.biolocked > :not(.biolock):not(.userpick):not(script) { visibility: hidden;
 
 /* The sign-in gate (Dec 2026): signed-out users stay here; nothing behind it is visible or usable. */
 body.signwait > :not(script):not(#toasts):not(.userpick) { visibility: hidden; }
-body.signgated > :not(.signgate):not(.userpick):not(#toasts):not(script) { /* the user picker sits over the gate (z 9500); hiding it too left a blank screen after "Back to users" (Finn, 2026-12-13) */ visibility: hidden; }
+body.signgated > :not(.signgate):not(.userpick):not(#toasts):not(script) { /* the user picker sits over the gate (z 9500); hiding it too left a blank screen after "Back to users" (2026-12-13) */ visibility: hidden; }
 body.signgated { overflow: hidden; }
 .signgate { position: fixed; inset: 0; z-index: 9100; display: grid; place-items: center; overflow: auto; padding: 32px 16px; --wails-draggable: drag; background: var(--ground); background-image: radial-gradient(circle at 50% 110%, var(--glow-a), transparent 55%), linear-gradient(180deg, var(--ground-top), var(--ground)); }
 .signgate .sgcol { display: grid; gap: 14px; width: min(420px, 100%); --wails-draggable: no-drag; }

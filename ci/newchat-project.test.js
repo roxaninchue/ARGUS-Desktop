@@ -1,4 +1,4 @@
-// /new inside a project stays in the project (Finn, 15 Dec 2026). Run: node ci/newchat-project.test.js (jsdom on NODE_PATH).
+// /new inside a project stays in the project (15 Dec 2026). Run: node ci/newchat-project.test.js (jsdom on NODE_PATH).
 //  - In a project, Chats.newChat() asks Go for a new project chat (NewProjectChat) and opens it; it never leaves the
 //    project (OneChat.toMain) or starts a Chat-mode chat (NewMainChat).
 //  - With no project open, it is still Chat mode's New chat.

@@ -16,7 +16,7 @@ async function load(user, seed) {
     url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: new VirtualConsole(),
     beforeParse(w) {
       w.__theme = "dark"; w.innerWidth = 1600; w.__desktop = true;
-      w.__users = { show: false, current: user, users: [{ id: "u1", name: "Finn", current: user === "u1", signed_in: true }, { id: "u2", name: "Sam", current: user === "u2", signed_in: true }] };
+      w.__users = { show: false, current: user, users: [{ id: "u1", name: "Kofi", current: user === "u1", signed_in: true }, { id: "u2", name: "Sam", current: user === "u2", signed_in: true }] };
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};

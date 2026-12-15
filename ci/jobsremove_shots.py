@@ -1,4 +1,4 @@
-# Unreleased (Finn, 12 Dec 2026): Background Tasks' × and Clear in a real browser engine (run: python ci/jobsremove_shots.py
+# Unreleased (12 Dec 2026): Background Tasks' × and Clear in a real browser engine (run: python ci/jobsremove_shots.py
 # [outdir]; WEBKIT=1 also runs WebKit, the engine of the macOS app). Uses ci/mock.js with a stand-in for the Go side
 # (JobDismiss / JobsClear, the rules of jobs_dismiss_app.go). Checks: the × is hidden until the row is hovered, shows
 # on hover and on keyboard focus, sits at the row's right edge inside the card, removes the row without opening the

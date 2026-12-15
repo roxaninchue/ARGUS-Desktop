@@ -381,7 +381,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     UsersFind: async (of, query, offset, limit) => {
       (window.__userCalls = window.__userCalls || []).push(["find", of, query, offset, limit]);
       const n = (window.__instanceCount || {})[of], q = String(query || "").trim().toLowerCase().replace(/^#/, "").replace(/[,. ]/g, "");
-      const mk = i => ({ id: of + "-i" + i, name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: i, of, label: i === 777777 ? "Taxes" : "" });
+      const mk = i => ({ id: of + "-i" + i, name: "Lena", email: "lena@example.org", signed_in: true, kind: "instance", num: i, of, label: i === 777777 ? "Taxes" : "" });
       if (n) {
         if (/^\d+$/.test(q)) { const hits = []; for (let len = q.length, lo = +q; hits.length < offset + limit && lo <= n + 1; lo *= 10, len++) { const hi = Math.min(n + 1, (+q + 1) * 10 ** (len - q.length) - 1); for (let i = Math.max(2, lo); i <= hi && hits.length < offset + limit; i++) hits.push(mk(i)); } return { total: hits.length, users: hits.slice(offset) }; }
         if (q) return /tax/.test(q) && n >= 777776 ? { total: 1, users: offset ? [] : [mk(777777)] } : { total: 0, users: [] };
