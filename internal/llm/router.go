@@ -528,6 +528,9 @@ func failure(t Target, err error) Failure {
 	if errors.As(err, &he) {
 		f.Code = he.Code
 		f.Message = PlainText(who, he.Code, he.Body)
+		if tooLargeBody(he.Code, he.Body) {
+			f.large, f.body = true, he.Body
+		}
 	} else {
 		f.Message = PlainText(who, 0, err.Error())
 	}

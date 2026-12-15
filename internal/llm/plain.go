@@ -19,6 +19,10 @@ type Failure struct {
 	Code     int    `json:"code"`
 	Message  string `json:"message"` // plain English
 	Raw      string `json:"raw"`
+	// large and body: the provider said the request was too long, and its whole message (Raw is cut at 300
+	// characters, which can cut off the wording and the limit a gateway's long JSON error states).
+	large bool
+	body  string
 }
 
 // RouteError is returned when no model in the route could answer.

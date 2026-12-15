@@ -49,7 +49,32 @@ func tooLargeBody(code int, body string) bool {
 			return true
 		}
 	}
-	return false
+	return tokensOverLimit(code, low)
+}
+
+// Benchmark 2026-12-15 #11: a turn failed with a 400 for 56,561 prompt tokens against a model with a 32,768 limit, in
+// wording none of tooLargeWords had, so the turn was not fitted again. A request error that names tokens, a limit
+// word and two sizes, the larger one first-or-last, is taken as an overflow too. A rate limit (tokens per minute) is not.
+var limitWordRe = regexp.MustCompile(`limit|max|exceed|<=|too long|too large|too many|longer than|allowed|against|greater than|more than|at most|accepts|up to`)
+
+// replyTokensRe is a number given for the reply's length (max_new_tokens 1024), which is not the model's limit.
+var replyTokensRe = regexp.MustCompile("(?i)\\d[\\d,_]*\\s*[`'\"]?(?:max_new_tokens|max_tokens|max_completion_tokens|completion tokens|output tokens)|(?:max_new_tokens|max_tokens|max_completion_tokens)[`'\"]?\\s*(?:=|:|of|is)?\\s*\\d[\\d,_]*")
+var rateWordRe = regexp.MustCompile(`per (minute|min|day|hour)|rate.?limit|\btpm\b|\brpm\b|quota|tokens/min`)
+
+func tokensOverLimit(code int, low string) bool {
+	if code == 429 || code == 402 || (code != 0 && code != 400 && code != 422) {
+		return false
+	}
+	if !strings.Contains(low, "token") || !limitWordRe.MatchString(low) || rateWordRe.MatchString(low) {
+		return false
+	}
+	n := 0
+	for _, m := range numRe.FindAllString(low, -1) {
+		if v, e := strconv.Atoi(strings.NewReplacer(",", "", "_", "").Replace(m)); e == nil && v >= 1024 && v <= 20_000_000 {
+			n++
+		}
+	}
+	return n >= 2
 }
 
 // TooLarge is true when the request was too big for the model or the plan: a provider's own error, or a routed
@@ -67,7 +92,7 @@ func TooLarge(err error) bool {
 		// Any model that refused it as too long: a smaller request is worth one more try (the others failed for
 		// reasons of their own, and the router passes over those again).
 		for _, f := range re.Failures {
-			if tooLargeBody(f.Code, f.Raw) {
+			if f.large || tooLargeBody(f.Code, f.Raw) {
 				return true
 			}
 		}
@@ -92,13 +117,16 @@ func LimitFrom(err error) int {
 		bodies = []string{he.Body}
 	case errors.As(err, &re):
 		for _, f := range re.Failures {
-			if tooLargeBody(f.Code, f.Raw) {
+			if f.large {
+				bodies = append(bodies, f.body) // the whole message: Raw is cut at 300 characters
+			} else if tooLargeBody(f.Code, f.Raw) {
 				bodies = append(bodies, f.Raw)
 			}
 		}
 	}
 	best := 0
 	for _, b := range bodies {
+		b = replyTokensRe.ReplaceAllString(b, "")
 		var nums []int
 		for _, m := range numRe.FindAllString(b, -1) {
 			n, e := strconv.Atoi(strings.NewReplacer(",", "", "_", "").Replace(m))

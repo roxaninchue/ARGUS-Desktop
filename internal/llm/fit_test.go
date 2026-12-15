@@ -40,6 +40,41 @@ func TestTooLargeAndLimit(t *testing.T) {
 	}
 }
 
+// Benchmark 2026-12-15 #11: 56,561 prompt tokens against a 32,768 limit failed the turn with a 400 in wording the
+// list did not have, and a gateway's long JSON error can put the wording past the 300 characters Raw keeps. Both are
+// overflows now, and the limit is read; a tokens-per-minute rate limit and a max_tokens setting are not.
+func TestTooLargeInAnyWording(t *testing.T) {
+	for _, body := range []string{
+		`{"error":{"message":"prompt has 56,561 tokens against a limit of 32,768","type":"invalid_request_error"}}`,
+		"Input validation error: `inputs` tokens + `max_new_tokens` must be <= 32768. Given: 56561 `inputs` tokens and 1024 `max_new_tokens`",
+		`{"error":{"code":"bad_request","message":"Requested 56561 tokens, model accepts 32768 tokens at most"}}`,
+	} {
+		he := &HTTPError{Code: 400, Body: body}
+		if !TooLarge(he) || LimitFrom(he) != 32768 {
+			t.Errorf("overflow not seen (limit %d): %s", LimitFrom(he), body)
+		}
+	}
+	long := &HTTPError{Code: 400, Body: `{"error":{"provider":"` + big(400) + `","message":"prompt has 56561 tokens, the limit is 32768"}}`}
+	f := failure(Target{Provider: config.ArgusID, Model: "argus-auto", Name: "Argus"}, long)
+	re := &RouteError{Failures: []Failure{f}}
+	if !TooLarge(re) || LimitFrom(re) != 32768 {
+		t.Errorf("a long gateway error: too large %v, limit %d", TooLarge(re), LimitFrom(re))
+	}
+	for _, c := range []struct {
+		code int
+		body string
+	}{
+		{429, "Rate limit reached for tokens per minute: Limit 6000, Used 5900, Requested 1200"},
+		{400, "Limit 6000 tokens per minute, used 5900, requested 1200"},
+		{400, "max_tokens must be at most 8192"},
+		{500, "upstream sent 56561 tokens, limit 32768"},
+	} {
+		if TooLarge(&HTTPError{Code: c.code, Body: c.body}) {
+			t.Errorf("false positive: %d %s", c.code, c.body)
+		}
+	}
+}
+
 func call(id string) []ToolCall {
 	c := ToolCall{ID: id, Type: "function"}
 	c.Function.Name, c.Function.Arguments = "run_shell", "{}"
