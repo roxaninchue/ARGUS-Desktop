@@ -345,3 +345,33 @@ func TestLeanExpiredThenReconnectedRunsAgain(t *testing.T) {
 		t.Fatalf("after reconnecting the call must run: %q", out)
 	}
 }
+
+// Every note that says a card was shown also says the user can dismiss it, so the reply never points at a card that
+// may be gone ("there's a Reconnect button on screen" after the user closed it; 2026-12-15 review, item 9).
+func TestCardNotesNeverPointAtTheCard(t *testing.T) {
+	r := newLeanRig(t, false)
+	check := func(what, out string) {
+		t.Helper()
+		if !strings.Contains(out, CardNote) {
+			t.Fatalf("%s: the note must say the card can be dismissed and not to point at it: %q", what, out)
+		}
+		if strings.Contains(strings.ToLower(out), "button") && !strings.Contains(out, "\"the button on screen\"") {
+			t.Fatalf("%s: the note must not describe an on-screen button: %q", what, out)
+		}
+	}
+	check("connect", r.run(AppConnectName, `{"app":"github","reason":"x"}`))
+	r.connect()
+	if err := r.m.SetEnabled("github", false); err != nil {
+		t.Fatal(err)
+	}
+	check("enable", r.run(AppConnectName, `{"app":"github","reason":"x"}`))
+	if err := r.m.SetEnabled("github", true); err != nil {
+		t.Fatal(err)
+	}
+	r.m.markExpired("github")
+	out := r.run(AppRunName, `{"name":"github_list_repos"}`)
+	check("expired", out)
+	if !strings.Contains(out, "expired (as of this call)") || !strings.Contains(out, "GitHub needs reconnecting") {
+		t.Fatalf("the expired note keeps its timing and names the account: %q", out)
+	}
+}

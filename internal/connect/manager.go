@@ -1338,11 +1338,11 @@ func (m *Manager) Run(ctx context.Context, name, raw string) string {
 	}
 	if m.store.Token(c.ID) == nil {
 		m.emit("connector_suggest", map[string]string{"id": c.ID, "name": c.Name, "action": "connect", "reason": brand.NAME + " needs " + c.Name + " for this (" + strings.ReplaceAll(name, "_", " ") + ")."})
-		return "Error: " + c.Name + " isn't connected. " + brand.NAME + " showed the user a Connect button; continue after they connect it, or do the task another way."
+		return "Error: " + c.Name + " isn't connected. " + brand.NAME + " showed the user a Connect card." + CardNote + " Continue after they connect it, or do the task another way."
 	}
 	if st.Disabled {
 		m.emit("connector_suggest", map[string]string{"id": c.ID, "name": c.Name, "action": "enable", "reason": c.Name + " is turned off for " + brand.NAME + "."})
-		return "Error: the user turned " + c.Name + " off for " + brand.NAME + ". " + brand.NAME + " showed them an Enable button."
+		return "Error: the user turned " + c.Name + " off for " + brand.NAME + ". " + brand.NAME + " showed them an Enable card." + CardNote
 	}
 	if st.Expired {
 		return m.reauth(c)
@@ -1377,13 +1377,18 @@ func (m *Manager) Run(ctx context.Context, name, raw string) string {
 	return out
 }
 
+// CardNote follows every note that says a card was shown. The user can dismiss a card, and the model only learns
+// it was shown, so a reply that points at it ("there's a Reconnect button on screen") can point at nothing
+// (2026-12-15 review, item 9). The reply says what is needed in its own words instead.
+const CardNote = " The user can dismiss that card, so never point at it (no \"the button on screen\" or \"tap Reconnect above\"): say what is needed in your own words."
+
 func (m *Manager) reauth(c *Connector) string {
 	m.emit("connector_reauth", map[string]string{"id": c.ID, "name": c.Name})
 	// The note is true only now: the user may reconnect a minute later. It told the model "Don't retry until they
 	// reconnect", and the next turn ("please check my mail", after the user pressed Reconnect and saw "Google is
 	// now connected") repeated the old failure without a call. So it says the state can change and to call again.
-	return "Error: the user's " + c.Name + " connection has expired (as of this call). " + brand.NAME + " showed them a Reconnect button. " +
-		"Don't call it again this turn; tell them in one short line that it needs reconnecting. On any later message, call it again before saying it's expired: they may have reconnected."
+	return "Error: the user's " + c.Name + " connection has expired (as of this call). " + brand.NAME + " showed them a Reconnect card." + CardNote +
+		" Don't call it again this turn; tell them in one short line that " + c.Name + " needs reconnecting. On any later message, call it again before saying it's expired: they may have reconnected."
 }
 
 func (m *Manager) consent(c *Connector, t *Tool, scopes []string) string {
@@ -1392,7 +1397,7 @@ func (m *Manager) consent(c *Connector, t *Tool, scopes []string) string {
 		labels = append(labels, ScopeLabel(s))
 	}
 	m.emit("connector_consent", map[string]any{"id": c.ID, "name": c.Name, "tool": t.Name, "scopes": labels})
-	return "Error: " + c.Name + " hasn't given " + brand.NAME + " permission to " + strings.Join(labels, ", ") + " yet. " + brand.NAME + " asked the user to grant it (a Grant access button in the chat). Wait for them, then try " + t.Name + " again."
+	return "Error: " + c.Name + " hasn't given " + brand.NAME + " permission to " + strings.Join(labels, ", ") + " yet. " + brand.NAME + " asked the user to grant it (a Grant access card in the chat)." + CardNote + " Wait for them, then try " + t.Name + " again."
 }
 
 // approve is the gate: Always allow runs; Ask shows the card (with Always allow);
@@ -1463,7 +1468,7 @@ func (m *Manager) suggest(a args) string {
 			action = "enable"
 		}
 		m.emit("hub_suggest", map[string]string{"id": app.ID, "name": app.Name, "action": action, "reason": a.s("reason")})
-		return brand.NAME + " showed the user a card to " + action + " " + app.Name + ". Tell them in one line why it helps, then wait for them."
+		return brand.NAME + " showed the user a card to " + action + " " + app.Name + "." + CardNote + " Tell them in one line why it helps, then wait for them."
 	}
 	c := m.cat[a.s("connector")]
 	if c == nil {
@@ -1480,7 +1485,7 @@ func (m *Manager) suggest(a args) string {
 		action = "enable"
 	}
 	m.emit("connector_suggest", map[string]string{"id": c.ID, "name": c.Name, "action": action, "reason": a.s("reason")})
-	return brand.NAME + " showed the user a card to " + action + " " + c.Name + ". Tell them in one line why it helps, then wait for them."
+	return brand.NAME + " showed the user a card to " + action + " " + c.Name + "." + CardNote + " Tell them in one line why it helps, then wait for them."
 }
 
 // ---------------- MCP ----------------

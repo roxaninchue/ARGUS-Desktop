@@ -838,11 +838,11 @@ func (m *Manager) runHub(ctx context.Context, name string, a args) string {
 	}
 	if app.needsKey() && !app.Connected {
 		m.emit("hub_suggest", map[string]string{"id": app.ID, "name": app.Name, "action": "connect", "reason": brand.NAME + " needs " + app.Name + " for this (" + strings.ReplaceAll(t.Name, "_", " ") + ")."})
-		return "Error: " + app.Name + " isn't connected. " + brand.NAME + " showed the user a Connect button; continue after they connect it, or do the task another way."
+		return "Error: " + app.Name + " isn't connected. " + brand.NAME + " showed the user a Connect card." + CardNote + " Continue after they connect it, or do the task another way."
 	}
 	if !app.Enabled {
 		m.emit("hub_suggest", map[string]string{"id": app.ID, "name": app.Name, "action": "enable", "reason": app.Name + " is turned off for " + brand.NAME + "."})
-		return "Error: the user turned " + app.Name + " off for " + brand.NAME + ". " + brand.NAME + " showed them a Turn on button."
+		return "Error: the user turned " + app.Name + " off for " + brand.NAME + ". " + brand.NAME + " showed them a Turn on card." + CardNote
 	}
 	mode := m.hubMode(app, t)
 	if mode == "off" {
