@@ -37,3 +37,11 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 ## Rerun
 
 - [ ] 20. Rerun all ten cases until each meets its bar; record times here.
+
+## Added 2026-12-15 (evening)
+
+- [x] 21. Start desktop on Ubuntu failed on apt's lock while the dev tools were still installing: one install per rootfs at a time, the desktop waits for its turn. `55822fa`
+- [ ] 22. Check every distro's desktop end to end (alpine, ubuntu, debian, fedora, arch) with TestTermDistrosDesktopLive; the run was stopped before it finished.
+- [ ] 23. Downloads button on the rail: what is downloading and installing, with progress, size, speed, time left, Stop and recent finished items, in a professional look. Reusable for songs and videos later. Go side started on branch wip/downloads; the panel (osdownloads.js), the distro download wiring and tests are not done.
+- [ ] 24. Turn find_tools on (pureLookupOn) and move the heavy, rarely used tools behind it: documents, secure forms, the extra browser controls, views and programs. Chat keeps shell, files, web, accounts and the basic browser.
+
