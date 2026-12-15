@@ -15,7 +15,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 ## Agent instincts and honesty
 
 - [x] 7. problem_user test: every product showed the same dog photo, and the agent said "all product listings are fully rendered with no broken elements". Flag repeated or broken images in the page read so a wrong page is visible to it. `e31c285`
-- [ ] 8. Checkout added the Bolt T-Shirt instead of the Bike Light (wrong Add to cart); it caught it only at the overview. A click result should say which item changed (cart count, button text) so a wrong click shows at once.
+- [x] 8. Checkout added the Bolt T-Shirt instead of the Bike Light (wrong Add to cart); it caught it only at the overview. A click result should say which item changed (cart count, button text) so a wrong click shows at once. `57f5951`
 - [ ] 9. Verification overreach: minutes of OCR, crops, thresholds and "proof screenshots" after the DOM already confirmed the result. Trust the DOM check and stop.
 - [ ] 10. A simple page read (status_codes dead-end) ran a Python script first instead of browser_read.
 - [x] 11. The dead-end turn failed with a 400: 56,561 prompt tokens against a model with a 32,768 limit. Fit the prompt to the routed model's context, or route to a larger one. `5d03c3f`
