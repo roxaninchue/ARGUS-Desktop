@@ -153,6 +153,9 @@ type UserCard struct {
 	Current  bool   `json:"current"` // the user this Argus is running as
 	Kind     string `json:"kind"`    // "", account, instance
 	Num      int    `json:"num"`     // an instance's number (2, 3…)
+	Label    string `json:"label"`   // what tells this user apart (users.User.Label); "" for the default
+	Of       string `json:"of"`      // the user id an instance copies, "" for anyone else
+	Copies   int    `json:"copies"`  // how many instances this user has (an original with copies says so)
 	// Removable: the picker offers Remove (a separate user that never finished signing in, or a duplicate of
 	// another user's account); Dup names the user it duplicates.
 	Removable bool   `json:"removable"`
@@ -173,8 +176,18 @@ func (a *App) usersView() UsersView {
 	userPick.mu.Unlock()
 	v := UsersView{Current: id}
 	signedIn := false
-	for _, u := range users.Sorted(users.Load()) {
-		c := UserCard{ID: u.ID, Name: u.Name, Email: u.Email, Avatar: u.Avatar, HasPIN: u.HasPIN(), SignedIn: u.SignedIn, Current: u.ID == id, Kind: u.Kind, Num: u.Num}
+	list := users.Sorted(users.Load())
+	copies := map[string]int{}
+	for _, u := range list {
+		if u.Kind == users.KindInstance && u.Of != "" {
+			copies[u.Of]++
+		}
+	}
+	for _, u := range list {
+		c := UserCard{ID: u.ID, Name: u.Name, Email: u.Email, Avatar: u.Avatar, HasPIN: u.HasPIN(), SignedIn: u.SignedIn, Current: u.ID == id, Kind: u.Kind, Num: u.Num, Label: u.Label, Copies: copies[u.ID]}
+		if u.Kind == users.KindInstance {
+			c.Of = u.Of
+		}
 		if c.Name == "" {
 			c.Name = firstNonEmpty(strings.SplitN(u.Email, "@", 2)[0], "User")
 		}
@@ -288,6 +301,15 @@ func (a *App) UsersSetPIN(pin string) string {
 		return "Argus doesn't know which user you are yet."
 	}
 	if err := users.SetPIN(id, strings.TrimSpace(pin)); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// UsersLabel names a user on the picker ("Work", "Testing"), so two of the same name are easy to tell apart.
+// "" goes back to the default. Any user may be labelled; the picker offers it on every user with a twin.
+func (a *App) UsersLabel(id, label string) string {
+	if err := users.SetLabel(id, label); err != nil {
 		return err.Error()
 	}
 	return ""

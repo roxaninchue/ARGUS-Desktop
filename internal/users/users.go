@@ -37,6 +37,9 @@ type User struct {
 	Kind     string `json:"kind,omitempty"`   // "" the first user, KindAccount a separate account, KindInstance another instance of a user
 	Of       string `json:"of,omitempty"`     // KindInstance: the user it is an instance of
 	Num      int    `json:"num,omitempty"`    // KindInstance: 2, 3… (the first user's own Argus is 1)
+	// Label tells a user apart from others with the same name (Finn, 2026-12-15: "keeping them both named Roxan
+	// is difficult"): "Work", "School", "Testing". Set from the picker; "" shows the default ("Instance 2").
+	Label    string `json:"label,omitempty"`
 	KeyNS    string `json:"key_ns,omitempty"` // keychain namespace (ARGUS_KEYCHAIN_NS); "" is the keychain Argus always used
 	PINSalt  string `json:"pin_salt,omitempty"`
 	PINHash  string `json:"pin_hash,omitempty"`
@@ -155,11 +158,67 @@ func ByHome(dir string) (User, bool) {
 	return User{}, false
 }
 
-// Sorted is the picker's order: the order users were added.
+// Sorted is the picker's order: users in the order they were added, each followed by its own instances
+// (2, 3…), so an instance always sits beside the user it copies.
 func Sorted(l List) []User {
 	out := append([]User(nil), l.Users...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Created < out[j].Created })
+	byID := map[string]User{}
+	for _, u := range out {
+		byID[u.ID] = u
+	}
+	head := func(u User) User { // the user an instance belongs to, when it is still on the list
+		if r, ok := byID[root(u)]; ok {
+			return r
+		}
+		return u
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		hi, hj := head(out[i]), head(out[j])
+		if hi.ID != hj.ID {
+			if hi.Created != hj.Created {
+				return hi.Created < hj.Created
+			}
+			return hi.ID < hj.ID
+		}
+		ni, nj := out[i].Num, out[j].Num
+		if out[i].ID == hi.ID {
+			ni = 1
+		}
+		if out[j].ID == hj.ID {
+			nj = 1
+		}
+		if ni != nj {
+			return ni < nj
+		}
+		return out[i].Created < out[j].Created
+	})
 	return out
+}
+
+// MaxLabel is the longest label the picker keeps, in characters.
+const MaxLabel = 24
+
+// CleanLabel trims a label to one line of at most MaxLabel characters.
+func CleanLabel(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > MaxLabel {
+		s = strings.TrimSpace(string(r[:MaxLabel]))
+	}
+	return s
+}
+
+// SetLabel names user id for the picker ("" goes back to the default).
+func SetLabel(id, label string) error {
+	label = CleanLabel(label)
+	return update(func(l *List) error {
+		for i := range l.Users {
+			if l.Users[i].ID == id {
+				l.Users[i].Label = label
+				return nil
+			}
+		}
+		return errors.New("That user isn't on this computer anymore.")
+	})
 }
 
 func newID() string {
