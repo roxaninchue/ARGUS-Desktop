@@ -76,6 +76,10 @@ body.shell .work.done { background: var(--faint2); background: color-mix(in srgb
 .gm .ga:hover { color: var(--ink); background: var(--faint2); }
 .gm .ga.copied { color: var(--success); }
 .gm .gd { display: none; }
+/* 2026-12-15 review (item 15): every message carried its own row of icons. The newest answer keeps them; every other
+   message shows its time alone until hovered or focused (keyboard users still reach each button). */
+.msg:not(.newest) > .meta .gm .ga { opacity: 0; transition: opacity .12s; }
+.msg:not(.newest):hover > .meta .gm .ga, .msg:not(.newest):focus-within > .meta .gm .ga { opacity: 1; }
 .meta .route { font-size: 10.5px; }
 .meta .route .dot { width: 5px; height: 5px; }
 
@@ -281,16 +285,16 @@ body.orb.shell #app, body.orb.shell.mode-chat #app { grid-template-columns: 1fr;
 @keyframes wswap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 html.reduce-motion .msg.argus > .wpill .wdot, html.reduce-motion .msg.argus > .wpill.swap .wt { animation: none; }
 
-/* 0.19.16 delivery status under the user's latest message: dots + Sending / Sent / Read. */
+/* 0.19.16 delivery status under the user's latest message: dots + Sending / Sent / Read.
+   2026-12-15 review (item 15): the dots were .dd, which the diff counters colour red everywhere, so "Read" carried three
+   red dots. They are .dsd now and show only while sending; Sent and Read are the quiet word alone. */
 .msg.user > .dstat { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin-top: 4px; color: var(--sub); font: 500 11px/14px var(--sans); }
-.msg.user > .dstat .dd { display: inline-flex; gap: 2px; }
-.msg.user > .dstat .dd i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .35; }
-.msg.user > .dstat[data-state=sending] .dd i { animation: wpulse 1.2s ease-in-out infinite; }
-.msg.user > .dstat[data-state=sending] .dd i:nth-child(2) { animation-delay: .2s; }
-.msg.user > .dstat[data-state=sending] .dd i:nth-child(3) { animation-delay: .4s; }
-.msg.user > .dstat[data-state=sent] .dd i:nth-child(-n+2) { opacity: 1; }
-.msg.user > .dstat[data-state=read] .dd i { opacity: 1; }
-html.reduce-motion .msg.user > .dstat .dd i { animation: none; }
+.msg.user > .dstat .dsd { display: inline-flex; gap: 2px; color: inherit; }
+.msg.user > .dstat:not([data-state=sending]) .dsd { display: none; }
+.msg.user > .dstat .dsd i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .35; animation: wpulse 1.2s ease-in-out infinite; }
+.msg.user > .dstat .dsd i:nth-child(2) { animation-delay: .2s; }
+.msg.user > .dstat .dsd i:nth-child(3) { animation-delay: .4s; }
+html.reduce-motion .msg.user > .dstat .dsd i { animation: none; opacity: .7; }
 .about .group { display: grid; gap: 10px; margin: 14px 0; }
 .about .row { display: flex; align-items: center; gap: 14px; }
 .about .row .label { min-width: 90px; color: var(--sub); }

@@ -22,7 +22,7 @@
     if (!el) {
       el = document.createElement("div");
       el.className = "dstat"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
-      el.innerHTML = `<span class="dd" aria-hidden="true"><i></i><i></i><i></i></span><span class="dt"></span>`;
+      el.innerHTML = `<span class="dsd" aria-hidden="true"><i></i><i></i><i></i></span><span class="dt"></span>`;
       msgEl.append(el);
     }
     el.dataset.state = msg.state;

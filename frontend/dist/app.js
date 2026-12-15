@@ -1332,7 +1332,9 @@ function routeMeta(turn, d) {
   // Argus Cloud: just "Argus Cloud", no provider, model or "X didn't answer, so Y did" (v0.19.1, as on mobile).
   if (d && window.CloudModels && CloudModels.on()) d = Object.assign({}, d, { route: (BrandName.NAME + " Cloud"), note: "" });
   if (d && window.PRIVACY) d = Object.assign({}, d, { route: PRIVACY.route(d.route), note: PRIVACY.note(d.note) });
-  m.innerHTML = `<span class="route"><span class="dot${d && d.keyless ? " off" : ""}"></span>${esc((d && d.route) || "")}${secs}</span>${d && d.note ? `<span class="note">${esc(d.note)}</span>` : ""}<span class="grow"></span><span class="acts"><button class="btn ghost xs cp" title="Copy answer">${icon("copy", "i sm")}</button><button class="btn ghost xs rt" title="Ask again">${icon("retry", "i sm")}</button></span>`;
+  // A route dot with no route name beside it said nothing (2026-12-15 review, item 15): no name, no dot.
+  const route = (d && d.route) || "";
+  m.innerHTML = `${route || secs ? `<span class="route">${route ? `<span class="dot${d && d.keyless ? " off" : ""}"></span>` : ""}${esc(route)}${secs}</span>` : ""}${d && d.note ? `<span class="note">${esc(d.note)}</span>` : ""}<span class="grow"></span><span class="acts"><button class="btn ghost xs cp" title="Copy answer">${icon("copy", "i sm")}</button><button class="btn ghost xs rt" title="Ask again">${icon("retry", "i sm")}</button></span>`;
   const text = turn.text;
   $(".cp", m).onclick = () => navigator.clipboard.writeText(text);
   $(".rt", m).onclick = () => retry();

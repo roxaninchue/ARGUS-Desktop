@@ -22,7 +22,7 @@ body.shell #log .col { max-width: 800px; }
 
 /* Loading older messages at the top of the conversation. */
 .olderbar { display: flex; justify-content: center; align-items: center; min-height: 40px; margin: 6px 0 14px; }
-.olderbar.end { opacity: .8; }
+.olderbar.end { min-height: 0; margin: 0; }
 .olderbar .olderbtn { color: var(--sub); }
 .olderbar .olderbtn:hover { color: var(--ink); }
 

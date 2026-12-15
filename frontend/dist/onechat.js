@@ -47,7 +47,8 @@ const OneChat = (() => {
     // 0.28.0: a chat ends at its own start; earlier chats are in the Chats list, not above it.
     const end = st.mainDone;
     if (end) {
-      bar.innerHTML = `<span class="label weak">The start of this chat</span>`;
+      // 2026-12-15 review (item 15): "The start of this chat" sat over every new chat; the top of the chat says it.
+      bar.innerHTML = "";
       bar.classList.add("end");
     } else {
       bar.classList.remove("end");
