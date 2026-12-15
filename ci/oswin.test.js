@@ -126,6 +126,12 @@ const cssVar = (w, el, v) => w.getComputedStyle(el).getPropertyValue(v).trim();
     ctl.querySelector("[data-os=min]").click(); await tick(80);
     ok(g.win.hidden, "no minimised windows but a tray: the window goes to the tray");
     g.win.noIconify = false;
+    // A mouse press doesn't leave the button focused (its ring stayed lit, as if stuck).
+    const minB = ctl.querySelector("[data-os=min]");
+    minB.focus(); minB.dispatchEvent(new w.MouseEvent("click", { bubbles: true, detail: 1 })); await tick(60);
+    ok(d.activeElement !== minB, "a mouse press on minimise lets go of focus");
+    minB.focus(); minB.dispatchEvent(new w.MouseEvent("click", { bubbles: true, detail: 0 })); await tick(60);
+    ok(d.activeElement === minB, "a keyboard press keeps focus where it is");
     ctl.querySelector("[data-os=close]").click(); await tick(60);
     ok(g.win.calls.includes("close") && g.win.quit === 0, "close calls OSClose (tray or quit, as the window's own close)");
 

@@ -92,6 +92,23 @@ func MinimiseOutcome(canMinimise, tray bool) string {
 	return NoMinimise
 }
 
+// The smallest the window may get. A floating window keeps the full cap (the layout is built for it). A tiling
+// desktop forces windows into its tiles whatever they ask: when a tile was narrower than the cap, the compositor
+// squeezed the bigger window into it, so what lit up under the mouse was not what the mouse was on (pointing at
+// close lit minimise). There the cap is one a half-screen tile always meets, so the window is drawn at its real size.
+const (
+	MinWidth, MinHeight           = 760, 520
+	TiledMinWidth, TiledMinHeight = 560, 400
+)
+
+// MinSize is the window's minimum for this desktop.
+func MinSize(goos string, getenv func(string) string) (int, int) {
+	if !CanMinimise(goos, getenv) { // the desktops with no minimised windows are the tiling ones
+		return TiledMinWidth, TiledMinHeight
+	}
+	return MinWidth, MinHeight
+}
+
 // State is the OS window as the page sees it.
 type State struct {
 	Controls   bool     `json:"controls"`   // draw the buttons and the drag handle

@@ -70,7 +70,7 @@ const ArgusOSWin = (() => {
       b.title = LABEL[id](s); b.setAttribute("aria-label", LABEL[id](s));
       b.innerHTML = svg(ICON[id](s));
       b.style.setProperty("--wails-draggable", "no-drag");
-      b.onclick = e => { e.stopPropagation(); act(id); };
+      b.onclick = e => { e.stopPropagation(); if (e.detail) b.blur(); act(id); }; // a mouse press lets go of focus: the ring stayed lit after minimise as if the button were stuck
       el.append(b);
     });
     return el;

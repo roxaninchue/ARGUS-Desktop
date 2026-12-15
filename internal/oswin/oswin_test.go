@@ -140,3 +140,24 @@ func TestMinimiseOnADesktopWithNoMinimisedWindows(t *testing.T) {
 		t.Error("no minimised windows and no tray: the page is told")
 	}
 }
+
+// A tiling desktop squeezed a window bigger than its tile, and the mouse lit the wrong button. There the minimum is
+// one a half-screen tile meets; a floating window keeps the full cap.
+func TestMinSizeFitsATile(t *testing.T) {
+	tiled := func(k string) string { return map[string]string{"XDG_CURRENT_DESKTOP": "Hyprland"}[k] }
+	none := func(string) string { return "" }
+	if w, h := MinSize("linux", tiled); w != TiledMinWidth || h != TiledMinHeight {
+		t.Errorf("tiling: %dx%d", w, h)
+	}
+	if w, _ := MinSize("linux", tiled); w > 640 {
+		t.Errorf("tiling minimum %d is wider than half of a 1280 screen", w)
+	}
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		if w, h := MinSize(goos, none); w != MinWidth || h != MinHeight {
+			t.Errorf("%s floating: %dx%d, want the full cap", goos, w, h)
+		}
+	}
+	if TiledMinWidth < 420 || TiledMinHeight < 320 {
+		t.Error("the tiled minimum must still fit the composer and the top bar")
+	}
+}
