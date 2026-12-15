@@ -289,7 +289,33 @@ async function mcpView(el, id) {
 }
 
 // ---------- toasts ----------
+// Toasts start below everything the header draws (its icons and the plan pill that hangs under the avatar) and the
+// overview rail's header buttons, with a 12px gap, so a toast never sits on the bell, search or account buttons. The header's height changes with the
+// layout (shell, one chat, desktop mode), so it is measured, not assumed.
+const TOAST_GAP = 12;
+function toastTop() {
+  const top = $("#top");
+  let floor = 0;
+  if (top && top.offsetParent !== null) {
+    floor = top.getBoundingClientRect().bottom;
+    for (const el of top.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && r.top < floor + 24) floor = Math.max(floor, r.bottom);
+    }
+    // The overview rail's own header buttons (close, collapse) sit just under the bar on the right, where toasts go.
+    const edge = floor;
+    for (const el of document.querySelectorAll("#overviewRail button")) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && r.top >= edge - 1 && r.top < edge + 40) floor = Math.max(floor, r.bottom);
+    }
+  }
+  const px = Math.round(Math.max(floor, 0) + TOAST_GAP);
+  document.documentElement.style.setProperty("--toast-top", px + "px");
+  return px;
+}
+window.addEventListener("resize", () => toastTop());
 function toast(text, kind) {
+  toastTop();
   let box = $("#toasts"); if (!box) { box = h("div", ""); box.id = "toasts"; document.body.append(box); }
   const t = h("div", "toast " + (kind || ""), `${kind === "ok" ? icon("check", "i sm") : kind === "error" ? icon("x", "i sm") : '<span class="sq"></span>'}<span>${esc(text)}</span>`);
   box.append(t);

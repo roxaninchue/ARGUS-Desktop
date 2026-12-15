@@ -83,7 +83,7 @@
 .csetupwrap > .box { border: 0; border-top: 1px solid var(--hair); }
 
 /* ---------------- toasts ---------------- */
-#toasts { position: fixed; right: 16px; top: 58px; z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+#toasts { position: fixed; right: 16px; top: var(--toast-top, 72px); z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 9px; max-width: 420px; padding: 9px 13px; background: var(--sheet); color: var(--ink); border: 1px solid var(--glb); box-shadow: var(--shadow-lg); font-size: 13px; pointer-events: auto; animation: tin .18s ease-out; transition: opacity .25s, transform .25s; border-radius: var(--r-md); }
 .toast.ok svg { color: var(--success-fill); }
 :root[data-theme=dark] .toast.ok svg { color: var(--success-fill); }

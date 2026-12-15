@@ -65,6 +65,7 @@ const noteSeen = new Set();
 function noteToast(e) {
   if (!e || !e.in_app || (window.ArgusOS && ArgusOS.isOn())) return;
   if (e.id) { if (noteSeen.has(e.id)) return; noteSeen.add(e.id); }
+  if (typeof toastTop === "function") toastTop();
   let host = $("#noteToasts");
   if (!host) { host = h("div", ""); host.id = "noteToasts"; host.setAttribute("aria-live", "polite"); document.body.append(host); }
   const sticky = e.kind === "approval" || e.urgency === "critical";
