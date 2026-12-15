@@ -17,6 +17,6 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s. (Part: the message reads now run four at a time and one search is enough for a brief, `958bb66`; tool list and history still to measure.)
 - [x] 13. Toasts collide with the header icons (bell, search): both stacks start 12px below the lowest thing the bar draws and the overview rail's header buttons. `7478750`
 - [x] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps. Cards grow in and shrink out over 200 ms (instant with Reduce motion); the strip's swap is a crossfade in one grid cell and measured no shift. `4e67624`
-- [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
+- [x] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows. Delivery dots had the diff counters' red class (own class now, shown only while sending); start label gone; no route dot without a name; actions on the newest answer, others on hover or focus. `e5f83e6`
 - [x] 16. Logos: Google Classroom and Contacts fall back to the plain Google mark; check every logo at 1x and 2x. Own marks for both, Apps gallery uses each product's mark, Linear lifted on dark; all 66 checked at 1x/2x (ci/logos_shots.py). `a892d07`
 - [x] 17. Only account calls got the new rows; every other step was still the old text row, repeats ("Used argus docs" ×5) stacked, and the plug sat 4.5px low. `f15f7fb`
