@@ -101,7 +101,8 @@ func TestPlanModeRefusesCalls(t *testing.T) {
 func TestModeLineTellsTheModel(t *testing.T) {
 	a := modeApp(t, "plan", "autopilot")
 	l := a.modeLine()
-	if !strings.Contains(l, "PLAN") || !strings.Contains(l, "AUTOPILOT") {
+	// The mode the user sees as Full access (autopilot inside) reads FULL ACCESS in the line too, as the chip does.
+	if !strings.Contains(l, "PLAN") || !strings.Contains(l, "FULL ACCESS") {
 		t.Fatalf("mode line: %q", l)
 	}
 }
