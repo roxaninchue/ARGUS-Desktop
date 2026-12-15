@@ -71,7 +71,7 @@ body.signwait > .userpick { visibility: visible; }
 .uppip { position: absolute; right: 4px; bottom: 6px; min-width: 40px; height: 40px; padding: 0 9px; border-radius: 20px; display: grid; place-items: center;
   background: var(--ink); color: var(--on-ink); font: 700 17px/1 var(--display); font-variant-numeric: tabular-nums; border: 3px solid var(--ground);
   box-shadow: 0 6px 18px rgba(0,0,0,.35); z-index: 1; }
-.uptagrow { margin-top: 10px; min-height: 26px; display: flex; justify-content: center; }
+.uptagrow { margin-top: 10px; min-height: 34px; align-items: center; display: flex; justify-content: center; }
 .uptag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 12px; border-radius: var(--r-pill);
   font: 600 12px var(--sans); letter-spacing: .01em; color: var(--ink); background: var(--raised); border: 1px solid var(--hair2);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
@@ -94,11 +94,11 @@ body.signwait > .userpick { visibility: visible; }
 
 /* The shelf: every user one click away (Finn, 2026-12-15: "scrolling is a lot of work"). Each user sits in a
    glass capsule with its instances beside it; the selected one is ringed, this Argus's own user has a dot. */
-.upshelf { align-self: end; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 980px); overflow-x: auto; padding: 10px 14px 12px;
+.upshelf { align-self: end; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 980px); overflow-x: auto; padding: 18px 28px 26px; margin-top: 8px;
   scrollbar-width: none; justify-content: safe center; }
 .upshelf::-webkit-scrollbar { display: none; }
 .upgrp { display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px; background: var(--raised); border: 1px solid var(--hair2);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 30px rgba(0,0,0,.18); flex: none; }
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 6px 16px rgba(0,0,0,.14); flex: none; }
 .upgrp.multi .upchip + .upchip { margin-left: -2px; }
 .upchip { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; cursor: pointer;
   flex: none; transition: transform .16s cubic-bezier(.16,1,.3,1), opacity .16s; opacity: .62; }

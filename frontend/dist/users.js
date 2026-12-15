@@ -235,7 +235,14 @@
   async function refresh() {
     try { st = await API().UsersState(); } finally { document.body.classList.remove("userwait"); }
     if (st && st.notice) toast(st.notice, "ok");
-    if (!st || !st.show || !st.users || !st.users.length) { close(); return; }
+    if (!st || !st.show || !st.users || !st.users.length) {
+      // No picker this launch (a switch to another user, or the first boot): the desktop still settles in
+      // rather than popping on.
+      const first = !el && !window.__usersArrived;
+      close();
+      if (first && !reduced()) { window.__usersArrived = true; document.body.classList.add("userarrive"); setTimeout(() => document.body.classList.remove("userarrive"), 700); }
+      return;
+    }
     show(st);
   }
 
