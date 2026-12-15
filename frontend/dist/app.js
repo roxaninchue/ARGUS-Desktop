@@ -1246,7 +1246,7 @@ function finishStep(turn, s, result) {
   // 0.33.1: a call Go didn't run (declined, stopped, held after a no, Plan mode, blocked) is neither done nor failed:
   // its row says what didn't happen and why, in a quiet tone ("Didn't write hello.txt · Declined").
   if (STEPS.notRun(result)) {
-    s.classList.remove("run", "ok", "bad"); s.classList.add("skip");
+    s.classList.remove("run", "live", "ok", "bad"); s.classList.add("skip");
     s.dataset.err = "";
     s.querySelector(".sum").textContent = STEPS.notRunWhy(result);
     s.querySelector(".dur").textContent = "";
@@ -1257,7 +1257,8 @@ function finishStep(turn, s, result) {
   }
   const bad = isBad(result);
   const declined = /did NOT approve|declined/i.test(result || "");
-  s.classList.remove("run"); s.classList.add(bad ? "bad" : "ok");
+  s.classList.remove("run", "live"); s.classList.add(bad ? "bad" : "ok"); s._live = "";
+  { const l = s.querySelector(".blk.out .label"); if (l && l.textContent === "Output · live") l.textContent = "Output"; }
   const sum = summary(result);
   s.dataset.err = bad ? sum : "";
   // A failed step says so in plain words; what went wrong is inside the expanded row.
@@ -1514,6 +1515,30 @@ on("tool_done", t => {
   }
   finishStep(current, s, t.result);
   if (view === "design" && s && /^file_(write|edit)$/.test(s.dataset.tool)) reloadPreview();
+});
+// Live output (the owner, 15 Dec 2026): a running command's lines show in its expanded step as they land, so an
+// install or a build is watched rather than waited on. The finished result replaces them (finishStep).
+const LIVE_MAX = 64000;
+// A carriage return rewrites its line, as in a terminal (progress bars); a ESC colour code shows as nothing.
+function liveShow(raw) {
+  return raw.replace(/\r\n/g, "\n").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split("\n").map(l => {
+    if (!l.includes("\r")) return l;
+    const parts = l.split("\r"); let k = parts.length - 1;
+    while (k > 0 && parts[k] === "") k--;
+    return parts[k];
+  }).join("\n");
+}
+on("tool_out", t => {
+  if (!current || !t || !t.text) return;
+  const s = current.steps[t.id];
+  if (!s || !s.classList.contains("run")) return; // finished: its result is already there
+  const res = s.querySelector(".res");
+  if (!res) return;
+  s._live = ((s._live || "") + t.text).slice(-LIVE_MAX);
+  const atEnd = res.scrollHeight - res.scrollTop - res.clientHeight < 24;
+  res.textContent = liveShow(s._live);
+  if (!s.classList.contains("live")) { s.classList.add("live"); const l = s.querySelector(".blk.out .label"); if (l) l.textContent = "Output · live"; }
+  if (atEnd) res.scrollTop = res.scrollHeight; // follow the newest line unless they scrolled up to read
 });
 on("repair", r => {
   if (!current) return;

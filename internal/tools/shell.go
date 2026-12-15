@@ -135,10 +135,18 @@ func (s *Shell) RunCtx(parent context.Context, cmd string, timeout time.Duration
 	c.Stdin = nil
 	c.Env = append(append(os.Environ(), brand.UPPER+"=1", "GIT_TERMINAL_PROMPT=0", "PAGER=cat", "GIT_PAGER=cat", "DEBIAN_FRONTEND=noninteractive"), EnvFrom(parent)...)
 	var buf bytes.Buffer
-	c.Stdout = &buf
-	c.Stderr = &buf
+	var live *liveWriter
+	if fn := OutputOf(parent); fn != nil {
+		live = newLiveWriter(fn) // what it prints shows in the step as it prints it (liveout.go)
+		c.Stdout, c.Stderr = live, live
+	} else {
+		c.Stdout, c.Stderr = &buf, &buf
+	}
 	err := c.Run()
 	out := buf.String()
+	if live != nil {
+		out = live.close()
+	}
 	code := 0
 	if c.ProcessState != nil {
 		code = c.ProcessState.ExitCode()

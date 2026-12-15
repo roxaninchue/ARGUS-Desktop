@@ -1361,6 +1361,8 @@ func (a *App) run(ctx context.Context, s *session) {
 					if sink != nil {
 						ctx = tools.WithImageSink(ctx, sink)
 					}
+					// A running command's output shows in its step as it lands (tools/liveout.go).
+					ctx = tools.WithOutput(ctx, func(t string) { a.temit(s, "tool_out", map[string]string{"id": tc.ID, "text": t}) })
 					return tools.RunCtx(ctx, a.tenv(s), tc.Function.Name, tc.Function.Arguments)
 				}
 			},

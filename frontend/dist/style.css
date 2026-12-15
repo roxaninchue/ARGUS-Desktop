@@ -318,7 +318,7 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .step .blk .label { display: block; margin-bottom: 3px; color: var(--weak); font-size: 9.5px; }
 .step .body pre { margin: 0; max-height: 300px; overflow: auto; font: 11.5px/1.55 var(--mono); color: var(--body); white-space: pre-wrap; word-break: break-word; }
 .step .body pre.cmd { color: var(--ink); max-height: 160px; }
-.step.run .blk.out { display: none; }
+.step.run:not(.live) .blk.out { display: none; } /* a running command with output shows it live (app.js tool_out) */
 .step.bad .body pre.res { color: var(--ink); }
 .fixnote { padding: 5px 10px 5px 33px; font-size: 12px; color: var(--sub); border-top: 1px solid var(--hair); }
 /* Argus_Loop.md, Stopping partway: what a turn changed before it stopped early (changedNote in app.js). */
