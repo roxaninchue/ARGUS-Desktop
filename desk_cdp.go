@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/lacksonkapapahue/argus-desktop/internal/pagesense"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -587,6 +588,8 @@ type webPage struct {
 	ScrollH int      `json:"h"`
 	ViewH   int      `json:"vh"`
 	Ready   string   `json:"ready"`
+	// Imgs: pictures on screen that didn't load or are all one picture (benchmark 2026-12-15 #7, internal/pagesense).
+	Imgs pagesense.Images `json:"imgs"`
 }
 
 // webSnapshotJS numbers the visible, usable elements near the viewport (data-argus-ref) and returns
@@ -596,7 +599,7 @@ type webPage struct {
 const webSnapshotJS = `(() => {
  const MAX = %d, TEXT = %d, ALL = %t;
  const clean = s => String(s || "").replace(/\s+/g, " ").trim();
-` + webAdJS + `
+` + webAdJS + pagesense.ImagesJS + `
  const q = s => clean(s).slice(0, 80).replace(/"/g, "'");
  const vis = el => { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return null;
    const s = getComputedStyle(el); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return null; return r; };
@@ -630,7 +633,7 @@ const webSnapshotJS = `(() => {
  window.__argusRefN = last;
  let text = clean(document.body ? document.body.innerText : "");
  if (text.length > TEXT) text = text.slice(0, TEXT) + " …";
- return { url: location.href, title: document.title, text, els, more, y: Math.round(scrollY), h: Math.round((document.documentElement || document.body || {}).scrollHeight || 0), vh: innerHeight, ready: document.readyState };
+ return { url: location.href, title: document.title, text, els, more, y: Math.round(scrollY), h: Math.round((document.documentElement || document.body || {}).scrollHeight || 0), vh: innerHeight, ready: document.readyState, imgs: imgSurvey() };
 })()`
 
 func (s *webSess) read(ctx context.Context, full bool) (webPage, error) {
@@ -725,6 +728,9 @@ func webFormat(p webPage, did string) string {
 	}
 	if why := webBlocked(p); why != "" {
 		b.WriteString("\n" + webBlockedNext + " (" + why + ")")
+	}
+	if l := p.Imgs.Line(); l != "" {
+		b.WriteString("\n" + l)
 	}
 	if len(p.Els) > 0 {
 		b.WriteString("\nElements (click or type by number):\n" + strings.Join(p.Els, "\n"))
