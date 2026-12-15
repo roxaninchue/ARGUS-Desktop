@@ -336,3 +336,25 @@ func TestPureToolVoiceOnlyWithTools(t *testing.T) {
 		t.Fatalf("agent got the tool voice: %q", l)
 	}
 }
+
+// 2026-12-15 review (item 8): the first reply after tool work over-talked (a recap of each step, a list of other things
+// it could do, two offers). The tool voice says the reply is the result and at most one next-step offer, with an
+// example that is exactly that; the plain voice still rules out a stock sign-off.
+func TestPureReplyAfterToolsIsResultAndOneOffer(t *testing.T) {
+	for _, w := range []string{"The reply after tool work is the result in a few lines and at most one offer of the next step", "no recap of each step", "no list of other things it could do"} {
+		if !strings.Contains(pureToolVoice, w) {
+			t.Errorf("tool voice lost %q", w)
+		}
+	}
+	i := strings.Index(pureToolVoice, "(\"14 unread")
+	if i < 0 {
+		t.Fatal("no example reply")
+	}
+	ex := pureToolVoice[i : i+strings.Index(pureToolVoice[i:], "\")")]
+	if strings.Count(ex, "?") != 1 || len(ex) > 140 {
+		t.Errorf("the example is the result and one offer, short: %q", ex)
+	}
+	if !strings.Contains(pureVoice, "no stock closing offer") || !strings.Contains(pureVoice, "Shout if you need anything else") {
+		t.Error("the plain voice still rules out a stock sign-off")
+	}
+}
