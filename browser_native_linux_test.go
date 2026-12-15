@@ -216,3 +216,51 @@ func TestWKNoAudioNotice(t *testing.T) {
 		t.Fatalf("no-audio notice: %q", m)
 	}
 }
+
+// Finn, 15 Dec 2026: after the app's page process crashed, the tab stack stayed hidden. It stays hidden while the
+// page reloads (a call the dead page still had queued can't show it over a blank window), and the reloaded page's
+// first show, with its seq counting from 1 again, brings it back.
+func TestNativeWebKitLinuxHostCrashReshow(t *testing.T) {
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		t.Skip("no GUI display for live GTK/WebKitGTK test")
+	}
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	t.Setenv("ARGUS_BROWSER_BIN", "/nope/no-chrome")
+	t.Setenv("PATH", "")
+	a, _, _ := deskTest(t)
+	if !startLiveGTK(t) {
+		t.Skip("gtk_init_check failed in this environment")
+	}
+	t.Cleanup(hostBrowser.Stop)
+	resetBounds(t)
+	if v := a.BrowserOpen(1000, 700, 1); !v.OK || !v.Native {
+		t.Fatalf("BrowserOpen native: %+v", v)
+	}
+	for seq := int64(1); seq <= 200; seq++ {
+		a.BrowserSetBounds(10, 40, 400, 300, true, 0, 0, seq)
+	}
+	if !linuxWKTestStackShown() {
+		t.Fatal("the tab stack isn't shown before the crash")
+	}
+	linuxWKTestHostCrash()
+	browserBoundsReset() // what argusWKHostCrashed does
+	if linuxWKTestStackShown() {
+		t.Fatal("the tab stack is still shown after the app's page died")
+	}
+	a.BrowserSetBounds(10, 40, 400, 300, true, 0, 0, 1) // queued from before the reload committed
+	if linuxWKTestStackShown() {
+		t.Fatal("the tab stack came back over the reloading page")
+	}
+	linuxWKTestHostBack() // the reloaded page committed
+	a.BrowserSetBounds(0, 0, 0, 0, false, 0, 0, 2)
+	a.BrowserSetBounds(10, 40, 400, 300, true, 0, 0, 3)
+	if !linuxWKTestStackShown() {
+		t.Fatal("the reloaded page's show didn't bring the tab stack back")
+	}
+}
+
+func TestWKHostCrashNotice(t *testing.T) {
+	if got := wkHostCrashNotice(0, true); got != "I reloaded Argus with graphics acceleration off." {
+		t.Fatalf("host crash notice = %q", got)
+	}
+}

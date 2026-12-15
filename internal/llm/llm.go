@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
@@ -98,8 +99,71 @@ var client = &http.Client{Transport: &http.Transport{
 	MaxIdleConnsPerHost:   4,
 }}
 
-// stallTimeout is the longest wait for the next streamed chunk before giving up.
+// stallTimeout is the longest wait for the next streamed output (text, reasoning, a tool call, the finish) before
+// giving up. It stays long: a model can think for minutes before its first word, with only keep-alives meanwhile.
 var stallTimeout = 120 * time.Second
+
+// quietTimeout is how long a reply that has started may send nothing at all, not even a keep-alive, before it is
+// taken for dead (Finn, 15 Dec 2026: a Wi-Fi drop left a reply half-streamed and it took the full stallTimeout to
+// retry; a dropped connection sends no bytes, while a model that pauses mid-reply still streams reasoning or pings).
+var quietTimeout = 40 * time.Second
+
+// streamWatchdog cancels a stream (stop, with the wait that ran out) when no output came for stallTimeout, or, once
+// output has started, no bytes at all came for quietTimeout. alive is output, heard is any bytes read off the wire.
+func streamWatchdog(ctx context.Context, stop func(waited time.Duration), alive, heard <-chan struct{}) {
+	stall := time.NewTimer(stallTimeout)
+	defer stall.Stop()
+	quiet := time.NewTimer(quietTimeout)
+	quiet.Stop() // armed by the first output: before it a model may think in silence
+	defer quiet.Stop()
+	started := false
+	reset := func(t *time.Timer, d time.Duration) {
+		if !t.Stop() {
+			select {
+			case <-t.C:
+			default:
+			}
+		}
+		t.Reset(d)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-alive:
+			started = true
+			reset(stall, stallTimeout)
+			reset(quiet, quietTimeout)
+		case <-heard:
+			if started {
+				reset(quiet, quietTimeout)
+			}
+		case <-stall.C:
+			stop(stallTimeout)
+			return
+		case <-quiet.C:
+			stop(quietTimeout)
+			return
+		}
+	}
+}
+
+// heardReader signals heard (without blocking) each time bytes come off the wire.
+type heardReader struct {
+	r     io.Reader
+	heard chan<- struct{}
+}
+
+func (h heardReader) Read(p []byte) (int, error) {
+	n, err := h.r.Read(p)
+	if n > 0 {
+		select {
+		case h.heard <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
 
 // AuthHeaders for a provider's key.
 func AuthHeaders(pid, key string) map[string]string {
@@ -185,28 +249,10 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 		return &Result{Headers: hdr}, &HTTPError{resp.StatusCode, cleanErr(string(raw)), ra}
 	}
 	// Watchdog: a stream that goes quiet for too long is cancelled.
-	alive := make(chan struct{}, 1)
-	go func() {
-		t := time.NewTimer(stallTimeout)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-alive:
-				if !t.Stop() {
-					select {
-					case <-t.C:
-					default:
-					}
-				}
-				t.Reset(stallTimeout)
-			case <-t.C:
-				cancel()
-				return
-			}
-		}
-	}()
+	alive, heard := make(chan struct{}, 1), make(chan struct{}, 1)
+	var waited atomic.Int64
+	go streamWatchdog(ctx, func(d time.Duration) { waited.Store(int64(d)); cancel() }, alive, heard)
+	stream := io.Reader(heardReader{resp.Body, heard})
 	tick := func() {
 		select {
 		case alive <- struct{}{}:
@@ -215,15 +261,19 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	}
 	var res *Result
 	if strings.Contains(resp.Header.Get("Content-Type"), "event-stream") || !strings.Contains(resp.Header.Get("Content-Type"), "json") {
-		res, err = ParseStreamCalls(resp.Body, onText, ToolDeltaFrom(ctx), tick)
+		res, err = ParseStreamCalls(stream, onText, ToolDeltaFrom(ctx), tick)
 	} else {
-		res, err = parseWhole(resp.Body, onText)
+		res, err = parseWhole(stream, onText)
 	}
 	if res != nil {
 		res.Headers = hdr
 	}
 	if err != nil && ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		return res, &HTTPError{Code: 0, Body: "stopped sending (no data for " + stallTimeout.String() + ")"}
+		d := time.Duration(waited.Load())
+		if d == 0 {
+			d = stallTimeout
+		}
+		return res, &HTTPError{Code: 0, Body: "stopped sending (no data for " + d.String() + ")"}
 	}
 	return res, err
 }

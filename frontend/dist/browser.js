@@ -19,7 +19,9 @@ const ArgusBrowser = (() => {
   let boundsRaf = 0, lastBoundsKey = "", winResize = null;
   // boundsSeq orders the native view's moves (Go drops one older than the last applied). still is the picture shown
   // in place of the native page while its window is dragged or resized; peeking while it's being taken.
-  let boundsSeq = 0, still = null, peeking = false;
+  // Finn, 15 Dec 2026: it starts from the clock (ms x 1000), not 0, so a reloaded page (after the app's page process
+  // crashed) counts on from above the old page's calls and Go doesn't drop its first show as "older".
+  let boundsSeq = Date.now() * 1000, still = null, peeking = false;
   const setBounds = (x, y, w, h, show, vw, vh) => api().BrowserSetBounds(x, y, w, h, show, vw, vh, ++boundsSeq);
   let pending = [], sending = false, moveRaf = 0, lastMove = null, wheelRaf = 0, wheelAcc = null;
   let frameBusy = false, queuedFrame = null, lastFrameSeq = 0;
