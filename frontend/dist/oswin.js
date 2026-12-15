@@ -1,4 +1,4 @@
-// The OS window's own buttons and Shut down (Finn, 2026-12-10; Go: oswin_app.go, internal/oswin).
+// The OS window's own buttons and Shut down (2026-12-10; Go: oswin_app.go, internal/oswin).
 // In Desktop mode Argus opens full screen with no frame on Windows and macOS (desktopmode.go), so the system
 // draws no minimise, close or full screen button and there is nothing to drag the window by. Here:
 //  - three buttons in the window bar along the top of the screen (2026-12-15; they were on the rail), in the system's own order (macOS: close, minimise, full screen;
@@ -43,7 +43,13 @@ const ArgusOSWin = (() => {
 
   async function act(id) {
     const a = API();
-    if (id === "min") { if (a.OSMinimise) await a.OSMinimise(); return refresh(); }
+    if (id === "min") {
+      // A desktop with no minimised windows (a tiling compositor) drops the request: the window goes to the tray
+      // there, or, with no tray, says why nothing happened instead of being a button that does nothing.
+      const out = a.OSMinimise ? await a.OSMinimise() : "";
+      if (out === "unsupported" && typeof toast === "function") toast("Your desktop doesn't minimise windows. Switch to another workspace to put " + NAME() + " out of the way.", "warn");
+      return refresh();
+    }
     if (id === "full") {
       const s = a.OSToggleFullscreen ? await a.OSToggleFullscreen() : null;
       if (s && typeof s === "object") apply(s); else await refresh();

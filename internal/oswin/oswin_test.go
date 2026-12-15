@@ -97,3 +97,46 @@ func TestNewStateDraggable(t *testing.T) {
 		t.Errorf("order/os: %+v", s)
 	}
 }
+
+// A tiling desktop (Hyprland, Sway…) has no minimised windows and drops the request, so the minimise button did
+// nothing at all. Those desktops are told apart, and the button goes to the tray or says why instead.
+func TestMinimiseOnADesktopWithNoMinimisedWindows(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name string
+		goos string
+		get  func(string) string
+		want bool
+	}{
+		{"hyprland socket", "linux", env("HYPRLAND_INSTANCE_SIGNATURE", "abc"), false},
+		{"sway socket", "linux", env("SWAYSOCK", "/run/sway.sock"), false},
+		{"niri socket", "linux", env("NIRI_SOCKET", "/run/niri.sock"), false},
+		{"hyprland by name", "linux", env("XDG_CURRENT_DESKTOP", "Hyprland"), false},
+		{"i3 in a list", "linux", env("XDG_CURRENT_DESKTOP", "foo:i3"), false},
+		{"gnome", "linux", env("XDG_CURRENT_DESKTOP", "ubuntu:GNOME"), true},
+		{"kde", "linux", env("XDG_CURRENT_DESKTOP", "KDE"), true},
+		{"unknown linux", "linux", env(), true},
+		{"windows ignores the env", "windows", env("XDG_CURRENT_DESKTOP", "sway"), true},
+		{"macOS", "darwin", env("HYPRLAND_INSTANCE_SIGNATURE", "x"), true},
+	}
+	for _, c := range cases {
+		if got := CanMinimise(c.goos, c.get); got != c.want {
+			t.Errorf("%s: CanMinimise = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if MinimiseOutcome(true, false) != Minimised || MinimiseOutcome(true, true) != Minimised {
+		t.Error("a desktop that minimises just minimises")
+	}
+	if MinimiseOutcome(false, true) != ToTray {
+		t.Error("no minimised windows but a tray: the window goes to the tray")
+	}
+	if MinimiseOutcome(false, false) != NoMinimise {
+		t.Error("no minimised windows and no tray: the page is told")
+	}
+}

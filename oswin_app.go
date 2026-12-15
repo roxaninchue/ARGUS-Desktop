@@ -1,12 +1,13 @@
 package main
 
-// Argus's own OS window buttons and Shut down (Finn, 2026-12-10). In Desktop mode the window opens full
+// Argus's own OS window buttons and Shut down (2026-12-10). In Desktop mode the window opens full
 // screen with no frame on Windows and macOS (desktopmode.go), so there was no way to minimise, close or leave
 // full screen with the mouse, and nothing to drag the window by once it left full screen. The page draws the
 // buttons and the drag handle (frontend/dist/oswin.js); these are what they call. Linux too since 2026-12-14.
 // Shut down quits Argus on every OS, past "keep running in the background".
 
 import (
+	"os"
 	"runtime"
 	"time"
 
@@ -29,10 +30,22 @@ func (a *App) OSWindowState() oswin.State {
 }
 
 // OSMinimise minimises the OS window. On macOS it leaves full screen first: a full screen window can't be
-// minimised there (oswin.MinimiseSteps).
-func (a *App) OSMinimise() {
+// minimised there (oswin.MinimiseSteps). A Linux desktop with no minimised windows (a tiling compositor such as
+// Hyprland or Sway) drops the request, so the button did nothing: there the window goes to the tray, or, with no
+// tray, the page is told (oswin.MinimiseOutcome). It returns what happened, as the page shows it.
+func (a *App) OSMinimise() string {
 	if a.ctx == nil {
-		return
+		return oswin.Minimised
+	}
+	a.sh.mu.Lock()
+	tray := a.sh.trayOK
+	a.sh.mu.Unlock()
+	switch out := oswin.MinimiseOutcome(oswin.CanMinimise(runtime.GOOS, os.Getenv), tray); out {
+	case oswin.ToTray:
+		a.HideWindow()
+		return out
+	case oswin.NoMinimise:
+		return out
 	}
 	for _, s := range oswin.MinimiseSteps(runtime.GOOS, wr.WindowIsFullscreen(a.ctx)) {
 		switch s {
@@ -44,6 +57,7 @@ func (a *App) OSMinimise() {
 			wr.WindowMinimise(a.ctx)
 		}
 	}
+	return oswin.Minimised
 }
 
 // OSToggleFullscreen enters or leaves full screen and returns the new state, so the page can turn the drag

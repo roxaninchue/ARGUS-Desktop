@@ -1,4 +1,4 @@
-// The OS window's own buttons and Shut down (oswin.js, Go: oswin_app.go; Finn, 2026-12-10). jsdom:
+// The OS window's own buttons and Shut down (oswin.js, Go: oswin_app.go; 2026-12-10). jsdom:
 //   NODE_PATH=<jsdom>/node_modules node ci/oswin.test.js
 // 1. Desktop mode on Windows and macOS: minimise, full screen and close in the window bar along the top, in the system's
 //    order, each calling the OS window (not the Argus window inside the desktop).
@@ -24,7 +24,11 @@ function goWin(goos, desktop) {
     win,
     api: {
       OSWindowState: async () => st(),
-      OSMinimise: async () => { win.calls.push("min"); if (goos === "darwin" && win.fullscreen) win.fullscreen = false; win.minimised = true; },
+      OSMinimise: async () => {
+        win.calls.push("min");
+        if (win.noIconify) return win.tray ? (win.hidden = true, "tray") : "unsupported"; // a tiling desktop (internal/oswin.MinimiseOutcome)
+        if (goos === "darwin" && win.fullscreen) win.fullscreen = false; win.minimised = true; return "";
+      },
       OSToggleFullscreen: async () => { win.calls.push("full"); win.fullscreen = !win.fullscreen; return st(); },
       ToggleFullscreen: async () => { win.calls.push("F11"); win.fullscreen = !win.fullscreen; return win.fullscreen; },
       OSClose: async () => { win.calls.push("close"); },
@@ -50,7 +54,7 @@ async function load(goos, desktop) {
     url: "http://argus.test/index.html", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.__theme = "dark"; w.innerWidth = 1600; w.innerHeight = 900; w.__desktop = desktop; w.__os = goos;
-      w.__users = { show: false, current: "u1", users: [{ id: "u1", name: "Finn", current: true, signed_in: true }] };
+      w.__users = { show: false, current: "u1", users: [{ id: "u1", name: "Kofi", current: true, signed_in: true }] };
       w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
       w.HTMLCanvasElement.prototype.getContext = () => null;
       w.Element.prototype.scrollIntoView = function () {};
@@ -113,6 +117,15 @@ const cssVar = (w, el, v) => w.getComputedStyle(el).getPropertyValue(v).trim();
     ctl.querySelector("[data-os=min]").click(); await tick(60);
     ok(g.win.calls.includes("min") && g.win.minimised, "minimise calls the OS window (OSMinimise)");
     ok(!g.win.calls.includes("inner-or-os-min"), "not the Argus window inside the desktop");
+    // A desktop with no minimised windows (Hyprland, Sway…): never a button that does nothing.
+    const toasts = () => [...d.querySelectorAll("#toasts *")].map(e => e.textContent).join(" | ");
+    g.win.noIconify = true; g.win.tray = false; g.win.minimised = false;
+    ctl.querySelector("[data-os=min]").click(); await tick(80);
+    ok(!g.win.minimised && /doesn't minimise windows/.test(toasts()), "no minimised windows and no tray: it says why nothing happened");
+    g.win.tray = true;
+    ctl.querySelector("[data-os=min]").click(); await tick(80);
+    ok(g.win.hidden, "no minimised windows but a tray: the window goes to the tray");
+    g.win.noIconify = false;
     ctl.querySelector("[data-os=close]").click(); await tick(60);
     ok(g.win.calls.includes("close") && g.win.quit === 0, "close calls OSClose (tray or quit, as the window's own close)");
 
