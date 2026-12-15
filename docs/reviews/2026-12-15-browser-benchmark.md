@@ -14,7 +14,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 
 ## Agent instincts and honesty
 
-- [ ] 7. problem_user test: every product showed the same dog photo, and the agent said "all product listings are fully rendered with no broken elements". Flag repeated or broken images in the page read so a wrong page is visible to it.
+- [x] 7. problem_user test: every product showed the same dog photo, and the agent said "all product listings are fully rendered with no broken elements". Flag repeated or broken images in the page read so a wrong page is visible to it. `e31c285`
 - [ ] 8. Checkout added the Bolt T-Shirt instead of the Bike Light (wrong Add to cart); it caught it only at the overview. A click result should say which item changed (cart count, button text) so a wrong click shows at once.
 - [ ] 9. Verification overreach: minutes of OCR, crops, thresholds and "proof screenshots" after the DOM already confirmed the result. Trust the DOM check and stop.
 - [ ] 10. A simple page read (status_codes dead-end) ran a Python script first instead of browser_read.
