@@ -192,6 +192,17 @@ const Chats = (() => {
   }
 
   async function newChat() {
+    // Finn, 15 Dec 2026: inside a project, /new (and ✎) starts a new chat in that project and stays there. It used to
+    // leave the project for a blank Chat-mode chat that is never listed, so both chats seemed to vanish.
+    if (typeof S !== "undefined" && S && S.project && typeof A().NewProjectChat === "function") {
+      if (typeof leaveTurn === "function") leaveTurn();
+      const id = await A().NewProjectChat();
+      if (id && typeof openChat === "function") await openChat(id);
+      if (window.Bubbles && Bubbles.clearQuote) Bubbles.clearQuote();
+      await refresh();
+      const inp = document.getElementById("input"); if (inp) inp.focus();
+      return;
+    }
     if (typeof S !== "undefined" && S && S.project && window.OneChat) await OneChat.toMain();
     const v = await A().NewMainChat();
     if (v && v.busy) { note(v.note || "Argus is still answering."); apply(v); return; }

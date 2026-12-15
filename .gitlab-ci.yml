@@ -47,6 +47,23 @@ govulncheck:
     expire_in: 30 days
     paths: [govulncheck.txt]
 
+# Regression tests (Finn, 15 Dec 2026): runs ci/run-tests.sh on every merge request and on main.
+# No allow_failure, so a red run fails the pipeline. Turn on "Pipelines must succeed" in
+# Settings > Merge requests so a failing MR can't be merged.
+tests:
+  stage: test
+  image: golang:1.27
+  extends: .free-scan-rules
+  variables:
+    GOFLAGS: -mod=mod
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev nodejs npm >/dev/null
+    - mkdir -p /tmp/nm && (cd /tmp/nm && npm i --silent jsdom)
+    - export NODE_PATH=/tmp/nm/node_modules
+  script:
+    - bash ci/run-tests.sh
+
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"

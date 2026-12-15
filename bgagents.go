@@ -574,6 +574,7 @@ func (a *App) turn(s *session, in agents.Input) {
 	conv := s.id
 	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
+	a.saveAtTurnStart(s, in)
 	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
 	// A panic outside run()'s own recover (bgTurn, the steer requeue) was swallowed by the Mainline with no log,
 	// and endSession never ran: the chat showed "working" forever. Say so, log it and end the turn.
@@ -625,4 +626,16 @@ func appendToConv(id string, m llm.Message) {
 
 func isAgentResult(m llm.Message) bool {
 	return m.Role == "user" && strings.HasPrefix(m.Content, agents.ResultPrefix)
+}
+
+// saveAtTurnStart writes chat s as its turn starts, not only when it ends (Finn, 15 Dec 2026), so a chat whose first
+// turn is still running (a long job in a project) is in the chat list at once and stays reachable after you leave
+// it. A retry adds no line and a background shadow is never the chat itself, so neither writes here.
+// Guarded by TestTurnSavesAtStart and TestTurnCallsSaveAtTurnStart (newchat_project_test.go).
+func (a *App) saveAtTurnStart(s *session, in agents.Input) {
+	if s == nil || in.Kind == "retry" || s.bg != nil {
+		return
+	}
+	a.saveConv(s)
+	a.mcChanged()
 }
