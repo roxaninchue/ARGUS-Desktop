@@ -42,6 +42,14 @@ const hostWebID = "argus-browser"
 // server instead of pushing large base64 strings through JS event evaluation on every frame.
 const browserFrameRoute = "/argus/browser/frame/"
 
+// browserLinger keeps the "Argus is working" bar up for a moment after a step, so it doesn't blink between steps.
+const browserLinger = 2500 * time.Millisecond
+
+// browserSettle is when the state is sent once more after a step ends. It has to come after both lingers
+// (browserLinger and coopLinger) have run out: sent any sooner, the last state still says Argus is working and
+// the bar stays on "Clicking… Use the page or take over" after the run is over.
+const browserSettle = coopLinger + 400*time.Millisecond
+
 type hostBrowserT struct {
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -702,7 +710,7 @@ func (b *hostBrowserT) refreshTitle(done bool) {
 
 func (b *hostBrowserT) view() BrowserView {
 	b.mu.Lock()
-	driving := b.driving || time.Since(b.lastAct) < 2500*time.Millisecond
+	driving := b.driving || time.Since(b.lastAct) < browserLinger
 	action, taken := b.action, b.taken
 	v := BrowserView{OK: b.base != "", Name: b.name, Engine: engineLabel(false), URL: b.lastURL, Title: b.lastTitle, Loading: b.loading, Current: b.castTarget,
 		Driving: driving, Action: action, Taken: taken}
@@ -1492,7 +1500,7 @@ func browserToolHost(e *tools.Env, args map[string]any) string {
 				nb.SetInteractive(true)
 			}
 			b.emitState()
-			go func() { time.Sleep(2600 * time.Millisecond); b.emitState() }()
+			go func() { time.Sleep(browserSettle); b.emitState() }() // the bar's last word: Argus is done
 		}()
 	} else {
 		defer b.emitState() // the tab strip shows the task's tab and its page

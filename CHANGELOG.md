@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **The browser bar clears when Argus is done.** After a run, the bar under the page kept saying "Clicking… Use the page or take over at any time." The state was sent once more 2.6s after the last step, while the tab still counted as worked in for 3s, so that last state still said Argus was driving and nothing came after it. The lingers are named now (browserLinger, coopLinger) and the settle send (browserSettle) comes after both. New TestBrowserBarClearsAfterTheLastStep.
 - **News cards read cleanly and stay current.** A loose ask became the whole title and search query ("Latest New On Elon Musk news", with stories weeks old). The topic is cleaned first: "latest new on elon musk" is **Elon Musk news** (query "elon musk"), "latest news" is Top stories, and a site ("acme.com company news") searches that site (`site:acme.com`) under an "acme.com news" title. New TestNewsSpecCleansTheTopic.
 - **The user picker is easier to use and tells users apart.** Finn: "scrolling is a lot of work and keeping them both named Roxan is difficult. Maybe a way to tell an instance from the original", and "No transition animation or anything of the sort".
   - **A shelf with every user**: glass capsules under the picker, each user with its instances beside it, one click to pick any of them; a plus at the end adds a user. Arrows and ← → still work.

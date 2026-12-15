@@ -247,3 +247,31 @@ func TestCoopChatGoesOnInItsOwnTab(t *testing.T) {
 		t.Fatal("routed with no user in front")
 	}
 }
+
+// The bar under the page said "Clicking… Use the page or take over at any time." long after a run had ended: the
+// state was sent once more 2.6s after the last step, while the tab still counted as worked in for 3s, so that last
+// state still said Argus was driving and nothing came after it. The settle send has to come after every linger.
+func TestBrowserBarClearsAfterTheLastStep(t *testing.T) {
+	resetCoop(t)
+	if browserSettle <= coopLinger || browserSettle <= browserLinger {
+		t.Fatalf("the settle send (%v) comes before a linger ends (coop %v, bar %v)", browserSettle, coopLinger, browserLinger)
+	}
+	done := time.Now().Add(-browserSettle) // the last step ended exactly one settle ago
+	coop.mu.Lock()
+	coop.lastAct["7"] = done
+	coop.mu.Unlock()
+	if coopIsWorking("7") {
+		t.Fatal("the tab still counts as worked in when the settle state goes out")
+	}
+	b := &hostBrowserT{lastAct: done, action: "Clicking"}
+	if v := b.view(); v.Driving {
+		t.Fatalf("the settle state still says Argus is working: %+v", v)
+	}
+	// Between steps the bar holds, so it doesn't blink.
+	coop.mu.Lock()
+	coop.lastAct["7"] = time.Now()
+	coop.mu.Unlock()
+	if !coopIsWorking("7") {
+		t.Fatal("the tab stopped counting as worked in right after a step")
+	}
+}

@@ -35,6 +35,10 @@ var coopIdle = 12 * time.Second
 // Chrome-family engine's clicks are trusted events), not the user's.
 const coopActGrace = 700 * time.Millisecond
 
+// coopLinger is how long a tab still counts as worked in after Argus's last step in it, so its badge doesn't flicker
+// between steps.
+const coopLinger = 3 * time.Second
+
 var coop struct {
 	mu      sync.Mutex
 	taken   map[string]bool      // tabs the user pressed Take over on
@@ -184,7 +188,7 @@ func coopWorking(id string) func() {
 func coopIsWorking(id string) bool {
 	coop.mu.Lock()
 	defer coop.mu.Unlock()
-	return coop.working[id] > 0 || time.Since(coop.lastAct[id]) < 3*time.Second
+	return coop.working[id] > 0 || time.Since(coop.lastAct[id]) < coopLinger
 }
 
 // coopOwnStep says whether a page input at t (ms since the epoch) falls in or right around one of Argus's own steps
