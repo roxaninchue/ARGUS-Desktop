@@ -371,6 +371,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			r, err = &llm.Result{Text: strings.TrimRight(all[:len(all)-len(loop)], " \t\r\n"), Note: loopNote}, nil
 		}
 		tr.step(step+1, r, err, time.Since(begin), ttft, len(sent), len(msgs))
+		tr.sizes(step+1, offer, msgs) // what this call actually sent: no tools for a bare hello or the wrap-up
 		if err == nil {
 			dropViews(view) // the model has seen it
 			view = nil

@@ -6,6 +6,7 @@ package main
 // event when it ends, and shown only when the user opens it under the reply.
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"sync"
@@ -27,8 +28,13 @@ type traceStep struct {
 	Out      int     `json:"tokens_out,omitempty"`
 	Tools    int     `json:"tools_offered"`
 	Messages int     `json:"messages"`
-	Note     string  `json:"note,omitempty"`
-	Error    string  `json:"error,omitempty"`
+	// What the request was made of, in estimated tokens (bytes / 4): the system line, the chat so far and the tool
+	// list. The 2026-12-15 recording had 12k input tokens on a mail check and couldn't say where they went (item 12).
+	SystemTok  int    `json:"system_tokens,omitempty"`
+	HistoryTok int    `json:"history_tokens,omitempty"`
+	ToolsTok   int    `json:"tools_tokens,omitempty"`
+	Note       string `json:"note,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 type traceTool struct {
@@ -79,6 +85,40 @@ func (t *turnTrace) step(n int, r *llm.Result, err error, took, ttft time.Durati
 	}
 	if len(t.Steps) < 100 {
 		t.Steps = append(t.Steps, st)
+	}
+}
+
+// promptParts estimates what one request is made of: the system messages, the rest of the chat, and the tool list,
+// each in tokens at four bytes a token (the same rule as longchat.Tokens).
+func promptParts(tools []llm.Tool, msgs []llm.Message) (system, history, toolsTok int) {
+	for _, m := range msgs {
+		n := len(m.Content)
+		for _, c := range m.ToolCalls {
+			n += len(c.Function.Name) + len(c.Function.Arguments)
+		}
+		if m.Role == "system" {
+			system += n
+		} else {
+			history += n
+		}
+	}
+	if len(tools) > 0 {
+		b, _ := json.Marshal(tools)
+		toolsTok = len(b)
+	}
+	return system / 4, history / 4, toolsTok / 4
+}
+
+// sizes records promptParts on step n (the step just added by step).
+func (t *turnTrace) sizes(n int, tools []llm.Tool, msgs []llm.Message) {
+	sys, hist, tl := promptParts(tools, msgs)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := len(t.Steps) - 1; i >= 0; i-- {
+		if t.Steps[i].N == n {
+			t.Steps[i].SystemTok, t.Steps[i].HistoryTok, t.Steps[i].ToolsTok = sys, hist, tl
+			return
+		}
 	}
 }
 
