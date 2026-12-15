@@ -4,7 +4,7 @@
 // that add a user. The first sign-in screen (account.js signGate) and the Windows Hello / Touch ID lock
 // (bioLockScreen) are unchanged: the picker sits over them and goes away once a user comes in.
 (function () {
-  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "", confirmRm = false;
+  let el = null, st = null, idx = 0, busy = false, clockT = null, setting = false, adding = false, slide = "", confirmRm = false, naming = false;
   const ARROW_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   const ARROW_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -13,6 +13,32 @@
 
   const many = () => st && st.users && st.users.length > 1;
   const sel = () => st.users[idx];
+  const EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
+  const reduced = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Telling users apart (Finn, 2026-12-15: "keeping them both named Roxan is difficult. Maybe a way to tell an
+  // instance from the original"). An instance carries a number on its badge and a tag under its name (its label,
+  // else "Instance 2"); the user it copies says "Original" once it has copies. Either can be renamed.
+  const rootOf = u => (u && u.kind === "instance" && u.of) || (u && u.id);
+  const twins = u => st.users.filter(x => x !== u && x.name === u.name).length > 0;
+  function tagOf(u) {
+    if (!u || !u.signed_in) return "";
+    if (u.label) return u.label;
+    if (u.kind === "instance") return "Instance " + (u.num || 2);
+    if (u.copies > 0) return "Original";
+    return "";
+  }
+  const fullName = u => u.name + (tagOf(u) ? " · " + tagOf(u) : "");
+  // The shelf's groups: each user with its instances, in the order the list gives (originals first).
+  function groups() {
+    const out = [], at = {};
+    st.users.forEach((u, i) => {
+      const k = rootOf(u);
+      if (at[k] == null) { at[k] = out.length; out.push([]); }
+      out[at[k]].push(i);
+    });
+    return out;
+  }
 
   function close() {
     if (clockT) { clearInterval(clockT); clockT = null; }
@@ -22,8 +48,9 @@
 
   const PERSON = '<svg class="upghost" viewBox="0 0 64 64" fill="currentColor"><circle cx="32" cy="24" r="11"/><path d="M12 54c2-11 10-17 20-17s18 6 20 17z"/></svg>';
 
-  function badge(u) {
-    const b = h("div", "upav");
+  function badge(u, mini) {
+    const b = h("div", mini ? "upmini" : "upav");
+    if (u && u.kind === "instance") { b.classList.add("inst"); const pip = h("span", "uppip"); pip.textContent = u.num || 2; b.append(pip); }
     if (!u) { const inner = h("div", "upin empty"); inner.innerHTML = PERSON; b.append(inner); return b; } // the new user's slot
     const inner = h("div", "upin");
     inner.style.background = avColor(u); inner.textContent = avLetter(u);
@@ -32,7 +59,7 @@
       img.onload = () => { inner.textContent = ""; inner.append(img); };
       img.src = u.avatar;
     }
-    b.append(inner);
+    b.prepend(inner);
     return b;
   }
 
@@ -53,22 +80,40 @@
     }
     const u = sel(), n = st.users.length;
     const side = adding ? ["back", ARROW_L, "Back to " + u.name, "none", "", ""] : many() ? ["prev", ARROW_L, "Previous user", "next", ARROW_R, "Next user"] : ["add", PLUS, "Add a user", "add", PLUS, "Add a user"];
-    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.dup && !confirmRm ? `Same account as ${esc(u.dup)} · ${idx + 1} of ${n}` : u.kind === "instance" ? `Instance ${u.num || 2} · same account` : many() ? `${u.current ? "Signed in" : esc(u.email || "User")} · ${idx + 1} of ${n}` : "Only user on this computer";
+    const canName = !adding && !setting && u.signed_in && (u.kind === "instance" || u.copies > 0 || !!u.label || twins(u));
+    const tag = adding ? "" : tagOf(u);
+    const line = adding ? "Add a user" : !u.signed_in ? "New account · not set up yet" : u.dup && !confirmRm ? `Same account as ${esc(u.dup)}` : u.kind === "instance" ? "Same account · its own chats and memory" : u.copies > 0 ? `${esc(u.email || "Signed in")} · ${u.copies === 1 ? "1 instance" : u.copies + " instances"}` : many() ? esc(u.email || (u.current ? "Signed in" : "User")) : "Only user on this computer";
     el.innerHTML = `<div class="upbrand"><img class="logo" src="logo.svg" alt=""><span>${BrandName.UPPER}</span></div>
       <div class="upclock"><div class="upt"></div><div class="upd"></div></div>
       <div class="upstage">
         <div class="uprow"><button class="upnav ${side[0]}" aria-label="${side[2]}" title="${side[2]}">${side[1]}</button><div class="upslot"></div><button class="upnav ${side[3]}" aria-label="${side[5]}" title="${side[5]}">${side[4]}</button></div>
         <div class="upname">${adding ? "New user" : esc(u.name)}</div>
+        <div class="uptagrow">${naming ? `<div class="uptagedit"><input maxlength="24" placeholder="${u.kind === "instance" ? "Instance " + (u.num || 2) : "Original"}" aria-label="Label for ${esc(u.name)}" value="${esc(u.label || "")}"><button class="upbtn" aria-label="Save label">${GO}</button></div>` : tag || canName ? `<span class="uptag ${u.kind === "instance" ? "inst" : "orig"}${tag ? "" : " empty"}">${tag ? esc(tag) : "Add a label"}${canName ? `<button class="uptagbtn" aria-label="Rename ${esc(fullName(u))}" title="Rename">${EDIT}</button>` : ""}</span>` : ""}</div>
         <div class="upline">${line}</div>
-        ${many() && !adding ? `<div class="updots">${st.users.map((_, i) => `<i class="${i === idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
         <div class="upgo"></div>
         <div class="out small upout" role="alert">${msg ? esc(msg) : ""}</div>
         <div class="uplinks"></div>
       </div>
+      ${many() && !adding ? `<div class="upshelf" role="listbox" aria-label="Users">${groups().map(g => `<div class="upgrp${g.length > 1 ? " multi" : ""}">${g.map(i => `<button class="upchip${i === idx ? " on" : ""}${st.users[i].current ? " cur" : ""}" role="option" aria-selected="${i === idx}" data-i="${i}" title="${esc(fullName(st.users[i]))}" aria-label="${esc(fullName(st.users[i]))}"></button>`).join("")}</div>`).join("")}<button class="upchip addc" title="Add a user" aria-label="Add a user">${PLUS}</button></div>` : ""}
       <div class="uppower"><button class="upoff" aria-label="Shut down ${BrandName.NAME}" title="Quit ${BrandName.NAME} completely"><span class="upoffi">${POWER}</span><span class="upoffl">Shut Down</span></button></div>`;
     const slot = $(".upslot", el);
     slot.append(badge(adding ? null : u));
-    if (slide) { slot.classList.add(slide); $(".upname", el).classList.add(slide); slide = ""; }
+    $$(".upchip[data-i]", el).forEach(c => { const v = st.users[+c.dataset.i]; c.append(badge(v, true)); c.onclick = () => pick(+c.dataset.i); });
+    const ac = $(".upchip.addc", el); if (ac) ac.onclick = choose;
+    const on = $(".upchip.on", el); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
+    if (slide) { [slot, $(".upname", el), $(".uptagrow", el), $(".upline", el)].forEach(x => x && x.classList.add(slide)); slide = ""; }
+    const tb = $(".uptagbtn", el); if (tb) tb.onclick = e => { e.stopPropagation(); naming = true; draw(); };
+    if (naming) {
+      const inp = $(".uptagedit input", el);
+      const save = async () => {
+        const err = API().UsersLabel ? await API().UsersLabel(u.id, inp.value) : "";
+        if (err) { $(".upout", el).className = "out small bad upout"; $(".upout", el).textContent = err; return; }
+        u.label = inp.value.trim().replace(/\s+/g, " ").slice(0, 24); naming = false; draw();
+      };
+      $(".uptagedit button", el).onclick = save;
+      inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); naming = false; draw(); } };
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    }
     // Clicking the badge opens that user, like Enter.
     if (!adding && !setting) { const av = $(".upav", slot); av.classList.add("go"); av.setAttribute("role", "button"); av.setAttribute("aria-label", "Open as " + u.name); av.tabIndex = -1; av.onclick = () => enter($(".upfield input", el) ? $(".upfield input", el).value : ""); }
     tick();
@@ -101,17 +146,16 @@
       const inp = $("input", go);
       $("button", go).onclick = () => enter(inp.value);
       inp.onkeydown = e => { if (e.key === "Enter") enter(inp.value); };
-      setTimeout(() => inp.focus(), 30);
+      if (!naming) setTimeout(() => inp.focus(), 30);
     } else {
       go.innerHTML = `<button class="btn accent upenter">${u.signed_in ? "Continue" : "Set up"} <span class="upgi">${GO}</span></button>`;
-      const b = $("button", go); b.onclick = () => enter(""); setTimeout(() => b.focus(), 30);
+      const b = $("button", go); b.onclick = () => enter(""); if (!naming) setTimeout(() => b.focus(), 30);
     }
     if (!setting && !adding) {
       const bits = [];
       if (u.current && u.signed_in && !u.has_pin) bits.push(`<button class="btn ghost xs setpin">Set a PIN</button>`);
-      if (many()) bits.push(`<button class="btn ghost xs addu">Add a user</button>`);
       if (u.removable) bits.push(`<button class="btn ghost xs rmu">${u.dup ? "Remove this copy" : "Remove"}</button>`);
-      bits.push(`<span class="uphint">${many() ? "← → switch user · Enter to open" : "+ adds a user · Enter to open"}</span>`);
+      bits.push(`<span class="uphint">${many() ? "← → switch · Enter to open" : "+ adds a user · Enter to open"}</span>`);
       links.innerHTML = bits.join("");
       const sp = $(".setpin", links); if (sp) sp.onclick = () => { setting = true; draw(); };
       const au = $(".addu", links); if (au) au.onclick = choose;
@@ -126,20 +170,39 @@
   }
 
   // The plus: the picker moves over to an empty badge for the new user, with the two ways to add one under it.
-  function choose() { if (busy) return; setting = false; adding = true; slide = "fromr"; draw(); }
+  function choose() { if (busy) return; setting = false; naming = false; adding = true; slide = "fromr"; draw(); }
   function back() { if (!adding) return; adding = false; slide = "froml"; draw(); }
 
-  function move(d) { if (busy) return; confirmRm = false; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
+  function pick(i) { if (busy || i === idx || adding) return; confirmRm = false; naming = false; setting = false; slide = i > idx ? "fromr" : "froml"; idx = i; draw(); }
+  function move(d) { if (busy) return; confirmRm = false; naming = false; if (adding) { if (d < 0) back(); return; } if (!many()) return; setting = false; slide = d > 0 ? "fromr" : "froml"; idx = (idx + d + st.users.length) % st.users.length; draw(); }
 
   async function enter(pin) {
     if (busy) return;
     busy = true;
     const u = sel();
     if (!u.current) { $(".upout", el).className = "out small sub upout"; $(".upout", el).textContent = `Opening ${BrandName.NAME} as ${u.name}…`; }
+    if (!u.current && el) el.classList.add("opening"); // the badge breathes while their Argus starts
     const err = await API().UsersEnter(u.id, pin || "");
     busy = false;
-    if (err) { if (el) { draw(err); $(".upout", el).className = "out small bad upout"; } return; }
-    if (u.current) close(); // another user's Argus is starting; this one quits
+    if (err) { if (el) { el.classList.remove("opening"); draw(err); $(".upout", el).className = "out small bad upout"; const f = $(".upfield", el); if (f) { f.classList.add("shake"); } } return; }
+    if (u.current) leave(); // another user's Argus is starting; this one quits
+  }
+
+  // Going in (Finn, 2026-12-15: no transition at all): the picker lifts away, the badge growing and the glass
+  // fading, while the desktop settles in under it. Reduced motion: a plain fade.
+  function leave() {
+    if (!el) return;
+    if (reduced()) { close(); return; }
+    const pickEl = el;
+    el = null; // the picker is done: keys and focus go back to the app now
+    if (clockT) { clearInterval(clockT); clockT = null; }
+    pickEl.classList.add("leaving");
+    document.body.classList.remove("userpicking");
+    document.body.classList.add("userarrive");
+    let gone = false;
+    const end = () => { if (gone) return; gone = true; pickEl.remove(); setTimeout(() => document.body.classList.remove("userarrive"), 260); };
+    pickEl.addEventListener("animationend", e => { if (e.target === pickEl) end(); });
+    setTimeout(end, 700); // never left on screen
   }
 
   async function add(kind) {
@@ -187,9 +250,10 @@
   // Keys: arrows switch, Enter opens; nothing behind the picker gets them.
   document.addEventListener("keydown", e => {
     if (!el) return;
-    if (e.key === "ArrowLeft" && !(e.target && e.target.tagName === "INPUT" && e.target.value)) { e.preventDefault(); move(-1); }
-    else if (e.key === "ArrowRight" && !(e.target && e.target.tagName === "INPUT" && e.target.value)) { e.preventDefault(); move(1); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (adding) back(); else if (setting) { setting = false; draw(); } }
+    const typing = naming || (e.target && e.target.tagName === "INPUT" && e.target.value);
+    if (e.key === "ArrowLeft" && !typing) { e.preventDefault(); move(-1); }
+    else if (e.key === "ArrowRight" && !typing) { e.preventDefault(); move(1); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (adding) back(); else if (naming) { naming = false; draw(); } else if (setting) { setting = false; draw(); } }
     if (!el.contains(e.target)) { e.stopPropagation(); }
   }, true);
   document.addEventListener("focusin", e => {

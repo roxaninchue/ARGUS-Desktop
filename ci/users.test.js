@@ -66,7 +66,7 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     ok(shut === 1, "Shut Down quits the app");
     pk.querySelector(".upnav.add").click(); await tick(); pk.querySelector(".upnav.back").click(); await tick();
     ok(!pk.querySelector(".upopt"), "the back arrow goes back too");
-    d.querySelector(".upav.go").click(); await tick(60);
+    d.querySelector(".upav.go").click(); await tick(800);
     ok(!d.querySelector(".userpick") && !d.body.classList.contains("userpicking"), "clicking the badge goes in and the picker leaves");
     ok(!errs.length, "no script errors (" + errs.slice(0, 2).join(" | ") + ")");
   }
@@ -76,11 +76,11 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
       { id: "main", name: "Finn", email: "finn@example.com", has_pin: true, pin: "2468", signed_in: true, current: true },
       { id: "u2", name: "Roxan", email: "roxan@example.com", has_pin: false, signed_in: true, current: false, kind: "account" },
       { id: "u3", name: "New user", has_pin: false, signed_in: false, current: false, kind: "account" },
-      { id: "u4", name: "Finn · 2", has_pin: false, signed_in: true, current: false, kind: "instance", num: 2 }] });
+      { id: "u4", name: "Finn", has_pin: false, signed_in: true, current: false, kind: "instance", num: 2, of: "main" }] });
     await wait(() => d.querySelector(".userpick"));
     const p = () => d.querySelector(".userpick");
     ok(p().querySelector(".upnav.prev") && p().querySelector(".upnav.next"), "several users: arrows either side");
-    ok(p().querySelectorAll(".updots i").length === 4, "a dot per user");
+    ok(p().querySelectorAll(".upshelf .upchip[data-i]").length === 4, "the shelf has every user, one click away");
     ok(!!p().querySelector(".upfield input"), "a user with a PIN is asked for it");
     const inp = p().querySelector(".upfield input"); inp.value = "1111"; p().querySelector(".upbtn").click();
     await wait(() => /PIN isn't right/.test(p().textContent), 30);
@@ -90,13 +90,51 @@ const key = (w, k) => w.document.dispatchEvent(new w.KeyboardEvent("keydown", { 
     key(w, "ArrowRight"); await tick();
     ok(p().querySelector(".upname").textContent === "New user" && /Set up/.test(p().querySelector(".upenter").textContent), "a user not set up yet offers Set up");
     key(w, "ArrowRight"); await tick();
-    ok(p().querySelector(".upname").textContent === "Finn · 2" && /Instance 2/.test(p().querySelector(".upline").textContent), "an instance says which one");
+    ok(p().querySelector(".upname").textContent === "Finn" && /Instance 2/.test(p().querySelector(".uptag").textContent), "an instance says which one");
+    ok(p().querySelector(".upav.inst .uppip").textContent === "2", "an instance's badge carries its number");
     key(w, "ArrowRight"); await tick();
     ok(p().querySelector(".upname").textContent === "Finn", "arrows wrap around");
     key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick(); key(w, "ArrowLeft"); await tick();
     p().querySelector(".upenter").click(); await tick(60);
     ok((w.__userCalls || []).some(c => c[0] === "enter" && c[1] === "u2"), "entering another user asks for their Argus");
-    ok(!!p().querySelector(".addu"), "an Add a user link with several users");
+    ok(!!p().querySelector(".upshelf .upchip.addc"), "the shelf ends with a plus to add a user");
+    p().querySelector('.upchip[data-i="2"]').click(); await tick();
+    ok(p().querySelector(".upname").textContent === "New user" && p().querySelector('.upchip[data-i="2"]').classList.contains("on"), "clicking a user on the shelf goes straight to them");
+    p().querySelector(".upshelf .upchip.addc").click(); await tick();
+    ok(!!p().querySelector(".upopt.inst"), "the shelf's plus adds a user");
+  }
+  // Finn, 2026-12-15: two Roxans were hard to tell apart. The original says so, the instance carries its
+  // number and tag, either can be labelled, and going in lifts the picker away instead of cutting.
+  {
+    const { w, d } = await page({ show: true, current: "main", users: [
+      { id: "main", name: "Roxan", email: "roxan@blup.me", signed_in: true, current: true, copies: 1 },
+      { id: "i2", name: "Roxan", email: "roxan@blup.me", signed_in: true, kind: "instance", num: 2, of: "main" }] });
+    w.go.main.App.UsersLabel = async (id, label) => { (w.__userCalls = w.__userCalls || []).push(["label", id, label]); return ""; };
+    await wait(() => d.querySelector(".userpick"));
+    const p = () => d.querySelector(".userpick");
+    ok(/Original/.test(p().querySelector(".uptag").textContent) && /1 instance/.test(p().querySelector(".upline").textContent), "the original says it is the original");
+    ok(p().querySelectorAll(".upgrp.multi .upchip").length === 2, "an instance sits in its original's capsule on the shelf");
+    ok(p().querySelector(".upchip.on .upmini") && !p().querySelector(".upchip.on .uppip"), "the original's chip has no number");
+    ok(!!p().querySelector('.upchip[data-i="1"] .uppip'), "the instance's chip does");
+    key(w, "ArrowRight"); await tick();
+    ok(/Instance 2/.test(p().querySelector(".uptag").textContent), "the instance's tag");
+    p().querySelector(".uptagbtn").click(); await tick(60);
+    const inp = p().querySelector(".uptagedit input");
+    ok(!!inp, "rename opens a field");
+    key(w, "ArrowLeft"); await tick();
+    ok(!!p().querySelector(".uptagedit input"), "arrows don't switch users while naming");
+    inp.value = "Work"; p().querySelector(".uptagedit button").click(); await tick(60);
+    ok((w.__userCalls || []).some(c => c[0] === "label" && c[1] === "i2" && c[2] === "Work"), "the label is saved");
+    ok(p().querySelector(".uptag").textContent.trim().startsWith("Work") && p().querySelector('.upchip[data-i="1"]').title === "Roxan · Work", "and shown on the tag and the shelf");
+    p().querySelector(".uptagbtn").click(); await tick(60);
+    key(w, "Escape"); await tick();
+    ok(!p().querySelector(".uptagedit") && /Work/.test(p().querySelector(".uptag").textContent), "Esc leaves the label as it was");
+    key(w, "ArrowLeft"); await tick();
+    p().querySelector(".upenter").click(); await tick(30);
+    const leaving = d.querySelector(".userpick.leaving");
+    ok(!!leaving && d.body.classList.contains("userarrive") && !d.body.classList.contains("userpicking"), "going in lifts the picker away over the desktop");
+    await tick(800);
+    ok(!d.querySelector(".userpick"), "then it's gone");
   }
   // First boot (not signed in, one user): no picker, the sign-in screen as before.
   {
