@@ -209,7 +209,7 @@ func buildTask(o mineOptions, c *candidate, pkgs []pkgTests, results map[string]
 	sort.Strings(t.FailToPass)
 	sort.Strings(t.PassToPass)
 	t.BaseResult = baseResult
-	t.Package = importPath(c.Module, pkgs[0].Dir)
+	t.Package = pkgArg(pkgs[0].Dir)
 	for _, d := range dirs {
 		t.Packages = append(t.Packages, pkgArg(d))
 	}

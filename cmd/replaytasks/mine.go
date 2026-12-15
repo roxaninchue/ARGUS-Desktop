@@ -25,7 +25,7 @@ type Task struct {
 	ID           string   `json:"id"`
 	BaseSHA      string   `json:"base_sha"`
 	FixSHA       string   `json:"fix_sha"`
-	Package      string   `json:"package"`            // import path of the first graded package
+	Package      string   `json:"package"`            // the first graded package, as a ./dir path from the repo root
 	Packages     []string `json:"packages,omitempty"` // every graded package, as ./dir paths
 	Tests        []string `json:"tests"`              // new or changed Test functions the grader runs
 	FailToPass   []string `json:"fail_to_pass"`       // of Tests, those that fail (or don't build) at the base
@@ -51,7 +51,6 @@ type Skip struct {
 // candidate is a commit that changes non-test Go code and adds or changes Test functions.
 type candidate struct {
 	SHA, Parent, Subject, Body, Date string
-	Module                           string
 	Pkgs                             []pkgTests // by directory, sorted
 	TestFiles                        []string   // every test-side path the patch carries
 	FilesChanged, LinesChanged       int
@@ -227,17 +226,6 @@ func showFile(repo, rev, p string) []byte {
 	return []byte(out)
 }
 
-func modulePath(gomod []byte) string {
-	sc := bufio.NewScanner(bytes.NewReader(gomod))
-	for sc.Scan() {
-		f := strings.Fields(sc.Text())
-		if len(f) >= 2 && f[0] == "module" {
-			return strings.Trim(f[1], `"`)
-		}
-	}
-	return ""
-}
-
 // commit is one entry of the history walk.
 type commit struct{ SHA, Parent string }
 
@@ -336,19 +324,7 @@ func inspect(repo string, c commit) (*candidate, string, error) {
 		parts = append(parts, "")
 	}
 	cand.Date, cand.Subject, cand.Body = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
-	cand.Module = modulePath(showFile(repo, c.SHA, "go.mod"))
 	return cand, "", nil
-}
-
-// importPath joins the module path and a repo-relative directory.
-func importPath(module, dir string) string {
-	if dir == "." || dir == "" {
-		return module
-	}
-	if module == "" {
-		return "./" + dir
-	}
-	return module + "/" + dir
 }
 
 func pkgArg(dir string) string {

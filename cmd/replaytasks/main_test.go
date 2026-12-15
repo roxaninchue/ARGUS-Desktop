@@ -224,8 +224,8 @@ func TestInspectSelectsFixCommits(t *testing.T) {
 	if len(cand.Pkgs) != 1 || cand.Pkgs[0].Dir != "calc" || !reflect.DeepEqual(cand.Pkgs[0].Tests, []string{"TestNeg"}) {
 		t.Fatalf("Negate numbers: packages %+v, want calc with TestNeg", cand.Pkgs)
 	}
-	if cand.FilesChanged != 1 || cand.LinesChanged != 2 || cand.Module != "example.com/demo" {
-		t.Fatalf("Negate numbers: files %d lines %d module %q", cand.FilesChanged, cand.LinesChanged, cand.Module)
+	if cand.FilesChanged != 1 || cand.LinesChanged != 2 {
+		t.Fatalf("Negate numbers: files %d lines %d", cand.FilesChanged, cand.LinesChanged)
 	}
 }
 
@@ -252,7 +252,7 @@ func TestMineValidatesFailThenPass(t *testing.T) {
 	if want := "go test -count=1 -run '^(TestAdd)$' ./calc"; add.Grader != want {
 		t.Errorf("grader %q, want %q", add.Grader, want)
 	}
-	if add.Package != "example.com/demo/calc" || add.FilesChanged != 1 || add.LinesChanged != 2 || add.CommitDate == "" {
+	if add.Package != "./calc" || add.FilesChanged != 1 || add.LinesChanged != 2 || add.CommitDate == "" {
 		t.Errorf("task fields: %+v", add)
 	}
 	if !strings.Contains(add.TestPatch, "+func TestAdd") || strings.Contains(add.TestPatch, "a + b") {
