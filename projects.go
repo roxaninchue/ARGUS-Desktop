@@ -121,6 +121,35 @@ func (a *App) OpenProject(id string) Project {
 	return out
 }
 
+// NewProjectChat (/new or ✎ New chat inside a project) starts a new chat in the open project and keeps you in it.
+// Before (Finn, 15 Dec 2026), /new in a project left the project for Chat mode and opened a blank chat there, which
+// is never listed, so neither chat could be found. The new chat is written at once (empty), so it shows under its
+// project right away; an empty, idle chat of the same project is reused rather than adding another. It returns the
+// chat's id for the view to open, or "" when no project is open (then it is Chat mode's New chat).
+func (a *App) NewProjectChat() string {
+	a.mu.Lock()
+	proj, folder := a.prefs.Project, a.prefs.Folder
+	a.mu.Unlock()
+	if proj == "" {
+		a.NewMainChat()
+		return ""
+	}
+	for _, c := range a.allConvs() {
+		if c.Project == proj && c.ID != "" && !isMainChat(c.ID) && !isPrivate(c.ID) && !isDesignConv(c.ID) &&
+			mcBlank(c.Messages, 0, 1<<30) && !a.convBusy(c.ID) {
+			a.mcChanged()
+			return c.ID
+		}
+	}
+	s := &session{project: proj, started: true, folder: folder}
+	a.saveConv(s) // names it (a project chat's id) and writes it empty
+	if s.id == "" {
+		return ""
+	}
+	a.mcChanged()
+	return s.id
+}
+
 // chatFolderBack is the folder the normal chat goes back to when a project is left: the one it had before the project
 // opened, when it still exists, else the home folder. "" keeps the current folder (no home folder either).
 func (a *App) chatFolderBack() string {

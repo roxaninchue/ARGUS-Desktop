@@ -574,6 +574,12 @@ func (a *App) turn(s *session, in agents.Input) {
 	conv := s.id
 	s.openSteer() // Unreleased (steer.go): messages sent from now on join this turn
 	a.mu.Unlock()
+	// Finn, 15 Dec 2026: write the chat as its turn starts, not only when it ends, so a chat whose first turn is
+	// still running (a long job in a project) is in the chat list at once and reachable after you leave it.
+	if in.Kind != "retry" && s.bg == nil {
+		a.saveConv(s)
+		a.mcChanged()
+	}
 	ctx = tools.WithNudge(ctx, a.nudgeFunc(s))
 	// A panic outside run()'s own recover (bgTurn, the steer requeue) was swallowed by the Mainline with no log,
 	// and endSession never ran: the chat showed "working" forever. Say so, log it and end the turn.
