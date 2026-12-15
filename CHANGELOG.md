@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
+- **A broken page never fails the open.** The page read used document.documentElement.scrollHeight, so a document caught with no root element (mid-swap, as on the-internet's status_codes/500 in the 2026-12-15 benchmark) failed with "Cannot read properties of null (reading 'scrollHeight')" three times in a row and the agent fell back to a fetch. The read is null-safe now. An open whose navigation fails (refused, no such host) also says why at once instead of running the load wait first.
 - **A page dialog no longer hangs the browser.** A click that opened an alert, confirm or prompt waited on DevTools (which holds every input and script call while a dialog is open) until the 45 s call timeout, and the dialog stayed on screen. The browser connection now answers each dialog the moment it opens (an alert is closed, a confirm and a leave-page prompt are accepted, a prompt gets its default text) and the action's result starts with what the dialog said and how it was answered. browser_type on the button that opens a prompt presses it and answers the prompt with the text.
 - TestPureMemoryPrivateChat sent "hi", which a bare-hello turn now answers with no tools, so it saw no tools at all. It sends a real question instead and checks the private chat's tools again.
 - TestModeLineTellsTheModel looked for AUTOPILOT; the mode line has said FULL ACCESS since the rename, so the test failed. It now checks FULL ACCESS.

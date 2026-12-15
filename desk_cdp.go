@@ -630,7 +630,7 @@ const webSnapshotJS = `(() => {
  window.__argusRefN = last;
  let text = clean(document.body ? document.body.innerText : "");
  if (text.length > TEXT) text = text.slice(0, TEXT) + " …";
- return { url: location.href, title: document.title, text, els, more, y: Math.round(scrollY), h: Math.round(document.documentElement.scrollHeight), vh: innerHeight, ready: document.readyState };
+ return { url: location.href, title: document.title, text, els, more, y: Math.round(scrollY), h: Math.round((document.documentElement || document.body || {}).scrollHeight || 0), vh: innerHeight, ready: document.readyState };
 })()`
 
 func (s *webSess) read(ctx context.Context, full bool) (webPage, error) {
@@ -955,9 +955,11 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 		} else {
 			did = "Opened " + u
 		}
-		s.settle(ctx, tok, webLoadWait)
 		if nav.ErrorText == "" {
+			s.settle(ctx, tok, webLoadWait)
 			did = joinNote(did, webDismissPopups(ctx, s.conn.eval))
+		} else { // nothing will load: the error page is up at once, so don't wait out the load bar
+			deskPause(settleTail)
 		}
 		detail = "opened " + clipShortCU(u, 60)
 	case "read", "screenshot":
