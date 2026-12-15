@@ -386,7 +386,7 @@ func TestPureSystemListsJobTools(t *testing.T) {
 	if privacy.LeaksOwner(line) {
 		t.Fatalf("names the owner: %q", line)
 	}
-	for _, b := range []string{"finn", "owner", "developer", "openai", "anthropic", "claude", "gpt", "glm"} {
+	for _, b := range []string{"owner", "developer", "openai", "anthropic", "claude", "gpt", "glm"} {
 		if strings.Contains(low, b) {
 			t.Fatalf("names %q: %q", b, line)
 		}

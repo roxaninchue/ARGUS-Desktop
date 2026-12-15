@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// browser_watch until (Finn, 2026-12-14): the watch ends at the first read that shows the text, not when the timer
+// browser_watch until (2026-12-14): the watch ends at the first read that shows the text, not when the timer
 // runs out.
 func TestWatchUntilReturnsOnMatch(t *testing.T) {
 	p0 := pg("https://ci.example/b/7", "Build #7", "step 1 running")

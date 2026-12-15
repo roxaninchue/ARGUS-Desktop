@@ -23,10 +23,10 @@ func TestRequestSecretNoDuplicates(t *testing.T) {
 		f := d.(vault.Form)
 		vals := map[string]string{}
 		for _, x := range f.Fields {
-			vals[x.Name] = map[string]string{"username": "finn", "password": "pw-TESTONLY-1", "phone": "+260971234567", "url": "https://gitlab.com"}[x.Name]
+			vals[x.Name] = map[string]string{"username": "kofi", "password": "pw-TESTONLY-1", "phone": "+260971234567", "url": "https://gitlab.com"}[x.Name]
 		}
 		if strings.Contains(f.Title, "work") {
-			vals["username"] = "finn-work" // a different account
+			vals["username"] = "kofi-work" // a different account
 		}
 		go func() { time.Sleep(10 * time.Millisecond); a.SecretFormSubmit(f.ID, vals) }()
 	})

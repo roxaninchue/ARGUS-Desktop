@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 12 Dec 2026: "give argus the ability to connect terminals to itself for model use… 'Hey now we
+// Unreleased (12 Dec 2026: "give argus the ability to connect terminals to itself for model use… 'Hey now we
 // have perch, set it up so I can use it here'"). add_model_program does from the chat what Settings › Providers &
 // keys › "Add a program" does: an agent program on this computer becomes a model source in the model picker. A program
 // Argus knows (Perch, OpenCode, Kimi…) is found again with its known launch arguments, so it isn't added twice at the

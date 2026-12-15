@@ -1,6 +1,6 @@
 package main
 
-// Waiting for a file (Finn, 2026-12-14: "file_search and doc_read should return as soon as the file is ready, not
+// Waiting for a file (2026-12-14: "file_search and doc_read should return as soon as the file is ready, not
 // after a fixed delay"). A model waiting for a file another program writes (a report a job exports, a PDF a converter
 // prints, a log line a build adds) used to sleep a guessed number of seconds and then read: too early it read half a
 // file or nothing, too late it wasted the difference. Now both tools take wait, in seconds:

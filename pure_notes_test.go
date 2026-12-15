@@ -145,7 +145,7 @@ func TestNotesSimpleTurnsPayNothing(t *testing.T) {
 	var sys []string
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		sys = append(sys, sysOf(msgs))
-		reply := "Hi Finn! What are we working on?"
+		reply := "Hi Kofi! What are we working on?"
 		if strings.Contains(lastUser(msgs), "mock") {
 			reply = strings.Repeat("Here's a quick mock bakery site layout with a hero, a menu and hours. ", 5)
 		}

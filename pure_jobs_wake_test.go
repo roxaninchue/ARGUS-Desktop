@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Finn, 2026-12-14: a wait on a job ends the moment it exits, and the job's whole output comes back, not its last
+// 2026-12-14: a wait on a job ends the moment it exits, and the job's whole output comes back, not its last
 // 40 lines.
 func TestPureJobWaitEndsAtExitWithWholeOutput(t *testing.T) {
 	a, s, _ := pureJobApp(t, "ask")

@@ -1,6 +1,6 @@
 package main
 
-// browser_steps (Dec 2026, browser speed; Finn, 2026-12-15: "make browsing super quick… 10 times faster", then "I'm
+// browser_steps (Dec 2026, browser speed; 2026-12-15: "make browsing super quick… 10 times faster", then "I'm
 // okay with your plan", which included bringing back batched steps after his 2026-12-04 no). Most of a browser task's
 // time is model turns, not the browser: filling a search box and pressing Enter, or a form's three fields and its
 // button, was one model call each. browser_steps runs up to browserStepsMax of the per-step tools in one call and

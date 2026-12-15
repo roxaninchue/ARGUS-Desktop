@@ -542,7 +542,7 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 	p.mu.Unlock()
 	sys := a.system(text) + tools.ExtraLine(conv) + "\nTHIS REQUEST CAME FROM THE USER'S PHONE (" + dev.Name + "), paired with this PC over " + brand.NAME + " Link. They may not be at the computer: do the work here, then answer in a few short sentences that read well on a phone. Approvals are asked on the phone.\n"
 
-	steps := noStepLimit // no step count ends a phone request (Finn, 2026-12-13); a stuck one stops (stallCheck)
+	steps := noStepLimit // no step count ends a phone request (2026-12-13); a stuck one stops (stallCheck)
 	var stuck stallCheck
 	save := func() {
 		p.mu.Lock()

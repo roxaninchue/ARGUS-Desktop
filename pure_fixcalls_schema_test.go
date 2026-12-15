@@ -8,7 +8,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// Finn, 13 Dec 2026: "close the open tabs in browser" ran browser_tabs ten times as a list and the model said it
+// 13 Dec 2026: "close the open tabs in browser" ran browser_tabs ten times as a list and the model said it
 // couldn't. pureFixCalls rebuilt browser_tabs' arguments from a map that knew none of them, so every call reached the
 // tool as {}; browser_swipe and browser_watch lost theirs the same way. This guards the whole class: every argument
 // a tool's own schema names reaches the tool after the call repairs, for every pure tool.

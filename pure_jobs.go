@@ -585,7 +585,7 @@ func (a *App) pureJobRun(ctx context.Context, s *session, c llm.ToolCall) string
 		}
 		v, _ = env.Jobs.View(id, owner) // after a wait, the job as it is now
 		if !v.Running && !(named && l > 0) {
-			// Finn, 2026-12-14: a job that ended is read whole, not its last 40 lines: what a command printed up to its
+			// 2026-12-14: a job that ended is read whole, not its last 40 lines: what a command printed up to its
 			// exit is its result (capOutput still keeps the end of a very long one, and says what it cut).
 			n = pureJobMaxLines
 		}

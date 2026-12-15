@@ -122,7 +122,7 @@ func (a *App) OpenProject(id string) Project {
 }
 
 // NewProjectChat (/new or ✎ New chat inside a project) starts a new chat in the open project and keeps you in it.
-// Before (Finn, 15 Dec 2026), /new in a project left the project for Chat mode and opened a blank chat there, which
+// Before (15 Dec 2026), /new in a project left the project for Chat mode and opened a blank chat there, which
 // is never listed, so neither chat could be found. The new chat is written at once (empty), so it shows under its
 // project right away; an empty, idle chat of the same project is reused rather than adding another. It returns the
 // chat's id for the view to open, or "" when no project is open (then it is Chat mode's New chat).

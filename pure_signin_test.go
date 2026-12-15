@@ -27,7 +27,7 @@ func TestRequestSecretFromPageAndAddTo(t *testing.T) {
 		vals := map[string]string{}
 		for _, x := range f.Fields {
 			names = append(names, x.Name)
-			vals[x.Name] = map[string]string{"email": "finn@example.com", "phone": "+260971234567", "password": "pw-TESTONLY-123456", "username": "finn", "pin": "4321"}[x.Name]
+			vals[x.Name] = map[string]string{"email": "kofi@example.com", "phone": "+260971234567", "password": "pw-TESTONLY-123456", "username": "kofi", "pin": "4321"}[x.Name]
 		}
 		asked = append(asked, names)
 		go func() { time.Sleep(10 * time.Millisecond); a.SecretFormSubmit(f.ID, vals) }()

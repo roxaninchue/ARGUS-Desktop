@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 2026-12-12: "add swipes to browser use and long page reads … only changes reported back to the
+// Unreleased (2026-12-12: "add swipes to browser use and long page reads … only changes reported back to the
 // model; if the whole page changes, that's reported"). Two browser tools beside browser_media:
 //
 //   - browser_swipe {direction, ref, distance}: a finger swipe on the page or on one numbered element (a carousel,
@@ -11,7 +11,7 @@ package main
 //   - browser_watch {seconds, every, full, until}: reads the page every few seconds for a while and returns only what
 //     changed since the watch began: lines that appeared and went, each with when. A new address, or a page whose
 //     lines are mostly new, is reported whole once ("the page was replaced"), and later changes are against it.
-//     With until (Finn, 2026-12-14: "stop the moment the expected thing happens"), a text or /regex/ the page is
+//     With until (2026-12-14: "stop the moment the expected thing happens"), a text or /regex/ the page is
 //     waited for: the page is read every watchUntilEvery while waiting, and the watch returns at the first read
 //     whose text matches, with the matched text and its line, instead of running out the timer.
 //

@@ -1,6 +1,6 @@
 package main
 
-// show_screen (Dec 2026, Finn: "one show_screen tool that works with any provider. Each cloud PC gives Argus a
+// show_screen (Dec 2026, the owner: "one show_screen tool that works with any provider. Each cloud PC gives Argus a
 // screenshot or a live view link, and chat shows it as a screen card. Argus calls the tool when it decides to, with
 // no word triggers"). No provider is built in: the model gets the picture or the link through that provider's own
 // API or skill (Orgo, a VNC page, anything), then hands it here.

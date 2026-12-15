@@ -453,7 +453,7 @@ func (a *App) startAutopilot(steps int) (autopilotRun, int) {
 	a.mu.Unlock()
 	r.deadline = r.started.Add(time.Duration(c.APMinutes) * time.Minute)
 	emit(a.ctx, "autopilot", map[string]any{"on": true, "minutes": c.APMinutes})
-	return r, steps // Full access keeps its time and spend budgets; no step count (Finn, 2026-12-13)
+	return r, steps // Full access keeps its time and spend budgets; no step count (2026-12-13)
 }
 
 // stop is why Autopilot must end now ("" = keep going).

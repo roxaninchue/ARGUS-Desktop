@@ -784,11 +784,11 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 // read neither. Written as a description, not rules: no never/don't/must/always/should (TestPureSystemSaysNoTools),
 // no person, provider or model (TestPureSystemNamesNoOneElse), and under its length cap (TestPureVoiceIsShort).
 //
-// Finn, 2026-12-09 (screenshot of a long build turn: "Keeping going, Roxan — …", "Continuing, Roxan — …",
-// "Continuing, Roxan — …" over each tool step): "Can you figure out and fix the fact that it keeps repeating the words
+// 2026-12-09 (screenshot of a long build turn: "Keeping going, Lena — …", "Continuing, Lena — …",
+// "Continuing, Lena — …" over each tool step): "Can you figure out and fix the fact that it keeps repeating the words
 // continuing". The model reads its own earlier step lines in the turn and copies their opener; the last sentence says
 // what a mid-task line holds instead.
-// Finn, 2026-12-13 (voice review, 20 prompt/answer pairs he edited): Argus sounds capable and confident: a hello
+// 2026-12-13 (voice review, 20 prompt/answer pairs he edited): Argus sounds capable and confident: a hello
 // back with a ready line, two or three options with a recommendation when the choice is the user's, a clear apology
 // for a mistake, and a vague ask taken on its most likely reading. The same day's audit moved the tool-work part
 // (status line, proof, how work was checked, no tool fits) into pureToolVoice, and took the name out of the hello:

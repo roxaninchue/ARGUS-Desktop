@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 2026-12-12: "if I say please clean up all the tabs, Argus looks at them all before closing and
+// Unreleased (2026-12-12: "if I say please clean up all the tabs, Argus looks at them all before closing and
 // safely closes what's not needed, then asks for what is"). browser_tabs:
 //
 //   - list: every tab of the built-in browser with what tells whether it is still needed: its title and address,

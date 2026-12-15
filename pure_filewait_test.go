@@ -11,7 +11,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/dockit"
 )
 
-// doc_read wait (Finn, 2026-12-14): the document is read the moment it is whole, not after a guessed delay; a file
+// doc_read wait (2026-12-14): the document is read the moment it is whole, not after a guessed delay; a file
 // written in pieces isn't read half-way.
 func TestDocReadWaitsUntilWhole(t *testing.T) {
 	a, s := pureDocApp(t, "ask")

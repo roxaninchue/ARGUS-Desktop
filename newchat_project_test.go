@@ -10,7 +10,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
-// Finn, 15 Dec 2026: /new inside a project left the project for a blank Chat-mode chat that is never listed, and a
+// 15 Dec 2026: /new inside a project left the project for a blank Chat-mode chat that is never listed, and a
 // project chat whose first turn was still running had no file yet, so both chats seemed to vanish. These guard it.
 
 func mcFind(v ChatsView, conv string) (ChatEntry, bool) {

@@ -242,7 +242,7 @@ func TestChatAskNewMessage(t *testing.T) {
 
 // Full access: the user is away, so the card isn't shown and the call gets the away-reply, as an agent's does.
 func TestChatAskAutopilot(t *testing.T) {
-	// Full access still shows the card (Finn, 15 Dec 2026); unanswered within askAwayWait, the turn decides and goes on.
+	// Full access still shows the card (15 Dec 2026); unanswered within askAwayWait, the turn decides and goes on.
 	old := askAwayWait
 	askAwayWait = 300 * time.Millisecond
 	t.Cleanup(func() { askAwayWait = old })

@@ -111,7 +111,7 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 	}
 	sess := browserSessionName(in.Session, start, goal)
 	if strings.TrimSpace(in.Session) == "" {
-		// The same workflow several times on one site (Finn, 2026-12-12: "multiple of the same workflow"): a
+		// The same workflow several times on one site (2026-12-12: "multiple of the same workflow"): a
 		// session named by default after the site gets its own tab as gitlab-2, gitlab-3 … while gitlab works.
 		sess = a.freeBrowserSession(sess)
 	}
