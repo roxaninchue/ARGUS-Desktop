@@ -185,6 +185,9 @@ func AuthHeaders(pid, key string) map[string]string {
 // emptyRetry is how long Chat waits before sending again after an empty 503 (see Chat).
 var emptyRetry = []time.Duration{300 * time.Millisecond, 900 * time.Millisecond}
 
+// gatewayRetry is how long Chat waits before sending a gateway 502/503/504 with a body once more (see Chat).
+var gatewayRetry = 1500 * time.Millisecond
+
 // Chat does one streamed completion against one provider/model.
 func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Message, tools []Tool, onText func(string)) (*Result, error) {
 	if config.IsHarness(p.ID) {
@@ -209,6 +212,7 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	defer cancel()
 	var resp *http.Response
 	var err error
+	gatewayRetried := false
 	for try := 0; ; try++ {
 		var req *http.Request
 		req, err = http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.BaseURL, "/")+"/chat/completions", bytes.NewReader(b))
@@ -231,14 +235,22 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 		// Unreleased (plan step 5, 4 Dec 2026): about 1 in 10 gateway calls came back 503 with an empty body in under a
 		// second: Cloudflare ending the Worker at its CPU limit (exceededCpu) before the gateway answered, so no model
 		// was asked. That is safe to send again; a 503 with a body is the gateway's own answer and is left alone.
-		if !(resp.StatusCode == http.StatusServiceUnavailable && resp.ContentLength == 0) || try >= len(emptyRetry) {
+		// Benchmark 2026-12-15 #15: the gateway also answered 503 with a body ("models busy") in 3 of 18 runs, and each
+		// failed its turn. A 502, 503 or 504 from the app's own gateway is sent once more after a short pause.
+		wait := time.Duration(0)
+		if resp.StatusCode == http.StatusServiceUnavailable && resp.ContentLength == 0 && try < len(emptyRetry) {
+			wait = emptyRetry[try]
+		} else if p.ID == config.ArgusID && !gatewayRetried && (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout) {
+			gatewayRetried, wait = true, gatewayRetry
+		}
+		if wait == 0 {
 			break
 		}
 		resp.Body.Close()
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(emptyRetry[try]):
+		case <-time.After(wait):
 		}
 	}
 	defer resp.Body.Close()
