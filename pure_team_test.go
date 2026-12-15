@@ -81,7 +81,7 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 	if l := pureToolsLine(pureTerm{Shell: "sh", OS: "Linux"}, got...); !strings.Contains(l, "ask_bot, which hands a task") || !strings.Contains(l, "Six tools") {
 		t.Fatalf("tools line: %s", l)
 	}
-	if l := a.pureTeamLine(got); !strings.Contains(l, "The team (1 bot): Nova (Research, idle, kits web+files, medium effort): Market and competitor research.") {
+	if l := a.pureTeamLine(got); !strings.Contains(l, "The team (1 bot): Nova (Research, idle, kits web+files, medium effort): Market and competitor research. This roster is current") {
 		t.Fatalf("roster: %q", l)
 	}
 	if r := a.pureTeamRun(ctx, s, teamCall("ask_bot", `{"bot":"Argus","task":"Look into the three cheapest GPU hosts in Europe and compare them"}`)); !strings.Contains(r, "is the team lead") {

@@ -110,7 +110,7 @@ func teamRoster() string {
 		}
 		fmt.Fprintf(&b, "%s (%s, %s, %s, %s effort): %s", x.Name, x.Label, state, kits, eff, clip1(x.Portfolio, 70))
 	}
-	b.WriteString(".")
+	b.WriteString(". This roster is current for this turn; team_list adds nothing for a bot named here.")
 	return b.String()
 }
 
