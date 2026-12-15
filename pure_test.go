@@ -358,3 +358,21 @@ func TestPureReplyAfterToolsIsResultAndOneOffer(t *testing.T) {
 		t.Error("the plain voice still rules out a stock sign-off")
 	}
 }
+
+// Benchmark 2026-12-15 #9 and #10: a plain page read ran a Python script first, and a result the page's text already
+// showed got minutes of OCR, crops and proof screenshots. The tools line says, as facts of browser_read, that the read
+// is the quicker way to see a page and that a read showing the result is its proof.
+func TestPureBrowserReadIsTheCheck(t *testing.T) {
+	line := pureToolsLine(pureTerm{Shell: "bash", OS: "Linux"}, pureBOpenName, pureBReadName, pureBClickName)
+	for _, w := range []string{"quicker way to see what a page says than a script, a download or OCR", "a read that shows the expected result is its proof", "adds nothing to it"} {
+		if !strings.Contains(line, w) {
+			t.Errorf("tools line lacks %q", w)
+		}
+	}
+	low := strings.ToLower(pureBReadFact)
+	for _, w := range []string{"never", "don't", "must", "always", "should", "please", "verify"} {
+		if strings.Contains(low, w) {
+			t.Errorf("an instruction (%q), not a fact: %q", w, pureBReadFact)
+		}
+	}
+}

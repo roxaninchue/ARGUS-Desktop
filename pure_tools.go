@@ -1363,7 +1363,9 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureBOpenName:
 			parts = append(parts, pureBOpenName+", which opens a web page in the app's built-in browser (a real browser with its own profile, which the user can watch and take over) and returns the page as text with numbered elements")
 		case pureBReadName:
-			parts = append(parts, pureBReadName+", which returns the browser's current page as text with numbered elements")
+			// Benchmark 2026-12-15 #10 and #9: a plain page read ran a Python script first, and a result the DOM had
+			// already shown got minutes of OCR, crops and proof screenshots. Both are said here as facts of the read.
+			parts = append(parts, pureBReadName+", which returns the browser's current page as text with numbered elements: "+pureBReadFact)
 		case pureBClickName:
 			parts = append(parts, pureBClickName+", which clicks a numbered element")
 		case pureBTypeName:
@@ -1455,6 +1457,10 @@ func pureToolsLine(t pureTerm, names ...string) string {
 	}
 	return head + strings.Join(parts, sep) + ". Nothing else is connected: you can't see the user's screen or open a browser window."
 }
+
+// pureBReadFact is what a page read is worth, said where the read is named (benchmark 2026-12-15 #9 and #10).
+const pureBReadFact = "the page's own text, a quicker way to see what a page says than a script, a download or OCR, " +
+	"and a read that shows the expected result is its proof, so a picture, a crop or OCR adds nothing to it"
 
 func numberWord(n int) string {
 	w := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"}
