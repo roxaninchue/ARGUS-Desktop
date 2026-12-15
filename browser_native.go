@@ -102,32 +102,35 @@ func nativeReadPage(ctx context.Context, nb nativeBrowser, full bool) (webPage, 
 
 func nativeMarkDoc(ctx context.Context, nb nativeBrowser) string {
 	tok := fmt.Sprintf("%d", time.Now().UnixNano())
-	_ = nativeEvalJSON(ctx, nb, "window.__argusDoc = "+strconvQuote(tok), nil)
+	_ = nativeEvalJSON(ctx, nb, fmt.Sprintf(settleMarkJS, strconvQuote(tok)), nil)
 	return tok
 }
 
+// nativeSettle is settle (desk_cdp.go) for the native webview, which also says when it is loading a navigation; never
+// end early while it is. expectNav: an open, so a page still on about:blank hasn't started yet.
 func nativeSettle(ctx context.Context, nb nativeBrowser, tok string, expectNav bool, maxWait time.Duration) {
 	start := time.Now()
 	deadline := start.Add(maxWait)
-	js := "(window.__argusDoc === " + strconvQuote(tok) + " ? 'same:' : 'new:') + document.readyState + '|' + location.href"
+	js := "(" + fmt.Sprintf(settleStateJS, strconvQuote(tok)) + ") + '|' + location.href"
 	for time.Now().Before(deadline) && ctx.Err() == nil {
 		_, _, loading := nb.Tabs()
-		var st string
-		if err := nativeEvalJSON(ctx, nb, js, &st); err == nil {
-			if strings.HasPrefix(st, "new:complete|") && !loading {
-				break
+		var raw string
+		if err := nativeEvalJSON(ctx, nb, js, &raw); err == nil {
+			href := ""
+			if i := strings.LastIndex(raw, "|"); i >= 0 {
+				raw, href = raw[:i], raw[i+1:]
 			}
-			// Never bail out early while the native webview is still actively loading a navigation.
-			if !loading && strings.HasPrefix(st, "same:") {
-				stillBlank := expectNav && strings.HasSuffix(st, "|about:blank")
-				if !stillBlank && time.Since(start) > 1200*time.Millisecond {
+			if st, ok := parseSettleState(raw); ok {
+				// An open waits for the navigation to begin: past about:blank, or a new document.
+				waitNav := expectNav && st.Same && (href == "about:blank" || href == "")
+				if settleDone(st, time.Since(start), loading, waitNav) {
 					break
 				}
 			}
 		}
-		deskPause(100 * time.Millisecond)
+		deskPause(settlePoll)
 	}
-	deskPause(180 * time.Millisecond)
+	deskPause(settleTail)
 }
 
 // webNativeClickJS scrolls element n into view, verifies visibility, fires pointer/mouse events,
@@ -279,6 +282,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		for _, t := range beforeTabs {
 			beforeIDs[t.ID] = true
 		}
+		showAgentCursor(ctx, nativePageEval(nb), ref, true, nativeCursorColor(nb)) // browser_cursor.go: never waits
 		tok := nativeMarkDoc(ctx, nb)
 		var p webPoint
 		if err := nativeEvalJSON(ctx, nb, fmt.Sprintf(webNativeClickJS, ref, tools.ArgB(args, "double")), &p); err != nil {
@@ -330,6 +334,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		}
 		text := tools.ArgS(args, "text")
 		q, _ := json.Marshal(text)
+		showAgentCursor(ctx, nativePageEval(nb), ref, false, nativeCursorColor(nb))
 		var res string
 		if err := nativeEvalJSON(ctx, nb, fmt.Sprintf(webNativeTypeJS, ref, string(q)), &res); err != nil {
 			return "", "", err
