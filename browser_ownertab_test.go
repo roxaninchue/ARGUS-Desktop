@@ -12,7 +12,7 @@ func resetOwnerTabs(t *testing.T) {
 
 func countTabs(f *fakeTabs) int { tabs, _, _ := f.Tabs(); return len(tabs) }
 
-// Finn, 2026-12-13: an agent's open made a new tab whenever the tab in front wasn't Argus's, leaving its own tab
+// 2026-12-13: an agent's open made a new tab whenever the tab in front wasn't Argus's, leaving its own tab
 // behind with the same page. The agent goes back to its tab instead, and the same page isn't loaded again.
 func TestOpenGoesBackToTheAgentsTab(t *testing.T) {
 	resetAgentTabs(t)

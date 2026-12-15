@@ -31,7 +31,7 @@ func TestPermOrigin(t *testing.T) {
 		"https://acme.com:443/":        "https://acme.com",
 		"http://localhost:5173/a":      "http://localhost:5173",
 		"about:blank":                  "",
-		"file:///home/finn/index.html": "",
+		"file:///home/kofi/index.html": "",
 		"":                             "",
 	} {
 		if got := permOrigin(in); got != want {

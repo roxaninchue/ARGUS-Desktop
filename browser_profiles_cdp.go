@@ -253,7 +253,7 @@ func cdpSweepProfiles(ctx context.Context, base string, pages []webTarget) {
 // tab the call is in when it is already in that profile and u fits it (never for "new"), else a new tab in it, which
 // the chat's view (or the browser task) moves to. It returns the tab's id. u fits the chat's tab when that tab is
 // blank or on u's site (profileTabFits): a different site in the same profile opens beside it, so both stay live
-// (Finn, 2026-12-14). A browser task keeps working in its own tab whatever the site. With req.NewTab (browser_open's
+// (2026-12-14). A browser task keeps working in its own tab whatever the site. With req.NewTab (browser_open's
 // new_tab) no open tab is reused: a new one opens in the profile (the default one when none was asked for).
 func chromiumOpenInProfile(ctx context.Context, req profileReq, u string) (string, error) {
 	base, err := hostBrowser.ensure(ctx)

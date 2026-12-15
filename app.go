@@ -58,7 +58,7 @@ type Prefs struct {
 	ShowSteps  bool   `json:"show_steps"`           // show every tool step instead of one status line
 	FoldCards  *bool  `json:"fold_cards,omitempty"` // fold long answers into expandable cards (default on)
 
-	// OS shell step 1 (Finn, 9 Dec 2026, docs/design/OS-SHELL-PLAN.md): Desktop mode starts Argus fullscreen and
+	// OS shell step 1 (9 Dec 2026, docs/design/OS-SHELL-PLAN.md): Desktop mode starts Argus fullscreen and
 	// frameless with the wallpaper and frosted border (desktopmode.go, os.js). Default on; off is today's window.
 	DesktopMode *bool `json:"desktop_mode,omitempty"`
 
@@ -959,7 +959,7 @@ func (a *App) run(ctx context.Context, s *session) {
 		return
 	}
 	lastStop := a.takePartway(s) // Argus_Loop.md, Stopping partway: the last turn's handoff, read once
-	steps := noStepLimit         // no step count ends a turn (Finn, 2026-12-13); config max_steps is no longer read
+	steps := noStepLimit         // no step count ends a turn (2026-12-13); config max_steps is no longer read
 	var stuck stallCheck         // a stuck turn still stops
 	a.mu.Lock()
 	design := s.tab == "design" || isDesignConv(s.id) // 0.26.3 retest: a design's own chat is a design turn too

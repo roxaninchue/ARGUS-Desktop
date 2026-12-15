@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Two sites in one profile stay open side by side (Finn, 2026-12-14): browser_open of a second site in a profile
+// Two sites in one profile stay open side by side (2026-12-14): browser_open of a second site in a profile
 // that already has a tab opens a second tab in it instead of navigating the first away. The same site goes on in
 // its tab, and a browser task keeps its one tab.
 func TestSameProfileOpensSecondTabForAnotherSite(t *testing.T) {

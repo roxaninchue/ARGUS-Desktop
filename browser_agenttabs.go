@@ -60,7 +60,7 @@ func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, er
 }
 
 // nativeOpenFor is nativeOpenInProfile for one owner: a browser task's session, or "" for the chat. An agent keeps
-// working in the tab it already has (Finn, 2026-12-13: "every open website tool call seems to open new tabs ... they
+// working in the tab it already has (2026-12-13: "every open website tool call seems to open new tabs ... they
 // abandon one tab which was already open"). Before, the tab in front decided alone: when it wasn't Argus's (the user
 // had clicked back to their own tab, or another agent's call had brought its tab forward), every open made a new tab
 // and the agent's own tab was left behind with the same page in it. Now, in order:
@@ -162,7 +162,7 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 		reusable = false
 	}
 	// A tab already in this profile is reused only for the same site (or while it is blank): a different site in the
-	// same profile gets a tab of its own beside it, so both stay live (Finn, 2026-12-14: "a tmaily inbox tab and a
+	// same profile gets a tab of its own beside it, so both stay live (2026-12-14: "a tmaily inbox tab and a
 	// chat tab in the same profile, both live"). Before, any open in a profile that had a tab navigated that tab away.
 	// A browser task keeps working in its own tab, as rule 1 above says.
 	if reusable && !req.New && curProf == req.Key && (isTask || profileTabFits(curURL, u)) {
@@ -177,7 +177,7 @@ func nativeOpenFor(nb nativeBrowser, u string, req profileReq, owner string) (st
 	// for the same site rather than open another. Agents working in several profiles at once each opened their tab to
 	// the front, so the next agent's open found a stranger in front and opened yet another tab (40 tabs for 3
 	// agents, 2026-12-13). A browser task never does this: any other tab in the profile may be the user's or the
-	// chat's, so the task opens a tab of its own behind (Finn, 2026-12-14: a background task must never navigate a
+	// chat's, so the task opens a tab of its own behind (2026-12-14: a background task must never navigate a
 	// tab the user is using).
 	if !req.New && !isTask {
 		if id, at := agentTabInProfile(tabs, pt, req.Key, cur, u, owner); id != "" {

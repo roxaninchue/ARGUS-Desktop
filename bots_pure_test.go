@@ -29,7 +29,7 @@ func TestBotSystemLineIsPure(t *testing.T) {
 			t.Errorf("an instruction (%q), not a fact: %q", w, line)
 		}
 	}
-	for _, w := range []string{"openai", "gpt", "anthropic", "claude", "gemini", "llama", "qwen", "deepseek", "glm", "nvidia", "groq", "blaze", "finn"} {
+	for _, w := range []string{"openai", "gpt", "anthropic", "claude", "gemini", "llama", "qwen", "deepseek", "glm", "nvidia", "groq", "blaze"} {
 		if strings.Contains(low, w) {
 			t.Errorf("names %q: %q", w, line)
 		}

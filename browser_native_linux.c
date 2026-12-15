@@ -421,7 +421,7 @@ static gboolean argus_wk_host_reload_later(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
-/* Finn, 15 Dec 2026: after that reload the browser stayed black. The stack was hidden and only a set_bounds with
+/* 15 Dec 2026: after that reload the browser stayed black. The stack was hidden and only a set_bounds with
  * visible=1 brings it back, but Go dropped the reloaded page's calls (its seq starts again, browser_app.go). Now Go
  * is told to apply them (browserBoundsReset), and host_down keeps the stack hidden from the crash until the reloaded
  * page has committed, so a call the dead page still had queued can't show the tabs over a blank window. The first

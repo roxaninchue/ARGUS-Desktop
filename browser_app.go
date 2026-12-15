@@ -824,7 +824,7 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 // while a window is dragged (one call per frame) an older position could land after a newer one and leave the page
 // where the window used to be. Calls apply one at a time, and one older than the last applied is dropped.
 //
-// Finn, 15 Dec 2026: the in-app browser stayed black after the app's page process crashed on Linux. The native side
+// 15 Dec 2026: the in-app browser stayed black after the app's page process crashed on Linux. The native side
 // hid the view and reloaded the page; the reloaded page counts seq from 1 again, so every show it sent was "older"
 // than the last one applied and was dropped. Now a seq far below the last one is a new page (a reload), not a late
 // call, and after the native side hid the view on its own (browserBoundsReset) the next call is applied whatever its seq.

@@ -19,7 +19,7 @@ func navsOf(f *fakeTabs, id string) int {
 }
 
 // A browser task that opens a page in a profile the user is working in gets a tab of its own: it never navigates the
-// tab the chat opened there (which the user may be using now), even on the very same site (Finn, 2026-12-14).
+// tab the chat opened there (which the user may be using now), even on the very same site (2026-12-14).
 func TestTaskNeverTakesTheChatsProfileTab(t *testing.T) {
 	profHome(t)
 	resetAgentTabs(t)

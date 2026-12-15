@@ -37,7 +37,7 @@ func resetBounds(t *testing.T) {
 	t.Cleanup(func() { boundsMu.Lock(); boundsSeq, boundsLost = oldSeq, oldLost; boundsMu.Unlock() })
 }
 
-// Finn, 15 Dec 2026: after the app's page process crashed on Linux the in-app browser stayed black. The native side
+// 15 Dec 2026: after the app's page process crashed on Linux the in-app browser stayed black. The native side
 // hid the view and reloaded the page, whose seq counted from 1 again, so Go dropped every show it sent as "older".
 func TestBrowserBoundsAfterPageReload(t *testing.T) {
 	resetBounds(t)

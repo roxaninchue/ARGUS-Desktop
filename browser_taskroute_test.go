@@ -197,7 +197,7 @@ func TestAgentExecMarksBrowserTask(t *testing.T) {
 	}
 }
 
-// Finn, 2026-12-12: the same workflow several times on one site runs side by side. Tasks that name no session get
+// 2026-12-12: the same workflow several times on one site runs side by side. Tasks that name no session get
 // the site's name, then site-2, site-3 … each with a tab of its own; a session named on purpose that is busy is
 // still refused, and a freed name is used again.
 func TestBrowserTaskSameSiteSideBySide(t *testing.T) {
@@ -264,7 +264,7 @@ func TestFreeBrowserSessionLongName(t *testing.T) {
 	}
 }
 
-// The schema says several browser tasks run at once and that independent parts each get one (Finn, 2026-12-12:
+// The schema says several browser tasks run at once and that independent parts each get one (2026-12-12:
 // he never saw Argus use more than one tab).
 func TestBrowserTaskSchemaSaysSideBySide(t *testing.T) {
 	b, _ := json.Marshal(pureBrowserTaskTool())

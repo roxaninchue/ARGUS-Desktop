@@ -408,7 +408,7 @@ func popResolve(ctx context.Context, ev pageEval, p popFound) string {
 	if p.Kind == "cookie" || p.Kind == "backdrop" || (p.Kind == "overlay" && acc == "") {
 		act("hide", 0)
 		if p.Free {
-			return "" // it blocked nothing: hidden without a word (Finn, 2026-12-14: only report what was in the way)
+			return "" // it blocked nothing: hidden without a word (2026-12-14: only report what was in the way)
 		}
 		if acc != "" {
 			return fmt.Sprintf("Hid %s that offered only %q (nothing was accepted).", name, acc)

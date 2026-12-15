@@ -68,7 +68,7 @@ var (
 	procDeleteObject       = winGdi32.NewProc("DeleteObject")
 	// The UI-thread pump: a WH_GETMESSAGE hook on the main window's thread. SetWindowSubclass only works from the
 	// thread that owns the window, and onMain runs on any goroutine, so on Windows the browser never opened
-	// ("SetWindowSubclass failed", Finn 2026-12-11). A thread hook can be set from any thread of the process.
+	// ("SetWindowSubclass failed", 2026-12-11). A thread hook can be set from any thread of the process.
 	procSetWindowsHookExW        = winUser32.NewProc("SetWindowsHookExW")
 	procUnhookWindowsHookEx      = winUser32.NewProc("UnhookWindowsHookEx")
 	procCallNextHookEx           = winUser32.NewProc("CallNextHookEx")
@@ -967,7 +967,7 @@ func (b *windowsWV2Browser) snapshot(ctx context.Context, t *winTab) ([]byte, er
 		n := w * h * 4
 		raw := unsafe.Slice((*byte)(bits), n)
 		// WebView2 drawn by DWM comes back premultiplied: setting A=255 on it left every see-through pixel
-		// composited on black, so the page went dark (Finn, 2026-12-12). snapimg composites it on white, and
+		// composited on black, so the page went dark (2026-12-12). snapimg composites it on white, and
 		// keeps plain GDI output (alpha 0 everywhere) as drawn.
 		img := snapimg.FromBGRA(raw, w, h)
 		var buf bytes.Buffer

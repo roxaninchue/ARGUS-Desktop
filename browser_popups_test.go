@@ -252,7 +252,7 @@ func TestDismissPopupsLeavesSigninForm(t *testing.T) {
 }
 
 // An overlay that blocks nothing (pointer-events none, under the page) is still hidden, but quietly: the result
-// reports only pop-ups that stood in the way (Finn, 2026-12-14).
+// reports only pop-ups that stood in the way (2026-12-14).
 func TestDismissPopupsQuietForFreeOverlay(t *testing.T) {
 	noPause(t)
 	for _, free := range []bool{true, false} {

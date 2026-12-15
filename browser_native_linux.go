@@ -132,8 +132,8 @@ func wkCrashNotice(reason int, retried bool) string {
 }
 
 // wkHostCrashNotice is what the Browser view says after the app's own page died and was reloaded (Dec 2026: many
-// agent tabs at once on Linux left the window black around the browser tab). Finn, 15 Dec 2026: the plain crash
-// says it in Finn's words, shown once the reloaded Browser view is up (its first view carries the notice).
+// agent tabs at once on Linux left the window black around the browser tab). 15 Dec 2026: the plain crash
+// says it in the owner's words, shown once the reloaded Browser view is up (its first view carries the notice).
 func wkHostCrashNotice(reason int, retried bool) string {
 	switch {
 	case !retried:

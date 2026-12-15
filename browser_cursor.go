@@ -1,6 +1,6 @@
 package main
 
-// The agent's cursor (Dec 2026). Finn: "I want the mouse that the agent controls to also have [the tab's] colour",
+// The agent's cursor (Dec 2026). The owner: "I want the mouse that the agent controls to also have [the tab's] colour",
 // "but still super quick". Before a click or a typed field, the page draws Argus's cursor at the target in the colour
 // of the tab's profile (the same colour browser.js gives the tab: profColor below is its hash), or the working-tab
 // blue in the default profile. It never delays anything: one eval that returns at once, the glide (120 ms) and the

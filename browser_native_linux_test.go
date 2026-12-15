@@ -217,7 +217,7 @@ func TestWKNoAudioNotice(t *testing.T) {
 	}
 }
 
-// Finn, 15 Dec 2026: after the app's page process crashed, the tab stack stayed hidden. It stays hidden while the
+// 15 Dec 2026: after the app's page process crashed, the tab stack stayed hidden. It stays hidden while the
 // page reloads (a call the dead page still had queued can't show it over a blank window), and the reloaded page's
 // first show, with its seq counting from 1 again, brings it back.
 func TestNativeWebKitLinuxHostCrashReshow(t *testing.T) {

@@ -441,7 +441,7 @@ func nativePNGToJPEG(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	// The snapshot has alpha where the page or a layer is see-through; JPEG has none, and image/jpeg reads the
-	// colours premultiplied, so those pixels came out composited on black: the page went dark (Finn,
+	// colours premultiplied, so those pixels came out composited on black: the page went dark (
 	// 2026-12-12). Composite on white first, as a browser paints under a page (internal/snapimg).
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, snapimg.Opaque(img), &jpeg.Options{Quality: deskVisionQ}); err != nil {

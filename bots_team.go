@@ -53,7 +53,7 @@ func teamTools() []llm.Tool {
 		kitIDs = append(kitIDs, k.ID)
 	}
 	out := []llm.Tool{
-		// 2026-12-15 (Finn: "users must not have to handle the specifics of an agent. Argus does the thinking and the
+		// 2026-12-15 (the owner: "users must not have to handle the specifics of an agent. Argus does the thinking and the
 		// detailing"): only the job is required; Argus writes the rest, and what it leaves out is filled in code.
 		teamTool("create_bot", "Add a bot to the user's team. "+brand.NAME+" designs it from what the user said: a first name, a role, what it owns, its instructions and the kits its job needs. "+
 			"Kits: web (search and read pages), files (its workspace), terminal (commands; in its own Linux computer when available), desktop (its own virtual Linux desktop with a browser the user can watch), memory, data (CSV reports), alerts (notifications). The user sees it on the Team view at once.",
@@ -75,7 +75,7 @@ func teamTools() []llm.Tool {
 					"bot":  tstr("The bot's name (or id)."),
 					"task": tstr("A self-contained brief: the goal, every detail it needs, what done looks like and what to report."),
 				}, "bot", "task"),
-			// 2026-12-15: Argus changes a bot for the user (Finn: "allow for editing agents so the user doesn't have to").
+			// 2026-12-15: Argus changes a bot for the user (the owner: "allow for editing agents so the user doesn't have to").
 			teamTool("edit_bot", "Change one of the user's bots: its name, role, what it owns, its instructions, its kits or its effort. Only the fields given change; the rest stay as they are.",
 				map[string]any{
 					"bot":              tstr("The bot's name (or id)."),

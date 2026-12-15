@@ -93,7 +93,7 @@ func (a *App) agentCap() int {
 func (a *App) startAgents() {
 	a.envs = map[string]*tools.Env{}
 	a.questions = map[string]chan string{}
-	steps := noStepLimit // no step count ends a background agent (Finn, 2026-12-13)
+	steps := noStepLimit // no step count ends a background agent (2026-12-13)
 	a.agentSess = map[string]*session{}
 	a.agentDec = map[string]*declines{}
 	a.agents = agents.New(agents.Runtime{
@@ -442,7 +442,7 @@ func appDone(a *App) <-chan struct{} {
 }
 
 // agentAway is the Autopilot hook: in Full access (modes.go) the user may not be watching. A question still shows
-// its card (Finn, 15 Dec 2026: "ask_user always claims I'm away and doesn't bring up the questions"), but it waits at
+// its card (15 Dec 2026: "ask_user always claims I'm away and doesn't bring up the questions"), but it waits at
 // most askAwayWait; unanswered by then, the call gets this away-reply and the agent decides for itself.
 var agentAway = func(a *App) (string, bool) {
 	if a.approval() == "autopilot" {
@@ -644,7 +644,7 @@ func isAgentResult(m llm.Message) bool {
 	return m.Role == "user" && strings.HasPrefix(m.Content, agents.ResultPrefix)
 }
 
-// saveAtTurnStart writes chat s as its turn starts, not only when it ends (Finn, 15 Dec 2026), so a chat whose first
+// saveAtTurnStart writes chat s as its turn starts, not only when it ends (15 Dec 2026), so a chat whose first
 // turn is still running (a long job in a project) is in the chat list at once and stays reachable after you leave
 // it. A retry adds no line and a background shadow is never the chat itself, so neither writes here.
 // Guarded by TestTurnSavesAtStart and TestTurnCallsSaveAtTurnStart (newchat_project_test.go).

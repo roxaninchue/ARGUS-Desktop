@@ -486,7 +486,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 	proof := &tools.Proof{} // 0.25.3: an untested change is named on the reply (now as a fact for the user, bots_pure.go)
 	var steps []BotStep
 	route := ""
-	max := noStepLimit // no step count ends a bot's turn (Finn, 2026-12-13); effort no longer caps steps
+	max := noStepLimit // no step count ends a bot's turn (2026-12-13); effort no longer caps steps
 	var stuck stallCheck
 	for step := 0; step < max; step++ {
 		if ctx.Err() != nil {

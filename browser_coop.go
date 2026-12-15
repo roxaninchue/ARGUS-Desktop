@@ -1,6 +1,6 @@
 package main
 
-// Dual-access browsing (Finn, 2026-12-14: "when the tool is working in a tab, the user can't touch it without
+// Dual-access browsing (2026-12-14: "when the tool is working in a tab, the user can't touch it without
 // disrupting the tool, and the tool can't tell the user is there. I want both to work at the same time"). Before, the
 // browser had one Take over switch for the whole browser, the page was locked against the user while a step ran, and
 // the chat's steps went to whatever tab was in front, the user's own included. Now each tab knows who is in it:
