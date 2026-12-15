@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 )
@@ -39,13 +40,13 @@ func termPkgTurn(ctx context.Context, rootfs string, busy func()) (release func(
 
 // termRunPkg runs a package install in rootfs in its turn (termPkgTurn), after finishing what a killed run left
 // half done (termPkgPrep).
-func termRunPkg(ctx context.Context, rootfs, tmpDir, hostname, command string, busy func()) (string, int, error) {
+func termRunPkg(ctx context.Context, rootfs, tmpDir, hostname, command string, busy func(), line func(string)) (string, int, error) {
 	release, err := termPkgTurn(ctx, rootfs, busy)
 	if err != nil {
 		return "", 1, err
 	}
 	defer release()
-	return termRunInRootfs(ctx, rootfs, tmpDir, hostname, "/root", termPkgPrep(command))
+	return termRunInRootfsLines(ctx, rootfs, tmpDir, hostname, "/root", termPkgPrep(command), line)
 }
 
 // termPkgPrep puts in front of an install what a run killed partway (the app closed, an instance frozen) needs
@@ -62,4 +63,34 @@ func termPkgPrep(cmd string) string {
 		return "pidof pacman >/dev/null 2>&1 || rm -f /var/lib/pacman/db.lck; " + cmd
 	}
 	return cmd
+}
+
+// termPkgDownload is termRunPkg shown on the Downloads panel (downloads.go): a row titled title for where, its
+// step from the install's own output, and a Stop that ends the install.
+func termPkgDownload(ctx context.Context, kind, title, where, rootfs, tmpDir, hostname, command string, busy func()) (string, int, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	row := dlStart(kind, title, where, cancel)
+	wait := func() {
+		row.Step("Waiting for another install to finish", -1)
+		if busy != nil {
+			busy()
+		}
+	}
+	out, code, err := termRunPkg(ctx, rootfs, tmpDir, hostname, command, wait, func(l string) {
+		if s := dlPkgLine(l); s != "" {
+			row.Step(s, -1)
+		}
+	})
+	switch {
+	case ctx.Err() != nil:
+		row.Finish(errDownloadStopped)
+	case err != nil:
+		row.Finish(err)
+	case code != 0:
+		row.Finish(fmt.Errorf("%s", termShortErr(strings.TrimSpace(out))))
+	default:
+		row.Finish(nil)
+	}
+	return out, code, err
 }

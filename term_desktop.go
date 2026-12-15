@@ -128,7 +128,7 @@ func (a *App) termEnsureDesktopStack(ctx context.Context, inst TermInstance) err
 	busy := func() {
 		a.termEmitBoot(inst.ID, "packages", 10, "Waiting for the Python, Go, Git and Node install to finish")
 	}
-	out, code, err := termRunPkg(ctx, rf, termInstanceTmp(inst.ID), inst.ID, spec.DesktopSetupCmd, busy)
+	out, code, err := termPkgDownload(ctx, "desktop", "Desktop", inst.Name, rf, termInstanceTmp(inst.ID), inst.ID, spec.DesktopSetupCmd, busy)
 	if err != nil || code != 0 {
 		return fmt.Errorf("failed installing visual desktop packages (%d): %s", code, strings.TrimSpace(out))
 	}

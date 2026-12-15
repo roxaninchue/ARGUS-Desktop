@@ -1203,6 +1203,12 @@ func termLiveCwd(rootfs, saved string) (cwd, gone string) {
 }
 
 func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command string) (string, int, error) {
+	return termRunInRootfsLines(ctx, rootfs, tmpDir, hostname, cwd, command, nil)
+}
+
+// termRunInRootfsLines is termRunInRootfs that also hands each output line to line as it comes (nil: none), so a
+// long install can say what it is doing (downloads.go).
+func termRunInRootfsLines(ctx context.Context, rootfs, tmpDir, hostname, cwd, command string, line func(string)) (string, int, error) {
 	if cwd == "" {
 		cwd = "/root"
 	}
@@ -1213,8 +1219,12 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 	cmd := termSandboxCommand(ctx, false, args...)
 	termKillTree(cmd)
 	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	var w io.Writer = &buf
+	if line != nil {
+		w = &lineTee{buf: &buf, line: line}
+	}
+	cmd.Stdout = w
+	cmd.Stderr = w
 	err := cmd.Run()
 	code := 0
 	if cmd.ProcessState != nil {
@@ -1223,6 +1233,33 @@ func termRunInRootfs(ctx context.Context, rootfs, tmpDir, hostname, cwd, command
 		code = 1
 	}
 	return buf.String(), code, err
+}
+
+// lineTee keeps everything in buf and hands each whole line (split on \n or \r) to line.
+type lineTee struct {
+	mu   sync.Mutex
+	buf  *bytes.Buffer
+	part []byte
+	line func(string)
+}
+
+func (t *lineTee) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf.Write(p)
+	for _, c := range p {
+		if c == '\n' || c == '\r' {
+			if len(t.part) > 0 {
+				t.line(string(t.part))
+				t.part = t.part[:0]
+			}
+			continue
+		}
+		if len(t.part) < 4096 {
+			t.part = append(t.part, c)
+		}
+	}
+	return len(p), nil
 }
 
 // termInstanceJobCmd (0.25.2) is a command line for this computer's shell that runs command inside the
@@ -2084,7 +2121,7 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 			mgr.devMu.Unlock()
 		}()
 		_ = os.MkdirAll(tmpDir, 0o777)
-		out, code, err := termRunPkg(ctx, rootfs, tmpDir, runID, termDevCmd(spec.DevSetupCmd, instanceID != ""), nil)
+		out, code, err := termPkgDownload(ctx, "packages", "Python, Go, Git and Node", a.termDlWhere(distroID, instanceID), rootfs, tmpDir, runID, termDevCmd(spec.DevSetupCmd, instanceID != ""), nil)
 		if instanceID == "" {
 			_ = termRemoveAll(tmpDir)
 		}
@@ -2109,6 +2146,19 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 		emit("Python, Go, Git and Node ready", true, "")
 		a.termEmit("term_instances", a.TermInstances())
 	}()
+}
+
+// termDlWhere names where an install runs on the Downloads panel: the instance's name, else the distro's.
+func (a *App) termDlWhere(distroID, instanceID string) string {
+	if instanceID != "" {
+		if inst, ok := a.termReadInstanceMeta(instanceID); ok && inst.Name != "" {
+			return inst.Name
+		}
+	}
+	if sp := termFindDistroSpec(distroID); sp != nil {
+		return sp.Name
+	}
+	return distroID
 }
 
 // termDevCmd is the dev tools command for a run. An instance cloned while its base was still installing can
@@ -2154,7 +2204,7 @@ func (a *App) TermDistroEnsureDevTools(id string) TermActionResp {
 	defer cancel()
 	tmpDir := filepath.Join(dir, ".setup-tmp")
 	defer os.RemoveAll(tmpDir)
-	out, code, err := termRunPkg(ctx, dir, tmpDir, id, spec.DevSetupCmd, nil)
+	out, code, err := termPkgDownload(ctx, "packages", "Python, Go, Git and Node", spec.Name, dir, tmpDir, id, spec.DevSetupCmd, nil)
 	if err != nil || code != 0 {
 		return TermActionResp{OK: false, Error: fmt.Sprintf("Dev tools install failed (%d): %s", code, strings.TrimSpace(out))}
 	}
