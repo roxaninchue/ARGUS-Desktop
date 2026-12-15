@@ -34,5 +34,8 @@ void  argus_wk_fix_signals(void);
 void  argus_wk_test_gtk_main(void);
 void  argus_wk_test_gtk_stop(void);
 void  argus_wk_test_bounds(int *x, int *y, int *w, int *h, int *hw, int *hh);
+void  argus_wk_test_host_crash(void);
+void  argus_wk_test_host_back(void);
+int   argus_wk_test_stack_shown(void);
 
 #endif

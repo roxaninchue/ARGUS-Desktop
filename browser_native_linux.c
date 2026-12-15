@@ -27,6 +27,7 @@ typedef struct {
     int               bx, by, bw, bh;
     int               visible;
     GtkWidget        *content; /* the window's own content (Wails' webview box) */
+    int               host_down; /* the app's page died and is reloading: the tab stack stays hidden until it's back */
 } ArgusWKState;
 
 static ArgusWKState g_wk = {0};
@@ -100,6 +101,7 @@ static GtkWindow *argus_wk_find_main_window(void) {
 
 static GtkWidget *argus_wk_find_host_view(GtkWidget *w);
 static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTerminationReason reason, gpointer data);
+static void argus_wk_on_host_load(WebKitWebView *wv, WebKitLoadEvent ev, gpointer data);
 
 /* A click on the app's own page takes the keyboard back (Dec 2026). The page stayed clickable but typing went
    nowhere once the native browser view had held the GTK focus (a tab the agent opened grabs it) and was then hidden
@@ -211,6 +213,7 @@ int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *
     if (host) {
         g_signal_connect(host, "button-press-event", G_CALLBACK(argus_wk_host_press), NULL);
         g_signal_connect(host, "web-process-terminated", G_CALLBACK(argus_wk_on_host_terminated), NULL);
+        g_signal_connect(host, "load-changed", G_CALLBACK(argus_wk_on_host_load), NULL);
     }
 
     WebKitWebsiteDataManager *mgr = webkit_website_data_manager_new(
@@ -418,6 +421,23 @@ static gboolean argus_wk_host_reload_later(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+/* Finn, 15 Dec 2026: after that reload the browser stayed black. The stack was hidden and only a set_bounds with
+ * visible=1 brings it back, but Go dropped the reloaded page's calls (its seq starts again, browser_app.go). Now Go
+ * is told to apply them (browserBoundsReset), and host_down keeps the stack hidden from the crash until the reloaded
+ * page has committed, so a call the dead page still had queued can't show the tabs over a blank window. The first
+ * set_bounds(visible) after that, i.e. Go saying the Browser view is up again, shows the stack. */
+static void argus_wk_host_gone(void) {
+    g_wk.host_down = 1;
+    g_wk.visible = 0;
+    if (g_wk.stack) gtk_widget_hide(g_wk.stack);
+}
+
+static void argus_wk_on_host_load(WebKitWebView *wv, WebKitLoadEvent ev, gpointer data) {
+    (void)wv;
+    (void)data;
+    if (ev == WEBKIT_LOAD_COMMITTED) g_wk.host_down = 0;
+}
+
 static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTerminationReason reason, gpointer data) {
     (void)data;
 #if WEBKIT_CHECK_VERSION(2, 34, 0)
@@ -431,8 +451,7 @@ static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTermi
     g_object_set_data(G_OBJECT(wv), "argus-crash-at", GINT_TO_POINTER(nowS > 0 ? nowS : 1));
     g_object_set_data(G_OBJECT(wv), "argus-crash-n", GINT_TO_POINTER(n));
     /* The page that places the tab stack is gone: hide it until the reloaded page sends its bounds again. */
-    g_wk.visible = 0;
-    if (g_wk.stack) gtk_widget_hide(g_wk.stack);
+    argus_wk_host_gone();
     argus_wk_set_safe(1);
     WebKitSettings *s = webkit_web_view_get_settings(wv);
     if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
@@ -644,9 +663,11 @@ void argus_wk_set_bounds(int x, int y, int w, int h, int vw, int vh, int visible
     g_wk.by = y;
     g_wk.bw = w;
     g_wk.bh = h;
-    g_wk.visible = (visible && w > 0 && h > 0) ? 1 : 0;
+    g_wk.visible = (visible && w > 0 && h > 0 && !g_wk.host_down) ? 1 : 0;
     if (g_wk.visible) {
         gtk_widget_show(g_wk.stack);
+        GtkWidget *cur = gtk_stack_get_visible_child(GTK_STACK(g_wk.stack));
+        if (cur) gtk_widget_queue_draw(cur); /* repaint the tab, now in safe graphics if the app's page crashed */
         gtk_widget_queue_resize(g_wk.overlay);
     } else {
         argus_wk_give_back_focus();
@@ -844,6 +865,11 @@ void argus_wk_test_bounds(int *x, int *y, int *w, int *h, int *hw, int *hh) {
     *hw = host ? gtk_widget_get_allocated_width(host) : 0;
     *hh = host ? gtk_widget_get_allocated_height(host) : 0;
 }
+
+/* Test hooks for the app's page crashing and coming back (browser_native_linux_test.go). */
+void argus_wk_test_host_crash(void) { argus_wk_host_gone(); }
+void argus_wk_test_host_back(void) { argus_wk_on_host_load(NULL, WEBKIT_LOAD_COMMITTED, NULL); }
+int argus_wk_test_stack_shown(void) { return g_wk.stack && gtk_widget_get_visible(g_wk.stack) ? 1 : 0; }
 
 void argus_wk_test_gtk_main(void) {
     gtk_main();

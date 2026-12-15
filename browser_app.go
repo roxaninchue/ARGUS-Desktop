@@ -815,10 +815,42 @@ func (a *App) BrowserOpen(w, h int, dpr float64) BrowserView {
 // boundsMu and boundsSeq keep the native view's moves in order. Each binding call runs on its own goroutine, so
 // while a window is dragged (one call per frame) an older position could land after a newer one and leave the page
 // where the window used to be. Calls apply one at a time, and one older than the last applied is dropped.
+//
+// Finn, 15 Dec 2026: the in-app browser stayed black after the app's page process crashed on Linux. The native side
+// hid the view and reloaded the page; the reloaded page counts seq from 1 again, so every show it sent was "older"
+// than the last one applied and was dropped. Now a seq far below the last one is a new page (a reload), not a late
+// call, and after the native side hid the view on its own (browserBoundsReset) the next call is applied whatever its seq.
 var (
-	boundsMu  sync.Mutex
-	boundsSeq int64
+	boundsMu   sync.Mutex
+	boundsSeq  int64
+	boundsLost bool // the native side hid the view on its own (the app's page died); the next call always applies
 )
+
+// boundsReorderWindow is how far behind the last applied seq a late call can be. Calls race only while they wait on
+// boundsMu, a few frames at most, so a seq further back than this comes from a page that started counting again.
+const boundsReorderWindow = 64
+
+// boundsApply says whether a BrowserSetBounds call with this seq should be applied, given the last applied seq and
+// whether the native side hid the view behind our back (then the screen no longer shows what the last call asked for).
+func boundsApply(seq, last int64, lost bool) bool {
+	switch {
+	case seq <= 0 || seq > last:
+		return true
+	case lost:
+		return true
+	case last-seq > boundsReorderWindow:
+		return true // the page reloaded and counts from 1 again
+	}
+	return false
+}
+
+// browserBoundsReset is called when the native side hid the view on its own (the app's page crashed and is reloading,
+// browser_native_linux.go): the reloaded page's first bounds are applied, and its seq starts the count again.
+func browserBoundsReset() {
+	boundsMu.Lock()
+	boundsLost = true
+	boundsMu.Unlock()
+}
 
 // BrowserSetBounds positions and shows or hides the native OS webview over the .ab-stage rect.
 // Coordinates are CSS pixels relative to the Argus window's content area; vw x vh is the page's CSS viewport
@@ -831,12 +863,13 @@ func (a *App) BrowserSetBounds(x, y, w, h int, visible bool, vw, vh int, seq int
 	}
 	boundsMu.Lock()
 	defer boundsMu.Unlock()
+	if !boundsApply(seq, boundsSeq, boundsLost) {
+		return true // a newer position already landed
+	}
 	if seq > 0 {
-		if seq <= boundsSeq {
-			return true // a newer position already landed
-		}
 		boundsSeq = seq
 	}
+	boundsLost = false
 	if va, ok := nb.(viewportAware); ok {
 		va.SetViewport(vw, vh)
 	}

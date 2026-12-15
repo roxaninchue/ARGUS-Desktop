@@ -132,7 +132,8 @@ func wkCrashNotice(reason int, retried bool) string {
 }
 
 // wkHostCrashNotice is what the Browser view says after the app's own page died and was reloaded (Dec 2026: many
-// agent tabs at once on Linux left the window black around the browser tab).
+// agent tabs at once on Linux left the window black around the browser tab). Finn, 15 Dec 2026: the plain crash
+// says it in Finn's words, shown once the reloaded Browser view is up (its first view carries the notice).
 func wkHostCrashNotice(reason int, retried bool) string {
 	switch {
 	case !retried:
@@ -140,7 +141,7 @@ func wkHostCrashNotice(reason int, retried bool) string {
 	case reason == 1:
 		return "Argus's window ran out of memory with many browser tabs open, so I reloaded it with graphics acceleration off."
 	default:
-		return "Argus's window crashed, so I reloaded it with graphics acceleration off. It stays off on this computer."
+		return "I reloaded Argus with graphics acceleration off."
 	}
 }
 
@@ -183,6 +184,7 @@ func argusWKHostCrashed(reason, retried C.int) {
 	cb := b.onChange
 	b.mu.Unlock()
 	log.Printf("browser: the app's page process ended (reason %d), reloading=%v", int(reason), retried != 0)
+	browserBoundsReset() // the reloaded page counts its bounds from scratch; its first show must land (browser_app.go)
 	if cb != nil {
 		go cb()
 	}
@@ -1077,6 +1079,21 @@ func linuxWKTestStart() bool { return C.argus_wk_test_gtk_start() != 0 }
 func linuxWKTestMain()       { C.argus_wk_test_gtk_main() }
 func linuxWKTestStop()       { C.argus_wk_test_gtk_stop() }
 func linuxWKFixSignals()     { C.argus_wk_fix_signals() }
+
+// linuxWKTestHostCrash and linuxWKTestHostBack act out the app's page dying and its reload committing, on the GTK
+// thread; linuxWKTestStackShown says whether the native tab stack is on screen.
+func linuxWKTestHostCrash() { linuxWKTestOnMain(func() { C.argus_wk_test_host_crash() }) }
+func linuxWKTestHostBack()  { linuxWKTestOnMain(func() { C.argus_wk_test_host_back() }) }
+func linuxWKTestStackShown() (shown bool) {
+	linuxWKTestOnMain(func() { shown = C.argus_wk_test_stack_shown() != 0 })
+	return
+}
+
+func linuxWKTestOnMain(f func()) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = linuxWK.onMain(ctx, f)
+}
 
 // linuxWKTestBounds reads where the native view was placed (GTK pixels) and the host page's size, on the GTK thread.
 func linuxWKTestBounds() (x, y, w, h, hw, hh int) {
