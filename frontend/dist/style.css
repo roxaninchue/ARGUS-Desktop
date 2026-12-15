@@ -206,6 +206,9 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 #route { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.07); color: var(--ink); max-width: 46%; }
 #route:hover { border-color: rgba(255,255,255,.22); }
 #route .caret { color: var(--weak); margin-left: 2px; }
+#route.changed { border-color: color-mix(in srgb, var(--accent) 55%, transparent); transition: border-color .3s; }
+.msg.argus .modelnote { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--weak); }
+.msg.argus .modelnote .i { width: 13px; height: 13px; flex: none; }
 #view { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 
 /* ---------------- popovers & command menu ---------------- */

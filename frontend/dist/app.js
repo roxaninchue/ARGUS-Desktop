@@ -1692,14 +1692,39 @@ on("repair", r => {
   fx.textContent = `Skipped ${fx.dataset.n} malformed tool call${fx.dataset.n > 1 ? "s" : ""} from the model and asked it again.`;
   fx.title = (r.dropped || []).join("\n");
 });
-on("route", r => { if (r && r.route) setModel(r.route); });
+on("route", r => { if (r && r.route) answeredBy(r.route, r.note); });
+// Benchmark 2026-12-15 #19: the chip went from Auto to a small model mid-session with no word, and that model then
+// hit its context limit. When the model that answers is not the one that answered before (or, on a fixed pick, not
+// the one picked), the answer says so in one quiet line, with the reason when there is one, and the chip says what
+// it changed from.
+let lastRoute = "";
+function answeredBy(route, why) {
+  const before = lastRoute || (S.selection && !S.selection.auto ? chipLabel(S.selection.label) : "");
+  setModel(route);
+  const now = chipLabel(route);
+  lastRoute = now;
+  const chip = $("#route");
+  if (chip && chip._changed && now === before) chip.title = chip._changed; // the same answer's second word on it
+  if (!now || !before || now === before) return;
+  if (chip) { chip.title = chip._changed = `Changed from ${before} to ${now} · click to switch`; chip.classList.add("changed"); clearTimeout(chip._chT); chip._chT = setTimeout(() => { chip.classList.remove("changed"); chip._changed = ""; }, 6000); }
+  if (!current || !current.el || $(".modelnote", current.el)) return;
+  const reason = why ? (window.PRIVACY ? PRIVACY.note(why) : why) : "";
+  const n = h("div", "modelnote", `${icon("layers", "i sm")}<span>Answered by ${esc(now)}, not ${esc(before)}${reason ? " · " + esc(reason) : ""}</span>`);
+  current.el.append(n);
+}
+// The chip's words for a route label (what setModel would show).
+function chipLabel(label) {
+  if (!label) return "";
+  if (window.CloudModels && CloudModels.on()) return BrandName.NAME + " Cloud";
+  return window.PRIVACY ? PRIVACY.route(label) : label;
+}
 // Token meter (long-chat engine): the live card shows in/out. 0.24.2: no "start a fresh chat" offer any more.
 // Keeping a long chat within the model's limit is the app's job (longchat_app.go compacts it quietly).
 on("tokens", t => {
   if (!t) return;
   if (current) { current.tokens = t; current.bytes = (current.bytes || 0) + (t.bytes || 0); if (current.workEl && !current.finished && current.workEl.classList.contains("live")) liveMeta(current); }
 });
-on("model", m => { if (m) setModel(m.label, m.selection); });
+on("model", m => { if (m) { lastRoute = ""; const c = $("#route"); if (c) c._changed = ""; setModel(m.label, m.selection); } }); // a new pick: the next answer is from it
 on("confirm", c => {
   if (c.agent && Agents.confirm(c)) return; // a background agent's approval shows on its card
   if (c.bot && window.Bots && Bots.confirm(c)) return; // 0.25.0: a bot's approval shows on its thread
@@ -1880,7 +1905,7 @@ on("done", d => {
   // v0.19.14: an ack ("Got it, … I'll confirm when it's set.") is a plain Argus bubble: no meta row.
   if (current && d && d.ack) { renderAnswer(current, true); finishWork(current); current.el.classList.add("ack"); }
   else if (current) { renderAnswer(current, true); finishWork(current, d && d.seconds); routeMeta(current, d); if (d && d.cut) cutRow(current.el, "The reply was cut off"); if (d && d.unproven && d.unproven.length) unprovenTag(current.el, d.unproven); else if (d && d.unbacked) noRunTag(current.el); receiptRow(current.el, d); verifyRow(current.el, d); dropFileStreams(current); }
-  if (d && d.route) setModel(d.route);
+  if (d && d.route) answeredBy(d.route, d.note);
   window.__lastReply = current && current.el; current = null; setBusy(false); scrollDown(); refreshSide();
   // v0.24.1: keep the reply's start in view. A long reply scrolls to its first line rather than its last.
   if (following && turnEl && log0 && turnEl.querySelector(".card.confirm")) {
