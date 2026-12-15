@@ -17,6 +17,7 @@ extern int  argusWKRegisterPopupTab(void *wv, void *parent);
 extern void argusWKEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
 extern void argusWKSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
 extern void argusWKCrashed(int tabId, int reason, int retried);
+extern void argusWKHostCrashed(int reason, int retried);
 
 typedef struct {
     GtkWindow        *win;
@@ -98,6 +99,7 @@ static GtkWindow *argus_wk_find_main_window(void) {
 }
 
 static GtkWidget *argus_wk_find_host_view(GtkWidget *w);
+static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTerminationReason reason, gpointer data);
 
 /* A click on the app's own page takes the keyboard back (Dec 2026). The page stayed clickable but typing went
    nowhere once the native browser view had held the GTK focus (a tab the agent opened grabs it) and was then hidden
@@ -206,7 +208,10 @@ int argus_wk_init_host(const char *data_dir, const char *cache_dir, const char *
     gtk_widget_show(g_wk.overlay);
     gtk_widget_hide(g_wk.stack);
     GtkWidget *host = argus_wk_find_host_view(child);
-    if (host) g_signal_connect(host, "button-press-event", G_CALLBACK(argus_wk_host_press), NULL);
+    if (host) {
+        g_signal_connect(host, "button-press-event", G_CALLBACK(argus_wk_host_press), NULL);
+        g_signal_connect(host, "web-process-terminated", G_CALLBACK(argus_wk_on_host_terminated), NULL);
+    }
 
     WebKitWebsiteDataManager *mgr = webkit_website_data_manager_new(
         "base-data-directory", data_dir,
@@ -398,6 +403,42 @@ static void argus_wk_on_terminated(WebKitWebView *wv, WebKitWebProcessTerminatio
     int retry = n <= 2;
     if (retry) g_timeout_add(400, argus_wk_reload_later, g_object_ref(wv));
     if (tabId > 0) argusWKCrashed(tabId, (int)reason, retry);
+}
+
+/* The app's own page died (Dec 2026). Live on Linux: 3 sub-agents switching between 6 tabs, and the whole Argus window
+ * went black except the browser tab. The app's page is Wails' WebKitWebView in its own web process; when that process
+ * was killed (memory limit or a GPU fault with many tabs drawing at once) nothing reloaded it, so only our native tab
+ * stack, a separate layer on top, was still drawn. Now: hide the tab stack (the page that places it is gone), switch
+ * every view to safe graphics, the app's page included, and reload the app's page (at most 3 times a minute, so a
+ * page that always dies doesn't loop). Go is told so it can log it and say what happened once the page is back. */
+static gboolean argus_wk_host_reload_later(gpointer data) {
+    GObject *obj = G_OBJECT(data);
+    if (WEBKIT_IS_WEB_VIEW(obj)) webkit_web_view_reload(WEBKIT_WEB_VIEW(obj));
+    g_object_unref(obj);
+    return G_SOURCE_REMOVE;
+}
+
+static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTerminationReason reason, gpointer data) {
+    (void)data;
+#if WEBKIT_CHECK_VERSION(2, 34, 0)
+    if (reason == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;
+#endif
+    int nowS = (int)(g_get_monotonic_time() / G_USEC_PER_SEC);
+    int lastS = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-crash-at"));
+    int n = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(wv), "argus-crash-n"));
+    if (lastS == 0 || nowS - lastS > 60) n = 0;
+    n++;
+    g_object_set_data(G_OBJECT(wv), "argus-crash-at", GINT_TO_POINTER(nowS > 0 ? nowS : 1));
+    g_object_set_data(G_OBJECT(wv), "argus-crash-n", GINT_TO_POINTER(n));
+    /* The page that places the tab stack is gone: hide it until the reloaded page sends its bounds again. */
+    g_wk.visible = 0;
+    if (g_wk.stack) gtk_widget_hide(g_wk.stack);
+    argus_wk_set_safe(1);
+    WebKitSettings *s = webkit_web_view_get_settings(wv);
+    if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    int retry = n <= 3;
+    if (retry) g_timeout_add(300, argus_wk_host_reload_later, g_object_ref(wv));
+    argusWKHostCrashed((int)reason, retry);
 }
 
 static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {

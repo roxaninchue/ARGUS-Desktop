@@ -113,6 +113,7 @@ func pureSet() []llm.Tool {
 		out = append(out, pureBMediaTools()...)   // the page's pictures and media (browser_media.go)
 		out = append(out, pureBGestureTools()...) // swipe and watch (pure_browser_gestures.go)
 		out = append(out, pureBTabsTools()...)    // every tab: look and close (pure_browser_tabs.go)
+		out = append(out, pureBStepsTools()...)   // several browser steps in one call (pure_browser_steps.go)
 		out = append(out, pureAttachTools()...)   // files in the reply (reply_files.go)
 		out = append(out, pureExtrasTools()...)   // look, hear, clipboard, notify, checkpoints: one tool (pure_extras.go)
 	}
@@ -1380,6 +1381,8 @@ func pureToolsLine(t pureTerm, names ...string) string {
 			parts = append(parts, pureBTabsName+", which lists every browser tab with who opened it, whether a task still works in it, typed text not yet sent and the start of its text, and closes tabs by id")
 		case pureBSwipeName:
 			parts = append(parts, pureBSwipeName+", which swipes on the browser's page or one of its elements like a finger (carousels, galleries, maps, sideways lists)")
+		case pureBStepsName:
+			parts = append(parts, pureBStepsName+", which runs several browser steps (click, type, open, read) in one call and returns the page once")
 		case pureBWatchName:
 			parts = append(parts, pureBWatchName+", which reads the browser's page for up to two minutes and returns only what changed, or the new page when it was replaced")
 		case pureSLookName:

@@ -184,7 +184,7 @@ const agentSessPrefix = "agent-"
 
 // pureBrowserNames are the browser tools that work in a tab.
 var pureBrowserNames = map[string]bool{pureBOpenName: true, pureBReadName: true, pureBClickName: true, pureBTypeName: true,
-	pureBShotName: true, pureBAPIName: true, pureBCloseName: true, pureBMediaName: true, pureBSwipeName: true, pureBWatchName: true}
+	pureBShotName: true, pureBAPIName: true, pureBCloseName: true, pureBMediaName: true, pureBSwipeName: true, pureBWatchName: true, pureBStepsName: true}
 
 // agentBrowserSession is the browser session a background agent's call works in: a browser task's own, or for any
 // other agent, one of its own named after it, so it gets a tab of its own on an engine that can address one.

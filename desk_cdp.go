@@ -635,35 +635,33 @@ func (s *webSess) read(ctx context.Context, full bool) (webPage, error) {
 	return p, err
 }
 
-// mark tags the current document, so settle can tell when a new one has replaced it.
+// mark tags the current document and starts watching it (browser_settle.go), so settle can tell when a new one has
+// replaced it or when the page has gone quiet.
 func (s *webSess) mark(ctx context.Context) string {
 	tok := fmt.Sprintf("%d", time.Now().UnixNano())
-	_ = s.conn.eval(ctx, "window.__argusDoc = "+strconvQuote(tok), nil)
+	_ = s.conn.eval(ctx, fmt.Sprintf(settleMarkJS, strconvQuote(tok)), nil)
 	return tok
 }
 
 func strconvQuote(s string) string { b, _ := json.Marshal(s); return string(b) }
 
-// settle waits after an action that may load a page: if a new document replaces the marked one
-// within a moment, it waits for that one to finish loading (up to maxWait); if none comes (the page
-// changed in place), it returns after a short quiet moment.
+// settle waits after an action that may load a page: if a new document replaces the marked one it waits for that one
+// to finish loading (up to maxWait); if none comes (the page changed in place), it returns once the page has been
+// quiet for a moment (settleDone, browser_settle.go).
 func (s *webSess) settle(ctx context.Context, tok string, maxWait time.Duration) {
 	start := time.Now()
 	deadline := start.Add(maxWait)
-	js := "(window.__argusDoc === " + strconvQuote(tok) + " ? 'same:' : 'new:') + document.readyState"
+	js := fmt.Sprintf(settleStateJS, strconvQuote(tok))
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		var st string
-		if err := s.conn.eval(ctx, js, &st); err == nil {
-			if st == "new:complete" {
-				break
-			}
-			if strings.HasPrefix(st, "same:") && time.Since(start) > 1200*time.Millisecond {
+		var raw string
+		if err := s.conn.eval(ctx, js, &raw); err == nil {
+			if st, ok := parseSettleState(raw); ok && settleDone(st, time.Since(start), false, false) {
 				break
 			}
 		}
-		deskPause(100 * time.Millisecond)
+		deskPause(settlePoll)
 	}
-	deskPause(250 * time.Millisecond)
+	deskPause(settleTail)
 }
 
 // ---------- Blocked pages ----------
@@ -980,6 +978,7 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 				return "", "", err
 			}
 		}
+		showAgentCursor(ctx, s.conn.eval, ref, true, agentCursorDefault) // browser_cursor.go: never waits
 		tok := s.mark(ctx)
 		if !covered {
 			count := 1
@@ -1011,6 +1010,7 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 			return "", "", errors.New("type needs ref: the field's number from the page text")
 		}
 		text := tools.ArgS(args, "text")
+		showAgentCursor(ctx, s.conn.eval, ref, false, agentCursorDefault)
 		how, err := s.typeInto(ctx, ref, text)
 		if err != nil {
 			return "", "", err

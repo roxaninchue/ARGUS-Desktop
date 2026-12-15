@@ -35,7 +35,7 @@ var pureBrowserTaskOn = true
 
 // browserTaskScope are a browser task's tools (ask_user is always added, agentTools).
 var browserTaskScope = []string{pureBOpenName, pureBReadName, pureBClickName, pureBTypeName, pureBShotName, pureBAPIName, pureBCloseName,
-	pureBMediaName, pureBSwipeName, pureBWatchName, pureReqSecretName, pureListSecretName, pureWebName, pureFetchName}
+	pureBMediaName, pureBSwipeName, pureBWatchName, pureBStepsName, pureReqSecretName, pureListSecretName, pureWebName, pureFetchName}
 
 // pureBrowserTaskTool is the schema. It says what the tool does and returns.
 func pureBrowserTaskTool() llm.Tool {
