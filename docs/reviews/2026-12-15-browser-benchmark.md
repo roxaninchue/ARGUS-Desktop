@@ -18,7 +18,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 - [ ] 8. Checkout added the Bolt T-Shirt instead of the Bike Light (wrong Add to cart); it caught it only at the overview. A click result should say which item changed (cart count, button text) so a wrong click shows at once.
 - [ ] 9. Verification overreach: minutes of OCR, crops, thresholds and "proof screenshots" after the DOM already confirmed the result. Trust the DOM check and stop.
 - [ ] 10. A simple page read (status_codes dead-end) ran a Python script first instead of browser_read.
-- [ ] 11. The dead-end turn failed with a 400: 56,561 prompt tokens against a model with a 32,768 limit. Fit the prompt to the routed model's context, or route to a larger one.
+- [x] 11. The dead-end turn failed with a 400: 56,561 prompt tokens against a model with a 32,768 limit. Fit the prompt to the routed model's context, or route to a larger one. `5d03c3f`
 - [x] 12. The task note was printed in full in the chat before the first action (dynamic loading test): keep the plan internal. `d4314b0`
 
 ## Speed
