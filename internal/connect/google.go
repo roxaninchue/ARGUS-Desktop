@@ -4,9 +4,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
+	"math"
 	"mime"
+	"net/mail"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -38,10 +42,12 @@ type gPart struct {
 	Parts []gPart `json:"parts"`
 }
 type gMessage struct {
-	ID       string `json:"id"`
-	ThreadID string `json:"threadId"`
-	Snippet  string `json:"snippet"`
-	Payload  gPart  `json:"payload"`
+	ID           string   `json:"id"`
+	ThreadID     string   `json:"threadId"`
+	Snippet      string   `json:"snippet"`
+	LabelIDs     []string `json:"labelIds"`
+	InternalDate string   `json:"internalDate"` // ms since the epoch, as a string
+	Payload      gPart    `json:"payload"`
 }
 
 func (m gMessage) header(n string) string {
@@ -128,28 +134,10 @@ func googleTools() []*Tool {
 	gm := gScope + "gmail.readonly"
 	return []*Tool{
 		{Name: "gmail_search", Group: "gmail", Risk: Read, Scopes: []string{gm},
-			Desc:  "Search the user's Gmail with Gmail search syntax (e.g. 'from:bank newer_than:7d is:unread'). Returns ids, dates, senders, subjects and snippets.",
+			Desc: "Search the user's Gmail with Gmail search syntax (e.g. 'from:bank newer_than:7d is:unread'). One call is enough for an inbox brief " +
+				"('in:inbox newer_than:2d'): it returns the inbox's unread count and, per email, its id, the time in the user's zone, unread/important/category flags, sender, subject and snippet.",
 			Props: map[string]any{"query": str("Gmail search query"), "max": num("Max results (default 10, up to 25)")}, Required: []string{"query"},
-			Run: func(c *call) (string, error) {
-				var l struct {
-					Messages []struct{ ID string } `json:"messages"`
-				}
-				if err := c.get(gmailAPI+"/messages?maxResults="+fmt.Sprint(c.a.i("max", 10, 1, 25))+"&q="+q(c.a.s("query")), &l); err != nil {
-					return "", err
-				}
-				if len(l.Messages) == 0 {
-					return "No emails matched.", nil
-				}
-				var b strings.Builder
-				for _, x := range l.Messages {
-					var m gMessage
-					if err := c.get(gmailAPI+"/messages/"+x.ID+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date", &m); err != nil {
-						return "", err
-					}
-					fmt.Fprintf(&b, "[%s] %s · %s · %s\n   %s\n", m.ID, clip(m.header("Date"), 31), clip(m.header("From"), 60), clip(m.header("Subject"), 100), clip(htmlText(m.Snippet), 180))
-				}
-				return b.String(), nil
-			}},
+			Run: gmailSearch},
 		{Name: "gmail_read", Group: "gmail", Risk: Read, Scopes: []string{gm},
 			Desc:  "Read one Gmail message by id (from gmail_search): headers and the text body.",
 			Props: map[string]any{"id": str("Message id")}, Required: []string{"id"},
@@ -389,5 +377,122 @@ func googleTools() []*Tool {
 				}
 				return b.String(), nil
 			}},
+	}
+}
+
+// mailClock is now, in the user's zone; tests pin it.
+var mailClock = time.Now
+
+// gmailBrief closes every search with at least one email. The 2026-12-15 review (item 7) found the brief a list of
+// raw headers in UTC with no count and no next step; the result now carries what a brief needs and this says how to
+// use it, only when mail was actually read.
+const gmailBrief = "For an inbox brief: open with the unread count; group what needs the user by urgency (a reply or action today, " +
+	"this week, then FYI and promotions in one line), one line each with the sender and the time as shown; end with one next step you can take " +
+	"(such as drafting a reply). Don't list every email or show ids."
+
+// gmailSearch is gmail_search: the matching emails in one call, read in parallel, each with its local time and flags,
+// under the inbox's unread count.
+func gmailSearch(c *call) (string, error) {
+	var l struct {
+		Messages []struct{ ID string } `json:"messages"`
+	}
+	if err := c.get(gmailAPI+"/messages?maxResults="+fmt.Sprint(c.a.i("max", 10, 1, 25))+"&q="+q(c.a.s("query")), &l); err != nil {
+		return "", err
+	}
+	now := mailClock()
+	var b strings.Builder
+	var inbox struct {
+		MessagesUnread *int `json:"messagesUnread"`
+	}
+	if c.get(gmailAPI+"/labels/INBOX", &inbox) == nil && inbox.MessagesUnread != nil {
+		fmt.Fprintf(&b, "Inbox: %d unread.\n", *inbox.MessagesUnread)
+	}
+	if len(l.Messages) == 0 {
+		return b.String() + "No emails matched.", nil
+	}
+	// Ten metadata reads one after another took most of 11 s in the review (item 12); four at a time keeps the
+	// order and stays well under Gmail's per-user rate. Each read has its own copy of the call (the token renews per copy).
+	msgs := make([]gMessage, len(l.Messages))
+	errs := make([]error, len(l.Messages))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, x := range l.Messages {
+		wg.Add(1)
+		go func(i int, id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			cc := *c
+			errs[i] = cc.get(gmailAPI+"/messages/"+id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date", &msgs[i])
+		}(i, x.ID)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return "", err
+		}
+	}
+	unread := 0
+	for _, m := range msgs {
+		if hasLabel(m, "UNREAD") {
+			unread++
+		}
+	}
+	fmt.Fprintf(&b, "%d emails, %d unread, newest first. Times are the user's local time (now %s).\n", len(msgs), unread, now.Format("Mon 2 Jan 15:04 MST"))
+	for _, m := range msgs {
+		flags := mailFlags(m)
+		if flags != "" {
+			flags = " · " + flags
+		}
+		fmt.Fprintf(&b, "[%s] %s%s · %s · %s\n   %s\n", m.ID, mailWhen(m, now), flags, clip(m.header("From"), 60), clip(m.header("Subject"), 100), clip(htmlText(m.Snippet), 180))
+	}
+	return b.String() + gmailBrief, nil
+}
+
+func hasLabel(m gMessage, l string) bool {
+	for _, x := range m.LabelIDs {
+		if x == l {
+			return true
+		}
+	}
+	return false
+}
+
+// mailFlags is what the labels say about urgency: unread, important, starred, and Gmail's category for the rest.
+func mailFlags(m gMessage) string {
+	var f []string
+	for _, p := range [][2]string{{"UNREAD", "unread"}, {"IMPORTANT", "important"}, {"STARRED", "starred"},
+		{"CATEGORY_PROMOTIONS", "promotions"}, {"CATEGORY_SOCIAL", "social"}, {"CATEGORY_UPDATES", "updates"}, {"CATEGORY_FORUMS", "forums"}} {
+		if hasLabel(m, p[0]) {
+			f = append(f, p[1])
+		}
+	}
+	return strings.Join(f, ", ")
+}
+
+// mailWhen is when an email arrived on the user's clock: "today 09:12", "yesterday 18:40", "Mon 09:12" within the
+// week, else "3 Dec" (with the year when it isn't this one). It reads Gmail's internalDate, falling back to the Date header.
+func mailWhen(m gMessage, now time.Time) string {
+	var t time.Time
+	if ms, err := strconv.ParseInt(m.InternalDate, 10, 64); err == nil && ms > 0 {
+		t = time.UnixMilli(ms)
+	} else if d, err := mail.ParseDate(m.header("Date")); err == nil {
+		t = d
+	} else {
+		return clip(m.header("Date"), 31)
+	}
+	t = t.In(now.Location())
+	day := func(x time.Time) time.Time { return time.Date(x.Year(), x.Month(), x.Day(), 0, 0, 0, 0, x.Location()) }
+	switch days := int(math.Round(day(now).Sub(day(t)).Hours() / 24)); { // rounded: a day across a clock change is 23 or 25 h
+	case days == 0:
+		return "today " + t.Format("15:04")
+	case days == 1:
+		return "yesterday " + t.Format("15:04")
+	case days > 1 && days < 7:
+		return t.Format("Mon 15:04")
+	case t.Year() == now.Year():
+		return t.Format("2 Jan")
+	default:
+		return t.Format("2 Jan 2006")
 	}
 }

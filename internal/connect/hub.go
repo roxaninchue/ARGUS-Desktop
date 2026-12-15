@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -887,7 +888,18 @@ func (m *Manager) runHub(ctx context.Context, name string, a args) string {
 	if json.Unmarshal(r.Data, &s) == nil {
 		out = s
 	}
-	return clipTail(out, 12000)
+	return clipTail(out, 12000) + hubMailNote(app.ID, t.Name)
+}
+
+var hubMailRead = regexp.MustCompile(`(?i)(list|search|fetch|get)_?(messages|threads|emails|mail)`)
+
+// hubMailNote follows a gateway Gmail read with the brief guide gmail_search ends on: the gateway's result is raw
+// JSON with UTC times, so it also asks for the user's local time (2026-12-15 review, item 7).
+func hubMailNote(appID, tool string) string {
+	if appID != "gmail" || !hubMailRead.MatchString(tool) {
+		return ""
+	}
+	return "\n\nTimes above are UTC: give each in the user's local time (now " + mailClock().Format("Mon 2 Jan 15:04 MST") + "). " + gmailBrief
 }
 
 func clipTail(s string, n int) string {
