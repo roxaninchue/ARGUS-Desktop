@@ -1,0 +1,21 @@
+# Review checklist: Gmail connect run (2026-12-15)
+
+Found in the screen recording of a Gmail connect run, plus the wider sweep of the app. Each box is ticked in the
+commit that lands its fix on main, with that commit's hash beside it.
+
+- [x] 1. Tool rows read like plumbing ("Used app tools"): app calls draw as the service with its real logo, Gemini-style, still expandable. `78885de`
+- [x] 2. A lapsed sign-in showed a red "Failed": it reads "Needs reconnect" in a calm tone. `78885de`
+- [x] 3. Token counts and "2 tool calls · 1.0s" shown under plain replies: moved behind Settings › Show steps. `4bcddf8`
+- [x] 4. Full-width grey "Working on it" bar: the live step row is the progress; the pill is plain text when it shows. `4bcddf8`
+- [ ] 5. After Reconnect, Argus repeated "expired" with no call: the expired note says it can change and to call again.
+- [ ] 6. No auto-resume after connecting: the request carries on by itself once the account shows connected.
+- [ ] 7. The email brief was useless: unread count, what needs attention grouped by urgency, local times, one next step.
+- [ ] 8. Over-talking on the first reply.
+- [ ] 9. Dangling "there's a Reconnect button on screen" after the card is dismissed.
+- [ ] 10. Stock greeting "Ready for your command".
+- [ ] 11. "hi" took 10.8 s: a greeting answers in under 1.5 s.
+- [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s.
+- [ ] 13. Toasts collide with the header icons (bell, search).
+- [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
+- [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
+- [ ] 16. Logos: Google Classroom and Contacts fall back to the plain Google mark; check every logo at 1x and 2x.
