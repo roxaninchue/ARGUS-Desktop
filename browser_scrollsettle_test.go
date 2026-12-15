@@ -20,9 +20,9 @@ func TestScrollSettleDone(t *testing.T) {
 		want    bool
 	}{
 		{100 * time.Millisecond, false, 100 * time.Millisecond, false}, // nothing yet: keep waiting
-		{scrollLazyCap, false, scrollLazyCap, true},                     // nothing came: no more rows
-		{500 * time.Millisecond, true, 50 * time.Millisecond, false},    // rows arriving
-		{600 * time.Millisecond, true, settleQuiet, true},               // rows in and quiet
+		{scrollLazyCap, false, scrollLazyCap, true},                    // nothing came: no more rows
+		{500 * time.Millisecond, true, 50 * time.Millisecond, false},   // rows arriving
+		{600 * time.Millisecond, true, settleQuiet, true},              // rows in and quiet
 	} {
 		if got := scrollSettleDone(c.el, c.changed, c.quiet); got != c.want {
 			t.Errorf("%+v: %v", c, got)
