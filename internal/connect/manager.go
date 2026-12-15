@@ -1379,7 +1379,11 @@ func (m *Manager) Run(ctx context.Context, name, raw string) string {
 
 func (m *Manager) reauth(c *Connector) string {
 	m.emit("connector_reauth", map[string]string{"id": c.ID, "name": c.Name})
-	return "Error: the user's " + c.Name + " connection has expired. " + brand.NAME + " showed them a Reconnect button. Don't retry until they reconnect; tell them in one line."
+	// The note is true only now: the user may reconnect a minute later. It told the model "Don't retry until they
+	// reconnect", and the next turn ("please check my mail", after the user pressed Reconnect and saw "Google is
+	// now connected") repeated the old failure without a call. So it says the state can change and to call again.
+	return "Error: the user's " + c.Name + " connection has expired (as of this call). " + brand.NAME + " showed them a Reconnect button. " +
+		"Don't call it again this turn; tell them in one short line that it needs reconnecting. On any later message, call it again before saying it's expired: they may have reconnected."
 }
 
 func (m *Manager) consent(c *Connector, t *Tool, scopes []string) string {

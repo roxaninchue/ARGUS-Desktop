@@ -750,7 +750,11 @@ function userMsg(content, att) {
   let text = content.replace(/\n*<attached path="([^"]*)"([^>]*)>[\s\S]*?<\/attached>/g, (_, p, rest) => { if (!/kind=/.test(rest)) files.push(p); return ""; });
   if (text.startsWith("[Autopilot] ")) return apNote();
   const m = h("div", "msg user"); m.dataset.at = stampNow();
-  if (text.startsWith(CONTINUE_TAG)) { m.classList.add("cont"); m.append(h("div", "bubble", `${icon("retry", "i sm")} Continue`)); return m; }
+  if (text.startsWith(CONTINUE_TAG)) {
+    // The resume a finished connection sends reads "✓ Gmail connected", not a bare Continue.
+    const cn = (text.match(/^\[Continue\] (.{1,40}) is connected now\./) || [])[1];
+    m.classList.add("cont"); m.append(h("div", "bubble", cn ? `${Lucide.svg("check", "i sm")} ${esc(cn)} connected` : `${icon("retry", "i sm")} Continue`)); return m;
+  }
   if (text.startsWith("[Design edit]")) {
     const act = (text.match(/^\[Design edit\] (.*)/) || [])[1] || "Edit";
     const req = (text.match(/\nRequest: ([\s\S]*)$/) || [])[1] || "";

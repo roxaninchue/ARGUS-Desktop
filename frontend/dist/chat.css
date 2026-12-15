@@ -265,7 +265,7 @@ body.orb.shell #app, body.orb.shell.mode-chat #app { grid-template-columns: 1fr;
 /* 0.19.16 working pill: one subtle line under the pending reply, replaced in place.
    Theme variables only (--sub text on --faint2 over the window ground), so every theme reads. */
 .msg.argus > .wpill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 6px 0 2px; padding: 2px 0;
-  border-radius: 0; background: var(--ground); background: transparent; border: 0; color: var(--sub);
+  border-radius: var(--r-pill); background: var(--ground); background: transparent; border: 0; color: var(--sub);
   font: 500 12px/18px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg.argus > .wpill .wt { overflow: hidden; text-overflow: ellipsis; }
 /* A live step row already says what is happening (Gemini-style: the row is the progress), so the pill steps aside

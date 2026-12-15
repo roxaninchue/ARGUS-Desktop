@@ -313,18 +313,46 @@ function chatCard(html) {
 }
 
 on("toast", t => toast(t.text, t.kind));
-on("connectors", async () => { await loadConnectors(); refreshConnCount(); if (connRedraw && ["accounts", "connector", "mcp"].some(viewShown)) connRedraw(); if (viewShown("settings") && settingsSection === "accounts") show("settings", "accounts"); if (window.Onboard) Onboard.refresh(); });
+// A connect or reconnect started from a chat card finishes on its own: once the account shows connected, the card
+// says so and the request it was needed for carries on, with no "say continue" (the app already knows).
+const connWaits = new Map(); // connector id -> { card, name }
+const CONNECTED_TEXT = name => `[Continue] ${name} is connected now. Call its tools again (an earlier "expired" or "not connected" is out of date), then carry on with what I asked.`;
+function waitForConnect(card, id, name) {
+  card.classList.add("done");
+  $(".actions", card).innerHTML = `<span class="label">Finish in your browser. ${esc(BrandName.NAME)} carries on once you're connected.</span>`;
+  connWaits.set(id, { card, name });
+}
+// A grant (or a gateway app's sign-in) leaves no status change to watch, so the card offers one tap instead of
+// asking the user to type "continue".
+function carryOnWhenDone(card, name) {
+  card.classList.add("done");
+  const a = $(".actions", card);
+  a.innerHTML = `<span class="label">Finish in your browser, then</span><button class="btn accent sm carry">Carry on</button>`;
+  $(".carry", a).onclick = () => { a.innerHTML = `<span class="label ok">${Lucide.svg("check", "i sm")} Carrying on</span>`; if (!busy) sendText(CONNECTED_TEXT(name), []); };
+}
+function connFinished() {
+  for (const [id, w] of connWaits) {
+    const c = ((CV && CV.connectors) || []).find(x => x.id === id);
+    if (!c || c.status !== "connected") continue;
+    connWaits.delete(id);
+    if (w.card.isConnected) { w.card.classList.add("ok"); $(".actions", w.card).innerHTML = `<span class="label ok">${Lucide.svg("check", "i sm")} ${esc(w.name)} is connected</span>`; }
+    // Only the newest card resumes, and only when nothing is running: a reconnect from an old chat never fires a turn.
+    const last = [...document.querySelectorAll("#log .card.conn")].pop();
+    if (w.card.isConnected && last === w.card && !busy) sendText(CONNECTED_TEXT(w.name), []);
+  }
+}
+on("connectors", async () => { await loadConnectors(); connFinished(); refreshConnCount(); if (connRedraw && ["accounts", "connector", "mcp"].some(viewShown)) connRedraw(); if (viewShown("settings") && settingsSection === "accounts") show("settings", "accounts"); if (window.Onboard) Onboard.refresh(); });
 on("connector_suggest", d => {
   const enable = d.action === "enable";
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${enable ? "Turn on" : "Connect"} ${esc(d.name)}</span></div><div>${esc(d.reason || "")}</div>
     <div class="actions"><button class="btn accent sm go">${enable ? "Turn on" : "Connect"} ${esc(d.name)}</button><button class="btn ghost sm no">Not now</button></div>`);
   $(".go", card).onclick = async () => {
-    if (enable) { await API().ConnectorSetEnabled(d.id, true); card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Turned on · ask again</span>`; return; }
+    if (enable) { await API().ConnectorSetEnabled(d.id, true); card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label ok">Turned on</span>`; if (!busy) sendText(CONNECTED_TEXT(d.name), []); return; }
     await loadConnectors();
     const c = (CV.connectors || []).find(x => x.id === d.id);
     if (!c || (!c.one_click && (c.status === "needs_setup" || c.auth === "token"))) { show("connector", d.id); return; }
     const r = await API().ConnectorConnect(d.id);
-    if (r && r.status === "error") toast(r.error, "error"); else { card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Finish in your browser</span>`; }
+    if (r && r.status === "error") toast(r.error, "error"); else waitForConnect(card, d.id, d.name);
   };
   $(".no", card).onclick = () => card.remove();
 });
@@ -332,12 +360,12 @@ on("connector_reauth", d => {
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label ink">Reconnect ${esc(d.name)}</span></div><div>Your ${esc(d.name)} connection has expired. Reconnect it before ${BrandName.NAME} can use it for this request.</div>
     <div class="actions"><button class="btn accent sm go">${icon("retry", "i sm")}Reconnect</button></div>`);
   card.classList.add("reauth");
-  $(".go", card).onclick = async () => { const r = await API().ConnectorConnect(d.id); if (r && r.status === "error") { toast(r.error, "error"); show("connector", d.id); } else $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; };
+  $(".go", card).onclick = async () => { const r = await API().ConnectorConnect(d.id); if (r && r.status === "error") { toast(r.error, "error"); show("connector", d.id); } else waitForConnect(card, d.id, d.name); };
 });
 on("connector_consent", d => {
   const card = chatCard(`<div class="title">${cicon(d.id)}<span class="label acc">${esc(d.name)} needs your OK</span></div><div>To do this, ${BrandName.NAME} needs permission to ${esc((d.scopes || []).join(", "))}. ${esc(d.name)} will ask you in the browser; nothing else changes.</div>
     <div class="actions"><button class="btn accent sm go">Grant access</button><button class="btn ghost sm no">Not now</button></div>`);
-  $(".go", card).onclick = async () => { const r = await API().ConnectorGrant(d.id, d.tool); if (r && r.status === "error") toast(r.error, "error"); else $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; };
+  $(".go", card).onclick = async () => { const r = await API().ConnectorGrant(d.id, d.tool); if (r && r.status === "error") toast(r.error, "error"); else carryOnWhenDone(card, d.name); };
   $(".no", card).onclick = () => card.remove();
 });
 

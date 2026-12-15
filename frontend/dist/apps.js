@@ -307,8 +307,8 @@ on("hub_suggest", d => {
   fresh();
   $(".go", card).onclick = async () => {
     if (!a.kind) await fresh();
-    if (enable) { const err = await API().HubSetEnabled(d.id, true); if (err) { toast(err, "error"); return; } card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Turned on · ask again</span>`; return; }
-    if (a.kind === "oauth") { if (await hubOAuth(a)) { card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; } return; }
+    if (enable) { const err = await API().HubSetEnabled(d.id, true); if (err) { toast(err, "error"); return; } card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label ok">Turned on</span>`; if (typeof CONNECTED_TEXT === "function" && !busy) sendText(CONNECTED_TEXT(d.name), []); return; }
+    if (a.kind === "oauth") { if (await hubOAuth(a)) { if (typeof carryOnWhenDone === "function") carryOnWhenDone(card, d.name || a.name || "It"); else { card.classList.add("done"); $(".actions", card).innerHTML = `<span class="label">Finish in your browser, then say “continue”</span>`; } } return; }
     appsOpen = d.id; acctTab = "apps"; show("accounts", "apps");
   };
   $(".no", card).onclick = () => card.remove();

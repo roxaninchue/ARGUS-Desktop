@@ -328,3 +328,20 @@ func TestLeanRunSummaryIsNotAnArgument(t *testing.T) {
 		t.Fatalf("summary beside arguments: %q", out)
 	}
 }
+
+// An expired result says it can change, and once the user reconnects the very next call runs: an old "expired" in
+// the chat is never the answer to a new request.
+func TestLeanExpiredThenReconnectedRunsAgain(t *testing.T) {
+	r := newLeanRig(t, false)
+	r.connect()
+	r.m.markExpired("github")
+	out := r.run(AppRunName, `{"name":"github_list_repos"}`)
+	if !strings.Contains(out, "expired (as of this call)") || !strings.Contains(out, "call it again before saying it's expired") || strings.Contains(out, "Don't retry until") {
+		t.Fatalf("the expired note must say it can change and to call again later: %q", out)
+	}
+	r.connect()
+	_ = r.m.store.Update("github", func(s *ConnState) { s.Connected, s.Expired = true, false })
+	if out := r.run(AppRunName, `{"name":"github_list_repos","arguments":{"q":"argus"}}`); out != "github_list_repos ran with argus" {
+		t.Fatalf("after reconnecting the call must run: %q", out)
+	}
+}

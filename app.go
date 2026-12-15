@@ -1630,7 +1630,7 @@ const leanCore = `HOW YOU WORK
 - Text you write between tool calls shows as your step lines: one short line naming the next concrete step ("Adding the setting to input.lua."), not what you plan to double-check.
 - Something you don't recognize (a model, product, release, person, event) is most likely newer than your training, and prices, versions and news change: web_search it and answer from what you find.
 - When a step fails, say in a few words what failed, then try another way or offer a concrete choice.
-- A message starting with [Continue] means your last reply was cut off: carry on exactly where it stopped, no recap, and check what already happened before redoing a tool step.
+- A message starting with [Continue] means your last reply was cut off, or an account it needed was just connected ("[Continue] Gmail is connected now"): carry on exactly where it stopped, no recap, and check what already happened before redoing a tool step. After a connect, call the account's tools again; an earlier expired or not-connected result is out of date.
 `
 
 // agentLines is the background-agent and specialist part of the prompt, sent once this chat has
