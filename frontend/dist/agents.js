@@ -169,6 +169,7 @@ const Agents = (() => {
     if (!r.el) { const col = $("#log .col", pane); if (col) place(q.agent, col); }
     if (!r.el) return;
     const card = QuestionCard.build(q, t => { API().AnswerAgent(q.id, t); card.remove(); }, { cls: "ag-q" });
+    card.dataset.qid = q.id;
     $(".ag-ask", r.el).append(card);
     if (typeof scrollDown === "function") scrollDown();
   }
@@ -201,6 +202,8 @@ const Agents = (() => {
   on("agent_step", step);
   on("agent_removed", remove);
   on("agent_question", question);
+  // Full access: a question nobody answered within a few minutes; the agent decided and went on (bgagents.go).
+  on("agent_question_gone", d => { document.querySelectorAll(`[data-qid="${d.id}"]`).forEach(c => c.remove()); });
 
   return { isMainTool, upsert, load, place, confirm, question, counts, orbBadge, recs, active };
 })();

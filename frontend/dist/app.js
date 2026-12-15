@@ -1687,7 +1687,7 @@ on("chat_question_gone", d => {
   const o = d && openAsks[d.id];
   if (!o) return;
   delete openAsks[d.id];
-  QuestionCard.lock(o.card, d.why === "message" ? "Answered in chat" : "Stopped");
+  QuestionCard.lock(o.card, d.why === "message" ? "Answered in chat" : d.why === "away" ? "No answer, decided" : "Stopped");
   o.card.classList.add("gone");
 });
 on("secret_form_done", d => { if (window.SecretForm) SecretForm.done(d); thinking(true); });

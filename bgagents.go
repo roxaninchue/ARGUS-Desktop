@@ -441,13 +441,27 @@ func appDone(a *App) <-chan struct{} {
 	return a.ctx.Done()
 }
 
-// agentAway is the Autopilot hook: in Autopilot (modes.go) the user is away, so a
-// sub-agent's question gets the same away-reply as the main agent's.
+// agentAway is the Autopilot hook: in Full access (modes.go) the user may not be watching. A question still shows
+// its card (Finn, 15 Dec 2026: "ask_user always claims I'm away and doesn't bring up the questions"), but it waits at
+// most askAwayWait; unanswered by then, the call gets this away-reply and the agent decides for itself.
 var agentAway = func(a *App) (string, bool) {
 	if a.approval() == "autopilot" {
 		return AutoReply, true
 	}
 	return "", false
+}
+
+// askAwayWait is how long a question card waits in Full access before the agent decides on its own.
+var askAwayWait = 5 * time.Minute
+
+// awayTimer is the channel that fires when a Full access question has waited long enough (nil otherwise: wait on).
+func awayTimer(a *App) (<-chan time.Time, string, func()) {
+	reply, away := agentAway(a)
+	if !away {
+		return nil, "", func() {}
+	}
+	t := time.NewTimer(askAwayWait)
+	return t.C, reply, func() { t.Stop() }
 }
 
 // agentQuestion is ask_user for a sub-agent: a question, or a card of questions, on its card (internal/agents/ask.go).
@@ -456,9 +470,8 @@ func (a *App) agentQuestion(ctx context.Context, handle, raw string) string {
 	if err != nil {
 		return "Error in ask_user: " + err.Error() + "."
 	}
-	if reply, ok := agentAway(a); ok {
-		return reply
-	}
+	awayC, awayReply, stopAway := awayTimer(a)
+	defer stopAway()
 	id := newID()
 	ch := make(chan string, 1)
 	a.mu.Lock()
@@ -476,6 +489,9 @@ func (a *App) agentQuestion(ctx context.Context, handle, raw string) string {
 		return k.FormatAnswer(ans)
 	case <-ctx.Done():
 		return "The agent was stopped before the user answered."
+	case <-awayC:
+		a.emit("agent_question_gone", map[string]any{"id": id, "agent": handle, "why": "away"})
+		return awayReply
 	case <-a.ctx.Done():
 		return brand.NAME + " closed before the user answered."
 	}

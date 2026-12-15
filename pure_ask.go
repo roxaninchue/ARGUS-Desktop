@@ -14,7 +14,8 @@ package main
 //     instead of using the card. The result says so, the card folds to "Answered in chat", and the message joins the
 //     turn at its next step (takeSteer), so the model reads it as the answer.
 //   - Closing the app ends it ("… closed before the user answered").
-//   - Full access (Autopilot): the user is away, so the call gets the same away-reply an agent's question gets.
+//   - Full access (Autopilot): the card still shows, but waits at most askAwayWait (bgagents.go); unanswered by then,
+//     the call gets the away-reply an agent's question gets, the card folds to "No answer, decided", and the turn goes on.
 //
 // While the card waits, the session keeps it (s.asking), so a chat reopened mid-turn shows the live card again
 // (Conv.Asking). The saved chat keeps the call's arguments and its result, which is how an answered card is drawn
@@ -92,9 +93,8 @@ func (a *App) chatQuestion(ctx context.Context, s *session, c llm.ToolCall) stri
 	if err != nil {
 		return "Not asked: " + err.Error() + "."
 	}
-	if reply, ok := agentAway(a); ok {
-		return reply
-	}
+	awayC, awayReply, stopAway := awayTimer(a)
+	defer stopAway()
 	id := newID()
 	ch := make(chan string, 1)
 	ev := k.Event()
@@ -141,6 +141,9 @@ func (a *App) chatQuestion(ctx context.Context, s *session, c llm.ToolCall) stri
 	case <-tools.Nudged(ctx):
 		gone("message")
 		return pureAskSteered
+	case <-awayC:
+		gone("away")
+		return awayReply
 	case <-closed:
 		return "Not answered: " + brand.NAME + " closed before the user answered the question card."
 	}
