@@ -1,4 +1,4 @@
-# Hark audit notes (branch `hark/audit`)
+# Audit notes (audit review branch)
 
 Working notes, newest at the bottom of each section. Base: `main` @ 6becbe5.
 
@@ -46,4 +46,4 @@ The "TTS" ask is the composer/studio mic (speech-to-text via local whisper.cpp).
   a Bluetooth headset.
 
 ### Scope
-Per Finn (12 Dec 2026): voice recording only. The general test sweep and look/feel consistency pass were dropped.
+Per the user (12 Dec 2026): voice recording only. The general test sweep and look/feel consistency pass were dropped.

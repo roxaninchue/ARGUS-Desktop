@@ -1,7 +1,7 @@
 # Plan: a Chromium engine for the built-in browser
 
 Status: **prototype on `browser/media-and-chromium`** (2026-12-09). Default stays the OS webview. Requirement from
-Finn: anything Chrome can do, the built-in browser must do. WebKitGTK can't get there (no Widevine; Google blocks
+The user: anything Chrome can do, the built-in browser must do. WebKitGTK can't get there (no Widevine; Google blocks
 sign-in in embedded browsers), so Linux and macOS need real Chromium.
 
 ## What the prototype does

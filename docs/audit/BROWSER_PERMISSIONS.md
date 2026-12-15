@@ -1,9 +1,9 @@
 # Argus browser: microphone access and site permissions
 
-Branch `hark/browser-permissions` (from `main` @ 70b04eeb, 12 Dec 2026).
+Branch the `browser-permissions` review branch (from `main` @ 70b04eeb, 12 Dec 2026).
 
 ## The bug
-Opening a site that records audio (e.g. Hark's web composer) in the Argus browser showed
+Opening a site that records audio (e.g. a web chat composer with a mic) in the Argus browser showed
 "Microphone access is blocked. Allow it in your browser's site settings", and there was no way to allow it:
 
 - **Linux (WebKitGTK):** `argus_wk_on_permission` allowed only EME and returned FALSE for everything else, so WebKit
@@ -41,5 +41,5 @@ Opening a site that records audio (e.g. Hark's web composer) in the Argus browse
 - **Windows (WebView2)** keeps its own permission prompt and per-site memory; go-webview2's `Chromium` fixes the
   PermissionRequested handler, so routing it through this store needs a custom handler (follow-up).
 - Permissions are keyed by the top-level page's origin (what the address bar shows), also for requests from iframes.
-- Try: open hark.com in the Argus browser → mic button → Allow on the bar → speak. Then padlock → Microphone: Block →
+- Try: open a site with a mic composer in the Argus browser → mic button → Allow on the bar → speak. Then padlock → Microphone: Block →
   reload → mic should be refused without a bar.

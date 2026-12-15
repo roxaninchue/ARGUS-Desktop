@@ -1,6 +1,6 @@
-# Hark QA notes: general tests and obvious bugs (2026-12-12)
+# QA notes: general tests and obvious bugs (2026-12-12)
 
-Branch: `hark/qa` (from `main` @ 6becbe5f). Scope: run the tests, look for obvious bugs.
+Branch: the `qa` review branch (from `main` @ 6becbe5f). Scope: run the tests, look for obvious bugs.
 Audio/TTS fix and the look-and-feel pass were dropped on request.
 
 ## Environment

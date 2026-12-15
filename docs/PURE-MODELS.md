@@ -582,7 +582,7 @@ Timing: `ARGUS_STARTUP_TRACE`, `ci/startup/measure.sh`, `ci/startup/compare.sh` 
 
 ## Voice review and audit fix (13 Dec 2026)
 
-Finn reviewed 20 prompt/answer pairs and approved "Voice Draft v2": a hello and a ready line, two or three numbered
+The user reviewed 20 prompt/answer pairs and approved "Voice Draft v2": a hello and a ready line, two or three numbered
 options with a recommendation when the choice is the user's, a clear apology for a mistake, finished work stated with
 how it was checked, a vague ask taken on its most likely reading, and the useful part done when no tool fits. The first
 cut (MR !111, merged) put all of it in `pureVoice`. An audit the same day found it sent a signed-out hello looking for

@@ -1,6 +1,6 @@
 # Argus Desktop — consistency audit (look, feel, flow, code)
 
-Branch: `hark/consistency` (off `main`, 2026-12-12). Notes only; no code changes yet.
+Branch: the `consistency` review branch (off `main`, 2026-12-12). Notes only; no code changes yet.
 Scope: `frontend/dist` (54 CSS, ~90 JS), Go app root, `internal/`. Each item: what, where, suggested fix.
 Severity: **H** = user sees it often / breaks a Look, **M** = visible in places, **L** = code hygiene.
 
