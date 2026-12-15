@@ -5,7 +5,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 
 ## Hangs and missing browser abilities
 
-- [ ] 1. JS prompt hung: the click that opens alert, confirm or prompt waited on DevTools and the dialog sat on screen; answer it on open, say what it said, and let browser_type answer a prompt.
+- [x] 1. JS prompt hung: the click that opens alert, confirm or prompt waited on DevTools and the dialog sat on screen; answer it on open, say what it said, and let browser_type answer a prompt. `9cdc51b`
 - [ ] 2. iframe editor (TinyMCE) took about 14 minutes: read, click and type don't reach inside frames, so the agent left the browser for shell scripts, Playwright, page downloads and OCR while the browser view never changed. Make read, click and type frame-aware.
 - [ ] 3. Drag and drop has no tool: the agent drove a separate Chromium from the shell and checked the result with OCR and pixel diffs. Add a drag tool (CDP Input.dispatchDragEvent with a mouse fallback).
 - [ ] 4. A failed navigation waits the full 15 s load wait, then the read fails on a null scrollHeight: fail fast on a navigation error and make the read script null-safe.
