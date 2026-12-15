@@ -4,7 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased
 
-- **News cards read cleanly and stay current.** A loose ask became the whole title and search query ("Latest New On Elon Musk news", with stories weeks old). The topic is cleaned first: "latest new on elon musk" is **Elon Musk news** (query "elon musk"), "latest news" is Top stories, and a site ("hark.com company news") searches that site (`site:hark.com`) under a "hark.com news" title. New TestNewsSpecCleansTheTopic.
+- **News cards read cleanly and stay current.** A loose ask became the whole title and search query ("Latest New On Elon Musk news", with stories weeks old). The topic is cleaned first: "latest new on elon musk" is **Elon Musk news** (query "elon musk"), "latest news" is Top stories, and a site ("acme.com company news") searches that site (`site:acme.com`) under an "acme.com news" title. New TestNewsSpecCleansTheTopic.
 - **The user picker is easier to use and tells users apart.** Finn: "scrolling is a lot of work and keeping them both named Roxan is difficult. Maybe a way to tell an instance from the original", and "No transition animation or anything of the sort".
   - **A shelf with every user**: glass capsules under the picker, each user with its instances beside it, one click to pick any of them; a plus at the end adds a user. Arrows and ← → still work.
   - **Instances look different**: a brand-coloured ring and their number in a pip on the badge (and on the shelf), and a tag under the name: Original, Instance 2, or a label (pencil to rename; Enter saves, Esc cancels). Labels are kept in users.json (users.SetLabel, App.UsersLabel, 24 characters), and the picker's order puts each user's instances right after it.

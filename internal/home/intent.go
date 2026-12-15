@@ -142,7 +142,7 @@ func Parse(text string) (Spec, bool) {
 
 // NewsSpec is a news topic card. The topic is cleaned first, so a loose ask makes a clean title and a
 // query that finds today's stories: "latest new on Elon Musk" is "Elon Musk news" (query "Elon Musk"), and a
-// site ("hark.com company news") searches that site ("site:hark.com") under a "hark.com news" title.
+// site ("acme.com company news") searches that site ("site:acme.com") under a "acme.com news" title.
 func NewsSpec(q string) Spec {
 	topic := newsTopic(q)
 	if topic == "" {

@@ -294,7 +294,7 @@ func TestNewsSpecCleansTheTopic(t *testing.T) {
 		{"Latest news on Elon Musk", "Elon Musk news", "Elon Musk"},
 		{"show me the latest AI news", "AI news", "AI"},
 		{"updates about Zambia elections", "Zambia Elections news", "Zambia elections"},
-		{"hark.com company news", "hark.com news", "site:hark.com"},
+		{"acme.com company news", "acme.com news", "site:acme.com"},
 		{"news from www.Example.org", "example.org news", "site:example.org"},
 		{"Programming", "Programming news", "Programming"},
 		{"latest news", "Top stories", ""},
@@ -305,7 +305,7 @@ func TestNewsSpecCleansTheTopic(t *testing.T) {
 			t.Errorf("NewsSpec(%q) = %q query %q, want %q query %q", c.in, s.Title, s.Config["query"], c.title, c.query)
 		}
 	}
-	if s, ok := Parse("hark.com company news"); !ok || s.Config["query"] != "site:hark.com" {
+	if s, ok := Parse("acme.com company news"); !ok || s.Config["query"] != "site:acme.com" {
 		t.Errorf("Parse site news = %+v %v", s, ok)
 	}
 }
