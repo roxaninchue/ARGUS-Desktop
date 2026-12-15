@@ -15,7 +15,7 @@ commit that lands its fix on main, with that commit's hash beside it.
 - [x] 10. Stock greeting "Ready for your command": kept. It is the hello approved in the 13 Dec voice review (docs/PURE-MODELS.md).
 - [x] 11. "hi" took 10.8 s: a bare hello is now sent no tools (the tool list was most of its 12k tokens). Time it again in the next recording. `588920d`
 - [ ] 12. Heavy turns: 12k input tokens and 14.6 s; the mail fetch took 2 calls and 11 s.
-- [ ] 13. Toasts collide with the header icons (bell, search).
+- [x] 13. Toasts collide with the header icons (bell, search): both stacks start 12px below the lowest thing the bar draws and the overview rail's header buttons. `7478750`
 - [ ] 14. Layout jumps when a card appears or is dismissed, and when the progress strip swaps.
 - [ ] 15. Small-detail noise: red "Read" dots, "The start of this chat" label, crowded meta rows.
 - [ ] 16. Logos: Google Classroom and Contacts fall back to the plain Google mark; check every logo at 1x and 2x.
