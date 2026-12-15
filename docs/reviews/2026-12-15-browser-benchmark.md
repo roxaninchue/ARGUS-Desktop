@@ -30,7 +30,7 @@ per-case time bars). Each box is ticked in the commit that lands its fix on main
 ## Errors and look
 
 - [x] 16. Outage card repeats "Argus can't reach Argus" eight times and Retry didn't recover for about 4 minutes. One plain line, one Retry, attempts behind Details, and copy that names the gateway, not "Argus". `fc1a66d`
-- [ ] 17. Raw tool JSON (browser_watch arguments) and whole Python scripts drawn inline in the chat; collapse them behind the step row.
+- [x] 17. Raw tool JSON (browser_watch arguments) and whole Python scripts drawn inline in the chat; collapse them behind the step row. `0c11e98`
 - [ ] 18. Long runs of "Ran a Python script" and red "Failed" rows during the iframe and drag work read as broken; group repeats and use a calm tone for a step that was retried.
 - [ ] 19. The model chip changed mid-session (auto to a small model) with no note, and the small model then hit its context limit (see 11).
 
