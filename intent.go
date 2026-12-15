@@ -37,6 +37,34 @@ func smallTalk(s string) bool {
 
 var actionCue = regexp.MustCompile(`(?i)^\s*(please\s+|pls\s+|can you\s+|could you\s+|would you\s+|now\s+|then\s+|go ahead and\s+)*(run|execute|exec|create|add (a |an |the )?(file|line|section|function|test)|add .{1,60} to [\w./-]+\.\w+|make (a |an |me )?(file|folder|dir)|(make|build|create|generate|give me|produce) (a |an |me |the )?(\w+ ){0,2}(report|chart|graph|plot|pdf|spreadsheet)\b|(chart|plot|graph|analy[sz]e|clean up) [\w./-]+\.(csv|tsv|xlsx)|write (a |the |to )?(file|to)|edit|replace|rename|delete|remove|move|copy the file|read|open|cat|list|ls|show me (the )?(file|contents|readme)|search|look (for|up)|find|fetch|download|install|commit|push|remember|save|check (my |the )?(memory|weather)|recall|google|set (a |an |me )?(reminder|alarm|timer)|remind me|schedule|post (it |this |that )?(on|to)|send|email|text|take a screenshot|screenshot|update argus|fix (the |this |my |a |that )?(failing |broken )?(tests?|build|bug|error|crash|script|code in|file)|build (and run|the project|the app|it)|compile|deploy|publish|upload|tweet|uninstall|restart)\b|\b(weather|forecast)\b.*\b(in|at|for|today|now|tomorrow)\b|\b(latest|today'?s|this week'?s|breaking)\b.*\bnews\b|\bnews\b.*\b(latest|today|this week)\b|\b(what (have|did) we (work|worked|do|done)|worked on (together|before|last)|last (session|time we|chat)|earlier (chat|conversation|session)|what do you remember)\b`)
 
+// greetWords are the words a bare hello is made of. Thanks and okay are left out on purpose: "ok" answers a
+// go-ahead question, and the work it approves needs the tools.
+var greetWords = map[string]bool{
+	"hi": true, "hello": true, "hey": true, "yo": true, "hiya": true, "howdy": true, "sup": true, "gm": true,
+	"good": true, "morning": true, "afternoon": true, "evening": true, "there": true, "argus": true,
+}
+
+// greetingOnly is a bare hello ("hi", "hey there", "good morning Argus"). Such a turn is sent no tools: the
+// reply is one ready line, and the tool list was most of a 12k-token, 10.8 s "hi" in the 2026-12-15 recording.
+func greetingOnly(s string) bool {
+	s = strings.TrimSpace(stripAttached(s))
+	if s == "" || len(s) > 40 {
+		return false
+	}
+	f := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == ' ' || r == ',' || r == '.' || r == '!' || r == '\'' })
+	if len(f) == 0 || len(f) > 4 {
+		return false
+	}
+	hello := false
+	for _, w := range f {
+		if !greetWords[w] {
+			return false
+		}
+		hello = hello || (w != "there" && w != "argus" && w != "good")
+	}
+	return hello
+}
+
 // actionIntent is true when the user plainly asked for an action.
 func actionIntent(s string) bool {
 	s = strings.TrimSpace(stripAttached(s))

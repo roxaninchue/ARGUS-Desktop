@@ -162,6 +162,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	a.mu.Unlock()
 	ac := &asyncCalls{}          // what this turn changed, for the handoff if it stops early (stoppartway.go)
 	lastStop := a.takePartway(s) // Argus_Loop.md, Stopping partway: the last turn's handoff, read once
+	a.mu.Lock()
+	greet := greetingOnly(lastUserText(s.hist)) // a bare hello is sent no tools (intent.go greetingOnly)
+	a.mu.Unlock()
 	names := make([]string, 0, len(sent))
 	for _, t := range sent {
 		names = append(names, t.Function.Name)
@@ -320,6 +323,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if step >= wrapAt {
 			// 0.37.0: the wrap-up call is sent no tools. With them sent, argus-auto kept calling after the fact line
 			// (live: 10 more calls, then "Stopped after 8 steps." again), so only no tools leaves it the answer.
+			offer = nil
+		}
+		if greet && step == 0 {
+			// 2026-12-15 (recording: "hi" took 10.8 s on a 12k-token request): a bare hello needs no tools, and sending
+			// none cuts the request to the prompt and the chat, the same way the wrap-up call does.
 			offer = nil
 		}
 		// The request fits the window of the model it goes to, before every call, the tool loop's included; after an
