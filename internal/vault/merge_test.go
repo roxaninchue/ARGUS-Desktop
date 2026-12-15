@@ -32,9 +32,9 @@ func TestMergeDuplicates(t *testing.T) {
 		v.store(l)
 		return s
 	}
-	a := put(Secret{ID: "gitlab_sign_in", Kind: KindLogin, Title: "GitLab sign-in", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"username": "roxan@blup.me", "password": "old-TESTONLY"})
+	a := put(Secret{ID: "gitlab_sign_in", Kind: KindLogin, Title: "GitLab sign-in", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"username": "lena@example.org", "password": "old-TESTONLY"})
 	put(Secret{ID: "gitlab_password", Kind: KindAPIKey, Title: "GitLab password", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"key": "new-TESTONLY"})
-	put(Secret{ID: "gitlab_login", Kind: KindLogin, Title: "GitLab login", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"username": "Roxan@blup.me", "password": "new-TESTONLY", "url": "https://gitlab.com"})
+	put(Secret{ID: "gitlab_login", Kind: KindLogin, Title: "GitLab login", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"username": "Lena@example.org", "password": "new-TESTONLY", "url": "https://gitlab.com"})
 	put(Secret{ID: "gitlab_work", Kind: KindLogin, Title: "GitLab work", Hosts: []string{"gitlab.com"}, Scope: "personal"}, map[string]string{"username": "work@x.io", "password": "w"})
 	put(Secret{ID: "cf1", Kind: KindAPIKey, Title: "Cloudflare token", Hosts: []string{"api.cloudflare.com"}, Scope: "personal"}, map[string]string{"key": "same"})
 	put(Secret{ID: "cf2", Kind: KindAPIKey, Title: "Cloudflare API token", Hosts: []string{"api.cloudflare.com"}, Scope: "personal"}, map[string]string{"key": "same"})

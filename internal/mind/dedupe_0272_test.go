@@ -5,7 +5,7 @@ import "testing"
 // 0.27.2, from Mark's live test (1 Dec 2026): the copies and stale lines the store kept.
 func TestSaveDedupe0272(t *testing.T) {
 	d := open(t)
-	UserNames = []string{"Roxan"}
+	UserNames = []string{"Lena"}
 	defer func() { UserNames = nil }()
 	save := func(kind, subj, text string) Saved {
 		r, err := d.Save(Memory{Kind: kind, Subject: subj, Text: text})
@@ -18,7 +18,7 @@ func TestSaveDedupe0272(t *testing.T) {
 	if r := save("preference", "Python KeyError Fix", "User prefers short paragraphs, no bullet points"); r.Action != "updated" {
 		t.Fatalf("a changed preference should replace the old one, got %s", r.Action)
 	}
-	save("preference", "Roxan — diet", "Roxan is vegetarian; keep all food suggestions and recipes vegetarian.")
+	save("preference", "Lena — diet", "Lena is vegetarian; keep all food suggestions and recipes vegetarian.")
 	if r := save("profile", "User", "User is vegetarian; keep all food suggestions and recipes vegetarian"); r.Action == "added" {
 		t.Fatal("the same line under another subject was added again")
 	}
@@ -57,9 +57,9 @@ func TestParseExtractOps(t *testing.T) {
 }
 
 func TestIsUser(t *testing.T) {
-	UserNames = []string{"Roxan"}
+	UserNames = []string{"Lena"}
 	defer func() { UserNames = nil }()
-	for _, s := range []string{"User", "user's", "me", "Roxan", "Roxan — diet", "roxan: food"} {
+	for _, s := range []string{"User", "user's", "me", "Lena", "Lena — diet", "lena: food"} {
 		if !IsUser(s) {
 			t.Errorf("%q is the user", s)
 		}

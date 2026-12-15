@@ -152,7 +152,7 @@ func TestPreviewNeverShowsTheSecret(t *testing.T) {
 	}{
 		{KindAPIKey, map[string]string{"key": fakeToken}, "•••• 1234"},
 		{KindAPIKey, map[string]string{"key": "short"}, "••••"},
-		{KindLogin, map[string]string{"username": "finn@example.com", "password": fakePass}, "finn@example.com"},
+		{KindLogin, map[string]string{"username": "kofi@example.com", "password": fakePass}, "kofi@example.com"},
 		{KindCard, map[string]string{"number": fakeCard}, "•••• 4242"},
 		{KindOAuth, map[string]string{"client_id": "client-abc", "client_secret": fakePass}, "client-abc"},
 		{KindSSH, map[string]string{"private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----"}, "OPENSSH private key"},
@@ -210,7 +210,7 @@ func TestKeystoreBackendAndNoSync(t *testing.T) {
 	dir := t.TempDir()
 	ks := keystore.Open(dir)
 	v := Open(filepath.Join(dir, "desktop"), ks)
-	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Shop login"}, map[string]string{"username": "finn", "password": fakePass})
+	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Shop login"}, map[string]string{"username": "kofi", "password": fakePass})
 	if !strings.Contains(ks.Get(AccountPrefix+s.ID), fakePass) {
 		t.Fatal("value not in the key store")
 	}
@@ -368,7 +368,7 @@ func TestScrubEveryForm(t *testing.T) {
 		"json " + jsonInner(fakeToken),
 		"b64 " + base64.StdEncoding.EncodeToString([]byte(fakeToken)),
 		"line b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ",
-		"user finn",
+		"user kofi",
 	}, "\n")
 	got := v.Scrub(out)
 	for _, leak := range []string{fakeToken, "TESTONLY", base64.StdEncoding.EncodeToString([]byte(fakeToken)), "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ"} {
@@ -376,7 +376,7 @@ func TestScrubEveryForm(t *testing.T) {
 			t.Fatalf("scrub left %q in:\n%s", leak, got)
 		}
 	}
-	if !strings.Contains(got, "[secret "+s.ID+".key]") || !strings.Contains(got, "[secret "+k.ID+".private_key]") || !strings.Contains(got, "user finn") {
+	if !strings.Contains(got, "[secret "+s.ID+".key]") || !strings.Contains(got, "[secret "+k.ID+".private_key]") || !strings.Contains(got, "user kofi") {
 		t.Fatalf("scrubbed:\n%s", got)
 	}
 	// A short value (a CVC) is only scrubbed from the call that used it.
@@ -494,7 +494,7 @@ func TestLoginFieldsAnySet(t *testing.T) {
 func TestAddFieldsToLogin(t *testing.T) {
 	v, kv, _ := newVault(t)
 	fs := &Forms{V: v}
-	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Acme", Fields: []Field{{Name: "email"}}}, map[string]string{"email": "finn@example.com"})
+	s := mustSave(t, v, Secret{Kind: KindLogin, Title: "Acme", Fields: []Field{{Name: "email"}}}, map[string]string{"email": "kofi@example.com"})
 	f, err := fs.NewAddForm(s.ID, []Field{{Name: "email"}, {Name: "phone"}, {Name: "password"}}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -515,12 +515,12 @@ func TestAddFieldsToLogin(t *testing.T) {
 	for _, x := range now.Fields {
 		names = append(names, x.Name)
 	}
-	if strings.Join(names, ",") != "email,phone,password" || now.Preview != "finn@example.com" {
+	if strings.Join(names, ",") != "email,phone,password" || now.Preview != "kofi@example.com" {
 		t.Fatalf("login now %+v", now)
 	}
 	var vals map[string]string
 	_ = json.Unmarshal([]byte(kv.Get(AccountPrefix+s.ID)), &vals)
-	if vals["email"] != "finn@example.com" || vals["phone"] != "+260971234567" || vals["password"] != fakePass {
+	if vals["email"] != "kofi@example.com" || vals["phone"] != "+260971234567" || vals["password"] != fakePass {
 		t.Fatalf("values %v", vals)
 	}
 	if _, err := fs.NewAddForm(s.ID, []Field{{Name: "phone"}}, ""); err == nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/inlineassets"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/oswin"
 	"github.com/lacksonkapapahue/argus-desktop/internal/sched"
 	"github.com/lacksonkapapahue/argus-desktop/internal/screen"
 	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
@@ -52,7 +54,7 @@ func main() {
 	}
 	if os.Getenv(brand.UPPER) == "1" {
 		// Argus's own shells set ARGUS=1 (internal/tools/shell.go). A launch from one is marked, so the running
-		// Argus doesn't jump over the app the user is in (Finn, 2026-12-09; shell.go secondShows).
+		// Argus doesn't jump over the app the user is in (2026-12-09; shell.go secondShows).
 		os.Args = append(os.Args, "--from-argus")
 	}
 	flags := parseFlags(os.Args[1:])
@@ -66,12 +68,13 @@ func main() {
 	}
 	traceMark("wails_run")
 	pages := appAssets()
+	minW, minH := oswin.MinSize(runtime.GOOS, os.Getenv) // smaller on tiling desktops, which force windows into tiles (internal/oswin)
 	err := wails.Run(&options.App{
 		Title:            brand.NAME,
 		Width:            1180,
 		Height:           780,
-		MinWidth:         760,
-		MinHeight:        520,
+		MinWidth:         minW,
+		MinHeight:        minH,
 		BackgroundColour: launchBackground(),
 		AssetServer:      &assetserver.Options{Assets: pages, Handler: browserFrameHandler(viewHandler(replyFileHandler(imageHandler(csvChartHandler(mediaHandler())))))}, // /argus/browser/frame/*: live browser frames (browser_app.go); /argus/view/*: files in the in-app viewer (viewer_app.go); /argus/file/*: files attached to replies (reply_files.go); /argus/img/*: images shown in the chat (imgshow.go); /media/*: Music + Video files (media_app.go); /csvkit/chart/*: CSV report charts (csv_app.go)
 		OnStartup:        app.startup,

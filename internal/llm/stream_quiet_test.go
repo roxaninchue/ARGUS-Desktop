@@ -11,7 +11,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 )
 
-// Finn, 15 Dec 2026: a Wi-Fi drop left a reply half-streamed, and it took the full stallTimeout (120 s) to retry.
+// 15 Dec 2026: a Wi-Fi drop left a reply half-streamed, and it took the full stallTimeout (120 s) to retry.
 // Once output has started, a connection that sends no bytes at all for quietTimeout is dead; a model thinking
 // before its first word, or pausing with keep-alives, still gets the full stallTimeout.
 

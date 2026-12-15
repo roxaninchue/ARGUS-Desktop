@@ -24,7 +24,7 @@ func near(t *testing.T, what string, got color.RGBA, want color.RGBA, tol int) {
 
 func at(img *image.RGBA, x, y int) color.RGBA { return img.RGBAAt(x, y) }
 
-// The picture behind Finn's report, in four pixels: a transparent page, a half see-through white card, the opaque
+// The picture behind the owner's report, in four pixels: a transparent page, a half see-through white card, the opaque
 // blue avatar and the opaque black button.
 func settingsPage() *image.NRGBA {
 	m := image.NewNRGBA(image.Rect(0, 0, 4, 1))

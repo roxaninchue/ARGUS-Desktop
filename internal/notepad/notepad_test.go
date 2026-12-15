@@ -15,7 +15,7 @@ func session(turns ...[2]string) *Session {
 	return s
 }
 
-const rocketNotes = `Standing: The user is Finn. Work in ~/projects/argus. Use Microsoft text to speech for voices.
+const rocketNotes = `Standing: The user is Kofi. Work in ~/projects/argus. Use Microsoft text to speech for voices.
 Topics: A sound of a SpaceX rocket launching into space, saved as rocket_launch.mp3.
 Open: none`
 

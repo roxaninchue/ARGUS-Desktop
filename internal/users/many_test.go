@@ -18,7 +18,7 @@ func manyEnv(t *testing.T) {
 func TestSurveyAgrees(t *testing.T) {
 	manyEnv(t)
 	l := List{Users: []User{
-		{ID: "main", Name: "Roxan", Email: "r@x.io", SignedIn: true, Home: DefaultHome(), Created: 1},
+		{ID: "main", Name: "Lena", Email: "r@x.io", SignedIn: true, Home: DefaultHome(), Created: 1},
 		{ID: "i2", Kind: KindInstance, Of: "main", Num: 2, Email: "r@x.io", SignedIn: true, Created: 2, Home: AddedHome("i2")},
 		{ID: "dup", Kind: KindAccount, Email: " R@X.io", SignedIn: true, Created: 3, Home: AddedHome("dup")},
 		{ID: "dup2", Kind: KindAccount, Email: "r@x.io", SignedIn: true, Created: 3, Home: AddedHome("dup2")},
@@ -44,7 +44,7 @@ func TestSurveyAgrees(t *testing.T) {
 	}
 }
 
-// Finn, 2026-12-15: "consider how it would look if I made millions of instances of one account". A million
+// 2026-12-15: "consider how it would look if I made millions of instances of one account". A million
 // instances: the picker's list stays small, the counts are right, any one of them can be found by number or
 // label, and it all takes well under a few seconds.
 func TestAMillionInstances(t *testing.T) {
@@ -54,9 +54,9 @@ func TestAMillionInstances(t *testing.T) {
 	manyEnv(t)
 	const n = 1000000
 	l := List{Users: make([]User, 0, n+2)}
-	l.Users = append(l.Users, User{ID: "main", Name: "Roxan", Email: "r@x.io", SignedIn: true, Created: 1})
+	l.Users = append(l.Users, User{ID: "main", Name: "Lena", Email: "r@x.io", SignedIn: true, Created: 1})
 	for i := n + 1; i >= 2; i-- { // made in any order
-		u := User{ID: fmt.Sprintf("i%d", i), Name: "Roxan", Email: "r@x.io", SignedIn: true, Kind: KindInstance, Of: "main", Num: i, Created: int64(i)}
+		u := User{ID: fmt.Sprintf("i%d", i), Name: "Lena", Email: "r@x.io", SignedIn: true, Kind: KindInstance, Of: "main", Num: i, Created: int64(i)}
 		if i == 777777 {
 			u.Label = "Taxes 2026"
 		}
@@ -109,7 +109,7 @@ func TestAMillionInstances(t *testing.T) {
 // The list is read and sorted once per change, and paging through a search is a slice of it.
 func TestSnapshotReadsOnce(t *testing.T) {
 	manyEnv(t)
-	l := List{Users: []User{{ID: "main", Name: "Roxan", Created: 1}}}
+	l := List{Users: []User{{ID: "main", Name: "Lena", Created: 1}}}
 	for i := 2; i <= 3000; i++ {
 		l.Users = append(l.Users, User{ID: fmt.Sprintf("i%d", i), Kind: KindInstance, Of: "main", Num: i, Created: int64(i)})
 	}

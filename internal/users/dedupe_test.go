@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Finn, 2026-12-11: the same account signed in as two separate users split its chats and memory.
+// 2026-12-11: the same account signed in as two separate users split its chats and memory.
 func TestOneUserPerAccount(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("ARGUS_USERS_FILE", filepath.Join(dir, "users.json"))
@@ -15,24 +15,24 @@ func TestOneUserPerAccount(t *testing.T) {
 	home := filepath.Join(dir, ".argus")
 	os.MkdirAll(home, 0o700)
 	Seen(home)
-	SetProfile(home, Profile{Name: "Roxan", Email: "roxan@blup.me", SignedIn: true})
+	SetProfile(home, Profile{Name: "Lena", Email: "lena@example.org", SignedIn: true})
 	if _, ok := Removable("main"); ok {
 		t.Fatal("the first user can never be removed")
 	}
 	in, _ := Add(KindInstance, "main")
-	if _, dup := DuplicateOf(in.ID, "roxan@blup.me"); dup {
+	if _, dup := DuplicateOf(in.ID, "lena@example.org"); dup {
 		t.Fatal("an instance shares its account on purpose")
 	}
 	acct, _ := Add(KindAccount, "")
 	if _, ok := Removable(acct.ID); !ok {
 		t.Fatal("a new account that isn't set up can be removed")
 	}
-	SetProfile(acct.Home, Profile{Name: "Roxan", Email: "Roxan@blup.me", SignedIn: true})
-	o, dup := DuplicateOf(acct.ID, "roxan@blup.me")
+	SetProfile(acct.Home, Profile{Name: "Lena", Email: "Lena@example.org", SignedIn: true})
+	o, dup := DuplicateOf(acct.ID, "lena@example.org")
 	if !dup || o.ID != "main" {
 		t.Fatalf("duplicate not found: %+v", o)
 	}
-	if _, dup := DuplicateOf("main", "roxan@blup.me"); !dup {
+	if _, dup := DuplicateOf("main", "lena@example.org"); !dup {
 		t.Fatal("the original sees the copy too (the copy is the one removed)")
 	}
 	other, _ := Add(KindAccount, "")
@@ -41,14 +41,14 @@ func TestOneUserPerAccount(t *testing.T) {
 		t.Fatal("a different, set-up account isn't removable from the picker")
 	}
 	os.WriteFile(filepath.Join(acct.Home, "chat.db"), []byte("x"), 0o600)
-	last, err := Remove(acct.ID, "opened Roxan")
+	last, err := Remove(acct.ID, "opened Lena")
 	if err != nil || last == acct.ID || last == "" {
 		t.Fatalf("remove: %q %v", last, err)
 	}
 	if _, ok := Get(acct.ID); ok {
 		t.Fatal("still listed")
 	}
-	if TakeNotice() != "opened Roxan" || TakeNotice() != "" {
+	if TakeNotice() != "opened Lena" || TakeNotice() != "" {
 		t.Fatal("notice shows once")
 	}
 	Prune(acct.Home) // the removed user's own Argus still runs there: kept for now

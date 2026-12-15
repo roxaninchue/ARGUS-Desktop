@@ -6,12 +6,12 @@ import "testing"
 func TestSaveSameLoginUpdatesInPlace(t *testing.T) {
 	v, _, _ := newVault(t)
 	a, _, err := v.Save(Secret{Kind: KindLogin, Title: "GitLab sign-in", Hosts: []string{"gitlab.com"}},
-		map[string]string{"username": "roxan@blup.me", "password": "first-pass-123"})
+		map[string]string{"username": "lena@example.org", "password": "first-pass-123"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _, err := v.Save(Secret{Kind: KindLogin, Title: "GitLab login", Hosts: []string{"gitlab.com"}},
-		map[string]string{"username": "Roxan@blup.me ", "password": "second-pass-456"})
+		map[string]string{"username": "Lena@example.org ", "password": "second-pass-456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestSaveSameLoginUpdatesInPlace(t *testing.T) {
 	}
 	// A different account on the same site is a second login.
 	if _, _, err := v.Save(Secret{Kind: KindLogin, Title: "GitLab login", Hosts: []string{"gitlab.com"}},
-		map[string]string{"username": "other@blup.me", "password": "x-pass-789"}); err != nil {
+		map[string]string{"username": "other@example.org", "password": "x-pass-789"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(v.List()); n != 2 {
@@ -56,7 +56,7 @@ func TestExisting(t *testing.T) {
 		want string
 	}{
 		{Secret{Kind: KindLogin, Title: "GitLab login", Hosts: []string{"gitlab.com"}}, "gitlab_sign_in_1"},
-		{Secret{Kind: KindAPIKey, Title: "GitLab password", Purpose: "GitLab password for roxan@blup.me", Hosts: []string{"gitlab.com"}}, "gitlab_sign_in_1"},
+		{Secret{Kind: KindAPIKey, Title: "GitLab password", Purpose: "GitLab password for lena@example.org", Hosts: []string{"gitlab.com"}}, "gitlab_sign_in_1"},
 		{Secret{Kind: KindLogin, Title: "GitLab login"}, "gitlab_sign_in_1"}, // no host: by brand
 		{Secret{Kind: KindAPIKey, Title: "Cloudflare token", Service: "cloudflare"}, "cf_1"},
 		{Secret{Kind: KindAPIKey, Title: "GitLab access token", Hosts: []string{"gitlab.com"}}, ""}, // a token is not the login

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Finn, 2026-12-15: two users both called Roxan were hard to tell apart, and an instance sat wherever it was
+// 2026-12-15: two users both called Lena were hard to tell apart, and an instance sat wherever it was
 // made. Instances now follow their original in the picker's order, and any user can carry a label.
 func TestLabelsAndGroupedOrder(t *testing.T) {
 	dir := t.TempDir()
@@ -13,11 +13,11 @@ func TestLabelsAndGroupedOrder(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)
 	l := List{Users: []User{
-		{ID: "main", Name: "Roxan", Created: 1},
+		{ID: "main", Name: "Lena", Created: 1},
 		{ID: "b", Name: "Ana", Kind: KindAccount, Created: 2},
-		{ID: "i3", Name: "Roxan", Kind: KindInstance, Of: "main", Num: 3, Created: 5},
+		{ID: "i3", Name: "Lena", Kind: KindInstance, Of: "main", Num: 3, Created: 5},
 		{ID: "bi", Name: "Ana", Kind: KindInstance, Of: "b", Num: 2, Created: 4},
-		{ID: "i2", Name: "Roxan", Kind: KindInstance, Of: "main", Num: 2, Created: 3},
+		{ID: "i2", Name: "Lena", Kind: KindInstance, Of: "main", Num: 2, Created: 3},
 		{ID: "lost", Name: "Old", Kind: KindInstance, Of: "gone", Num: 2, Created: 0},
 	}}
 	got := ""

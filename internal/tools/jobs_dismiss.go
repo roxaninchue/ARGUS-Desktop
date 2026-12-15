@@ -1,6 +1,6 @@
 package tools
 
-// Unreleased (Finn, 12 Dec 2026: "let me remove jobs from Background Tasks"): a job can be taken off the list.
+// Unreleased (12 Dec 2026: "let me remove jobs from Background Tasks"): a job can be taken off the list.
 //
 // Dismiss takes one job off the list. A job that is still running is stopped first (its whole process group, as
 // job_stop does) and leaves the list only once it has ended, so removing a row never leaves a process running that

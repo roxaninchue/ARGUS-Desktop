@@ -592,7 +592,7 @@ func (a *App) mcView(m *mainChats, q string) ChatsView {
 				hl += len(t)
 			}
 		}
-		if n == 0 && !(onMain && c.G == m.Cur) { // only chats with something in them are listed, and the new chat on screen (Finn, 15 Dec 2026)
+		if n == 0 && !(onMain && c.G == m.Cur) { // only chats with something in them are listed, and the new chat on screen (15 Dec 2026)
 			continue
 		}
 		title := ""
@@ -624,7 +624,7 @@ func (a *App) mcView(m *mainChats, q string) ChatsView {
 		projName[p[0]] = p[1]
 	}
 	for _, c := range a.allConvs() {
-		// Finn, 15 Dec 2026: a project chat is listed from the moment it exists, even before its first line, so a chat
+		// 15 Dec 2026: a project chat is listed from the moment it exists, even before its first line, so a chat
 		// started with /new in a project is always reachable; the chats from before one mind still need words.
 		if c.ID == "" || isMainChat(c.ID) || isPrivate(c.ID) || isDesignConv(c.ID) || (len(c.Messages) == 0 && c.Project == "") {
 			continue

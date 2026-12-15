@@ -67,7 +67,7 @@ func ExtractTextCalls(text string, known []string) (string, []ToolCall) {
 	rest := text
 
 	// 0. "[I called: run_shell({…}); file_read({…})]": the form Flatten writes past calls in. A model that read its
-	// history flattened wrote its next call the same way, and nothing ran (Finn's screenshot, 2026-12-09: a reply
+	// history flattened wrote its next call the same way, and nothing ran (the owner's screenshot, 2026-12-09: a reply
 	// ending "[I called: run_shell({"command":"grep -n …"})]").
 	rest = calledNotes(rest, add)
 
@@ -508,7 +508,7 @@ func calledNotes(text string, add func(name, args string) bool) string {
 		args := it[open+1 : len(it)-1]
 		if strings.HasSuffix(strings.TrimSpace(args), "…") {
 			// Flatten cuts long arguments at 300 characters and marks the cut with "…". A model copying a cut call
-			// copied the cut too (Finn's second screenshot, 2026-12-09: `… rustc --vers…)]`); run as is, it would be
+			// copied the cut too (the owner's second screenshot, 2026-12-09: `… rustc --vers…)]`); run as is, it would be
 			// a different command. It stays text.
 			return text
 		}

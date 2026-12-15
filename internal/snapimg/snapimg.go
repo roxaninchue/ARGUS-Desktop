@@ -1,6 +1,6 @@
 // Package snapimg turns the native browsers' page pictures into opaque images for JPEG.
 //
-// Why (Finn, 2026-12-12): the built-in browser's page came out dark (a settings page: light cards grey,
+// Why (2026-12-12): the built-in browser's page came out dark (a settings page: light cards grey,
 // the page black, opaque things like the blue avatar and the black Upgrade button unchanged). The pictures the
 // native webviews hand back carry alpha: WebView2's PrintWindow(PW_RENDERFULLCONTENT) gives premultiplied BGRA,
 // and WKWebView / WebKitGTK give PNGs with an alpha channel where the page or a layer is see-through. JPEG has no

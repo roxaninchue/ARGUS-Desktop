@@ -184,7 +184,7 @@ func TestMindSaveWritePolicy(t *testing.T) {
 	if out := tools.Run(a.env, "memory_save", `{"text":"Bank PIN is 4821"}`); !strings.HasPrefix(out, "Not saved:") {
 		t.Fatal("a PIN was saved:", out)
 	}
-	if out := tools.Run(a.env, "memory_save", `{"text":"Finn prefers dark mode in every app"}`); !strings.HasPrefix(out, "Saved [") {
+	if out := tools.Run(a.env, "memory_save", `{"text":"Kofi prefers dark mode in every app"}`); !strings.HasPrefix(out, "Saved [") {
 		t.Fatal("an ordinary fact was refused:", out)
 	}
 }

@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 12 Dec 2026): Background Tasks rows can be removed (the × on a row, Clear in the header) in the
+// Unreleased (12 Dec 2026): Background Tasks rows can be removed (the × on a row, Clear in the header) in the
 // Overview and on the Jobs page. The list itself is tools.Jobs (internal/tools/jobs_dismiss.go): a running job is
 // stopped first and leaves the list only once it has ended; Clear takes only jobs that have ended. Jobs live in
 // memory and end when the app quits, so a removed job can't come back after a refresh, a poll or a restart.

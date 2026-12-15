@@ -19,14 +19,14 @@ func TestUsersList(t *testing.T) {
 	if again, _ := Seen(home); again != "main" {
 		t.Fatalf("same home must stay one user, got %q", again)
 	}
-	if err := SetProfile(home, Profile{Name: "Finn", Email: "f@x.io", SignedIn: true}); err != nil {
+	if err := SetProfile(home, Profile{Name: "Kofi", Email: "f@x.io", SignedIn: true}); err != nil {
 		t.Fatal(err)
 	}
 	os.MkdirAll(filepath.Join(home, "desktop"), 0o700)
 	os.WriteFile(filepath.Join(home, "keys.json"), []byte(`{"groq":"k"}`), 0o600)
 	os.WriteFile(filepath.Join(home, "desktop", "account.json"), []byte(`{"id":"1"}`), 0o600)
 	in, err := Add(KindInstance, "main")
-	if err != nil || in.Of != "main" || in.Num != 2 || in.KeyNS != "" || in.Name != "Finn" || !in.SignedIn {
+	if err != nil || in.Of != "main" || in.Num != 2 || in.KeyNS != "" || in.Name != "Kofi" || !in.SignedIn {
 		t.Fatalf("instance: %+v %v", in, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(in.Home, "keys.json")); string(b) != `{"groq":"k"}` {
@@ -53,7 +53,7 @@ func TestUsersList(t *testing.T) {
 	if s := Sorted(l); s[0].ID != "main" || s[3].ID != u.ID {
 		t.Fatalf("order: %+v", s)
 	}
-	if got, ok := ByHome(home); !ok || got.Name != "Finn" || !got.SignedIn {
+	if got, ok := ByHome(home); !ok || got.Name != "Kofi" || !got.SignedIn {
 		t.Fatalf("by home: %+v", got)
 	}
 }

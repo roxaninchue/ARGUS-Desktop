@@ -437,12 +437,12 @@ func words(s string) map[string]bool {
 }
 
 // UserNames are the names the user goes by (the signed-in account's first name, set by the app):
-// a line about "Roxan" is a line about the user, never about a third person. 0.27.2.
+// a line about "Lena" is a line about the user, never about a third person. 0.27.2.
 var UserNames []string
 
 var userWords = map[string]bool{"user": true, "users": true, "user's": true, "me": true, "myself": true, "the user": true, "i": true, "you": true, "self": true}
 
-// IsUser says whether a subject names the user ("User", "me", "Roxan", "Roxan — diet").
+// IsUser says whether a subject names the user ("User", "me", "Lena", "Lena — diet").
 func IsUser(subject string) bool {
 	s := strings.ToLower(clean(subject))
 	if userWords[s] {
@@ -633,7 +633,7 @@ func (d *DB) pick(m Memory) (Memory, Saved) {
 		}
 	}
 	// Any line that says the same thing is the same memory, whatever kind or subject the model
-	// gave it this time (0.27.2: "Roxan — diet", "food", "User" and "Livingstone trip" all held
+	// gave it this time (0.27.2: "Lena — diet", "food", "User" and "Livingstone trip" all held
 	// "vegetarian"). Same-subject lines still match on the looser word overlap.
 	cands := scan(d.sql.Query(`SELECT `+memCols+` FROM memories WHERE `+activeWhere(""), Now().Unix()))
 	best, bestS := Memory{}, 0.0

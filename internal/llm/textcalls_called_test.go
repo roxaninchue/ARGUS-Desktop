@@ -2,7 +2,7 @@ package llm
 
 import "testing"
 
-// Finn, 2026-12-09: a reply ended "[I called: run_shell({…})]" as text and nothing ran.
+// 2026-12-09: a reply ended "[I called: run_shell({…})]" as text and nothing ran.
 func TestCalledNoteRuns(t *testing.T) {
 	known := []string{"run_shell", "file_read"}
 	text := "Checking the build log.\n[I called: run_shell({\"command\":\"grep -n \\\"^error\\\" /tmp/zeph-build.log | head -100\"}); file_read({\"path\":\"a;b.txt\"})]"
@@ -42,7 +42,7 @@ func TestFlattenRoundTrips(t *testing.T) {
 	}
 }
 
-// Finn's second screenshot, 2026-12-09: the copied call carried Flatten's 300-character cut.
+// the owner's second screenshot, 2026-12-09: the copied call carried Flatten's 300-character cut.
 func TestCalledNoteCutArgsStayText(t *testing.T) {
 	text := "Re-checking.\n[I called: run_shell({\"command\":\"cd ~/zephium-src \\u0026\\u0026 rustc --vers…)]"
 	if rest, calls := ExtractTextCalls(text, []string{"run_shell"}); len(calls) != 0 || rest != text {

@@ -1,5 +1,5 @@
 // Package users is the list of people who use Argus on this computer: the user picker that opens
-// every launch after a user's first sign-in (Finn, 2026-12-09: "make this more into an operating
+// every launch after a user's first sign-in (2026-12-09: "make this more into an operating
 // system ... a circle in the middle of the screen with their user badge ... arrows to switch users
 // ... a plus icon so they can add a new user").
 //
@@ -39,7 +39,7 @@ type User struct {
 	Kind     string `json:"kind,omitempty"`   // "" the first user, KindAccount a separate account, KindInstance another instance of a user
 	Of       string `json:"of,omitempty"`     // KindInstance: the user it is an instance of
 	Num      int    `json:"num,omitempty"`    // KindInstance: 2, 3… (the first user's own Argus is 1)
-	// Label tells a user apart from others with the same name (Finn, 2026-12-15: "keeping them both named Roxan
+	// Label tells a user apart from others with the same name (2026-12-15: "keeping them both named Lena
 	// is difficult"): "Work", "School", "Testing". Set from the picker; "" shows the default ("Instance 2").
 	Label    string `json:"label,omitempty"`
 	KeyNS    string `json:"key_ns,omitempty"` // keychain namespace (ARGUS_KEYCHAIN_NS); "" is the keychain Argus always used
@@ -56,7 +56,7 @@ func (u User) HasPIN() bool { return u.PINHash != "" }
 type List struct {
 	Users []User `json:"users"`
 	Last  string `json:"last,omitempty"` // who used Argus last: a plain launch opens as them
-	// Notice is a line the next launch shows once ("Roxan is already on this computer, so Argus opened that
+	// Notice is a line the next launch shows once ("Lena is already on this computer, so Argus opened that
 	// user"), for a switch the user didn't pick themselves.
 	Notice string `json:"notice,omitempty"`
 	// Removed are the homes of users removed from the picker, deleted by Prune once no Argus runs in them.
@@ -304,7 +304,7 @@ func SetProfile(home string, p Profile) error {
 	})
 }
 
-// The two ways the picker's plus adds a user (Finn, 2026-12-09: "create a new instance of the same user (they
+// The two ways the picker's plus adds a user (2026-12-09: "create a new instance of the same user (they
 // keep model keys) or they can do a full other account (the one with code, google, github)").
 const (
 	KindAccount  = "account"  // a different person: their own keychain, the sign-in screen on first launch
@@ -441,7 +441,7 @@ func CheckPIN(u User, pin string) bool {
 	return hmac.Equal(pbkdf2([]byte(pin), salt), want)
 }
 
-// ---------------- one user per account (Finn, 2026-12-11) ----------------
+// ---------------- one user per account (2026-12-11) ----------------
 //
 // Signing in to the same account as a second separate user split that account's chats, history and memory
 // across users. A separate account (KindAccount) that signs in to an account another user already has is a
@@ -591,7 +591,7 @@ func hasHome(l List, dir string) bool {
 
 // ---------------- many users ----------------
 //
-// Finn, 2026-12-15: "consider how it would look if I made millions of instances of one account". The picker
+// 2026-12-15: "consider how it would look if I made millions of instances of one account". The picker
 // must never do per-user work that reads the list again (DuplicateOf and Removable each Load the file, so
 // calling them for every user was quadratic), and never hand the whole list to the page.
 
@@ -705,7 +705,7 @@ func Find(l List, of, query string, offset, limit int) ([]User, int) {
 
 // ---------------- reading the list once ----------------
 //
-// Finn, 2026-12-15: "the resources must go to what's necessary". The picker asks for the list on every open,
+// 2026-12-15: "the resources must go to what's necessary". The picker asks for the list on every open,
 // refresh and page of the instances sheet; with a big list each of those used to read and parse the whole file
 // again, then survey and sort it. Snap keeps the parsed list and what is worked out from it until the file
 // changes (its size or modified time), so a page of the sheet is a slice of a list already sorted.

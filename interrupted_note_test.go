@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Finn, 2026-12-09: a turn cut off after a pull, a build and an install was told "Nothing was saved yet".
+// 2026-12-09: a turn cut off after a pull, a build and an install was told "Nothing was saved yet".
 func TestInterruptedNoteNamesToolsThatRan(t *testing.T) {
 	fixHome(t)
 	markRunning("c1", "update the launcher app", "")

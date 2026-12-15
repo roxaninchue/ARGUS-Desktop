@@ -35,7 +35,7 @@ type runMarker struct {
 	Started time.Time `json:"started"`
 	Files   []string  `json:"files,omitempty"` // design files written so far (absolute)
 	Step    string    `json:"step,omitempty"`  // the last tool that ran
-	// Tools: every tool the turn ran, in order, once each. Finn, 2026-12-09, on a cut-off turn that had
+	// Tools: every tool the turn ran, in order, once each. 2026-12-09, on a cut-off turn that had
 	// pulled, built and installed but was told "Nothing was saved yet": "is there anything we need to fix
 	// ourselves". The note counted design files only, so shell work never showed.
 	Tools []string `json:"tools,omitempty"`

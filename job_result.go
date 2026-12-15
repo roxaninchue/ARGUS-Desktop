@@ -1,6 +1,6 @@
 package main
 
-// Unreleased (Finn, 12 Dec 2026: "background jobs finishing should alert Argus too in the chat they were started").
+// Unreleased (12 Dec 2026: "background jobs finishing should alert Argus too in the chat they were started").
 //
 // A job a chat started (owner "chat:<id>", pure_jobs.go) that ends by itself comes back to that chat as a platform
 // message, the way a background agent's report does (deliverResult): the chat on screen or running gets a turn, a
