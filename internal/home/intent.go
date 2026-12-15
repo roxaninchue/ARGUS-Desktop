@@ -140,9 +140,46 @@ func Parse(text string) (Spec, bool) {
 	return Spec{}, false
 }
 
-// NewsSpec is a news topic card.
+// NewsSpec is a news topic card. The topic is cleaned first, so a loose ask makes a clean title and a
+// query that finds today's stories: "latest new on Elon Musk" is "Elon Musk news" (query "Elon Musk"), and a
+// site ("hark.com company news") searches that site ("site:hark.com") under a "hark.com news" title.
 func NewsSpec(q string) Spec {
-	return Spec{News, capWords(q) + " news", "News", map[string]string{"query": q}, ""}
+	topic := newsTopic(q)
+	if topic == "" {
+		return Spec{News, "Top stories", "News", map[string]string{"query": ""}, ""}
+	}
+	if d := reDomain.FindString(topic); d != "" {
+		d = strings.TrimPrefix(strings.ToLower(d), "www.")
+		return Spec{News, d + " news", "News", map[string]string{"query": "site:" + d}, ""}
+	}
+	return Spec{News, capWords(topic) + " news", "News", map[string]string{"query": topic}, ""}
+}
+
+var (
+	// Words around a topic that aren't the topic: "show me the latest news on", "updates about", "please".
+	reNewsLead  = regexp.MustCompile(`(?i)^(?:(?:please|pin|add|show|give|get|track|follow|me|the|a|my|some|all|latest|recent|breaking|today'?s|daily|top|current)\s+)+`)
+	reNewsAbout = regexp.MustCompile(`(?i)^(?:news|new|headlines|stories|articles|updates?)\s+(?:about|on|from|for|of)\s+`)
+	reNewsTail  = regexp.MustCompile(`(?i)(?:\s+(?:company|latest|news|headlines|stories|articles|updates?|feed|today|please))+$`)
+	reNewsOnly  = regexp.MustCompile(`(?i)^(?:news|headlines|stories|articles|updates?)?$`)
+	reDomain    = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|ai|co|dev|app|news|tech|me|gov|edu|uk|zm|za|ke|ng|de|fr)\b`)
+)
+
+// newsTopic strips the asking words from a news topic and keeps the user's own casing.
+func newsTopic(q string) string {
+	t := strings.Join(strings.Fields(strings.TrimRight(strings.TrimSpace(q), ".!?")), " ")
+	for i := 0; i < 3; i++ {
+		before := t
+		t = strings.TrimSpace(reNewsLead.ReplaceAllString(t, ""))
+		t = strings.TrimSpace(reNewsAbout.ReplaceAllString(t, ""))
+		t = strings.TrimSpace(reNewsTail.ReplaceAllString(t, ""))
+		if t == before {
+			break
+		}
+	}
+	if reNewsOnly.MatchString(t) {
+		return "" // "latest news" is the top stories
+	}
+	return t
 }
 
 // Crypto is a coin price card.
