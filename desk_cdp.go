@@ -985,6 +985,7 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 		// A cover over the target (a banner, a modal's backdrop) would take a click at the target's point: wait for
 		// it, let the pop-up handling close it, and click the element itself if it stays (browser_clickcover.go).
 		coverNote, covered := webClickClear(ctx, s.conn.eval, ref)
+		clickNoteBefore(ctx, s.conn.eval, ref) // what the click changes, said in its result (browser_clickresult.go)
 		before := s.pageIDs()
 		var p webPoint
 		if covered {
@@ -1026,6 +1027,7 @@ func webDo(ctx context.Context, s *webSess, act string, args map[string]any) (st
 		}
 		s.settle(ctx, tok, webLoadWait)
 		did = joinNote(did, webDismissPopups(ctx, s.conn.eval))
+		did = joinNote(did, clickNoteAfter(ctx, s.conn.eval))
 		detail = fmt.Sprintf("clicked [%d]", ref)
 	case "type":
 		if ref <= 0 {

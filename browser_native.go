@@ -277,6 +277,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		// Wait out a cover over the target, or have the pop-up handling close it (browser_clickcover.go). This engine
 		// clicks the element itself (DOM events on it), so a cover that stays never takes the click.
 		coverNote, _ := webClickClear(ctx, nativePageEval(nb), ref)
+		clickNoteBefore(ctx, nativePageEval(nb), ref) // what the click changes, said in its result (browser_clickresult.go)
 		beforeTabs, beforeCur, _ := nb.Tabs()
 		beforeIDs := map[string]bool{}
 		for _, t := range beforeTabs {
@@ -327,6 +328,7 @@ func nativeWebDo(ctx context.Context, nb nativeBrowser, act string, args map[str
 		}
 		nativeSettle(ctx, nb, tok, false, webLoadWait)
 		did = joinNote(did, webDismissPopups(ctx, nativePageEval(nb)))
+		did = joinNote(did, clickNoteAfter(ctx, nativePageEval(nb)))
 		detail = fmt.Sprintf("clicked [%d]", ref)
 	case "type":
 		if ref <= 0 {
