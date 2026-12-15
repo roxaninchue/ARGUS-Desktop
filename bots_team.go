@@ -78,15 +78,16 @@ func teamTools() []llm.Tool {
 			// 2026-12-15: Argus changes a bot for the user (Finn: "allow for editing agents so the user doesn't have to").
 			teamTool("edit_bot", "Change one of the user's bots: its name, role, what it owns, its instructions, its kits or its effort. Only the fields given change; the rest stay as they are.",
 				map[string]any{
-					"bot":          tstr("The bot's name (or id)."),
-					"name":         tstr("A new first name."),
-					"label":        tstr("A new role, 1-3 words."),
-					"portfolio":    tstr("What it owns now, one line."),
-					"instructions": tstr("Its whole new SOUL (replaces the old one), 3-6 sentences in the second person."),
-					"kits":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Its whole new kit list."},
-					"add_kits":     map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Kits to add."},
-					"remove_kits":  map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Kits to take away."},
-					"effort":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "xhigh"}, "description": "How hard it thinks."},
+					"bot":              tstr("The bot's name (or id)."),
+					"name":             tstr("A new first name."),
+					"label":            tstr("A new role, 1-3 words."),
+					"portfolio":        tstr("What it owns now, one line."),
+					"instructions":     tstr("Its whole new SOUL (replaces the old one), 3-6 sentences in the second person."),
+					"add_instructions": tstr("Lines added to the end of its SOUL, in the second person (\"Keep reports under 150 words.\"); the rest stays."),
+					"kits":             map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Its whole new kit list."},
+					"add_kits":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Kits to add."},
+					"remove_kits":      map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": kitIDs}, "description": "Kits to take away."},
+					"effort":           map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "xhigh"}, "description": "How hard it thinks."},
 				}, "bot"),
 			// 0.25.1: routines (bots_life.go).
 			teamTool("schedule_bot", "Give one of the user's bots a routine: a task it does on its own on a schedule while Argus is open (\"every weekday at 9, check…\"). Its results land in its thread, on Home, and as a notification when the user is away. Use only when the user asks for something recurring.",
@@ -141,6 +142,7 @@ func (a *App) teamExec(name, raw, conv string) (string, bool) {
 		AddKits      []string `json:"add_kits"`
 		RemoveKits   []string `json:"remove_kits"`
 		Effort       string   `json:"effort"`
+		AddInstr     string   `json:"add_instructions"`
 		At           string   `json:"at"`
 		Day          string   `json:"day"`
 	}
@@ -187,7 +189,7 @@ func (a *App) teamExec(name, raw, conv string) (string, bool) {
 		rt := r.Bot.Routines[len(r.Bot.Routines)-1]
 		return fmt.Sprintf("Scheduled: %s will do this %s (next run %s), while %s is open. The user can change or stop it in %s's settings.", bot.Name, strings.ToLower(rt.Label), time.UnixMilli(rt.Next).Format("Mon 2 Jan 15:04"), brand.NAME, bot.Name), false
 	case "edit_bot":
-		return a.teamEditBot(in.Bot, botEdit{Name: in.Name, Label: in.Label, Portfolio: in.Portfolio, Instructions: in.Instructions, Kits: in.Kits, AddKits: in.AddKits, RemoveKits: in.RemoveKits, Effort: in.Effort, Color: in.Color}), false
+		return a.teamEditBot(in.Bot, botEdit{Name: in.Name, Label: in.Label, Portfolio: in.Portfolio, Instructions: in.Instructions, AddInstructions: in.AddInstr, Kits: in.Kits, AddKits: in.AddKits, RemoveKits: in.RemoveKits, Effort: in.Effort, Color: in.Color}), false
 	case "create_bot":
 		in.Name, in.Label, in.Instructions = botFill(in.Name, in.Label, in.Portfolio, in.Instructions)
 		color := in.Color
@@ -335,8 +337,8 @@ func botRoleFrom(portfolio string) string {
 
 // botEdit is an edit_bot call: only what is set changes.
 type botEdit struct {
-	Name, Label, Portfolio, Instructions, Effort, Color string
-	Kits, AddKits, RemoveKits                           []string
+	Name, Label, Portfolio, Instructions, AddInstructions, Effort, Color string
+	Kits, AddKits, RemoveKits                                            []string
 }
 
 // teamEditBot changes a bot for the user and says what changed, as a fact.
@@ -364,6 +366,10 @@ func (a *App) teamEditBot(q string, e botEdit) string {
 	set(&req.Label, e.Label, "role ("+strings.TrimSpace(e.Label)+")")
 	set(&req.Portfolio, e.Portfolio, "portfolio")
 	set(&req.Instructions, e.Instructions, "instructions")
+	if add := strings.TrimSpace(e.AddInstructions); add != "" && !strings.Contains(req.Instructions, add) {
+		req.Instructions = strings.TrimSpace(req.Instructions + "\n\n" + add)
+		changed = append(changed, "instructions (added: "+clip1(add, 80)+")")
+	}
 	if eff := strings.ToLower(strings.TrimSpace(e.Effort)); eff != "" {
 		set(&req.Effort, eff, "effort ("+eff+")")
 	}
@@ -415,7 +421,7 @@ func (a *App) teamEditBot(q string, e botEdit) string {
 	if len(changed) == 0 {
 		return fmt.Sprintf("Nothing changed: %s already has what this call asked for.", b.Name)
 	}
-	if bot.Running && e.Instructions != "" {
+	if bot.Running && (e.Instructions != "" || e.AddInstructions != "") {
 		changed = append(changed, "") // marker for the note below
 	}
 	r := a.BotSave(req)

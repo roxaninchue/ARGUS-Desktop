@@ -47,10 +47,10 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 		t.Fatalf("a turn with no tools (chat-only model) got team tools")
 	}
 	line := a.pureTeamLine(got)
-	if !strings.Contains(line, "has no bots yet") || !strings.Contains(line, "leads the user's team") {
+	if !strings.Contains(line, "empty so far") || strings.Contains(line, "ask_bot hands") {
 		t.Fatalf("team line: %q", line)
 	}
-	if regexp.MustCompile(`(?i)\b(never|don't|must|always|should)\b`).MatchString(pureTeamVoice) {
+	if regexp.MustCompile(`(?i)\b(never|don't|must|always|should)\b`).MatchString(pureTeamVoice+pureTeamVoiceEmpty) {
 		t.Fatalf("the team voice is a description, not rules")
 	}
 
@@ -81,7 +81,7 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 	if l := pureToolsLine(pureTerm{Shell: "sh", OS: "Linux"}, got...); !strings.Contains(l, "ask_bot, which hands a task") || !strings.Contains(l, "Six tools") {
 		t.Fatalf("tools line: %s", l)
 	}
-	if l := a.pureTeamLine(got); !strings.Contains(l, "The team (1 bot): Nova (Research, idle): Market and competitor research.") {
+	if l := a.pureTeamLine(got); !strings.Contains(l, "The team (1 bot): Nova (Research, idle, kits web+files, medium effort): Market and competitor research.") {
 		t.Fatalf("roster: %q", l)
 	}
 	if r := a.pureTeamRun(ctx, s, teamCall("ask_bot", `{"bot":"Argus","task":"Look into the three cheapest GPU hosts in Europe and compare them"}`)); !strings.Contains(r, "is the team lead") {
@@ -110,6 +110,12 @@ func TestPureTeamInTheMainChat(t *testing.T) {
 	}
 	if d := a.BotGet("nova"); d.Bot.Label != "Research" || d.Bot.Portfolio != "Market and competitor research" || d.Bot.Effort != "high" {
 		t.Fatalf("edit kept the rest? %+v", d.Bot)
+	}
+	if r := a.pureTeamRun(ctx, s, teamCall("edit_bot", `{"bot":"Nova","add_instructions":"Keep reports under 150 words."}`)); !strings.Contains(r, "added: Keep reports") {
+		t.Fatalf("add instructions: %s", r)
+	}
+	if d := a.BotGet("nova"); !strings.HasSuffix(d.Instructions, "\n\nKeep reports under 150 words.") || len(d.Instructions) < 40 {
+		t.Fatalf("instructions kept + added: %q", d.Instructions)
 	}
 	if r := a.pureTeamRun(ctx, s, teamCall("edit_bot", `{"bot":"Nova","effort":"high"}`)); !strings.HasPrefix(r, "Nothing changed") {
 		t.Fatalf("no-op edit: %s", r)

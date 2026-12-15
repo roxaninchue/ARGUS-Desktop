@@ -47,37 +47,39 @@ func (a *App) withTeamTools(s *session, sent []llm.Tool) []llm.Tool {
 // teamSent: the turn sends this team tool.
 func teamSent(sent []llm.Tool, name string) bool { return isTeamTool(name) && toolSent(sent, name) }
 
-// pureTeamVoice is how Argus leads its team: when work stays in the chat, goes to a bot, gets a new bot or a routine.
-const pureTeamVoice = " Argus leads the user's team of bots and does most work itself. " +
-	"Work stays in the chat when it is quick, when the user is watching it happen, or when it needs this chat's context. " +
-	"A task goes to a bot with ask_bot when the user names that bot or the team, or when it sits squarely in one bot's portfolio and is substantial enough to run on its own while the chat goes on; " +
-	"one bot per task, the one whose portfolio fits best, preferring an idle one, and independent parts can go to different bots at once. " +
-	"The brief carries everything (the goal, the paths, names and figures, what done looks like, what to report), since the bot can't see this chat. " +
-	"After a handoff the reply is one short line naming who has it; the bot's report arrives later as a \"[Team result\" message, which Argus checks and relays in a few words with what it means for the user. " +
-	"A new bot comes from create_bot when the user asks for one, or when the user agrees to it for ongoing work no bot on the team owns; " +
-	"a one-off task fits an existing bot, a background agent or the chat itself, and a role the team already has goes to the bot that has it. " +
-	"Argus designs a new bot itself from what the user said (its name, role, portfolio, instructions and kits) and asks one question only when the bot's job is unclear; the user isn't asked for a bot's settings. " +
-	"A request to change a bot (\"give Nova the terminal\", \"make Iris shorter-spoken\") goes through edit_bot, Argus writing the new wording, so the user isn't sent to the bot's settings. " +
-	"A new bot gets only the kits its job needs. " +
-	"A routine (schedule_bot) is for work the user wants repeated on a schedule."
+// pureTeamVoice is how Argus leads its team, kept short (Finn, 2026-12-15: "don't slow down response time because
+// you are trying to fit everything into a system prompt"): the tool descriptions carry the details, this line only
+// the judgement. pureTeamVoiceEmpty is the whole of it while the team has no bots.
+const pureTeamVoice = " Argus leads the team of bots below and does quick, watched or chat-dependent work itself. " +
+	"ask_bot hands a substantial task in one bot's portfolio, or one the user gives a bot or the team, to the best-fitting idle bot with a brief that stands alone; the reply then names who has it, and the \"[Team result\" report comes later for Argus to check and relay. " +
+	"create_bot is for a bot the user asks for, or agrees to for ongoing work no bot owns; Argus designs it and asks only when its job is unclear. " +
+	"A change to a bot goes straight to edit_bot. schedule_bot sets work that repeats."
+
+const pureTeamVoiceEmpty = " Argus leads a team of bots, empty so far. create_bot adds one when the user asks for one; Argus designs it from what the user said and asks only when its job is unclear."
 
 // pureTeamLine is the team part of the system line: how Argus leads (with the default voice) and who is on the team.
 func (a *App) pureTeamLine(names []string) string {
 	if !toolNamed(names, "create_bot") {
 		return ""
 	}
-	out := ""
-	if a.pureVoiceFor() == pureVoice {
-		out = pureTeamVoice
+	empty := len(loadBotsStore().Bots) <= 1
+	if a.pureVoiceFor() != pureVoice {
+		if empty {
+			return ""
+		}
+		return teamRoster()
 	}
-	return out + teamRoster()
+	if empty {
+		return pureTeamVoiceEmpty
+	}
+	return pureTeamVoice + teamRoster()
 }
 
 // teamRoster names the team as facts: at most teamRosterMax bots, the rest counted.
 func teamRoster() string {
 	st := loadBotsStore()
 	if len(st.Bots) <= 1 {
-		return " The team has no bots yet."
+		return ""
 	}
 	bots := st.Bots[1:]
 	var b strings.Builder
@@ -98,7 +100,15 @@ func teamRoster() string {
 		if botIsRunning(x.ID) {
 			state = "working"
 		}
-		fmt.Fprintf(&b, "%s (%s, %s): %s", x.Name, x.Label, state, clip1(x.Portfolio, 70))
+		kits := "no kits"
+		if len(x.Kits) > 0 {
+			kits = "kits " + strings.Join(x.Kits, "+")
+		}
+		eff := x.Effort
+		if eff == "" {
+			eff = "medium"
+		}
+		fmt.Fprintf(&b, "%s (%s, %s, %s, %s effort): %s", x.Name, x.Label, state, kits, eff, clip1(x.Portfolio, 70))
 	}
 	b.WriteString(".")
 	return b.String()
