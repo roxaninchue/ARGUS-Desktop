@@ -173,3 +173,15 @@ func atoiOr(s string) int {
 	fmt.Sscanf(s, "%d", &n)
 	return n
 }
+
+// Smaller computers keep fewer tabs of Argus's own: each one is a web process of its own.
+func TestTabCapForMemory(t *testing.T) {
+	for _, c := range []struct {
+		gb   float64
+		want int
+	}{{0, agentTabCap}, {4, 4}, {7.7, 4}, {15.5, 6}, {16, 6}, {32, agentTabCap}} {
+		if got := tabCapFor(c.gb); got != c.want {
+			t.Errorf("tabCapFor(%v) = %d, want %d", c.gb, got, c.want)
+		}
+	}
+}

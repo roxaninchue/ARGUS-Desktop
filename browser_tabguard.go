@@ -24,14 +24,32 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/sysinfo"
 )
 
 // tabBirth is held while a tab Argus opens is made and recorded as Argus's (and the session's, for a task), and while
 // a click decides which new tab it opened.
 var tabBirth sync.Mutex
 
-// agentTabCap is the most tabs of its own Argus keeps open at once (browser tasks' and the chat's).
+// agentTabCap is the most tabs of its own Argus keeps open at once (browser tasks' and the chat's) on a computer with
+// plenty of memory; tabCapFor lowers it on smaller ones.
 const agentTabCap = 12
+
+// tabCapFor is the tab cap for a computer with memGB of memory (0 = unknown, taken as enough). Dec 2026: each WebKit
+// tab is a web process of 130 to 550 MB, and 8 to 10 of them on a 16 GB laptop that also ran Chrome pushed it into
+// swap and froze the app. Under 24 GB Argus keeps 6, under 8 GB 4.
+func tabCapFor(memGB float64) int {
+	switch {
+	case memGB <= 0:
+		return agentTabCap
+	case memGB < 8:
+		return 4
+	case memGB < 24:
+		return 6
+	}
+	return agentTabCap
+}
 
 // agentTabCapHook replaces the cap in tests (nil = agentTabCap).
 var agentTabCapHook func() int
@@ -40,7 +58,7 @@ func tabCap() int {
 	if agentTabCapHook != nil {
 		return agentTabCapHook()
 	}
-	return agentTabCap
+	return tabCapFor(sysinfo.RAMGB())
 }
 
 // errTabCap is the reason another tab isn't opened.
