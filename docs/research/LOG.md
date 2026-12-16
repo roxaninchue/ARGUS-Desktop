@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-16: Scorecard
+- **Level:** Type 0.5, measurement.
+- **What we did:** `cmd/scorecard` scores results files. Per group (model, weights, or both): pass rate with a 95% task-bootstrap interval, any-run rate, noise band, cost/tokens/seconds per solved task. Union ceiling for Experiment A, compared against the best model's any-run rate so extra attempts don't count as routing headroom. Paired comparison for Experiment B. Fixed bootstrap seed (10,000 resamples).
+- **Decision:** the noise band is the larger of half the flip share and the mean run-to-run difference, so a claim has to clear the stricter of the two. Experiment A's win needs the gap above twice that band with the interval above zero, as the plan says.
+- **What went well:** tested on synthetic results with known answers; no model calls.
+- **Not done:** the runner that produces results. It needs model access (gateway keys) and a headless way to run one task: export the base tree, let the harness work offline, run the grader.
+- **Next step:** split a locked test set off the 332 tasks, then the runner.
+
 ## 2026-12-16: Environment snapshot before the first step
 - **Level:** Type 0.5, one of the cheap proven wins in the roadmap.
 - **What we did:** before a turn's first step, the chat's own shell reports installed toolchains (Go, Python, Node, git with versions) and the git state of the folder (branch, commit, uncommitted file count). One sentence of facts joins the system line. Once per turn; cached 10 minutes per chat and folder; dropped if it takes over 4 seconds; skipped when the turn has no shell.
