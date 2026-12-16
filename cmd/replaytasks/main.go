@@ -33,6 +33,8 @@ func main() {
 		err = runExport(os.Args[2:])
 	case "split":
 		err = runSplit(os.Args[2:])
+	case "grade":
+		err = runGrade(os.Args[2:])
 	case "-h", "-help", "--help", "help":
 		usage()
 		return
@@ -50,6 +52,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   replaytasks mine   -repo DIR -out tasks.jsonl [-skips skips.jsonl] [-validate=true] [-jobs N] [-max N] [-want N] [-tags T] [-redact FILE] [-resume]
   replaytasks export -repo DIR -tasks tasks.jsonl -id ID -dir OUT [-hide-tests]
+  replaytasks grade  -repo DIR -tasks tasks.jsonl -id ID -dir WORK [-tags T] [-timeout D]
   replaytasks split  -tasks tasks.jsonl -out splits.json [-salt S] [-max-lines N] [-locked F] [-validation F]`)
 }
 
