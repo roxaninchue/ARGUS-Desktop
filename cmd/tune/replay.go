@@ -49,6 +49,7 @@ func (r *replayRunner) Run(ctx context.Context, w weights.Weights, set string, t
 		"ARGUS_REPLAY_RUN=" + strconv.Itoa(run),
 		"ARGUS_REPLAY_MINUTES=" + strconv.Itoa(max(r.Minutes, 1)),
 		"ARGUS_LIVE_MODEL=" + r.Name,
+		"ARGUS_TEST_REAL_KEYS=1", // otherwise the test binary clears provider keys from its environment
 	}
 	if r.Provider != "" {
 		env = append(env, "ARGUS_LIVE_PROVIDER="+r.Provider)

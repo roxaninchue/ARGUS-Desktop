@@ -44,7 +44,7 @@ func TestReplayRunnerPicksItsRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["ARGUS_REPLAY_ONLY"] != "a,b" || got["ARGUS_REPLAY_RUN"] != "2" || got["ARGUS_LIVE_MODEL"] != "m" ||
+	if got["ARGUS_REPLAY_ONLY"] != "a,b" || got["ARGUS_REPLAY_RUN"] != "2" || got["ARGUS_LIVE_MODEL"] != "m" || got["ARGUS_TEST_REAL_KEYS"] != "1" ||
 		got["ARGUS_REPLAY_OUT"] != raw || !strings.HasSuffix(got[weights.Env], cand.ID()+".json") {
 		t.Fatalf("env %v", got)
 	}
