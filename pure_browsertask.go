@@ -118,6 +118,8 @@ func (a *App) browserTaskStart(s *session, raw string) string {
 	if why := a.browserTaskRoom(sess); why != "" {
 		return why
 	}
+	setSessionStart(sess, start)
+	setBrowserSessionBusy(a.browserSessionBusy)
 	var b strings.Builder
 	b.WriteString("Goal: " + goal)
 	if start != "" {
@@ -197,6 +199,16 @@ func (a *App) browserTaskRoom(sess string) string {
 		return fmt.Sprintf("Not started: %d browser tasks run at once on this computer and %d are running (%s). Start this one when one reports back.", n, len(running), strings.Join(names, ", "))
 	}
 	return ""
+}
+
+// browserSessionBusy says whether a browser task is running in session sess.
+func (a *App) browserSessionBusy(sess string) bool {
+	for _, v := range a.agents.List("") {
+		if v.Session == sess && agents.Active(v.Status) {
+			return true
+		}
+	}
+	return false
 }
 
 // freeBrowserSession is sess, or sess-2, sess-3 … the first one no running browser task works in.

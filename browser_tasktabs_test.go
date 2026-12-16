@@ -308,3 +308,53 @@ func TestTaskTabRouting(t *testing.T) {
 		t.Fatalf("chat read: %q", out)
 	}
 }
+
+// Dec 2026: four tabs on hark.com/login. A session that needs a tab takes over a finished session's tab on the same
+// site instead of opening another, and never a running session's tab or one on another site.
+func TestTaskTabsReuseIdleTabOnSameSite(t *testing.T) {
+	resetTaskTabs(t)
+	busy := map[string]bool{}
+	var mu sync.Mutex
+	setBrowserSessionBusy(func(s string) bool { mu.Lock(); defer mu.Unlock(); return busy[s] })
+	t.Cleanup(func() {
+		setBrowserSessionBusy(nil)
+		sessStarts.mu.Lock()
+		sessStarts.m = nil
+		sessStarts.mu.Unlock()
+	})
+	f := newFakeTabs()
+	open := func(sess, u string) string {
+		t.Helper()
+		setSessionStart(sess, u)
+		ctx := withBrowserTask(context.Background(), sess)
+		nb, err := browserFor(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := nativeWebDo(ctx, nb, "open", map[string]any{"url": u}); err != nil {
+			t.Fatal(err)
+		}
+		return taskTabOf(sess)
+	}
+	mu.Lock()
+	busy["hark"] = true
+	mu.Unlock()
+	first := open("hark", "https://hark.com/login")
+	// hark is still running: a second session on the same site gets a tab of its own.
+	second := open("hark-signup", "https://hark.com/login")
+	if second == first {
+		t.Fatal("took a running session's tab")
+	}
+	mu.Lock()
+	busy["hark"] = false
+	mu.Unlock()
+	if got := open("browser-hark-signup", "https://hark.com/signup"); got != first {
+		t.Fatalf("opened %q instead of reusing the finished session's tab %q", got, first)
+	}
+	if taskTabOf("hark") != "" {
+		t.Fatal("the finished session still holds the tab it handed over")
+	}
+	if got := open("gitlab", "https://gitlab.com/"); got == first || got == second {
+		t.Fatal("took a tab on another site")
+	}
+}

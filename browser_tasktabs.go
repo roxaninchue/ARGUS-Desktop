@@ -212,6 +212,20 @@ func (t *taskTab) bind() error {
 		_, why := profilesSupported(t.nb)
 		return errors.New("this task's profile " + profileLabel(key) + " can't be used: " + why)
 	}
+	if id := adoptIdleTab(t.sess, t.listed(), func(id string) bool {
+		if !fits(id) {
+			return false
+		}
+		if !hasProf && canProf {
+			p, _ := pt.TabProfile(id)
+			return p == profMain
+		}
+		return true
+	}); id != "" {
+		setHomeTab(t.sess, id)
+		t.setID(id)
+		return nil
+	}
 	nid, err := openOwnTab(t.sess, t.listed, func() (string, error) {
 		if hasProf && canProf {
 			id, err := pt.NewTabIn("about:blank", key, false)
@@ -648,4 +662,74 @@ func taskCapFor(cpus int, memGB float64) int {
 		return 2
 	}
 	return 4
+}
+
+// ---------------- one tab per site across sessions ----------------
+
+// Dec 2026: four tabs on hark.com/login at once. Each browser task with a session name of its own (hark, hark-signup,
+// browser-hark-signup) opened a tab for it, and a session's tab stays open after its task ends, so retries on one
+// site piled up tabs on the same page, each a web process of its own. Now a session that needs a tab first takes over
+// the tab of a session whose task has finished and that is on the site this task starts on. A tab the user is in, a
+// tab of a running task, and a tab in another profile are never taken.
+
+// sessStarts is the start page of each browser task session (browserTaskStart), and busy says whether a browser task
+// is running in a session (set by the app; nil = treat every session as busy).
+var sessStarts struct {
+	mu   sync.Mutex
+	m    map[string]string
+	busy func(sess string) bool
+}
+
+func setBrowserSessionBusy(f func(sess string) bool) {
+	sessStarts.mu.Lock()
+	sessStarts.busy = f
+	sessStarts.mu.Unlock()
+}
+
+func setSessionStart(sess, start string) {
+	if sess == "" {
+		return
+	}
+	sessStarts.mu.Lock()
+	defer sessStarts.mu.Unlock()
+	if sessStarts.m == nil {
+		sessStarts.m = map[string]string{}
+	}
+	sessStarts.m[sess] = start
+}
+
+func sessionStart(sess string) string {
+	sessStarts.mu.Lock()
+	defer sessStarts.mu.Unlock()
+	return sessStarts.m[sess]
+}
+
+// adoptIdleTab hands sess the tab of an idle session on its start page's site and returns it ("" = none). ok rules
+// out tabs this session can't use (closed, another profile).
+func adoptIdleTab(sess string, tabs []BrowserTab, ok func(id string) bool) string {
+	start := sessionStart(sess)
+	sessStarts.mu.Lock()
+	busy := sessStarts.busy
+	sessStarts.mu.Unlock()
+	if start == "" || busy == nil {
+		return ""
+	}
+	tabBirth.Lock()
+	defer tabBirth.Unlock()
+	for _, tb := range tabs {
+		old := taskOfTab(tb.ID)
+		if tb.ID == "" || old == "" || old == sess || old == coopChatSess || busy(old) {
+			continue
+		}
+		if !sameSiteHost(tb.URL, start) || coopUserActive(tb.ID) || !ok(tb.ID) {
+			continue
+		}
+		setTaskTab(old, "")
+		if homeTabOf(old) == tb.ID {
+			setHomeTab(old, "")
+		}
+		setTaskTab(sess, tb.ID)
+		return tb.ID
+	}
+	return ""
 }
