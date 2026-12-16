@@ -26,6 +26,8 @@ The runner and scorecard pilot on the first 25 train tasks stopped early: the fr
 - **Win:** the union beats the best single model by more than twice the rerun noise band, with a 95% interval above zero. That gap is headroom a single-model harness can never reach, and it sets the target for routing.
 - **Kill:** the gap sits inside the noise band. Routing then matters for cost, not capability.
 
+**Status (2026-12-16): not run.** Skipped for budget. For planning only, the win is assumed: the union beats the best single model, so routing has headroom. This is an assumption, not a result; nothing may cite it as a claim until the experiment runs.
+
 ## Experiment B: Type 1 self-tuning proof
 
 - One pinned model. About 250 commit-replay tasks, split train / validation / locked test.
