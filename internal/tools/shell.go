@@ -103,7 +103,11 @@ func (s *Shell) command(ctx context.Context, cmd string, track bool) *exec.Cmd {
 	}
 	script := cmd
 	if track {
-		script = cmd + "\n__c=$?; echo; echo \"" + cwdMark + "$(pwd)\"; exit $__c"
+		pwd := "$(pwd)"
+		if runtime.GOOS == "windows" { // Git Bash's pwd is /c/Users/…, which os.Stat can't find, so cd never stuck
+			pwd = "$(pwd -W 2>/dev/null || pwd)"
+		}
+		script = cmd + "\n__c=$?; echo; echo \"" + cwdMark + pwd + "\"; exit $__c"
 	}
 	c := exec.CommandContext(ctx, s.path, "-c", script)
 	c.Dir = s.Cwd()
