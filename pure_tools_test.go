@@ -57,7 +57,7 @@ func TestPureToolRunsCommandForReal(t *testing.T) {
 	completeTurn = func(ctx context.Context, _ *config.Config, msgs []llm.Message, tl []llm.Tool, o llm.Opts) (*llm.Result, error) {
 		n++
 		sys = msgs[0].Content
-		if len(tl) != 2 || tl[0].Function.Name != "run_shell" || tl[1].Function.Name != "ask_user" { // + ask_user, the chat's question card (pure_ask.go)
+		if len(tl) != 3 || tl[0].Function.Name != "run_shell" || tl[1].Function.Name != "ask_user" || tl[2].Function.Name != "plan" { // + ask_user (pure_ask.go), + plan (pure_loop.go)
 			t.Fatalf("tools sent: %+v", tl)
 		}
 		if n == 1 {
@@ -560,7 +560,7 @@ func TestPureUsageLog(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
-	if u.Request != "say hi in the terminal" || len(u.Called) != 1 || u.Called[0] != "run_shell" || u.Steps != 2 || len(u.Sent) != 2 {
+	if u.Request != "say hi in the terminal" || len(u.Called) != 1 || u.Called[0] != "run_shell" || u.Steps != 2 || len(u.Sent) != 3 { // run_shell, ask_user, plan
 		t.Fatalf("%+v", u)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/loopplan"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -157,6 +158,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	sent = a.withTeamTools(s, sent)   // 2026-12-15: the bot team (pure_team.go)
 	sent = a.withHandoffTool(s, sent) // Unreleased (handoff_cli.go): hand_to_cli in Argus Desktop's own source
 	sent = a.withAskTool(s, sent)     // Unreleased (pure_ask.go): ask_user, the question card in the chat
+	sent = withPlanTool(sent)         // Unreleased (pure_loop.go): plan, the turn's place in the loop of Argus_Loop.md
+	lp := &loopplan.Plan{}            // this turn's loop state: Done when, the steps, a detour
 	a.turnStarted(s)
 	a.mu.Lock()
 	s.found = nil // find_tools loads last one turn (pure_lookup.go)
@@ -272,7 +275,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+envLine+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureTeamLine(names)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+envLine+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureTeamLine(names)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+planLine(lp, names)+lastStop, a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system()+lastStop, a.pureVoiceFor())
@@ -582,7 +585,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		if sink != nil {
 			rctx = tools.WithImageSink(ctx, sink)
 		}
-		fresh := false // a call this step ran something new (not a repeat, not refused)
+		fresh := false      // a call this step ran something new (not a repeat, not refused)
+		planCalled := false // a call this step kept the plan
 		for ci, c := range calls {
 			if ctx.Err() != nil {
 				a.mu.Lock()
@@ -618,6 +622,11 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			same, sim := guard.seeState(c.Function.Name, c.Function.Arguments, state)
 			verdict := loopVerdict(same)
+			isPlan := c.Function.Name == loopplan.Name
+			if isPlan {
+				verdict = "" // the plan's own bookkeeping is never a loop; idle plan calls are counted by lp.Tick
+				planCalled = true
+			}
 			// Unreleased (the owner, 9 Dec 2026: "make it smarter"): waiting on a running job isn't a loop, and a poll of
 			// a running job backs off instead of being held (loopguard.go, pure_jobs.go).
 			waitJob, waitArg := pureWaitTarget(c)
@@ -647,7 +656,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			if kept == "" {
 				delHeld, delPaths = vg.delGate(c) // Unreleased: a delete runs on its second call in a row (pure_delgate.go)
 			}
-			if kept != "" {
+			if isPlan {
+				res = lp.Apply(c.Function.Arguments) // kept by the app, nothing runs
+			} else if kept != "" {
 				verdict = "" // Unreleased: a delete of the turn's own file doesn't run (pure_keep.go)
 				res = kept
 			} else if delHeld != "" {
@@ -701,7 +712,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				ran++
 				use.Called = append(use.Called, c.Function.Name)
 			}
-			if !pureNotRun(res) { // progress: a result this turn hasn't seen (a poll whose output moved counts)
+			if !pureNotRun(res) && !isPlan { // progress: a result this turn hasn't seen (a poll whose output moved counts); a plan call alone isn't
 				rk := loopResultKey(raw) // 11 Dec 2026: timings aren't news
 				k := sha256.Sum256(append([]byte(c.Function.Name+"\x00"), rk[:]...))
 				if !seenRes[k] {
@@ -718,7 +729,10 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					stall++
 				}
 				why := ""
+				loopLine, loopWrap := lp.Tick(planCalled, fresh)
 				switch {
+				case loopWrap:
+					why = "no step of the plan moved for many tool steps"
 				case step == pureMaxSteps-1:
 					why = fmt.Sprintf("%d steps", pureMaxSteps)
 				case worked() >= budget:
@@ -733,6 +747,8 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 					if outOfTime {
 						res += budgetKeptLine
 					}
+				} else if loopLine != "" {
+					res = strings.TrimRight(res, "\n") + "\n" + loopLine // the loop's nudge or a detour's return (pure_loop.go)
 				} else if step == pureNudgeStep-1 {
 					res = strings.TrimRight(res, "\n") + "\n" + pureNudgeLine // 0.37.0: answer, report, or keep going
 				}

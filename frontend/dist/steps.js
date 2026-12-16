@@ -341,6 +341,7 @@
     if (/^job_/.test(n)) return "list-checks";
     if (/^(agent|agent_start|hand_to_cli|team)/.test(n)) return "bot";
     if (/^ask_user$/.test(n)) return "message-circle";
+    if (n === "plan") return "list-checks"; // the loop's plan (internal/loopplan)
     if (/^(find_tools|connector_tools|app_tools)$/.test(n)) return "blocks";
     return "wrench";
   }
@@ -409,6 +410,14 @@
       case "create_bot": return v("name") ? `Adding ${clip(v("name"), 24)} to your team` : "Adding a bot to your team";
       case "team_list": return "Checking your team";
       case "ask_user": return "Asking you a question";
+      // Unreleased (pure_loop.go): the loop's plan, named for what moved in it.
+      case "plan": { const act = String(v("action") || "").toLowerCase(); const st = String(v("state") || "").toLowerCase(); const k = +a.step || 0;
+        if (act === "set") { const n = Array.isArray(a.steps) ? a.steps.length : 0; return n ? `Planning ${n} step${n === 1 ? "" : "s"}` : "Planning"; }
+        if (act === "step") return k ? `Step ${k} ${st === "done" ? "done" : st === "failed" ? "didn't work" : st === "skipped" ? "skipped" : "started"}` : "Updating the plan";
+        if (act === "detour") return v("what") ? clip(`Side task: ${clip(v("what"), 40)}`) : "Taking a side task";
+        if (act === "back") return "Back to the plan";
+        if (act === "check") return "Checking it's done";
+        return "Updating the plan"; }
       case "web_search": return v("query") ? clip(`Searching the web for "${clip(v("query"), 36)}"`) : "Searching the web";
       case "fetch_page": return "Reading " + (host(v("url")) || "a web page");
       // 0.38.0: the pure chat's memory tools.

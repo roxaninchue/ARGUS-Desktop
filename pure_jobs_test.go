@@ -71,8 +71,8 @@ func TestPureJobStartsServerAsJob(t *testing.T) {
 		}
 		if n == 1 {
 			// + ask_user, the chat's question card (pure_ask.go); with find_tools on, job_input and job_stop wait in
-			// the jobs group and find_tools takes their place: 10 - 2 + 1.
-			if len(tl) != 9 || !toolSent(tl, pureShellName) || !toolSent(tl, pureFindName) || toolSent(tl, "job_stop") {
+			// the jobs group and find_tools takes their place: 10 - 2 + 1, + plan (pure_loop.go).
+			if len(tl) != 10 || !toolSent(tl, pureShellName) || !toolSent(tl, pureFindName) || toolSent(tl, "job_stop") {
 				t.Errorf("sent %d tools: %v", len(tl), lookNames(tl))
 			}
 			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("c1", `{"command":"python3 -m http.server 0 --bind 127.0.0.1"}`)}, Finish: "tool_calls"}, nil
@@ -109,7 +109,7 @@ func TestPureJobStartsServerAsJob(t *testing.T) {
 	}
 	b, _ := os.ReadFile(usageLogPath())
 	var u toolUse
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "run_shell" || len(u.Sent) != 10 {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(b))), &u); err != nil || len(u.Called) != 1 || u.Called[0] != "run_shell" || len(u.Sent) != 11 { // + plan
 		t.Fatalf("usage log: %v %+v", err, u)
 	}
 	if res := a.pureRun(withDeclines(context.Background()), s, jobCall("x", "job_stop", fmt.Sprintf(`{"id":%d}`, id))); res != fmt.Sprintf("Stopped job %d.", id) {

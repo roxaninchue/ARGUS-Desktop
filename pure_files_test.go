@@ -63,7 +63,7 @@ func TestPureFileReadRunsForReal(t *testing.T) {
 	if n != 2 || tp.has("done") == "" || tp.has("error") != "" {
 		t.Fatalf("calls %d evs %v", n, tp.evs)
 	}
-	if strings.Join(sent, ",") != "run_shell,file_read,file_list,file_search,ask_user" { // + ask_user, the chat's question card (pure_ask.go)
+	if strings.Join(sent, ",") != "run_shell,file_read,file_list,file_search,ask_user,plan" { // + ask_user, the chat's question card (pure_ask.go), + plan (pure_loop.go)
 		t.Fatalf("tools sent: %v", sent)
 	}
 	k := len(second)
