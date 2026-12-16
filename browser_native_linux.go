@@ -119,6 +119,22 @@ func wkSafeFile() string { return filepath.Join(config.Dir(), "browser-webkit", 
 
 func wkSafeGraphics() bool { _, err := os.Stat(wkSafeFile()); return err == nil }
 
+// wkSafeMark is the "dmabuf=" line a crash mark carries: whether WebKit's DMA-BUF renderer was still on when the
+// page crashed.
+func wkSafeMark() string {
+	if os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") != "" {
+		return "dmabuf=off\n"
+	}
+	return "dmabuf=on\n"
+}
+
+// wkSoftwareOnly says whether later starts draw pages without the GPU (hardware acceleration NEVER). A crash with
+// the DMA-BUF renderer still on (or a mark from before marks said) only turns that renderer off, which is what
+// fixes the usual crash (Dec 2026: Intel UHD 620, opening a <select> crashed the web process; with the renderer off
+// it no longer did, but software drawing made every page slow). Only a crash with the renderer already off turns
+// acceleration off on later starts too.
+func wkSoftwareOnly(mark string) bool { return strings.Contains(mark, "dmabuf=off") }
+
 // wkCrashNotice is what the Browser view says after the web process died (reason: 0 crash, 1 memory).
 func wkCrashNotice(reason int, retried bool) string {
 	switch {
@@ -127,7 +143,7 @@ func wkCrashNotice(reason int, retried bool) string {
 	case reason == 1:
 		return "The page used too much memory and was reloaded."
 	default:
-		return "The page crashed, so I reloaded it with graphics acceleration off. It stays off on this computer."
+		return "The page crashed, so I reloaded it with graphics acceleration off. Restart Argus to get it back with a steadier renderer."
 	}
 }
 
@@ -141,7 +157,7 @@ func wkHostCrashNotice(reason int, retried bool) string {
 	case reason == 1:
 		return "Argus's window ran out of memory with many browser tabs open, so I reloaded it with graphics acceleration off."
 	default:
-		return "I reloaded Argus with graphics acceleration off."
+		return "I reloaded Argus with graphics acceleration off. Restart Argus to get it back with a steadier renderer."
 	}
 }
 
@@ -176,7 +192,7 @@ func argusWKHostCrashed(reason, retried C.int) {
 	// The app's own page died and is being reloaded (browser_native_linux.c, argus_wk_on_host_terminated). Next start
 	// runs in safe graphics too, as after a tab's crash.
 	_ = os.MkdirAll(filepath.Dir(wkSafeFile()), 0o700)
-	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\napp-page=crashed\n"), 0o600)
+	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\napp-page=crashed\n"+wkSafeMark()), 0o600)
 	b := linuxWK
 	b.mu.Lock()
 	b.notice = wkHostCrashNotice(int(reason), retried != 0)
@@ -200,7 +216,7 @@ func argusWKCrashed(tabID, reason, retried C.int) {
 			sink = "missing (muted-video)" // next start falls back to media off (wkMutedVideoPlan)
 		}
 	}
-	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\naudio-sink="+sink+"\n"), 0o600)
+	_ = os.WriteFile(wkSafeFile(), []byte(time.Now().Format(time.RFC3339)+"\naudio-sink="+sink+"\n"+wkSafeMark()), 0o600)
 	b := linuxWK
 	b.mu.Lock()
 	b.notice = wkCrashNotice(int(reason), retried != 0)
@@ -457,7 +473,7 @@ func (b *linuxWebKitBrowser) Ensure(onChange func()) error {
 			initErr = errors.New("could not attach native WebKit view to window")
 			return
 		}
-		if wkSafeGraphics() {
+		if mark, err := os.ReadFile(wkSafeFile()); err == nil && wkSoftwareOnly(string(mark)) {
 			C.argus_wk_set_safe(1)
 		}
 		ua := browserUAOverride()

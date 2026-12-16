@@ -264,3 +264,24 @@ func TestWKHostCrashNotice(t *testing.T) {
 		t.Fatalf("host crash notice = %q", got)
 	}
 }
+
+// A first crash only turns WebKit's DMA-BUF renderer off on later starts; acceleration stays on, since drawing
+// without the GPU made pages slow. A crash with that renderer already off turns acceleration off too.
+func TestWKSafeGraphicsSteps(t *testing.T) {
+	t.Setenv("ARGUS_HOME", t.TempDir())
+	t.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "")
+	argusWKCrashed(0, 0, 1)
+	b, _ := os.ReadFile(wkSafeFile())
+	if !strings.Contains(string(b), "dmabuf=on") || wkSoftwareOnly(string(b)) {
+		t.Fatalf("first crash turned acceleration off: %q", b)
+	}
+	if wkSoftwareOnly("2026-12-01T00:00:00Z\naudio-sink=ok\n") {
+		t.Fatal("an older mark turned acceleration off")
+	}
+	t.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+	argusWKCrashed(0, 0, 1)
+	b, _ = os.ReadFile(wkSafeFile())
+	if !wkSoftwareOnly(string(b)) {
+		t.Fatalf("a crash with the DMA-BUF renderer off kept acceleration on: %q", b)
+	}
+}
