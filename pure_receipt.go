@@ -31,6 +31,9 @@ type receiptItem struct {
 	Outcome string  `json:"outcome"`      // "exit 0", "wrote 12 lines", "not run", "stopped", "job 3 running", …
 	OK      bool    `json:"ok"`           // ran and didn't fail
 	Seconds float64 `json:"seconds"`
+	Digest  string  `json:"digest,omitempty"` // the result's SHA-256, first 16 bytes (pure_receipt_sign.go)
+	At      int64   `json:"at,omitempty"`     // when it finished, Unix milliseconds
+	Sig     string  `json:"sig,omitempty"`    // this computer's signature over the fields above
 	ran     bool    // ran at all (not "Not run", not stopped before it started)
 	alias   string  // a bot's tool: the Argus tool it does the job of (bots_pure.go), for the claim check
 }
@@ -47,7 +50,7 @@ const receiptOnMax = 90
 
 // receiptFor reads one call and its result.
 func receiptFor(c llm.ToolCall, res string, took time.Duration) receiptItem {
-	it := receiptItem{Tool: c.Function.Name, On: receiptOn(c), Seconds: float64(took.Milliseconds()) / 1000}
+	it := receiptItem{Tool: c.Function.Name, On: receiptOn(c), Seconds: float64(took.Milliseconds()) / 1000, Digest: resultDigest(res), At: time.Now().UnixMilli()}
 	first := strings.TrimSpace(res)
 	if i := strings.IndexByte(first, '\n'); i >= 0 {
 		first = first[:i]

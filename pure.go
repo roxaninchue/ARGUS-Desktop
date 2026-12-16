@@ -252,7 +252,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Lock()
 			s.hist = append(s.hist, llm.Message{Role: "assistant", Content: line})
 			a.mu.Unlock()
-			done := map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": receipt, "receipt_line": receiptLine(receipt)}
+			done := map[string]any{"seconds": time.Since(started).Seconds(), "steps_cap": true, "receipt": signReceipts(receipt), "receipt_line": receiptLine(receipt)}
 			vg.mark(done)
 			a.temit(s, "done", done)
 			return
@@ -553,10 +553,14 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			if len(sent) > 0 {
 				// Unreleased (plan step 4): the receipt and the claim check, facts for the user (pure_receipt.go).
 				if len(receipt) > 0 {
-					done["receipt"] = receipt
+					done["receipt"] = signReceipts(receipt)
 					done["receipt_line"] = receiptLine(receipt)
 				}
-				if u := unproven(text, receipt); len(u) > 0 {
+				u := unproven(text, receipt)
+				a.mu.Lock()
+				u = append(u, unbackedOutput(text, outputSources(s.hist))...)
+				a.mu.Unlock()
+				if len(u) > 0 {
 					done["unproven"] = u
 					use.Claim = true
 					use.Unproven = u
@@ -748,7 +752,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 		use.Steps = step + 1
 		if ctx.Err() != nil {
-			a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": true, "receipt": receipt, "receipt_line": receiptLine(receipt)}))
+			a.temit(s, "stopped", a.partway(s, ac, "the user pressed Stop", map[string]any{"resumable": true, "receipt": signReceipts(receipt), "receipt_line": receiptLine(receipt)}))
 			return
 		}
 	}
