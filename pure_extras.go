@@ -217,7 +217,16 @@ func checkpointTake(dir, why string) string {
 	if !inRepo(dir) {
 		return ""
 	}
-	sha, err := gitIn(dir, "stash", "create", "argus: "+why)
+	// git stash create writes a commit, which needs an identity; a machine with no user.name/user.email (a fresh
+	// Windows install, a CI runner) failed here and no checkpoint was taken. A stand-in is used only then.
+	var ident []string
+	if n, _ := gitIn(dir, "config", "user.name"); n == "" {
+		ident = append(ident, "-c", "user.name=checkpoint")
+	}
+	if e, _ := gitIn(dir, "config", "user.email"); e == "" {
+		ident = append(ident, "-c", "user.email=checkpoint@localhost")
+	}
+	sha, err := gitIn(dir, append(ident, "stash", "create", "argus: "+why)...)
 	if err != nil {
 		return ""
 	}

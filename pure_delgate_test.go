@@ -72,7 +72,7 @@ func TestDelGateTwoCalls(t *testing.T) {
 	if b == "" {
 		t.Fatal("no backup")
 	}
-	if _, err := os.Stat(filepath.Join(b, strings.TrimPrefix(filepath.ToSlash(paths[0]), "/"))); err != nil {
+	if _, err := os.Stat(filepath.Join(b, strings.TrimPrefix(filepath.ToSlash(strings.TrimPrefix(paths[0], filepath.VolumeName(paths[0]))), "/"))); err != nil {
 		t.Fatal(err)
 	}
 	// the hold was used: the next delete is held again

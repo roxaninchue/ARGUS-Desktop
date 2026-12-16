@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -89,16 +90,22 @@ func TestBotFilesStayInWorkspace(t *testing.T) {
 	_ = os.Symlink(outside, filepath.Join(ws, "escape"))
 
 	ctx := context.Background()
+	q := strconv.Quote // Windows paths carry backslashes, which must be escaped inside JSON
+	root := "/"
+	if v := filepath.VolumeName(outside); v != "" {
+		root = v + `\` // "/" isn't absolute on Windows; the drive's root is
+	}
+	noVol := strings.TrimPrefix(filepath.ToSlash(strings.TrimPrefix(secret, filepath.VolumeName(secret))), "/")
 	for _, c := range []struct{ name, args string }{
-		{"file_read", `{"path":"` + secret + `"}`},
-		{"file_read", `{"path":"../../../../../../` + strings.TrimPrefix(secret, "/") + `"}`},
+		{"file_read", `{"path":` + q(secret) + `}`},
+		{"file_read", `{"path":` + q("../../../../../../"+noVol) + `}`},
 		{"file_read", `{"path":"escape/secret.txt"}`},
 		{"file_read", `{"path":"~/.bashrc"}`},
-		{"file_list", `{"path":"/"}`},
-		{"file_search", `{"pattern":"user","path":"` + outside + `"}`},
-		{"file_write", `{"path":"` + filepath.Join(outside, "new.txt") + `","content":"x"}`},
+		{"file_list", `{"path":` + q(root) + `}`},
+		{"file_search", `{"pattern":"user","path":` + q(outside) + `}`},
+		{"file_write", `{"path":` + q(filepath.Join(outside, "new.txt")) + `,"content":"x"}`},
 		{"file_write", `{"path":"escape/new.txt","content":"x"}`},
-		{"file_edit", `{"path":"` + secret + `","old_text":"user","new_text":"bot"}`},
+		{"file_edit", `{"path":` + q(secret) + `,"old_text":"user","new_text":"bot"}`},
 	} {
 		out := a.botExec(ctx, x, allowed, c.name, c.args)
 		if !strings.HasPrefix(out, "Not run:") || !strings.Contains(out, "outside") {

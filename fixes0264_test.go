@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestImageShownInTheChat(t *testing.T) {
 	if tools.ShowImage == nil {
 		t.Fatal("tools.ShowImage isn't wired")
 	}
-	got := tools.Run(&tools.Env{}, "open_url", `{"target":"`+png+`"}`)
+	got := tools.Run(&tools.Env{}, "open_url", `{"target":`+strconv.Quote(png)+`}`)
 	if !strings.Contains(got, "/argus/img/") {
 		t.Errorf("open_url on a PNG: %q", got)
 	}

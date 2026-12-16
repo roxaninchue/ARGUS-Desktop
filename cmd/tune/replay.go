@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,7 +114,7 @@ func (r *replayRunner) goTest(ctx context.Context, env []string) error {
 	if _, err := exec.LookPath("xvfb-run"); err == nil && os.Getenv("DISPLAY") == "" {
 		name, args = "xvfb-run", append([]string{"-a", "go"}, args...)
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := hidecmd.Hide(exec.CommandContext(ctx, name, args...))
 	cmd.Dir, cmd.Env = r.Repo, append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = r.Stdout, r.Stdout
 	return cmd.Run()

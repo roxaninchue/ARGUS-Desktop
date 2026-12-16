@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -117,7 +118,7 @@ func writeCounts(b *strings.Builder, title string, m map[string]int) {
 
 // git runs git in dir and returns its stdout.
 func git(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := hidecmd.Hide(exec.Command("git", args...))
 	cmd.Dir = dir
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

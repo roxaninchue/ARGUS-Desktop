@@ -34,6 +34,12 @@ func NewShell(kind, path, cwd string) *Shell {
 	if path == "" && runtime.GOOS != "windows" { // 0.25.2: no shell detected (tests, odd setups)
 		kind, path = "sh", "/bin/sh"
 	}
+	// On Windows no detected shell (tests, odd setups) or a POSIX path that can't exist there ("/bin/sh") left path
+	// empty or unusable, and every command failed with "couldn't start the shell: exec: no command". Git Bash is used
+	// when it is installed, else PowerShell.
+	if runtime.GOOS == "windows" && (path == "" || strings.HasPrefix(path, "/")) {
+		kind, path = windowsFallbackShell()
+	}
 	switch kind {
 	case "fish", "tcsh", "csh", "nu", "xonsh":
 		kind, path = "sh", "/bin/sh"
@@ -625,4 +631,33 @@ func firstLine(s string) string {
 		return s[:100] + "…"
 	}
 	return s
+}
+
+// windowsFallbackShell picks a shell on Windows when none was detected: Git Bash first (the agent's commands are
+// POSIX by default), never System32's bash.exe (the WSL launcher), then pwsh, then Windows PowerShell.
+func windowsFallbackShell() (kind, path string) {
+	for _, env := range []string{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"} {
+		root := os.Getenv(env)
+		if root == "" {
+			continue
+		}
+		sub := `Git\bin\bash.exe`
+		if env == "LOCALAPPDATA" {
+			sub = `Programs\Git\bin\bash.exe`
+		}
+		p := root + `\` + sub
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return "bash", p
+		}
+	}
+	if p, err := exec.LookPath("bash"); err == nil && !strings.Contains(strings.ToLower(p), `\windows\system32\`) {
+		return "bash", p
+	}
+	if p, err := exec.LookPath("pwsh"); err == nil {
+		return "pwsh", p
+	}
+	if p, err := exec.LookPath("powershell"); err == nil {
+		return "powershell", p
+	}
+	return "powershell", "powershell.exe"
 }

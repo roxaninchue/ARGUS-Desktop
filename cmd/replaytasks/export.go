@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +36,7 @@ func exportTask(repo string, t Task, dir string, withTests bool) error {
 		{"read-tree", t.BaseSHA},
 		{"checkout-index", "-a", "-f", "--prefix=" + abs + string(filepath.Separator)},
 	} {
-		cmd := exec.Command("git", args...)
+		cmd := hidecmd.Hide(exec.Command("git", args...))
 		cmd.Dir = repo
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -43,7 +44,7 @@ func exportTask(repo string, t Task, dir string, withTests bool) error {
 		}
 	}
 	if withTests && strings.TrimSpace(t.TestPatch) != "" {
-		cmd := exec.Command("git", "apply", "--binary", "--whitespace=nowarn", "-")
+		cmd := hidecmd.Hide(exec.Command("git", "apply", "--binary", "--whitespace=nowarn", "-"))
 		cmd.Dir = abs
 		// Keep git from finding a repo above dir, so the patch applies to the plain tree.
 		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(abs))

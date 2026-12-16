@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -374,7 +375,7 @@ func applyPatch(dir, patch string) error {
 }
 
 func applyPatchArgs(dir, patch string, extra ...string) error {
-	cmd := exec.Command("git", append(append([]string{"apply", "--binary", "--whitespace=nowarn"}, extra...), "-")...)
+	cmd := hidecmd.Hide(exec.Command("git", append(append([]string{"apply", "--binary", "--whitespace=nowarn"}, extra...), "-")...))
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(patch)
 	var errb bytes.Buffer
@@ -403,7 +404,7 @@ func goTest(ctx context.Context, dir string, o mineOptions, p pkgTests) testRun 
 		args = append(args, "-tags", o.Tags)
 	}
 	args = append(args, "-run", runRegex(p.Tests), pkgArg(p.Dir))
-	cmd := exec.CommandContext(ctx, "go", args...)
+	cmd := hidecmd.Hide(exec.CommandContext(ctx, "go", args...))
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	if os.Getenv("GOFLAGS") == "" {
