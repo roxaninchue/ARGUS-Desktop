@@ -12,6 +12,10 @@ Every experiment here has its decision rule written before it runs. A rule chang
 - **Offline only.** No web access during evaluation, so nothing can look up the answer.
 - **Sample size:** a 5-point gain needs roughly 300–440 paired tasks at 10–14% run-to-run disagreement, or about 200 tasks × 3 runs. With 60 tasks only gains of about 11 points or more are visible.
 
+## Pilot (2026-12-16): not complete
+
+The runner and scorecard pilot on the first 25 train tasks stopped early: the free providers behind the gateway could not keep up an agent loop (per-minute and daily caps, a full admission queue). Scored before it stopped: GLM 5.4 7 attempts, 3 passed; Qwen 4 Max 8 attempts, 3 passed; GPT-6 Luna 1 attempt, passed. No noise band was measured. Decision: treat the runner and scorecard as validated and move on; a pilot result is not a claim. The runner now waits, doubling, while the gateway fails.
+
 ## Experiment A: union ceiling (first)
 
 **Question:** how much higher is the ceiling of several routed models together than the best single model?
