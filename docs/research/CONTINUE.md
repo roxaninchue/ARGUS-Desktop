@@ -18,6 +18,7 @@ Done:
 - Commit-replay task factory `cmd/replaytasks`: 47728f4d (factory, tests, CHANGELOG), 28652462 (stream results, `-resume`), 2f260ab5 (package named by `./dir` path), 3246361 (names scrubbed from test patches; module path as `{{module}}`).
 - First 55 tasks in `eval/replay/tasks.jsonl` (1070da4a, ebef1ae) from the first 64 candidates; factory box ticked.
 - Factory run finished: all 412 candidates judged, 332 tasks in `eval/replay/tasks.jsonl` (d491204); 80 skipped. Counts in `LOG.md`.
+- Versioned weights file: `internal/weights/weights.json` (7e4fe22), read by the loop guard and tool loop (cc19d40).
 
 In progress when this was written:
 
@@ -25,12 +26,11 @@ In progress when this was written:
 
 ## Next steps, in order
 
-1. Versioned settings file: move scattered tunable constants into one weights file with a version.
-2. Tag every run trace with the settings version and persist it.
-3. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.
-4. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
-5. Split a locked test set off the 332 tasks.
-6. After launch: Experiment A (union ceiling), then Experiment B (self-tuning). Rules are in `harness-proof-plan.md`; do not start B without its decision rule fixed.
+1. Tag every run trace with the settings version and persist it.
+2. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.
+3. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
+4. Split a locked test set off the 332 tasks.
+5. After launch: Experiment A (union ceiling), then Experiment B (self-tuning). Rules are in `harness-proof-plan.md`; do not start B without its decision rule fixed.
 
 ## Rules for this work
 

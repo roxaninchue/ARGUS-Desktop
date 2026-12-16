@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-16: One weights file for the harness's numbers
+- **Level:** Type 0 → 0.5 groundwork.
+- **Commit:** 7e4fe22 (`internal/weights`, `weights.json`), cc19d40 (loop guard and tool loop read it).
+- **What we did:** gathered 14 tunable numbers (8 loop-guard thresholds, 6 tool-loop budgets) into one embedded `weights.json` with a hand-bumped version. `ID()` gives `v1-` plus a hash of the values, so two files with the same values share an ID and any change makes a new one. A file with an unknown or missing field, or a value out of range, is refused. The harness now reads these values instead of its own constants.
+- **What went well:** same values as before, so no behaviour change; the root package builds and the new wiring test passes.
+- **What went wrong:** the machine restarted and lost the toolchain, reinstalled. In the short root-package run, TestNativeWebKitLinux and TestSettleSpeedLive fail, and fail the same way on the commit before this change: an environment gap here, not this change.
+- **Numbers:** 14 settings, 1 version. No model runs.
+- **Decision / next step:** prompt wording stays out of the file, by the proof plan's rule. Next: tag every run trace with the weights ID.
+
 ## 2026-12-16: All 412 candidates judged, 332 tasks in
 - **Level:** Type 0 → 0.5 groundwork.
 - **Commit:** 770a243, 0db4047, fee60ef, 9827978, d491204 (tasks pushed after each chunk of the resumed run).
