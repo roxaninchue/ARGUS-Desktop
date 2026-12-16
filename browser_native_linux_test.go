@@ -260,7 +260,8 @@ func TestNativeWebKitLinuxHostCrashReshow(t *testing.T) {
 }
 
 func TestWKHostCrashNotice(t *testing.T) {
-	if got := wkHostCrashNotice(0, true); got != "I reloaded Argus with graphics acceleration off." {
+	// Dec 2026: the first crash keeps acceleration on (browser_native_linux.c), so the notice no longer says it's off.
+	if got := wkHostCrashNotice(0, true); got != "I reloaded Argus." {
 		t.Fatalf("host crash notice = %q", got)
 	}
 }

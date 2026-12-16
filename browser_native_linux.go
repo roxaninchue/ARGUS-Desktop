@@ -143,7 +143,7 @@ func wkCrashNotice(reason int, retried bool) string {
 	case reason == 1:
 		return "The page used too much memory and was reloaded."
 	default:
-		return "The page crashed, so I reloaded it with graphics acceleration off. Restart Argus to get it back with a steadier renderer."
+		return "The page crashed, so I reloaded it with graphics acceleration off for this tab."
 	}
 }
 
@@ -155,9 +155,9 @@ func wkHostCrashNotice(reason int, retried bool) string {
 	case !retried:
 		return "Argus's window keeps crashing with this many browser tabs open. Close a few tabs and restart Argus."
 	case reason == 1:
-		return "Argus's window ran out of memory with many browser tabs open, so I reloaded it with graphics acceleration off."
+		return "Argus's window ran out of memory with many browser tabs open, so I reloaded it."
 	default:
-		return "I reloaded Argus with graphics acceleration off. Restart Argus to get it back with a steadier renderer."
+		return "I reloaded Argus."
 	}
 }
 

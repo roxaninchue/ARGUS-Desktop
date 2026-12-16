@@ -402,7 +402,12 @@ static void argus_wk_on_terminated(WebKitWebView *wv, WebKitWebProcessTerminatio
     n++;
     g_object_set_data(G_OBJECT(wv), "argus-crash-at", GINT_TO_POINTER(nowS > 0 ? nowS : 1));
     g_object_set_data(G_OBJECT(wv), "argus-crash-n", GINT_TO_POINTER(n));
-    argus_wk_set_safe(1);
+    /* Dec 2026: the first crash turns acceleration off for the crashed tab only; every other view (the app's page
+     * included) stayed in software for the rest of the session before, and a long chat painted in software pinned a
+     * core. A second crash within the minute turns safe graphics on for every view. */
+    WebKitSettings *cs = webkit_web_view_get_settings(wv);
+    if (cs) webkit_settings_set_hardware_acceleration_policy(cs, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    if (n >= 2) argus_wk_set_safe(1);
     int retry = n <= 2;
     if (retry) g_timeout_add(400, argus_wk_reload_later, g_object_ref(wv));
     if (tabId > 0) argusWKCrashed(tabId, (int)reason, retry);
@@ -452,9 +457,14 @@ static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTermi
     g_object_set_data(G_OBJECT(wv), "argus-crash-n", GINT_TO_POINTER(n));
     /* The page that places the tab stack is gone: hide it until the reloaded page sends its bounds again. */
     argus_wk_host_gone();
-    argus_wk_set_safe(1);
-    WebKitSettings *s = webkit_web_view_get_settings(wv);
-    if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    /* Dec 2026: the first crash reloads the app's page with acceleration kept. Painting the chat in software after
+     * one crash pinned a core and froze the chat pane for the rest of the session. A second crash within the minute
+     * turns safe graphics on for every view, the app's page included. */
+    if (n >= 2) {
+        argus_wk_set_safe(1);
+        WebKitSettings *s = webkit_web_view_get_settings(wv);
+        if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    }
     int retry = n <= 3;
     if (retry) g_timeout_add(300, argus_wk_host_reload_later, g_object_ref(wv));
     argusWKHostCrashed((int)reason, retry);
