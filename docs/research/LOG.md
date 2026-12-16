@@ -17,6 +17,13 @@ Template:
 
 ---
 
+## 2026-12-16: Locked test split
+- **Level:** Type 0.5, measurement.
+- **What we did:** `replaytasks split` and `eval/replay/splits.json`. 332 tasks: 17 outsized (fix over 2000 lines, about the top 5%) kept out; 315 split 157 train, 62 validation, 96 locked test, stratified by package (root/internal) and base result (build_fail/test_fail), dealt by sha256 of a salt plus the task id (salt `argus-split-v1`).
+- **Why these numbers:** the plan needs the locked set scored once per claim. With 96 tasks and 3 runs, only gains of roughly 10 points or more will show; Experiment A can use all 315 non-outsized tasks, since it tunes nothing.
+- **What went well:** deterministic, tested, and the rule lives in code.
+- **Next step:** the runner. It needs model access through the gateway and a headless one-task mode.
+
 ## 2026-12-16: Scorecard
 - **Level:** Type 0.5, measurement.
 - **What we did:** `cmd/scorecard` scores results files. Per group (model, weights, or both): pass rate with a 95% task-bootstrap interval, any-run rate, noise band, cost/tokens/seconds per solved task. Union ceiling for Experiment A, compared against the best model's any-run rate so extra attempts don't count as routing headroom. Paired comparison for Experiment B. Fixed bootstrap seed (10,000 resamples).

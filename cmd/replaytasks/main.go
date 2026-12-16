@@ -31,6 +31,8 @@ func main() {
 		err = runMine(os.Args[2:])
 	case "export":
 		err = runExport(os.Args[2:])
+	case "split":
+		err = runSplit(os.Args[2:])
 	case "-h", "-help", "--help", "help":
 		usage()
 		return
@@ -47,7 +49,8 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   replaytasks mine   -repo DIR -out tasks.jsonl [-skips skips.jsonl] [-validate=true] [-jobs N] [-max N] [-want N] [-tags T] [-redact FILE] [-resume]
-  replaytasks export -repo DIR -tasks tasks.jsonl -id ID -dir OUT [-hide-tests]`)
+  replaytasks export -repo DIR -tasks tasks.jsonl -id ID -dir OUT [-hide-tests]
+  replaytasks split  -tasks tasks.jsonl -out splits.json [-salt S] [-max-lines N] [-locked F] [-validation F]`)
 }
 
 func runMine(args []string) error {

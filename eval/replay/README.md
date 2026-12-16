@@ -27,3 +27,15 @@ The words file lists names to keep out of prompts and test patches and lives out
 patch the module path is written `{{module}}` (export puts the base commit's module path back before applying
 it), and the words are replaced on added lines; the scrubbed tests are what validation grades. A patch that
 still names someone on a line the base already has is skipped as `test patch names someone`.
+
+## Splits
+
+`splits.json` divides the tasks into train (157), validation (62) and locked test (96), with 17 outsized
+fixes (more than 2000 changed lines) kept out of all three. Each set has the same mix of graded package
+(root or internal) and base result (build fails or test fails); within each group tasks are dealt by
+`sha256(salt + id)`. Rebuild it with:
+
+    go run ./cmd/replaytasks split -tasks eval/replay/tasks.jsonl -out eval/replay/splits.json
+
+The locked set is scored once per claim and never shown to a tuning loop or used to accept an edit. Changing
+the salt, the shares or the size limit makes a new split; a claim names the split it was scored on.
