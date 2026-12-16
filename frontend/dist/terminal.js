@@ -2091,17 +2091,24 @@ const ArgusTerminal = (() => {
       if (t) t.alive = false;
       renderChrome();
     });
+    // Progress from several installs at once repainted the whole dialog dozens of times a second and froze the
+    // app (Dec 2026): progress events repaint at most once a frame.
+    let envPaintRaf = 0;
+    const paintEnvSoon = () => {
+      if (!envModal || envPaintRaf) return;
+      envPaintRaf = requestAnimationFrame(() => { envPaintRaf = 0; if (envModal) paintEnvModal(); });
+    };
     on("term_dl", d => {
       if (!d || !d.id) return;
       dlProgress[d.id] = { status: d.status || "", percent: d.percent || 0, done: !!d.done, error: d.error || "" };
-      if (envModal) paintEnvModal();
+      paintEnvSoon();
     });
     on("term_dev", d => {
       if (!d || !d.id) return;
       const key = d.instance_id || d.id;
       devProgress[key] = { status: d.status || "", done: !!d.done, error: d.error || "" };
-      if (d.done && !d.error) setTimeout(() => { if (devProgress[key] && devProgress[key].done) { delete devProgress[key]; if (envModal) paintEnvModal(); } }, 4000);
-      if (envModal) paintEnvModal();
+      if (d.done && !d.error) setTimeout(() => { if (devProgress[key] && devProgress[key].done) { delete devProgress[key]; paintEnvSoon(); } }, 4000);
+      paintEnvSoon();
     });
     on("term_instances", list => {
       if (Array.isArray(list)) {
