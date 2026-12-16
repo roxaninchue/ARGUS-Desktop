@@ -38,6 +38,7 @@ type Result struct {
 	TokensOut int     `json:"tokens_out"`
 	Seconds   float64 `json:"seconds"`
 	CostUSD   float64 `json:"cost_usd"`
+	Infra     bool    `json:"infra,omitempty"` // the harness or gateway failed this attempt, not the model
 }
 
 // Interval is an estimate with its 95% bootstrap interval.
@@ -138,6 +139,35 @@ func fail(err error) {
 	os.Exit(1)
 }
 
+// dropInfra keeps one result per model, weights, run and task: the first attempt the harness carried through. A task
+// whose every attempt the harness lost keeps its first one, scored as a fail, so a flaky gateway never raises a pass rate.
+func dropInfra(in []Result) []Result {
+	type key struct {
+		model, weights, task string
+		run                  int
+	}
+	real := map[key]bool{}
+	for _, r := range in {
+		if !r.Infra {
+			real[key{r.Model, r.Weights, r.Task, r.Run}] = true
+		}
+	}
+	kept := map[key]bool{}
+	var out []Result
+	for _, r := range in {
+		k := key{r.Model, r.Weights, r.Task, r.Run}
+		if r.Infra {
+			if real[k] || kept[k] {
+				continue
+			}
+			kept[k] = true
+			r.Pass = false
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // Read reads results, one JSON object per line; blank lines are skipped.
 func Read(r io.Reader) ([]Result, error) {
 	var out []Result
@@ -157,7 +187,7 @@ func Read(r io.Reader) ([]Result, error) {
 		}
 		out = append(out, x)
 	}
-	return out, sc.Err()
+	return dropInfra(out), sc.Err()
 }
 
 func groupName(r Result, by string) string {

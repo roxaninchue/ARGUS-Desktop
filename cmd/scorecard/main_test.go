@@ -116,3 +116,19 @@ func TestDroppedAndBadInput(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// A harness failure is replaced by the rerun that got through, and one never rerun counts once, as a fail.
+func TestReadDropsInfraReruns(t *testing.T) {
+	in := `{"task":"a","model":"m","weights":"w","run":1,"infra":true}
+{"task":"a","model":"m","weights":"w","run":1,"pass":true}
+{"task":"b","model":"m","weights":"w","run":1,"infra":true}
+{"task":"b","model":"m","weights":"w","run":1,"infra":true}
+`
+	rs, err := Read(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 2 || rs[0].Task != "a" || !rs[0].Pass || rs[1].Task != "b" || rs[1].Pass {
+		t.Fatalf("got %+v", rs)
+	}
+}

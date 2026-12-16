@@ -55,6 +55,7 @@ type replayResult struct {
 	Status    map[string]string `json:"status,omitempty"`
 	GradeSecs float64           `json:"grade_seconds"`
 	Build     bool              `json:"build_failed,omitempty"`
+	Infra     bool              `json:"infra,omitempty"` // the harness or gateway failed, not the model: rerun, not scored
 	At        string            `json:"at"`
 }
 
@@ -119,6 +120,7 @@ func TestReplayRun(t *testing.T) {
 		}
 		res := replayAttempt(t, a, bin, repo, tasksFile, id, i, run, perTask)
 		res.Model, res.Weights, res.Run = model, wid, run
+		res.Infra = res.Error != "" && !res.Stopped && !res.Pass
 		res.At = time.Now().UTC().Format(time.RFC3339)
 		if err := replayAppend(out, res); err != nil {
 			t.Fatal(err)
@@ -159,6 +161,7 @@ func replayIDs(t *testing.T, repo string) []string {
 // replayDone is the tasks this model, weights and run already have a result for.
 func replayDone(out, model, wid string, run int) map[string]bool {
 	done := map[string]bool{}
+	infra := map[string]int{}
 	f, err := os.Open(out)
 	if err != nil {
 		return done
@@ -169,11 +172,21 @@ func replayDone(out, model, wid string, run int) map[string]bool {
 	for sc.Scan() {
 		var r replayResult
 		if json.Unmarshal(sc.Bytes(), &r) == nil && r.Model == model && r.Weights == wid && r.Run == run {
-			done[r.Task] = true
+			if !r.Infra {
+				done[r.Task] = true
+				continue
+			}
+			// An attempt the harness lost is tried again, up to replayInfraTries times in all.
+			if infra[r.Task]++; infra[r.Task] >= replayInfraTries {
+				done[r.Task] = true
+			}
 		}
 	}
 	return done
 }
+
+// replayInfraTries is how many harness failures one task may have in a run before it is left alone.
+const replayInfraTries = 3
 
 var replayMu sync.Mutex
 
