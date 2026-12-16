@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,6 +94,12 @@ func TestViewerOpenAndServe(t *testing.T) {
 	files := map[string][]byte{
 		"code.go": []byte("\uFEFFpackage main\n"), "big.log": big, "blob.bin": bytes.Repeat([]byte{0, 0xff}, 3000),
 		"song.mp3": append([]byte("ID3\x04\x00"), bytes.Repeat([]byte{1, 0}, 5000)...), "t <b>x &amp; y.txt": []byte("hi"),
+	}
+	odd := "t <b>x &amp; y.txt"
+	if runtime.GOOS == "windows" {
+		odd = "t x &amp; y.txt" // Windows refuses < and > in a file name
+		delete(files, "t <b>x &amp; y.txt")
+		files[odd] = []byte("hi")
 	}
 	for n, b := range files {
 		viewWrite(t, dir, n, b)
@@ -187,11 +194,11 @@ func TestViewerOpenAndServe(t *testing.T) {
 		t.Fatalf("deleted: %d", rr.Code)
 	}
 	// A name with markup and spaces is escaped in the URL.
-	odd := a.ViewerOpen(filepath.Join(dir, "t <b>x &amp; y.txt"))
-	if strings.ContainsAny(odd.URL[len(viewRoute):], " <>") || odd.Name != "t <b>x &amp; y.txt" {
-		t.Fatalf("odd url %q", odd.URL)
+	ov := a.ViewerOpen(filepath.Join(dir, odd))
+	if strings.ContainsAny(ov.URL[len(viewRoute):], " <>") || ov.Name != odd {
+		t.Fatalf("odd url %q", ov.URL)
 	}
-	if _, ok := viewFileOf(odd.URL); !ok {
+	if _, ok := viewFileOf(ov.URL); !ok {
 		t.Fatal("escaped url should resolve")
 	}
 }

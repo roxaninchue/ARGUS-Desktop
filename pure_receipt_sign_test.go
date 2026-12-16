@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestReceiptsAreHostSigned(t *testing.T) {
 		t.Fatal("a made-up signature verified")
 	}
 	fi, err := os.Stat(receiptKeyPath())
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) { // Windows has no Unix modes
 		t.Fatalf("key file: %v %v", fi, err)
 	}
 	k1 := string(receiptKey())

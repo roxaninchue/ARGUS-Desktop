@@ -3,6 +3,7 @@ package connect
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/zalando/go-keyring"
@@ -21,7 +22,7 @@ func TestKeychainOrFileFallsBack(t *testing.T) {
 		t.Fatalf("get: %q %v", v, err)
 	}
 	st, err := os.Stat(p)
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) { // Windows has no Unix modes
 		t.Fatalf("file: %v %v", st, err)
 	}
 	if err := s.Delete("argus-account:session"); err != nil {

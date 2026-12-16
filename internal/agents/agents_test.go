@@ -107,8 +107,9 @@ func status(m *Manager, h string) string { v, _ := m.Get(h); return v.Status }
 
 func TestDispatchReturnsImmediately(t *testing.T) {
 	h := newHarness(t, 3, "")
+	work := t.TempDir() // not "/tmp": Windows has none, and an agent whose folder is missing fails at once
 	start := time.Now()
-	r := h.m.HandleMainTool("dispatch_agent", `{"handle":"Fix Tests","task":"Run the tests and fix them"}`, "c1", "/tmp")
+	r := h.m.HandleMainTool("dispatch_agent", `{"handle":"Fix Tests","task":"Run the tests and fix them"}`, "c1", work)
 	if took := time.Since(start); took > 200*time.Millisecond {
 		t.Fatalf("dispatch blocked for %v", took)
 	}
@@ -121,7 +122,7 @@ func TestDispatchReturnsImmediately(t *testing.T) {
 		t.Fatal("result arrived before the agent finished")
 	}
 	// A duplicate handle while it runs is refused (steer instead).
-	if d := h.m.HandleMainTool("dispatch_agent", `{"handle":"fix-tests","task":"again"}`, "c1", "/tmp"); !strings.Contains(d.Result, "already running") {
+	if d := h.m.HandleMainTool("dispatch_agent", `{"handle":"fix-tests","task":"again"}`, "c1", work); !strings.Contains(d.Result, "already running") {
 		t.Fatalf("duplicate dispatch not refused: %s", d.Result)
 	}
 	close(h.f.gate("Run the tests and fix them"))

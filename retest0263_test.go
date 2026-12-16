@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -148,14 +149,14 @@ func TestConfirmPhrasesAreMarkedOnThePage(t *testing.T) {
 func TestCloudRunPageIsCheckedByTheApp(t *testing.T) {
 	a, home := retestApp(t)
 	page := dlWrite(t, filepath.Join(home, "bake-sale", "index.html"), bakeSalePage)
-	done := []bgrunDone{{"file_write", `{"path":"` + page + `"}`}}
+	done := []bgrunDone{{"file_write", `{"path":` + strconv.Quote(page) + `}`}}
 	if why := a.runUntestedIn("design-abc", toDone(done)); why != "" {
 		t.Fatalf("design chat sent back: %q", why)
 	}
 	if why := a.runUntestedIn(mainConv, toDone(done)); why != "" {
 		t.Fatalf("main chat sent back for a page: %q", why)
 	}
-	done = append(done, bgrunDone{"file_write", `{"path":"` + filepath.Join(home, "x.py") + `"}`})
+	done = append(done, bgrunDone{"file_write", `{"path":` + strconv.Quote(filepath.Join(home, "x.py")) + `}`})
 	if why := a.runUntestedIn(mainConv, toDone(done)); why == "" {
 		t.Fatal("a script still needs a test")
 	}

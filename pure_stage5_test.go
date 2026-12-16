@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -436,6 +438,9 @@ func TestPureInstallTool(t *testing.T) {
 		}
 	}
 	// The computer's own package manager, with admin rights, and a failure as a fact.
+	if runtime.GOOS == "windows" {
+		return // the fake programs below are #!/bin/sh scripts, which Windows can't run
+	}
 	fakeProg(t, "pacman", 1)
 	pmHook = func() []string { return []string{"pacman"} }
 	sudoHook = func() []string { return nil }
@@ -706,7 +711,7 @@ func TestPureGitPathIsTheRepo(t *testing.T) {
 	dir := a.prefs.Folder
 	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\ntwo\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b\n"), 0o644)
-	c := gitCall("1", `{"args":"add a.txt","path":"`+dir+`"}`)
+	c := gitCall("1", `{"args":"add a.txt","path":`+strconv.Quote(dir)+`}`)
 	fixed, _ := pureFixCalls([]llm.ToolCall{c}, stage5Sent...)
 	if res := a.pureRun(withDeclines(context.Background()), s, fixed[0]); !strings.HasPrefix(res, "exit 0") {
 		t.Fatalf("add: %q", res)
