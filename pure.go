@@ -229,7 +229,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		}
 	}()
 	envLine := a.pureEnvLine(s, names) // taken once, so every step's system line is the same (pure_envsnap.go)
-	wrapAt := pureMaxSteps // the first wrap-up step: moves up when the turn stalls or runs out of time
+	wrapAt := pureMaxSteps             // the first wrap-up step: moves up when the turn stalls or runs out of time
 	budget := a.pureTurnBudget()
 	stall := 0 // steps in a row that ran nothing new
 	seenRes := map[[32]byte]bool{}
