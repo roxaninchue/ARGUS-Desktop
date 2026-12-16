@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "loop_similar": 0.85,
+  "loop_note_at": 3,
+  "loop_leven_max": 2000,
+  "loop_search_similar": 0.6666666666666666,
+  "loop_window": 20,
+  "loop_min_run": 1200,
+  "loop_min_reps": 12,
+  "loop_screen_near": 12,
+  "nudge_step": 8,
+  "shell_timeout_seconds": 60,
+  "output_cap_chars": 8000,
+  "turn_minutes": 30,
+  "stall_steps": 15,
+  "wrap_tries": 2
+}
