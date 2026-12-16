@@ -30,7 +30,7 @@ The earlier review (`docs/reviews/2026-12-15-gmail-connect.md`) is fully ticked.
 - **20. Rerun all ten cases** and record times.
 - **22. Every distro's desktop end to end** with TestTermDistrosDesktopLive.
 - **23. Downloads panel** on the rail. Go side started on branch wip/downloads; panel, wiring and tests not done.
-- **24. find_tools on** (`pureLookupOn`): tool grouping started, not committed. `TestPureLookupOffSendsAll` and `TestPureFindRun` change when it is turned on.
+- **24. find_tools on** (`pureLookupOn`): done (ff7feb2). A turn sends 20 tools instead of 46, about 63% fewer bytes.
 
 ## Rules for this repo
 
