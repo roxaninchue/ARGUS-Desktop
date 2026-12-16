@@ -5,7 +5,12 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
 - **Windows: commands run when no shell was detected.** With no detected shell (tests, odd setups), or a POSIX path such as `/bin/sh` that can't exist there, every command failed with "couldn't start the shell: exec: no command". `tools.NewShell` now falls back to Git Bash when installed (never System32's WSL `bash.exe`), then pwsh, then Windows PowerShell.
-- **Windows: a written file is named with forward slashes.** doc_write said `Wrote out\report.pdf`; a path inside the chat's folder is now `out/report.pdf` on every OS.
+- **Windows: a written file is named with forward slashes.** doc_write said `Wrote out\report.pdf`; its result now says `out/report.pdf` on every OS (the file card keeps the OS path).
+- **Windows: cd sticks under Git Bash.** Git Bash prints the folder as `/c/Users/…`, which the app couldn't find, so a bare `cd` never moved the shell and each chat stayed in its starting folder. The cwd line now comes from `pwd -W`.
+- **Windows: delete guards read paths the same way.** A target after a `cd` keeps forward slashes (`../bakery`), and a rooted path with no drive letter counts as absolute when checking kept files.
+- **Windows: checkpoints survive CRLF warnings.** Git for Windows' "LF will be replaced by CRLF" warning was read as part of the stash id, so no checkpoint was taken.
+- **Windows: replay exports are byte-exact.** `replaytasks export` turns off `core.autocrlf`, so the exported tree matches the commit.
+- Tests on Windows: paths quoted in JSON args, Unix permission checks and `#!/bin/sh` fake programs skipped, a temp folder instead of `/tmp`, and no `<` `>` in a file name.
 - **A checkpoint works on a machine with no git identity.** `git stash create` needs user.name and user.email; with none set (a fresh Windows install, a CI runner) no checkpoint was taken. A stand-in identity is passed only when none is configured.
 - **The replay and trainer tools hide their console.** `cmd/replaytasks` and `cmd/tune` ran git and go without `hidecmd.Hide`, so TestEveryCommandHidden failed on every platform.
 - Tests: JSON arguments built from Windows paths are now quoted (bots wall, open_url on a PNG), the bots wall checks the drive's root on Windows, and the delete backup test strips the drive letter like `delBackup` does.
