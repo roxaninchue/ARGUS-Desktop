@@ -36,7 +36,9 @@ func exportTask(repo string, t Task, dir string, withTests bool) error {
 		{"read-tree", t.BaseSHA},
 		{"checkout-index", "-a", "-f", "--prefix=" + abs + string(filepath.Separator)},
 	} {
-		cmd := hidecmd.Hide(exec.Command("git", args...))
+		// core.autocrlf=false: Git for Windows turns LF into CRLF on checkout by default, and the export must be the
+		// commit's bytes exactly.
+		cmd := hidecmd.Hide(exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...))
 		cmd.Dir = repo
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -44,7 +46,7 @@ func exportTask(repo string, t Task, dir string, withTests bool) error {
 		}
 	}
 	if withTests && strings.TrimSpace(t.TestPatch) != "" {
-		cmd := hidecmd.Hide(exec.Command("git", "apply", "--binary", "--whitespace=nowarn", "-"))
+		cmd := hidecmd.Hide(exec.Command("git", "-c", "core.autocrlf=false", "apply", "--binary", "--whitespace=nowarn", "-"))
 		cmd.Dir = abs
 		// Keep git from finding a repo above dir, so the patch applies to the plain tree.
 		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(abs))
