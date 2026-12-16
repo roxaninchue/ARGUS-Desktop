@@ -244,6 +244,26 @@ func clipMid(s string, n int) string {
 	return s[:head] + "\n…[" + strconv.Itoa(len(s)-head-tail) + " characters left out to fit the model's context; run the tool again or read the file for the rest]…\n" + s[len(s)-tail:]
 }
 
+// clipArgs shrinks a call's arguments: each long string value keeps its start and end, and the result is still a
+// JSON object. Arguments that aren't a JSON object become a short note of their own.
+func clipArgs(args string, n int) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(args), &m) != nil {
+		b, _ := json.Marshal(map[string]string{"note": strconv.Itoa(len(args)) + " characters of arguments left out to fit the model's context"})
+		return string(b)
+	}
+	for k, v := range m {
+		if s, ok := v.(string); ok && len(s) > n {
+			m[k] = clipMid(s, n)
+		}
+	}
+	b, err := json.Marshal(m)
+	if err != nil || len(b) >= len(args) {
+		b, _ = json.Marshal(map[string]string{"note": strconv.Itoa(len(args)) + " characters of arguments left out to fit the model's context"})
+	}
+	return string(b)
+}
+
 // Fit trims msgs so they and tools fit in budget tokens, and says whether anything was trimmed. Leading system
 // messages stay. The current step (from the last user message on) is kept whole as long as anything older can go.
 // Order: old tool results shrink, old turns go (whole, from the oldest, starting each cut at a user message so no
@@ -301,6 +321,48 @@ func Fit(msgs []Message, tools []Tool, budget int) ([]Message, bool) {
 				rest[i].Content = clipMid(rest[i].Content, lim)
 			}
 		}
+	}
+	// 3b. A long agent turn (16 Dec 2026, a 105k-token turn of file edits against a 32k model): the arguments of the
+	// current turn's earlier calls (whole files written, long edits) shrink, all but the newest assistant message's.
+	// They stay valid JSON, so a provider that parses them still can.
+	lastA := -1
+	for i := len(rest) - 1; i > cur; i-- {
+		if rest[i].Role == "assistant" {
+			lastA = i
+			break
+		}
+	}
+	for i := 0; i < len(rest) && over(); i++ {
+		if i == lastA || rest[i].Role != "assistant" || len(rest[i].ToolCalls) == 0 {
+			continue
+		}
+		calls := append([]ToolCall(nil), rest[i].ToolCalls...) // the history's own calls are never changed
+		for j := range calls {
+			if len(calls[j].Function.Arguments) > 1500 {
+				calls[j].Function.Arguments = clipArgs(calls[j].Function.Arguments, 600)
+			}
+		}
+		rest[i].ToolCalls = calls
+	}
+	// 3c. Still over: the current turn's oldest steps go, each assistant message with its results, keeping the
+	// newest two steps whole, so the model still sees what it just did.
+	for over() {
+		var steps []int
+		for i := cur + 1; i < len(rest); i++ {
+			if rest[i].Role == "assistant" {
+				steps = append(steps, i)
+			}
+		}
+		if len(steps) <= 2 {
+			break
+		}
+		a := steps[0]
+		b := a + 1
+		for b < len(rest) && rest[b].Role == "tool" {
+			b++
+		}
+		rest = append(rest[:a:a], rest[b:]...)
+		dropped = true
 	}
 	// 4. Last resort: the user's own message, clipped in the middle.
 	if over() && cur < len(rest) && len(rest[cur].Content) > 4000 {

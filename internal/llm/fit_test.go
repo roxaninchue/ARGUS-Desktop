@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -154,5 +155,56 @@ func TestWindowFor(t *testing.T) {
 	}
 	if b := BudgetFor(65536); b <= 40000 || b >= 65536 {
 		t.Fatalf("budget %d", b)
+	}
+}
+
+// A long agent turn on its own outgrows a small window (16 Dec 2026: 105,156 tokens of file edits against a 32,768
+// model). The turn's earlier call arguments shrink to valid JSON, then its oldest steps go, and the newest two steps,
+// the user's message and every call's result stay paired.
+func TestFitLongTurn(t *testing.T) {
+	msgs := []Message{{Role: "system", Content: "persona"}, {Role: "user", Content: "build the adapter"}}
+	for i := 0; i < 120; i++ {
+		id := fmt.Sprint("e", i)
+		c := call(id)
+		args, _ := json.Marshal(map[string]string{"path": "adapter.py", "content": big(9000)})
+		c[0].Function.Arguments = string(args)
+		msgs = append(msgs,
+			Message{Role: "assistant", Content: fmt.Sprint("step ", i), ToolCalls: c},
+			Message{Role: "tool", ToolCallID: id, Content: "Edited adapter.py"})
+	}
+	orig := msgs[2].ToolCalls[0].Function.Arguments
+	budget := BudgetFor(32768) * 60 / 100
+	out, cut := Fit(msgs, nil, budget)
+	if !cut || EstTokens(out, nil) > budget {
+		t.Fatalf("cut %v, %d tokens over %d", cut, EstTokens(out, nil), budget)
+	}
+	if msgs[2].ToolCalls[0].Function.Arguments != orig {
+		t.Fatal("Fit changed the history's call arguments")
+	}
+	if out[1].Role != "user" || out[1].Content != "build the adapter" {
+		t.Fatalf("the user's message: %+v", out[1])
+	}
+	n := len(out)
+	if out[n-2].Content != "step 119" || out[n-4].Content != "step 118" {
+		t.Fatalf("the newest steps: %q, %q", out[n-4].Content, out[n-2].Content)
+	}
+	if len(out[n-2].ToolCalls[0].Function.Arguments) < 9000 {
+		t.Fatal("the newest call's arguments were cut")
+	}
+	calls := map[string]bool{}
+	for _, m := range out {
+		for _, c := range m.ToolCalls {
+			calls[c.ID] = true
+			var v map[string]any
+			if json.Unmarshal([]byte(c.Function.Arguments), &v) != nil {
+				t.Fatalf("call %s arguments are not JSON: %.80s", c.ID, c.Function.Arguments)
+			}
+		}
+		if m.Role == "tool" && !calls[m.ToolCallID] {
+			t.Fatalf("result %s without its call", m.ToolCallID)
+		}
+	}
+	if !strings.Contains(out[0].Content, "left out") {
+		t.Fatal("no note that earlier steps were left out")
 	}
 }
