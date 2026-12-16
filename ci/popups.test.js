@@ -10,9 +10,12 @@ let fails = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { fails++; console.log("FAIL " + m); } else console.log("ok   " + m); };
 
 // ---- the Go constants: backquoted strings and other constants joined with + ----
-const goSrc = ["browser_popups.go", "desk_cdp.go"].map(f => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+// desk_cdp.go joins in internal/pagesense constants (pagesense.ImagesJS): those files are read too, and the package
+// name is dropped from a qualified name.
+const goSrc = ["browser_popups.go", "desk_cdp.go", "internal/pagesense/images.go", "internal/pagesense/click.go"].map(f => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 const consts = {};
 function goConst(name) {
+  name = name.replace(/^\w+\./, "");
   if (consts[name] !== undefined) return consts[name];
   const m = new RegExp("(?:^|\\n)(?:const\\s+)?" + name + "\\s*=\\s*").exec(goSrc);
   if (!m) throw new Error("no const " + name);
@@ -20,7 +23,7 @@ function goConst(name) {
   for (;;) {
     while (/\s/.test(goSrc[i])) i++;
     if (goSrc[i] === "`") { const j = goSrc.indexOf("`", i + 1); out += goSrc.slice(i + 1, j); i = j + 1; }
-    else { const id = /^[A-Za-z_]\w*/.exec(goSrc.slice(i))[0]; out += goConst(id); i += id.length; }
+    else { const id = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?/.exec(goSrc.slice(i))[0]; out += goConst(id); i += id.length; }
     let k = i; while (goSrc[k] === " " || goSrc[k] === "\t") k++;
     if (goSrc[k] === "+") { i = k + 1; continue; }
     break;
