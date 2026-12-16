@@ -64,6 +64,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/weights"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -73,21 +74,22 @@ import (
 	"unicode"
 )
 
-const (
-	loopSimilar  = 0.85 // arguments at least this alike (0..1) count as the same call
-	loopNoteAt   = 3    // the similar call that gets the "Same as" line (this one included)
-	loopLevenMax = 2000 // canonical arguments longer than this are compared by their words instead
+var (
+	// The numbers below come from internal/weights (weights.json); the notes say why each has its value.
+	loopSimilar  = weights.Default.LoopSimilar  // arguments at least this alike (0..1) count as the same call
+	loopNoteAt   = weights.Default.LoopNoteAt   // the similar call that gets the "Same as" line (this one included)
+	loopLevenMax = weights.Default.LoopLevenMax // canonical arguments longer than this are compared by their words instead
 
 	// 0.37.0: web_search queries are compared by their words (searchSimilarity), at least this alike. Tuned on the
 	// live runs (3 Dec 2026): the passport turn's 19 rewordings of "Zambia passport fee" get the "Same as" line from
 	// the 4th and two don't run; per-restaurant searches ("Mike's Kitchen Lusaka opening hours", "Ocean Basket Lusaka
 	// trading hours") and the Ndola research are never counted past one.
-	loopSearchSimilar = 2.0 / 3
+	loopSearchSimilar = weights.Default.LoopSearchSimilar
 
 	// Unreleased (the owner, 7 Dec 2026: "it's kicking in for a part of this turn that was long ago"): a call is
 	// compared with the last loopWindow calls of the turn only. A long build turn reads, edits and tests the same files
 	// many times over; a read 40 calls back isn't the loop this call is in.
-	loopWindow = 20
+	loopWindow = weights.Default.LoopWindow
 )
 
 // loopGuard is one turn's record of the calls made so far. It lives in runPure, so it ends with the turn.
@@ -492,7 +494,7 @@ func isAmount(w string) bool {
 // by letters ({"x":150,"y":500} against {"x":427,"y":640}), and in one run five clicks on different menu items didn't
 // run. A screen call is the same as another only when it does the same steps: the same actions, keys and text, with
 // every point within loopScreenNear pixels. Then it scores 1, otherwise 0.
-const loopScreenNear = 12
+var loopScreenNear = float64(weights.Default.LoopScreenNear)
 
 func screenStepsSimilarity(a, b string) float64 {
 	if a == b {

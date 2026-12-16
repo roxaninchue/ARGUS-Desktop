@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/weights"
 	"os"
 	"strings"
 	"time"
@@ -908,9 +909,9 @@ func runawayTail(s string) int {
 	return 0
 }
 
-const (
-	loopMinRun  = 1200
-	loopMinReps = 12
+var (
+	loopMinRun  = weights.Default.LoopMinRun // internal/weights
+	loopMinReps = weights.Default.LoopMinReps
 )
 
 // pureTurnCwd starts each turn's shell in the working folder. 5 Dec 2026 (real-task eval, Nemotron 3 Ultra): one

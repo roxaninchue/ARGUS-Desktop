@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/lacksonkapapahue/argus-desktop/internal/weights"
 	"net"
 	"net/url"
 	"os"
@@ -34,11 +35,13 @@ import (
 // pureToolsOn switches Stage 1 on. Off, a pure turn is exactly 0.30.1 (no tools sent).
 var pureToolsOn = true
 
-const (
-	pureShellName    = "run_shell"
-	pureNudgeStep    = 8    // 0.37.0: the step whose last result carries pureNudgeLine
-	pureShellTimeout = 60   // seconds a command may run
-	pureOutCap       = 8000 // characters of output the model gets back (the end is kept)
+const pureShellName = "run_shell"
+
+// The numbers below come from internal/weights (weights.json).
+var (
+	pureNudgeStep    = weights.Default.NudgeStep           // 0.37.0: the step whose last result carries pureNudgeLine
+	pureShellTimeout = weights.Default.ShellTimeoutSeconds // seconds a command may run
+	pureOutCap       = weights.Default.OutputCapChars      // characters of output the model gets back (the end is kept)
 )
 
 // pureShellTool is the one tool Stage 1 sends: a command and nothing else (no background jobs yet: Stage 3).
@@ -1587,8 +1590,8 @@ var (
 // runaway turn still ends on a stall, the time budget, today's spend cap, or Stop. Tests set it to a small number.
 var (
 	pureMaxSteps    = noStepLimit
-	pureTurnMinutes = 30
-	pureStallSteps  = 15 // 9 Dec 2026: was 5; with the loop guard no longer holding calls, only a turn truly stuck on one result wraps up
+	pureTurnMinutes = weights.Default.TurnMinutes // internal/weights
+	pureStallSteps  = weights.Default.StallSteps  // 9 Dec 2026: was 5; with the loop guard no longer holding calls, only a turn truly stuck on one result wraps up
 )
 
 // noStepLimit is the step count every loop runs to: in effect none. A turn, a background agent, a bot or a phone
@@ -1648,7 +1651,7 @@ func pureLastStepLine(why string) string {
 
 // pureWrapTries: wrap-up calls after the ceiling. With no tools sent argus-auto still wrote a call as text in 2 of 3
 // live runs; seeing pureLimitNotRun for it, the second call answered.
-const pureWrapTries = 2
+var pureWrapTries = weights.Default.WrapTries
 
 // pureAppNamesHook names the connected apps in tests (nil = the real list).
 var pureAppNamesHook func() []string
