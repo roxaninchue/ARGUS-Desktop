@@ -17,6 +17,12 @@ Template:
 
 ---
 
+## 2026-12-16: Names out of the changelog
+- **Commit:** this one. Docs only.
+- **What we did:** took the remaining personal and company names out of `CHANGELOG.md` (16 mentions across 13 old entries): a person's name in two quoted user lines, the maker's name, and the maker's site address, now written as "the downloads site" or "the site". Meaning of each entry kept.
+- **What is left:** the maker's name and site address are still in code (`internal/brand`, the updater, the persona and postkit fetches, the manual page) and in about 14 other docs. They are live addresses and shipped text, so changing them changes behaviour; not done without a decision.
+- **Next step:** tag run traces with the weights ID.
+
 ## 2026-12-16: One weights file for the harness's numbers
 - **Level:** Type 0 → 0.5 groundwork.
 - **Commit:** 7e4fe22 (`internal/weights`, `weights.json`), cc19d40 (loop guard and tool loop read it).
