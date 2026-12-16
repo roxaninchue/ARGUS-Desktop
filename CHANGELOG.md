@@ -4,6 +4,9 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
+- **Linux: one crash no longer slows the whole app.** A crashed tab used to switch every view, Argus's own window included, to software drawing for the rest of the session, and a long chat drawn that way pinned a core and froze the chat pane. Now only the crashed tab loses acceleration; Argus's window reloads with it kept. A second crash within a minute still turns safe graphics on everywhere.
+- **Linux: WebGL is off in safe graphics.** Once a crash has turned acceleration off, WebGL pages (such as animated wallpapers) no longer run.
+- **Fewer browser tabs on smaller computers.** Argus keeps at most 6 tabs of its own open on a computer with less than 24 GB of memory and 4 under 8 GB (12 otherwise), since each tab is a web process of 130 to 550 MB.
 - **Linux: the built-in browser stays fast after a graphics crash.** A crash (seen on Intel UHD 620 when opening a dropdown) used to turn graphics acceleration off for good, which fixed it but made every page slow. Later starts now only turn off WebKit's DMA-BUF renderer, the usual cause, and keep acceleration; it goes off for good only if a page crashes again with that renderer already off.
 - **Windows: commands run when no shell was detected.** With no detected shell (tests, odd setups), or a POSIX path such as `/bin/sh` that can't exist there, every command failed with "couldn't start the shell: exec: no command". `tools.NewShell` now falls back to Git Bash when installed (never System32's WSL `bash.exe`), then pwsh, then Windows PowerShell.
 - **Windows: a written file is named with forward slashes.** doc_write said `Wrote out\report.pdf`; its result now says `out/report.pdf` on every OS (the file card keeps the OS path).
