@@ -20,6 +20,7 @@ Done:
 - Factory run finished: all 412 candidates judged, 332 tasks in `eval/replay/tasks.jsonl` (d491204); 80 skipped. Counts in `LOG.md`.
 - Versioned weights file: `internal/weights/weights.json` (7e4fe22), read by the loop guard and tool loop (cc19d40).
 - Run traces: every turn appends a JSON line with its weights ID to `traces/turns.jsonl` in the app folder (`trace_app.go`).
+- Environment snapshot: `internal/envsnap` + `pure_envsnap.go`, one sentence in the system line before the first step.
 
 In progress when this was written:
 
@@ -27,10 +28,9 @@ In progress when this was written:
 
 ## Next steps, in order
 
-1. Environment snapshot: OS, toolchain and repo state handed to the model before its first step.
-2. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
-3. Split a locked test set off the 332 tasks.
-4. After launch: Experiment A (union ceiling), then Experiment B (self-tuning). Rules are in `harness-proof-plan.md`; do not start B without its decision rule fixed.
+1. Scorecard: pass rate, rerun noise band and cost per solved task, per model, with a 95% task-bootstrap interval.
+2. Split a locked test set off the 332 tasks.
+3. After launch: Experiment A (union ceiling), then Experiment B (self-tuning). Rules are in `harness-proof-plan.md`; do not start B without its decision rule fixed.
 
 ## Rules for this work
 

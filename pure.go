@@ -228,6 +228,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			a.mu.Unlock()
 		}
 	}()
+	envLine := a.pureEnvLine(s, names) // taken once, so every step's system line is the same (pure_envsnap.go)
 	wrapAt := pureMaxSteps // the first wrap-up step: moves up when the turn stalls or runs out of time
 	budget := a.pureTurnBudget()
 	stall := 0 // steps in a row that ran nothing new
@@ -271,7 +272,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 		turn.Seed(pin)
 		notes.tick(ctx) // the task note follows the work: written again after a dump (pure_notes.go)
 		if len(sent) > 0 {
-			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureTeamLine(names)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
+			msgs = pureSystemVoice(msgs, time.Now(), pureToolsLine(a.pureTermFor(s), names...)+envLine+pureAskVoiceFor(names)+a.pureToolVoiceLine()+a.pureTeamLine(names)+a.pureUserLine()+pureSelfLine(a.pureTermFor(s).Dir, toolNamed(names, pureShellName))+notes.system()+lastStop, a.pureVoiceFor())
 			msgs = withViews(msgs, view) // 0.39.0: a browser_screenshot from the step before, right after its result
 		} else {
 			msgs = pureSystemVoice(msgs, time.Now(), pureNoTools+a.pureUserLine()+notes.system()+lastStop, a.pureVoiceFor())

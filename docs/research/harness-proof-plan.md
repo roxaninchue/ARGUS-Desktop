@@ -41,5 +41,5 @@ Every experiment here has its decision rule written before it runs. A rule chang
 - [ ] Host-signed tool receipts; flag tool output in model text that has no receipt.
 - [x] Commit-replay factory and the first 50 tasks. Factory done (`cmd/replaytasks`); 55 tasks committed in `eval/replay/` from the first 64 candidates, test patches scrubbed of names (3246361, ebef1ae).
 - [ ] Scorecard under `ci/` that reports pass rate, noise band and cost per solved task per model.
-- [ ] Environment and toolchain snapshot before the first turn.
+- [x] Environment and toolchain snapshot before the first turn. `internal/envsnap` through the chat's own shell; one sentence in the system line.
 - [ ] Continuation of truncated replies.

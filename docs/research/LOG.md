@@ -17,6 +17,13 @@ Template:
 
 ---
 
+## 2026-12-16: Environment snapshot before the first step
+- **Level:** Type 0.5, one of the cheap proven wins in the roadmap.
+- **What we did:** before a turn's first step, the chat's own shell reports installed toolchains (Go, Python, Node, git with versions) and the git state of the folder (branch, commit, uncommitted file count). One sentence of facts joins the system line. Once per turn; cached 10 minutes per chat and folder; dropped if it takes over 4 seconds; skipped when the turn has no shell.
+- **What went well:** runs through the same shell as the model's commands, so it describes the right machine and folder. The short root suite shows only the two known browser failures.
+- **What is not known yet:** whether it saves steps or raises pass rate. That is a measured claim for the scorecard, not assumed here.
+- **Next step:** the scorecard, then the locked split.
+
 ## 2026-12-16: Traces kept with their weights ID
 - **Level:** Type 0.5 groundwork.
 - **What we did:** each turn's trace now carries the weights ID and end time and is appended to `traces/turns.jsonl` in the app folder (one JSON line per turn, rotated at 20 MB). Private chats keep none. The trace holds models, tools, timings, token counts and errors, not the chat's words.
