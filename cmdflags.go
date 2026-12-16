@@ -611,7 +611,7 @@ func delTargetPath(a, dir string) string {
 	if dir == "" || filepath.IsAbs(a) || strings.HasPrefix(a, "~") || (len(a) >= 2 && a[1] == ':') {
 		return a
 	}
-	return filepath.Join(dir, a)
+	return filepath.ToSlash(filepath.Join(dir, a)) // "../bakery" on every OS, as the command wrote it
 }
 
 // scriptRun is a command that runs inline code (python -c, node -e, perl -e, a heredoc into python).

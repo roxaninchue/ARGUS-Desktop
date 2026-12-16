@@ -164,7 +164,8 @@ func keepHit(target, cwd, full string) bool {
 			t = filepath.Join(h, strings.TrimPrefix(t, "~"))
 		}
 	}
-	if !filepath.IsAbs(t) {
+	// A rooted path ("/home/x" or "\\home\\x") is absolute here even on Windows, where IsAbs wants a drive letter.
+	if !filepath.IsAbs(t) && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, `\\`) {
 		t = filepath.Join(cwd, t)
 	}
 	t = filepath.Clean(t)
