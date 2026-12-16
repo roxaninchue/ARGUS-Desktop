@@ -521,9 +521,9 @@ func (a *App) pureDocChange(ctx context.Context, s *session, name, p string, m m
 	}
 	s.noteWrite(full, string(before), exists) // Changes lists it and can put it back (pure_changes.go)
 	if name == pureDocEditName {
-		return "Edited " + shown + ": " + summary + "."
+		return "Edited " + filepath.ToSlash(shown) + ": " + summary + "."
 	}
-	res := "Wrote " + shown
+	res := "Wrote " + filepath.ToSlash(shown) // "out/report.pdf" on every OS
 	if exists {
 		res += " (replaced the old one)"
 	} else {

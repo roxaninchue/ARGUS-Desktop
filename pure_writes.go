@@ -388,7 +388,7 @@ func (a *App) pureWriteRun(ctx context.Context, s *session, c llm.ToolCall) stri
 func pureShown(e *tools.Env, full string) string {
 	if e.Shell != nil {
 		if r, err := filepath.Rel(e.Shell.Cwd(), full); err == nil && r != "." && !strings.HasPrefix(r, "..") {
-			return filepath.ToSlash(r) // the same "out/report.pdf" on every OS, not "out\\report.pdf" on Windows
+			return r
 		}
 	}
 	s := e.Shown(full)
