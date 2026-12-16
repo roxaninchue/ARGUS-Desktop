@@ -13,7 +13,7 @@ Status 2026-12-16. Read `harness-proof-plan.md` first; its rules win over this f
 
 - `internal/weights`: `ARGUS_WEIGHTS=<file>` makes the whole process run a candidate weights file without a rebuild (a bad file stops the process, never a silent default). `Weights.Set(key, value)` makes a candidate with one changed field, validated. Test: `TestOverrideAndSet`.
 
-## What the trainer must do (cmd/tune, not built yet)
+## What the trainer must do (cmd/tune: built against a fake model)
 
 One pinned model. 10 iterations. Each iteration:
 
@@ -46,8 +46,15 @@ After 10 iterations: confirm the champion on fresh validation runs (corrects for
 - Each model-group named `eval-*` on the gateway uses only its own members, with no fallback, so a down provider fails fast instead of switching models mid-experiment.
 - Choose the pinned model by capacity first: whichever provider you can pay for. GLM and Qwen add about 6,000 provider-side prompt tokens per call.
 
+## The trainer as built (2026-12-16)
+
+- `go run ./cmd/tune -fake` runs the whole loop on a scripted model: noise runs, propose, train check, validation gate, log, champion, confirm, and with `-locked` the claim. State is in `-dir` (rows, log, baseline, champion, candidate files), and a stopped run continues where it was. The exact rules are in `harness-proof-plan.md`, "Experiment B decision rules".
+- The fake's tasks follow rules tied to weights fields (a cut output cap, a short stall limit or command timeout, an overflow when the cap is too big), with outcomes that flip between runs. Tests: TestGate, TestTrainCheck, TestProposer, TestFakeModel, TestTunerFindsTheFix, TestTunerResumes.
+- On the real split (62 validation tasks) at 5% flip, the fake shows the power problem: the 2x output-cap step, worth about 15 points on its tasks, measured +9.1 points [-1.1, +19.9] and was rejected; the 4x step passed at +14.0 [+3.8, +24.2]. Fixes worth about 5 points (stall limit, command timeout) never clear the gate. Expect the real run to accept only large effects unless validation grows.
+- Not done: the real replay runner behind the `Runner` interface (`-fake` is the only mode), and an LLM proposer (the rule proposer only knows the symptoms listed in `propose.go`).
+
 ## Suggested build order
 
-1. `cmd/tune` with a `-fake` model: a scripted stand-in that passes or fails tasks by a rule tied to a weights field, so propose, gate, log and champion logic are tested at no cost.
+1. Done: `cmd/tune` with a `-fake` model: a scripted stand-in that passes or fails tasks by a rule tied to a weights field, so propose, gate, log and champion logic are tested at no cost.
 2. Wire the real replay runner behind it (it already writes the rows the scorecard reads).
 3. Noise runs on validation, then the 10 iterations, then the locked claim.

@@ -40,6 +40,18 @@ The runner and scorecard pilot on the first 25 train tasks stopped early: the fr
 - **Then:** repeat on a second model without retraining, then Terminal-Bench 2, offline.
 - **Kill:** no locked-test effect after 10 iterations. Keep the traces, receipts, factory and router; drop the trainer.
 
+### Experiment B decision rules (fixed 2026-12-16, before any run)
+
+Built as `cmd/tune`. These are the rules; changing one after seeing results voids the run.
+
+- **Noise:** the baseline weights on validation, 3 runs, pinned model. Noise band = the larger of half the share of tasks that flip between runs and the mean difference between two runs' pass rates (the scorecard's definition).
+- **Propose:** one field of `weights.json`, from symptoms in the champion's failing train rows (cut tool output, timed-out commands, stalled turns, turns out of time, context overflow, repeated calls). Each proposal names its hypothesis and the train tasks it expects to fix. A step already tried is not proposed again; the next step out may be.
+- **Train check (tripwire, not the decision):** the candidate runs the expected tasks plus the canary (the train tasks the champion passed in its last full train run). It passes when at least one expected task passes and it loses at most max(2, ceil(2 × noise band × canary size)) canary tasks.
+- **Validation gate:** the candidate's one validation run, paired by task with every validation row of the champion. Accept when the paired gain's 95% task-bootstrap interval is above zero and the gain is above the noise band; or when the gain is not negative, its interval's low end is above minus the noise band, and cost per solved task is 15% or more lower (dollars when recorded, else tokens). Otherwise reject. Infra rows never count.
+- **Log:** every candidate to `eval/tune/log.jsonl`; an accepted one becomes `eval/tune/champion.json`.
+- **Confirm:** after the iterations, the champion's 3 fresh validation runs against the baseline's noise runs, by the same gate.
+- **Locked claim:** baseline and champion, 3 runs each on the locked set, by the same gate with the noise band the larger of validation's and the baseline's locked reruns. Only this result is cited.
+
 ## Before launch (Type 0.5)
 
 - [x] `weights.json` holding the tunable harness settings, versioned. `internal/weights` (7e4fe22), wired into the loop guard and tool loop (cc19d40); `ID()` names each set as `v1-` plus a hash of the values.
