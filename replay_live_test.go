@@ -110,6 +110,7 @@ func TestReplayRun(t *testing.T) {
 	t.Cleanup(func() { pureConfirmHook = nil })
 
 	started := time.Now()
+	pause := time.Duration(0) // grows while the gateway keeps failing, so a down model doesn't use up every task's reruns
 	for i, id := range ids {
 		if done[id] {
 			continue
@@ -127,8 +128,22 @@ func TestReplayRun(t *testing.T) {
 		}
 		t.Logf("%s pass=%v %.0fs steps=%d tools=%d tokens=%d/%d grade=%v %s", id, res.Pass, res.Seconds, res.Steps, res.Tools, res.TokensIn, res.TokensOut, res.Status, res.Error)
 		replayTrimCache()
+		if !res.Infra {
+			pause = 0
+			continue
+		}
+		pause = min(max(2*pause, replayInfraPause), 4*time.Minute)
+		if budget > 0 && time.Since(started)+pause > budget {
+			t.Logf("gateway failing; stopping the chunk instead of waiting %s", pause)
+			break
+		}
+		t.Logf("gateway failing; waiting %s", pause)
+		time.Sleep(pause)
 	}
 }
+
+// replayInfraPause is the first wait after an attempt the gateway lost; it doubles while failures go on.
+const replayInfraPause = 30 * time.Second
 
 // replayIDs is the task list: ARGUS_REPLAY_ONLY, or a set from splits.json.
 func replayIDs(t *testing.T, repo string) []string {
