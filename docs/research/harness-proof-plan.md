@@ -38,8 +38,8 @@ Every experiment here has its decision rule written before it runs. A rule chang
 
 - [x] `weights.json` holding the tunable harness settings, versioned. `internal/weights` (7e4fe22), wired into the loop guard and tool loop (cc19d40); `ID()` names each set as `v1-` plus a hash of the values.
 - [x] Traces persisted with the weights version. Each turn's trace goes to `traces/turns.jsonl` in the app folder with its weights ID; private chats keep none.
-- [ ] Host-signed tool receipts; flag tool output in model text that has no receipt.
+- [x] Host-signed tool receipts; flag tool output in model text that has no receipt. `pure_receipt_sign.go`: each receipt item carries a digest of its result and an HMAC from a key kept on this computer (`receipt.key`); a reply's output block with no tool result behind it is listed as unproven.
 - [x] Commit-replay factory and the first 50 tasks. Factory done (`cmd/replaytasks`); 55 tasks committed in `eval/replay/` from the first 64 candidates, test patches scrubbed of names (3246361, ebef1ae).
 - [x] Scorecard that reports pass rate, noise band and cost per solved task per model. Built as `cmd/scorecard` (a Go command beside the factory rather than a script under `ci/`), with the union ceiling and paired comparisons.
 - [x] Environment and toolchain snapshot before the first turn. `internal/envsnap` through the chat's own shell; one sentence in the system line.
-- [ ] Continuation of truncated replies.
+- [x] Continuation of truncated replies. A cut tool-turn reply leaves the screen and the model is sent back to finish, at most `maxContinue` times, then Continue is offered (`pure.go`, `cont.go`); TestRunPureContinuesACutReply covers the main harness.

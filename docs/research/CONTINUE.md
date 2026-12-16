@@ -2,7 +2,7 @@
 
 Pick-up point for the self-improving harness work. Read this first, then `README.md` in this folder.
 
-Last updated: 2026-12-15, main at ebef1ae.
+Last updated: 2026-12-16.
 
 ## Goal in one line
 
@@ -22,6 +22,8 @@ Done:
 - Run traces: every turn appends a JSON line with its weights ID to `traces/turns.jsonl` in the app folder (`trace_app.go`).
 - Environment snapshot: `internal/envsnap` + `pure_envsnap.go`, one sentence in the system line before the first step.
 - Scorecard: `cmd/scorecard` (pass rate, noise band, cost per solved, union ceiling, paired comparison).
+- Host-signed tool receipts and the output check (`pure_receipt_sign.go`); reply continuation tested on the main harness. Both pre-launch boxes ticked.
+- Long agent turns fit small windows: `llm.Fit` trims inside the current turn.
 - Splits: `eval/replay/splits.json` (157 train, 62 validation, 96 locked, 17 outsized), from `replaytasks split`.
 
 In progress when this was written:
