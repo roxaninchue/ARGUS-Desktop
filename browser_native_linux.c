@@ -244,7 +244,9 @@ static void argus_wk_configure_view(WebKitWebView *wv) {
         webkit_settings_set_enable_developer_extras(s, TRUE);
         webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
         if (g_wk_ua) webkit_settings_set_user_agent(s, g_wk_ua);
-        webkit_settings_set_enable_webgl(s, TRUE);
+        /* WebGL off in safe graphics (Dec 2026): after a crash, an animated WebGL wallpaper (hark.com) on Intel UHD 620
+         * was the page in front when the app's own page died too. Drawn in software it gains nothing anyway. */
+        webkit_settings_set_enable_webgl(s, g_wk_safe ? FALSE : TRUE);
         webkit_settings_set_enable_media(s, TRUE);
         webkit_settings_set_enable_webaudio(s, TRUE);
         webkit_settings_set_enable_mediasource(s, TRUE);
@@ -372,7 +374,10 @@ void argus_wk_set_safe(int on) {
     for (GList *l = kids; l != NULL; l = l->next) {
         if (!WEBKIT_IS_WEB_VIEW(l->data)) continue;
         WebKitSettings *s = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(l->data));
-        if (s) webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+        if (s) {
+            webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+            webkit_settings_set_enable_webgl(s, FALSE);
+        }
     }
     g_list_free(kids);
 }
