@@ -10,6 +10,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Windows: delete guards read paths the same way.** A target after a `cd` keeps forward slashes (`../bakery`), and a rooted path with no drive letter counts as absolute when checking kept files.
 - **Windows: checkpoints survive CRLF warnings.** Git for Windows' "LF will be replaced by CRLF" warning was read as part of the stash id, so no checkpoint was taken.
 - **Windows: replay exports are byte-exact.** `replaytasks export` turns off `core.autocrlf`, so the exported tree matches the commit.
+- **A flipped flashcard shows only its answer.** In study sessions on Windows the question showed through, mirrored, over the answer: backface-visibility didn't hide the front's layered children (the dot grid, the number) in WebView2. The side facing away is now also made invisible halfway through the flip, and the deck preview's mini card the same way. New TestFlashcardHidesTheOtherSide.
 - Tests on Windows: paths quoted in JSON args, Unix permission checks and `#!/bin/sh` fake programs skipped, a temp folder instead of `/tmp`, and no `<` `>` in a file name.
 - **A checkpoint works on a machine with no git identity.** `git stash create` needs user.name and user.email; with none set (a fresh Windows install, a CI runner) no checkpoint was taken. A stand-in identity is passed only when none is configured.
 - **The replay and trainer tools hide their console.** `cmd/replaytasks` and `cmd/tune` ran git and go without `hidecmd.Hide`, so TestEveryCommandHidden failed on every platform.
