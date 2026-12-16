@@ -56,3 +56,8 @@ In progress when this was written:
 ## To resume in a fresh session
 
 Paste this: "Continue the Argus self-improving harness work from `docs/research/CONTINUE.md` on main. Start at the first unchecked next step."
+
+
+## Replay pilot (2026-12-16)
+
+Runner: `replay_live_test.go` (`TestReplayRun`, live tag); env vars documented at the top of the file. Pilot: train split, first 50 tasks, 4 pinned models, runs 1-3, one JSONL results file; rerunning skips recorded attempts. Score with `go run ./cmd/scorecard -by model <file>`. Smoke test passed on one internal task for two models.

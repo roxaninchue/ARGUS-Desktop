@@ -95,3 +95,11 @@ Template:
 - **What went wrong:** the first proof plan used 60 tasks, which can only see gains of about 11 points. Replaced by about 250 commit-replay tasks with three runs and a locked test.
 - **What we learned:** published gains mostly came from weak seeds or one model's broken pairing; prompt-only edits regress; code-level guards win; evolvers can't predict regressions; reward hacking appears quickly; cost is the most reliable difference.
 - **Decision / next step:** reach Type 0.5 before launch; run Experiment A (union ceiling) first after launch, then Experiment B.
+
+## 2026-12-16 — Replay runner
+
+- Added `TestReplayRun` (live tag). Per task: export the base, download its modules before the clock starts, run the harness with web, browser, screen and install tools removed, grade with `replaytasks grade`, append one result line.
+- First attempt at grading with `GOPROXY=off` failed every task: old commits need modules the cache does not hold. Modules are now downloaded before each attempt instead.
+- Smoke test on one internal-package task: both pinned models fixed it (93 s and 113 s); the unsolved base fails its test as it should.
+- Pilot set: first 50 tasks of the train split (33 root, 17 internal), 4 pinned models, 3 runs each. Locked set untouched.
+- Gateway note: two of the four models report about 6,000 extra prompt tokens per call from the provider side, so token counts compare within a model, not across models.
