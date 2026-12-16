@@ -24,11 +24,18 @@ func lookNames(ts []llm.Tool) []string {
 	return out
 }
 
-// Off (the default until the usage log is measured): every call is sent exactly the full set.
-func TestPureLookupOffSendsAll(t *testing.T) {
-	if pureLookupOn {
-		t.Fatal("lookup must stay off until measured against tool-usage.jsonl")
+// On by default since the tool list was measured (46 tools, about 29,100 bytes a turn); off, every call is sent
+// exactly the full set.
+func TestPureLookupOnByDefault(t *testing.T) {
+	if !pureLookupOn {
+		t.Fatal("find_tools must be on by default")
 	}
+}
+
+func TestPureLookupOffSendsAll(t *testing.T) {
+	old := pureLookupOn
+	pureLookupOn = false
+	t.Cleanup(func() { pureLookupOn = old })
 	set := pureSet()
 	a, _ := json.Marshal(set)
 	b, _ := json.Marshal(pureOffer(&session{found: []int{0, 1}}, set))
@@ -52,9 +59,14 @@ func TestPureLookupGroups(t *testing.T) {
 			seen[n] = true
 		}
 	}
-	for _, core := range []string{pureShellName, "file_read", "file_write", "file_edit", "web_search", "fetch_page", "recall", "remember", "browser_open", "browser_read", pureViewName} {
+	for _, core := range []string{pureShellName, "file_read", "file_write", "file_edit", "web_search", "fetch_page", "recall", "remember", "browser_open", "browser_read"} {
 		if seen[core] {
 			t.Fatalf("%s must stay in the core", core)
+		}
+	}
+	for _, waits := range []string{pureViewName, "doc_read", "write_skill", "add_model_program", "browser_steps"} {
+		if !seen[waits] {
+			t.Fatalf("%s must wait for find_tools", waits)
 		}
 	}
 }
@@ -77,8 +89,8 @@ func TestPureLookupOffer(t *testing.T) {
 	}
 	full, _ := json.Marshal(set)
 	lean, _ := json.Marshal(offer)
-	if len(lean)*100/len(full) > 75 {
-		t.Fatalf("lookup sends %d of %d bytes; expected at least a quarter less", len(lean), len(full))
+	if len(lean)*100/len(full) > 40 || len(offer) > 20 {
+		t.Fatalf("lookup sends %d tools, %d of %d bytes; expected at most 20 tools and 60%% fewer bytes", len(offer), len(lean), len(full))
 	}
 	t.Logf("tools %d -> %d, bytes %d -> %d", len(set), len(offer), len(full), len(lean))
 	if out := pureFindRun(s, set, `{"group":"media"}`); out != "Loaded for this turn: media." {
@@ -93,7 +105,7 @@ func TestPureLookupOffer(t *testing.T) {
 	// find_tools is the same bytes call after call.
 	f1, _ := json.Marshal(pureFindTool(set))
 	f2, _ := json.Marshal(pureFindTool(set))
-	if string(f1) != string(f2) || len(f1) > 900 {
+	if string(f1) != string(f2) || len(f1) > 1200 { // twelve groups, each with what it is for
 		t.Fatalf("find_tools schema %d bytes", len(f1))
 	}
 }
@@ -101,12 +113,12 @@ func TestPureLookupOffer(t *testing.T) {
 func TestPureFindRun(t *testing.T) {
 	set := pureSet()
 	for _, c := range []struct{ args, want string }{
-		{`{"group":"browser"}`, "Loaded for this turn: browser_click, browser_type, browser_screenshot, browser_api, browser_close, browser_media."},
+		{`{"group":"browser"}`, "Loaded for this turn: browser_click, browser_type, browser_screenshot, browser_api, browser_close, browser_media, browser_swipe, browser_watch, browser_tabs, browser_steps."},
 		{`{"group":"Request_Secret"}`, "Loaded for this turn: request_secret, list_secrets, update_secret, remove_secret."},
 		{`{"group":"play some music"}`, "Loaded for this turn: media."},
 		{`{"query":"stop the long job"}`, "Loaded for this turn: job_input, job_stop."},
 		{`{"group":"click the button on the page"}`, "Loaded for this turn: browser_click"},
-		{`{"group":"zzz qqq"}`, "No group matches zzz qqq. Groups: browser, secrets, jobs, media, status, install, forget, extras."},
+		{`{"group":"zzz qqq"}`, "No group matches zzz qqq. Groups: browser, documents, skills, views, programs, secrets, jobs, media, status, install, forget, extras."},
 		{`{}`, "Not run: the call had no group."},
 		{`nope`, "Not run: the arguments weren't valid JSON."},
 	} {

@@ -70,8 +70,10 @@ func TestPureJobStartsServerAsJob(t *testing.T) {
 			results = append(results, last.Content)
 		}
 		if n == 1 {
-			if len(tl) != 10 { // + ask_user, the chat's question card (pure_ask.go)
-				t.Errorf("sent %d tools", len(tl))
+			// + ask_user, the chat's question card (pure_ask.go); with find_tools on, job_input and job_stop wait in
+			// the jobs group and find_tools takes their place: 10 - 2 + 1.
+			if len(tl) != 9 || !toolSent(tl, pureShellName) || !toolSent(tl, pureFindName) || toolSent(tl, "job_stop") {
+				t.Errorf("sent %d tools: %v", len(tl), lookNames(tl))
 			}
 			return &llm.Result{ToolCalls: []llm.ToolCall{shellCall("c1", `{"command":"python3 -m http.server 0 --bind 127.0.0.1"}`)}, Finish: "tool_calls"}, nil
 		}

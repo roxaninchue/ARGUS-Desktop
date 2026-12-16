@@ -1,14 +1,16 @@
 package main
 
 // find_tools (docs/PURE-MODELS.md: "find_tools or a small tool-picking model comes back only past about 15 to 20
-// tools, as a soft filter on top of an always-loaded core, measured against the usage log first"). The pure chat
-// sends 31 tools now. With pureLookupOn, a core is sent every call and the rest wait in groups the model loads by
+// tools, as a soft filter on top of an always-loaded core, measured against the usage log first"). The full set
+// is 46 tools. With pureLookupOn, a core is sent every call and the rest wait in groups the model loads by
 // name with find_tools; a loaded group is sent for the rest of the turn. The system line still names every tool, so
 // the model knows what exists.
 //
-// Off until the measurement: run `go run ./cmd/tool-usage -top 5` on real chats, keep in the core what is called
-// often, and move to pureLookupGroups only what is rarely called. A lookup costs the model one more call (seconds);
-// a cached schema costs little, so a tool used in most turns belongs in the core.
+// On since the tool list was measured on 2026-12-15: 46 tools, about 29,100 bytes (~7,300 tokens) a turn, most of
+// a 12k-token mail check. The core keeps what most turns call (shell, files, web, memory, opening and reading a
+// page, accounts); the browser's extra controls, documents, skills, views, programs and the rest wait in groups.
+// A lookup costs the model one more call (seconds); a cached schema costs little, so a tool used in most turns
+// belongs in the core. `go run ./cmd/tool-usage -top 5` on real chats says what to move back.
 //
 // Cache: the core is the same bytes every call, then find_tools, then the groups loaded this turn in the order
 // they were loaded, so a load only changes what comes after the core.
@@ -22,7 +24,7 @@ import (
 )
 
 // pureLookupOn sends the core plus find_tools instead of every tool.
-var pureLookupOn = false
+var pureLookupOn = true
 
 const pureFindName = "find_tools"
 
@@ -32,7 +34,11 @@ var pureLookupGroups = []struct {
 	Name, What string
 	Tools      []string
 }{
-	{"browser", "click, type, screenshots, page APIs and the page's pictures and media in an open browser tab, and closing it", []string{"browser_click", "browser_type", "browser_screenshot", "browser_api", "browser_close", "browser_media"}},
+	{"browser", "click, type, swipe, screenshots, page APIs, several steps at once, watching a page, every tab, the page's pictures and media in an open browser tab, and closing it", []string{"browser_click", "browser_type", "browser_screenshot", "browser_api", "browser_close", "browser_media", "browser_swipe", "browser_watch", "browser_tabs", "browser_steps"}},
+	{"documents", "read, write and edit PDF, Word, Excel and PowerPoint files", []string{"doc_read", "doc_write", "doc_edit"}},
+	{"skills", "write or update a skill", []string{"write_skill"}},
+	{"views", "open a view or a player in the app", []string{"open_view"}},
+	{"programs", "use an agent program on this computer as a model", []string{"add_model_program"}},
 	{"secrets", "the user's saved keys and logins: ask for one on a secure form, list, update, remove", []string{"request_secret", "list_secrets", "update_secret", "remove_secret"}},
 	{"jobs", "type into or stop a long job that is running", []string{"job_input", "job_stop"}},
 	{"media", "play and control music and video", []string{pureMediaName}},

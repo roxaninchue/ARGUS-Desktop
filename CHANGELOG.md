@@ -2,6 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased
+
+- **find_tools is on: each turn sends 20 tools instead of 46.** The full tool list was about 29,100 bytes (~7,300 tokens) every call. pureLookupOn is now on by default, and more tools wait behind find_tools: the browser's extra controls (swipe, watch, tabs, several steps at once), documents (doc_read, doc_write, doc_edit), skills (write_skill), views (open_view) and programs (add_model_program), beside the groups already there. The core keeps shell, files, web, memory, opening and reading a page, and accounts. A turn now sends 20 tools in about 10,700 bytes, 63% fewer. TestPureLookupOffer holds it at 20 tools and 60% fewer bytes; new TestPureLookupOnByDefault; TestPureLookupOffSendsAll, TestPureLookupGroups, TestPureFindRun and TestPureJobStartsServerAsJob updated for the new default and groups.
+
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
 - **Windows: commands run when no shell was detected.** With no detected shell (tests, odd setups), or a POSIX path such as `/bin/sh` that can't exist there, every command failed with "couldn't start the shell: exec: no command". `tools.NewShell` now falls back to Git Bash when installed (never System32's WSL `bash.exe`), then pwsh, then Windows PowerShell.
