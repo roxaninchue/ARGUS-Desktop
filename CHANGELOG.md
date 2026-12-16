@@ -2,10 +2,6 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
-## Unreleased
-
-- **find_tools is on: each turn sends 20 tools instead of 46.** The full tool list was about 29,100 bytes (~7,300 tokens) every call. pureLookupOn is now on by default, and more tools wait behind find_tools: the browser's extra controls (swipe, watch, tabs, several steps at once), documents (doc_read, doc_write, doc_edit), skills (write_skill), views (open_view) and programs (add_model_program), beside the groups already there. The core keeps shell, files, web, memory, opening and reading a page, and accounts. A turn now sends 20 tools in about 10,700 bytes, 63% fewer. TestPureLookupOffer holds it at 20 tools and 60% fewer bytes; new TestPureLookupOnByDefault; TestPureLookupOffSendsAll, TestPureLookupGroups, TestPureFindRun and TestPureJobStartsServerAsJob updated for the new default and groups.
-
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
 - **Windows: commands run when no shell was detected.** With no detected shell (tests, odd setups), or a POSIX path such as `/bin/sh` that can't exist there, every command failed with "couldn't start the shell: exec: no command". `tools.NewShell` now falls back to Git Bash when installed (never System32's WSL `bash.exe`), then pwsh, then Windows PowerShell.
@@ -14,6 +10,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 - **Windows: delete guards read paths the same way.** A target after a `cd` keeps forward slashes (`../bakery`), and a rooted path with no drive letter counts as absolute when checking kept files.
 - **Windows: checkpoints survive CRLF warnings.** Git for Windows' "LF will be replaced by CRLF" warning was read as part of the stash id, so no checkpoint was taken.
 - **Windows: replay exports are byte-exact.** `replaytasks export` turns off `core.autocrlf`, so the exported tree matches the commit.
+- **Installing every Linux distro at once no longer freezes the app.** Each install's progress repainted the whole Linux instances dialog several times a second, so ten at once locked up the window; progress now repaints at most once a frame. Downloads and unpacks also run two at a time, and so do the background dev tools installs; the rest show "Waiting for another download to finish…". New TestTermTakeSlotCapsAndQueues.
 - **A flipped flashcard shows only its answer.** In study sessions on Windows the question showed through, mirrored, over the answer: backface-visibility didn't hide the front's layered children (the dot grid, the number) in WebView2. The side facing away is now also made invisible halfway through the flip, and the deck preview's mini card the same way. New TestFlashcardHidesTheOtherSide.
 - Tests on Windows: paths quoted in JSON args, Unix permission checks and `#!/bin/sh` fake programs skipped, a temp folder instead of `/tmp`, and no `<` `>` in a file name.
 - **A checkpoint works on a machine with no git identity.** `git stash create` needs user.name and user.email; with none set (a fresh Windows install, a CI runner) no checkpoint was taken. A stand-in identity is passed only when none is configured.
