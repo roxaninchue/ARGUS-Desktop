@@ -6,14 +6,16 @@
 //
 // Usage:
 //
-//	tune -fake [-flip 0.05] [-dir DIR] [-splits eval/replay/splits.json] [-iters 10] [-noise-runs 3]
+//	tune -model M [-provider P] [-attempt-minutes 10] | -fake [-flip 0.05]  [-dir DIR] [-splits eval/replay/splits.json] [-iters 10] [-noise-runs 3]
 //	     [-confirm-runs 3] [-locked]
 //
 // State lives in -dir: rows.jsonl (every attempt), log.jsonl (every decision), baseline.json, champion.json and
 // candidates/<weights ID>.json (the file a real run gets through ARGUS_WEIGHTS). Run it again to continue.
 //
-// Only -fake runs today: a scripted model whose outcomes follow rules tied to weights fields, so the loop is tested
-// at no cost. The real replay runner comes next.
+// -fake uses a scripted model whose outcomes follow rules tied to weights fields, so the loop is tested at no cost.
+// Without it, -model names the pinned model and every attempt runs the real harness through the replay runner
+// (TestReplayRun, needs ARGUS_API_KEY or the provider's key, and WebKitGTK with xvfb), run from the repository root;
+// its raw rows go to -dir/replay-raw.jsonl.
 package main
 
 import (
@@ -35,14 +37,26 @@ func main() {
 	iters := flag.Int("iters", 10, "candidates to try")
 	noiseRuns := flag.Int("noise-runs", 3, "baseline validation runs before any candidate")
 	confirmRuns := flag.Int("confirm-runs", 3, "fresh validation runs of the final champion")
+	model := flag.String("model", "", "the pinned model (ARGUS_LIVE_MODEL); required without -fake")
+	provider := flag.String("provider", "", "ARGUS_LIVE_PROVIDER for a built-in provider; empty for the gateway")
+	minutes := flag.Int("attempt-minutes", 10, "cap on one replay attempt")
 	locked := flag.Bool("locked", false, "score champion vs baseline on the locked set (the one claim; never while tuning)")
 	flag.Parse()
-	if !*fake {
-		fmt.Fprintln(os.Stderr, "tune: only -fake runs so far; the real replay runner is the next step")
-		os.Exit(2)
-	}
 	if *dir == "" {
-		*dir = filepath.Join(os.TempDir(), "argus-tune-fake") // a fake run never mixes into the experiment's own log
+		*dir = "eval/tune"
+		if *fake {
+			*dir = filepath.Join(os.TempDir(), "argus-tune-fake") // a fake run never mixes into the experiment's own log
+		}
+	}
+	var runner Runner = fakeModel{Flip: *flip}
+	if !*fake {
+		if *model == "" {
+			fmt.Fprintln(os.Stderr, "tune: -model is required (or -fake)")
+			os.Exit(2)
+		}
+		repo, _ := os.Getwd()
+		runner = &replayRunner{Repo: repo, Dir: *dir, Raw: filepath.Join(*dir, "replay-raw.jsonl"), Name: *model,
+			Provider: *provider, Minutes: *minutes, Stdout: os.Stdout}
 	}
 	sp, err := loadSplits(*splitsPath)
 	if err != nil {
@@ -51,7 +65,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	t := &Tuner{Dir: *dir, Runner: fakeModel{Flip: *flip}, Proposer: ruleProposer{}, Splits: sp, Iters: *iters,
+	t := &Tuner{Dir: *dir, Runner: runner, Proposer: ruleProposer{}, Splits: sp, Iters: *iters,
 		NoiseRuns: *noiseRuns, ConfirmRuns: *confirmRuns, Locked: *locked, LockedRuns: 3, Out: os.Stdout}
 	if err := t.Run(ctx, weights.Default); err != nil {
 		fmt.Fprintln(os.Stderr, "tune:", err)

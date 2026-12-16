@@ -51,7 +51,8 @@ After 10 iterations: confirm the champion on fresh validation runs (corrects for
 - `go run ./cmd/tune -fake` runs the whole loop on a scripted model: noise runs, propose, train check, validation gate, log, champion, confirm, and with `-locked` the claim. State is in `-dir` (rows, log, baseline, champion, candidate files), and a stopped run continues where it was. The exact rules are in `harness-proof-plan.md`, "Experiment B decision rules".
 - The fake's tasks follow rules tied to weights fields (a cut output cap, a short stall limit or command timeout, an overflow when the cap is too big), with outcomes that flip between runs. Tests: TestGate, TestTrainCheck, TestProposer, TestFakeModel, TestTunerFindsTheFix, TestTunerResumes.
 - On the real split (62 validation tasks) at 5% flip, the fake shows the power problem: the 2x output-cap step, worth about 15 points on its tasks, measured +9.1 points [-1.1, +19.9] and was rejected; the 4x step passed at +14.0 [+3.8, +24.2]. Fixes worth about 5 points (stall limit, command timeout) never clear the gate. Expect the real run to accept only large effects unless validation grows.
-- Not done: the real replay runner behind the `Runner` interface (`-fake` is the only mode), and an LLM proposer (the rule proposer only knows the symptoms listed in `propose.go`).
+- Real runs: `go run ./cmd/tune -model <pinned model>` from the repo root (needs `ARGUS_API_KEY` or `-provider` with its key, WebKitGTK and xvfb). State in `eval/tune`.
+- Not done: an LLM proposer (the rule proposer only knows the symptoms listed in `propose.go`).
 
 ## Suggested build order
 
