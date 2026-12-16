@@ -226,9 +226,15 @@ func checkpointTake(dir, why string) string {
 	if e, _ := gitIn(dir, "config", "user.email"); e == "" {
 		ident = append(ident, "-c", "user.email=checkpoint@localhost")
 	}
+	// core.safecrlf=false: Git for Windows warns "LF will be replaced by CRLF" on stderr, and gitIn's combined output
+	// then read the warning as part of the commit id, so update-ref failed and no checkpoint was taken.
+	ident = append(ident, "-c", "core.safecrlf=false")
 	sha, err := gitIn(dir, append(ident, "stash", "create", "argus: "+why)...)
 	if err != nil {
 		return ""
+	}
+	if f := strings.Fields(sha); len(f) > 0 {
+		sha = f[len(f)-1] // the id is the last line; anything before it is a warning
 	}
 	if sha == "" {
 		if sha, err = gitIn(dir, "rev-parse", "HEAD"); err != nil || sha == "" {
