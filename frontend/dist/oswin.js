@@ -28,10 +28,20 @@ const ArgusOSWin = (() => {
   }
 
   // apply draws the buttons' look and the drag handle for a window state.
+  // The bar's height (--os-top) only exists once os-winctl is on, and the window manager measures the desk from it.
+  // OSWindowState answers after the saved windows were already laid out, so on a relaunch snapped and floating
+  // windows were placed as if there were no bar and sat under these buttons (2026-12-16: a second set of buttons
+  // over the Browser window "when I close and reopen the app"). The last answer is kept, so the first layout has the
+  // bar, and a change re-fits every window.
+  const HINT = "argus.oswinctl";
+  try { if (localStorage.getItem(HINT) === "1") document.documentElement.classList.add("os-winctl"); } catch (e) {}
   function apply(s) {
     st = s;
     const root = document.documentElement;
-    root.classList.toggle("os-winctl", !!(s && s.controls));
+    const had = root.classList.contains("os-winctl"), has = !!(s && s.controls);
+    root.classList.toggle("os-winctl", has);
+    try { localStorage.setItem(HINT, has ? "1" : "0"); } catch (e) {}
+    if (had !== has) requestAnimationFrame(() => { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }); // wm.js re-fits on resize
     root.classList.toggle("os-drag", !!(s && s.controls && s.draggable));
     root.classList.toggle("os-full", !!(s && s.fullscreen));
     if (!ctl) return;

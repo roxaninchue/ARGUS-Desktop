@@ -23,6 +23,7 @@ const AppWin = (() => {
     learn: { name: "Learn", icon: "graduation-cap" },
     phone: { name: "Phone", icon: "smartphone" },
     archive: { name: "Archive", icon: "archive" },
+    store: { name: "Extensions", icon: "blocks", min: { w: 640, h: 440 } },
   };
   // min: the smallest the window may be dragged to, where its layout still shows everything (toolbar, sidebar,
   // settings column). Apps without one get the window manager's 520x360.

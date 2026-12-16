@@ -22,6 +22,8 @@ const ArgusLauncher = (() => {
   // Features: settings pages and actions, with the words people search for them by.
   const FEATURES = [
     { name: "Change wallpaper", icon: "image", kw: "look earth background theme appearance desktop", run: () => show("settings", "appearance") },
+    { name: "Browse wallpapers", icon: "image", kw: "wallpapers backgrounds originals extensions store", run: () => show("store", "wallpapers") },
+    { name: "Extensions", icon: "blocks", kw: "app store add features install remove plugins apps", run: () => show("store") },
     { name: "Dark or light mode", icon: "moon", kw: "theme appearance night", run: () => show("settings", "appearance") },
     { name: "Text size", icon: "type", kw: "font zoom bigger smaller appearance", run: () => show("settings", "appearance") },
     { name: "Add account", icon: "key-round", kw: "connect login sign in connector oauth", run: () => show("accounts") },

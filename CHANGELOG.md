@@ -2,6 +2,12 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: Extensions, Argus Originals wallpapers, windows clear of the top bar after a relaunch (16 Dec 2026)
+
+- **Extensions.** The big optional features now live in one app of their own, Extensions (pinned on the rail, in the launcher, `/extensions`): Bots, Design Studio, Music, Video, Learn, Post Kit, Phone Link, Archive and Doctor, each with its own page (what it does, Open, Remove). A removed extension leaves every list (launcher, rail +, Ctrl+K, the composer picker), and opening it by any path, open_view included, shows its page with an Add button instead. Removing only hides it: its data stays and adding it back is instant. Saved per user (`argus.ext.<user>`). store.js, store.css.
+- **Wallpapers.** Six Argus Originals (Obsidian Dunes, Glass Ribbons, Deep Field, Aurora Ridge, Night Coast, Horizon) in Extensions › Wallpapers, at 1920x1080 with 640 px cards and 192 px thumbnails. One set replaces the Look's Earth on the desktop and behind the window, per user (`argus.wall.<user>`); "Follow my Look" puts the Look's picture back. The launcher finds them as "Browse wallpapers"; `/wallpapers` opens them.
+- **Desktop mode: windows no longer sit under the window bar after a relaunch.** The bar's height only applied once the OS window state answered, after the saved windows were laid out, so a snapped or floating window (often the Browser) came back 28 px too high, under the minimise, full screen and close buttons, which looked like a second set of buttons on it. The last answer is now kept so the first layout has the bar, and a change re-fits every window. oswin.js.
+
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
 - **Linux: one crash no longer slows the whole app.** A crashed tab used to switch every view, Argus's own window included, to software drawing for the rest of the session, and a long chat drawn that way pinned a core and froze the chat pane. Now only the crashed tab loses acceleration; Argus's window reloads with it kept. A second crash within a minute still turns safe graphics on everywhere.
