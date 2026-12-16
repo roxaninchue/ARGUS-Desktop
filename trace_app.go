@@ -7,13 +7,17 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
+	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/weights"
 )
 
 type traceStep struct {
@@ -46,14 +50,23 @@ type traceTool struct {
 }
 
 type turnTrace struct {
-	mu       sync.Mutex
-	Turn     string         `json:"turn"`
+	mu   sync.Mutex
+	Turn string `json:"turn"`
+	// Weights is the ID of the harness settings this turn ran on (internal/weights), so a saved trace says exactly
+	// which settings produced it. At is when the turn ended.
+	Weights  string         `json:"weights"`
+	At       string         `json:"at,omitempty"`
 	Seconds  float64        `json:"seconds"`
 	TTFTms   int64          `json:"ttft_ms,omitempty"` // first word of the whole reply
 	Steps    []traceStep    `json:"steps"`
 	Tools    []traceTool    `json:"tools"`
 	Attempts []cloudai.Step `json:"attempts,omitempty"` // every Argus Cloud request, retries included
 	Err      string         `json:"error,omitempty"`
+}
+
+// newTurnTrace starts a turn's trace, tagged with the weights it runs on.
+func newTurnTrace(turn string) *turnTrace {
+	return &turnTrace{Turn: turn, Weights: weights.Default.ID()}
 }
 
 func (t *turnTrace) step(n int, r *llm.Result, err error, took, ttft time.Duration, tools, msgs int) {
@@ -160,11 +173,46 @@ func (a *App) emitTrace(s *session, t *turnTrace, turn *cloudai.Turn, started ti
 	t.Seconds = time.Since(started).Seconds()
 	raw := turn.Steps()
 	t.Attempts = scrubAttempts(raw)
+	t.At = time.Now().UTC().Format(time.RFC3339)
 	t.mu.Unlock()
 	if traceHook != nil {
 		traceHook(t.Turn, raw)
 	}
+	if s == nil || !isPrivate(s.id) {
+		saveTrace(t) // a private chat keeps nothing, its trace included
+	}
 	a.temit(s, "trace", t)
+}
+
+// traceLogPath is where every turn's trace is kept, one JSON line each: the run record a scorecard or a tuning run
+// reads back, each line tagged with the weights ID it ran on. It holds what "What happened" shows (models, tools,
+// timings, token counts, errors), never the chat's words.
+func traceLogPath() string { return filepath.Join(config.Dir(), "traces", "turns.jsonl") }
+
+var traceLogMu sync.Mutex
+
+// saveTrace appends one turn's trace to traceLogPath. Past 20 MB the file moves to .1 (one old file kept), like the
+// tool-usage log. A failure to write never touches the turn.
+func saveTrace(t *turnTrace) {
+	t.mu.Lock()
+	b, err := json.Marshal(t)
+	t.mu.Unlock()
+	if err != nil {
+		return
+	}
+	traceLogMu.Lock()
+	defer traceLogMu.Unlock()
+	p := traceLogPath()
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	if st, err := os.Stat(p); err == nil && st.Size() > 20<<20 {
+		_ = os.Rename(p, p+".1")
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(b, '\n'))
 }
 
 // traceHook, when set (tests only), sees each turn's unscrubbed gateway attempts. Nil in the app.

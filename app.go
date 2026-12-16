@@ -868,7 +868,7 @@ func (a *App) run(ctx context.Context, s *session) {
 	// v0.19.1: every gateway request of this turn carries X-Blaze-Turn / X-Blaze-Prefer.
 	turn := cloudai.NewTurn()
 	ctx = cloudai.WithTurn(ctx, turn)
-	tr := &turnTrace{Turn: turn.ID}
+	tr := newTurnTrace(turn.ID)
 	defer a.emitTrace(s, tr, turn, started) // v0.19.7: the reply's "What happened" view
 	var toolOrder []string                  // v0.19.1: tools keep their place across the turn's steps
 	setTrayStatus("Working…")

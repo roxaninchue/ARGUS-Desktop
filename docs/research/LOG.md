@@ -17,6 +17,13 @@ Template:
 
 ---
 
+## 2026-12-16: Traces kept with their weights ID
+- **Level:** Type 0.5 groundwork.
+- **What we did:** each turn's trace now carries the weights ID and end time and is appended to `traces/turns.jsonl` in the app folder (one JSON line per turn, rotated at 20 MB). Private chats keep none. The trace holds models, tools, timings, token counts and errors, not the chat's words.
+- **What went well:** small change in one place (`emitTrace`); the new test and the weights wiring test pass.
+- **What went wrong:** the sandbox restarted again and lost the toolchain; `setup.sh` outside the repo now rebuilds it in one step. The same two browser tests fail here before and after, as in the last entry.
+- **Next step:** environment snapshot before the first turn.
+
 ## 2026-12-16: Names out of the changelog
 - **Commit:** this one. Docs only.
 - **What we did:** took the remaining personal and company names out of `CHANGELOG.md` (16 mentions across 13 old entries): a person's name in two quoted user lines, the maker's name, and the maker's site address, now written as "the downloads site" or "the site". Meaning of each entry kept.
