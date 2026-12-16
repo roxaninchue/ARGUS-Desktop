@@ -42,8 +42,45 @@ type Weights struct {
 	WrapTries           int `json:"wrap_tries"`            // wrap-up calls after the last tool step
 }
 
-// Default is the settings the app ships with, read from the embedded weights.json.
-var Default = mustParse(defaultJSON)
+// Default is the settings this process runs with: the embedded weights.json, or the file named by ARGUS_WEIGHTS
+// when that is set, so a tuner can run a candidate without rebuilding. A bad override file stops the process.
+var Default = mustParse(override(defaultJSON))
+
+// Env names the variable that points the process at a candidate weights file.
+const Env = "ARGUS_WEIGHTS"
+
+func override(embedded []byte) []byte {
+	path := os.Getenv(Env)
+	if path == "" {
+		return embedded
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		panic(fmt.Errorf("weights: %s: %w", Env, err))
+	}
+	return b
+}
+
+// Set changes one field by its file key and returns the new set, validated. It is how a tuner makes a candidate.
+func (w Weights) Set(key string, v float64) (Weights, error) {
+	b, _ := json.Marshal(w)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	if _, ok := m[key]; !ok || key == "version" {
+		return Weights{}, fmt.Errorf("weights: no tunable field %q", key)
+	}
+	if _, isInt := intFields[key]; isInt {
+		m[key] = int(v)
+	} else {
+		m[key] = v
+	}
+	nb, _ := json.Marshal(m)
+	return Parse(nb)
+}
+
+var intFields = map[string]bool{"loop_note_at": true, "loop_leven_max": true, "loop_window": true, "loop_min_run": true,
+	"loop_min_reps": true, "loop_screen_near": true, "nudge_step": true, "shell_timeout_seconds": true,
+	"output_cap_chars": true, "turn_minutes": true, "stall_steps": true, "wrap_tries": true}
 
 // Parse reads a weights file. Unknown fields, missing fields and values out of range are errors, so a tuner's typo
 // never runs as a silent default.

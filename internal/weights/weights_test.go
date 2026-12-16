@@ -1,6 +1,7 @@
 package weights
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,5 +60,26 @@ func TestIDFollowsValues(t *testing.T) {
 	w.StallSteps++
 	if w.ID() == Default.ID() {
 		t.Fatal("changed value kept the same ID")
+	}
+}
+
+// ARGUS_WEIGHTS points a process at a candidate file, and Set makes one changed field at a time.
+func TestOverrideAndSet(t *testing.T) {
+	c, err := Default.Set("stall_steps", 9)
+	if err != nil || c.StallSteps != 9 || c.ID() == Default.ID() {
+		t.Fatalf("Set: %+v %v", c, err)
+	}
+	if _, err := Default.Set("version", 2); err == nil {
+		t.Fatal("version must not be tunable")
+	}
+	if _, err := Default.Set("loop_similar", 1.5); err == nil {
+		t.Fatal("out of range value accepted")
+	}
+	b, _ := json.Marshal(c)
+	p := filepath.Join(t.TempDir(), "w.json")
+	os.WriteFile(p, b, 0o644)
+	t.Setenv(Env, p)
+	if got := mustParse(override(defaultJSON)); got != c {
+		t.Fatalf("override = %+v", got)
 	}
 }
