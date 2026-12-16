@@ -4,6 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## 0.34.0: the harness runs on its weights, replay tasks and the trainer, Windows test fixes (16 Dec 2026)
 
+- **Linux: the built-in browser stays fast after a graphics crash.** A crash (seen on Intel UHD 620 when opening a dropdown) used to turn graphics acceleration off for good, which fixed it but made every page slow. Later starts now only turn off WebKit's DMA-BUF renderer, the usual cause, and keep acceleration; it goes off for good only if a page crashes again with that renderer already off.
 - **Windows: commands run when no shell was detected.** With no detected shell (tests, odd setups), or a POSIX path such as `/bin/sh` that can't exist there, every command failed with "couldn't start the shell: exec: no command". `tools.NewShell` now falls back to Git Bash when installed (never System32's WSL `bash.exe`), then pwsh, then Windows PowerShell.
 - **Windows: a written file is named with forward slashes.** doc_write said `Wrote out\report.pdf`; its result now says `out/report.pdf` on every OS (the file card keeps the OS path).
 - **Windows: cd sticks under Git Bash.** Git Bash prints the folder as `/c/Users/…`, which the app couldn't find, so a bare `cd` never moved the shell and each chat stayed in its starting folder. The cwd line now comes from `pwd -W`.
