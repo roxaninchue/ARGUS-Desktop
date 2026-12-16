@@ -1913,6 +1913,13 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 		})
 	}
 
+	// Starting every distro at once froze the app (Dec 2026): ten downloads and ten unpacks fought for the disk
+	// and network together. Two run at a time; the rest wait their turn and say so.
+	release, _ := termTakeSlot(context.Background(), termInstallSlots, func() {
+		emitProg("Waiting for another download to finish…", 1, false, "")
+	})
+	defer release()
+
 	emitProg("Downloading "+spec.Name+"…", 2, false, "")
 	if err := os.MkdirAll(termLinuxRoot(), 0o755); err != nil {
 		emitProg("", 0, true, err.Error())
@@ -2068,7 +2075,7 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 		mgr.devMu.Unlock()
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
 	mgr.devRuns[rootfs] = cancel
 	mgr.devMu.Unlock()
 
@@ -2083,6 +2090,14 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 			delete(mgr.devRuns, rootfs)
 			mgr.devMu.Unlock()
 		}()
+		// Package installs run two at a time too: ten package managers at once starved the app.
+		release, werr := termTakeSlot(ctx, termDevSlots, func() { emit("Waiting for another install to finish…", false, "") })
+		if werr != nil {
+			return // removed while waiting
+		}
+		defer release()
+		ctx, stop := context.WithTimeout(ctx, 15*time.Minute)
+		defer stop()
 		_ = os.MkdirAll(tmpDir, 0o777)
 		out, code, err := termRunPkg(ctx, rootfs, tmpDir, runID, termDevCmd(spec.DevSetupCmd, instanceID != ""), nil)
 		if instanceID == "" {
@@ -2109,6 +2124,31 @@ func (a *App) termDevSetupBg(distroID, instanceID, rootfs, tmpDir, runID string,
 		emit("Python, Go, Git and Node ready", true, "")
 		a.termEmit("term_instances", a.TermInstances())
 	}()
+}
+
+// termInstallSlots and termDevSlots cap how many distro downloads and dev tools installs run at once.
+var (
+	termInstallSlots = make(chan struct{}, 2)
+	termDevSlots     = make(chan struct{}, 2)
+)
+
+// termTakeSlot takes a place in slots, calling onWait once first when it has to wait for one. It returns the
+// release func, or ctx's error when ctx ends while waiting.
+func termTakeSlot(ctx context.Context, slots chan struct{}, onWait func()) (func(), error) {
+	select {
+	case slots <- struct{}{}:
+	default:
+		if onWait != nil {
+			onWait()
+		}
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return func() {}, ctx.Err()
+		}
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-slots }) }, nil
 }
 
 // termDevCmd is the dev tools command for a run. An instance cloned while its base was still installing can
