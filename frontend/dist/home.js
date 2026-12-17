@@ -120,8 +120,17 @@ const Home = (() => {
     // 0.33.1: follows the folder wherever it's changed (top bar, composer chip, a project, the agent).
     const onFolder = () => { if (!chip.isConnected) { document.removeEventListener("argus:folder", onFolder); return; } paintChip(); };
     document.addEventListener("argus:folder", onFolder);
-    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px"; };
-    ta.addEventListener("input", fit);
+    // perf (Dec 2026, "typing took forever"): measured once a frame, not on every key (each read forced a layout),
+    // and a short one-line box isn't measured at all.
+    let fitQ = 0, fitLen = -1;
+    const fit = () => {
+      fitQ = 0;
+      const one = ta.value.length < 40 && ta.value.indexOf("\n") < 0;
+      if (one && fitLen >= 0 && fitLen < 40) { fitLen = ta.value.length; return; }
+      fitLen = one ? ta.value.length : 99;
+      ta.style.height = "auto"; ta.style.height = Math.min(220, ta.scrollHeight) + "px";
+    };
+    ta.addEventListener("input", () => { if (!fitQ) fitQ = requestAnimationFrame(fit); });
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
     f.onsubmit = async e => {
       e.preventDefault(); const t = ta.value.trim(); if (!t || f.classList.contains("wait")) return;

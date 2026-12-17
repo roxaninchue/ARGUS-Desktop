@@ -1,6 +1,7 @@
 // Typing stays light (Dec 2026, "typing took forever"): node ci/typingperf.test.js.
 // The Argus orb redrew 20-30 times a second while you typed, and with software rendering each frame re-blurs the
 // frosted panels, so keys waited behind it. It now holds still while you type and stops while Argus is quiet.
+// The Home box measures itself once a frame, not on every key.
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const dist = path.join(__dirname, "..", "frontend", "dist");
@@ -64,6 +65,11 @@ const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
   await tick(300); writes = 0; await tick(300);
   ok(writes > 0, `it picks up when Argus wakes (${writes} writes)`);
   w.Element.prototype.setAttribute = set;
+
+  // The Home box: measuring is once a frame, and a short line isn't measured.
+  const home = fs.readFileSync(path.join(dist, "home.js"), "utf8");
+  ok(/addEventListener\("input", \(\) => \{ if \(!fitQ\) fitQ = requestAnimationFrame\(fit\); \}\)/.test(home), "home.js: the box measures itself once a frame");
+  ok(!/addEventListener\("input", fit\)/.test(home), "home.js: no measuring on every key");
 
   console.log(`${n - fails}/${n} passed`);
   process.exit(fails ? 1 : 0);
