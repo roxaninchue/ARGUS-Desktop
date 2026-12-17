@@ -2,10 +2,10 @@
 
 package main
 
-// Every distro's desktop starts on a new instance while its dev tools are still installing in the background (the
-// race that failed Ubuntu with apt's lock). Downloads each distro once into ARGUS_HOME. Needs bubblewrap and network:
+// The Debian desktop starts on a new instance while its dev tools are still installing in the background (the
+// race that once failed on apt's lock). Downloads the base once into ARGUS_HOME. Needs bubblewrap and network:
 //
-//	ARGUS_HOME=/tmp/argus-distros ARGUS_DISTROS=alpine,ubuntu go test -tags live -run TestTermDistrosDesktopLive -v -timeout 90m .
+//	ARGUS_HOME=/tmp/argus-distros go test -tags live -run TestTermDistrosDesktopLive -v -timeout 90m .
 
 import (
 	"os"

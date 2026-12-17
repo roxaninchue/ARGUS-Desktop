@@ -214,5 +214,5 @@ type BotKitsInfo struct {
 
 // BotKits lists the kits and whether this computer can give bots a sandbox.
 func (a *App) BotKits() BotKitsInfo {
-	return BotKitsInfo{Kits: botKits, Sandbox: botSandboxSupported(), Distros: []string{"alpine", "debian", "ubuntu", "fedora", "arch"}}
+	return BotKitsInfo{Kits: botKits, Sandbox: botSandboxSupported(), Distros: []string{termDefaultDistro}}
 }

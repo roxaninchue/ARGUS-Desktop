@@ -262,7 +262,7 @@ func Brief(f Facts) string {
 	fmt.Fprintf(&b, "- Account: %s.\n", accountLine(f.Account))
 	fmt.Fprintf(&b, "- PC: %s.\n", sysLine(f.System))
 	b.WriteString("- Agents & Bots: persistent Bots (/bots) & background agents (dispatch_agent); never say you can't create bots or agents.\n")
-	b.WriteString("- Terminals & Computer Use: host shell + isolated Linux instances (Alpine, Ubuntu, Debian, Fedora, Arch w/ Python, Go, Git, virtual desktop) via terminal_env & distro_desktop (never host PC).\n")
+	b.WriteString("- Terminals & Computer Use: host shell + isolated Debian Linux computers (Python, Go, Git, Node, virtual desktop, Chromium) via terminal_env & distro_desktop (never host PC).\n")
 	b.WriteString("- Call " + ToolName + " for full details.\n")
 	b.WriteString(Rule)
 	return b.String()
@@ -466,7 +466,7 @@ func one(f Facts, s string) string {
 		}
 	case "terminals":
 		h("Terminal Environments & Computer Use")
-		li("Built-in Terminal (/terminal): interactive host PTY shell on This Computer plus isolated Linux distro instances (Alpine, Ubuntu, Debian, Fedora, Arch), each pre-loaded with Python, Go, Git, Node and its own rootfs.")
+		li("Built-in Terminal (/terminal): interactive host PTY shell on This Computer plus isolated Linux computers (all Debian 12), each pre-loaded with Python, Go, Git, Node and its own rootfs.")
 		li("Lifecycle & Checkpoints: unused instances sleep (idle) or freeze to 0 MB RAM and resume cleanly; This Computer supports workspace checkpoints & rollback without approval prompts.")
 		li("Agent control & isolated Computer Use: use terminal_env to install/create/delete/run/freeze/wake/switch workspace, and distro_desktop to visually see and click/type on an isolated Linux virtual desktop (user can watch live in chat or Take over / Stop).")
 		if f.Workspace != "" {

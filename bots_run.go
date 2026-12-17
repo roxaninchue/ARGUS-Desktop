@@ -770,8 +770,8 @@ func (a *App) botEnsureInstance(ctx context.Context, b Bot) (string, error) {
 		}
 	}
 	distro := b.Distro
-	if distro == "" {
-		distro = "alpine"
+	if distro == "" || termFindDistroSpec(distro) == nil { // a bot saved with a retired distro gets Debian
+		distro = termDefaultDistro
 	}
 	a.botEmit("bot_status", map[string]any{"id": b.ID, "line": "Setting up " + b.Name + "'s Linux computer (first time only)…"})
 	res := a.TermInstanceCreate(distro, b.Name+"'s computer")

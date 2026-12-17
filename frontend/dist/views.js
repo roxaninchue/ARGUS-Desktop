@@ -7,7 +7,7 @@ const ArgusViews = (() => {
     { id: "bots", name: "Bots", icon: "bot", desc: "Your bot team: custom SOULs, friendly orbs and dedicated chats", open: () => show("bots") },
     { id: "files", name: "Files", icon: "folder", desc: "Inbuilt file manager: browse, preview, rename and attach", open: () => show("files") },
     { id: "browser", name: "Browser", icon: "globe", desc: "Built-in browser Argus can use: watch it live, take over any time", open: () => show("browser") },
-    { id: "terminal", name: "Terminal", icon: "terminal", desc: "Real shell, downloadable Linux distros, checkpoints and rollback", open: () => show("terminal") },
+    { id: "terminal", name: "Terminal", icon: "terminal", desc: "Real shell, isolated Debian computers, checkpoints and rollback", open: () => show("terminal") },
     { id: "memory", name: "Memory", icon: "brain", desc: "What Argus remembers: graph and timeline", open: () => show("memory") },
     { id: "jobs", name: "Jobs", icon: "sliders", desc: "Background jobs and their logs", open: () => show("jobs"), badge: badge("#jobCount") },
     { id: "schedule", name: "Schedule", icon: "clock", desc: "Timed jobs and reminders", open: () => show("schedule") },
@@ -59,7 +59,7 @@ const ArgusViews = (() => {
     { name: "bots", desc: "Open your bot team and dedicated bot chats", run: () => show("bots") },
     { name: "team", desc: "Open your bot team (same as /bots)", run: () => show("bots") },
     { name: "files", desc: "Open the inbuilt file manager", run: () => show("files") },
-    { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Linux distros", run: () => show("terminal") },
+    { name: "terminal", desc: "Open the real terminal with checkpoints, rollback and Debian computers", run: () => show("terminal") },
     { name: "term", desc: "Open the terminal (same as /terminal)", run: () => show("terminal") },
     { name: "browser", desc: "Open the built-in browser Argus can use", run: () => show("browser") });
   return { LIST, ALIAS, items, label, find, close };

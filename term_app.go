@@ -5,9 +5,8 @@ package main
 // Features:
 //   - Built-in Host Shell ("host"): spawns a real interactive PTY shell (bash/zsh) directly on the
 //     user's PC with full access and ZERO approval prompts.
-//   - Base Linux Distros (Alpine 3.21, Ubuntu 24.04 LTS, Debian 12 Bookworm, Fedora 45, Arch Linux):
-//     each distro installs basic dev tools (python3, pip, go, git, curl, node, build tools) inside
-//     its rootfs so every cloned instance starts dev-ready.
+//   - One base Linux: Debian 12 Bookworm. It installs basic dev tools (python3, pip, go, git, curl,
+//     node, build tools) inside its rootfs so every cloned instance starts dev-ready.
 //   - Unique Isolated Instances (~/.argus/desktop/instances/<id>/):
 //     each instance has its own rootfs/, private tmp/, unique accent color, isolated visual
 //     Xvfb+Fluxbox desktop (term_desktop.go), and selectable Workspace routing for Argus.
@@ -372,71 +371,27 @@ type termDistroSpec struct {
 	DesktopAppsCmd string
 }
 
+// termDefaultDistro is the one Linux a computer is made from. Debian stable: apt carries nearly everything a task
+// needs, and Chromium is a plain package (Ubuntu ships it as a snap, which an isolated computer can't run).
+const termDefaultDistro = "debian"
+
+// termRetiredDistros were offered before 0.34.1. Their downloaded base images are removed at start (each instance
+// is a full copy, so instances made from them keep working as terminals); no new computer is made from them.
+var termRetiredDistros = []string{"alpine", "ubuntu", "fedora", "arch"}
+
 var termDistroSpecs = []termDistroSpec{
-	{
-		ID:              "alpine",
-		Name:            "Alpine Linux",
-		Version:         "3.21",
-		SizeMB:          4,
-		Desc:            "Tiny, ultra-fast isolated Linux environment with apk, Python, Go, Git, Node & visual desktop.",
-		Hint:            []string{"apk add <pkg>", "python3 · go · git · node"},
-		URLAMD64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-minirootfs-3.21.3-x86_64.tar.gz",
-		URLARM64:        "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
-		DevSetupCmd:     "apk update && apk add --no-cache bash python3 py3-pip go git curl wget build-base nodejs npm ca-certificates",
-		DesktopSetupCmd: "apk update && (apk del dbus dbus-daemon-launch-helper 2>/dev/null || true) && apk add --no-cache xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot font-dejavu && (apk add --no-cache adwaita-icon-theme 2>/dev/null || true)",
-		DesktopAppsCmd:  "apk add --no-cache chromium || apk add --no-cache firefox",
-	},
-	{
-		ID:              "ubuntu",
-		Name:            "Ubuntu",
-		Version:         "24.04 LTS",
-		SizeMB:          29,
-		Desc:            "Isolated Ubuntu Noble userland with apt, Python, Go, Git, Node & visual desktop.",
-		Hint:            []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz",
-		URLARM64:        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
-		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
-		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
-		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends falkon) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends epiphany-browser",
-	},
 	{
 		ID:              "debian",
 		Name:            "Debian",
 		Version:         "12 Bookworm",
 		SizeMB:          43,
-		Desc:            "Rock-solid isolated Debian stable environment with apt, Python, Go, Git, Node & desktop.",
+		Desc:            "Isolated Debian stable computer with apt, Python, Go, Git, Node, a desktop and Chromium.",
 		Hint:            []string{"apt update && apt install -y <pkg>", "python3 · go · git · node"},
 		URLAMD64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-amd64/bookworm/slim/oci/blobs/rootfs.tar.gz",
 		URLARM64:        "https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-arm64v8/bookworm/slim/oci/blobs/rootfs.tar.gz",
 		DevSetupCmd:     "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ca-certificates curl git bash python3 python3-pip golang-go nodejs npm build-essential",
 		DesktopSetupCmd: "apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm x11-xserver-utils fonts-dejavu-core",
 		DesktopAppsCmd:  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends chromium || (apt-get -o APT::Sandbox::User=root update && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends chromium) || DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends firefox-esr",
-	},
-	{
-		ID:              "fedora",
-		Name:            "Fedora",
-		Version:         "45",
-		SizeMB:          70,
-		Desc:            "Modern isolated Fedora Linux userland with dnf, Python, Go, Git, Node & desktop.",
-		Hint:            []string{"dnf install -y <pkg>", "python3 · go · git · node"},
-		URLAMD64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-Container-Base-Generic-45-1.4.x86_64.oci.tar.xz",
-		URLARM64:        "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-Container-Base-Generic-45-1.4.aarch64.oci.tar.xz",
-		DevSetupCmd:     "dnf install -y python3 python3-pip golang git curl bash nodejs gcc make",
-		DesktopSetupCmd: "dnf install -y xorg-x11-server-Xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xsetroot dejavu-sans-fonts",
-		DesktopAppsCmd:  "dnf install -y chromium || dnf install -y firefox",
-	},
-	{
-		ID:              "arch",
-		Name:            "Arch Linux",
-		Version:         "Rolling",
-		SizeMB:          150,
-		Desc:            "Isolated rolling-release Arch Linux environment with pacman, Python, Go, Git, Node & desktop.",
-		Hint:            []string{"pacman -Sy <pkg>", "python · go · git · node"},
-		URLAMD64:        "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst",
-		URLARM64:        "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
-		DevSetupCmd:     "pacman -Sy --noconfirm --disable-sandbox python python-pip go git curl base-devel nodejs npm || pacman -Sy --noconfirm python python-pip go git curl base-devel nodejs npm",
-		DesktopSetupCmd: "pacman -Sy --noconfirm --disable-sandbox xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu || pacman -Sy --noconfirm xorg-server-xvfb openbox tint2 lxterminal pcmanfm mousepad xdotool xterm xorg-xsetroot ttf-dejavu",
-		DesktopAppsCmd:  "pacman -S --noconfirm --needed --disable-sandbox chromium || pacman -S --noconfirm --needed chromium || pacman -S --noconfirm --needed firefox",
 	},
 }
 
@@ -561,6 +516,7 @@ func (a *App) startTermWatchdog() {
 	if !mgr.watchdogOn.CompareAndSwap(false, true) {
 		return
 	}
+	go termPruneRetiredBases()
 	go func() {
 		tk := time.NewTicker(termWatchdogInterval)
 		defer tk.Stop()
@@ -679,9 +635,9 @@ func (a *App) termEnsureSeedInstance() {
 			}
 		}
 	}
-	// If base Alpine is already installed locally, seed a ready instance automatically.
-	if _, err := os.Stat(filepath.Join(termDistroDir("alpine"), ".argus_ok")); err == nil {
-		_, _ = a.termCreateInstanceLocked("alpine", "Alpine #1")
+	// If the base Debian is already installed locally, seed a ready instance automatically.
+	if _, err := os.Stat(filepath.Join(termDistroDir(termDefaultDistro), ".argus_ok")); err == nil {
+		_, _ = a.termCreateInstanceLocked(termDefaultDistro, "")
 	}
 }
 
@@ -767,11 +723,11 @@ func (a *App) TermInstanceCreate(distroID, name string) TermInstanceResp {
 		}
 	}
 	if distroID == "" || distroID == "host" {
-		distroID = "alpine"
+		distroID = termDefaultDistro
 	}
 	spec := termFindDistroSpec(distroID)
 	if spec == nil {
-		return TermInstanceResp{OK: false, Error: "Unknown distro: " + distroID}
+		return TermInstanceResp{OK: false, Error: termOnlyDebianMsg(distroID)}
 	}
 
 	// Ensure base distro + dev tools are installed first.
@@ -1878,7 +1834,7 @@ func (a *App) TermDistroInstall(id string) TermActionResp {
 	}
 	spec := termFindDistroSpec(id)
 	if spec == nil {
-		return TermActionResp{OK: false, Error: "Unknown Linux environment: " + id}
+		return TermActionResp{OK: false, Error: termOnlyDebianMsg(id)}
 	}
 
 	url := spec.URLAMD64
@@ -2200,6 +2156,23 @@ func (a *App) TermDistroEnsureDevTools(id string) TermActionResp {
 	}
 	_ = os.WriteFile(filepath.Join(dir, ".argus_dev_ok"), []byte(time.Now().Format(time.RFC3339)), 0o644)
 	return TermActionResp{OK: true, Msg: "Dev tools installed for " + spec.Name}
+}
+
+// termOnlyDebianMsg answers a request for a Linux that is no longer offered.
+func termOnlyDebianMsg(id string) string {
+	return fmt.Sprintf("%q isn't offered: Linux computers are Debian now. Leave the distro out (or use %q).", id, termDefaultDistro)
+}
+
+// termPruneRetiredBases removes the downloaded base images of retired distros. Instances are untouched.
+func termPruneRetiredBases() {
+	for _, id := range termRetiredDistros {
+		dir := termDistroDir(id)
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		termDevStop(dir)
+		_ = termRemoveAll(dir)
+	}
 }
 
 func (a *App) TermDistroUninstall(id string) TermActionResp {

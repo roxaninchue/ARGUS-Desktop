@@ -103,10 +103,10 @@ func TestTermDesktopRejectsHost(t *testing.T) {
 }
 
 func TestTermInstanceLifecycleIsolationAndDesktop(t *testing.T) {
-	// Skip gracefully if the base Alpine rootfs isn't staged in ~/.argus-local-test yet.
-	seedBase := termTestSeed("desktop/linux/alpine")
+	// Skip gracefully if the base Debian rootfs isn't staged in ~/.argus-local-test yet.
+	seedBase := termTestSeed("desktop/linux/debian")
 	if _, err := os.Stat(filepath.Join(seedBase, ".argus_ok")); err != nil {
-		t.Skip("alpine base rootfs not present in ~/.argus-local-test; skipping container test")
+		t.Skip("debian base rootfs not present in ~/.argus-local-test; skipping container test")
 	}
 	if termIsolator() == "" {
 		t.Skip("bwrap not available")
@@ -120,20 +120,20 @@ func TestTermInstanceLifecycleIsolationAndDesktop(t *testing.T) {
 	}
 	if out, err := os.Stat(seedBase); err == nil && out.IsDir() {
 		// Symlink or copy only when small; use cp -a --reflink=auto
-		dst := termDistroDir("alpine")
+		dst := termDistroDir(termDefaultDistro)
 		_ = os.RemoveAll(dst)
 		_ = os.Symlink(seedBase, dst)
 		// ActuallyTermCreate copies with cp -a; remove symlink and copy cleanly from seedBase/.. or use cp -rL
 		_ = os.Remove(dst)
 		cp := termRunHostCp(seedBase, dst)
 		if cp != nil {
-			t.Fatalf("copy seed alpine failed: %v", cp)
+			t.Fatalf("copy seed debian failed: %v", cp)
 		}
 	}
 
 	a := &App{}
-	// Create an isolated Alpine instance & make sure dev tools install/verify.
-	cr := a.TermInstanceCreate("alpine", "Test Alpine")
+	// Create an isolated Debian instance & make sure dev tools install/verify.
+	cr := a.TermInstanceCreate(termDefaultDistro, "Test Debian")
 	if !cr.OK || cr.Instance == nil {
 		t.Fatalf("TermInstanceCreate failed: %+v", cr)
 	}

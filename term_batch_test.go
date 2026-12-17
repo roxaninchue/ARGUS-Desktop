@@ -96,19 +96,19 @@ func TestTermPTYBatchedSequencedOutput(t *testing.T) {
 
 // v0.23.1: Stop really stops (every shell + the desktop), and an instance can have more than one tab.
 func TestTermInstanceStopAndSecondTab(t *testing.T) {
-	seedBase := termTestSeed("desktop/linux/alpine")
+	seedBase := termTestSeed("desktop/linux/debian")
 	if _, err := os.Stat(filepath.Join(seedBase, ".argus_ok")); err != nil {
-		t.Skip("alpine base rootfs not present; skipping container test")
+		t.Skip("debian base rootfs not present; skipping container test")
 	}
 	if termIsolator() == "" {
 		t.Skip("bwrap not available")
 	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
-	if err := termRunHostCp(seedBase, termDistroDir("alpine")); err != nil {
+	if err := termRunHostCp(seedBase, termDistroDir(termDefaultDistro)); err != nil {
 		t.Fatal(err)
 	}
 	a := &App{}
-	cr := a.TermInstanceCreate("alpine", "Stop Test")
+	cr := a.TermInstanceCreate(termDefaultDistro, "Stop Test")
 	if !cr.OK {
 		t.Fatalf("create: %+v", cr)
 	}
@@ -143,7 +143,7 @@ func TestTermInstanceStopAndSecondTab(t *testing.T) {
 		t.Fatalf("reopen after stop: %+v", t3)
 	}
 	out := waitForPTYContains(t, a, t3.ID, "#", 4*time.Second)
-	if !strings.Contains(out, "root@alpine") {
+	if !strings.Contains(out, "root@debian") {
 		t.Logf("prompt: %q", out)
 	}
 }

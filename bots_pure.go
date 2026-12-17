@@ -70,8 +70,8 @@ func (a *App) botSystemLine(b Bot, soul string, team []Bot, now time.Time) strin
 	}
 	if botPlace(b) == "sandbox" {
 		distro := b.Distro
-		if distro == "" {
-			distro = "alpine"
+		if distro == "" || termFindDistroSpec(distro) == nil {
+			distro = termDefaultDistro
 		}
 		fmt.Fprintf(&sb, "%s works on its own isolated Linux computer (%s, home /root), separate from the user's computer; what it makes there reaches the user through its reply. ", b.Name, distro)
 	}

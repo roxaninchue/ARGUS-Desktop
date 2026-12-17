@@ -3,7 +3,7 @@ package main
 // Isolated Per-Instance Visual Desktop & Computer Use (term_desktop.go).
 //
 // SECURITY / ISOLATION BOUNDARY:
-//   - Only downloaded Linux distro instances ("alpine-1", "ubuntu-2", etc.) can run a visual desktop
+//   - Only downloaded Linux distro instances ("debian-1", "debian-2", etc.) can run a visual desktop
 //     or accept computer-use mouse/keyboard actions.
 //   - "host" ("This Computer") is ALWAYS hard-rejected by every desktop & computer-use endpoint.
 //   - Each instance launches its own Xvfb (:31..:98, 1280x720x24, -fbdir /tmp) + Openbox + tint2 +
@@ -123,7 +123,7 @@ func (a *App) termEnsureDesktopStack(ctx context.Context, inst TermInstance) err
 	}
 	spec := termFindDistroSpec(inst.DistroID)
 	if spec == nil || spec.DesktopSetupCmd == "" {
-		return fmt.Errorf("no desktop setup command for %s", inst.DistroID)
+		return fmt.Errorf("%s has no desktop: only Debian computers do. Make a new computer (it will be Debian) for a desktop", inst.Name)
 	}
 	busy := func() {
 		a.termEmitBoot(inst.ID, "packages", 10, "Waiting for the Python, Go, Git and Node install to finish")

@@ -179,7 +179,7 @@ const googleConnectorLine = "For Gmail or YouTube use the Google connector (conn
 // googleNoInstanceNote: no Linux instance to move the sign-in to. Argus says it to the user in its own words.
 const googleNoInstanceNote = "\nGoogle doesn't allow sign-in inside embedded browsers, and there is no virtual desktop to move this sign-in to. " +
 	"Don't type a Google password here. Tell the user, warmly and in one or two sentences, that Google sign-in needs Argus's virtual desktop: " +
-	"they can add one by creating a Linux instance (New instance in the workspace picker; Ubuntu or Debian) and starting its desktop, and Argus will continue there. " +
+	"they can add one by creating a Linux instance (New computer in the workspace picker) and starting its desktop, and Argus will continue there. " +
 	"Mention that for Gmail or YouTube the Google connector works right away without a password (suggest_connector google)."
 
 // detourEval runs JavaScript in the instance browser's page, for browserInspect during a detour.

@@ -49,14 +49,11 @@ func TestTermPkgTurn(t *testing.T) {
 }
 
 func TestTermPkgPrep(t *testing.T) {
-	apt := termFindDistroSpec("ubuntu").DesktopSetupCmd
+	apt := termFindDistroSpec(termDefaultDistro).DesktopSetupCmd
 	if p := termPkgPrep(apt); !strings.HasPrefix(p, "dpkg --configure -a") || strings.Count(p, "DPkg::Lock::Timeout=300") != 2 || strings.Contains(p, "rm -f") {
 		t.Errorf("apt: %s", p)
 	}
-	if p := termPkgPrep(termFindDistroSpec("arch").DesktopSetupCmd); !strings.HasPrefix(p, "pidof pacman >/dev/null 2>&1 || rm -f /var/lib/pacman/db.lck; ") {
-		t.Errorf("pacman: %s", p)
-	}
-	if a := termFindDistroSpec("alpine").DesktopSetupCmd; termPkgPrep(a) != a {
-		t.Error("apk changed")
+	if c := "echo no package manager"; termPkgPrep(c) != c {
+		t.Error("a command with no apt changed")
 	}
 }

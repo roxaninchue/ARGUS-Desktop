@@ -1395,7 +1395,7 @@ const Bots = (() => {
             <button type="button" data-place="computer" class="${placeOf(draft) === "computer" ? "on" : ""}">Its own folder here (no terminal)</button>
           </div>
           <div class="bf-whereline">${placeOf(draft) === "sandbox"
-            ? `${Lucide.svg("shield-check", "i xs")} Isolated: its commands and files never touch yours. <select class="field bf-distro">${(kitsInfo.distros || ["alpine"]).map(d => `<option value="${d}"${(draft.distro || "alpine") === d ? " selected" : ""}>${d[0].toUpperCase() + d.slice(1)}</option>`).join("")}</select>`
+            ? `${Lucide.svg("shield-check", "i xs")} Isolated Debian computer: its commands and files never touch yours.`
             : `${Lucide.svg("folder", "i xs")} <span class="bf-folder">${esc(draft.folder || "Its own workspace folder")}</span> <button type="button" class="btn line xs bf-pick">Choose…</button>${draft.folder ? ` <button type="button" class="btn ghost xs bf-unpick">Reset</button>` : ""}`}
           </div>
         </div>
@@ -1468,7 +1468,6 @@ const Bots = (() => {
         if (draft.place === "computer") draft.kits = (draft.kits || []).filter(k => { const kk = kitById(k); return !(kk && kk.needs_sandbox); });
         drawForm();
       });
-      const ds = $(".bf-distro", form); if (ds) ds.onchange = () => { draft.distro = ds.value; };
       const pk = $(".bf-pick", form); if (pk) pk.onclick = async () => {
         // 0.33.1: Argus's own folder picker, as everywhere else (was the system dialog). It doesn't move the chat's folder.
         const d = window.FileManager ? await FileManager.pickFolder({ title: "Choose the bot's folder", setWorking: false, startDir: draft.folder || "" }) : (typeof bapi().ChooseFolder === "function" ? await bapi().ChooseFolder() : "");

@@ -319,10 +319,10 @@ func appWebEnsure(ctx context.Context, id string) (string, error) {
 		ierr := a.deskEnsureApps(ictx, inst)
 		cancel()
 		if name, cmd = webChromium(rf, webPort(id)); cmd == "" {
-			if ierr != nil { // 0.25.1: say why (a failed install read as "Ubuntu ships it as a snap")
+			if ierr != nil { // 0.25.1: say why the install failed
 				return "", fmt.Errorf("couldn't install Chromium in this instance (%v): use distro_desktop with open_url and actions instead", ierr)
 			}
-			return "", errors.New("no Chromium in this instance (Ubuntu ships it as a snap): use distro_desktop with open_url and actions instead")
+			return "", errors.New("no Chromium in this instance: use distro_desktop with open_url and actions instead")
 		}
 	}
 	if err := termLaunchDesktopApp(rf, tmp, id, cmd); err != nil {

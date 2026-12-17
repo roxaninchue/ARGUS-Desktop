@@ -111,7 +111,7 @@ const ComputerUse = (() => {
     if (wsMenu) { wsMenu.remove(); wsMenu = null; }
   }
 
-  // "New instance": one click on a distro creates it (downloading the base once), then makes it the target.
+  // "New computer": one click creates a Debian computer (downloading the base once), then makes it the target.
   async function createInstance(distroID, then) {
     if (creating || typeof capi().TermInstanceCreate !== "function") return;
     const d = (wsState.distros || []).find(x => x.id === distroID) || { id: distroID, name: distroID };
@@ -195,14 +195,14 @@ const ComputerUse = (() => {
           + (bots.length ? `<div class="ws-msep"></div><div class="ws-mhd">Your bots' computers</div>${bots.map(row).join("")}` : "");
       })()}
       <div class="ws-msep"></div>
-      <div class="ws-mhd">New instance</div>
+      <div class="ws-mhd">New computer</div>
       ${creating
         ? `<div class="ws-mnew busy">${ic("loader", "i xs spin")}<span>${esc(creating.name)}: ${esc(creating.status)}</span>${creating.percent ? `<i class="ws-mbar"><b style="width:${Math.max(3, creating.percent)}%"></b></i>` : ""}</div>`
         : canIso
-          ? `<div class="ws-mdistros">${distros.filter(d => d.available).map(d => `
-              <button type="button" class="ws-mdistro" data-new="${esc(d.id)}" title="${esc(d.name + " " + d.version)}${d.installed ? "" : " · first download ~" + d.size_mb + " MB"}">
-                <b>${esc(shortDistro(d.name))}</b><span>${d.installed ? "ready" : "~" + d.size_mb + " MB"}</span>
-              </button>`).join("")}</div>`
+          ? distros.filter(d => d.available).map(d => `
+              <button type="button" class="ws-mact ws-mnewc" data-new="${esc(d.id)}" title="${esc(d.name + " " + d.version)}">
+                ${ic("plus", "i xs")}<span>New ${esc(shortDistro(d.name))} computer</span><span class="ws-mdl">${d.installed ? "ready" : "~" + d.size_mb + " MB download"}</span>
+              </button>`).join("")
           : `<div class="ws-mnote">Linux instances need Linux with bubblewrap (<span class="mono">bwrap</span>) installed.</div>`}
       ${!forTab ? `<div class="ws-msep"></div>
       <div class="ws-mfoot">

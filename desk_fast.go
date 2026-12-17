@@ -858,7 +858,7 @@ func (a *App) deskEnsureApps(ctx context.Context, inst TermInstance) error {
 	}
 	spec := termFindDistroSpec(inst.DistroID)
 	if spec == nil || spec.DesktopAppsCmd == "" {
-		return fmt.Errorf("no app bundle for %s", inst.DistroID)
+		return fmt.Errorf("%s has no desktop apps: only Debian computers do. Make a new computer (it will be Debian)", inst.Name)
 	}
 	out, code, err := termRunPkg(ctx, rf, termInstanceTmp(inst.ID), inst.ID, spec.DesktopAppsCmd, nil)
 	if err != nil || code != 0 {

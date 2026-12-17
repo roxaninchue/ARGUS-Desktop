@@ -148,7 +148,7 @@ func (a *App) StorageReport(fresh bool) StorageReport {
 		counted += it.Bytes
 	}
 	if other := tb - counted; other > 0 {
-		rep.Items = append(rep.Items, StorageItem{ID: "other", Name: "Everything else", Kind: "other", Bytes: other, Why: "Distros, caches and settings Argus needs."})
+		rep.Items = append(rep.Items, StorageItem{ID: "other", Name: "Everything else", Kind: "other", Bytes: other, Why: "The Debian base image, caches and settings Argus needs."})
 	}
 	rep.TookMS = time.Since(start).Milliseconds()
 	storageCache.rep, storageCache.at = rep, time.Now()

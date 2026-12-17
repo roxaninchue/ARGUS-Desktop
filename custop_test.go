@@ -41,7 +41,7 @@ func TestDesktopStopHaltsEveryRunUntilNextMessage(t *testing.T) {
 		{"distro_desktop", `{"instance_id":"alpine-1","action":"start"}`},
 		{"distro_desktop", `{"instance_id":"alpine-2","action":"type","text":"x"}`},
 		{"terminal_env", `{"action":"exec","instance_id":"alpine-1","command":"apk del firefox"}`},
-		{"terminal_env", `{"action":"create","distro":"alpine"}`},
+		{"terminal_env", `{"action":"create","distro":"debian"}`},
 	} {
 		if out := tools.Run(a.env, call.name, call.args); out != cuHaltedMsg {
 			t.Errorf("%s %s after Stop: %q", call.name, call.args, out)

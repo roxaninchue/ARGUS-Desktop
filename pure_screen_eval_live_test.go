@@ -34,10 +34,10 @@ func screenEvalInstance(t *testing.T, a *App) string {
 		}
 	}
 	if id == "" {
-		if r := a.TermDistroInstall("alpine"); !r.OK {
-			t.Fatalf("install alpine: %s", r.Error)
+		if r := a.TermDistroInstall(termDefaultDistro); !r.OK {
+			t.Fatalf("install debian: %s", r.Error)
 		}
-		r := a.TermInstanceCreate("alpine", screenEvalName)
+		r := a.TermInstanceCreate(termDefaultDistro, screenEvalName)
 		if !r.OK {
 			t.Fatalf("create instance: %s", r.Error)
 		}

@@ -64,7 +64,7 @@ type Bot struct {
 	Kits       []string `json:"kits"`                  // kit ids, e.g. ["web","files","terminal"]
 	Place      string   `json:"place,omitempty"`       // "sandbox" (its own Linux computer) | "computer" (a folder here)
 	Folder     string   `json:"folder,omitempty"`      // workspace folder on this computer ("" = its own under ~/.argus)
-	Distro     string   `json:"distro,omitempty"`      // its Linux computer's distro (default alpine)
+	Distro     string   `json:"distro,omitempty"`      // its Linux computer's distro (always debian; older values read as debian)
 	InstanceID string   `json:"instance_id,omitempty"` // its Linux computer, once made
 	WorkPlace  string   `json:"work_place,omitempty"`  // resolved: sandbox | computer (read-only, for the UI)
 	Tools      []string `json:"tools,omitempty"`       // resolved tool names (read-only, for the UI)

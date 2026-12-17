@@ -49,17 +49,14 @@ func termRunPkg(ctx context.Context, rootfs, tmpDir, hostname, command string, b
 }
 
 // termPkgPrep puts in front of an install what a run killed partway (the app closed, an instance frozen) needs
-// first. apt and apk hold their locks with fcntl, which ends with the process, so their lock files are left alone
-// (removing one while a run in the user's own terminal holds it would let two runs write at once); dpkg finishes a
-// half-configured run. pacman's db.lck is a plain file that outlives a killed run and blocks every later one, so it
-// goes when no pacman is running. apt also waits up to five minutes for a lock held by the user's own run.
+// first. apt holds its locks with fcntl, which ends with the process, so its lock files are left alone (removing
+// one while a run in the user's own terminal holds it would let two runs write at once); dpkg finishes a
+// half-configured run. apt also waits up to five minutes for a lock held by the user's own run.
 func termPkgPrep(cmd string) string {
 	switch {
 	case strings.Contains(cmd, "apt-get"):
 		cmd = strings.ReplaceAll(cmd, "apt-get -o APT::Sandbox::User=root", "apt-get -o APT::Sandbox::User=root -o DPkg::Lock::Timeout=300")
 		return "dpkg --configure -a >/dev/null 2>&1; " + cmd
-	case strings.Contains(cmd, "pacman"):
-		return "pidof pacman >/dev/null 2>&1 || rm -f /var/lib/pacman/db.lck; " + cmd
 	}
 	return cmd
 }

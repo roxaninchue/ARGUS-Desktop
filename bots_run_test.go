@@ -272,7 +272,7 @@ func TestLeadAsksBotAndGetsReport(t *testing.T) {
 }
 
 // With bubblewrap, a bot with the Terminal kit gets its own Linux computer: commands and files act
-// inside it, and it is marked as that bot's. Needs network for the first Alpine download.
+// inside it, and it is marked as that bot's. Needs network for the first Debian download.
 func TestBotSandboxOwnComputer(t *testing.T) {
 	if !botSandboxSupported() || os.Getenv("BOT_SANDBOX_TEST") == "" {
 		t.Skip("set BOT_SANDBOX_TEST=1 on Linux with bwrap and network")
@@ -301,7 +301,7 @@ func TestBotSandboxOwnComputer(t *testing.T) {
 	for time.Now().Before(deadline) && (botIsRunning("vega") || len(a.BotGet("vega").Messages) < 2) {
 		time.Sleep(200 * time.Millisecond)
 	}
-	if len(results) != 2 || !strings.Contains(results[0], "ID=alpine") || !strings.Contains(results[1], "hi") {
+	if len(results) != 2 || !strings.Contains(results[0], "ID=debian") || !strings.Contains(results[1], "hi") {
 		t.Fatalf("results: %q", results)
 	}
 	b := a.BotGet("vega").Bot

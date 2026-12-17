@@ -26,10 +26,10 @@ import (
 func init() {
 	tools.Register(
 		"terminal_env",
-		"Manage and run commands across Argus's terminal environments and isolated Linux distro instances (Alpine, Ubuntu, Debian, Fedora, Arch). Actions: list, install_distro, create_instance, delete_instance, run, stop, idle, freeze, wake, select_workspace, checkpoint, rollback.",
+		"Manage and run commands across Argus's terminal environments and isolated Linux computers (all Debian 12, with apt, Python, Go, Git, Node, a desktop and Chromium). Actions: list, install_distro, create_instance, delete_instance, run, stop, idle, freeze, wake, select_workspace, checkpoint, rollback.",
 		[][3]string{
 			{"action", "string", "Action: list, install_distro, create_instance, delete_instance, run, stop, idle, freeze, wake, select_workspace, checkpoint, rollback"},
-			{"distro", "string", "Distro id for install_distro / create_instance: alpine, ubuntu, debian, fedora, arch"},
+			{"distro", "string", "Leave out: every computer is Debian (debian)"},
 			{"instance_id", "string", "Instance id (or 'host' for select_workspace)"},
 			{"name", "string", "Optional friendly name when creating an instance"},
 			{"command", "string", "Shell command for action=run"},
@@ -67,7 +67,7 @@ func init() {
 				if len(ws.Instances) == 0 {
 					b.WriteString("- None created yet.\n")
 				}
-				b.WriteString("\nDistros available:\n")
+				b.WriteString("\nBase image (every new computer is made from it):\n")
 				for _, d := range distros {
 					if d.BuiltIn {
 						continue
@@ -79,7 +79,7 @@ func init() {
 
 			case "install_distro":
 				if distro == "" {
-					return "Error: distro is required (alpine, ubuntu, debian, fedora, arch)."
+					distro = termDefaultDistro
 				}
 				res := a.TermDistroInstall(distro)
 				if !res.OK {
@@ -89,7 +89,7 @@ func init() {
 
 			case "create_instance":
 				if distro == "" {
-					distro = "alpine"
+					distro = termDefaultDistro
 				}
 				res := a.TermInstanceCreate(distro, name)
 				if !res.OK || res.Instance == nil {
@@ -199,7 +199,7 @@ func init() {
 			"Every result lists the open windows (title, x,y, size, which has focus); the screen is only looked at on screenshot, when you pass question, or when it changed a lot. "+
 			"To open a web page use open_url (one step, it opens the browser). To do several steps in one call (click a field, type, press Return) pass actions: one screenshot at the end.",
 		[][3]string{
-			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'alpine-1'); 'host' is forbidden"},
+			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'debian-1'); 'host' is forbidden"},
 			{"action", "string", "start | screenshot | open_url | actions | click | double_click | right_click | move | drag | type | key | scroll | open_app | stop"},
 			{"url", "string", "Web address for action=open_url (e.g. github.com)"},
 			{"actions", "array<object>", "Steps run in order with one screenshot at the end, each {action, x, y, to_x, to_y, text, key, delta, app, url, ms}: e.g. [{\"action\":\"click\",\"x\":640,\"y\":60},{\"action\":\"type\",\"text\":\"argus\"},{\"action\":\"key\",\"key\":\"Return\"}]. Also open_url and wait (ms). At most 20."},
@@ -222,7 +222,7 @@ func init() {
 			"Actions: open (url), read (the page again; full=true for all of it), click (ref), type (ref, text, submit=true presses Enter; on a dropdown it picks the option), key (Enter, Tab, Escape, ArrowDown…), scroll (direction up/down/top/bottom, or ref), back, forward, reload, tabs (list; ref=N switches), screenshot (a picture, only when the text isn't enough). "+
 			"If a page says BLOCKED, the site refused this browser: that is not proof it doesn't exist; find the official site for the user's country before saying anything isn't available.",
 		[][3]string{
-			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'alpine-1'); 'host' is forbidden"},
+			{"instance_id", "string", "Target isolated Linux instance id (e.g. 'debian-1'); 'host' is forbidden"},
 			{"action", "string", "open | read | click | type | key | scroll | back | forward | reload | tabs | screenshot"},
 			{"url", "string", "Web address for action=open (e.g. github.com)"},
 			{"ref", "integer", "Element number from the page text, for click / type / scroll; tab number for tabs"},

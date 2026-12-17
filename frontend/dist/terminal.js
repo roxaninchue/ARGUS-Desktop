@@ -1,7 +1,7 @@
 // Real PTY Desktop Terminal (terminal.js)
 // - Full-bleed xterm.js + Nerd Fonts + unpadded container (no clipped cursor, no missing-glyph rectangles)
 // - Built-in Host PTY ("This PC") with workspace checkpoints & rollback (zero approval prompts)
-// - Isolated Linux Distro Instances (Alpine, Ubuntu, Debian, Fedora, Arch w/ Python, Go, Git, Node)
+// - Isolated Linux computers (Debian 12 w/ Python, Go, Git, Node)
 // - Per-instance unique visual Desktop (Xvfb + Openbox + tint2) with Terminal | Desktop | Split modes
 // - 3-tier resource lifecycle: Running | Idle (paused) | Frozen (0 MB RAM)
 
@@ -314,7 +314,7 @@ const ArgusTerminal = (() => {
       activeId = tab.id;
       if (tab.instance_id) viewModes[tab.id] = mode === "split" ? "split" : mode === "desktop" ? (tabMode(tab) === "split" ? "split" : "desktop") : (tabMode(tab) === "desktop" ? "terminal" : tabMode(tab));
       if (!tab.alive && tabMode(tab) !== "desktop") {
-        // v0.24.1: replace the ended tab instead of piling up "Alpine #1" tabs every time it is reopened.
+        // v0.24.1: replace the ended tab instead of piling up "Debian #1" tabs every time it is reopened.
         const dead = tab.id;
         await openNewTab(tab.instance_id || "host", tabMode(tab));
         if (activeId !== dead && tabs.some(t => t.id === dead)) {

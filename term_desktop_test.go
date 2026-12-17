@@ -62,9 +62,9 @@ func TestTermDecodeXWDFrameAndJPEG(t *testing.T) {
 }
 
 func TestTermDesktopStopCleanNoOrphans(t *testing.T) {
-	seedRootfs := termTestSeed("desktop/instances/alpine-1/rootfs")
+	seedRootfs := termTestSeed("desktop/instances/debian-1/rootfs")
 	if _, err := os.Stat(seedRootfs); err != nil {
-		seedRootfs = termTestSeed("desktop/linux/alpine") // a base rootfs with the desktop stack works too
+		seedRootfs = termTestSeed("desktop/linux/debian") // a base rootfs with the desktop stack works too
 	}
 	if _, err := os.Stat(filepath.Join(seedRootfs, termDesktopStampFile)); err != nil {
 		if _, err2 := os.Stat(filepath.Join(seedRootfs, ".argus_desktop_ok")); err2 != nil {
@@ -90,9 +90,9 @@ func TestTermDesktopStopCleanNoOrphans(t *testing.T) {
 	a := &App{}
 	inst := TermInstance{
 		ID:           instID,
-		Name:         "Alpine Stop Test",
-		DistroID:     "alpine",
-		DistroName:   "Alpine Linux",
+		Name:         "Debian Stop Test",
+		DistroID:     "debian",
+		DistroName:   "Debian",
 		State:        "running",
 		Accent:       "#3ECF8E",
 		DesktopReady: true,
