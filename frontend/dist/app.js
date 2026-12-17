@@ -2041,12 +2041,20 @@ function particleOrb(cv, size) {
     ctx.globalAlpha = 1;
     return still;
   };
+  // perf (Dec 2026): still while you type, stopped while Argus is quiet (same as the SVG orb below).
+  let typedAt = 0;
   const frame = now => {
     raf = 0;
     if (!cv.isConnected && now - t0 > 1000) { stop(); return; }
+    if (window.ArgusQuiet && window.ArgusQuiet.on()) return;
+    if (now - typedAt < 1500) { kick(); return; }
     if (now - last >= 33) { last = now; if (draw(now)) return; }   // still: drawn once, wait for a motion/theme change
     kick();
   };
+  const onKey = () => { typedAt = performance.now(); };
+  const onQuiet = e => { if (!(e.detail && e.detail.quiet)) kick(); };
+  window.addEventListener("keydown", onKey, { capture: true, passive: true });
+  window.addEventListener("argus-quiet", onQuiet);
   const kick = () => { if (!raf && !dead && onScreen && !document.hidden) raf = requestAnimationFrame(frame); };
   const io = typeof IntersectionObserver === "function" ? new IntersectionObserver(es => {
     onScreen = es.some(e => e.isIntersecting);
@@ -2055,7 +2063,7 @@ function particleOrb(cv, size) {
   }) : null;
   const onVis = () => kick();
   const onMotion = () => { last = 0; kick(); };
-  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); }
+  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; if (io) io.disconnect(); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); window.removeEventListener("keydown", onKey, true); window.removeEventListener("argus-quiet", onQuiet); }
   if (io) io.observe(cv);
   document.addEventListener("visibilitychange", onVis);
   window.addEventListener("argusmotion", onMotion);
@@ -2113,13 +2121,23 @@ function particleOrbSVG(svg, size) {
   };
   // The two global listeners go when the orb leaves the page; before, every orb drawn (each Home visit, each greeting)
   // left them behind for good, holding the orb's 260 rects.
-  const gone = () => { if (svg.isConnected || performance.now() - t0 <= 1000) return false; dead = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); if (io) io.disconnect(); return true; };
+  const gone = () => { if (svg.isConnected || performance.now() - t0 <= 1000) return false; dead = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("argusmotion", onMotion); window.removeEventListener("keydown", onKey, true); window.removeEventListener("argus-quiet", onQuiet); if (io) io.disconnect(); return true; };
+  // perf (Dec 2026, "typing took forever"): each orb frame repaints the window, and with software rendering every
+  // repaint re-blurs the frosted panels, so keys waited behind the orb. It holds still while you type (1.5 s after
+  // the last key) and stops while Argus is quiet (quiet.js), picking up where it was.
+  let typedAt = 0;
+  const quietNow = () => !!(window.ArgusQuiet && window.ArgusQuiet.on());
   const frame = now => {
     raf = 0;
-    if (dead || gone()) return;
+    if (dead || gone() || quietNow()) return;
+    if (now - typedAt < 1500) { raf = requestAnimationFrame(frame); return; }
     if (now - last >= 50) { last = now; if (draw(now)) return; } // 20 fps: the turn is slow (a radian per 4 s)
     if (!document.hidden && onScreen) raf = requestAnimationFrame(frame);
   };
+  const onKey = () => { typedAt = performance.now(); };
+  const onQuiet = e => { if (!(e.detail && e.detail.quiet)) onVis(); };
+  window.addEventListener("keydown", onKey, { capture: true, passive: true });
+  window.addEventListener("argus-quiet", onQuiet);
   const onVis = () => { if (!raf && !dead && !gone() && !document.hidden && onScreen) raf = requestAnimationFrame(frame); };
   if (typeof IntersectionObserver !== "undefined") {
     io = new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; if (onScreen) onVis(); });
