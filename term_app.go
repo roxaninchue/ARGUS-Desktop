@@ -2508,6 +2508,8 @@ const (
 	termMaxCheckpointFiles     = 4000
 	termMaxCheckpointTotalSize = 64 * 1024 * 1024
 	termMaxCheckpointsKept     = 40
+	termMaxCheckpointsPerDir   = 5                 // Dec 2026: the newest five per folder
+	termMaxCheckpointsBytes    = 512 * 1024 * 1024 // and half a gigabyte in all
 )
 
 func (a *App) TermCheckpointCreate(dirOrTab, label string) TermCheckpoint {
@@ -2828,15 +2830,21 @@ func (a *App) TermCheckpointDelete(id string) bool {
 	return termRemoveAll(filepath.Join(termCheckpointsRoot(), id)) == nil
 }
 
-func termPruneCheckpoints() {
+// termPruneCheckpoints keeps the checkpoint folder small (Dec 2026: one machine had 924 MB of them):
+// the newest termMaxCheckpointsPerDir per folder, at most termMaxCheckpointsKept in all, and no more than
+// termMaxCheckpointsBytes together. Newest first always wins; the one just taken is never removed.
+func termPruneCheckpoints() { termPruneCheckpointsKeep(termMaxCheckpointsPerDir) }
+
+// termPruneCheckpointsKeep prunes with a per-folder limit and returns the bytes and checkpoints it freed.
+func termPruneCheckpointsKeep(perDir int) (freed int64, removed int) {
 	root := termCheckpointsRoot()
 	ents, err := os.ReadDir(root)
-	if err != nil || len(ents) <= termMaxCheckpointsKept {
-		return
+	if err != nil {
+		return 0, 0
 	}
 	type item struct {
-		path string
-		at   int64
+		path, dir string
+		at, size  int64
 	}
 	var all []item
 	for _, e := range ents {
@@ -2850,13 +2858,30 @@ func termPruneCheckpoints() {
 		}
 		var cp TermCheckpoint
 		if json.Unmarshal(b, &cp) == nil {
-			all = append(all, item{path: p, at: cp.CreatedAt})
+			all = append(all, item{path: p, dir: cp.Dir, at: cp.CreatedAt, size: cp.SizeBytes})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].at > all[j].at })
-	for i := termMaxCheckpointsKept; i < len(all); i++ {
-		_ = termRemoveAll(all[i].path)
+	if perDir < 1 {
+		perDir = 1
 	}
+	perCount := map[string]int{}
+	var total int64
+	kept := 0
+	for i, it := range all {
+		perCount[it.dir]++
+		keep := i == 0 || (perCount[it.dir] <= perDir && kept < termMaxCheckpointsKept && total+it.size <= termMaxCheckpointsBytes)
+		if keep {
+			kept++
+			total += it.size
+			continue
+		}
+		if termRemoveAll(it.path) == nil {
+			freed += it.size
+			removed++
+		}
+	}
+	return freed, removed
 }
 
 func copyFileSimple(src, dst string, mode os.FileMode) error {

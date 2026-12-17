@@ -1,0 +1,25 @@
+/* Doctor › Storage (storage.js) */
+.st-box { margin-top: 28px; }
+.st-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0 2px 12px; }
+.st-title { font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+.st-head .btn { margin-bottom: 2px; }
+.st-sub { font-size: 12px; color: var(--sub); margin-top: 2px; }
+.st-sum { padding: 16px 18px; border: 1px solid var(--hair2); background: var(--raised); margin-bottom: 10px; }
+.st-total { font-size: 13px; color: var(--sub); }
+.st-total b { font-size: 20px; font-weight: 650; color: var(--ink); letter-spacing: -.02em; margin-right: 4px; }
+.st-bar { display: flex; gap: 2px; height: 8px; margin: 10px 0 8px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.st-seg { display: block; min-width: 3px; flex-basis: 0; }
+.st-seg.k-instance, .st-dot.k-instance { background: #7c8cff; }
+.st-seg.k-instance.stale { background: #f0a05a; }
+.st-seg.k-checkpoints, .st-dot.k-checkpoints { background: #3cc5a8; }
+.st-seg.k-chats, .st-dot.k-chats { background: #e46bb0; }
+.st-seg.k-other, .st-dot.k-other { background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.st-note { font-size: 12px; color: var(--sub); }
+.rows .r.st-row { grid-template-columns: 30px 1fr auto auto; }
+.st-row .acts { display: flex; justify-content: flex-end; min-width: 132px; }
+.st-row.stale .st-dot { background: #f0a05a; }
+.st-dot { width: 8px; height: 8px; border-radius: 50%; justify-self: center; }
+.st-size { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; color: var(--ink); min-width: 64px; text-align: right; }
+.st-pill { font-size: 10px; padding: 1px 6px; color: #c77a33; background: color-mix(in srgb, #f0a05a 16%, transparent); border-color: transparent; vertical-align: 1px; }
+.st-why { font-size: 11px; color: var(--sub); max-width: 180px; text-align: right; }
+.st-btn.armed { color: #fff; background: #d9534f; border-color: #d9534f; }

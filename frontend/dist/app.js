@@ -3491,6 +3491,7 @@ function doctorView(el) {
     });
   };
   run.click();
+  if (window.ArgusStorage) ArgusStorage.mount(col); // Dec 2026: what Argus keeps on disk (storage.js)
 }
 
 // ---------- jobs ----------

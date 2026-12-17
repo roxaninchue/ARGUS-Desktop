@@ -1,0 +1,5 @@
+/* quiet.js: nothing animates while nobody is looking, so the renderer can sleep. */
+html.argus-quiet *, html.argus-quiet *::before, html.argus-quiet *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}

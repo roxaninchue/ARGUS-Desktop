@@ -214,8 +214,9 @@ func (a *App) startup(ctx context.Context) {
 	a.startLearning()        // bundled skills + proactive memory (learn_app.go)
 	a.afterBoot(a.startMind) // one mind: journal, memories table, idle review (mind_app.go)
 	a.startTermWatchdog()
-	a.recoverInterrupted()       // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
-	a.afterBoot(tools.SyncIndex) // every tool is registered by now (init); index them for find_tools
+	a.recoverInterrupted()            // 0.26.2: say what a turn cut off by the app closing left unfinished (interrupted.go)
+	a.afterBoot(termPruneCheckpoints) // Dec 2026: old checkpoints never piled up past five per folder (storage_app.go)
+	a.afterBoot(tools.SyncIndex)      // every tool is registered by now (init); index them for find_tools
 }
 
 func (a *App) shutdown(ctx context.Context) {

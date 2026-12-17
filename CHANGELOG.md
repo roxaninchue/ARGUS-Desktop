@@ -2,6 +2,12 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: an idle Argus stops drawing, checkpoints stay small, Doctor › Storage (17 Dec 2026)
+
+- **Idle means idle.** Measured on an Intel UHD 620 with software rendering: the app sat at about 60% of a core with nothing on screen moving for the user, because every running CSS animation (a pulse dot, a shimmer) repaints the window and re-blurs every frosted panel behind it. quiet.js now pauses every animation and transition when the window is hidden or minimised, out of focus for 8 s, or untouched for 60 s while Argus isn't working on anything (a live chat, a running step or the screen indicator keep it drawing). Any input or focus wakes it on the same frame. `ArgusQuiet.on()` lets pollers skip cosmetic work. quiet.js, quiet.css.
+- **Checkpoints stay small.** They were capped only at 40 in all, up to 64 MB each, and one machine had 924 MB of them. Now the newest five per folder, 40 in all and 512 MB together; the newest is never removed. The trim also runs once after boot. term_app.go.
+- **Doctor › Storage.** Under the checks, Doctor lists what Argus keeps on disk, biggest first, with a bar: each Linux computer with its distro, state and when it was last used, checkpoints, chats and the rest. Computers unused for two weeks are marked Unused and the total they hold is said up top (one machine: about 10 GB of 13). Remove asks twice on the same button ("Remove 4.7 GB?"); a running computer, the current workspace and a bot's own computer are never offered. Checkpoints get "Keep newest 5". Sizes come from one walk, cached for a minute. storage_app.go (StorageReport, StorageRemoveInstance, StoragePruneCheckpoints), storage.js, storage.css; storage_app_test.go.
+
 ## Unreleased: Extensions, Argus Originals wallpapers, windows clear of the top bar after a relaunch (16 Dec 2026)
 
 - **The Extensions store's stylesheet loads before native.css again.** It loaded last, so `native.css` was no longer the final word on what the window lets you select (ci/native.test.js).
