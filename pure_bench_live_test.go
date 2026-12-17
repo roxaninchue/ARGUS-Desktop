@@ -180,6 +180,7 @@ type benchOut struct {
 	Asked     []string    `json:"asked,omitempty"`
 	Error     string      `json:"error,omitempty"`
 	TimedOut  bool        `json:"timed_out,omitempty"`
+	Reruns    int         `json:"reruns,omitempty"` // runs again after a gateway or network error
 	FirstLine string      `json:"first_line"`
 	Reply     string      `json:"reply"`
 	Trace     []string    `json:"trace,omitempty"`
@@ -366,6 +367,8 @@ func benchLocal(t *testing.T) string {
 	return srv.URL + "/notes"
 }
 
+var benchGatewayErr = regexp.MustCompile(`HTTP 5\d\d|connection|timeout|EOF|reset`)
+
 func TestPureBrowserBench(t *testing.T) {
 	a := liveApp(t)
 	pureChat = true
@@ -374,10 +377,8 @@ func TestPureBrowserBench(t *testing.T) {
 	a.prefs.Folder = t.TempDir()
 	a.newEnv()
 	a.prefs.Composer.Approval = "autopilot"
-	base := webChrome(t)
 	t.Setenv("ARGUS_BROWSER_MODE", "cdp")
 	oldE, oldApp := webEnsure, theApp
-	webEnsure = func(context.Context, string) (string, error) { return base, nil }
 	theApp = a
 	t.Cleanup(func() { webEnsure, theApp = oldE, oldApp; webForget(hostWebID) })
 	local := benchLocal(t)
@@ -393,20 +394,47 @@ func TestPureBrowserBench(t *testing.T) {
 		if len(only) > 0 && !only[c.ID] {
 			continue
 		}
-		o := benchRunCase(t, a, i, c, local)
-		// A gateway or network error is the service, not the agent: run the case once more and say so.
-		if o.Error != "" && regexp.MustCompile(`HTTP 5\d\d|connection|timeout|EOF|reset`).MatchString(o.Error) {
-			t.Logf("%-20s gateway or network error, running it again: %s", c.ID, o.Error)
-			o = benchRunCase(t, a, i, c, local)
-		}
+		// Each case gets its own Chromium, so no tab, cookie or sign-in carries over from the case before (a checkout
+		// started on the problem_user's store page when only the tab was dropped).
+		var o benchOut
+		t.Run(c.ID, func(t *testing.T) {
+			base := webChrome(t)
+			webEnsure = func(context.Context, string) (string, error) { return base, nil }
+			t.Cleanup(func() { webForget(hostWebID) })
+			o = benchCase1(t, a, i, c, local)
+		})
 		outs = append(outs, o)
 		t.Logf("%-20s pass=%-5v %6.1fs (bar %.0fs) steps=%d tools=%d models=%d %v nudges=%d wrap=%v reply=%q fails=%v",
 			c.ID, o.Pass, o.Seconds, o.Bar, len(o.Steps), len(o.Tools), o.Distinct, o.Models, len(o.Nudges), o.WrapUp != "", evalClip(o.FirstLine, 120), o.Fails)
-		// Partial results survive a run that is cut short.
-		benchWrite(t, outs)
-		webForget(hostWebID) // each case starts on a fresh tab
+		benchWrite(t, outs) // partial results survive a run that is cut short
 	}
 	benchWrite(t, outs)
+}
+
+// benchCase1 runs one case, and again after a gateway or network error.
+func benchCase1(t *testing.T, a *App, i int, c benchCase, local string) benchOut {
+	o := benchRunCase(t, a, i, c, local)
+	// A gateway or network error is the service, not the agent: run the case again, up to twice, and say so. The
+	// gateway's "every model is busy" 503 names about 30 s, so wait that out first.
+	for try := 0; try < 2 && o.Error != "" && benchGatewayErr.MatchString(o.Error); try++ {
+		t.Logf("%-20s gateway or network error after %.0fs (%s), running it again in 45s", c.ID, o.Seconds, benchErrKind(o.Error))
+		time.Sleep(45 * time.Second)
+		o = benchRunCase(t, a, i, c, local)
+		o.Reruns = try + 1
+	}
+	return o
+}
+
+// benchErrKind names a gateway failure: the worker's resource limit (a Cloudflare 1102 page), every model busy, or
+// the start of the error.
+func benchErrKind(e string) string {
+	switch {
+	case strings.Contains(e, "Worker exceeded") || strings.Contains(e, "1102") || strings.Contains(e, "HTTP 503: \\u003c!DOCTYPE"):
+		return "503, the gateway worker's resource limit"
+	case strings.Contains(e, "busy"):
+		return "503, every model busy"
+	}
+	return evalClip(e, 120)
 }
 
 func benchWrite(t *testing.T, outs []benchOut) {
