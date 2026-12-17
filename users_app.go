@@ -15,6 +15,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,7 +42,7 @@ func chooseHome(f startFlags) {
 			_ = os.MkdirAll(u.Home, 0o700)
 			os.Setenv(brandHomeEnv(), u.Home)
 			os.Setenv(keystore.NSEnv, u.KeyNS) // a separate account's keys and session are its own
-			userPick.chosen = true
+			userPick.chosen = !f.pick          // --pick: the user this Argus ran as was removed, so the picker comes up
 			return
 		}
 	}
@@ -283,7 +284,9 @@ func (a *App) UsersRemove(id, pin string) string {
 	if next == "" {
 		return "Removed. There's no other user to open, so add one from the picker."
 	}
-	return a.switchTo(next)
+	// The user this Argus ran as is gone: start again on the picker (in the next user's home, so the desktop behind it
+	// is theirs), not straight into another user's desktop.
+	return a.relaunch(next, true)
 }
 
 // UsersEnter opens Argus as user id, checking their PIN when they have one. For this Argus's own user
@@ -361,8 +364,11 @@ func (a *App) UsersSwitch() UsersView {
 	return v
 }
 
-// relaunchAs is how another user's Argus starts (swappable in tests).
-var relaunchAs = func(id string) error {
+// relaunchAs is how another user's Argus starts (swappable in tests). pick puts the picker up in it. The new Argus
+// waits for this one to exit (--after) before it takes the single-instance lock: with a fixed wait, a slow shutdown
+// (agents, jobs, the browser) still held the lock, so the new launch was handed to the closing Argus and the user
+// was left on its frozen window.
+var relaunchAs = func(id string, pick bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -372,7 +378,10 @@ var relaunchAs = func(id string) error {
 	if argv[0] == "open" {
 		args = append(args, "--args")
 	}
-	args = append(args, "--relaunch", "--user="+id)
+	args = append(args, "--relaunch", "--user="+id, "--after="+strconv.Itoa(os.Getpid()))
+	if pick {
+		args = append(args, "--pick")
+	}
 	c := detached(argv[0], args...)
 	c.Env = withoutEnv(os.Environ(), brandHomeEnv()) // the new Argus finds the home from --user
 	return c.Start()
@@ -391,8 +400,10 @@ func withoutEnv(env []string, key string) []string {
 // quitForSwitch ends this Argus once the next one is starting (swappable in tests).
 var quitForSwitch = func(a *App) { go func() { time.Sleep(300 * time.Millisecond); a.quit() }() }
 
-func (a *App) switchTo(id string) string {
-	if err := relaunchAs(id); err != nil {
+func (a *App) switchTo(id string) string { return a.relaunch(id, false) }
+
+func (a *App) relaunch(id string, pick bool) string {
+	if err := relaunchAs(id, pick); err != nil {
 		return "Couldn't switch users: " + err.Error()
 	}
 	quitForSwitch(a)

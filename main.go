@@ -63,8 +63,9 @@ func main() {
 	app := NewApp()
 	app.flags = flags
 	if app.flags.relaunch {
-		// An update restarted us: give the old copy time to quit and free the single-instance lock.
-		time.Sleep(2500 * time.Millisecond)
+		// An update or a user switch restarted us: let the old copy quit and free the single-instance lock. With
+		// --after, wait for that process itself (a shutdown can take longer than any fixed pause); else the old pause.
+		waitForExit(app.flags.after, 2500*time.Millisecond, 20*time.Second)
 	}
 	traceMark("wails_run")
 	pages := appAssets()

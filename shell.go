@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -58,14 +59,20 @@ type startFlags struct {
 	fromArgus  bool   // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
 	version    bool   // --version / -v: print the version and exit (main), never a window
 	user       string // --user=<id>: open as this user, past the user picker (users_app.go)
+	pick       bool   // --pick: with --user, open that user's home but put the picker up (a user removed itself)
+	after      int    // --after=<pid>: the Argus this launch replaces; wait for it to exit before taking the single-instance lock
 	windowed   bool   // --windowed: open as a normal window this launch, whatever Desktop mode says (desktopmode.go)
 }
 
 func parseFlags(args []string) startFlags {
 	var f startFlags
 	for _, a := range args {
-		if k, v, ok := strings.Cut(strings.TrimLeft(a, "-"), "="); ok && k == "user" {
-			f.user = strings.TrimSpace(v)
+		if k, v, ok := strings.Cut(strings.TrimLeft(a, "-"), "="); ok && (k == "user" || k == "after") {
+			if k == "user" {
+				f.user = strings.TrimSpace(v)
+			} else if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+				f.after = n
+			}
 			continue
 		}
 		switch strings.TrimLeft(a, "-") {
@@ -81,6 +88,8 @@ func parseFlags(args []string) startFlags {
 			f.version = true
 		case "windowed":
 			f.windowed = true
+		case "pick":
+			f.pick = true
 		}
 	}
 	return f
@@ -103,6 +112,13 @@ func (a *App) quit() {
 	}
 }
 
+// isQuitting: quit was called and the window is on its way out.
+func (a *App) isQuitting() bool {
+	a.sh.mu.Lock()
+	defer a.sh.mu.Unlock()
+	return a.quitting
+}
+
 // beforeClose hides the window instead of quitting when Argus lives in the tray.
 func (a *App) beforeClose(ctx interface{}) bool {
 	a.sh.mu.Lock()
@@ -118,6 +134,9 @@ func (a *App) beforeClose(ctx interface{}) bool {
 // secondInstance runs when Argus is launched again while it's already running.
 func (a *App) secondInstance(args []string) {
 	a.waitReady()
+	if a.isQuitting() {
+		return // a launch that lands while this Argus is on its way out (a user switch) must not pull its window back up
+	}
 	// An argus:// sign-in link (Windows and Linux hand it over as an argument).
 	for _, arg := range args {
 		if strings.HasPrefix(strings.ToLower(arg), "argus://") {

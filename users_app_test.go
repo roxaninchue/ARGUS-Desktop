@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/users"
 )
@@ -61,7 +62,7 @@ func TestUsersPicker(t *testing.T) {
 		t.Fatal("picker stays down after entering")
 	}
 	var started string
-	relaunchAs = func(id string) error { started = id; return nil }
+	relaunchAs = func(id string, _ bool) error { started = id; return nil }
 	quitForSwitch = func(*App) {}
 	if e := a.UsersAdd("account", ""); e != "" || started == "" || started == v.Current {
 		t.Fatalf("add: %q %q", e, started)
@@ -102,7 +103,7 @@ func TestUsersOneUserPerAccount(t *testing.T) {
 	users.SetProfile(home, users.Profile{Name: "Lena", Email: "lena@example.org", SignedIn: true})
 	var to []string
 	r0, q0 := relaunchAs, quitForSwitch
-	relaunchAs = func(id string) error { to = append(to, id); return nil }
+	relaunchAs = func(id string, _ bool) error { to = append(to, id); return nil }
 	quitForSwitch = func(*App) {}
 	t.Cleanup(func() { relaunchAs, quitForSwitch = r0, q0 })
 	acct, _ := users.Add(users.KindAccount, "")
@@ -195,5 +196,97 @@ func TestUsersRemoveAnySetUpAccountWithItsPIN(t *testing.T) {
 	}
 	if e := a.UsersRemove("main", ""); e == "" {
 		t.Fatal("removed the first user")
+	}
+}
+
+// 17 Dec 2026: removing the instance this Argus runs as closed the app and reopened another user's desktop, frozen,
+// instead of the picker. The relaunch now asks for the picker (--pick) and waits for this Argus to exit (--after), and
+// a launch that lands on an Argus that is quitting doesn't pull its window back up.
+func TestRemovingYourselfOpensThePicker(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARGUS_USERS_FILE", filepath.Join(dir, "users.json"))
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	home := filepath.Join(dir, ".argus")
+	users.Seen(home)
+	users.SetProfile(home, users.Profile{Name: "Lena", Email: "lena@example.org", SignedIn: true})
+	inst, err := users.Add(users.KindInstance, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARGUS_HOME", inst.Home)
+	type launch struct {
+		id   string
+		pick bool
+	}
+	var got []launch
+	r0, q0 := relaunchAs, quitForSwitch
+	relaunchAs = func(id string, pick bool) error { got = append(got, launch{id, pick}); return nil }
+	quitForSwitch = func(*App) {}
+	t.Cleanup(func() { relaunchAs, quitForSwitch = r0, q0; userPick.id, userPick.chosen = "", false })
+	a := NewApp()
+	close(a.ready)
+	userPick.id, userPick.chosen = inst.ID, true
+	if e := a.UsersRemove(inst.ID, ""); e != "" {
+		t.Fatal(e)
+	}
+	if len(got) != 1 || got[0].id != "main" || !got[0].pick {
+		t.Fatalf("removing yourself should relaunch on the picker, got %+v", got)
+	}
+	// The relaunched Argus: --user with --pick opens that home with the picker up.
+	f := parseFlags([]string{"--relaunch", "--user=main", "--after=4242", "--pick"})
+	if !f.pick || f.after != 4242 || f.user != "main" {
+		t.Fatalf("flags: %+v", f)
+	}
+	userPick.id, userPick.chosen = "main", false
+	chooseHome(f)
+	if userPick.chosen {
+		t.Fatal("--pick should leave the picker up")
+	}
+	if !samePathT(os.Getenv("ARGUS_HOME"), home) {
+		t.Fatalf("opened %q, want the next user's home", os.Getenv("ARGUS_HOME"))
+	}
+	if v := a.usersView(); !v.Show {
+		t.Fatalf("picker not shown: %+v", v)
+	}
+	// A plain switch still goes straight in.
+	chooseHome(parseFlags([]string{"--relaunch", "--user=main"}))
+	if !userPick.chosen {
+		t.Fatal("a switch without --pick goes past the picker")
+	}
+}
+
+func samePathT(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
+
+func TestRelaunchWaitsForTheOldProcess(t *testing.T) {
+	alive := 3
+	p0 := pidAlive
+	pidAlive = func(int) bool { alive--; return alive > 0 }
+	t.Cleanup(func() { pidAlive = p0 })
+	begin := time.Now()
+	waitForExit(99, time.Hour, 5*time.Second)
+	if alive > 0 || time.Since(begin) > 2*time.Second {
+		t.Fatalf("waited %v, alive %d", time.Since(begin), alive)
+	}
+	pidAlive = func(int) bool { return true }
+	begin = time.Now()
+	waitForExit(99, time.Hour, 300*time.Millisecond)
+	if d := time.Since(begin); d < 300*time.Millisecond || d > 2*time.Second {
+		t.Fatalf("limit not kept: %v", d)
+	}
+	if !processAlive(os.Getpid()) {
+		t.Fatal("this process reads as gone")
+	}
+}
+
+func TestASecondLaunchLeavesAQuittingArgusAlone(t *testing.T) {
+	a := NewApp()
+	close(a.ready)
+	a.sh.mu.Lock()
+	a.quitting = true
+	a.sh.mu.Unlock()
+	a.secondInstance([]string{"--relaunch", "--user=main"}) // must return without touching the (absent) window
+	if !a.isQuitting() {
+		t.Fatal("quitting flag lost")
 	}
 }
