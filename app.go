@@ -83,6 +83,7 @@ type Prefs struct {
 	MindReview *bool         `json:"mind_review,omitempty"` // review past turns into memory when idle (mind_app.go; default on)
 	LowData    bool          `json:"low_data,omitempty"`    // Low-data mode: text first, no screenshots, MB per task (student_app.go)
 	Workspace  string        `json:"workspace,omitempty"`   // "host" or isolated Linux instance ID (term_app.go)
+	Apps       *[]string     `json:"apps,omitempty"`        // Unreleased: the Store apps the user added (storeapps_app.go); nil = not chosen yet
 
 	AllowCmds []string `json:"allow_cmds,omitempty"` // 0.33.0: "Always allow" rules for commands (allowrules.go)
 

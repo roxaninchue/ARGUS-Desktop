@@ -184,7 +184,7 @@ const Home = (() => {
     const bots = ((st && st.bots) || []).filter(b => b.id !== "manager");
     if (!box.isConnected) return;
     box.innerHTML = "";
-    if (!bots.length) return;
+    if (!bots.length || (window.ArgusStore && !ArgusStore.installed("bots"))) return; // Bots is a Store app
     const fresh = Date.now() - 48 * 3600e3;
     const rank = b => b.needs ? 0 : b.running ? 1 : 2;
     const rows = bots.filter(b => b.needs || b.running || (b.last_at && b.last_at > fresh && b.last_preview))

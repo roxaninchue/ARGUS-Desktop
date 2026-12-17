@@ -64,6 +64,8 @@
 .xs-hero .xs-btn { height: 36px; padding: 0 18px; }
 .xs-hero .xs-btn.pri { background: #fff; color: #0b0c10; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
 .xs-btn.busy { pointer-events: none; opacity: .85; }
+/* an app being opened before the apps added are known, or while its files load */
+.xs-wait { display: grid; place-items: center; height: 100%; min-height: 160px; color: var(--sub); }
 .xs-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: xsSpin .7s linear infinite; }
 
 /* icon tiles: a lit squircle in the extension's own colours */

@@ -2,6 +2,13 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: Store apps are added, not built in (17 Dec 2026)
+
+- **Nothing optional is added on a fresh install.** Bots, Music, Video, Learn, Post Kit, Phone Link, Archive and now CSV Report are apps the user adds from Extensions; a new user starts with none of them. Add and Remove stay instant and keep the app's data. The choice is saved per user on the Go side (`StoreApps`, `SetStoreApps`, prefs.json `apps`), so background work and agent tools can follow it. On the first start after an update the apps with the user's own data stay added (bots besides the lead, music or video played, liked, listed or downloaded, flashcards, a paired phone, chats from before one mind), less any removed on the earlier Extensions page, whose `argus.ext.<user>` list is then cleared.
+- **Doctor and Design stay built in.** Doctor is how a setup, a key or a model gets fixed, and Design is where the agent shows anything visual it makes (open_view design), so neither is in the Store any more.
+- **CSV Report joins the Store.** The composer's + only offers "CSV report…", and a CSV chip only gets its Table button, once it is added; its Open picks a CSV.
+- Core surfaces follow the choice: without Bots the side rail is Chats only (no Teams or Agents tabs, no New bot) and Home has no team rows; the account menu lists Music and Video only when added; the desktop's due card counts flashcards only with Learn. Opening an app in the first moments after start waits quietly for the choice instead of flashing its Store page. store.js, store.css, rails.js, home.js, composer.js, shell.js, oswidgets.js; storeapps_app.go. New TestStoreAppsStartEmptyAndKeepWhatIsInUse and ci/store.test.js.
+
 ## Unreleased: a hello gets a hello (17 Dec 2026)
 
 - **No stock greeting.** A bare "hi" no longer gets a set line like "Ready for your command"; Argus says hello back in its own words, still ready to help, with no canned "ready" phrase. The persona's greeting rule (v1.1.2) and the short voice the pure models get both say this, and the user line no longer quotes an example greeting. persona/v1.json, pure.go. New TestHelloHasNoStockLine.

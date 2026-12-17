@@ -1,12 +1,14 @@
-// Extensions (store.js + store.css, Dec 2026). The big optional features (Bots, Design Studio, Music, Video, Learn,
-// Phone Link, Archive, Doctor, Post Kit) live here as extensions instead of crowding the launcher, the rail's + and
-// the composer picker. Each one can be added or removed; a removed one leaves every list (ArgusViews.LIST, the
-// launcher, Ctrl+K) and opening it by any path (open_view, a shortcut, an old workspace) lands on its page here with
-// an Add button. Nothing is uninstalled from disk: removing only hides the feature, so adding it back is instant and
-// keeps its data. Wallpapers live here too: set one and it replaces the Look's Earth on the desktop and behind the
-// window, per user ("argus.wall.<user>"); "Follow my Look" puts the Look's own picture back.
-// Saved per user in localStorage ("argus.ext.<user>": { id: false } for each removed extension).
-// Loaded last (after music.js and video.js, which add their rows to ArgusViews.LIST).
+// Extensions (store.js + store.css, Dec 2026): the Store. The optional features (Bots, Music, Video, Learn, Post Kit,
+// Phone Link, Archive, CSV report) are apps the user adds here; none is added on a fresh install (Unreleased). An app
+// that isn't added leaves every list (ArgusViews.LIST, the launcher, Ctrl+K, the composer picker), and opening it by
+// any path (open_view, a shortcut, an old workspace) lands on its page here with an Add button. Removing only hides
+// it: its data stays on disk and adding it back is instant. Doctor and Design stay built in: Doctor is how a setup or
+// a model gets fixed, and Design is where the agent shows anything visual it makes.
+// Wallpapers live here too: set one and it replaces the Look's Earth on the desktop and behind the window, per user
+// ("argus.wall.<user>"); "Follow my Look" puts the Look's own picture back.
+// The apps added are saved per user on the Go side (StoreApps / SetStoreApps, storeapps_app.go), which keeps
+// background work and agent tools off for an app that isn't added. On the first start after an update the apps
+// with data on this computer stay added, less any removed from the earlier Extensions page ("argus.ext.<user>").
 const ArgusStore = (() => {
   const API = () => (window.go && window.go.main && window.go.main.App) || {};
   const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -15,14 +17,12 @@ const ArgusStore = (() => {
   const go = (v, a) => { if (typeof show === "function") show(v, a); };
 
   // ---------------------------------------------------------------- the catalogue
-  // tint: the icon tile's two colours. view: the page the extension opens. points: what it does, in three lines.
+  // tint: the icon tile's two colours. view: the page the app opens (run: what Open does for an app with no page of
+// its own). points: what it does, in three lines.
   const EXT = [
     { id: "bots", view: "bots", name: "Bots", by: "Argus", cat: "work", icon: "bot", tint: ["#5B7CFF", "#9A6BFF"],
       tag: "Your own AI team", desc: "Build a team of bots with their own souls, skills and chats. Give them jobs, let them report to each other, and talk to any of them directly.",
       points: ["Custom personalities and skills", "Teams with leads and reports", "A dedicated chat for every bot"] },
-    { id: "design", view: "design", name: "Design Studio", by: "Argus", cat: "create", icon: "palette", tint: ["#FF6B8B", "#FFA05C"],
-      tag: "Live preview, artboards, 3D", desc: "Ask for a page, a poster or a 3D scene and watch it take shape on a live artboard. Tweak it by talking, export when it's right.",
-      points: ["Live preview as Argus builds", "Artboards and a design library", "3D scenes and exports"] },
     { id: "music", view: "music", name: "Music", by: "Argus", cat: "media", icon: "music", tint: ["#FF4D6D", "#C9184A"],
       tag: "Your library, mixes and lyrics", desc: "Your music folders and downloads in one player: queues, playlists, daily mixes, karaoke lyrics, an equaliser and an Argus DJ that keeps it going.",
       points: ["Playlists, smart lists and daily mixes", "Synced lyrics and karaoke", "Equaliser, fades and a sleep timer"] },
@@ -41,9 +41,9 @@ const ArgusStore = (() => {
     { id: "archive", view: "archive", name: "Archive", by: "Argus", cat: "tools", icon: "archive", tint: ["#8D99AE", "#5C677D"],
       tag: "Your chats from before one mind", desc: "Read-only access to your older chats. Their words stay searchable, so Argus can still find what was said.",
       points: ["Read-only and searchable", "Nothing is lost", "Out of the way until you need it"] },
-    { id: "doctor", view: "doctor", name: "Doctor", by: "Argus", cat: "tools", icon: "stethoscope", tint: ["#06D6A0", "#118AB2"],
-      tag: "Check this PC, models and tools", desc: "One page that checks your computer, your models and your tools, and tells you plainly what to fix.",
-      points: ["Hardware and system checks", "Model and key checks", "Plain-language fixes"] },
+    { id: "csv", run: () => window.CSVKit && CSVKit.pick(), name: "CSV Report", by: "Argus", cat: "work", icon: "chart-column", tint: ["#22C55E", "#0E9F6E"],
+      tag: "A spreadsheet becomes a report", desc: "Open or drop a CSV and get a cleaned table, a group summary, a chart and a Markdown or PDF report, all worked out on this computer.",
+      points: ["Cleans headers, blanks and number formats", "Group summary and a chart", "Export to Markdown or PDF"] },
   ];
   const CATS = [
     { id: "discover", name: "Discover", icon: "sparkles" },
@@ -67,16 +67,34 @@ const ArgusStore = (() => {
   ];
   const card = img => img.replace("wallpapers/", "wallpapers/card/");
   const thumb = img => img.replace("wallpapers/", "wallpapers/thumb/");
-  const findExt = id => EXT.find(x => x.id === id || x.view === id);
+  const findExt = id => EXT.find(x => x.id === id || (x.view && x.view === id));
 
   // ---------------------------------------------------------------- per-user state
   let user = "";
   const key = k => "argus." + k + (user ? "." + user : "");
   const read = k => { try { return JSON.parse(localStorage.getItem(key(k)) || "null"); } catch (e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(key(k), JSON.stringify(v)); } catch (e) {} };
-  let off = {}, wall = "";
-  function load() { off = read("ext") || {}; wall = read("wall") || ""; }
-  const installed = id => off[id] !== false;
+  let on = new Set(), wall = "", ready = false, readyFns = [];
+  const installed = id => on.has((findExt(id) || {}).id);
+  const whenReady = () => ready ? Promise.resolve() : new Promise(r => readyFns.push(r));
+  // The apps added come from the Go side; with no Go side (a page opened on its own) nothing is added.
+  async function load() {
+    wall = read("wall") || "";
+    const A = API();
+    if (!A.StoreApps) { on = new Set(); return; }
+    let s = null;
+    try { s = await A.StoreApps(); } catch (e) {}
+    if (!s) return;
+    let ids = Array.isArray(s.on) ? s.on : [];
+    if (!s.known) { // first start with the Store: keep what is in use, less what the earlier page removed
+      const old = read("ext");
+      if (old && typeof old === "object") ids = ids.filter(id => old[id] !== false);
+      try { ids = (await A.SetStoreApps(ids)) || ids; } catch (e) {}
+      try { localStorage.removeItem(key("ext")); } catch (e) {}
+    }
+    on = new Set(ids.filter(id => findExt(id)));
+  }
+  function save() { const A = API(); if (A.SetStoreApps) try { A.SetStoreApps(EXT.filter(x => on.has(x.id)).map(x => x.id)); } catch (e) {} }
 
   // ---------------------------------------------------------------- lists: a removed extension leaves them
   // ArgusViews.LIST is the one list every surface reads (launcher, rail +, Ctrl+K, composer picker). Removed rows are
@@ -84,7 +102,7 @@ const ArgusStore = (() => {
   const parked = new Map(); // view id -> { row, at }
   function syncLists() {
     const L = window.ArgusViews && ArgusViews.LIST; if (!L) return;
-    EXT.forEach(x => {
+    EXT.filter(x => x.view).forEach(x => {
       const i = L.findIndex(v => v.id === x.view);
       if (!installed(x.id) && i >= 0) { parked.set(x.view, { row: L[i], at: i }); L.splice(i, 1); }
       else if (installed(x.id) && i < 0 && parked.has(x.view)) { const p = parked.get(x.view); L.splice(Math.min(p.at, L.length), 0, p.row); parked.delete(x.view); }
@@ -95,9 +113,9 @@ const ArgusStore = (() => {
   }
   function setInstalled(id, yes) {
     const x = findExt(id); if (!x) return;
-    if (yes) delete off[x.id]; else off[x.id] = false;
-    write("ext", off);
-    if (!yes) { // its window goes too, and it leaves the Argus window if it was on screen there
+    if (yes) on.add(x.id); else on.delete(x.id);
+    save();
+    if (!yes && x.view) { // its window goes too, and it leaves the Argus window if it was on screen there
       if (window.ArgusViews && ArgusViews.close) try { ArgusViews.close(x.view); } catch (e) {}
     }
     syncLists();
@@ -110,8 +128,13 @@ const ArgusStore = (() => {
     const orig = mountView;
     const wrapped = function (v, el, arg) {
       const x = EXT.find(e => e.view === v);
-      if (x && !installed(x.id)) return render(el, { detail: x.id });
-      return orig.apply(this, arguments);
+      if (!x) return orig.apply(this, arguments);
+      const self = this, args = arguments;
+      const draw = () => installed(x.id) ? orig.apply(self, args) : render(el, { detail: x.id });
+      if (ready) return draw();
+      // Before the apps added are known (the first moments after start): a quiet wait, then the app or its page.
+      el.innerHTML = `<div class="xs-wait" role="status" aria-label="Loading"><span class="xs-spin"></span></div>`;
+      return whenReady().then(() => { if (el.isConnected && el.querySelector(".xs-wait")) { el.innerHTML = ""; return draw(); } });
     };
     wrapped.extWrapped = true;
     window.mountView = wrapped;
@@ -157,7 +180,7 @@ const ArgusStore = (() => {
         <div class="xs-brand"><span class="xs-logo">${svg("blocks", "i")}</span><div><b>Extensions</b><small>Make ${E(NAME())} yours</small></div></div>
         <label class="xs-search">${svg("search", "i sm")}<input type="search" placeholder="Search extensions" aria-label="Search extensions" value="${E(state.q)}"></label>
         <nav class="xs-nav" aria-label="Categories">${CATS.map(c => `<button type="button" data-cat="${c.id}" class="${!state.q && state.cat === c.id && !state.detail ? "on" : ""}">${svg(c.icon, "i sm")}<span>${c.name}</span>${c.id === "installed" ? `<em>${EXT.filter(x => installed(x.id)).length}</em>` : ""}</button>`).join("")}</nav>
-        <div class="xs-foot">${svg("shield-check", "i sm")}<span>Removing an extension only hides it. Its data stays, and adding it back is instant.</span></div>
+        <div class="xs-foot">${svg("shield-check", "i sm")}<span>Removing an app only hides it. Its data stays, and adding it back is instant.</span></div>
       </aside>
       <main class="xs-main" tabindex="-1"></main>`;
     el.append(root);
@@ -185,9 +208,9 @@ const ArgusStore = (() => {
     const c = state.cat;
     if (c === "discover") {
       main.append(hero());
-      main.append(head("Essentials", "The big features, one tap away."), grid(EXT.filter(x => ["bots", "design", "music", "learn"].includes(x.id)), "big"));
+      main.append(head("Essentials", "The big features, one tap away."), grid(EXT.filter(x => ["bots", "music", "video", "learn"].includes(x.id)), "big"));
       main.append(head("Wallpapers", "Originals made for the desktop.", "wallpapers"), wallGrid(WALLS.slice(0, 4)));
-      main.append(head("Everything else"), grid(EXT.filter(x => !["bots", "design", "music", "learn"].includes(x.id))));
+      main.append(head("Everything else"), grid(EXT.filter(x => !["bots", "music", "video", "learn"].includes(x.id))));
       return;
     }
     if (c === "wallpapers") {
@@ -213,7 +236,7 @@ const ArgusStore = (() => {
     d.innerHTML = `<div class="xs-hero-in">
         <span class="xs-kicker">${svg("sparkles", "i sm")}New in ${E(NAME())}</span>
         <h1>Everything extra,<br>in one place.</h1>
-        <p>Bots, Design Studio, Music, Learn and more now live here. Add what you use, remove what you don't, and give your desktop a new look.</p>
+        <p>Bots, Music, Video, Learn and more live here. Add only what you use, so the rest never loads, and give your desktop a new look.</p>
         <div class="xs-hero-cta"><button type="button" class="xs-btn pri" data-go="wallpapers">${svg("image", "i sm")}Browse wallpapers</button><button type="button" class="xs-btn glass" data-go="installed">Manage installed</button></div>
       </div>`;
     d.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { state = { ...state, cat: b.dataset.go, detail: "" }; render(host); });
@@ -228,7 +251,7 @@ const ArgusStore = (() => {
     b.innerHTML = installed(x.id) ? `Open` : `${svg("plus", "i sm")}Add`;
     b.onclick = e => {
       e.stopPropagation();
-      if (installed(x.id)) { go(x.view); return; }
+      if (installed(x.id)) { if (x.view) go(x.view); else if (x.run) x.run(); return; }
       b.classList.add("busy"); b.innerHTML = `<span class="xs-spin"></span>`;
       setTimeout(() => { setInstalled(x.id, true); toastIt(x.name + " added"); render(host); }, 420);
     };
@@ -306,22 +329,25 @@ const ArgusStore = (() => {
   window.VIEWS.store = (el, arg) => render(el, arg);
   window.VIEWS.extensions = window.VIEWS.store;
   if (window.ArgusViews) {
-    ArgusViews.LIST.unshift({ id: "store", name: "Extensions", icon: "blocks", desc: "Add or remove features: Bots, Design, Music, Learn and more", open: () => show("store") });
+    ArgusViews.LIST.unshift({ id: "store", name: "Extensions", icon: "blocks", desc: "Add or remove apps: Bots, Music, Video, Learn and more", open: () => show("store") });
   }
   if (typeof COMMANDS !== "undefined" && Array.isArray(COMMANDS)) {
     COMMANDS.splice(1, 0, { name: "extensions", desc: "Open Extensions: add features and wallpapers", run: () => show("store") },
       { name: "wallpapers", desc: "Choose a desktop wallpaper", run: () => show("store", "wallpapers") });
   }
 
-  load(); guard(); syncLists(); paintWall();
+  wall = read("wall") || ""; guard(); syncLists(); paintWall();
   (async () => {
     for (let i = 0; i < 100 && !(API().UsersState); i++) await new Promise(r => setTimeout(r, 50));
     try {
-      const u = API().UsersState ? await API().UsersState() : null, id = String((u && u.current) || "");
-      if (id && id !== user) { user = id; load(); syncLists(); paintWall(); }
+      const u = API().UsersState ? await API().UsersState() : null;
+      user = String((u && u.current) || "");
     } catch (e) {}
+    await load();
+    ready = true; readyFns.splice(0).forEach(f => f());
+    syncLists(); paintWall();
   })();
 
-  return { EXT, WALLS, installed, setInstalled, setWall, open: (arg) => show("store", arg), get wallpaper() { return wall; } };
+  return { EXT, WALLS, installed, setInstalled, whenReady, get ready() { return ready; }, setWall, open: (arg) => show("store", arg), get wallpaper() { return wall; } };
 })();
 window.ArgusStore = ArgusStore;

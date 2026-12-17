@@ -288,7 +288,7 @@ function attachChip(a, onRemove) {
     : `<span class="ak">${window.FileIcons ? FileIcons.svg(a.name || a.path, a.kind === "folder") : cmIcon(a.kind === "image" ? "image" : a.kind === "folder" ? "folder" : "file")}</span>`;
   const c = h("span", "achip k-" + a.kind, `${vis}<span class="an" title="${esc(a.path)}">${esc(a.name || base(a.path))}</span>${meta ? `<span class="am">${esc(meta)}</span>` : ""}`);
   if (onRemove) { const x = h("button", "ax", icon("x", "i sm")); x.title = "Remove"; x.onclick = onRemove; c.append(x); }
-  if (window.CSVKit) CSVKit.decorate(c, a); // W2: a CSV chip gets a "Table" button (local clean + chart + report)
+  if (window.CSVKit && (!window.ArgusStore || ArgusStore.installed("csv"))) CSVKit.decorate(c, a); // W2: a CSV chip gets a "Table" button (local clean + chart + report)
   if (a.kind === "image" && (a.path || a.thumb)) {
     // Dec 2026: a picture chip opens full size in the viewer (it used to do nothing). The file on disk when it is
     // still there; else the preview the chip carries. The remove button keeps its own click.
@@ -349,7 +349,7 @@ function plusItems() {
     { name: "Image…", icon: "image", desc: "png, jpg, gif, webp · or paste one", run: () => pick("image") },
     { name: "File…", icon: "file", desc: "any file; text goes in the message", run: () => pick("file") },
     { name: "Folder…", icon: "folder", desc: "Argus gets its file tree", run: () => pick("folder") },
-    { name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => window.CSVKit && CSVKit.pick() },
+    ...(!window.ArgusStore || ArgusStore.installed("csv") ? [{ name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => window.CSVKit && CSVKit.pick() }] : []), // a Store app
     { name: "Run in background", icon: "agent", desc: "send this message to a background agent · Alt+Enter", run: () => submitBackground() },
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },

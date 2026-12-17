@@ -375,6 +375,9 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     AccountState: async () => ({ ...window.__acct }),
     // The user picker (users.js): window.__users is { show, current, users: [...] }; calls land in window.__userCalls.
     UsersState: async () => (window.__users || { show: false, current: "main", users: [] }),
+    // Store apps (storeapps_app.go): every app added unless a test sets window.__storeApps (a list, or a full state).
+    StoreApps: async () => { const v = window.__storeApps; return v && !Array.isArray(v) ? v : { known: true, on: v || ["bots", "music", "video", "learn", "postkit", "phone", "archive", "csv"], in_use: [] }; },
+    SetStoreApps: async on => { window.__storeAppsSaved = on.slice(); window.__storeApps = { known: true, on: on.slice(), in_use: [] }; return on; },
     UsersEnter: async (id, pin) => { (window.__userCalls = window.__userCalls || []).push(["enter", id, pin]); const u = ((window.__users || {}).users || []).find(x => x.id === id); return u && u.pin && u.pin !== pin ? "That PIN isn't right." : ""; },
     UsersLabel: async (id, label) => { (window.__userCalls = window.__userCalls || []).push(["label", id, label]); return ""; },
     // A user's instances a page at a time: window.__instances[of] is every one, or __instanceCount makes them up.

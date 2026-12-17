@@ -44,7 +44,7 @@ const ArgusWidgets = (() => {
     if (!force && Date.now() - readAt < STALE) return Promise.resolve();
     reading = (async () => {
       const A = API();
-      const [s, d] = await Promise.all([A.Schedules ? A.Schedules().catch(() => []) : [], A.FlashDecks ? A.FlashDecks().catch(() => []) : []]);
+      const [s, d] = await Promise.all([A.Schedules ? A.Schedules().catch(() => []) : [], A.FlashDecks && (!window.ArgusStore || ArgusStore.installed("learn")) ? A.FlashDecks().catch(() => []) : []]);
       sched = s || []; decks = d || []; readAt = Date.now(); dirty.d = 1;
     })().finally(() => { reading = null; });
     return reading;

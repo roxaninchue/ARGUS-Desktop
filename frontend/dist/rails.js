@@ -203,6 +203,8 @@ const Rails = (() => {
   }
 
   // ---------- Left Team Rail ----------
+  // Bots is a Store app (store.js): until it is added the rail is Chats only, with the lead's orb and no team tabs.
+  const botsOn = () => !window.ArgusStore || ArgusStore.installed("bots");
   function fallbackBots() {
     return [{
       id: "manager", kind: "manager", name: window.BrandName ? BrandName.NAME : "Argus",
@@ -212,6 +214,7 @@ const Rails = (() => {
   }
 
   async function refreshTeam() {
+    if (!botsOn()) { botsCache = fallbackBots(); renderTeam(); return; }
     try {
       if (typeof rApi().BotsList === "function") {
         const res = await rApi().BotsList();
@@ -262,7 +265,9 @@ const Rails = (() => {
   function renderTeam() {
     const el = $("#teamRail");
     if (!el || teamState === "closed") return;
-    const bots = botsCache.length ? botsCache : fallbackBots();
+    const team = botsOn();
+    const bots = team && botsCache.length ? botsCache : fallbackBots();
+    if (!team && teamFilter !== "chats") teamFilter = "chats";
     const curView = typeof view !== "undefined" ? view : "";
     const inMainChat = curView === "work" && !(typeof S !== "undefined" && S && S.project);
 
@@ -279,7 +284,7 @@ const Rails = (() => {
               return `<button type="button" class="rt-corb${on ? " on" : ""}${b.running ? " live" : ""}" data-id="${esc(b.id)}" title="${esc(b.name)}${b.label ? " · " + esc(b.label) : ""}">${orbMarkup(b, 34)}</button>`;
             }).join("")}
           </div>
-          <button type="button" class="rt-ib rt-cadd" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>
+          ${team ? `<button type="button" class="rt-ib rt-cadd" data-a="new" title="New bot" aria-label="New bot">${ic("plus", "i sm")}</button>` : ""}
         </div>
       `;
       const exp = $('[data-a="expand"]', el);
@@ -362,8 +367,8 @@ const Rails = (() => {
         </div>
         <div class="rt-tabs">
           ${window.Chats ? `<button type="button" class="rt-tab${chats ? " on" : ""}${chatsUnseen ? " mcdot" : ""}" data-f="chats">Chats</button>` : ""}
-          <button type="button" class="rt-tab${teamFilter === "teams" ? " on" : ""}" data-f="teams">Teams</button>
-          <button type="button" class="rt-tab${teamFilter === "agents" ? " on" : ""}" data-f="agents">Agents</button>
+          ${team ? `<button type="button" class="rt-tab${teamFilter === "teams" ? " on" : ""}" data-f="teams">Teams</button>
+          <button type="button" class="rt-tab${teamFilter === "agents" ? " on" : ""}" data-f="agents">Agents</button>` : ""}
           <span class="grow"></span>
           ${chats ? "" : `<button type="button" class="rt-manage" data-a="all" title="Open full Team workspace">Manage</button>`}
         </div>
@@ -604,6 +609,7 @@ const Rails = (() => {
     refreshOverview();
 
     window.addEventListener("arguschanges", () => renderOverview());
+    window.addEventListener("argus-ext", () => refreshTeam()); // Bots added or removed in the Store
     if (window.runtime && runtime.EventsOn) {
       runtime.EventsOn("done", () => { setTimeout(() => { refreshOverview(); refreshTeam(); }, 180); });
       // Go sends "agent" (a background agent changed) and "agent_removed"; there is no "agent_update".
