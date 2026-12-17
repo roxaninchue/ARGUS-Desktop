@@ -32,6 +32,15 @@ The earlier review (`docs/reviews/2026-12-15-gmail-connect.md`) is fully ticked.
 - **23. Downloads panel** on the rail. Go side started on branch wip/downloads; panel, wiring and tests not done.
 - **24. find_tools on** (`pureLookupOn`): done (ff7feb2). A turn sends 20 tools instead of 46, about 63% fewer bytes.
 
+## Agent loop checklist (`docs/reviews/2026-12-16-agent-loop.md`)
+
+- **9. Rerun of the slow browser cases:** the bench is in (TestPureBrowserBench, `pure_bench_live_test.go`). Two of eight cases ran
+  clean (local-read 10.5 s against 6 s; status-codes 17.7 s against 30 s); the other six were stopped by gateway 503s (Cloudflare
+  1102, models busy) and empty replies on 17 Dec. Rerun when the gateway is healthy:
+  `ARGUS_LIVE_PROVIDER=argus ARGUS_API_KEY=… ARGUS_EVAL_OUT=/tmp/bench.json xvfb-run -a go test -tags 'webkit2_41 live' -run 'TestPureBrowserBench$' -count=1 -v -timeout 90m .`
+  If Chromium shows ERR_INVALID_AUTH_CREDENTIALS, the machine's proxy wants auth Chromium can't give: point HTTPS_PROXY at a local
+  proxy that adds it. The findings listed under item 9 are the next items.
+
 ## Rules for this repo
 
 - No personal or company names in code, commits, tests, or docs. Use neutral examples.
