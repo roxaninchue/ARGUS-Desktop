@@ -24,6 +24,9 @@ func notesApp(t *testing.T, id string, fn func(system, user string) (string, err
 	on, oh, os, rw := pureNotesOn, notesHook, notesSummarized, notesRefreshWait
 	pureNotesOn = true
 	notesRefreshWait = 5 * time.Second
+	lo := pureLoopOn
+	pureLoopOn = false // these tests cover the separate task note pass; with the plan tool the turn plans itself (pure_loop_test.go)
+	t.Cleanup(func() { pureLoopOn = lo })
 	sk, mm := notesSkillOn, notesMemoryOn
 	notesSkillOn, notesMemoryOn = false, false // their own tests turn them on (pure_skills_test.go)
 	t.Cleanup(func() { notesSkillOn, notesMemoryOn = sk, mm })

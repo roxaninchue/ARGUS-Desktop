@@ -198,8 +198,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 	vg := newVerifyGate(a, s, taskText(s.hist))
 	// Unreleased (the owner, 11 Dec 2026): the turn and session notepads, the task note and the answer review
 	// (pure_notes.go). nil for a greeting or chit-chat.
-	notes := a.notesStart(ctx, s, taskText(s.hist), len(sent) > 0)
-	vg.rubric = notes.taskNote
+	notes := a.notesStart(ctx, s, taskText(s.hist), len(sent) > 0, toolSent(sent, loopplan.Name))
+	vg.rubric = func() string { return turnRubric(notes.taskNote(), lp) } // the task note, or the turn's own plan
+	sendBacks := 0                                                        // replies held back and sent again this turn (verify gate, review, hand-figure): at most pureSendBacks
 	final := ""
 	defer func() { notes.end(final) }()
 	outOfTime := false // agents plan, step B1: the turn hit its time budget, so its work stays resumable
@@ -460,8 +461,9 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			// Unreleased: the verify gate. A changed code file with no passing check since its last change holds the
 			// reply back: it leaves the screen and the model gets the facts (pure_verify.go). Not at the wrap-up.
-			if step < wrapAt && ctx.Err() == nil {
+			if step < wrapAt && ctx.Err() == nil && sendBacks < pureSendBacks {
 				if line := vg.block(ctx, true, text); line != "" {
+					sendBacks++
 					a.mu.Lock()
 					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: line})
 					a.mu.Unlock()
@@ -472,7 +474,15 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 				// Unreleased (the owner, 11 Dec 2026): a deep turn's reply is reviewed against its task note and the
 				// turn's evidence before it stands; defects send it back, twice at most (pure_notes.go).
-				if line := notes.review(ctx, text, vg.Evidence(), toolSent(sent, pureCodeName) || toolSent(sent, pureShellName)); line != "" {
+				// The loop's Check: a plan whose Done when was checked against the live result stands without a second
+				// reviewer (pure_loop.go).
+				if line := func() string {
+					if lp.Stage() == loopplan.StageReport {
+						return ""
+					}
+					return notes.review(ctx, text, vg.Evidence(), toolSent(sent, pureCodeName) || toolSent(sent, pureShellName))
+				}(); line != "" {
+					sendBacks++
 					a.mu.Lock()
 					s.hist = append(s.hist, llm.Message{Role: "assistant", Content: text}, llm.Message{Role: "user", Content: line})
 					a.mu.Unlock()
@@ -495,7 +505,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 			}
 			// The hand-figure check, once a turn: a reply with a worked-out figure that no tool result and no message
 			// shows, from a turn where no code ran, goes back to the model with that fact before the user keeps it.
-			if checkAt < 0 && step < wrapAt && toolSent(sent, pureCodeName) && ctx.Err() == nil {
+			if checkAt < 0 && step < wrapAt && sendBacks < pureSendBacks && toolSent(sent, pureCodeName) && ctx.Err() == nil {
 				a.mu.Lock()
 				f := handFigure(text, receipt, s.hist)
 				if f != "" {
@@ -505,6 +515,7 @@ func (a *App) runPure(ctx context.Context, s *session, tr *turnTrace) {
 				}
 				a.mu.Unlock()
 				if f != "" {
+					sendBacks++
 					a.temit(s, "retract", map[string]any{"text": partial.String()})
 					a.temit(s, "check", map[string]any{"figure": f})
 					continue

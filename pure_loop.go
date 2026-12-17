@@ -33,3 +33,18 @@ func planLine(p *loopplan.Plan, names []string) string {
 	}
 	return p.Render()
 }
+
+// pureSendBacks is how many times a turn's reply may be held back and sent to the model again (the verify gate, the
+// answer review, the hand-figure check). Each one is a full round trip written as a message from the user; before
+// this a reply could go back up to about six times. A cut reply's continue isn't counted: it finishes, it doesn't
+// redo.
+var pureSendBacks = 2
+
+// turnRubric is what a check judges the reply against: the task note when a separate pass wrote one, otherwise the
+// turn's own plan (its Done when and steps).
+func turnRubric(taskNote string, p *loopplan.Plan) string {
+	if taskNote != "" {
+		return taskNote
+	}
+	return p.Rubric()
+}

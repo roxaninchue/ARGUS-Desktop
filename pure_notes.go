@@ -97,10 +97,13 @@ type turnNotes struct {
 	// the review called right answers "fabricated" and sent them back; a browser turn's reply now stands unreviewed.
 	browsed bool
 	wg      sync.WaitGroup // background refreshes; end waits for them so the session entry has the last note
+	// selfPlan: the turn keeps its own plan with the plan tool (pure_loop.go), so no separate pass writes, refreshes
+	// or rewrites a task note. One planner per turn, the model doing the work.
+	selfPlan bool
 }
 
 // notesStart opens the turn's notepads. nil when they're off or the request needs none.
-func (a *App) notesStart(ctx context.Context, s *session, request string, canTool bool) *turnNotes {
+func (a *App) notesStart(ctx context.Context, s *session, request string, canTool, selfPlan bool) *turnNotes {
 	if !pureNotesOn || strings.TrimSpace(request) == "" {
 		return nil
 	}
@@ -110,7 +113,7 @@ func (a *App) notesStart(ctx context.Context, s *session, request string, canToo
 	a.mu.Lock()
 	id := s.id
 	a.mu.Unlock()
-	n := &turnNotes{a: a, s: s, id: id, keep: id != "" && !isPrivate(id)}
+	n := &turnNotes{a: a, s: s, id: id, keep: id != "" && !isPrivate(id), selfPlan: selfPlan}
 	l := notesLock(id)
 	l.Lock()
 	n.sess = n.loadSession()
@@ -119,7 +122,7 @@ func (a *App) notesStart(ctx context.Context, s *session, request string, canToo
 	n.t.Lessons = notepad.LoadLessons(notesDir()).For(n.t.Kind, notesLessons) // what earlier tasks of this kind got wrong
 	n.loaded = skillsLine(request) + memoryLine(request)
 	a.temit(s, "notes", map[string]any{"depth": n.t.Depth, "kind": n.t.Kind, "session_weight": n.t.Weights.Session, "tier": n.t.Weights.Tier, "why": n.t.Weights.Why})
-	if n.t.Depth == notepad.DepthDeep && canTool {
+	if n.t.Depth == notepad.DepthDeep && canTool && !selfPlan {
 		a.temit(s, "status", "Writing the task note")
 		n.plan(ctx)
 	}
@@ -176,7 +179,7 @@ func (n *turnNotes) step(c llm.ToolCall, res string) {
 // Done when item and what is left follow the work (the owner, 12 Dec 2026: the note was written once and never
 // again). At most notepad.MaxRefreshes a turn.
 func (n *turnNotes) tick(ctx context.Context) {
-	if n == nil || ctx.Err() != nil {
+	if n == nil || n.selfPlan || ctx.Err() != nil {
 		return
 	}
 	n.mu.Lock()
@@ -231,7 +234,7 @@ func (n *turnNotes) held(ctx context.Context, line string) {
 	}
 	n.mu.Lock()
 	n.t.Add("check", notesFlat(strings.TrimPrefix(line, gateMarker), 560))
-	again := n.deep() && n.t.Replans < notesReplans
+	again := n.deep() && !n.selfPlan && n.t.Replans < notesReplans
 	if again {
 		n.t.Replans++
 	}

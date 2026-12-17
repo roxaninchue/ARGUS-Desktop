@@ -350,6 +350,19 @@ func (p *Plan) Render() string {
 	return w.String()
 }
 
+// Rubric is the plan as a checker reads it: Done when and each step with its state. "" before a plan.
+func (p *Plan) Rubric() string {
+	if p == nil || !p.active {
+		return ""
+	}
+	var w strings.Builder
+	w.WriteString("Done when:\n- " + p.DoneWhen + "\nPlan:")
+	for i, s := range p.Steps {
+		w.WriteString(fmt.Sprintf("\n%d. %s (%s)", i+1, s.What, s.State))
+	}
+	return w.String()
+}
+
 // LoopLine is the fixed loop, as the working model reads it on every tool turn.
 const LoopLine = "Argus works in one loop: Understand (the goal as a checkable Done when), Plan (a few steps, kept with the plan tool), " +
 	"Act (one step or one batch of independent steps), Check (the live result, by a path other than the tool that acted), Report (whether Done when was met, with the evidence, and what is left). " +

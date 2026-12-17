@@ -295,7 +295,7 @@ func TestGateCapMarksUnverified(t *testing.T) {
 	}
 	s.hist = append(s.hist, llm.Message{Role: "user", Content: "write a.go"})
 	a.run(context.Background(), s)
-	if n != 2+pureGateRounds {
+	if n != 2+min(pureGateRounds, pureSendBacks) { // the turn's send-back cap (pure_loop.go) comes first
 		t.Fatalf("calls: %d", n)
 	}
 	if d := tp.last("done"); !strings.Contains(d, `"unverified"`) || !strings.Contains(d, "a.go") {
