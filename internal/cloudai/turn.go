@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 )
 
 const (
@@ -195,4 +197,35 @@ func WithTurn(ctx context.Context, t *Turn) context.Context {
 func TurnFrom(ctx context.Context) *Turn {
 	t, _ := ctx.Value(turnKey{}).(*Turn)
 	return t
+}
+
+// Since 12 Dec 2026 (11c6a85, the Cloud mode clean-up) no request sent the turn headers and no reply taught the
+// turn its route: each step of a turn was routed on its own, so one task's steps, its task note and its review
+// could each land on a different model, with other tool habits and a cold prompt cache. The hooks put that back for
+// every request to the app's own gateway made with a turn in its context.
+func init() {
+	llm.GatewayHeaders = func(ctx context.Context, h http.Header) { TurnFrom(ctx).Apply(h) }
+	llm.GatewayServed = func(ctx context.Context, h http.Header) { TurnFrom(ctx).Served(ServedRoute(h)) }
+}
+
+// Response headers that name the model that answered.
+const (
+	ProviderRespHeader = "X-Blaze-Provider"
+	ModelRespHeader    = "X-Blaze-Model"
+	RouteRespHeader    = "X-Blaze-Route"
+)
+
+// ServedRoute is the model a gateway reply names: provider/model, or the route token ("r_…") newer gateways send
+// instead. "" when it names none.
+func ServedRoute(h http.Header) string {
+	prov, model := strings.TrimSpace(h.Get(ProviderRespHeader)), strings.TrimSpace(h.Get(ModelRespHeader))
+	if prov != "" && model != "" {
+		return prov + "/" + model
+	}
+	for _, k := range []string{RouteRespHeader, "X-Argus-Model"} {
+		if v := strings.TrimSpace(h.Get(k)); strings.HasPrefix(v, "r_") {
+			return v
+		}
+	}
+	return ""
 }

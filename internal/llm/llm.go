@@ -165,6 +165,14 @@ func (h heardReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// GatewayHeaders and GatewayServed connect a request to the app's own gateway with the turn it belongs to
+// (internal/cloudai sets them). GatewayHeaders adds the turn's headers (its id and the model it prefers);
+// GatewayServed reads which model answered. Nil hooks leave the request as it is.
+var (
+	GatewayHeaders func(ctx context.Context, h http.Header)
+	GatewayServed  func(ctx context.Context, h http.Header)
+)
+
 // AuthHeaders for a provider's key.
 func AuthHeaders(pid, key string) map[string]string {
 	h := map[string]string{}
@@ -224,6 +232,9 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 		for k, v := range AuthHeaders(p.ID, key) {
 			req.Header.Set(k, v)
 		}
+		if p.ID == config.ArgusID && GatewayHeaders != nil {
+			GatewayHeaders(ctx, req.Header) // the turn's pin: every step of one turn asks for the same model
+		}
 		if p.ID == "openrouter" {
 			req.Header.Set("HTTP-Referer", "https://blazeinchue.pages.dev")
 			req.Header.Set("X-Title", brand.NAME+" Desktop")
@@ -255,6 +266,9 @@ func Chat(ctx context.Context, p config.Provider, key, model string, msgs []Mess
 	}
 	defer resp.Body.Close()
 	hdr := rateHeaders(resp.Header)
+	if p.ID == config.ArgusID && GatewayServed != nil && resp.StatusCode < 300 {
+		GatewayServed(ctx, resp.Header) // the model that answered, so the turn's next steps prefer it
+	}
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8000))
 		ra, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
