@@ -471,6 +471,13 @@ const ArgusTerminal = (() => {
     const stage = hostEl.querySelector(".tm-stage");
     const host = hostEl.querySelector(".tm-xterm-host");
     if (!stage || !host) return;
+    // Dec 2026 ("Still slow"): one open built the terminal four times (the first tab, the mount, a second mount, the
+    // composer's openFor), each with a new WebGL context, a font wait and a snapshot: about 11 s and a black/grey
+    // flicker on a machine drawing in software. A terminal already showing this tab in this window is kept.
+    if (xterm && attachedTabId === tabId && xterm.element && host.contains(xterm.element)) {
+      fitAndResize();
+      return;
+    }
 
     disposeXterm();
     host.innerHTML = "";

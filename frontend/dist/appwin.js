@@ -72,6 +72,9 @@ const AppWin = (() => {
   function mount(id, v, arg) {
     const w = build(id);
     w.mounting = true;
+    // Known at once, not when the queued draw starts: a second open() in the same tick (a button and the view's own
+    // openFor) saw the old view and drew the window again, mounting the Terminal twice.
+    w.view = v; w.arg = arg;
     return (w.q = (w.q || Promise.resolve()).then(() => draw(w, id, v, arg)));
   }
   async function draw(w, id, v, arg) {
