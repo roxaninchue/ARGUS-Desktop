@@ -14,7 +14,7 @@ func (a *App) startTray() {
 		runtime.LockOSThread()
 		defer func() { recover() }()
 		systray.Run(func() {
-			systray.SetOnTapped(func() { go a.ToggleOrb() })
+			systray.SetOnTapped(func() { go a.ShowMain() })
 			a.trayReady()
 		}, nil)
 	}()

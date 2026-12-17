@@ -2,7 +2,7 @@ package main
 
 // Native notifications: probe once, cache the working method in ~/.argus/notify.json,
 // then every notification is a template fill. Clicks open Argus on the related chat
-// (or the orb with a suggestion).
+// (a suggestion opens it with the suggestion's card).
 
 import (
 	"context"
@@ -328,7 +328,7 @@ func (a *App) sendWith(m *notify.Method, n notify.Note) error {
 	return notify.RunExec(*m, n)
 }
 
-// notificationClicked: open Argus on the related chat or bot thread, or the orb with the suggestion.
+// notificationClicked: open Argus on the related chat or bot thread, or with the suggestion's card.
 func (a *App) notificationClicked(res wr.NotificationResult) {
 	t := clickTarget(res)
 	if !uiCtx(a.ctx) {
@@ -338,7 +338,7 @@ func (a *App) notificationClicked(res wr.NotificationResult) {
 		return // dismissed, not clicked (Linux reports both the same way): leave the user where they are
 	}
 	if t.suggest {
-		a.ShowOrb()
+		a.ShowMain()
 		if t.found {
 			wr.EventsEmit(a.ctx, "suggest", t.entry)
 		}
@@ -352,7 +352,7 @@ func (a *App) notificationClicked(res wr.NotificationResult) {
 
 // noteClick is what a click on a notification opens.
 type noteClick struct {
-	suggest bool         // a suggestion: the orb, with its card
+	suggest bool         // a suggestion: the window, with its card
 	chat    string       // the chat ("bot:<id>" a bot's thread) to open; "" = just the window
 	entry   notify.Entry // the history entry, when found
 	found   bool

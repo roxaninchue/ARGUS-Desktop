@@ -74,7 +74,7 @@ const Home = (() => {
       <button class="btn ghost xs hrefresh" title="Refresh every card">${icon("retry", "i sm")}<span>Refresh</span></button><button class="btn line xs hadd" data-pop="1">${icon("plus", "i sm")}<span>Add a card</span></button>`));
     const board = h("div", "hboard"); cards.append(board);
     const dk = (S && S.desktop) || {};
-    if (dk.hotkey_ok && dk.hotkey_label) col.append(h("div", "hhint label weak", `Press <span class="kbd">${esc(dk.hotkey_label)}</span> anywhere for quick ask`));
+    if (dk.hotkey_ok && dk.hotkey_label) col.append(h("div", "hhint label weak", `Press <span class="kbd">${esc(dk.hotkey_label)}</span> anywhere to show or hide ${esc(BrandName.NAME)}`));
     $(".hrefresh", cards).onclick = () => refresh(H.widgets.filter(w => !w.hidden).map(w => w.id));
     $(".hadd", cards).onclick = e => { e.stopPropagation(); addPop(e.currentTarget); };
     const mine = el;

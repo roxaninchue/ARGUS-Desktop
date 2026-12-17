@@ -2,7 +2,7 @@
 // gets a live card in the chat: its handle and task, the current plain step, elapsed
 // time and Stop. Finished cards collapse to "Done · N steps" and expand to the log and
 // the agent's report. Approvals and questions from an agent show on its card, so the
-// main chat never blocks. The orb shows a compact running-agents indicator.
+// main chat never blocks.
 const Agents = (() => {
   const MAIN = ["dispatch_agent", "message_agent", "cancel_agent", "list_agents", "dispatch_specialist", "check_specialist", "message_specialist", "cancel_specialist", "apply_specialist", "agent_start", "agent", "browser_task"];
   // Specialists (v0.6.0) live in their own strip above the composer (specialists.js).
@@ -36,7 +36,7 @@ const Agents = (() => {
   }
 
   function draw(r) {
-    const el = r.el, v = r.v; if (!el) { orbBadge(); return; }
+    const el = r.el, v = r.v; if (!el) return;
     const st = v.status, live = active(st), n = v.n || r.steps.length;
     el.className = "agcard " + st + (r.open ? " open" : "");
     // Unreleased: a browser task's card names its browser session (pure_browsertask.go).
@@ -92,7 +92,6 @@ const Agents = (() => {
     }
     acts.style.display = acts.children.length ? "" : "none";
     if (!live) $(".ag-ask", el).innerHTML = "";
-    orbBadge();
   }
 
   // Put a card in the chat log (at the end, or after a given element).
@@ -129,7 +128,7 @@ const Agents = (() => {
     draw(r);
   }
 
-  function remove(handle) { if (spec({ handle })) return Specs.remove(handle); const r = recs[handle]; if (r && r.el) r.el.remove(); delete recs[handle]; orbBadge(); }
+  function remove(handle) { if (spec({ handle })) return Specs.remove(handle); const r = recs[handle]; if (r && r.el) r.el.remove(); delete recs[handle]; }
 
   // Cards for a saved chat: each after the turn that dispatched it.
   function load(list, col, anchors) {
@@ -139,7 +138,6 @@ const Agents = (() => {
       r.v = { ...v }; r.steps = (v.steps || []).slice(); r.el = null; r.line = null;
       place(v.handle, col, anchors && anchors[v.handle]);
     });
-    orbBadge();
   }
 
   // An approval card from a sub-agent shows on its card.
@@ -181,20 +179,6 @@ const Agents = (() => {
     return { running, queued, waiting, total: running + queued + waiting };
   }
 
-  // The orb's compact indicator: "2 AGENTS" (+ "1 NEEDS YOU").
-  function orbBadge() {
-    const bar = document.getElementById("orbbar"); if (!bar) return;
-    let b = $(".orbag", bar);
-    if (!b) { b = h("button", "orbag"); b.title = "Background agents"; b.onclick = () => API().ExpandOrb(); const g = $(".grow", bar); bar.insertBefore(b, g ? g.nextSibling : null); }
-    const c = counts();
-    b.style.display = c.total ? "" : "none";
-    b.classList.toggle("wait", c.waiting > 0);
-    const n = c.running + c.waiting;
-    const k = n || c.queued;
-    b.title = `${n} running${c.queued ? `, ${c.queued} queued` : ""}${c.waiting ? `, ${c.waiting} need${c.waiting === 1 ? "s" : ""} you` : ""} · open the full window`;
-    b.innerHTML = `<span class="ag-sq"></span><span class="label ${c.waiting ? "acc" : "ink"}">${k} agent${k === 1 ? "" : "s"}</span>${c.queued && n ? `<span class="label weak">+${c.queued}</span>` : ""}`;
-  }
-
   // Elapsed time ticks once a second on live cards.
   setInterval(() => Object.values(recs).forEach(r => { if (r.el && active(r.v.status) && r.v.started) { const t = $(".ag-time", r.el); if (t) t.textContent = clock(elapsed(r.v)); } }), 1000);
 
@@ -205,5 +189,5 @@ const Agents = (() => {
   // Full access: a question nobody answered within a few minutes; the agent decided and went on (bgagents.go).
   on("agent_question_gone", d => { document.querySelectorAll(`[data-qid="${d.id}"]`).forEach(c => c.remove()); });
 
-  return { isMainTool, upsert, load, place, confirm, question, counts, orbBadge, recs, active };
+  return { isMainTool, upsert, load, place, confirm, question, counts, recs, active };
 })();

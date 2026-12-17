@@ -23,9 +23,9 @@ function screenIndicator(on, how) {
   }
   clearTimeout(SCR.hideT);
   if (on) {
-    // In the full window it sits in the top bar (never over the chat); in the orb it floats under the orb bar.
-    const top = $("#top"), orb = document.body.classList.contains("orb");
-    if (!orb && top && $("#route", top)) { if (el.parentNode !== top) top.insertBefore(el, $("#route", top)); el.classList.add("docked"); }
+    // It sits in the top bar (never over the chat); without one it floats top-right.
+    const top = $("#top");
+    if (top && $("#route", top)) { if (el.parentNode !== top) top.insertBefore(el, $("#route", top)); el.classList.add("docked"); }
     else { if (el.parentNode !== document.body) document.body.append(el); el.classList.remove("docked"); }
     SCR.on = true; SCR.since = Date.now(); SCR.how = how || "";
     $(".how", el).textContent = how === "pixels" ? "Screenshot" : "Text";

@@ -155,7 +155,6 @@ const Specs = (() => {
       listEl.innerHTML = "";
       list.forEach(r => { if (!r.el) buildRow(r); listEl.append(r.el); draw(r); });
     }
-    if (typeof Agents !== "undefined" && Agents.orbBadge) Agents.orbBadge();
   }
 
   function upsert(v) {

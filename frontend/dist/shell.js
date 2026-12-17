@@ -53,7 +53,7 @@ const Shell = (() => {
     if (brand) { brand.style.cursor = "pointer"; brand.addEventListener("click", () => go("home")); }
     addEventListener("keydown", e => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); }
-      if (e.key === "Escape" && !tabOf(view) && view !== "design" && !popEl && !menuOpen() && !document.body.classList.contains("orb")) go(mode);
+      if (e.key === "Escape" && !tabOf(view) && view !== "design" && !popEl && !menuOpen()) go(mode);
     });
     paint();
   }

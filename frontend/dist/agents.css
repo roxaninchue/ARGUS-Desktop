@@ -6,7 +6,7 @@
 .agcard.interrupted { box-shadow: inset 3px 0 0 var(--weak); }
 .ag-hd { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--hair); min-width: 0; }
 .ag-sq { width: 8px; height: 8px; background: var(--accent); flex: none; }
-.agcard.running .ag-sq, .agcard.waiting .ag-sq, .orbag .ag-sq { animation: pulse .9s infinite; }
+.agcard.running .ag-sq, .agcard.waiting .ag-sq { animation: pulse .9s infinite; }
 .agcard.queued .ag-sq { background: none; border: 1.5px solid var(--accent); }
 .agcard.done .ag-sq, .agcard.cancelled .ag-sq, .agcard.interrupted .ag-sq { width: 6px; height: 6px; background: var(--weak); }
 .agcard.failed .ag-sq { background: var(--ink); }
@@ -57,13 +57,6 @@
 .msg.user.queued::after { content: "Queued"; display: block; text-align: right; font: 500 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin-top: 4px; }
 
 /* Orb: compact running-agents indicator in the bar. */
-.orbag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--hair2); background: var(--raised); flex: none; }
-.orbag .label { font-size: 10px; }
-.orbag.wait { border-color: var(--accent); }
-.orbag:hover { border-color: var(--accent); }
-body.orb .agcard { margin: 2px 0 12px; }
-body.orb .ag-task { -webkit-line-clamp: 1; }
-body.orb .ag-time { display: none; }
 /* Unreleased (steer.go): a message sent while Argus works joins the answer at its next step. */
 .msg.user.steer .bubble { opacity: .75; }
 .msg.user.steer::after { content: "Joins the current run"; display: block; text-align: right; font: 500 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--weak); margin-top: 4px; }

@@ -26,7 +26,7 @@ Built with [Wails](https://wails.io) on the same Go core as Argus CLI (PC detect
 - **Apps beside the chat**: Files, Terminal and Browser panels you can dock or float, Designs (each design with its
   own chat and live preview), Bots (a team with their own Linux computers you can watch and take over), Music and
   Video, Learn (flashcards), Post kit, and writing tools for selected text.
-- **Lives in the background**: tray icon, quick ask from anywhere (Ctrl+Shift+Space, Option+Space on a Mac) and
+- **Lives in the background**: tray icon, a shortcut that brings it back from anywhere (Ctrl+Shift+Space, Option+Space on a Mac) and
   native notifications.
 - **Hears you**: speech to text with whisper.cpp on your own PC.
 - **Skills**: 41 bundled skills (`skills/`), including a student pack (study planner, tutor, lecture notes, essay

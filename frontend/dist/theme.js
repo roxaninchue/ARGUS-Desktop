@@ -1,4 +1,4 @@
-// Light/dark always one click away: a sun/moon button in the top bar (and the orb bar).
+// Light/dark always one click away: a sun/moon button in the top bar.
 // Click flips between light and dark; right-click goes back to following the system.
 // Settings › Appearance keeps the full System / Light / Dark choice.
 const Theme = (() => {
@@ -42,7 +42,7 @@ const Theme = (() => {
   window.applyTheme = function () { base(); paint(); };
 
   document.querySelectorAll(".themebtn").forEach(wire);
-  // The orb bar is built on demand; wire its button when it appears.
+  // Buttons drawn later (a view's own bar) are wired when they appear.
   // perf (Dec 2026): one lookup per frame, not one per mutation batch (each streamed frame, each terminal repaint).
   let tq = 0;
   new MutationObserver(() => { if (!tq) tq = requestAnimationFrame(() => { tq = 0; document.querySelectorAll(".themebtn:not([data-w])").forEach(b => { b.dataset.w = "1"; wire(b); paint(); }); }); })

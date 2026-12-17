@@ -36,7 +36,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     prefs: { theme: window.__theme || "light", folder: "/home/sam/code/homeglow", design_mode: "ask", project: "p1", show_steps: false, fold_cards: true, autostart: false, hotkey: "" },
     modes: { work_mode: "build", approval: "auto" }, vision_model: window.__novision ? "" : "Google Gemini · gemini-3.8-flash",
     desktop: { os, tray: true, tray_note: "In the system tray", background: true, autostart: false, autostart_ok: false, hotkey: "ctrl+shift+space", hotkey_label: "Ctrl+Shift+Space", hotkey_ok: true,
-      hotkey_note: "Press Ctrl+Shift+Space anywhere for quick ask", needs_access: false, wayland: false, frameless: os === "windows" || !!window.__desktop, orb: false,
+      hotkey_note: "Press Ctrl+Shift+Space anywhere to show or hide Argus", needs_access: false, wayland: false, frameless: os === "windows" || !!window.__desktop, orb: false,
       desktop_mode: !!window.__desktop, desktop_mode_on: !!window.__desktop, // Desktop mode (os.js): set window.__desktop to draw the OS shell
       presets: [{ id: "ctrl+shift+space", label: "Ctrl+Shift+Space" }, { id: "alt+space", label: "Alt+Space" }, { id: "ctrl+alt+space", label: "Ctrl+Alt+Space" }, { id: "ctrl+shift+b", label: "Ctrl+Shift+B" }] }, model: "Auto · Google Gemini · gemini-3.8-flash",
     project: { id: "p1", name: "HomeGlow", folder: "/home/sam/code/homeglow", instructions: "Shopify theme. Use pnpm. Keep it fast on phones." }, yolo: false, persona: "", keyless: true, skills: ["deploy-site: build and push the HomeGlow theme"], memory: "- Uses pnpm, not npm (2026-10-09)" };
@@ -290,7 +290,7 @@ if (/\/internal\/router\/web\//.test(location.href)) {
     // Like the database's porter-stemmed FTS: "deploying" finds "deploys".
     SearchMemory: async q => { const st = w => w.toLowerCase().replace(/(ing|ed|es|s)$/, ""); const ws = q.split(/\W+/).filter(w => w.length > 2).map(st);
       return window.__memGraph.nodes.filter(n => n.kind === "memory" && ws.some(w => n.text.split(/\W+/).some(t => st(t) === w))).map(n => n.id); },
-    Doctor: async () => [{ name: "Internet", ok: true, detail: "Online" }, { name: "Google Gemini", ok: true, detail: "gemini-3.8-flash answered in 0.9s" }, { name: "Groq", ok: false, detail: "openai/gpt-oss-120b: Groq hit its free limit for now. Argus will use another model." }, { name: "Shell", ok: true, detail: "bash · /usr/bin/bash" }, { name: "Tray", ok: true, detail: "In the system tray" }, { name: "Shortcut", ok: true, detail: "Press Ctrl+Shift+Space anywhere for quick ask" }, { name: "Start at login", ok: true, detail: "Off (Settings › Behaviour)" }],
+    Doctor: async () => [{ name: "Internet", ok: true, detail: "Online" }, { name: "Google Gemini", ok: true, detail: "gemini-3.8-flash answered in 0.9s" }, { name: "Groq", ok: false, detail: "openai/gpt-oss-120b: Groq hit its free limit for now. Argus will use another model." }, { name: "Shell", ok: true, detail: "bash · /usr/bin/bash" }, { name: "Tray", ok: true, detail: "In the system tray" }, { name: "Shortcut", ok: true, detail: "Press Ctrl+Shift+Space anywhere to show or hide Argus" }, { name: "Start at login", ok: true, detail: "Off (Settings › Behaviour)" }],
   };
   // notify-vision: Settings › Notifications, the privacy indicator, Doctor's lines.
   const nprefs = { proactive: true, every: 10, max_hour: 3 };

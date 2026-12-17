@@ -192,11 +192,7 @@ $$("#tabs button").forEach(b => b.onclick = () => show(b.dataset.tab));
 addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); newChat(); }
   if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); show("settings"); }
-  if (e.key === "Escape") {
-    // In the orb, Esc hides Argus (after closing any open menu first).
-    if (document.body.classList.contains("orb") && !popEl && !menuOpen()) { e.preventDefault(); API().HideWindow(); }
-    closePop();
-  }
+  if (e.key === "Escape") closePop();
 });
 
 // Leaving a chat mid-answer: the answer keeps running in Go (sessions.go) and saves into
@@ -621,13 +617,6 @@ const INPUT_MAX = 176; // px: about seven 22px lines plus the field's padding
 
 function hero() {
   const col = $("#log .col", pane); col.innerHTML = "";
-  if (document.body.classList.contains("orb")) {
-    const box = h("div", "hero orbhero");
-    const cv = h("canvas", "orbbig"); cv.width = 360; cv.height = 360;
-    box.append(cv, h("div", "big", "Ask anything"), h("p", "lead", (BrandName.NAME + " can act on this computer: files, commands, code, the web.")));
-    col.append(box); particleOrb(cv, 180);
-    return;
-  }
   // v0.19.14 less clutter: the greeting, one line, three tries (the same starters as Home). The OS
   // label, the shortcut hint and the "Try" label are gone; the project name stays inside a project.
   const hr = new Date().getHours();
@@ -837,7 +826,7 @@ function freezeSeg(turn) {
 // ---------- v0.4.1 answer cards ----------
 // Long detail folds into a card above the short answer (Settings › Behaviour › Fold long answers).
 const foldCards = () => !(S && S.prefs && S.prefs.fold_cards === false);
-const CARD_MAX = () => document.body.classList.contains("orb") ? 220 : 260;
+const CARD_MAX = () => 260;
 // perf (Dec 2026): resizes are batched per frame, all heights read first and classes written after, so dragging a
 // splitter no longer forces one layout per answer card in the chat.
 let cardQ = 0; const cardSet = new Set();
@@ -2000,38 +1989,6 @@ on("design", d => {
   $("#log .col", pane).append(card); ArgusMotion.grow(card); scrollDown(true);
 });
 
-// ---------- orb (quick ask) and window frame ----------
-// The orb is a compact mode of the one window: no sidebar or top bar, just the chat
-// with a small bar on top. Go resizes and pins the window and emits "orb".
-function setOrb(onOff) {
-  document.body.classList.toggle("orb", !!onOff);
-  if (S && S.desktop) S.desktop.orb = !!onOff;
-  if (onOff) {
-    if (!$("#orbbar")) {
-      const bar = h("div", "", `<canvas width="44" height="44"></canvas><span class="label ink">${BrandName.NAME}</span><span class="grow"></span>
-        <button class="themebtn" title="Switch theme"></button>
-        <button class="btn ghost xs" data-o="new" title="New chat">${icon("plus", "i sm")}<span>New</span></button>
-        <button class="btn ghost xs" data-o="expand" title="Open the full window">${icon("open", "i sm")}<span>Expand</span></button>
-        <button class="btn ghost xs" data-o="hide" title="Hide (Esc)">${icon("x", "i sm")}<span>Hide</span></button>`);
-      bar.id = "orbbar"; bar.style.setProperty("--wails-draggable", "drag");
-      $$("button", bar).forEach(b => b.style.setProperty("--wails-draggable", "no-drag"));
-      $("[data-o=new]", bar).onclick = () => newChat();
-      $("[data-o=expand]", bar).onclick = () => API().ExpandOrb();
-      $("[data-o=hide]", bar).onclick = () => API().HideWindow();
-      $("#main").prepend(bar);
-      particleOrb($("canvas", bar), 22);
-      Agents.orbBadge();
-    }
-    if (view !== "work") show("work");
-    pane.classList.add("narrow");
-  } else {
-    const bar = $("#orbbar"); if (bar) bar.remove();
-    pane.classList.remove("narrow");
-  }
-  if ($(".hero", pane)) hero();
-  const i = $("#input"); if (i) setTimeout(() => i.focus(), 50);
-}
-on("orb", v => setOrb(v));
 
 // A sphere of square particle dots, slowly turning. Stops when its canvas leaves the page.
 // v0.23.1: it ran at full refresh rate with a getComputedStyle() (a style recalc) every frame, also off screen and
@@ -3366,21 +3323,21 @@ function backgroundGroup(redraw) {
   const d = S.desktop || {};
   const mac = d.os === "darwin";
   const where = mac ? "menu bar" : "system tray";
-  const g = group("Background & shortcut", `${BrandName.NAME} can stay in the ${where} and open a small quick-ask orb from anywhere.`);
+  const g = group("Background & shortcut", `${BrandName.NAME} can stay in the ${where} and come back with one shortcut from anywhere.`);
   const bx = h("div", "box pad formgrid");
   const tb = h("label", "toggle", `<input type="checkbox" ${d.background ? "checked" : ""}><span><span class="tt">Keep running in the background</span><span class="td">Closing the window hides ${BrandName.NAME} in the ${where}. Quit from the ${where} menu.${d.tray ? "" : " The " + where + " isn't available here, so closing still quits."}</span></span>`);
   $("input", tb).onchange = async e => { await API().SetBackground(e.target.checked); d.background = e.target.checked; };
   const ta = h("label", "toggle", `<input type="checkbox" ${d.autostart ? "checked" : ""}><span><span class="tt">Start ${BrandName.NAME} when you sign in</span><span class="td">It starts hidden, ready for the shortcut.</span></span>`);
   $("input", ta).onchange = async e => { const err = await API().SetAutostart(e.target.checked); if (err) { e.target.checked = !e.target.checked; note.textContent = err; } else redraw(); };
-  const row = h("div", "hkrow", `<span class="tt">Quick-ask shortcut</span>`);
+  const row = h("div", "hkrow", `<span class="tt">Show or hide shortcut</span>`);
   const seg = h("div", "seg");
   const opts = (d.presets || []).concat([{ id: "off", label: "Off" }]);
   opts.forEach(p => { const b = h("button", d.hotkey === p.id ? "on" : "", esc(p.label)); b.onclick = async () => { S.desktop = { ...d, ...(await API().SetHotkey(p.id)) }; redraw(); }; seg.append(b); });
   row.append(seg);
   const note = h("div", "hknote");
   const st = h("div", "hkstatus");
-  if (d.wayland) st.innerHTML = `<span class="dot ink"></span><span>Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run <span class="mono">argus-desktop --orb</span>.</span>`;
-  else if (d.hotkey === "off") st.innerHTML = `<span class="dot off"></span><span>Shortcut off. The ${where} icon still opens quick ask.</span>`;
+  if (d.wayland) st.innerHTML = `<span class="dot ink"></span><span>Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run <span class="mono">argus-desktop</span>.</span>`;
+  else if (d.hotkey === "off") st.innerHTML = `<span class="dot off"></span><span>Shortcut off. The ${where} icon still opens ${BrandName.NAME}.</span>`;
   else st.innerHTML = `<span class="dot ${d.hotkey_ok ? "" : "ink"}"></span><span>${esc(d.hotkey_note || "")}</span>`;
   if (d.needs_access) {
     const acts = h("div", "keyrow"); acts.style.marginTop = "8px";

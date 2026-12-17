@@ -3,7 +3,7 @@ package main
 // Screen vision: read_screen (text first, from the accessibility tree) and
 // see_screen (a downscaled screenshot for a vision model). A small cache makes
 // repeat reads instant, and a slow warm loop keeps it fresh while Argus is
-// working or the orb is open.
+// working.
 
 import (
 	"bytes"
@@ -77,7 +77,7 @@ func (a *App) startVision() {
 	go a.warmLoop()
 }
 
-// warmLoop pre-reads the front window once when the orb opens or a turn starts, so
+// warmLoop pre-reads the front window once when a turn starts, so
 // the model's first read_screen is instant. It reads on the rising edge only (never
 // on a timer while Argus stays busy) and never when screen reading is off.
 func (a *App) warmLoop() {
@@ -91,10 +91,7 @@ func (a *App) warmLoop() {
 		a.mu.Lock()
 		busy := a.busy
 		a.mu.Unlock()
-		a.sh.mu.Lock()
-		orb := a.sh.orb && a.sh.visible
-		a.sh.mu.Unlock()
-		now := (busy || orb) && !a.prefs.Vision.Off
+		now := busy && !a.prefs.Vision.Off
 		sv.mu.Lock()
 		sv.warm = now
 		sv.mu.Unlock()

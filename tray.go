@@ -26,11 +26,10 @@ var (
 	trayLock   *systray.MenuItem // 0.20.0: "Lock Argus", shown while Windows Hello / Touch ID unlock is on
 )
 
-// trayReady builds the menu: Quick ask, Open Argus, a status line, Quit Argus.
+// trayReady builds the menu: Open Argus, a status line, Quit Argus. Clicking the icon opens Argus too.
 func (a *App) trayReady() {
 	setTrayIcon()
 	systray.SetTooltip(brand.NAME)
-	ask := systray.AddMenuItem("Quick ask", "Open the "+brand.NAME+" orb")
 	open := systray.AddMenuItem("Open "+brand.NAME, "Show the "+brand.NAME+" window")
 	systray.AddSeparator()
 	st := systray.AddMenuItem("Idle", "What "+brand.NAME+" is doing")
@@ -52,8 +51,6 @@ func (a *App) trayReady() {
 	go func() {
 		for {
 			select {
-			case <-ask.ClickedCh:
-				a.ShowOrb()
 			case <-open.ClickedCh:
 				a.ShowMain()
 			case <-lk.ClickedCh:

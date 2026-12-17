@@ -567,18 +567,6 @@ select.field { appearance: none; padding-right: 30px; background-image: linear-g
 .hknote { font-size: 12.5px; color: var(--ink); }
 .hknote:empty { display: none; }
 
-/* ---------------- v0.4: orb (quick ask) ---------------- */
-body.orb #app { grid-template-columns: 1fr; }
-body.orb #side, body.orb #top { display: none; }
-#orbbar { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--hair); background: var(--chrome); flex: none; }
-#orbbar canvas { width: 22px; height: 22px; display: block; }
-#orbbar .btn span { font-size: 12px; }
-body.os-darwin #orbbar { padding-left: 76px; }
-body.orb #log { padding-top: 16px; }
-.orbhero { padding: 6vh 0 12px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.orbhero .orbbig { width: 180px; height: 180px; display: block; }
-.orbhero .big { margin-top: 14px; font-size: 26px; }
-.orbhero .lead { max-width: 280px; font-size: 13px; }
 
 /* ---------------- v0.4: frameless Windows title bar ---------------- */
 /* Dec 2026: the main window's min / max / close match the app windows' (wm.css .aw-bar .winctl): compact buttons that
@@ -626,9 +614,6 @@ body.orb #log { padding-top: 16px; }
 .acard .amore:hover { color: var(--accent); border-color: var(--accent); }
 .acard.live .amk { animation: pulse .9s infinite; }
 .acard .abody .code { background: var(--paper); }
-body.orb .acard .abody { padding: 10px 12px 14px; font-size: 13px; }
-body.orb .acard .ahead { min-height: 38px; }
-body.orb .acard .atitle { padding-left: 12px; }
 
 /* Continue a reply that was cut off */
 .cutrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px 8px 12px; border: 1px solid var(--hair2); box-shadow: inset 3px 0 0 var(--acc); }

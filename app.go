@@ -118,9 +118,9 @@ type App struct {
 	ready        chan struct{} // closed when startup has finished
 	tab          string        // work or design
 
-	sh       shellState // window, orb and tray state (shell.go)
+	sh       shellState // window and tray state (shell.go)
 	quitting bool       // a real quit is under way; don't hide on close
-	flags    startFlags // command-line flags (--background, --orb, --relaunch)
+	flags    startFlags // command-line flags (--background, --relaunch)
 
 	// Background agents (bgagents.go).
 	agents    *agents.Manager
@@ -1849,9 +1849,6 @@ func (a *App) Doctor() []Check {
 		add("Scheduler", err == nil, map[bool]string{true: "cron", false: "crontab missing: scheduled jobs won't run"}[err == nil])
 	} else {
 		add("Scheduler", true, "Task Scheduler")
-	}
-	if ok, note := tilingCheck(); note != "" {
-		add("Window manager", ok, note)
 	}
 	d := a.desktopView()
 	add("Tray", d.Tray, map[bool]string{true: d.TrayNote, false: "Not running: " + orStr(d.TrayNote, "the tray didn't start") + ". Closing the window quits " + brand.NAME + "."}[d.Tray])

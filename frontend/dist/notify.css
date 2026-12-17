@@ -8,7 +8,6 @@
 #screenind .sq { width: 8px; height: 8px; background: var(--accent); flex: none; animation: scrpulse 1.2s steps(2, jump-none) infinite; }
 #screenind .how { border-left: 1px solid var(--hair2); padding-left: 8px; }
 #screenind .btn { height: 22px; }
-body.orb #screenind { top: 50px; right: 10px; }
 #screenind.docked { position: static; display: none; height: 28px; box-shadow: none; transform: none; flex: none; }
 #screenind.docked.on { display: flex; }
 @keyframes scrpulse { 50% { opacity: .35; } }

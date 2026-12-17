@@ -65,8 +65,6 @@
 .sp-acts { display: flex; align-items: center; gap: 8px; padding: 4px 14px 10px 34px; border-bottom: 1px solid var(--hair); }
 .sp-note { font-size: 12px; color: var(--sub); }
 
-/* Narrow (orb) and small windows: drop the mode tag and the task; keep name, state, Stop. */
-body.orb .sp-task, body.orb .sp-mode, body.orb .sp-time { display: none; }
-body.orb .sp-name { flex: 1 1 auto; max-width: none; }
+/* Small windows: drop the mode tag and the task; keep name, state, Stop. */
 @media (max-width: 720px) { .sp-mode { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sp-wt .phrase, .sp-hd .chev, .sp-line .chev { transition: none; } }

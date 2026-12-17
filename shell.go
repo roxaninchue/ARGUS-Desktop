@@ -1,12 +1,15 @@
 package main
 
-// The desktop shell around the chat: background mode, the orb (quick ask),
-// the global shortcut and start-at-login. The tray itself is in tray*.go.
+// The desktop shell around the chat: background mode, the global shortcut and start-at-login.
+// The tray itself is in tray*.go.
+//
+// Dec 2026: the orb (a compact always-on-top "quick ask" mode of the one window) is gone. Opening Argus from
+// the tray while it ran in the background brought back that cut-down window instead of the app, so the tray,
+// the shortcut, a notification and a second launch now all bring back the full window, where it was.
 
 import (
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,13 +20,8 @@ import (
 // shellState is the window and tray bookkeeping, guarded by its own lock so the
 // tray, the hotkey and the UI can call in from any goroutine.
 type shellState struct {
-	mu        sync.Mutex
-	visible   bool // our own idea of whether the window is on screen
-	orb       bool // the window is in compact orb mode
-	saved     bool // geometry below was saved before the orb
-	x, y      int
-	w, h      int
-	maximised bool
+	mu      sync.Mutex
+	visible bool // our own idea of whether the window is on screen
 
 	trayOK  bool   // the tray / menu-bar icon is up
 	trayErr string // why it isn't
@@ -47,32 +45,25 @@ type DesktopView struct {
 	Frameless   bool           `json:"frameless"`
 	DesktopMode bool           `json:"desktop_mode"`    // the saved setting (next launch)
 	DesktopLive bool           `json:"desktop_mode_on"` // this launch runs as the desktop shell (os.js draws it)
-	Orb         bool           `json:"orb"`
 	Presets     []HotkeyPreset `json:"presets"`
 }
 
 // startFlags come from the command line (and from a second launch).
 type startFlags struct {
 	background bool   // --background: start hidden (login items use this)
-	orb        bool   // --orb: open the quick-ask orb
+	orb        bool   // --orb: the old quick-ask flag; kept so existing shortcuts still bring Argus forward
 	relaunch   bool   // --relaunch: an update restarted us
 	fromArgus  bool   // --from-argus: started by a command Argus itself ran (main adds it; see secondShows)
 	version    bool   // --version / -v: print the version and exit (main), never a window
 	user       string // --user=<id>: open as this user, past the user picker (users_app.go)
-	pick       bool   // --pick: with --user, open that user's home but put the picker up (a user removed itself)
-	after      int    // --after=<pid>: the Argus this launch replaces; wait for it to exit before taking the single-instance lock
 	windowed   bool   // --windowed: open as a normal window this launch, whatever Desktop mode says (desktopmode.go)
 }
 
 func parseFlags(args []string) startFlags {
 	var f startFlags
 	for _, a := range args {
-		if k, v, ok := strings.Cut(strings.TrimLeft(a, "-"), "="); ok && (k == "user" || k == "after") {
-			if k == "user" {
-				f.user = strings.TrimSpace(v)
-			} else if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
-				f.after = n
-			}
+		if k, v, ok := strings.Cut(strings.TrimLeft(a, "-"), "="); ok && k == "user" {
+			f.user = strings.TrimSpace(v)
 			continue
 		}
 		switch strings.TrimLeft(a, "-") {
@@ -88,8 +79,6 @@ func parseFlags(args []string) startFlags {
 			f.version = true
 		case "windowed":
 			f.windowed = true
-		case "pick":
-			f.pick = true
 		}
 	}
 	return f
@@ -112,13 +101,6 @@ func (a *App) quit() {
 	}
 }
 
-// isQuitting: quit was called and the window is on its way out.
-func (a *App) isQuitting() bool {
-	a.sh.mu.Lock()
-	defer a.sh.mu.Unlock()
-	return a.quitting
-}
-
 // beforeClose hides the window instead of quitting when Argus lives in the tray.
 func (a *App) beforeClose(ctx interface{}) bool {
 	a.sh.mu.Lock()
@@ -134,9 +116,6 @@ func (a *App) beforeClose(ctx interface{}) bool {
 // secondInstance runs when Argus is launched again while it's already running.
 func (a *App) secondInstance(args []string) {
 	a.waitReady()
-	if a.isQuitting() {
-		return // a launch that lands while this Argus is on its way out (a user switch) must not pull its window back up
-	}
 	// An argus:// sign-in link (Windows and Linux hand it over as an argument).
 	for _, arg := range args {
 		if strings.HasPrefix(strings.ToLower(arg), "argus://") {
@@ -145,44 +124,32 @@ func (a *App) secondInstance(args []string) {
 			return
 		}
 	}
-	switch secondShows(args) {
-	case "orb":
-		a.ShowOrb()
-	case "main":
+	if secondShows(args) == "main" {
 		a.ShowMain()
 	}
 }
 
-// secondShows is what a second launch brings forward: "main", "orb", or "" (nothing).
+// secondShows is what a second launch brings forward: "main" or "" (nothing).
 //
 // 2026-12-09: "Sometimes my argus app pulls me to itself and ovelays over the app I'm currently using ...
 // randomly it seems". Every second launch showed the main window, whatever it was for. A command Argus ran itself
 // (checking `argus-desktop --version`, starting a fresh build of its own source, a job) or a login item's
 // `--background` start is a second launch too, and it pulled Argus over the app in use with nobody asking.
-// Now only a launch the user made (the launcher, the dock, a shortcut, `--orb`) brings a window forward.
+// Now only a launch the user made (the launcher, the dock, a shortcut) brings a window forward. The old
+// `--orb` flag (a desktop keybinding may still run it) brings the full window too.
 func secondShows(args []string) string {
 	f := parseFlags(args)
-	switch {
-	case f.fromArgus, f.background, f.version:
+	if f.fromArgus || f.background || f.version {
 		return ""
-	case f.orb:
-		return "orb"
 	}
 	return "main"
 }
 
 // ---------------- window ----------------
 
-// ShowMain brings the full window back (leaving orb mode if needed).
+// ShowMain brings the full window back and to the front.
 func (a *App) ShowMain() {
 	if a.ctx == nil {
-		return
-	}
-	a.sh.mu.Lock()
-	orb := a.sh.orb
-	a.sh.mu.Unlock()
-	if orb {
-		a.ExpandOrb()
 		return
 	}
 	wr.WindowShow(a.ctx)
@@ -192,7 +159,7 @@ func (a *App) ShowMain() {
 	a.sh.mu.Unlock()
 }
 
-// showWindow brings the window up as it is (orb or full) and records it as on screen, so notifications know
+// showWindow brings the window up as it is and records it as on screen, so notifications know
 // the user can see Argus again (notify_route.go).
 func (a *App) showWindow() {
 	if a.ctx == nil {
@@ -216,96 +183,15 @@ func (a *App) HideWindow() {
 	a.sh.mu.Unlock()
 }
 
-// ShowOrb turns the window into the compact always-on-top quick ask, bottom-right.
-func (a *App) ShowOrb() {
-	if a.ctx == nil {
-		return
-	}
+// ToggleMain is the global shortcut: a visible window hides, a hidden one comes back.
+func (a *App) ToggleMain() {
 	a.sh.mu.Lock()
-	wasOrb, visible := a.sh.orb, a.sh.visible
+	up := a.sh.visible
 	a.sh.mu.Unlock()
-	if !wasOrb {
-		max := visible && wr.WindowIsMaximised(a.ctx)
-		var x, y, w, h int
-		if visible {
-			if max {
-				wr.WindowUnmaximise(a.ctx)
-			}
-			x, y = wr.WindowGetPosition(a.ctx)
-			w, h = wr.WindowGetSize(a.ctx)
-		}
-		a.sh.mu.Lock()
-		if visible && w > 0 {
-			a.sh.x, a.sh.y, a.sh.w, a.sh.h, a.sh.maximised, a.sh.saved = x, y, w, h, max, true
-		}
-		a.sh.orb = true
-		a.sh.mu.Unlock()
-	}
-	const ow, oh = 400, 560
-	wr.WindowSetMinSize(a.ctx, 340, 420)
-	wr.WindowSetSize(a.ctx, ow, oh)
-	if sw, shh := a.screenSize(); sw > 0 {
-		x, y := sw-ow-24, shh-oh-64
-		if runtime.GOOS == "darwin" {
-			y = shh - oh - 96 // leave room for the Dock
-		}
-		if x < 0 {
-			x = 0
-		}
-		if y < 0 {
-			y = 0
-		}
-		wr.WindowSetPosition(a.ctx, x, y)
-	}
-	wr.WindowSetAlwaysOnTop(a.ctx, true)
-	wr.WindowShow(a.ctx)
-	wr.WindowUnminimise(a.ctx)
-	a.sh.mu.Lock()
-	a.sh.visible = true
-	a.sh.mu.Unlock()
-	tilingFloat(ow, oh) // Hyprland / sway ignore WindowSetSize (tiling_linux.go)
-	wr.EventsEmit(a.ctx, "orb", true)
-}
-
-// ExpandOrb goes back to the full window where it was.
-func (a *App) ExpandOrb() {
-	if a.ctx == nil {
-		return
-	}
-	a.sh.mu.Lock()
-	saved, x, y, w, h, max := a.sh.saved, a.sh.x, a.sh.y, a.sh.w, a.sh.h, a.sh.maximised
-	a.sh.orb, a.sh.saved = false, false
-	a.sh.mu.Unlock()
-	wr.WindowSetAlwaysOnTop(a.ctx, false)
-	tilingRestore()
-	wr.WindowSetMinSize(a.ctx, 760, 520)
-	if saved {
-		wr.WindowSetSize(a.ctx, w, h)
-		wr.WindowSetPosition(a.ctx, x, y)
-	} else {
-		wr.WindowSetSize(a.ctx, 1180, 780)
-		wr.WindowCenter(a.ctx)
-	}
-	if max {
-		wr.WindowMaximise(a.ctx)
-	}
-	wr.WindowShow(a.ctx)
-	wr.WindowUnminimise(a.ctx)
-	a.sh.mu.Lock()
-	a.sh.visible = true
-	a.sh.mu.Unlock()
-	wr.EventsEmit(a.ctx, "orb", false)
-}
-
-// ToggleOrb is the global shortcut: a visible orb hides, otherwise the orb shows.
-func (a *App) ToggleOrb() {
-	a.sh.mu.Lock()
-	orbUp := a.sh.orb && a.sh.visible
-	a.sh.mu.Unlock()
-	if orbUp {
+	if up {
 		a.HideWindow()
 	} else {
-		a.ShowOrb()
+		a.ShowMain()
 	}
 }
 
@@ -384,12 +270,12 @@ func (a *App) RetryHotkey() DesktopView { a.applyHotkey(); return a.desktopView(
 
 func (a *App) desktopView() DesktopView {
 	a.sh.mu.Lock()
-	tray, trayErr, orb := a.sh.trayOK, a.sh.trayErr, a.sh.orb
+	tray, trayErr := a.sh.trayOK, a.sh.trayErr
 	a.sh.mu.Unlock()
 	hk := a.hotkeyStatus()
 	d := DesktopView{OS: runtime.GOOS, Tray: tray, TrayNote: trayErr, Background: a.backgroundOn(), Autostart: a.prefs.Autostart,
 		AutostartOK: autostartEnabled(), Hotkey: a.hotkeyID(), HotkeyOK: hk.ok, HotkeyNote: hk.note, NeedsAccess: hk.needsAccess,
-		Wayland: isWayland(), Frameless: launchFrameless(), Orb: orb, Presets: presets(),
+		Wayland: isWayland(), Frameless: launchFrameless(), Presets: presets(),
 		DesktopMode: a.desktopModeOn(), DesktopLive: launchDesktop}
 	if p, ok := presetByID(d.Hotkey); ok {
 		d.HotkeyLabel = p.Label
@@ -403,7 +289,7 @@ func (a *App) desktopView() DesktopView {
 	return d
 }
 
-// startShell runs after startup: tray, shortcut, and the orb if asked for.
+// startShell runs after startup: the tray and the shortcut.
 func (a *App) startShell() {
 	a.sh.mu.Lock()
 	a.sh.visible = !a.flags.background
@@ -415,13 +301,8 @@ func (a *App) startShell() {
 		_ = setAutostart(true)
 	}
 	go func() {
-		time.Sleep(900 * time.Millisecond)
-		if a.flags.orb {
-			a.ShowOrb()
-			return
-		}
 		// Started hidden but there's no tray and no shortcut to get back: show the window.
-		time.Sleep(2 * time.Second)
+		time.Sleep(2900 * time.Millisecond)
 		a.sh.mu.Lock()
 		tray, visible := a.sh.trayOK, a.sh.visible
 		a.sh.mu.Unlock()

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lacksonkapapahue/argus-desktop/internal/brand"
 	"golang.design/x/hotkey"
 )
 
@@ -125,7 +126,7 @@ func (a *App) applyHotkey() {
 		return
 	}
 	if isWayland() {
-		hkLast = hkStatus{note: "Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run: argus-desktop --orb"}
+		hkLast = hkStatus{note: "Wayland doesn't let apps grab a global shortcut. Bind one in your desktop's keyboard settings to run: argus-desktop"}
 		return
 	}
 	mods, key := hotkeyCombo(id)
@@ -140,7 +141,7 @@ func (a *App) applyHotkey() {
 	}
 	stop := make(chan struct{})
 	hkCur, hkStop = hk, stop
-	hkLast = hkStatus{ok: true, note: "Press " + presetLabel(id) + " anywhere for quick ask"}
+	hkLast = hkStatus{ok: true, note: "Press " + presetLabel(id) + " anywhere to show or hide " + brand.NAME}
 	go func() {
 		var last time.Time
 		for {
@@ -155,7 +156,7 @@ func (a *App) applyHotkey() {
 					continue
 				}
 				last = time.Now()
-				go a.ToggleOrb()
+				go a.ToggleMain()
 			}
 		}
 	}()

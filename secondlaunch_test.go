@@ -9,7 +9,7 @@ func TestSecondLaunchOnlyShowsForTheUser(t *testing.T) {
 		want string
 	}{
 		{nil, "main"},                  // the launcher, the dock
-		{[]string{"--orb"}, "orb"},     // the quick-ask shortcut
+		{[]string{"--orb"}, "main"},    // the old quick-ask flag brings the full window
 		{[]string{"--from-argus"}, ""}, // a command Argus ran itself (main adds the flag when ARGUS=1)
 		{[]string{"--orb", "--from-argus"}, ""},
 		{[]string{"--background"}, ""}, // a login item starting it hidden
