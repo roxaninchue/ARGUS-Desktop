@@ -349,7 +349,7 @@ function plusItems() {
     { name: "Image…", icon: "image", desc: "png, jpg, gif, webp · or paste one", run: () => pick("image") },
     { name: "File…", icon: "file", desc: "any file; text goes in the message", run: () => pick("file") },
     { name: "Folder…", icon: "folder", desc: "Argus gets its file tree", run: () => pick("folder") },
-    ...(!window.ArgusStore || ArgusStore.installed("csv") ? [{ name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => window.CSVKit && CSVKit.pick() }] : []), // a Store app
+    ...(!window.ArgusStore || ArgusStore.installed("csv") ? [{ name: "CSV report…", icon: "file", desc: "clean a CSV · table, chart, MD/PDF · on this computer", run: () => (window.ArgusStore ? ArgusStore.use("csv") : Promise.resolve()).then(() => window.CSVKit && CSVKit.pick()) }] : []), // a Store app, loaded on first use
     { name: "Run in background", icon: "agent", desc: "send this message to a background agent · Alt+Enter", run: () => submitBackground() },
     { name: "Voice", icon: "mic", desc: "speak instead of typing · Ctrl+Shift+M", run: () => micClick() },
     { name: "@ File", icon: "at", desc: "or type @ in the box", run: () => { const i = $("#input"); i.value += (i.value && !i.value.endsWith(" ") ? " @" : "@"); i.focus(); i.dispatchEvent(new Event("input")); } },

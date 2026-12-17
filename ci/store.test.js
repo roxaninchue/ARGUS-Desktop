@@ -1,7 +1,8 @@
 // jsdom test for the Store (store.js, storeapps_app.go): the optional apps are not added on a fresh install, an app
 // that isn't added leaves the lists and opens on its Store page, adding one saves it on the Go side, the first start
 // after an update keeps the apps in use (less any removed on the earlier Extensions page), and Doctor and Design stay
-// built in. Run: npm i jsdom (anywhere on NODE_PATH), then node ci/store.test.js
+// built in. An app's files load only once it is added (placeholders in index.html), in the placeholder's place, and
+// opening an added app before its files are in waits for them. Run: npm i jsdom (anywhere on NODE_PATH), then node ci/store.test.js
 const fs = require("fs"), path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const dist = path.join(__dirname, "..", "frontend", "dist");
@@ -95,6 +96,39 @@ async function page(setup) {
     const S = w.ArgusStore;
     ok(S.installed("learn") && !S.installed("bots"), "saved: the saved choice wins over what is in use");
     ok(w.__storeAppsSaved === undefined, "saved: nothing is saved again at start");
+  }
+
+
+  // ---- an app's files load only once it is added ----
+  {
+    const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+    const files = ["bots.js", "bots.css", "music.js", "music.css", "video.js", "learnapp.js", "postkit.js", "link.js", "mind.js", "csvkit.js", "media-store.js"];
+    ok(files.every(f => !new RegExp(`[ ](src|href)="${f.replace(".", "\\.")}"`).test(html) && new RegExp(`data-(src|href)="${f.replace(".", "\\.")}"`).test(html)), "start: the apps' files are placeholders in index.html, not tags");
+    // Simulate the browser loading an injected script: run the file, then fire its load event.
+    const run = async (w, f) => { const el = w.document.querySelector(`script[src="${f}"]`); if (!el) return false; w.eval(fs.readFileSync(path.join(dist, f), "utf8")); el.dispatchEvent(new w.Event("load")); await new Promise(r => setTimeout(r, 20)); return true; };
+    const loadCss = w => w.document.querySelectorAll('link[rel="stylesheet"]').forEach(l => l.dispatchEvent(new w.Event("load")));
+    const { w, d, tick, errs } = await page(w => { w.__storeApps = { known: true, on: ["learn"], in_use: [] }; });
+    const S = w.ArgusStore;
+    ok(!w.Bots && !S.loaded("bots"), "start: Bots isn't loaded");
+    const before = d.querySelector('meta[data-href="bots.css"]').previousElementSibling;
+    S.setInstalled("bots", true); await tick(20);
+    const link = d.querySelector('link[href="bots.css"]');
+    ok(link && link.previousElementSibling === before && !d.querySelector('meta[data-href="bots.css"]'), "add: the stylesheet goes in its placeholder's place in the cascade");
+    loadCss(w); await tick(20);
+    ok(await run(w, "bots.js"), "add: bots.js is injected once its stylesheet is in");
+    await tick(40);
+    ok(S.loaded("bots") && !!w.Bots && typeof w.VIEWS.bots === "function", "add: Bots is loaded");
+    ok(w.ArgusViews.LIST.filter(v => v.id === "bots").length === 1, "add: one Bots row in the launcher's list");
+    // Learn is added but its file isn't in: opening it waits, then draws the app.
+    for (let i = 0; i < 100 && !d.querySelector('script[src="learnapp.js"]'); i++) { loadCss(w); await tick(30); } // added apps load after start
+    w.eval('show("learn")'); await tick(20);
+    ok(!!d.querySelector("#view > .xs-wait"), "open before load: a quiet wait in the app's place");
+    loadCss(w); ok(await run(w, "learnapp.js"), "open before load: learnapp.js was injected");
+    await tick(80);
+    ok(!d.querySelector("#view > .xs-wait") && d.querySelector("#view").children.length > 0 && d.querySelector("#view .lx-app") && !d.querySelector("#view .xs-side"), "open before load: the app draws once its file is in");
+    ok(w.ArgusViews.LIST.filter(v => v.id === "learn").length === 1, "open before load: one Learn row in the list");
+    ok(!d.querySelector('script[src="music.js"]') && !d.querySelector('script[src="postkit.js"]'), "apps that aren't added never load");
+    ok(!errs.length, "lazy: no page errors " + errs.slice(0, 3).join(" | "));
   }
 
   console.log(`\n${n - fails}/${n} passed`);

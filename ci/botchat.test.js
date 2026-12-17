@@ -11,7 +11,7 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
 const BOTS = (() => { const s = fs.readFileSync(path.join(__dirname, "bots_shots.py"), "utf8"); return /BOTS = r"""\n([\s\S]*?)\n"""/.exec(s)[1]; })();
 
 (async () => {
-  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const html = require("./apps.js")(fs.readFileSync(path.join(dist, "index.html"), "utf8"), ["bots"]); // Store apps (store.js)
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const vc = new VirtualConsole(); const errs = [];
   vc.on("jsdomError", e => errs.push(String(e && (e.detail || e.message || e))));

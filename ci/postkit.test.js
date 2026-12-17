@@ -8,7 +8,7 @@ const dist = path.join(__dirname, "..", "frontend", "dist");
 let fails = 0, n = 0;
 const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg); } else console.log("ok   " + msg); };
 (async () => {
-  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const html = require("./apps.js")(fs.readFileSync(path.join(dist, "index.html"), "utf8"), ["postkit"]); // Store apps (store.js)
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const vc = new VirtualConsole(); const errs = [];
   vc.on("jsdomError", e => errs.push(String(e && (e.detail || e.message || e))));

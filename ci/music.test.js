@@ -29,7 +29,7 @@ const PAGES = {
 const LISTS = { VLPL1: { title: "Afro Hits", author: "YouTube Music", thumb: thumb("#3a0ca3"), items: [song("v7", "Essence", "Wizkid"), song("v8", "Peru", "Fireboy DML"), song("v9", "Water", "Tyla")] } };
 
 async function load(opts = {}) {
-  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const html = require("./apps.js")(fs.readFileSync(path.join(dist, "index.html"), "utf8"), ["music", "video"]); // Store apps (store.js)
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const media = fs.readFileSync(path.join(__dirname, "media-mock.js"), "utf8");
   const page = html

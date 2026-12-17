@@ -50,7 +50,7 @@ const DOCS = {
 const ARCH = { [URL0("stuff")]: { format: "zip", total: 4, size: 15, entries: [{ name: "docs/", dir: true }, { name: "docs/a.txt", size: 5, mod: "01 Dec 2026 10:00" }, { name: "../evil.sh", size: 5 }, { name: XSS, size: 5 }] } };
 
 async function load(opts = {}) {
-  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const html = require("./apps.js")(fs.readFileSync(path.join(dist, "index.html"), "utf8"), ["music", "video"]); // Store apps (store.js)
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const page = html
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")

@@ -9,6 +9,9 @@
 // The apps added are saved per user on the Go side (StoreApps / SetStoreApps, storeapps_app.go), which keeps
 // background work and agent tools off for an app that isn't added. On the first start after an update the apps
 // with data on this computer stay added, less any removed from the earlier Extensions page ("argus.ext.<user>").
+// An app's own scripts and stylesheets load only once it is added: index.html holds a placeholder for each file
+// (<meta name="argus-app-css|js" data-app="<ids>">, in cascade and dependency order) and use(id) swaps them for
+// the real <link> and <script> tags. Added apps load just after the window has drawn; opening one loads it first.
 const ArgusStore = (() => {
   const API = () => (window.go && window.go.main && window.go.main.App) || {};
   const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -41,7 +44,7 @@ const ArgusStore = (() => {
     { id: "archive", view: "archive", name: "Archive", by: "Argus", cat: "tools", icon: "archive", tint: ["#8D99AE", "#5C677D"],
       tag: "Your chats from before one mind", desc: "Read-only access to your older chats. Their words stay searchable, so Argus can still find what was said.",
       points: ["Read-only and searchable", "Nothing is lost", "Out of the way until you need it"] },
-    { id: "csv", run: () => window.CSVKit && CSVKit.pick(), name: "CSV Report", by: "Argus", cat: "work", icon: "chart-column", tint: ["#22C55E", "#0E9F6E"],
+    { id: "csv", run: () => use("csv").then(() => window.CSVKit && CSVKit.pick()), name: "CSV Report", by: "Argus", cat: "work", icon: "chart-column", tint: ["#22C55E", "#0E9F6E"],
       tag: "A spreadsheet becomes a report", desc: "Open or drop a CSV and get a cleaned table, a group summary, a chart and a Markdown or PDF report, all worked out on this computer.",
       points: ["Cleans headers, blanks and number formats", "Group summary and a chart", "Export to Markdown or PDF"] },
   ];
@@ -96,16 +99,66 @@ const ArgusStore = (() => {
   }
   function save() { const A = API(); if (A.SetStoreApps) try { A.SetStoreApps(EXT.filter(x => on.has(x.id)).map(x => x.id)); } catch (e) {} }
 
+  // ---------------------------------------------------------------- loading an app's files
+  // The placeholders left for an app are the files it still needs; none left means it is loaded (a test page can
+  // put the files in itself).
+  const pending = id => [...document.querySelectorAll('meta[name^="argus-app-"]')].filter(m => (m.dataset.app || "").split(" ").includes(id));
+  const loading = new Map(), done = new Set(); // app id -> Promise while its files load; ids whose files have run
+  const loaded = id => done.has(id) || (!loading.has(id) && !pending(id).length);
+  function inject(m) {
+    return new Promise((res, rej) => {
+      let el;
+      if (m.name === "argus-app-css") { el = document.createElement("link"); el.rel = "stylesheet"; el.href = m.dataset.href; }
+      else { el = document.createElement("script"); el.src = m.dataset.src; el.async = false; }
+      el.onload = () => res(); el.onerror = () => rej(new Error((m.dataset.href || m.dataset.src) + " didn't load"));
+      m.replaceWith(el); // in the placeholder's place, so the cascade is the one index.html describes
+    });
+  }
+  // use(id) loads an app's stylesheets, then its scripts one after another. It resolves once they have run.
+  function use(id) {
+    const x = findExt(id); if (!x) return Promise.resolve(false);
+    if (loaded(x.id)) return Promise.resolve(true);
+    if (loading.has(x.id)) return loading.get(x.id);
+    const p = (async () => {
+      const metas = pending(x.id);
+      // Stylesheets first, so the app never draws unstyled (a sheet that never answers holds it 3 s at most).
+      await Promise.race([Promise.all(metas.filter(m => m.name === "argus-app-css").map(inject)), new Promise(r => setTimeout(r, 3000))]);
+      for (const m of metas.filter(m => m.name === "argus-app-js")) {
+        if (!m.isConnected) { await (scripts.get(m.dataset.src) || Promise.resolve()); continue; } // shared, another app loads it
+        const done = inject(m); scripts.set(m.dataset.src, done); await done;
+      }
+      done.add(x.id); loading.delete(x.id);
+      syncLists();
+      return true;
+    })();
+    loading.set(x.id, p);
+    p.catch(() => loading.delete(x.id));
+    return p;
+  }
+  const scripts = new Map(); // script file -> Promise, for files two apps share (Music and Video)
+  // The apps added load once the window has drawn, one at a time, so start-up never waits on them.
+  function warm() {
+    const run = async () => { for (const x of EXT) if (installed(x.id) && !loaded(x.id)) try { await use(x.id); } catch (e) {} };
+    const later = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(run, { timeout: 2000 }) : run()), 300);
+    if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
+  }
+
   // ---------------------------------------------------------------- lists: a removed extension leaves them
   // ArgusViews.LIST is the one list every surface reads (launcher, rail +, Ctrl+K, composer picker). Removed rows are
   // parked here and put back, in their old place, when the extension is added again.
   const parked = new Map(); // view id -> { row, at }
   function syncLists() {
     const L = window.ArgusViews && ArgusViews.LIST; if (!L) return;
+    // An app's script adds its own row when it loads: that row takes the place of the one held for it below.
+    for (let i = 0, at = new Map(); i < L.length; i++) {
+      if (!at.has(L[i].id)) { at.set(L[i].id, i); continue; }
+      L[at.get(L[i].id)] = L[i]; L.splice(i--, 1);
+    }
     EXT.filter(x => x.view).forEach(x => {
       const i = L.findIndex(v => v.id === x.view);
       if (!installed(x.id) && i >= 0) { parked.set(x.view, { row: L[i], at: i }); L.splice(i, 1); }
       else if (installed(x.id) && i < 0 && parked.has(x.view)) { const p = parked.get(x.view); L.splice(Math.min(p.at, L.length), 0, p.row); parked.delete(x.view); }
+      else if (installed(x.id) && i < 0) L.push({ id: x.view, name: x.name, icon: x.icon, desc: x.tag, open: () => show(x.view) }); // added, not loaded yet
     });
     const r = document.documentElement;
     EXT.forEach(x => r.classList.toggle("ext-off-" + x.id, !installed(x.id)));
@@ -115,6 +168,7 @@ const ArgusStore = (() => {
     const x = findExt(id); if (!x) return;
     if (yes) on.add(x.id); else on.delete(x.id);
     save();
+    if (yes) use(x.id).catch(() => {});
     if (!yes && x.view) { // its window goes too, and it leaves the Argus window if it was on screen there
       if (window.ArgusViews && ArgusViews.close) try { ArgusViews.close(x.view); } catch (e) {}
     }
@@ -130,11 +184,19 @@ const ArgusStore = (() => {
       const x = EXT.find(e => e.view === v);
       if (!x) return orig.apply(this, arguments);
       const self = this, args = arguments;
-      const draw = () => installed(x.id) ? orig.apply(self, args) : render(el, { detail: x.id });
+      const waiting = () => el.isConnected && el.querySelector(":scope > .xs-wait");
+      const draw = () => {
+        if (!installed(x.id)) return render(el, { detail: x.id });
+        if (loaded(x.id)) return orig.apply(self, args);
+        // Added but its files aren't in yet: a quiet wait while they load, then the app.
+        el.innerHTML = `<div class="xs-wait" role="status" aria-label="Opening ${E(x.name)}"><span class="xs-spin"></span></div>`;
+        return use(x.id).then(() => { if (waiting()) { el.innerHTML = ""; return orig.apply(self, args); } },
+          () => { if (waiting()) el.innerHTML = `<div class="xs-wait" role="alert">${E(x.name)} couldn't load. Close it and open it again.</div>`; });
+      };
       if (ready) return draw();
       // Before the apps added are known (the first moments after start): a quiet wait, then the app or its page.
       el.innerHTML = `<div class="xs-wait" role="status" aria-label="Loading"><span class="xs-spin"></span></div>`;
-      return whenReady().then(() => { if (el.isConnected && el.querySelector(".xs-wait")) { el.innerHTML = ""; return draw(); } });
+      return whenReady().then(() => { if (waiting()) { el.innerHTML = ""; return draw(); } });
     };
     wrapped.extWrapped = true;
     window.mountView = wrapped;
@@ -345,9 +407,9 @@ const ArgusStore = (() => {
     } catch (e) {}
     await load();
     ready = true; readyFns.splice(0).forEach(f => f());
-    syncLists(); paintWall();
+    syncLists(); paintWall(); warm();
   })();
 
-  return { EXT, WALLS, installed, setInstalled, whenReady, get ready() { return ready; }, setWall, open: (arg) => show("store", arg), get wallpaper() { return wall; } };
+  return { EXT, WALLS, installed, setInstalled, whenReady, use, loaded, get ready() { return ready; }, setWall, open: (arg) => show("store", arg), get wallpaper() { return wall; } };
 })();
 window.ArgusStore = ArgusStore;

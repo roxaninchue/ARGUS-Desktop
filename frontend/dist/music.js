@@ -933,7 +933,9 @@ const ArgusMusic = (() => {
   // perf (Dec 2026): not at page load. MediaInit rescans the Music and Videos folders and MediaLibrary sends
   // the whole library, which took the CPU and the bridge while the window was drawing. Opening Music or Video
   // (or playing) calls init() first anyway; otherwise it runs once the app is up and idle.
-  const later = f => window.addEventListener("load", () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : f()), 2500));
+  // A Store app (store.js): this file usually loads after the page has, so "load" may have fired already.
+  const idle = f => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : f()), 2500);
+  const later = f => document.readyState === "complete" ? idle(f) : window.addEventListener("load", () => idle(f));
   later(() => init().then(() => {
     const p = lib.prefs || {};
     P.eq = p.eq || "Flat"; P.fade = p.crossfade_s || 0; P.sleepFade = p.sleep_fade !== false; P.dj = !!p.dj; if (p.volume) P.volume = p.volume;

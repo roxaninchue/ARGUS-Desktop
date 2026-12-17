@@ -16,7 +16,7 @@ function goViews() {
 }
 
 async function load() {
-  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const html = require("./apps.js")(fs.readFileSync(path.join(dist, "index.html"), "utf8"), ["bots", "music", "video", "learn", "postkit", "phone", "archive", "csv"]); // Store apps (store.js)
   const mock = fs.readFileSync(path.join(__dirname, "mock.js"), "utf8");
   const page = html
     .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => fs.existsSync(path.join(dist, f)) ? "<script>" + fs.readFileSync(path.join(dist, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>" : "")
