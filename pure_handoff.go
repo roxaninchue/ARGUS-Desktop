@@ -46,6 +46,7 @@ func (a *App) agentVerifyGate(ag *agents.Agent) *verifyGate {
 
 // agentAfter and agentHold are the agents.Runtime hooks (bgagents.go).
 func (a *App) agentAfter(ag *agents.Agent, name, args, res string) string {
+	res = agentLoopAfter(ag.Handle, name, res) // the loop's count of steps that moved nothing (pure_loop.go)
 	if !pureVerifyOn {
 		return res
 	}

@@ -52,6 +52,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/loopplan"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -544,6 +545,8 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 
 	steps := noStepLimit // no step count ends a phone request (2026-12-13); a stuck one stops (stallCheck)
 	var stuck stallCheck
+	lp := &loopplan.Plan{} // the loop's plan, as in the chat (pure_loop.go)
+	wrapped := false
 	save := func() {
 		p.mu.Lock()
 		p.hist[dev.ID] = trim(hist)
@@ -560,7 +563,15 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 			all = append(all, a.conn.Tools()...)
 		}
 		all = a.modeTools(all) // security review 2026-12-10: Plan mode holds for phone tasks too
-		msgs := append([]llm.Message{{Role: "system", Content: sys}}, trim(hist)...)
+		all = withPlanTool(all)
+		var names []string
+		for _, tl := range all {
+			names = append(names, tl.Function.Name)
+		}
+		if wrapped {
+			all = nil // the loop wrapped the request up: this call answers from what it has
+		}
+		msgs := append([]llm.Message{{Role: "system", Content: sys + planLine(lp, names)}}, trim(hist)...)
 		r, err := llm.CompleteWith(ctx, a.cfg, msgs, all, llm.Opts{OnStatus: func(s string) { t.step(s) }})
 		if err != nil {
 			save()
@@ -571,13 +582,14 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 			}
 			return
 		}
-		n := llm.NormalizeCalls(r.ToolCalls, append(tools.Names(), p.connKnown()...))
+		n := llm.NormalizeCalls(r.ToolCalls, append(append(tools.Names(), p.connKnown()...), loopplan.Name))
 		hist = append(hist, llm.Message{Role: "assistant", Content: r.Text, ToolCalls: n.Calls})
 		if len(n.Calls) == 0 {
 			save()
 			finish("done", strings.TrimSpace(r.Text))
 			return
 		}
+		planCalled := false
 		for _, tc := range n.Calls {
 			if ctx.Err() != nil {
 				save()
@@ -586,7 +598,11 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 			}
 			t.step(stepLabel(tc.Function.Name, tc.Function.Arguments))
 			var res string
-			if why := a.modeBlock(tc.Function.Name, tc.Function.Arguments); why != "" {
+			if tc.Function.Name == loopplan.Name {
+				res, planCalled = lp.Apply(tc.Function.Arguments), true
+			} else if wrapped {
+				res = pureLimitNotRun
+			} else if why := a.modeBlock(tc.Function.Name, tc.Function.Arguments); why != "" {
 				res = why
 			} else if a.conn != nil && a.conn.Handles(tc.Function.Name) {
 				res = a.conn.Run(ctx, tc.Function.Name, tc.Function.Arguments)
@@ -594,7 +610,17 @@ func (p *pairHub) runTask(t *phoneTask, dev pairedDevice, text string) {
 				res = tools.RunCtx(ctx, env, tc.Function.Name, tc.Function.Arguments)
 			}
 			hist = append(hist, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: res})
-			stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
+			if tc.Function.Name != loopplan.Name {
+				stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
+			}
+		}
+		if line, wrap := lp.Tick(planCalled, stuck.fresh); wrap && !wrapped {
+			wrapped = true
+			last := &hist[len(hist)-1]
+			last.Content = strings.TrimRight(last.Content, "\n") + "\n" + pureLastStepLine("no step of the plan moved for many tool steps")
+		} else if line != "" {
+			last := &hist[len(hist)-1]
+			last.Content = strings.TrimRight(last.Content, "\n") + "\n" + line
 		}
 		if stuck.endStep() {
 			save()

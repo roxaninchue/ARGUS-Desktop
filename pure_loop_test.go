@@ -130,3 +130,32 @@ func TestRunPureSelfPlanSkipsTheSecondPlanner(t *testing.T) {
 		t.Fatalf("model calls %d, answer %q", n, s.hist[len(s.hist)-1].Content)
 	}
 }
+
+// A background agent keeps its plan through the runtime's hooks: plan calls are answered by the app, a call that
+// moves nothing is counted, repeats wrap the task up, and every later call is not run.
+func TestAgentLoopHooks(t *testing.T) {
+	h := "loop-agent"
+	t.Cleanup(func() { dropAgentLoop(h) })
+	if res, ok := agentLoopExec(h, loopplan.Name, `{"action":"set","done_when":"d","steps":["a"]}`); !ok || !strings.HasPrefix(res, "Plan set") {
+		t.Fatalf("plan call: %v %q", ok, res)
+	}
+	if !strings.Contains(planLine(agentLoopPlan(h), []string{loopplan.Name}), "Done when: d") {
+		t.Fatal("the agent's system line lost its plan")
+	}
+	if _, ok := agentLoopExec(h, pureShellName, `{"command":"ls"}`); ok {
+		t.Fatal("an ordinary call was taken by the loop")
+	}
+	var last string
+	for i := 0; i < loopplan.WrapAfter; i++ {
+		last = agentLoopAfter(h, pureShellName, "same output")
+		if strings.Contains(last, "last tool step") {
+			break
+		}
+	}
+	if !strings.Contains(last, "last tool step") {
+		t.Fatalf("repeats never wrapped the task up: %q", last)
+	}
+	if res, ok := agentLoopExec(h, pureShellName, `{"command":"ls"}`); !ok || res != pureLimitNotRun {
+		t.Fatalf("a call after the wrap-up ran: %v %q", ok, res)
+	}
+}

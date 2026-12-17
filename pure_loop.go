@@ -10,6 +10,10 @@ package main
 // loopplan.WrapAfter instead of circling until the stall count or the time budget.
 
 import (
+	"crypto/sha256"
+	"strings"
+	"sync"
+
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
 	"github.com/lacksonkapapahue/argus-desktop/internal/loopplan"
 )
@@ -47,4 +51,78 @@ func turnRubric(taskNote string, p *loopplan.Plan) string {
 		return taskNote
 	}
 	return p.Rubric()
+}
+
+// A background agent runs the same loop. Its runtime (internal/agents) calls one hook per tool call, not per step,
+// so each tool call counts as a step here; a task's plan lives as long as its run.
+type agentLoopState struct {
+	plan    loopplan.Plan
+	seen    map[[32]byte]bool
+	wrapped bool
+}
+
+var agentLoops = struct {
+	sync.Mutex
+	m map[string]*agentLoopState
+}{m: map[string]*agentLoopState{}}
+
+func agentLoop(handle string) *agentLoopState {
+	agentLoops.Lock()
+	defer agentLoops.Unlock()
+	st := agentLoops.m[handle]
+	if st == nil {
+		st = &agentLoopState{seen: map[[32]byte]bool{}}
+		agentLoops.m[handle] = st
+	}
+	return st
+}
+
+// agentLoopPlan is the plan of a background task, for its system line.
+func agentLoopPlan(handle string) *loopplan.Plan { return &agentLoop(handle).plan }
+
+func dropAgentLoop(handle string) {
+	agentLoops.Lock()
+	delete(agentLoops.m, handle)
+	agentLoops.Unlock()
+}
+
+// agentLoopExec answers a plan call, and any call after the loop wrapped the task up. ok is false for every other
+// call, which runs as before.
+func agentLoopExec(handle, name, args string) (res string, ok bool) {
+	if !pureLoopOn {
+		return "", false
+	}
+	st := agentLoop(handle)
+	agentLoops.Lock()
+	defer agentLoops.Unlock()
+	if name == loopplan.Name {
+		return st.plan.Apply(args), true
+	}
+	if st.wrapped && name != "ask_user" {
+		return pureLimitNotRun, true
+	}
+	return "", false
+}
+
+// agentLoopAfter counts a background task's tool call that moved nothing in its plan, and adds the loop's nudge, a
+// detour's return or the wrap-up line to its result.
+func agentLoopAfter(handle, name, res string) string {
+	if !pureLoopOn || name == loopplan.Name || pureNotRun(res) {
+		return res
+	}
+	st := agentLoop(handle)
+	agentLoops.Lock()
+	defer agentLoops.Unlock()
+	k := sha256.Sum256([]byte(name + "\x00" + res))
+	fresh := !st.seen[k]
+	st.seen[k] = true
+	line, wrap := st.plan.Tick(false, fresh)
+	if wrap {
+		st.wrapped = true
+		return strings.TrimRight(res, "\n") + "\n" + pureLastStepLine("no step of the plan moved for many tool steps")
+	}
+	if line != "" {
+		return strings.TrimRight(res, "\n") + "\n" + line
+	}
+	return res
 }

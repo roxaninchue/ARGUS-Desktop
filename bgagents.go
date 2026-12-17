@@ -199,7 +199,7 @@ func (a *App) agentTools(ag *agents.Agent) []llm.Tool {
 		}
 		all = ro
 	}
-	return append(all, agents.AskTool())
+	return withPlanTool(append(all, agents.AskTool())) // the loop's plan, as in the chat (pure_loop.go)
 }
 
 // agentToolNames are the names agentTools sends.
@@ -240,6 +240,7 @@ func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
 		u = u[:i] // the name is a fact; how the chat greets with it isn't this task's
 	}
 	sb.WriteString(u)
+	sb.WriteString(planLine(agentLoopPlan(ag.Handle), names)) // the loop and this task's plan (pure_loop.go)
 	sb.WriteString(" Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + ".")
 	return strings.TrimSpace(strings.ReplaceAll(sb.String(), "  ", " "))
 }
@@ -287,6 +288,7 @@ func (a *App) dropAgentRun(handle string) {
 	delete(a.agentSess, handle)
 	delete(a.agentDec, handle)
 	a.mu.Unlock()
+	dropAgentLoop(handle)
 }
 
 // agentCheck is the receipt and the claim check on an agent's result (pure_receipt.go): shown to the user on its
@@ -334,6 +336,9 @@ func (a *App) agentEnv(ag *agents.Agent) *tools.Env {
 }
 
 func (a *App) agentExec(ctx context.Context, ag *agents.Agent, name, args string) string {
+	if res, ok := agentLoopExec(ag.Handle, name, args); ok {
+		return res // the plan, or a call after the loop wrapped the task up (pure_loop.go)
+	}
 	if name == "ask_user" {
 		return a.agentQuestion(ctx, ag.Handle, args)
 	}

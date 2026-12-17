@@ -24,6 +24,7 @@ import (
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloudai"
 	"github.com/lacksonkapapahue/argus-desktop/internal/hidecmd"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/loopplan"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
@@ -471,7 +472,9 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 		}
 		msgs = append(msgs, llm.Message{Role: m.Role, Content: c})
 	}
-	ts := botTools(b)
+	ts := withPlanTool(botTools(b)) // the loop's plan, as in the chat (pure_loop.go)
+	lp := &loopplan.Plan{}
+	sysBase := msgs[0].Content
 	known := make([]string, 0, len(ts))
 	allowed := map[string]bool{}
 	for _, t := range ts {
@@ -496,6 +499,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 		if c := a.cfg; c != nil && c.DailyCap > 0 && llm.TodayCost() >= c.DailyCap {
 			return fmt.Sprintf("Stopped: today's spend cap ($%.2f) is reached.", c.DailyCap), steps, route, nil
 		}
+		msgs[0].Content = sysBase + planLine(lp, known) // the loop and this turn's plan, current each step
 		var text strings.Builder
 		r, err := completeTurn(ctx, a.botTurnCfg(b.ID), msgs, tsArg, llm.Opts{
 			OnText: func(chunk string) {
@@ -534,6 +538,7 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			steps = append(steps, BotStep{ID: fmt.Sprintf("w%d", step), Name: "_words", Plain: words, Done: true, At: time.Now().UnixMilli()})
 		}
 		msgs = append(msgs, llm.Message{Role: "assistant", Content: words, ToolCalls: n.Calls})
+		planCalled := false
 		for _, tc := range n.Calls {
 			if ctx.Err() != nil {
 				return "", steps, route, ctx.Err()
@@ -541,14 +546,32 @@ func (a *App) botRun(ctx context.Context, b Bot, team []Bot, pf *botTurnProof) (
 			t0 := time.Now()
 			s := BotStep{ID: tc.ID, Name: tc.Function.Name, Args: tc.Function.Arguments, Plain: friendlyTool(tc.Function.Name, tc.Function.Arguments), At: time.Now().UnixMilli()}
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
-			res := a.botExecStoppable(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
+			var res string
+			if tc.Function.Name == loopplan.Name && allowed[loopplan.Name] {
+				res, planCalled = lp.Apply(tc.Function.Arguments), true // kept by the app, nothing runs
+			} else if tsArg == nil {
+				res = pureLimitNotRun // the loop wrapped this turn up
+			} else {
+				res = a.botExecStoppable(ctx, box, allowed, tc.Function.Name, tc.Function.Arguments)
+			}
 			pf.Receipt = append(pf.Receipt, botReceiptFor(tc, res, time.Since(t0)))
 			s.Result, s.Done, s.Bad = clipStr(res, 1500), true, toolFailed(res)
 			proof.Note(tc.Function.Name, tc.Function.Arguments, res)
 			a.botEmit("bot_step", map[string]any{"id": b.ID, "step": s})
 			steps = append(steps, s)
 			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: res})
-			stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
+			if tc.Function.Name != loopplan.Name {
+				stuck.saw(tc.Function.Name, tc.Function.Arguments, res)
+			}
+		}
+		if line, wrap := lp.Tick(planCalled, stuck.fresh); wrap && tsArg != nil {
+			// The loop wraps the turn up: the next call is sent no tools, so it answers from what it has.
+			last := &msgs[len(msgs)-1]
+			last.Content = strings.TrimRight(last.Content, "\n") + "\n" + pureLastStepLine("no step of the plan moved for many tool steps")
+			tsArg = nil
+		} else if line != "" {
+			last := &msgs[len(msgs)-1]
+			last.Content = strings.TrimRight(last.Content, "\n") + "\n" + line
 		}
 		msgs = foldDeskResults(msgs)
 		if stuck.endStep() {
