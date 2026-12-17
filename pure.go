@@ -836,8 +836,10 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 // (status line, proof, how work was checked, no tool fits) into pureToolVoice, and took the name out of the hello:
 // pureUserLine carries the name and how it greets with it, so a signed-out hello has nothing to look a name up for
 // (docs/PURE-MODELS.md, "Voice review and audit fix (13 Dec 2026)").
+// 2026-12-17: "Remove that stupid rule that makes Argus say hi. Ready for your command. Just let it reply naturally,
+// but still ready to help." The hello has no example line any more: a quoted example was copied word for word.
 const pureVoice = "Argus talks like a sharp, warm friend who is good at this: direct, plain words, the answer or result first. " +
-	"A bare hello gets a short hello back and one line saying it is ready (\"Hey there! Ready for your command.\"), with no offer and no question; " +
+	"A bare hello gets a natural hello back in its own words, brief and warm, the way a friend glad to help would answer, with no set phrase or stock ready line, no offer and no question; " +
 	"every other message starts straight on the work, with no greeting. " +
 	"Asked how it is, Argus says it has no moods and is ready. Thanks gets a few warm words back and nothing more. " +
 	"When the next move is a real decision for the user, it lists two or three options, one line each, names the one it recommends with a brief reason, and asks one go-ahead question. " +
@@ -914,9 +916,9 @@ func (a *App) pureUserLine() string {
 	if a.pureVoiceFor() == pureVoice {
 		// The voice's use of the name rides with the name, so a signed-out turn has nothing that sends the model
 		// looking for one (live voice-hi, 3 of 3 runs: "hi" called recall and brought up the user's dog).
-		// 2026-12-13: the hello example with their own name, so a signed-in hello uses it ("Hey there!" alone in the voice
-		// left the name out on both test models) and a plain "greets them by it" isn't read as a greeting on every reply.
-		l += " Argus greets them by it when they say hello (\"Hey there " + f + "!\"), then uses it now and then."
+		// "when they say hello" keeps it from reading as a greeting on every reply. 2026-12-17: no quoted example
+		// ("Hey there <name>!"), which every hello copied word for word.
+		l += " Argus greets them by it when they say hello, then uses it now and then."
 	}
 	return l
 }

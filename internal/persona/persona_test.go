@@ -49,7 +49,7 @@ func TestParsesPersona102Shapes(t *testing.T) {
 }
 
 // wantBundled is the version of the bundled v1.json; bump it with the file.
-const wantBundled = "1.1.1"
+const wantBundled = "1.1.2"
 
 // 2026-12-13: a site or cached persona older than the bundled copy is ignored, so an undeployed site can't put an
 // old voice back.

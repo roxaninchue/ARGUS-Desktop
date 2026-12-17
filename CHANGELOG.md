@@ -2,6 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: a hello gets a hello (17 Dec 2026)
+
+- **No stock greeting.** A bare "hi" no longer gets a set line like "Ready for your command"; Argus says hello back in its own words, still ready to help, with no canned "ready" phrase. The persona's greeting rule (v1.1.2) and the short voice the pure models get both say this, and the user line no longer quotes an example greeting. persona/v1.json, pure.go. New TestHelloHasNoStockLine.
+
 ## Unreleased: one Linux, Debian (17 Dec 2026)
 
 - **Linux computers are Debian only.** Alpine, Ubuntu, Fedora and Arch are gone from the Terminal, the workspace picker, Bots and the agent's tools; every new computer is Debian 12 (apt, Python, Go, Git, Node, a desktop and Chromium as a real package, which Ubuntu's snap never gave the agent's browser). The picker's grid of distros is one row, "New Debian computer", with its download size or "ready"; the bot form says "Isolated Debian computer" instead of a distro menu. `terminal_env` no longer asks for a distro (`install_distro` and `create_instance` default to Debian, and another name is answered with "Linux computers are Debian now"). The downloaded base images of the retired distros are removed at start; computers already made from them keep their files and still open as terminals, and their desktop says to make a new (Debian) computer. A bot saved with a retired distro gets Debian next time it needs a computer. The pacman lock handling went with Arch. term_app.go, term_tools.go, term_desktop.go, term_pkglock.go, bots_*.go, desk_cdp.go, desk_fast.go, browser_detour.go, storage_app.go, selfknow, tools/select.go; computeruse.js/.css, bots.js, terminal.js, views.js. New TestOnlyDebianIsOffered, TestRetiredBasesArePrunedInstancesKept, TestCreateWithRetiredDistroIsRefused.

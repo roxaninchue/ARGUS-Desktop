@@ -14,6 +14,7 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/cloud"
 	"github.com/lacksonkapapahue/argus-desktop/internal/llm"
+	"github.com/lacksonkapapahue/argus-desktop/internal/persona"
 )
 
 // The agent-loop tests pin the full loop; pure mode is switched on only in the tests below.
@@ -294,7 +295,7 @@ func TestPureUserLine(t *testing.T) {
 		t.Fatalf("signed out: %q", l)
 	}
 	a.cloud = &cloudState{user: &cloud.User{Name: "  Ada Mwale "}}
-	if l := a.pureUserLine(); l != " The user's first name is Ada. Argus greets them by it when they say hello (\"Hey there Ada!\"), then uses it now and then." {
+	if l := a.pureUserLine(); l != " The user's first name is Ada. Argus greets them by it when they say hello, then uses it now and then." {
 		t.Fatalf("signed in: %q", l)
 	}
 	a.prefs.Personality = "plain"
@@ -374,5 +375,23 @@ func TestPureBrowserReadIsTheCheck(t *testing.T) {
 		if strings.Contains(low, w) {
 			t.Errorf("an instruction (%q), not a fact: %q", w, pureBReadFact)
 		}
+	}
+}
+
+// 2026-12-17: a hello is answered naturally. No stock ready line or quoted greeting is left for the model to copy,
+// in the pure voice, the name line or the bundled persona.
+func TestHelloHasNoStockLine(t *testing.T) {
+	a := testApp(t)
+	a.cloud = &cloudState{user: &cloud.User{Name: "Ada"}}
+	sys := persona.System()
+	for _, s := range []string{pureVoice, a.pureUserLine(), sys} {
+		for _, w := range []string{"Ready for your command", "Ready when you are", "Hey there"} {
+			if strings.Contains(s, w) {
+				t.Errorf("still has %q: %s", w, s)
+			}
+		}
+	}
+	if !strings.Contains(pureVoice, "natural hello") || !strings.Contains(sys, "greet back naturally") {
+		t.Error("the hello lost its natural-reply line")
 	}
 }
