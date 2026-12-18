@@ -27,6 +27,7 @@ func waitIdle(t *testing.T, id string) {
 func TestBotFilesHandedOver(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Sol", Label: "Data", Kits: []string{"files", "data"}, Place: "computer", Color: "#7C5CFF"})
 	a.BotSave(BotSaveReq{Name: "Juno", Label: "Planning", Kits: []string{"memory"}, Color: "#6366F1"})
 	src := t.TempDir()
@@ -89,6 +90,7 @@ func TestBotFilesHandedOver(t *testing.T) {
 func TestBotRoutines(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Nova", Label: "Research", Kits: []string{"web"}, Color: "#22C55E"})
 	loc := time.Local
 	mon := time.Date(2026, 11, 30, 8, 59, 0, 0, loc) // a Monday
@@ -176,6 +178,7 @@ func TestBotRoutines(t *testing.T) {
 func TestLeadSchedulesBot(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Nova", Label: "Research", Kits: []string{"web"}, Color: "#22C55E"})
 	found := false
 	for _, tl := range teamTools() {
@@ -198,6 +201,7 @@ func TestLeadSchedulesBot(t *testing.T) {
 func TestBotNotifyAndAway(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Juno", Label: "Planning", Kits: []string{"alerts"}, Color: "#6366F1"})
 	var got []notify.Note
 	botNotifySink = func(n notify.Note) { got = append(got, n) }

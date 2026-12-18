@@ -46,6 +46,13 @@ var groups = map[string]string{
 	"csv_summary":    "csv report written summary pdf markdown",
 }
 
+// Off, when set, says why a tool can't be used now ("" = it can): a tool of an app the user hasn't added. Such a
+// tool isn't sent, listed or found, and a call by its exact name gets the reason. It stays in the index, so adding
+// the app needs no resync.
+var Off func(name string) string
+
+func off(name string) bool { return Off != nil && Off(name) != "" }
+
 // IsCore says whether a tool is always sent.
 func IsCore(name string) bool { return core[name] }
 
@@ -53,7 +60,7 @@ func IsCore(name string) bool { return core[name] }
 func Extra() []string {
 	var out []string
 	for n := range registry {
-		if !core[n] && !hidden[n] {
+		if !core[n] && !hidden[n] && !off(n) {
 			out = append(out, n)
 		}
 	}
@@ -133,13 +140,13 @@ func init() {
 			var names []string
 			// An exact tool name (the prompt names a tool that's in the table) turns that one on first.
 			for _, w := range strings.FieldsFunc(q, func(r rune) bool { return r == ',' || r == ' ' }) {
-				if x, ok := registry[w]; ok && !core[w] && !hidden[w] && x.run != nil {
+				if x, ok := registry[w]; ok && !core[w] && !hidden[w] && !off(w) && x.run != nil {
 					names = append(names, w)
 				}
 			}
 			if d := DB(); d != nil && q != "" {
 				for _, n := range d.SearchTools(q, 12) {
-					if !core[n] && !hidden[n] && registry[n].run != nil && !contains(names, n) {
+					if !core[n] && !hidden[n] && !off(n) && registry[n].run != nil && !contains(names, n) {
 						names = append(names, n)
 					}
 					if len(names) == 5 {

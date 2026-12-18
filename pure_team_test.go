@@ -30,6 +30,7 @@ func sentNames(sent []llm.Tool) []string {
 func TestPureTeamInTheMainChat(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	s := &session{id: "c1"}
 	base := []llm.Tool{pureShellTool()}
 

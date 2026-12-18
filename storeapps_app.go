@@ -18,10 +18,74 @@ import (
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/config"
 	"github.com/lacksonkapapahue/argus-desktop/internal/flashcards"
+	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
 
 // storeAppIDs is the catalogue the Go side knows, in store.js's order.
 var storeAppIDs = []string{"bots", "music", "video", "learn", "postkit", "phone", "archive", "csv"}
+
+// storeAppNames is each app's name as the Store shows it.
+var storeAppNames = map[string]string{"bots": "Bots", "music": "Music", "video": "Video", "learn": "Learn", "postkit": "Post Kit",
+	"phone": "Phone Link", "archive": "Archive", "csv": "CSV Report"}
+
+// storeAppTools are the agent tools each app brings. A tool of an app that isn't added is never sent, listed or found,
+// and a call by its name is answered with storeAppOff's line (tools.Off). media_download serves Music and Video, so
+// either one keeps it. The team tools (bots_team.go), open_view's app views and the pure chat's media tool follow
+// the same choice where they are built.
+var storeAppTools = map[string][]string{
+	"music_play": {"music"}, "music_ops": {"music"}, "jamendo_setup": {"music"},
+	"video_ops":      {"video"},
+	"media_download": {"music", "video"},
+	"flashcards_add": {"learn"}, "flashcards_due": {"learn"}, "flashcards_review": {"learn"},
+	"phone_ask":  {"phone"},
+	"csv_report": {"csv"}, "csv_summary": {"csv"},
+}
+
+// storeAppViews are the views open_view takes that belong to an app (the view id is the app id).
+var storeAppViews = []string{"bots", "music", "video", "learn", "postkit", "phone", "archive"}
+
+func init() {
+	tools.Off = func(name string) string { return theApp.storeToolOff(name) }
+	viewOff = func(view string) string { return theApp.storeViewOff(view) }
+}
+
+// storeAppOff is the line a call to an app that isn't added gets: a fact with the way forward.
+func storeAppOff(id string) string {
+	return storeAppNames[id] + " isn't added. The user adds it from Extensions, and it is ready at once."
+}
+
+// storeToolOff says why an agent tool can't run now ("" = it can).
+func (a *App) storeToolOff(name string) string {
+	ids, ok := storeAppTools[name]
+	if !ok {
+		return ""
+	}
+	for _, id := range ids {
+		if a.storeAppOn(id) {
+			return ""
+		}
+	}
+	return storeAppOff(ids[0])
+}
+
+// storeViewOff says why open_view can't open a view now ("" = it can).
+func (a *App) storeViewOff(view string) string {
+	if !toolNamed(storeAppViews, view) || a.storeAppOn(view) {
+		return ""
+	}
+	return storeAppOff(view)
+}
+
+// storeViewIDs is open_view's views less the apps that aren't added.
+func (a *App) storeViewIDs() []string {
+	var out []string
+	for _, v := range viewIDs() {
+		if a.storeViewOff(v) == "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
 
 // StoreAppsState is what the Extensions page starts from.
 type StoreAppsState struct {
@@ -59,9 +123,7 @@ func cleanStoreApps(ids []string) []string {
 
 // StoreApps is the saved choice, or the apps in use before one is saved.
 func (a *App) StoreApps() StoreAppsState {
-	a.mu.Lock()
-	saved := a.prefs.Apps
-	a.mu.Unlock()
+	saved := a.apps.Load()
 	use := a.storeAppsInUse()
 	if saved == nil {
 		return StoreAppsState{On: use, InUse: use}
@@ -73,17 +135,17 @@ func (a *App) StoreApps() StoreAppsState {
 func (a *App) SetStoreApps(on []string) []string {
 	clean := cleanStoreApps(on)
 	a.setPrefs(func(pr *Prefs) { pr.Apps = &clean })
+	a.apps.Store(&clean)
 	return clean
 }
 
-// storeAppOn says whether an app is added (before the choice is saved: whether it is in use).
+// storeAppOn says whether an app is added (before the choice is saved: whether it is in use). It never takes a.mu,
+// since the tool lists that ask are built in places that hold it.
 func (a *App) storeAppOn(id string) bool {
 	if a == nil {
 		return true
 	}
-	a.mu.Lock()
-	saved := a.prefs.Apps
-	a.mu.Unlock()
+	saved := a.apps.Load()
 	if saved == nil {
 		for _, x := range a.storeAppsInUse() {
 			if x == id {

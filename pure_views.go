@@ -44,27 +44,78 @@ var (
 // pureMediaSays rewrites the player's replies, written for the old loop's tools, into media's actions.
 var pureMediaSays = strings.NewReplacer("media_download", "media download", "music_ops ", "media ", "video_ops ", "media ", "music_play ", "media ")
 
-// pureViewTools are the two schemas.
-func pureViewTools() []llm.Tool {
-	return []llm.Tool{
+// pureViewTools are the two schemas, with every view and both players.
+func pureViewTools() []llm.Tool { return pureViewToolsFor(viewIDs(), []string{"music", "video"}) }
+
+// pureViewToolsFor is open_view with these views and media for these players (none: no media tool). The apps a user
+// hasn't added from Extensions are left out this way (storeapps_app.go), so the model is never offered one.
+func pureViewToolsFor(views, kinds []string) []llm.Tool {
+	out := []llm.Tool{
 		pureTool(pureViewName, "Switch the app's window to a view.",
 			map[string]any{
-				"view":   map[string]any{"type": "string", "enum": viewIDs()},
+				"view":   map[string]any{"type": "string", "enum": views},
 				"path":   str("design: the page or image file"),
 				"ask":    boolSchema("Ask the user first"),
 				"close":  boolSchema("Close it instead"),
 				"reason": str("Card line"),
 			}, "view"),
-		pureTool(pureMediaName, "Music and Video players. music: "+strings.Join(pureMusicPlayActs[:4], " ")+" "+strings.Join(pureMusicPlayActs[5:], " ")+" "+strings.Join(pureMusicOpsActs, " ")+
-			". video: "+strings.Join(pureVideoActs, " ")+". download (from YouTube; query = titles split by ;, or id). "+
-			"Fields: level 0-100, seconds, mode off|all|one, on, period, preset, minutes, url, language, autoplay, smart_downloads, data_saver.",
-			map[string]any{
-				"kind":     map[string]any{"type": "string", "enum": []string{"music", "video"}},
-				"action":   str("An action above"),
-				"query":    str("Title, artist, album or mood"),
-				"playlist": str("A playlist or mix by name"),
-			}, "action"),
 	}
+	music, video := toolNamed(kinds, "music"), toolNamed(kinds, "video")
+	if !music && !video {
+		return out
+	}
+	musicActs := "music: " + strings.Join(pureMusicPlayActs[:4], " ") + " " + strings.Join(pureMusicPlayActs[5:], " ") + " " + strings.Join(pureMusicOpsActs, " ") + ". "
+	videoActs := "video: " + strings.Join(pureVideoActs, " ") + ". "
+	head, acts, fields := "Music and Video players. ", musicActs+videoActs, "Fields: level 0-100, seconds, mode off|all|one, on, period, preset, minutes, url, language, autoplay, smart_downloads, data_saver."
+	switch {
+	case !video:
+		head, acts, fields = "Music player. ", musicActs, "Fields: level 0-100, seconds, mode off|all|one, on, period, preset, minutes, url."
+	case !music:
+		head, acts, fields = "Video player. ", videoActs, "Fields: language, autoplay, smart_downloads, data_saver."
+	}
+	var enum []string
+	if music {
+		enum = append(enum, "music")
+	}
+	if video {
+		enum = append(enum, "video")
+	}
+	return append(out, pureTool(pureMediaName, head+acts+"download (from YouTube; query = titles split by ;, or id). "+fields,
+		map[string]any{
+			"kind":     map[string]any{"type": "string", "enum": enum},
+			"action":   str("An action above"),
+			"query":    str("Title, artist, album or mood"),
+			"playlist": str("A playlist or mix by name"),
+		}, "action"))
+}
+
+// storeViewTools swaps the full open_view and media in a set for the ones that leave out the apps that aren't added.
+func (a *App) storeViewTools(set []llm.Tool) []llm.Tool {
+	var kinds []string
+	for _, k := range []string{"music", "video"} {
+		if a.storeAppOn(k) {
+			kinds = append(kinds, k)
+		}
+	}
+	views := a.storeViewIDs()
+	if len(kinds) == 2 && len(views) == len(viewIDs()) {
+		return set // everything added: the same bytes as before
+	}
+	gated := pureViewToolsFor(views, kinds)
+	var out []llm.Tool
+	for _, t := range set {
+		switch t.Function.Name {
+		case pureViewName:
+			out = append(out, gated[0])
+		case pureMediaName:
+			if len(gated) > 1 {
+				out = append(out, gated[1])
+			}
+		default:
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // pureMediaTarget is the old-loop tool that runs a media call, or "" with why not.
@@ -88,6 +139,19 @@ func pureMediaTarget(kind, action string) (string, string) {
 		return "video_ops", "" // series, subtitles, recap… are video's alone
 	}
 	return "", "music has no action " + action + ". One of: " + strings.Join(append(append([]string{}, pureMusicPlayActs...), pureMusicOpsActs...), ", ") + "."
+}
+
+// storeMediaOff says why a media call can't run now ("" = it can): its player isn't added. A download goes to the
+// player its kind names (music when it names none).
+func (a *App) storeMediaOff(target, kind string) string {
+	app := "music"
+	if target == "video_ops" || target == "media_download" && strings.EqualFold(strings.TrimSpace(kind), "video") {
+		app = "video"
+	}
+	if a.storeAppOn(app) {
+		return ""
+	}
+	return storeAppOff(app)
 }
 
 // pureViewChanges says whether a media call changes files on disk (so Plan mode refuses it).
@@ -118,6 +182,9 @@ func (a *App) pureViewRun(ctx context.Context, s *session, c llm.ToolCall) strin
 		}
 		t, why := pureMediaTarget(tools.ArgS(m, "kind"), action)
 		if t == "" {
+			return "Not run: " + why
+		}
+		if why := a.storeMediaOff(t, tools.ArgS(m, "kind")); why != "" {
 			return "Not run: " + why
 		}
 		if a.workMode() == "plan" && pureViewChanges(t, action) {

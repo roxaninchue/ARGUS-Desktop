@@ -23,6 +23,7 @@ func viewCall(name, args string) llm.ToolCall {
 // pureViewApp is a pure chat that is sent the real tool set, with the window event recorded.
 func pureViewApp(t *testing.T, mode string) (*App, *session, *[]string) {
 	a, s, _ := pureToolApp(t, mode)
+	a.SetStoreApps(storeAppIDs) // the players and the app views are Store apps
 	pureToolsHook = func() []llm.Tool { return pureSet() }
 	var got []string
 	old := viewEmitHook

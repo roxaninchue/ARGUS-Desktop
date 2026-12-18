@@ -47,7 +47,10 @@ const openViewLine = "\nVIEWS\n- When a task is visual (a website, a page, a des
 var viewEmitHook func(view string)
 
 // openViewDesc is open_view's description, shared by the old loop and the pure chat.
-var openViewDesc = "Switch " + brand.NAME + "'s window to one of its views: design (live preview for anything visual), music and video (the players), files, browser, terminal, bots, memory, jobs, schedule, accounts (connections, logins, API keys, MCP), doctor, settings, skills, usage, learn, archive, postkit (captions, hashtags and crops for a post), router (" + brand.NAME + "Router: models and keys), phone (" + brand.NAME + " Link: pair the Android phone), or chat to go back. Visual work: ask=false. Other views: ask=true unless the user asked for that view."
+var openViewDesc = "Switch " + brand.NAME + "'s window to one of its views: design (live preview for anything visual), files, browser, terminal, memory, jobs, schedule, accounts (connections, logins, API keys, MCP), doctor, settings, skills, usage, router (" + brand.NAME + "Router: models and keys), or chat to go back; and the apps the user added from Extensions: music and video (the players), bots, learn, archive, postkit (captions, hashtags and crops for a post), phone (" + brand.NAME + " Link: pair the Android phone). Visual work: ask=false. Other views: ask=true unless the user asked for that view."
+
+// viewOff, when set, says why a view can't be opened now ("" = it can): an app the user hasn't added (storeapps_app.go).
+var viewOff func(view string) string
 
 // openView validates the request, asks when needed, and tells the UI. It returns the
 // tool result for the model.
@@ -56,6 +59,11 @@ func openView(view, reason string, ask bool, confirm func(title, detail string) 
 	name, ok := openableViews[view]
 	if !ok {
 		return "Error: unknown view " + view + ". Use one of: " + viewList() + "."
+	}
+	if viewOff != nil {
+		if why := viewOff(view); why != "" {
+			return "Not opened: " + why
+		}
 	}
 	if emit == nil {
 		return "Error: there is no window to switch here."

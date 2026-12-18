@@ -93,8 +93,9 @@ type Prefs struct {
 }
 
 type App struct {
-	deltas deltaBatch   // 0.39.0: streamed words joined per 33 ms (sessions.go)
-	conv   atomic.Value // the current chat id, for convKey (read without a.mu)
+	deltas deltaBatch               // 0.39.0: streamed words joined per 33 ms (sessions.go)
+	conv   atomic.Value             // the current chat id, for convKey (read without a.mu)
+	apps   atomic.Pointer[[]string] // prefs.Apps, read without a.mu: tool lists are built with it held (storeapps_app.go)
 	ctx    context.Context
 	cfg    *config.Config
 	info   sysinfo.Box // the PC profile; replaced after startup and on refresh, so read it with Get
@@ -174,6 +175,7 @@ func (a *App) startup(ctx context.Context) {
 	})
 	b, _ := os.ReadFile(prefsFile())
 	_ = json.Unmarshal(b, &a.prefs)
+	a.apps.Store(a.prefs.Apps)
 	if a.prefs.Theme == "" {
 		a.prefs.Theme = "system"
 	}
@@ -1687,7 +1689,7 @@ func (a *App) systemStableFor(query string, design bool) string {
 ` + leanCore + tools.VerifyRule + focusLine + `- Answers: short, direct, Markdown. Lead with the result.
 `)
 	b.WriteString(a.aboutYou())
-	if a.pair != nil {
+	if a.pair != nil && a.storeAppOn("phone") {
 		if names := a.pair.deviceNames(); names != "" {
 			b.WriteString("\nPAIRED PHONE: " + names + " (" + brand.NAME + " for Android, over " + brand.NAME + " Link). For anything that lives on the phone (texts, WhatsApp, calls, contacts, notifications, alarms, its location), use phone_ask with the request in plain words. Sending a message always needs the user's approval on the phone.\n")
 		}

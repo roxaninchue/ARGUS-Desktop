@@ -140,11 +140,13 @@ func register(name, desc string, props []prop, required []string, h handler) {
 	registry[name] = def{t, h}
 }
 
-// All returns every tool definition, sorted by name.
+// All returns every tool definition that can be used now (Off), sorted by name.
 func All() []llm.Tool {
 	names := make([]string, 0, len(registry))
 	for n := range registry {
-		names = append(names, n)
+		if !off(n) {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	out := make([]llm.Tool, 0, len(names))
@@ -159,6 +161,11 @@ func Run(e *Env, name, rawArgs string) (out string) {
 	d, ok := registry[name]
 	if !ok {
 		return "Error: there is no tool called " + name + ". Use one of the listed tools."
+	}
+	if Off != nil {
+		if why := Off(name); why != "" {
+			return "Not run: " + why
+		}
 	}
 	// 0.40.0: saved secrets are filled in here, right before the handler, and cleaned out of what it returns.
 	rawArgs, senv, scrub, refused := e.fillSecrets(name, rawArgs)

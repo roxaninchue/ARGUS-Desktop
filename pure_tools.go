@@ -89,7 +89,7 @@ func (a *App) pureToolsFor(cfg *config.Config) []llm.Tool {
 	if !llm.CanUseTools(t.Provider, t.Model) || toolCheck(t.Provider, t.Model) == toolsChat {
 		return nil
 	}
-	return a.withAppTools(a.withScreen(a.pureSees(pureSet())))
+	return a.withAppTools(a.withScreen(a.pureSees(a.storeViewTools(pureSet()))))
 }
 
 // withAppTools adds app_tools and app_run (0.34.0, internal/connect/hub.go) when the signed-in account has an app

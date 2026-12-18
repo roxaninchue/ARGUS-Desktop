@@ -116,6 +116,9 @@ func teamRoster() string {
 
 // pureTeamRun answers a team tool in the main chat: the checks below, then teamExec (bots_team.go).
 func (a *App) pureTeamRun(ctx context.Context, s *session, c llm.ToolCall) string {
+	if !a.storeAppOn("bots") {
+		return "Not run: " + storeAppOff("bots")
+	}
 	if why := teamHeld(c.Function.Name, c.Function.Arguments); why != "" {
 		return why
 	}

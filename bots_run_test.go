@@ -87,6 +87,7 @@ func TestBotKitsScopeTools(t *testing.T) {
 func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	r := a.BotSave(BotSaveReq{Name: "Wren", Label: "Writer", Kits: []string{"files"}, Place: "computer", Color: "#EC4899"})
 	if !r.OK {
 		t.Fatalf("save: %+v", r)
@@ -147,6 +148,7 @@ func TestBotRunsToolLoopInItsWorkspace(t *testing.T) {
 func TestBotChecksBeforeDone(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	if r := a.BotSave(BotSaveReq{Name: "Wren", Label: "Writer", Kits: []string{"files"}, Place: "computer", Color: "#EC4899"}); !r.OK {
 		t.Fatalf("save: %+v", r)
 	}
@@ -183,6 +185,7 @@ func TestBotChecksBeforeDone(t *testing.T) {
 func TestBotQueuesWhileBusy(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Quill", Label: "Writer", Kits: []string{}, Color: "#EC4899"})
 	gate := make(chan struct{})
 	var mu sync.Mutex
@@ -217,6 +220,7 @@ func TestBotQueuesWhileBusy(t *testing.T) {
 func TestLeadAsksBotAndGetsReport(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	if out, _ := a.teamExec("create_bot", `{"name":"Nova","label":"Research","portfolio":"Market intel","kits":["web","bogus"]}`, "c1"); !strings.HasPrefix(out, "Created Nova") {
 		t.Fatalf("create_bot: %s", out)
 	}
@@ -279,6 +283,7 @@ func TestBotSandboxOwnComputer(t *testing.T) {
 	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Vega", Label: "Engineering", Kits: []string{"terminal", "files"}, Color: "#06B6D4"})
 	n := 0
 	old := completeTurn
@@ -329,6 +334,7 @@ func TestBotSandboxDesktopBrowser(t *testing.T) {
 	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Atlas", Label: "Web errands", Kits: []string{"desktop"}, Color: "#F59E0B"})
 	oldApp := theApp
 	theApp = a
@@ -377,6 +383,7 @@ func TestBotSandboxDesktopBrowser(t *testing.T) {
 func TestBotStartersJoinWithSkills(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	st := a.BotAddStarters([]string{"researcher", "writer", "nope"})
 	if len(st.Bots) != 3 {
 		t.Fatalf("bots = %d", len(st.Bots))
@@ -395,6 +402,7 @@ func TestBotStartersJoinWithSkills(t *testing.T) {
 func TestBotAsksTeammate(t *testing.T) {
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Nova", Label: "Research", Kits: []string{"web"}, Color: "#22C55E"})
 	a.BotSave(BotSaveReq{Name: "Atlas", Label: "Sales", Kits: []string{"web"}, ReportsTo: "nova", Color: "#F59E0B"})
 	if names := botTools(a.BotGet("atlas").Bot); strings.Contains(fmt.Sprint(names), "ask_teammate") {
@@ -440,6 +448,7 @@ func TestBotSandboxServerAndStop(t *testing.T) {
 	}
 	t.Setenv("ARGUS_HOME", t.TempDir())
 	a := &App{cfg: &config.Config{}}
+	a.SetStoreApps([]string{"bots"}) // the team is the Bots app's
 	a.BotSave(BotSaveReq{Name: "Vega", Label: "Engineering", Kits: []string{"terminal", "files"}, Color: "#06B6D4"})
 	var mu sync.Mutex
 	n := 0

@@ -48,6 +48,9 @@ func tstr(desc string) map[string]any { return map[string]any{"type": "string", 
 
 // teamTools are the lead's team tools. ask_bot and team_list only when there's a team.
 func teamTools() []llm.Tool {
+	if !theApp.storeAppOn("bots") {
+		return nil // the team is the Bots app's (storeapps_app.go)
+	}
 	kitIDs := make([]string, 0, len(botKits))
 	for _, k := range botKits {
 		kitIDs = append(kitIDs, k.ID)
@@ -105,6 +108,9 @@ func teamTools() []llm.Tool {
 
 // teamLine tells the lead about the team (only when there is one).
 func teamLine() string {
+	if !theApp.storeAppOn("bots") {
+		return ""
+	}
 	st := loadBotsStore()
 	if len(st.Bots) <= 1 {
 		return "\nBOT TEAM\nThe user has no bots yet. When they ask for a bot (\"make me a bot that…\"), create it with create_bot, giving it only the kits its job needs.\n"
@@ -129,6 +135,9 @@ func clip1(s string, n int) string {
 
 // teamExec runs a team tool for the lead in chat conv. dispatched: a bot was handed a task.
 func (a *App) teamExec(name, raw, conv string) (string, bool) {
+	if !a.storeAppOn("bots") {
+		return "Not run: " + storeAppOff("bots"), false
+	}
 	var in struct {
 		Bot          string   `json:"bot"`
 		Task         string   `json:"task"`
