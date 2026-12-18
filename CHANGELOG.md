@@ -4,7 +4,7 @@ Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest fir
 
 ## Unreleased: dead code out (18 Dec 2026)
 
-- Removed what nothing called, in the app or its tests (`deadcode -test`): nativeOpenInOwnTab (every open goes through nativeOpenInProfile), cdpTabProfile, the team's teamSent, App.screenSize, asyncCalls.did (didRes records every call), and the test helpers sleepMs, waitNotes and ackLimit. The WebKit callbacks deadcode also lists are called from C and stay.
+- Removed what nothing called, in the app or its tests (`deadcode -test`): nativeOpenInOwnTab (every open goes through nativeOpenInProfile), cdpTabProfile, the team's teamSent, App.screenSize, asyncCalls.did (didRes records every call), and the test helpers sleepMs, waitNotes and ackLimit. The WebKit callbacks deadcode also lists are called from C and stay. The Store no longer exports what no page or test reads (its wallpaper list and setter, whenReady, open, wallpaper); store.js keeps using them inside.
 
 ## Unreleased: a Store app's agent tools come with it (18 Dec 2026)
 

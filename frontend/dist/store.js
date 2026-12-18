@@ -410,6 +410,6 @@ const ArgusStore = (() => {
     syncLists(); paintWall(); warm();
   })();
 
-  return { EXT, WALLS, installed, setInstalled, whenReady, use, loaded, get ready() { return ready; }, setWall, open: (arg) => show("store", arg), get wallpaper() { return wall; } };
+  return { EXT, installed, setInstalled, use, loaded, get ready() { return ready; } };
 })();
 window.ArgusStore = ArgusStore;
