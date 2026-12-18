@@ -91,11 +91,8 @@ func (c *asyncCalls) waitAny(ctx context.Context) {
 	llm.WaitAny(ctx, ps, 0)
 }
 
-// did records a change (a write, a command, an install) for the review note. Reads change
-// nothing and aren't listed.
-func (c *asyncCalls) did(name, args string) { c.didRes(name, args, "") }
-
-// didRes records a call with its result: one that was refused or never ran ("Not run: …") changed nothing.
+// didRes records a change (a write, a command, an install) with its result for the review note. Reads change
+// nothing and aren't listed; a call that was refused or never ran ("Not run: …") changed nothing.
 func (c *asyncCalls) didRes(name, args, res string) {
 	if tools.ParallelSafe(name) || name == waitCallsName {
 		return

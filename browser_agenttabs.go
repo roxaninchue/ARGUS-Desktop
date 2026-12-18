@@ -44,15 +44,9 @@ func forgetAgentTab(id string) {
 	agentTabs.mu.Unlock()
 }
 
-// nativeOpenInOwnTab opens u for Argus: in place when the tab in front is Argus's own or blank, else in a new tab.
-func nativeOpenInOwnTab(nb nativeBrowser, u string) error {
-	_, err := nativeOpenInProfile(nb, u, profileReq{Kind: profUnset})
-	return err
-}
-
 // nativeOpenInProfile opens u for Argus in the profile req asks for and returns the tab it is in. With no profile
-// asked for, it is nativeOpenInOwnTab as it always was (a new tab is in the default profile). With one, the tab in
-// front is reused only when it is Argus's own or blank, already in that profile, and blank or on u's site; a
+// asked for, u opens in the tab in front when it is Argus's own or blank, else in a new tab of the default profile.
+// With one, the tab in front is reused only when it is Argus's own or blank, already in that profile, and blank or on u's site; a
 // different site in a profile that already has a tab opens a second tab in it, so both pages stay live
 // (browser_profiles.go). A fresh throwaway profile ("new") always gets a new tab.
 func nativeOpenInProfile(nb nativeBrowser, u string, req profileReq) (string, error) {

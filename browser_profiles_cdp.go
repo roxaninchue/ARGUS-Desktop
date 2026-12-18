@@ -199,16 +199,6 @@ func cdpTabProfiles(ctx context.Context, base string, pages []webTarget) map[str
 	return out
 }
 
-// cdpTabProfile is the profile of target id as last read ("" = default).
-func cdpTabProfile(base, id string) string {
-	cdpProfs.mu.Lock()
-	defer cdpProfs.mu.Unlock()
-	if cdpProfs.base != base {
-		return profMain
-	}
-	return cdpProfs.keyByCtx[cdpProfs.ofTarget[id]]
-}
-
 // cdpSweepProfiles disposes the context of every throwaway profile with no tab left in pages.
 func cdpSweepProfiles(ctx context.Context, base string, pages []webTarget) {
 	live := map[string]bool{}

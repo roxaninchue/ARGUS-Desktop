@@ -136,7 +136,7 @@ func browserFor(ctx context.Context, nb nativeBrowser) (nativeBrowser, error) {
 }
 
 // taskTab is a native browser seen from one browser task: its tab is "the current one", whatever is in front.
-// nativeWebDo, nativeOpenInOwnTab and nativeSettle work on it unchanged.
+// nativeWebDo, nativeOpenInProfile and nativeSettle work on it unchanged.
 type taskTab struct {
 	nb   nativeBrowser
 	ta   tabAddresser

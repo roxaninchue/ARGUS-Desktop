@@ -214,29 +214,6 @@ func (a *App) ToggleMain() {
 	}
 }
 
-func (a *App) screenSize() (int, int) {
-	screens, err := wr.ScreenGetAll(a.ctx)
-	if err != nil || len(screens) == 0 {
-		return 0, 0
-	}
-	pick := screens[0]
-	for _, s := range screens {
-		if s.IsPrimary {
-			pick = s
-		}
-	}
-	for _, s := range screens {
-		if s.IsCurrent {
-			pick = s
-		}
-	}
-	w, h := pick.Size.Width, pick.Size.Height
-	if w == 0 {
-		w, h = pick.Width, pick.Height
-	}
-	return w, h
-}
-
 // Window buttons for the frameless Windows title bar.
 func (a *App) Minimise()       { wr.WindowMinimise(a.ctx) }
 func (a *App) ToggleMaximise() { wr.WindowToggleMaximise(a.ctx) }

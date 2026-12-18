@@ -62,18 +62,6 @@ func (d *deskTap) find(prefix string) []string {
 	return out
 }
 
-// waitNotes waits up to 5s for at least n desktop notifications and returns them all.
-func (d *deskTap) waitNotes(n int) []string {
-	for i := 0; i < 500; i++ {
-		if _, notes := d.snap(); len(notes) >= n {
-			return notes
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	_, notes := d.snap()
-	return notes
-}
-
 func (d *deskTap) waitFor(t *testing.T, prefix string) string {
 	t.Helper()
 	for i := 0; i < 500; i++ {
@@ -143,10 +131,6 @@ func deskSetup(t *testing.T, cloud, focused bool) *deskEnv {
 // that cold start alone took 1.3-2.8 s per test and failed the 0.21.0 build, though the turn never
 // waited on the run.
 func (d *deskEnv) warm() { _, _ = d.a.runRequest(context.Background(), d.a.screen()) }
-
-// ackLimit is how long a turn may take to show its ack: at once, on every OS. (0.21.0 gave Windows
-// 5 s while the test databases reopened their file on every query; they keep a connection now.)
-func ackLimit() time.Duration { return time.Second }
 
 // turn is App.turn without the Wails context: the user message, the session start, bgTurn.
 func (d *deskEnv) turn(ctx context.Context, text string) (*session, bool) {

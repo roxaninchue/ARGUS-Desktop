@@ -10,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-func sleepMs(n int)                       { time.Sleep(time.Duration(n) * time.Millisecond) }
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
 func writePNG(t *testing.T, p string, w, h int) {
 	t.Helper()

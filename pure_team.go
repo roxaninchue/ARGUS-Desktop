@@ -44,9 +44,6 @@ func (a *App) withTeamTools(s *session, sent []llm.Tool) []llm.Tool {
 	return append(sent, teamTools()...) // create_bot always; the other three once the team has a bot
 }
 
-// teamSent: the turn sends this team tool.
-func teamSent(sent []llm.Tool, name string) bool { return isTeamTool(name) && toolSent(sent, name) }
-
 // pureTeamVoice is how Argus leads its team, kept short (2026-12-15: "don't slow down response time because
 // you are trying to fit everything into a system prompt"): the tool descriptions carry the details, this line only
 // the judgement. pureTeamVoiceEmpty is the whole of it while the team has no bots.

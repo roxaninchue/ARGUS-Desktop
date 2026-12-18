@@ -2,6 +2,10 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: dead code out (18 Dec 2026)
+
+- Removed what nothing called, in the app or its tests (`deadcode -test`): nativeOpenInOwnTab (every open goes through nativeOpenInProfile), cdpTabProfile, the team's teamSent, App.screenSize, asyncCalls.did (didRes records every call), and the test helpers sleepMs, waitNotes and ackLimit. The WebKit callbacks deadcode also lists are called from C and stay.
+
 ## Unreleased: a Store app's agent tools come with it (18 Dec 2026)
 
 - **Argus only sees the tools of the apps that are added.** Until now every app's agent tools were offered whatever the Store said, so with nothing added Argus still had Music, Video, flashcards, the phone, CSV reports and the bot team in its list, and could play a song or make a bot in an app the user never added. Now a tool of an app that isn't added is never sent, listed or found (find_tools), and a call by its exact name is answered "Not run: Music isn't added. The user adds it from Extensions, and it is ready at once.": music_play, music_ops and jamendo_setup with Music; video_ops with Video; media_download with either; flashcards_add, flashcards_due and flashcards_review with Learn; phone_ask with Phone Link; csv_report and csv_summary with CSV Report (`tools.Off`, storeapps_app.go).
