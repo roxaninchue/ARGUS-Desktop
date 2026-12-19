@@ -85,6 +85,38 @@ const ok = (cond, msg) => { n++; if (!cond) { fails++; console.log("FAIL " + msg
   inp.focus();
   before = work(); const ce = new w.KeyboardEvent("keydown", { key: "Tab", ctrlKey: true, bubbles: true, cancelable: true }); inp.dispatchEvent(ce); await tick(60);
   ok(work() !== before, "Ctrl+Tab switches work mode");
+  // 2026-12-19: each approval has its own icon on the chip.
+  const icons = {};
+  for (const a of ["ask", "auto", "autopilot"]) { d.querySelector(`#mAppr [data-a="${a}"]`).click(); await tick(60); icons[a] = (chip.querySelector(".mappr") || {}).outerHTML || ""; }
+  ok(chip.dataset.appr === "autopilot" && icons.ask && icons.auto && icons.autopilot && new Set(Object.values(icons)).size === 3, "the chip's icon changes with each approval");
+  // The optional cycling shortcut: off by default; once on it steps Ask -> Auto -> Full access -> Ask.
+  d.querySelector('#mAppr [data-a="ask"]').click(); await tick(60);
+  const cyc = (o = {}) => { const e = new w.KeyboardEvent("keydown", Object.assign({ key: "A", code: "KeyA", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }, o)); inp.dispatchEvent(e); return e.defaultPrevented; };
+  inp.focus();
+  before = appr(); cyc(); await tick(60);
+  ok(appr() === before, "the cycling shortcut is off by default");
+  w.applyModes(await api.SetApprovalCycleKey("ctrl+shift+a")); await tick();
+  const steps = []; for (let i = 0; i < 3; i++) { cyc(); await tick(60); steps.push(appr()); }
+  ok(steps.join(",") === "auto,autopilot,ask", "Ctrl+Shift+A cycles Ask -> Auto -> Full access -> Ask: " + steps.join(","));
+  ok(/cycles Approval/.test(chip.title), "the chip's title names the shortcut: " + chip.title);
+  w.applyModes(await api.SetApprovalCycleKey("alt+a")); await tick();
+  before = appr(); cyc(); await tick(60);
+  ok(appr() === before, "another choice turns Ctrl+Shift+A off");
+  cyc({ key: "å", ctrlKey: false, shiftKey: false, altKey: true }); await tick(60);
+  ok(appr() !== before, "Alt+A (by key position, as on a Mac) cycles");
+  w.applyModes(await api.SetApprovalCycleKey("")); await tick();
+  // Shift+Enter in the message box opens the floating editor with a new line where the caret was.
+  inp.value = "first line"; inp.setSelectionRange(10, 10); inp.focus();
+  const se = new w.KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }); inp.dispatchEvent(se); await tick(60);
+  const ta = d.querySelector(".cxp-ta");
+  ok(se.defaultPrevented && ta && ta.value === "first line\n" && inp.value === "first line\n", "Shift+Enter opens the editor with a new line at the caret");
+  ok(ta && ta.selectionStart === 11, "the caret sits on the new line");
+  if (w.ComposerExpand) w.ComposerExpand.close();
+  inp.value = ""; inp.focus();
+  const se2 = new w.KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }); inp.dispatchEvent(se2); await tick(60);
+  ok(d.querySelector(".cxp-ta") && d.querySelector(".cxp-ta").value === "", "an empty box opens an empty editor");
+  if (w.ComposerExpand) w.ComposerExpand.close();
+  ok(/Shift\+Enter editor/.test((d.querySelector("#hint") || {}).textContent || ""), "the hint line says Shift+Enter opens the editor");
   console.log(`${n - fails}/${n} passed`);
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.log("Error " + (e && e.stack || e)); process.exit(1); });

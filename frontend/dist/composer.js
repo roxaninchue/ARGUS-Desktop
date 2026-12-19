@@ -3,13 +3,26 @@
 // Approval (Ask / Auto with Shift+Tab; Full access by click only). Loaded before app.js; uses its helpers at call time.
 
 let ATT = [];            // attachments from +, drop and paste: {kind, path, name, size, count, thumb, note}
-let MODES = { work_mode: "build", approval: "ask" };
+let MODES = { work_mode: "build", approval: "ask", key_cycle: "" };
 // 0.31.0: the approval switch has three positions. "autopilot" is the stored name of Full access.
 const APPR = ["ask", "auto", "autopilot"];
 const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto" : "Ask";
 const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 // Shift+Tab: Ask -> Auto -> Ask, and Full access -> Ask. Never escalates to Full access.
 const keyAppr = a => a === "ask" ? "auto" : "ask";
+// Each approval wears its own icon on the mode chip (2026-12-19): a hand asks, a shield lets reads through, a bolt runs.
+const APPR_ICON = { ask: "hand", auto: "shield-check", autopilot: "zap" };
+// The optional cycling shortcut (Settings › Behaviour › Modes, off by default): Ask -> Auto -> Full access -> Ask. It
+// is a deliberate opt-in, so unlike Shift+Tab it reaches Full access. "ctrl" is Cmd on a Mac.
+const CYCLE_KEYS = { "ctrl+shift+a": ["Ctrl+Shift+A", "⌘⇧A"], "alt+a": ["Alt+A", "⌥A"] };
+const cycleLabel = id => (CYCLE_KEYS[id] ? CYCLE_KEYS[id][/Mac/i.test(navigator.platform || "") ? 1 : 0] : "");
+function isCycleKey(e, id) {
+  if (!id || e.repeat) return false;
+  const m = (e.code === "KeyA") || (e.key || "").toLowerCase() === "a";
+  if (id === "ctrl+shift+a") return m && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey;
+  if (id === "alt+a") return m && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  return false;
+}
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
 // Unreleased: another surface borrows the mic: an agent's thread (bots.js) or the Browser (browser.js).
@@ -207,12 +220,15 @@ function drawModes(p = pane) {
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
   if (chip) {
-    chip.innerHTML = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
+    const ai = window.Lucide && Lucide.svg ? Lucide.svg(APPR_ICON[MODES.approval] || "hand", "i xs mappr") : "";
+    chip.innerHTML = `${ai}${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
+    chip.dataset.appr = MODES.approval;
     chip.classList.toggle("pilot", MODES.approval === "autopilot");
+    chip.title = "Modes · Ctrl+Tab / Shift+Tab" + (MODES.key_cycle ? " · " + cycleLabel(MODES.key_cycle) + " cycles Approval" : "");
   }
   hintText(p);
 }
-function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval }; drawModes(); } }
+function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval, key_cycle: m.key_cycle || "" }; drawModes(); } }
 // The chips show the new mode at once, but a backend refusal puts the old one back and says so: the approval chip must
 // never claim Ask while the agent still runs on Auto or Full access.
 function modeFailed(prev, what, e) {
@@ -241,6 +257,13 @@ function flashMode(m) {
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); if (!rec) micTo = null; micClick(); return true; }
+  if (isCycleKey(e, MODES.key_cycle)) {
+    e.preventDefault();
+    const n = nextAppr(MODES.approval);
+    setApproval(n);
+    toastLine("Approval: " + apprLabel(n) + (n === "autopilot" ? ". Nothing asks; dangerous commands stay blocked." : n === "auto" ? ". Read-only commands run, others ask." : ". Asks before every command."));
+    return true;
+  }
   if (e.key !== "Tab" || e.altKey || e.metaKey) return false;
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
@@ -262,7 +285,7 @@ function hintText(p = pane) {
   const el = p && $("#hint", p); if (!el) return;
   if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Working with full access…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
   el.closest(".hintline") && el.closest(".hintline").classList.remove("flash");
-  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
+  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter editor<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
 }
 
 // ---------- attachments ----------

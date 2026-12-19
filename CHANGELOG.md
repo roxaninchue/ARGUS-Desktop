@@ -2,6 +2,19 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: logins across browser profiles (19 Dec 2026)
+
+- **A sign-in in a profile with no login of its own asks which one to use, or a new one.** A saved login now remembers the browser profiles it was saved or typed in (vault `profiles`; a login saved before is the default profile's). request_secret for a login on a page in a profile none of the site's logins was used in shows no form; its result lists the site's logins with their profiles, so Argus asks the user which account this profile uses, or saves a new one with another true. A login already used in this profile is the one it uses, as before, and a login used in another profile no longer counts as "already saved" here. internal/vault/profiles.go, secrets_profiles.go, pure_secrets.go.
+- A login saved from a form, or typed with browser_type, is noted as that profile's; throwaway profiles are never noted. list_secrets and the sign-in page hint name each login's profiles. internal/vault/signin.go.
+- Tests: TestLoginsAcrossProfiles (default, a new profile asking, a new login for it, a third profile listing both, typing one there, a throwaway profile), TestLoginProfiles.
+
+## Unreleased: Shift+Enter opens the message editor; an optional key cycles Approval (19 Dec 2026)
+
+- **Shift+Enter in the message box opens the floating editor**, with a new line where the caret was (an empty box opens an empty editor), so a message that grows past a line moves to where lists, code blocks and Tidy are. Enter still sends; in the editor Enter is a new line and Ctrl/Cmd+Enter sends. The hint line says "Shift+Enter editor". app.js, composer-expand.js, composer.js.
+- **An optional shortcut cycles Ask → Auto → Full access → Ask** (Settings › Behaviour › Modes › Cycle Approval shortcut: Off, Ctrl+Shift+A or Alt+A; Cmd and Option on a Mac). Off by default, since Shift+Tab never reaches Full access on purpose; turning it on is the deliberate choice. Each step says the new mode on the hint line. Saved per user (`key_cycle`, SetApprovalCycleKey) and sent with every mode change. modes.go, composer.js, app.js.
+- **The mode chip wears the approval's icon**: a hand for Ask, a shield for Auto, a bolt for Full access. shell.css.
+- Tests: ci/modes.test.js (icons, the shortcut off by default, cycling, another choice, Shift+Enter with and without text), TestApprovalCycleKey.
+
 ## Unreleased: Argus keeps what a task turns up, and says so (19 Dec 2026)
 
 - **Booking a flight, Argus knows the date and keeps the detail.** The owner's scenario: "I go to book a flight with Argus. Argus should be able to know the current date, automatically remember this important detail, and mention that it saved it to memory." The system line's clause for remember now says it keeps what the user asks to keep and lasting facts a task turns up, such as where they fly from or a trip's dates (a trip is kept until it ends with `expires`). pure_tools.go.

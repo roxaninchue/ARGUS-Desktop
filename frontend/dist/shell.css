@@ -59,3 +59,8 @@ textarea.field.brief { min-height: 120px; font: 12.5px/1.55 var(--mono); }
 .avhead { display: flex; gap: 12px; align-items: center; padding: 10px 12px 12px; border-bottom: 1px solid var(--hair); margin-bottom: 4px; }
 .avhead .avname { color: var(--ink); font-weight: 600; }
 .avwho { min-width: 0; }
+/* the approval's own icon on the mode chip (composer.js APPR_ICON): a hand for Ask, a shield for Auto, a bolt for Full access */
+.modechip { display: inline-flex; align-items: center; gap: 5px; }
+.modechip .mappr { width: 11px; height: 11px; flex: none; }
+.modechip[data-appr="auto"] .mappr { color: var(--brand-text, var(--accent)); }
+.modechip[data-appr="autopilot"] .mappr { color: var(--accent); }

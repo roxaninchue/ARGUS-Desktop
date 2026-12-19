@@ -292,3 +292,27 @@ func TestApprovalBecomesAskOnce(t *testing.T) {
 		}
 	}
 }
+
+// 2026-12-19: the optional shortcut that cycles Approval is off by default, takes only its listed keys, rides on every
+// ModeView the composer reads, and changes nothing else.
+func TestApprovalCycleKey(t *testing.T) {
+	a := modeApp(t, "build", "ask")
+	if v := a.Modes(); v.KeyCycle != "" {
+		t.Fatalf("on by default: %+v", v)
+	}
+	if v := a.SetApprovalCycleKey(" Ctrl+Shift+A "); v.KeyCycle != "ctrl+shift+a" || v.Approval != "ask" || v.WorkMode != "build" {
+		t.Fatalf("set: %+v", v)
+	}
+	if v := a.SetApprovalMode("autopilot"); v.KeyCycle != "ctrl+shift+a" || v.Approval != "autopilot" {
+		t.Fatalf("SetApprovalMode dropped the key: %+v", v)
+	}
+	if v := a.SetWorkMode("plan"); v.KeyCycle != "ctrl+shift+a" {
+		t.Fatalf("SetWorkMode dropped the key: %+v", v)
+	}
+	if v := a.SetApprovalCycleKey("ctrl+alt+delete"); v.KeyCycle != "" {
+		t.Fatalf("an unlisted key turns it off: %+v", v)
+	}
+	if v := a.SetApprovalCycleKey("alt+a"); v.KeyCycle != "alt+a" || a.prefs.Composer.KeyCycle != "alt+a" {
+		t.Fatalf("alt+a: %+v", v)
+	}
+}
