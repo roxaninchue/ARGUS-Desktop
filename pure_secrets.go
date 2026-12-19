@@ -135,8 +135,20 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 				spec.Hosts = []string{h}
 			}
 		}
+		list := v.ListFor(vault.AgentArgus)
+		if in.AddTo == "" && !in.Another && strings.EqualFold(spec.Kind, vault.KindLogin) {
+			// A sign-in in a browser profile: only the logins used in this profile count as already saved, and a site
+			// whose logins all belong to other profiles asks the user which to use here (secrets_profiles.go).
+			if prof, ok := notableProfile(ctx); ok {
+				mine, others := loginsForProfile(list, spec, prof)
+				if _, has := vault.Existing(mine, spec); !has && len(others) > 0 {
+					return profileChoice(prof, spec, others)
+				}
+				list = mine
+			}
+		}
 		if in.AddTo == "" && !in.Another {
-			if old, ok := vault.Existing(v.ListFor(vault.AgentArgus), spec); ok {
+			if old, ok := vault.Existing(list, spec); ok {
 				if old.Kind != vault.KindLogin || len(spec.Fields) == 0 || !lacksField(old, spec.Fields) {
 					return secretAlready(old)
 				}
@@ -145,6 +157,9 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 		}
 		if in.AddTo != "" {
 			o, err := a.askAddFields(ctx, in.AddTo, spec.Fields, spec.Purpose, vault.AgentArgus, conv)
+			if err == nil && o.Saved {
+				a.noteLoginProfile(ctx, o.Secret.ID)
+			}
 			return secretOutcome(o, err, false)
 		}
 		var via []string
@@ -152,6 +167,9 @@ func (a *App) pureSecretRun(ctx context.Context, s *session, c llm.ToolCall) str
 			via = signinVia(in.Ways)
 		}
 		o, err := a.askSecretVia(ctx, spec, via, vault.AgentArgus, conv)
+		if err == nil && o.Saved && strings.EqualFold(o.Secret.Kind, vault.KindLogin) {
+			a.noteLoginProfile(ctx, o.Secret.ID)
+		}
 		return secretOutcome(o, err, false) + viaLine(o, spec)
 	case pureUpdSecretName:
 		if a.workMode() == "plan" { // Plan changes nothing on disk, the keychain included
@@ -316,7 +334,7 @@ func secretLine(s vault.Secret) string {
 	if len(s.Hosts) > 0 {
 		line += " Only sent to " + strings.Join(s.Hosts, ", ") + "."
 	}
-	return line + " " + secretAccess(s)
+	return line + profilesLine(s) + " " + secretAccess(s)
 }
 
 func secretAccess(s vault.Secret) string {
@@ -374,8 +392,13 @@ func (a *App) pureCall(ctx context.Context, s *session, c llm.ToolCall) string {
 	if err != nil {
 		return "Not run: " + v.Scrub(err.Error()) + "."
 	}
+	typed := c.Function.Arguments
 	c.Function.Arguments = f.Args // the history keeps the call as the model wrote it; only this run sees the fill
-	return f.Scrub(v, a.pureRun(tools.WithEnv(ctx, f.Env), s, c))
+	out := f.Scrub(v, a.pureRun(tools.WithEnv(ctx, f.Env), s, c))
+	if c.Function.Name == pureBTypeName && !strings.HasPrefix(out, "Not ") {
+		a.noteTypedProfiles(ctx, typed) // a login typed in a profile is that profile's too
+	}
+	return out
 }
 
 // signInHint is what a sign-in page's result adds (vault.SignInHint): the saved secrets that may be its sign-in.
