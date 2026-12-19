@@ -2,33 +2,6 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
-## Unreleased: logins across browser profiles (19 Dec 2026)
-
-- **A sign-in in a profile with no login of its own asks which one to use, or a new one.** A saved login now remembers the browser profiles it was saved or typed in (vault `profiles`; a login saved before is the default profile's). request_secret for a login on a page in a profile none of the site's logins was used in shows no form; its result lists the site's logins with their profiles, so Argus asks the user which account this profile uses, or saves a new one with another true. A login already used in this profile is the one it uses, as before, and a login used in another profile no longer counts as "already saved" here. internal/vault/profiles.go, secrets_profiles.go, pure_secrets.go.
-- A login saved from a form, or typed with browser_type, is noted as that profile's; throwaway profiles are never noted. list_secrets and the sign-in page hint name each login's profiles. internal/vault/signin.go.
-- Tests: TestLoginsAcrossProfiles (default, a new profile asking, a new login for it, a third profile listing both, typing one there, a throwaway profile), TestLoginProfiles.
-
-## Unreleased: Shift+Enter opens the message editor; an optional key cycles Approval (19 Dec 2026)
-
-- **Shift+Enter in the message box opens the floating editor**, with a new line where the caret was (an empty box opens an empty editor), so a message that grows past a line moves to where lists, code blocks and Tidy are. Enter still sends; in the editor Enter is a new line and Ctrl/Cmd+Enter sends. The hint line says "Shift+Enter editor". app.js, composer-expand.js, composer.js.
-- **An optional shortcut cycles Ask → Auto → Full access → Ask** (Settings › Behaviour › Modes › Cycle Approval shortcut: Off, Ctrl+Shift+A or Alt+A; Cmd and Option on a Mac). Off by default, since Shift+Tab never reaches Full access on purpose; turning it on is the deliberate choice. Each step says the new mode on the hint line. Saved per user (`key_cycle`, SetApprovalCycleKey) and sent with every mode change. modes.go, composer.js, app.js.
-- **The mode chip wears the approval's icon**: a hand for Ask, a shield for Auto, a bolt for Full access. shell.css.
-- Tests: ci/modes.test.js (icons, the shortcut off by default, cycling, another choice, Shift+Enter with and without text), TestApprovalCycleKey.
-
-## Unreleased: Argus keeps what a task turns up, and says so (19 Dec 2026)
-
-- **Booking a flight, Argus knows the date and keeps the detail.** The owner's scenario: "I go to book a flight with Argus. Argus should be able to know the current date, automatically remember this important detail, and mention that it saved it to memory." The system line's clause for remember now says it keeps what the user asks to keep and lasting facts a task turns up, such as where they fly from or a trip's dates (a trip is kept until it ends with `expires`). pure_tools.go.
-- **The reply can say it was saved.** In Full access a save shows no card, only a small mark under the reply, so remember's result now ends "The user hasn't been told: no card was shown, only a small mark under the reply." A save approved on a card, and a confirmation of a line already kept, say nothing more. A fact, not an instruction (noInstruction holds). pure_memory.go.
-- **Every agent has the date.** nowLine is the one date line (weekday, year, zone) for the chat, bots and background tasks; scheduled jobs, which had none, now get it too. pure.go, bots_pure.go, bgagents.go, main.go.
-- Test: TestPureMemoryFlightScenario (the date in the system line, a home airport and a trip saved in Full access with the untold note, a trip kept until its end, a confirmation adding nothing, a scheduled job's date).
-
-## Unreleased: talk to Argus in the Browser (19 Dec 2026)
-
-- **A mic in the Browser's toolbar, and Ctrl+Shift+M (Cmd+Shift+M on a Mac) anywhere in the Browser view.** Tap it to start and press again to send, or hold it while you speak and let go. What you said goes to Argus as a request about the page in front ("(Said in the Browser, on <address>)" is added), after a 1.4 s moment in a bar above the page to cancel (Esc, Cancel), send at once (Send, or the shortcut again) or click the words to edit them. You stay in the browser to watch Argus work; Open chat jumps there. With the address bar or the start page's search box focused, the words go there and open the site or the search instead. browser-voice.js, browser-voice.css, browser.js, index.html.
-- **The shortcut works while a page has the keyboard.** A native page took every key, so the app never saw it. Each backend now reads it from its own key events, never from page script (a page could fake that and start the microphone or send words to Argus): a WebView2 accelerator on Windows (first press only, so a tap there toggles), GTK key-press and key-release events on Linux, an AppKit local key monitor on macOS limited to views inside the browser's host. Escape is reported too, to cancel, and still reaches the page. The events go out in order through one queue (`browser_voice_key`). browser_native.go, browser_native_windows.go, browser_native_linux.go/.c, browser_native_darwin.go/.m.
-- Speech is the chat's own local Whisper (nothing leaves the computer); when voice isn't set up, its one-time setup card shows in the Browser's bar instead of over the hidden chat. The chat's mic now lends itself with a host for that card, a place for its short notes and its state (recording, transcribing, idle), which the agents' threads can use too. composer.js.
-- Tests: ci/browservoice.test.js (tap, hold, Escape, the review moment, editing, the address bar, events from a native page, keys left to the page), TestVoiceKeyKind, TestBrowserVoiceKeyOrder, TestVoiceKeyWiredNatively.
-
 ## Unreleased: dead code out (18 Dec 2026)
 
 - Removed what nothing called, in the app or its tests (`deadcode -test`): nativeOpenInOwnTab (every open goes through nativeOpenInProfile), cdpTabProfile, the team's teamSent, App.screenSize, asyncCalls.did (didRes records every call), and the test helpers sleepMs, waitNotes and ackLimit. The WebKit callbacks deadcode also lists are called from C and stay. The Store no longer exports what no page or test reads (its wallpaper list and setter, whenReady, open, wallpaper); store.js keeps using them inside.

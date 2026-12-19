@@ -221,7 +221,6 @@ const ArgusBrowser = (() => {
             </form>
             <div class="ab-who"></div>
             <button type="button" class="ab-ib ab-alltabs" title="All tabs" aria-label="All tabs" hidden>${ic("layers")}<span class="ab-alln"></span></button>
-            <button type="button" class="ab-ib ab-mic" title="Talk to Argus · Ctrl+Shift+M" aria-label="Talk to Argus">${ic("mic")}</button>
             <button type="button" class="ab-ib ab-more" title="Page tools" aria-label="Page tools" aria-haspopup="menu">${ic("ellipsis")}</button>
             <button type="button" class="ab-ib ab-ext" title="Open this page in your own browser" aria-label="Open in your own browser">${ic("external-link")}</button>
           </div>
@@ -232,7 +231,6 @@ const ArgusBrowser = (() => {
           <div class="ab-perm" role="alertdialog" aria-live="polite" hidden><span class="ab-perm-ic"></span><span class="ab-perm-msg"></span><button type="button" class="btn sm ab-perm-block">Block</button><button type="button" class="btn accent sm ab-perm-allow">Allow</button></div>
           <div class="ab-site" role="region" aria-label="Site settings" hidden></div>
           <div class="ab-watch" role="status" aria-live="polite" hidden></div>
-          <div class="ab-voice" role="status" aria-live="polite" hidden></div>
           <div class="ab-stage" aria-label="Web page">
             <canvas class="ab-img" aria-hidden="true" hidden></canvas>
             <textarea class="ab-sink" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
@@ -245,7 +243,6 @@ const ArgusBrowser = (() => {
       </div>`;
     wire(el);
     if (window.ArgusBrowserTools) ArgusBrowserTools.wire(el, hooks); // page tools, tabs overview, profiles, watch (browser-tools.js)
-    if (window.ArgusBrowserVoice) ArgusBrowserVoice.wire(el, hooks); // the mic and Ctrl+Shift+M (browser-voice.js)
     paintChrome();
     paintOverlay("starting");
     start();
@@ -884,7 +881,6 @@ const ArgusBrowser = (() => {
     state: () => st,
     live: () => isLive(),
     host: () => hostEl,
-    navigate: async v => { if (!v || !isLive()) return; paintOverlay(""); take(await api().BrowserNavigate(v)); scheduleBounds(true); },
   };
 
   window.VIEWS = window.VIEWS || {};

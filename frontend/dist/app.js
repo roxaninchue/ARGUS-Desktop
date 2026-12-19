@@ -2455,12 +2455,6 @@ function onKey(e) {
   if (menuOpen() && menu.all && !menu.items.length && (e.key === "Enter" || e.key === "Tab")) {
     if (menu.cmd && e.key === "Enter" && !e.shiftKey) closeMenu(); else { e.preventDefault(); return; }
   }
-  // 2026-12-19 (the owner: "when the user is in the normal prompt box shift enter makes them open the prompt editor"):
-  // Shift+Enter opens the floating editor with a new line at the caret, so a message that grows past one line moves to
-  // the editor where lists, code and tidy are. Enter still sends; inside the editor Enter is a new line.
-  if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && window.ComposerExpand && e.target && e.target.id === "input") {
-    e.preventDefault(); ComposerExpand.open({ newline: true }); return;
-  }
   if (e.key === "Escape") {
     if (menuOpen()) closeMenu();
     else if (window.Bubbles && Bubbles.hasQuote && Bubbles.hasQuote()) Bubbles.clearQuote();
@@ -3239,7 +3233,6 @@ async function setBehaviour(col, redraw) {
   const bx = h("div", "box pad formgrid");
   bx.append(modeSetting("Work mode", "Ctrl+Tab", [["plan", "Plan", "Reads and plans. Changes nothing."], ["build", "Build", "Can edit files and run commands."]], MODES.work_mode, async k => { await setWorkMode(k); redraw(); }));
   bx.append(modeSetting("Approval", "Shift+Tab", [["ask", "Ask", "Asks before every command."], ["auto", "Auto", "Read-only commands run. Others ask."], ["autopilot", "Full access", "Nothing asks. Dangerous commands stay blocked."]], MODES.approval, async k => { await setApproval(k); redraw(); }));
-  bx.append(cycleKeySetting(redraw));
   g1.append(bx);
   const gR = allowGroup();
   const gA = group("Chat");
@@ -3297,21 +3290,6 @@ function allowGroup() {
   bx.append(list, add, err);
   draw();
   return g;
-}
-
-// 2026-12-19: an optional shortcut that steps Approval through Ask, Auto and Full access (composer.js isCycleKey). Off by
-// default, since Shift+Tab never reaches Full access on purpose; turning it on is the deliberate choice.
-function cycleKeySetting(redraw) {
-  const cur = MODES.key_cycle || "";
-  const r = h("div", "modeset", `<div class="mst"><span class="tt">Cycle Approval shortcut</span></div>`);
-  const seg = h("div", "mseg big");
-  [["", "Off"], ["ctrl+shift+a", cycleLabel("ctrl+shift+a")], ["alt+a", cycleLabel("alt+a")]].forEach(([k, t]) => {
-    const b = h("button", k === cur ? "on" : "", esc(t));
-    b.onclick = async () => { if (API().SetApprovalCycleKey) applyModes(await API().SetApprovalCycleKey(k)); redraw(); };
-    seg.append(b);
-  });
-  r.append(seg, h("div", "td", cur ? `${esc(cycleLabel(cur))} steps Ask → Auto → Full access → Ask from the chat. The mode chip's icon shows which is on.` : "Off. Pick a shortcut to step Ask → Auto → Full access with one key, Full access included."));
-  return r;
 }
 
 function modeSetting(title, key, opts, cur, pick) {

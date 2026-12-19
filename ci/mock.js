@@ -160,7 +160,6 @@ if (/\/internal\/router\/web\//.test(location.href)) {
   const A = {
     SendWith: async () => "ok", SendBackground: async (text) => (window.__bgSent = (window.__bgSent || []).concat([text]), 'Started background agent "bg-1".'), Modes: async () => state.modes,
     SetWorkMode: async m => (state.modes = { ...state.modes, work_mode: m === "plan" ? "plan" : "build" }),
-    SetApprovalCycleKey: async k => (state.modes = { ...state.modes, key_cycle: ["ctrl+shift+a", "alt+a"].includes(k) ? k : "" }),
     SetApprovalMode: async m => (state.modes = { ...state.modes, approval: ["ask", "auto", "autopilot"].includes(m) ? m : "ask" }), // 0.33.0: three positions since 0.31.0
     AttachPaths: async ps => ps.map(p => att[p]).filter(Boolean),
     AttachPick: async k => Object.values(att).filter(a => a.kind === k),

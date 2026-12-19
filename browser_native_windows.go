@@ -61,7 +61,6 @@ var (
 	procGetDC              = winUser32.NewProc("GetDC")
 	procReleaseDC          = winUser32.NewProc("ReleaseDC")
 	procPrintWindow        = winUser32.NewProc("PrintWindow")
-	procGetKeyState        = winUser32.NewProc("GetKeyState")
 	procCreateCompatibleDC = winGdi32.NewProc("CreateCompatibleDC")
 	procDeleteDC           = winGdi32.NewProc("DeleteDC")
 	procCreateDIBSection   = winGdi32.NewProc("CreateDIBSection")
@@ -348,17 +347,6 @@ func (b *windowsWV2Browser) createTabOnMain(tabID int, rawURL, key string) (*win
 
 	ch.MessageCallback = func(msg string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
 		b.handleMessage(tabID, msg)
-	}
-	// Voice input's shortcut while this page has the keyboard (browser_native.go, browserVoiceKey). WebView2 reports
-	// accelerator keys natively, first press only (no repeats, no key up), so a page can't fake it; Escape still
-	// reaches the page.
-	ch.AcceleratorKeyCallback = func(vk uint) bool {
-		kind := voiceKeyKind(rune(vk), winKeyDown(0x11), winKeyDown(0x10), winKeyDown(0x12), false)
-		if kind == "" {
-			return false
-		}
-		browserVoiceKey(kind)
-		return kind != "esc"
 	}
 	ch.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, _ *edge.ICoreWebView2NavigationCompletedEventArgs) {
 		u := ""
@@ -1112,10 +1100,4 @@ func wv2DropProfileFolder(key string) {
 		return
 	}
 	go func() { _ = removeAllRetry(dir, 12, 250*time.Millisecond) }()
-}
-
-// winKeyDown says whether a virtual key (0x10 Shift, 0x11 Ctrl, 0x12 Alt) is held now, on the thread reading input.
-func winKeyDown(vk uintptr) bool {
-	r, _, _ := procGetKeyState.Call(vk)
-	return int16(r) < 0
 }

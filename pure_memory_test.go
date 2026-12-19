@@ -442,7 +442,7 @@ func TestPureMemoryTurns(t *testing.T) {
 	if !found {
 		t.Fatalf("history lost the recall: %+v", h)
 	}
-	if r := turn("I moved to Kitwe"); r != "Saved memory 2 (profile · user · user_stated): The user lives in Kitwe. Superseded memory 1 (kept as history): The user lives in Lusaka. The user hasn't been told: no card was shown, only a small mark under the reply" {
+	if r := turn("I moved to Kitwe"); r != "Saved memory 2 (profile · user · user_stated): The user lives in Kitwe. Superseded memory 1 (kept as history): The user lives in Lusaka" {
 		t.Fatalf("correct: %q", r)
 	}
 	if r := turn("forget where I live"); !strings.HasPrefix(r, "Deleted 2 lines from memory (1 of them history):") || d.Count() != 0 {
@@ -545,7 +545,7 @@ func TestPureMemoryGoalStructure(t *testing.T) {
 	a, s, d := pureMemoryApp(t, "autopilot")
 	ctx := context.Background()
 	res := mrun(a, ctx, s, "remember", map[string]any{"text": "Mwila is the user's sister, a nurse in Ndola", "subject": "Mwila", "kind": "person", "source": "user_stated"})
-	if res != "Saved memory 1 (person · Mwila · user_stated): Mwila is the user's sister, a nurse in Ndola. The user hasn't been told: no card was shown, only a small mark under the reply" {
+	if res != "Saved memory 1 (person · Mwila · user_stated): Mwila is the user's sister, a nurse in Ndola" {
 		t.Fatalf("save: %q", res)
 	}
 	m, _ := d.Get(1)
@@ -556,7 +556,7 @@ func TestPureMemoryGoalStructure(t *testing.T) {
 		t.Fatalf("stemmed search: %q", got)
 	}
 	res = mrun(a, ctx, s, "memory_update", map[string]any{"id": 1, "text": "Mwila is the user's sister, a nurse in Kitwe"})
-	if res != "Saved memory 2 (person · Mwila · user_stated): Mwila is the user's sister, a nurse in Kitwe. Superseded memory 1 (kept as history): Mwila is the user's sister, a nurse in Ndola. The user hasn't been told: no card was shown, only a small mark under the reply" {
+	if res != "Saved memory 2 (person · Mwila · user_stated): Mwila is the user's sister, a nurse in Kitwe. Superseded memory 1 (kept as history): Mwila is the user's sister, a nurse in Ndola" {
 		t.Fatalf("correct by id: %q", res)
 	}
 	if got := mrun(a, ctx, s, "recall", map[string]any{"query": "Ndola"}); !strings.HasPrefix(got, "Nothing in memory matches") {
@@ -632,7 +632,7 @@ func TestPureMemoryGoalStale(t *testing.T) {
 	}
 	noInstruction(t, run(map[string]any{"text": "Lives in Lusaka"}))
 	res := run(map[string]any{"text": "Lives in Kitwe now", "kind": "profile"})
-	if res != "Saved memory 2 (profile · user · user_stated): Lives in Kitwe now. Superseded memory 1 (kept as history): Lives in Lusaka. The user hasn't been told: no card was shown, only a small mark under the reply" {
+	if res != "Saved memory 2 (profile · user · user_stated): Lives in Kitwe now. Superseded memory 1 (kept as history): Lives in Lusaka" {
 		t.Fatalf("supersede: %q", res)
 	}
 	if res := run(map[string]any{"text": "Lives in Ndola", "replaces": 1}); res != "Not saved: memory 1 was already superseded by memory 2." {
@@ -722,41 +722,7 @@ func TestPureMemoryResultPunctuation(t *testing.T) {
 	ctx := context.Background()
 	mrun(a, ctx, s, "remember", map[string]any{"text": "User lives in Lusaka.", "kind": "profile"})
 	res := mrun(a, ctx, s, "remember", map[string]any{"text": "User lives in Kitwe.", "replaces": 1})
-	if res != "Saved memory 2 (profile · user · user_stated): User lives in Kitwe. Superseded memory 1 (kept as history): User lives in Lusaka. The user hasn't been told: no card was shown, only a small mark under the reply" {
+	if res != "Saved memory 2 (profile · user · user_stated): User lives in Kitwe. Superseded memory 1 (kept as history): User lives in Lusaka." {
 		t.Fatalf("%q", res)
 	}
-}
-
-// The owner's flight scenario (2026-12-19): booking a flight, Argus knows today's date, keeps the lasting detail the
-// task turned up (with an end date for the trip), and its result says the user hasn't seen the save, so the reply can
-// mention it. A save approved on a card says nothing more (TestPureMemoryCards: "approved").
-func TestPureMemoryFlightScenario(t *testing.T) {
-	now := time.Date(2026, 12, 19, 2, 40, 0, 0, time.FixedZone("CAT", 2*3600))
-	sys := pureSystemWith(nil, now, pureToolsLine(pureTerm{}, "recall", "remember", "forget"))[0].Content
-	if !strings.Contains(sys, "Current date and time: Saturday, 19 December 2026, 02:40 CAT (UTC+02:00).") {
-		t.Fatalf("the date isn't in the system line: %q", sys)
-	}
-	if !strings.Contains(sys, "lasting facts a task turns up, such as where they fly from or a trip's dates") {
-		t.Fatalf("the system line doesn't say remember keeps what a task turns up: %q", sys)
-	}
-
-	if b, _ := os.ReadFile("main.go"); !strings.Contains(string(b), "nowLine(time.Now())") {
-		t.Fatal("a scheduled job's system line has no date")
-	}
-
-	a, s, _ := pureMemoryApp(t, "autopilot")
-	ctx := context.Background()
-	res := mrun(a, ctx, s, "remember", map[string]any{"text": "Flies from Lusaka (LUN)", "kind": "preference"})
-	if !strings.HasPrefix(res, "Saved memory 1 ") || !strings.HasSuffix(res, "The user hasn't been told: no card was shown, only a small mark under the reply") {
-		t.Fatalf("full access save: %q", res)
-	}
-	noInstruction(t, res)
-	trip := mrun(a, ctx, s, "remember", map[string]any{"text": "Trip Lusaka to Cape Town, 24 Dec 2026 to 2 Jan 2027", "kind": "fact", "expires": "2027-01-02"})
-	if !strings.HasPrefix(trip, "Saved memory 2 ") || !strings.Contains(trip, "expires 2 Jan 2027") {
-		t.Fatalf("a trip is kept until it ends: %q", trip)
-	}
-	if again := mrun(a, ctx, s, "remember", map[string]any{"text": "Flies from Lusaka (LUN)", "kind": "preference"}); strings.Contains(again, "hasn't been told") {
-		t.Fatalf("a confirmation changes nothing and says nothing more: %q", again)
-	}
-
 }

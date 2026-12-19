@@ -31,16 +31,13 @@ import (
 
 // ComposerPrefs live in desktop.json under "composer".
 type ComposerPrefs struct {
-	WorkMode string `json:"work_mode"`    // build (default) | plan
-	Approval string `json:"approval"`     // ask (default, 0.31.0) | auto | autopilot (shown as Full access)
-	Migrated bool   `json:"migrated"`     // the old auto_approve switch was read once
-	Ask0310  bool   `json:"ask_0310"`     // 0.31.0: Auto became Ask once, when the terminal came back
-	KeyWork  string `json:"key_work"`     // default ctrl+tab (cycles Plan/Build while typing)
-	KeyAppr  string `json:"key_approval"` // default shift+tab (toggles Ask/Auto while typing; Full access is chosen in the menu)
-	KeyMic   string `json:"key_mic"`      // default ctrl+shift+m (voice input)
-	// KeyCycle (2026-12-19, optional, off by default) steps Approval through Ask, Auto and Full access, Full access
-	// included, which Shift+Tab never reaches: "" (off), "ctrl+shift+a" or "alt+a" (approvalCycleKeys).
-	KeyCycle  string `json:"key_cycle,omitempty"`
+	WorkMode  string `json:"work_mode"`         // build (default) | plan
+	Approval  string `json:"approval"`          // ask (default, 0.31.0) | auto | autopilot (shown as Full access)
+	Migrated  bool   `json:"migrated"`          // the old auto_approve switch was read once
+	Ask0310   bool   `json:"ask_0310"`          // 0.31.0: Auto became Ask once, when the terminal came back
+	KeyWork   string `json:"key_work"`          // default ctrl+tab (cycles Plan/Build while typing)
+	KeyAppr   string `json:"key_approval"`      // default shift+tab (toggles Ask/Auto while typing; Full access is chosen in the menu)
+	KeyMic    string `json:"key_mic"`           // default ctrl+shift+m (voice input)
 	APSteps   int    `json:"autopilot_steps"`   // default 150
 	APMinutes int    `json:"autopilot_minutes"` // default 45
 	// TurnMinutes is how long one chat turn may keep calling tools before it stops to answer (default 30, Unreleased).
@@ -130,33 +127,9 @@ func (a *App) approval() string { a.mu.Lock(); defer a.mu.Unlock(); return a.pre
 type ModeView struct {
 	WorkMode string `json:"work_mode"`
 	Approval string `json:"approval"`
-	KeyCycle string `json:"key_cycle"` // the optional shortcut that cycles Approval ("" = off)
 }
 
-func (a *App) keyCycle() string { a.mu.Lock(); defer a.mu.Unlock(); return a.prefs.Composer.KeyCycle }
-
-func (a *App) modeView() ModeView { return ModeView{a.workMode(), a.approval(), a.keyCycle()} }
-
-// approvalCycleKeys are the choices for the shortcut that cycles Approval (Settings › Behaviour › Modes).
-var approvalCycleKeys = []string{"ctrl+shift+a", "alt+a"}
-
-// SetApprovalCycleKey turns the Approval cycling shortcut on with one of approvalCycleKeys, or off with anything else.
-func (a *App) SetApprovalCycleKey(id string) ModeView {
-	id = strings.ToLower(strings.TrimSpace(id))
-	ok := false
-	for _, k := range approvalCycleKeys {
-		ok = ok || k == id
-	}
-	if !ok {
-		id = ""
-	}
-	a.mu.Lock()
-	a.prefs.Composer.KeyCycle = id
-	a.mu.Unlock()
-	a.savePrefs()
-	a.emitModes()
-	return a.modeView()
-}
+func (a *App) modeView() ModeView { return ModeView{a.workMode(), a.approval()} }
 
 // Modes is what the composer shows on start.
 func (a *App) Modes() ModeView { a.waitReady(); return a.modeView() }
@@ -177,7 +150,7 @@ func (a *App) SetWorkMode(m string) ModeView {
 	a.mu.Unlock()
 	a.savePrefs()
 	a.emitModes()
-	return a.modeView()
+	return ModeView{a.workMode(), a.approval()}
 }
 
 // SetApprovalMode switches Ask / Auto / Full access (autopilot) (takes effect immediately, also mid-run).
@@ -190,7 +163,7 @@ func (a *App) SetApprovalMode(m string) ModeView {
 	a.mu.Unlock()
 	a.savePrefs()
 	a.emitModes()
-	return a.modeView()
+	return ModeView{a.workMode(), a.approval()}
 }
 
 // SetComposerPrefs saves the remappable keys, the Autopilot budget and voice settings.

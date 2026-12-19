@@ -1,6 +1,6 @@
 // The composer's floating editor (2026-12-14: "add an expand button that brings up a floating text editor to see
 // and structure the message"). The expand button in the field (app.js, shown once the message is more than a line) or
-// Ctrl/Cmd+Shift+E, or Shift+Enter in the field (with a new line at the caret), opens the message in a large editor over the app. It is the same text, not a copy: every change
+// Ctrl/Cmd+Shift+E opens the message in a large editor over the app. It is the same text, not a copy: every change
 // goes straight back into #input (and its input event, so the field's height, the send button and hints follow).
 // The toolbar structures the selected lines: bullets, numbers, quote, a code block, inline code, and Tidy (trailing
 // spaces off, runs of blank lines folded to one). Ctrl/Cmd+Enter sends, Esc or Done goes back to the field.
@@ -95,9 +95,7 @@ const ComposerExpand = (() => {
     }
   }
 
-  // open({newline}): newline (Shift+Enter in the field) puts a line break where the caret was, as the key would have,
-  // when the message already has text; an empty field opens empty.
-  function open(opts) {
+  function open() {
     const f = field(); if (!f) return;
     if (scrim) { close(); return; }
     src = f;
@@ -124,13 +122,7 @@ const ComposerExpand = (() => {
     document.body.append(scrim);
     ta = scrim.querySelector(".cxp-ta");
     ta.value = f.value;
-    let at = f.selectionEnd != null ? f.selectionEnd : f.value.length;
-    if (opts && opts.newline && f.value) {
-      const a = f.selectionStart != null ? f.selectionStart : at;
-      ta.value = f.value.slice(0, a) + "\n" + f.value.slice(at);
-      at = a + 1;
-      f.value = ta.value; f.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    const at = f.selectionEnd != null ? f.selectionEnd : f.value.length;
     ta.addEventListener("input", push);
     scrim.addEventListener("mousedown", e => { if (e.target === scrim) close(); });
     scrim.querySelector(".cxp-min").onclick = () => close();

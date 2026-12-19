@@ -16,78 +16,11 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/lacksonkapapahue/argus-desktop/internal/snapimg"
 	"github.com/lacksonkapapahue/argus-desktop/internal/tools"
 )
-
-// Voice shortcut from a native page (Dec 2026). The native page owns the keyboard while it has focus, so the app's
-// own Ctrl+Shift+M (Cmd+Shift+M on a Mac) never reached the Browser view's mic. Each backend watches for the shortcut
-// natively (a WebView2 accelerator, a GTK key event, an AppKit key monitor), never through page script, so a page can't
-// start the microphone or send words to Argus by faking the key. kind is "down", "up" (key released, for hold to talk)
-// or "esc" (Escape, which cancels a recording and still reaches the page).
-const browserVoiceKeyEvent = "browser_voice_key"
-
-// browserVoiceKey queues the event without blocking the UI thread that saw the key, and one sender keeps the order:
-// a quick tap's "up" must never reach the view before its "down".
-func browserVoiceKey(kind string) {
-	switch kind {
-	case "down", "up", "esc":
-	default:
-		return
-	}
-	voiceKeyOnce.Do(func() {
-		go func() {
-			for k := range voiceKeys {
-				if a := theApp; a != nil {
-					a.termEmit(browserVoiceKeyEvent, k)
-				}
-			}
-		}()
-	})
-	select {
-	case voiceKeys <- kind:
-	default: // a stuck view: drop rather than block a UI thread
-	}
-}
-
-var (
-	voiceKeys    = make(chan string, 16)
-	voiceKeyOnce sync.Once
-)
-
-// nativeVoiceKind names the code the Linux and macOS backends pass: 1 down, 0 up, 2 Escape.
-func nativeVoiceKind(k int) string {
-	switch k {
-	case 1:
-		return "down"
-	case 0:
-		return "up"
-	case 2:
-		return "esc"
-	}
-	return ""
-}
-
-// voiceKeyKind maps a native key event to a browserVoiceKey kind ("" = not ours). ctrlOrCmd is Ctrl on Windows and
-// Linux and Cmd on a Mac. Repeats of a held key are dropped by the callers.
-func voiceKeyKind(key rune, ctrlOrCmd, shift, alt, up bool) string {
-	switch {
-	case key == 0x1b:
-		if up {
-			return ""
-		}
-		return "esc"
-	case (key == 'm' || key == 'M') && ctrlOrCmd && shift && !alt:
-		if up {
-			return "up"
-		}
-		return "down"
-	}
-	return ""
-}
 
 type nativeBrowser interface {
 	Name() string

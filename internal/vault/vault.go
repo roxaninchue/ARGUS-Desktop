@@ -87,10 +87,6 @@ type Secret struct {
 	LastUsed int64    `json:"last_used,omitempty"`
 	UsedBy   string   `json:"used_by,omitempty"`
 	Uses     int      `json:"uses,omitempty"`
-	// Profiles are the browser profiles a login was saved or typed in ("default" for the main one), so a sign-in in
-	// another profile can ask which login to use there, or a new one, instead of reusing whichever came first
-	// (2026-12-19). A login with none is the default profile's (it was saved before profiles were noted).
-	Profiles []string `json:"profiles,omitempty"`
 }
 
 // Backend is where values live: keystore.Store (OS keychain, or ~/.argus/keys.json without one).
@@ -628,7 +624,6 @@ func (v *Vault) Save(spec Secret, values map[string]string) (Secret, map[string]
 	if idx >= 0 {
 		old := l[idx]
 		s.Created, s.LastUsed, s.UsedBy, s.Uses = old.Created, old.LastUsed, old.UsedBy, old.Uses
-		s.Profiles = old.Profiles
 		if spec.Purpose == "" {
 			s.Purpose = old.Purpose
 		}

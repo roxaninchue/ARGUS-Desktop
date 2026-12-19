@@ -561,7 +561,6 @@ func (a *App) pureRemember(ctx context.Context, s *session, d *mind.DB, m map[st
 	if (o.Action == "added" || o.Action == "superseded") && d.CountActive() >= pureMemoryMaxLines {
 		return fmt.Sprintf("Not saved: memory holds %d current lines, its most. Confirming, merging and correcting lines still work.", d.CountActive())
 	}
-	carded := false // the user saw the line on a card and said yes
 	if o.Action != "confirmed" && a.approval() != "autopilot" {
 		if h := pureHeld(ctx, "Not saved:"); h != "" {
 			return h
@@ -587,7 +586,6 @@ func (a *App) pureRemember(ctx context.Context, s *session, d *mind.DB, m map[st
 			pureDeclinedAs(ctx, text, "a memory change")
 			return "Not saved: the user declined saving this to memory."
 		}
-		carded = true
 	}
 	r, err := d.Remember(mem)
 	if err != nil {
@@ -611,31 +609,20 @@ func (a *App) pureRemember(ctx context.Context, s *session, d *mind.DB, m map[st
 	case "merged":
 		a.mirrorMemory(d, r.ID)
 		a.emit("learned", map[string]any{"kind": "memory", "action": "updated", "text": cur.Text, "auto": true})
-		return untold(fmt.Sprintf("Merged into memory %d (%s; adds detail): %s. It was: %s", r.ID, tag, noStop(cur.Text), r.Old.Text), carded)
+		return fmt.Sprintf("Merged into memory %d (%s; adds detail): %s. It was: %s", r.ID, tag, noStop(cur.Text), r.Old.Text)
 	case "superseded":
 		a.mirrorMemory(d, r.ID)
 		a.dropMirrorOf(d, r.Old)
 		a.emit("learned", map[string]any{"kind": "memory", "action": "updated", "text": cur.Text, "auto": true})
-		return untold(fmt.Sprintf("Saved memory %d (%s): %s. Superseded memory %d (kept as history): %s", r.ID, tag, noStop(cur.Text), r.Old.ID, r.Old.Text), carded)
+		return fmt.Sprintf("Saved memory %d (%s): %s. Superseded memory %d (kept as history): %s", r.ID, tag, noStop(cur.Text), r.Old.ID, r.Old.Text)
 	}
 	a.mirrorMemory(d, r.ID)
 	a.emit("learned", map[string]any{"kind": "memory", "action": "saved", "text": cur.Text, "auto": true})
-	out := untold(fmt.Sprintf("Saved memory %d (%s): %s", r.ID, tag, cur.Text), carded)
+	out := fmt.Sprintf("Saved memory %d (%s): %s", r.ID, tag, cur.Text)
 	if len(r.Related) > 0 {
 		out += "\nOther current lines about " + memSubject(subj) + " that share its words:" + memLines(r.Related)
 	}
 	return out
-}
-
-// untold closes a save the user didn't approve on a card (Full access): nothing on screen but a small mark under the
-// reply says it happened, so the result says so (2026-12-19, the owner's flight scenario: Argus "should automatically
-// remember this important detail, and mention that it saved it to memory"). A fact, not an instruction; the reply
-// decides how to say it.
-func untold(res string, carded bool) string {
-	if carded {
-		return res
-	}
-	return noStop(res) + ". The user hasn't been told: no card was shown, only a small mark under the reply"
 }
 
 // mirrorMemory keeps a line's argus.db copy in step for Argus CLI (as mindSave does).

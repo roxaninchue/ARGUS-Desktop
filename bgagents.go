@@ -241,7 +241,7 @@ func (a *App) agentSystemLine(ag *agents.Agent, now time.Time) string {
 	}
 	sb.WriteString(u)
 	sb.WriteString(planLine(agentLoopPlan(ag.Handle), names)) // the loop and this task's plan (pure_loop.go)
-	sb.WriteString(nowLine(now))
+	sb.WriteString(" Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + ".")
 	return strings.TrimSpace(strings.ReplaceAll(sb.String(), "  ", " "))
 }
 

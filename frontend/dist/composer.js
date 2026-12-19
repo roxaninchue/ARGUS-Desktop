@@ -3,50 +3,26 @@
 // Approval (Ask / Auto with Shift+Tab; Full access by click only). Loaded before app.js; uses its helpers at call time.
 
 let ATT = [];            // attachments from +, drop and paste: {kind, path, name, size, count, thumb, note}
-let MODES = { work_mode: "build", approval: "ask", key_cycle: "" };
+let MODES = { work_mode: "build", approval: "ask" };
 // 0.31.0: the approval switch has three positions. "autopilot" is the stored name of Full access.
 const APPR = ["ask", "auto", "autopilot"];
 const apprLabel = a => a === "autopilot" ? "Full access" : a === "auto" ? "Auto" : "Ask";
 const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 // Shift+Tab: Ask -> Auto -> Ask, and Full access -> Ask. Never escalates to Full access.
 const keyAppr = a => a === "ask" ? "auto" : "ask";
-// Each approval wears its own icon on the mode chip (2026-12-19): a hand asks, a shield lets reads through, a bolt runs.
-const APPR_ICON = { ask: "hand", auto: "shield-check", autopilot: "zap" };
-// The optional cycling shortcut (Settings › Behaviour › Modes, off by default): Ask -> Auto -> Full access -> Ask. It
-// is a deliberate opt-in, so unlike Shift+Tab it reaches Full access. "ctrl" is Cmd on a Mac.
-const CYCLE_KEYS = { "ctrl+shift+a": ["Ctrl+Shift+A", "⌘⇧A"], "alt+a": ["Alt+A", "⌥A"] };
-const cycleLabel = id => (CYCLE_KEYS[id] ? CYCLE_KEYS[id][/Mac/i.test(navigator.platform || "") ? 1 : 0] : "");
-function isCycleKey(e, id) {
-  if (!id || e.repeat) return false;
-  const m = (e.code === "KeyA") || (e.key || "").toLowerCase() === "a";
-  if (id === "ctrl+shift+a") return m && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey;
-  if (id === "alt+a") return m && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
-  return false;
-}
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
-// Unreleased: another surface borrows the mic: an agent's thread (bots.js) or the Browser (browser.js).
-// {input, btn, bot, host, say, state}; null = the main composer. host is where the one-time setup card goes when the
-// chat isn't on screen, say(text) shows the mic's short notes there, and state("rec" | "busy" | "idle") follows the
-// recording. The transcript lands in input, followed by an "input" event.
+// Unreleased: an agent's thread borrows the mic (bots.js): {input, btn, bot}. null = the main composer.
 let micTo = null;
-function micClickFor(input, btn, bot, opts) {
-  if (rec && !(micTo && micTo.bot === bot)) { micSay("The mic is recording for another chat."); if (opts && opts.say) opts.say("The mic is recording for another chat."); return; }
-  if (!rec) micTo = Object.assign({ input, btn, bot }, opts || {});
+function micClickFor(input, btn, bot) {
+  if (rec && !(micTo && micTo.bot === bot)) { if (typeof toastLine === "function") toastLine("The mic is recording for another chat."); return; }
+  if (!rec) micTo = { input, btn, bot };
   micClick();
 }
-// micSay: the mic's short notes go to the surface using it, else the chat's hint line.
-function micSay(t) { if (micTo && typeof micTo.say === "function") micTo.say(t); else if (typeof toastLine === "function") toastLine(t); }
-function micState(s) { if (micTo && typeof micTo.state === "function") { try { micTo.state(s); } catch (e) {} } }
 // What bots.js reads of the composer: the shared modes and whose recording is running.
 // A thread drawn again while it records hands the mic its new field and button.
 micClickFor.rebind = (input, btn) => { if (rec && micTo) { micTo.input = input; micTo.btn = btn; } };
-window.ComposerState = {
-  modes: () => MODES, recBot: () => (rec && micTo ? micTo.bot : ""), micClickFor,
-  // stop the borrowed recording: cancel throws it away, otherwise it is transcribed into the borrower's input
-  stop: cancel => { if (rec) stopRec(!!cancel); },
-  starting: () => recStarting,
-};
+window.ComposerState = { modes: () => MODES, recBot: () => (rec && micTo ? micTo.bot : ""), micClickFor };
 
 const CIC = {
   image: '<rect x="2" y="2.5" width="12" height="11"/><path d="m2 11 3.5-3.5 3 3 2-2 3.5 3.5"/><rect x="9.5" y="4.5" width="2" height="2"/>',
@@ -220,15 +196,12 @@ function drawModes(p = pane) {
   if (S) S.modes = MODES;
   const chip = $("#modeChip", p);
   if (chip) {
-    const ai = window.Lucide && Lucide.svg ? Lucide.svg(APPR_ICON[MODES.approval] || "hand", "i xs mappr") : "";
-    chip.innerHTML = `${ai}${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
-    chip.dataset.appr = MODES.approval;
+    chip.innerHTML = `${MODES.work_mode === "plan" ? "Plan" : "Build"} · ${apprLabel(MODES.approval)}<svg class="i xs mcaret" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>`;
     chip.classList.toggle("pilot", MODES.approval === "autopilot");
-    chip.title = "Modes · Ctrl+Tab / Shift+Tab" + (MODES.key_cycle ? " · " + cycleLabel(MODES.key_cycle) + " cycles Approval" : "");
   }
   hintText(p);
 }
-function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval, key_cycle: m.key_cycle || "" }; drawModes(); } }
+function applyModes(m) { if (m && m.work_mode) { MODES = { work_mode: m.work_mode, approval: m.approval }; drawModes(); } }
 // The chips show the new mode at once, but a backend refusal puts the old one back and says so: the approval chip must
 // never claim Ask while the agent still runs on Auto or Full access.
 function modeFailed(prev, what, e) {
@@ -257,13 +230,6 @@ function flashMode(m) {
 function modeKeys(e) {
   if (view !== "work" && view !== "design") return false;
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "m") { e.preventDefault(); if (!rec) micTo = null; micClick(); return true; }
-  if (isCycleKey(e, MODES.key_cycle)) {
-    e.preventDefault();
-    const n = nextAppr(MODES.approval);
-    setApproval(n);
-    toastLine("Approval: " + apprLabel(n) + (n === "autopilot" ? ". Nothing asks; dangerous commands stay blocked." : n === "auto" ? ". Read-only commands run, others ask." : ". Asks before every command."));
-    return true;
-  }
   if (e.key !== "Tab" || e.altKey || e.metaKey) return false;
   if (e.ctrlKey && !e.shiftKey) { e.preventDefault(); setWorkMode(MODES.work_mode === "plan" ? "build" : "plan"); return true; }
   if (e.shiftKey && !e.ctrlKey) {
@@ -285,7 +251,7 @@ function hintText(p = pane) {
   const el = p && $("#hint", p); if (!el) return;
   if (busy) { el.textContent = (MODES.approval === "autopilot" ? "Working with full access…" : "Working…") + " send a message to interrupt · Stop ends this answer"; return; }
   el.closest(".hintline") && el.closest(".hintline").classList.remove("flash");
-  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter editor<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
+  el.innerHTML = `/ commands · @ files · + attach · Shift+Enter new line<span class="hk"><span class="kbd">Ctrl Tab</span> ${MODES.work_mode === "plan" ? "Plan" : "Build"} · <span class="kbd">Shift Tab</span> ${apprLabel(MODES.approval)}</span>`;
 }
 
 // ---------- attachments ----------
@@ -447,12 +413,10 @@ function voiceCard(st) {
     };
   }
   const no = $(".no", box); if (no) no.onclick = () => closeVoice();
-  const own = micTo && micTo.host && micTo.host.isConnected ? micTo.host : null;
-  const host = own || $(".inbox", pane) || $(".cwrap", pane);
+  const host = $(".inbox", pane) || $(".cwrap", pane);
   if (host) { host.prepend(box); host.classList.add("has-vcard"); }
-  if (own) micState("card");
 }
-function closeVoice() { const v = $("#vcard"); if (v) { const host = v.parentElement; v.remove(); if (host) host.classList.remove("has-vcard"); if (micTo && host === micTo.host && !rec) micState("idle"); } }
+function closeVoice() { const v = $("#vcard"); if (v) { const host = v.closest(".inbox"); v.remove(); if (host) host.classList.remove("has-vcard"); } }
 
 on("stt_progress", p => {
   const box = $("#vcard"); if (!box) return;
@@ -460,9 +424,9 @@ on("stt_progress", p => {
   BrandProgress.set($(".bar", box), p.pct);
   const t = $(".vpt", box); if (t) t.textContent = p.text || "";
 });
-on("stt_ready", st => { STT = st; closeVoice(); micSay("Voice input is ready. Speak now."); startRec(); });
+on("stt_ready", st => { STT = st; closeVoice(); toastLine("Voice input is ready. Click the mic and speak."); startRec(); });
 on("stt_error", msg => {
-  const box = $("#vcard"); if (!box) { micSay(msg); return; }
+  const box = $("#vcard"); if (!box) { toastLine(msg); return; }
   $(".vpt", box).textContent = msg; $(".bar", box).classList.add("bad");
   $$("button", box).forEach(b => b.disabled = false);
   $(".yes", box).textContent = "Try again";
@@ -535,8 +499,8 @@ async function stopRec(cancel) {
     webMicStop(r);
     if (cancel) return;
     const secs = (Date.now() - r.t0) / 1000;
-    if (secs < 0.4) { micSay("Hold on a little longer: click the mic, speak, then click again."); micState("idle"); return; }
-    if (!r.chunks.length) { micSay("Nothing was recorded. Check that a microphone is connected and allowed."); micState("idle"); return; }
+    if (secs < 0.4) { toastLine("Hold on a little longer: click the mic, speak, then click again."); return; }
+    if (!r.chunks.length) { toastLine("Nothing was recorded. Check that a microphone is connected and allowed."); return; }
     micBusy(true);
     try { t = await API().Transcribe(wavB64(r.chunks, r.rate)); } catch (e) { t = { error: String(e) }; }
   } else {
@@ -546,8 +510,8 @@ async function stopRec(cancel) {
   }
   micBusy(false);
   if (!t) return;
-  if (t.error) { micSay(t.error); return; }
-  if (!t.text) { micSay("Didn't catch any words. Try again a little closer to the mic."); return; }
+  if (t.error) { toastLine(t.error); return; }
+  if (!t.text) { toastLine("Didn't catch any words. Try again a little closer to the mic."); return; }
   insertText(t.text);
 }
 
@@ -568,7 +532,6 @@ function recUI(onOff) {
   const bot = micTo && micTo.btn;
   const m = bot ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane), line = bot ? null : $("#recline", pane);
   clearInterval(recTimer);
-  micState(onOff ? "rec" : "idle");
   if (m) {
     m.classList.toggle("rec", onOff);
     m.title = onOff ? "Stop and transcribe" : (bot ? "Voice input (local Whisper)" : "Voice input · Ctrl+Shift+M (local Whisper)");
@@ -642,8 +605,6 @@ function recOverlay(onOff) {
 function micBusy(b) {
   const m = micTo && micTo.btn ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane);
   if (m) { m.classList.toggle("busy", b); m.disabled = b; }
-  micState(b ? "busy" : "idle");
-  if (micTo && micTo.say) return;
   if (b) toastLine("Transcribing on this PC…"); else hintText();
 }
 

@@ -212,9 +212,6 @@ func SignInHint(page string, list []Secret, retypeTool string) string {
 			f = append(f, x.Name)
 		}
 		b.WriteString(" · fields: " + strings.Join(f, ", "))
-		if s.Kind == KindLogin {
-			b.WriteString(" · used in browser profiles: " + strings.Join(ProfilesOf(s), ", "))
-		}
 		if s.Kind != KindLogin {
 			b.WriteString(" · saved as " + s.Kind + ", not a login: it is probably this sign-in, but you can't see it. Tell the user it looks like it's there, ask before typing it, and offer to save it again as a login (" + retypeTool + " with type login) so it's found next time.")
 		}
