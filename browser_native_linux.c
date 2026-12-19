@@ -18,6 +18,7 @@ extern void argusWKEvalDone(uintptr_t reqId, const char *result, const char *err
 extern void argusWKSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
 extern void argusWKCrashed(int tabId, int reason, int retried);
 extern void argusWKHostCrashed(int reason, int retried);
+extern void argusWKVoiceKey(int kind);
 
 typedef struct {
     GtkWindow        *win;
@@ -475,6 +476,32 @@ static void argus_wk_on_host_terminated(WebKitWebView *wv, WebKitWebProcessTermi
     argusWKHostCrashed((int)reason, retry);
 }
 
+/* Voice input's shortcut (Dec 2026): Ctrl+Shift+M while a page has the keyboard reaches the Browser view, which can't
+ * see keys the page gets. It is read from GTK's own key events, never page script, so a page can't fake it. Escape is
+ * reported (to cancel a recording) and still goes to the page. A held key repeats as presses only (GDK turns on
+ * detectable auto-repeat); the view ignores a press while the key is already down. */
+static gboolean argus_wk_on_key(GtkWidget *w, GdkEventKey *ev, gpointer data) {
+    (void)w; (void)data;
+    guint mods = ev->state & gtk_accelerator_get_default_mod_mask();
+    int up = ev->type == GDK_KEY_RELEASE;
+    if (ev->keyval == GDK_KEY_Escape) {
+        if (!up) argusWKVoiceKey(2);
+        return FALSE;
+    }
+    static int voice_down = 0; /* the release of M ends hold to talk even when Ctrl or Shift was let go first */
+    if (ev->keyval != GDK_KEY_m && ev->keyval != GDK_KEY_M) return FALSE;
+    if (up) {
+        if (!voice_down) return FALSE;
+        voice_down = 0;
+        argusWKVoiceKey(0);
+        return TRUE;
+    }
+    if (mods != (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) return FALSE;
+    voice_down = 1;
+    argusWKVoiceKey(1);
+    return TRUE;
+}
+
 static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_object_set_data(G_OBJECT(wv), "argus-tab-id", GINT_TO_POINTER(tabId));
     argus_wk_configure_view(wv);
@@ -495,6 +522,8 @@ static void argus_wk_wire_view(WebKitWebView *wv, int tabId) {
     g_signal_connect(wv, "create", G_CALLBACK(argus_wk_on_create), NULL);
     g_signal_connect(wv, "web-process-terminated", G_CALLBACK(argus_wk_on_terminated), NULL);
     g_signal_connect(wv, "permission-request", G_CALLBACK(argus_wk_on_permission), NULL);
+    g_signal_connect(wv, "key-press-event", G_CALLBACK(argus_wk_on_key), NULL);
+    g_signal_connect(wv, "key-release-event", G_CALLBACK(argus_wk_on_key), NULL);
     char name[32];
     snprintf(name, sizeof(name), "t%d", tabId);
     gtk_stack_add_named(GTK_STACK(g_wk.stack), GTK_WIDGET(wv), name);

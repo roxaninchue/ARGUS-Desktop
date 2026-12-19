@@ -187,6 +187,14 @@ func (b *linuxWebKitBrowser) Notice() (string, int) {
 	return b.notice, b.noticeID
 }
 
+// argusWKVoiceKey: a key the Browser view's voice input answers to, pressed while a page has the keyboard
+// (browser_native_linux.c, argus_wk_on_key). kind: 1 down, 0 up, 2 Escape.
+//
+//export argusWKVoiceKey
+func argusWKVoiceKey(kind C.int) {
+	browserVoiceKey(nativeVoiceKind(int(kind)))
+}
+
 //export argusWKHostCrashed
 func argusWKHostCrashed(reason, retried C.int) {
 	// The app's own page died and is being reloaded (browser_native_linux.c, argus_wk_on_host_terminated). Next start

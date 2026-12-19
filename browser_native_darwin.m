@@ -15,6 +15,7 @@ extern int  argusMacRegisterPopupTab(void *wv, void *parent);
 extern void argusMacEvalDone(uintptr_t reqId, const char *result, const char *errMsg);
 extern void argusMacPermission(int tabId, uintptr_t reqId, char *uri, int mic, int cam, int geo, int notify);
 extern void argusMacSnapDone(uintptr_t reqId, const unsigned char *data, int length, const char *errMsg);
+extern void argusMacVoiceKey(int kind);
 
 static const void *kArgusTabIDKey = &kArgusTabIDKey;
 
@@ -188,6 +189,51 @@ static NSWindow *argus_mac_find_window(void) {
     return nil;
 }
 
+/* Voice input's shortcut (Dec 2026): Cmd+Shift+M while a page has the keyboard reaches the Browser view, which can't
+ * see keys a page gets. An AppKit key monitor reads it (never page script, so a page can't fake it), only when the
+ * focused view is inside the browser's host. Escape is reported (to cancel a recording) and still goes to the page.
+ * kind: 1 down, 0 up, 2 Escape. */
+static id g_macVoiceMon = nil;
+static BOOL g_macVoiceDown = NO;
+
+static BOOL argus_mac_page_has_keys(NSEvent *ev) {
+    if (!g_macHost || g_macHost.hidden) return NO;
+    NSWindow *w = ev.window ? ev.window : g_macWin;
+    id r = w.firstResponder;
+    return [r isKindOfClass:[NSView class]] && [(NSView *)r isDescendantOf:g_macHost];
+}
+
+static void argus_mac_watch_voice_key(void) {
+    if (g_macVoiceMon) return;
+    g_macVoiceMon = [[NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskKeyDown | NSEventMaskKeyUp) handler:^NSEvent *(NSEvent *ev) {
+        BOOL up = ev.type == NSEventTypeKeyUp;
+        if (up) {
+            if (g_macVoiceDown && [ev.charactersIgnoringModifiers caseInsensitiveCompare:@"m"] == NSOrderedSame) {
+                g_macVoiceDown = NO;
+                argusMacVoiceKey(0);
+                return nil;
+            }
+            return ev;
+        }
+        if (!argus_mac_page_has_keys(ev)) return ev;
+        if (ev.keyCode == 53) { /* Escape */
+            if (!ev.isARepeat) argusMacVoiceKey(2);
+            return ev;
+        }
+        NSEventModifierFlags m = ev.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+        NSEventModifierFlags want = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        if ((m & (want | NSEventModifierFlagControl | NSEventModifierFlagOption)) == want &&
+            [ev.charactersIgnoringModifiers caseInsensitiveCompare:@"m"] == NSOrderedSame) {
+            if (!ev.isARepeat) {
+                g_macVoiceDown = YES;
+                argusMacVoiceKey(1);
+            }
+            return nil;
+        }
+        return ev;
+    }] retain];
+}
+
 int argus_mac_init_host(void) {
     if (g_macHost != nil) return 1;
     NSWindow *win = argus_mac_find_window();
@@ -205,6 +251,7 @@ int argus_mac_init_host(void) {
     g_macHost.interactive = YES;
     [g_macHost setHidden:YES];
     [win.contentView addSubview:g_macHost positioned:NSWindowAbove relativeTo:nil];
+    argus_mac_watch_voice_key();
 
     if (@available(macOS 14.0, *)) {
         NSUUID *uid = [[NSUUID alloc] initWithUUIDString:@"A9605B20-47F2-4D4B-9C1E-73A6B2002801"];

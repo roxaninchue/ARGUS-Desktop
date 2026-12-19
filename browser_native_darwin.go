@@ -140,6 +140,14 @@ func (b *darwinWKBrowser) onMain(ctx context.Context, fn func()) error {
 	}
 }
 
+// argusMacVoiceKey: a key the Browser view's voice input answers to, pressed while a page has the keyboard
+// (browser_native_darwin.m, argus_mac_watch_voice_key). kind: 1 down, 0 up, 2 Escape.
+//
+//export argusMacVoiceKey
+func argusMacVoiceKey(kind C.int) {
+	browserVoiceKey(nativeVoiceKind(int(kind)))
+}
+
 //export argusMacRunTask
 func argusMacRunTask(id C.uintptr_t) {
 	darwinWK.taskMu.Lock()

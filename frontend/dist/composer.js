@@ -12,17 +12,28 @@ const nextAppr = a => APPR[(APPR.indexOf(a) + 1) % APPR.length];
 const keyAppr = a => a === "ask" ? "auto" : "ask";
 let STT = null;          // last STTStatus
 let rec = null;          // the recording in progress
-// Unreleased: an agent's thread borrows the mic (bots.js): {input, btn, bot}. null = the main composer.
+// Unreleased: another surface borrows the mic: an agent's thread (bots.js) or the Browser (browser.js).
+// {input, btn, bot, host, say, state}; null = the main composer. host is where the one-time setup card goes when the
+// chat isn't on screen, say(text) shows the mic's short notes there, and state("rec" | "busy" | "idle") follows the
+// recording. The transcript lands in input, followed by an "input" event.
 let micTo = null;
-function micClickFor(input, btn, bot) {
-  if (rec && !(micTo && micTo.bot === bot)) { if (typeof toastLine === "function") toastLine("The mic is recording for another chat."); return; }
-  if (!rec) micTo = { input, btn, bot };
+function micClickFor(input, btn, bot, opts) {
+  if (rec && !(micTo && micTo.bot === bot)) { micSay("The mic is recording for another chat."); if (opts && opts.say) opts.say("The mic is recording for another chat."); return; }
+  if (!rec) micTo = Object.assign({ input, btn, bot }, opts || {});
   micClick();
 }
+// micSay: the mic's short notes go to the surface using it, else the chat's hint line.
+function micSay(t) { if (micTo && typeof micTo.say === "function") micTo.say(t); else if (typeof toastLine === "function") toastLine(t); }
+function micState(s) { if (micTo && typeof micTo.state === "function") { try { micTo.state(s); } catch (e) {} } }
 // What bots.js reads of the composer: the shared modes and whose recording is running.
 // A thread drawn again while it records hands the mic its new field and button.
 micClickFor.rebind = (input, btn) => { if (rec && micTo) { micTo.input = input; micTo.btn = btn; } };
-window.ComposerState = { modes: () => MODES, recBot: () => (rec && micTo ? micTo.bot : ""), micClickFor };
+window.ComposerState = {
+  modes: () => MODES, recBot: () => (rec && micTo ? micTo.bot : ""), micClickFor,
+  // stop the borrowed recording: cancel throws it away, otherwise it is transcribed into the borrower's input
+  stop: cancel => { if (rec) stopRec(!!cancel); },
+  starting: () => recStarting,
+};
 
 const CIC = {
   image: '<rect x="2" y="2.5" width="12" height="11"/><path d="m2 11 3.5-3.5 3 3 2-2 3.5 3.5"/><rect x="9.5" y="4.5" width="2" height="2"/>',
@@ -413,10 +424,12 @@ function voiceCard(st) {
     };
   }
   const no = $(".no", box); if (no) no.onclick = () => closeVoice();
-  const host = $(".inbox", pane) || $(".cwrap", pane);
+  const own = micTo && micTo.host && micTo.host.isConnected ? micTo.host : null;
+  const host = own || $(".inbox", pane) || $(".cwrap", pane);
   if (host) { host.prepend(box); host.classList.add("has-vcard"); }
+  if (own) micState("card");
 }
-function closeVoice() { const v = $("#vcard"); if (v) { const host = v.closest(".inbox"); v.remove(); if (host) host.classList.remove("has-vcard"); } }
+function closeVoice() { const v = $("#vcard"); if (v) { const host = v.parentElement; v.remove(); if (host) host.classList.remove("has-vcard"); if (micTo && host === micTo.host && !rec) micState("idle"); } }
 
 on("stt_progress", p => {
   const box = $("#vcard"); if (!box) return;
@@ -424,9 +437,9 @@ on("stt_progress", p => {
   BrandProgress.set($(".bar", box), p.pct);
   const t = $(".vpt", box); if (t) t.textContent = p.text || "";
 });
-on("stt_ready", st => { STT = st; closeVoice(); toastLine("Voice input is ready. Click the mic and speak."); startRec(); });
+on("stt_ready", st => { STT = st; closeVoice(); micSay("Voice input is ready. Speak now."); startRec(); });
 on("stt_error", msg => {
-  const box = $("#vcard"); if (!box) { toastLine(msg); return; }
+  const box = $("#vcard"); if (!box) { micSay(msg); return; }
   $(".vpt", box).textContent = msg; $(".bar", box).classList.add("bad");
   $$("button", box).forEach(b => b.disabled = false);
   $(".yes", box).textContent = "Try again";
@@ -499,8 +512,8 @@ async function stopRec(cancel) {
     webMicStop(r);
     if (cancel) return;
     const secs = (Date.now() - r.t0) / 1000;
-    if (secs < 0.4) { toastLine("Hold on a little longer: click the mic, speak, then click again."); return; }
-    if (!r.chunks.length) { toastLine("Nothing was recorded. Check that a microphone is connected and allowed."); return; }
+    if (secs < 0.4) { micSay("Hold on a little longer: click the mic, speak, then click again."); micState("idle"); return; }
+    if (!r.chunks.length) { micSay("Nothing was recorded. Check that a microphone is connected and allowed."); micState("idle"); return; }
     micBusy(true);
     try { t = await API().Transcribe(wavB64(r.chunks, r.rate)); } catch (e) { t = { error: String(e) }; }
   } else {
@@ -510,8 +523,8 @@ async function stopRec(cancel) {
   }
   micBusy(false);
   if (!t) return;
-  if (t.error) { toastLine(t.error); return; }
-  if (!t.text) { toastLine("Didn't catch any words. Try again a little closer to the mic."); return; }
+  if (t.error) { micSay(t.error); return; }
+  if (!t.text) { micSay("Didn't catch any words. Try again a little closer to the mic."); return; }
   insertText(t.text);
 }
 
@@ -532,6 +545,7 @@ function recUI(onOff) {
   const bot = micTo && micTo.btn;
   const m = bot ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane), line = bot ? null : $("#recline", pane);
   clearInterval(recTimer);
+  micState(onOff ? "rec" : "idle");
   if (m) {
     m.classList.toggle("rec", onOff);
     m.title = onOff ? "Stop and transcribe" : (bot ? "Voice input (local Whisper)" : "Voice input · Ctrl+Shift+M (local Whisper)");
@@ -605,6 +619,8 @@ function recOverlay(onOff) {
 function micBusy(b) {
   const m = micTo && micTo.btn ? (micTo.btn.isConnected ? micTo.btn : null) : $("#mic", pane);
   if (m) { m.classList.toggle("busy", b); m.disabled = b; }
+  micState(b ? "busy" : "idle");
+  if (micTo && micTo.say) return;
   if (b) toastLine("Transcribing on this PC…"); else hintText();
 }
 
