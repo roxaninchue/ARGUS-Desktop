@@ -142,7 +142,7 @@ func runJob(name string) int {
 	defer env.Jobs.StopAll()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	hist := []llm.Message{{Role: "system", Content: "You are " + brand.NAME + " running a scheduled job unattended on the user's PC. Do the task with your tools, then report the result briefly.\n\nPC PROFILE\n" + info.Summary()}, {Role: "user", Content: j.Prompt}}
+	hist := []llm.Message{{Role: "system", Content: "You are " + brand.NAME + " running a scheduled job unattended on the user's PC. Do the task with your tools, then report the result briefly." + nowLine(time.Now()) + "\n\nPC PROFILE\n" + info.Summary()}, {Role: "user", Content: j.Prompt}}
 	for step := 0; step < 30; step++ {
 		r, err := llm.Complete(ctx, cfg, hist, tools.All(), nil)
 		if err != nil {

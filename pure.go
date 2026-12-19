@@ -814,8 +814,15 @@ func pureSystemVoice(msgs []llm.Message, now time.Time, connected, voice string)
 	if !strings.HasPrefix(connected, pureNoTools) { // a chat with no tools brings nothing back
 		line += " " + pureDataFact
 	}
-	line += " " + connected + " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
+	line += " " + connected + nowLine(now)
 	return append([]llm.Message{{Role: "system", Content: line}}, msgs...)
+}
+
+// nowLine is the date and time every agent's system line ends with (the chat, bots, background tasks, scheduled
+// jobs), with the weekday, the year and the zone, so "next Friday", "tomorrow's flight" or "is the 24th still ahead"
+// are worked out from the real day, not one guessed from training data.
+func nowLine(now time.Time) string {
+	return " Current date and time: " + now.Format("Monday, 2 January 2006, 15:04 MST (UTC-07:00)") + "."
 }
 
 // pureVoice (0.39.1) is how Argus talks, the first add-back of Phase 2's voice layer. The evidence (the owner, live,

@@ -2,6 +2,13 @@
 
 Release notes for Argus Desktop (called Blaze Desktop before 0.20.0), newest first. Design notes per release are in `docs/history/plans/` (older) and `docs/plans/` (current).
 
+## Unreleased: Argus keeps what a task turns up, and says so (19 Dec 2026)
+
+- **Booking a flight, Argus knows the date and keeps the detail.** The owner's scenario: "I go to book a flight with Argus. Argus should be able to know the current date, automatically remember this important detail, and mention that it saved it to memory." The system line's clause for remember now says it keeps what the user asks to keep and lasting facts a task turns up, such as where they fly from or a trip's dates (a trip is kept until it ends with `expires`). pure_tools.go.
+- **The reply can say it was saved.** In Full access a save shows no card, only a small mark under the reply, so remember's result now ends "The user hasn't been told: no card was shown, only a small mark under the reply." A save approved on a card, and a confirmation of a line already kept, say nothing more. A fact, not an instruction (noInstruction holds). pure_memory.go.
+- **Every agent has the date.** nowLine is the one date line (weekday, year, zone) for the chat, bots and background tasks; scheduled jobs, which had none, now get it too. pure.go, bots_pure.go, bgagents.go, main.go.
+- Test: TestPureMemoryFlightScenario (the date in the system line, a home airport and a trip saved in Full access with the untold note, a trip kept until its end, a confirmation adding nothing, a scheduled job's date).
+
 ## Unreleased: talk to Argus in the Browser (19 Dec 2026)
 
 - **A mic in the Browser's toolbar, and Ctrl+Shift+M (Cmd+Shift+M on a Mac) anywhere in the Browser view.** Tap it to start and press again to send, or hold it while you speak and let go. What you said goes to Argus as a request about the page in front ("(Said in the Browser, on <address>)" is added), after a 1.4 s moment in a bar above the page to cancel (Esc, Cancel), send at once (Send, or the shortcut again) or click the words to edit them. You stay in the browser to watch Argus work; Open chat jumps there. With the address bar or the start page's search box focused, the words go there and open the site or the search instead. browser-voice.js, browser-voice.css, browser.js, index.html.

@@ -1356,7 +1356,7 @@ func pureToolsLine(t pureTerm, names ...string) string {
 		case pureRecallName:
 			parts = append(parts, pureRecallName+", which searches the user's memory (lines kept across chats) and returns the matching lines with their ids")
 		case pureRememberName:
-			parts = append(parts, pureRememberName+", which saves a line to the user's memory")
+			parts = append(parts, pureRememberName+", which saves a line to the user's memory: what they ask to keep and lasting facts a task turns up, such as where they fly from or a trip's dates")
 		case pureForgetName:
 			parts = append(parts, pureForgetName+", which removes lines from the user's memory")
 		case pureLoadSkillName:
